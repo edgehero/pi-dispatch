@@ -236,6 +236,15 @@ test("late close and hostile control text cannot overwrite a fixed session-end d
 	assert.equal(w.document.activeElement.id, "gateway-state");
 });
 
+test("a shell no longer registered says so, that it may still be running and how to open it again, and never that the operator session ended (issue #1129)", async () => {
+	const w = world(); const ctl = await mountGateway({ ...w, connection: admitted() }); const socket = w.sockets[0]; socket.ready();
+	socket.emit("message", { data: JSON.stringify({ type: "ended", reason: "shell-unregistered" }) });
+	assert.equal(ctl.ended, true); assert.equal(w.text("state-title"), "Shell no longer registered");
+	assert.match(w.text("state-text"), /may still be running/); assert.match(w.text("state-text"), /reload Sandboxes/);
+	assert.doesNotMatch(w.text("state-text"), /operator session|sign in/i);
+	socket.emit("close"); assert.equal(w.text("state-title"), "Shell no longer registered");
+});
+
 test("continuous desktop resizing stays inside the server's rate limit while preserving a live terminal", async () => {
 	const w = world(); const ctl = await mountGateway({ ...w, connection: admitted() }); const socket = w.sockets[0]; socket.ready();
 	for (let i = 0; i < 220; i++) { w.window.innerWidth = 1000 + i; w.window.emit("resize"); w.advance(10); }

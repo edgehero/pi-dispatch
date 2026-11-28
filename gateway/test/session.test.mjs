@@ -275,3 +275,23 @@ test("a refusal read after the session's own deadline is the lapse, whatever its
 		}
 	}
 });
+test("a renewal, a driver control or a resize refused with the shell's stored word ends as that word before the deadline, and as the lapse at or after it (issue #1129)", async () => {
+	// The console revoked the attachment because its shell is no longer registered, which the store answers by name: the
+	// sign-in is fine, so it is not "Operator session ended". At or after the deadline it is the lapse, as any word is.
+	const room = { driverConnectionId: "connection", enabled: true, rosterRevision: 1, watchers: {}, geometry: { cols: 80, rows: 24, revision: 1 } };
+	const held = () => { const call = {}; call.entered = new Promise(resolve => { call.enter = resolve; }); call.fn = () => new Promise(resolve => { call.answer = resolve; call.enter(); }); return call; };
+	for (const [at, expected] of [[4999, "shell-unregistered"], [5000, "authorization-unavailable"]]) {
+		for (const kind of ["drive", "watch"]) {
+			const renewal = held(), f = fixture({ kind, renew: renewal.fn });
+			f.setAt(1000); const asking = f.session.tick(); await renewal.entered;
+			f.setAt(at); renewal.answer({ refused: "shell-unregistered" }); await asking; await settled(f);
+			assert.equal(endedWith(f), expected, `${kind} renewal at ${at}`); assert.equal(f.audits.at(-1)[3], expected);
+		}
+		for (const [method, message] of [["acknowledgeRoster", { type: "sharing-seen", revision: 1 }], ["setWatching", { type: "watch-policy", enabled: false }], ["removeWatcher", { type: "watch-remove", watcherKey: "a".repeat(64) }], ["updateGeometry", { type: "resize", cols: 90, rows: 30, width: 1200 }]]) {
+			const control = held(), f = fixture({ room, controls: { [method]: control.fn } });
+			f.setAt(1000); f.ws.emit("message", Buffer.from(JSON.stringify(message)), false); await control.entered;
+			f.setAt(at); control.answer({ refused: "shell-unregistered" }); await settled(f);
+			assert.equal(endedWith(f), expected, `${method} at ${at}`); assert.equal(f.audits.at(-1)[3], expected);
+		}
+	}
+});

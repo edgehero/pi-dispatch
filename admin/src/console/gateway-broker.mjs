@@ -101,8 +101,9 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
   // never after the clock and fleet reads below, and never skipped because the previous tick is still running.
   // Revoked only after the lease it last renewed ran out, the gateway's own deadline comes first and the browser
   // reads "could not confirm its authority" for a revocation the console had already decided. It renews nothing.
-  // An unknown standing revokes nothing here or in the full judgment: the gateway never reads a revocation's stored
-  // reason, so any revocation it reads before its own deadline says "Operator session ended" (issue #1122).
+  // An unknown standing revokes nothing here or in the full judgment: the gateway reads no stored reason but the
+  // shell's (issue #1129), so any other revocation it reads before its own deadline says "Operator session ended"
+  // (issue #1122).
   function revokeLost() {
     // One read of each file serves the whole pass. A read that throws caches nothing, and each entry skips this pass.
     let tokens, enrollment;
@@ -139,8 +140,12 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
           const shell = shellStanding(entry.target, snapshot);
           let signedIn = "unknown";
           try { signedIn = standing(entry); } catch (error) { if (shell !== "lost") throw error; }
-          const judged = signedIn === "lost" || shell === "lost" ? "lost" : signedIn === "unknown" || shell === "unknown" ? "unknown" : "live";
-          if (judged === "lost") { await revoke(id, entry, "session-ended"); return; }
+          // Each loss carries its own reason, and the operator's wins when both hold. A shell gone or replaced is not the
+          // operator's loss: the gateway reads that stored reason as "Shell no longer registered" (issue #1129), where
+          // every revocation used to read "Operator session ended".
+          if (signedIn === "lost") { await revoke(id, entry, "session-ended"); return; }
+          if (shell === "lost") { await revoke(id, entry, "shell-unregistered"); return; }
+          const judged = signedIn === "unknown" || shell === "unknown" ? "unknown" : "live";
           if (!entry.authorized && now() - entry.createdAt >= GATEWAY_BROKER_LIMITS.pendingMs) { await revoke(id, entry, "session-ended"); return; }
           // Unknown: no renewal this tick, and the attachment stays held while its lease lasts. A file or a fleet read that
           // cannot say for one tick costs nothing when the next one can; one that stays so lets the five-second lease

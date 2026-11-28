@@ -13,6 +13,7 @@ import { runGatewaySession } from "../src/session.mjs";
 // the one its Lua gives. The session's timer is a stub, so every renewal is one this test asks for.
 const url = process.env.VALKEY_TEST_URL;
 const sha = value => createHash("sha256").update(value).digest("hex");
+const WATCHER_TOKEN = `pdc_${"w".repeat(43)}`;
 
 /** A driver launched and authorized through the real broker, connected through the real store, attached as a session. */
 async function attachedDriver(t, { now, readTokens = file => ({ file }), readSessions = target => ({ sessions: [target] }) } = {}) {
@@ -21,7 +22,8 @@ async function attachedDriver(t, { now, readTokens = file => ({ file }), readSes
 	t.after(async () => { const keys = await redis.keys(`${prefix}*`); if (keys.length) await redis.del(...keys); redis.disconnect(); });
 	const target = { host: "host-a", id: "run-a", nonce: "a".repeat(32), containerId: "b".repeat(64), venue: "local" };
 	const consoleOrigin = "http://console.localhost", gatewayOrigin = "http://gateway.localhost", token = `pdc_${"x".repeat(43)}`;
-	const file = { version: 1, generation: 0, tokens: [{ name: "ops", role: "operator", sha256: sha(token) }] };
+	// A second operator, `lee`, can watch the driver: watching takes a sign-in of one's own.
+	const file = { version: 1, generation: 0, tokens: [{ name: "ops", role: "operator", sha256: sha(token) }, { name: "lee", role: "operator", sha256: sha(WATCHER_TOKEN) }] };
 	const sessions = makeSessionStore(), signedIn = sessions.create({ name: "ops", role: "operator", tokenHash: sha(token), generation: 0 });
 	const session = sessions.peek(signedIn.id, file), actor = { name: "ops", role: "operator", session: "a".repeat(12) };
 	const broker = makeGatewayBroker({ store: real, sessions, findToken, readTokens: () => readTokens(file), readRegistry: () => ({ config: { consoleOrigin, hosts: { [target.host]: { origin: gatewayOrigin } } }, digest: "r1" }), readSessions: async () => readSessions(target), audit: { append() {} }, schedule: false });
@@ -41,7 +43,29 @@ async function attachedDriver(t, { now, readTokens = file => ({ file }), readSes
 		ws.emit("message", Buffer.from(JSON.stringify({ type: "sharing-seen", revision: started.room.rosterRevision })), false);
 		for (let turn = 0; turn < 200 && !ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
 	};
-	return { redis, prefix, real, store, broker, file, launched, connectionId, browserHash, started, driver, ends, acknowledge };
+	return { redis, prefix, real, store, broker, file, sessions, target, consoleOrigin, gatewayOrigin, launched, connectionId, browserHash, started, driver, ends, acknowledge, now };
+}
+
+/** `lee` watching that driver, launched and authorized through the real broker, admitted as the gateway admits a watch. */
+async function attachedWatcher(w) {
+	const signedIn = w.sessions.create({ name: "lee", role: "operator", tokenHash: sha(WATCHER_TOKEN), generation: 0 });
+	const session = w.sessions.peek(signedIn.id, w.file), actor = { name: "lee", role: "operator", session: "b".repeat(12) };
+	const driver = { intentId: w.launched.intentId, connectionId: w.connectionId, browserHash: w.browserHash };
+	assert.equal((await w.real.setWatching({ ...driver, enabled: true })).ok, true, "the driver lets operators watch");
+	const launched = await w.broker.launch({ session, body: { host: w.target.host, id: w.target.id, width: 1440, kind: "watch" }, origin: w.consoleOrigin, actor });
+	assert.equal(launched.ok, true, "the watch launches");
+	const handoff = new URLSearchParams(new URL(launched.launchUrl).hash.slice(1)).get("handoff"), browserHash = gatewayHash(gatewayRandom()), receipt = gatewayRandom();
+	assert.equal((await w.real.bindIntent({ intentId: launched.intentId, handoff, browserHash, receiptHash: gatewayHash(receipt), gatewayOrigin: w.gatewayOrigin, host: w.target.host })).ok, true);
+	assert.equal((await w.broker.authorize({ session, origin: w.consoleOrigin, actor, body: { intentId: launched.intentId, tabProof: launched.tabProof, receipt, token: WATCHER_TOKEN, width: 1440 } })).ok, true);
+	const connectionId = gatewayRandom(), redeemed = await w.real.redeem({ intentId: launched.intentId, browserHash, connectionId });
+	assert.equal(redeemed.ok, true);
+	// The driver's page renders the roster that names the watcher, and only then does the watch start.
+	assert.equal((await w.real.acknowledgeRoster({ ...driver, revision: (await w.real.readRoom(w.target)).rosterRevision })).ok, true);
+	const ready = await w.real.readyWatch({ intentId: launched.intentId, connectionId, browserHash });
+	assert.equal(ready.ok, true, "the watch is admitted");
+	const ends = [], ws = Object.assign(new EventEmitter(), { readyState: 1, bufferedAmount: 0, send() {}, close() { this.readyState = 3; }, terminate() { this.readyState = 3; } });
+	const watching = runGatewaySession({ ws, channel: { stream: new EventEmitter(), detach() {} }, store: { ...w.real }, intent: redeemed.intent, connectionId, browserHash, room: ready.room, authRemainingMs: ready.authRemainingMs, idleMinutes: 0, runtime: { inspect: async () => ({ ok: true }) }, audit: async () => {}, ...(w.now ? { now: w.now } : {}), setTimer: () => ({}), clearTimer: () => {}, onEnd: result => ends.push(result.reason) });
+	return { launched, connectionId, browserHash, watch: watching, ends };
 }
 
 test("a driver the console revokes ends as a session end through the real store, even when its roster acknowledgement gets there before its renewal (issues #1039, #1048)", { skip: !url && "needs VALKEY_TEST_URL" }, async t => {
@@ -119,4 +143,44 @@ test("a shell registration read that keeps failing ends the terminal as unconfir
 	at = 20; await w.driver.tick();
 	for (let turn = 0; turn < 200 && !w.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
 	assert.deepEqual(w.ends, ["authorization-unavailable"], "Authorization could not be checked, never Operator session ended");
+});
+
+// A shell whose registration is gone, or names another container, is not the operator's loss (issue #1129). The broker
+// revokes its terminals with the shell's own reason, the store answers that word to the gateway, and the page reads
+// "Shell no longer registered": the shell may still be running.
+const goneOrReplaced = [["gone", () => ({ sessions: [], more: 0, unreadable: 0 })], ["replaced by another container", target => ({ sessions: [{ ...target, containerId: "c".repeat(64) }], more: 0, unreadable: 0 })]];
+test("a driver whose shell is gone or replaced ends as no longer registered through the real store before its deadline, and as the lapse at or after it (issue #1129)", { skip: !url && "needs VALKEY_TEST_URL" }, async t => {
+	for (const [what, lost] of goneOrReplaced) {
+		for (const [readAt, ending] of [[10, "shell-unregistered"], [GATEWAY_AUTH_MS, "authorization-unavailable"]]) {
+			let at = 0, shells = target => ({ sessions: [target], more: 0, unreadable: 0 });
+			const w = await attachedDriver(t, { now: () => at, readSessions: target => shells(target) });
+			await w.broker.tick(); await w.driver.tick();
+			assert.deepEqual(w.ends, [], `${what}: renewed, the driver stays`);
+			shells = lost; await w.broker.tick();
+			const stored = await w.real.readIntent(w.launched.intentId);
+			assert.deepEqual([stored.state, stored.reason], ["revoked", "shell-unregistered"], `${what}: the console revoked it for its shell`);
+			w.store.renewAttachment = async input => { const answer = await w.real.renewAttachment(input); at = readAt; return answer; };
+			at = 1; await w.driver.tick();
+			for (let turn = 0; turn < 200 && !w.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+			assert.deepEqual(w.ends, [ending], `${what}, read at ${readAt}`);
+		}
+	}
+});
+
+test("a watcher of a gone shell reads that the shell is no longer registered, while a watcher removed or turned off reads the driver's word as before (issue #1129)", { skip: !url && "needs VALKEY_TEST_URL" }, async t => {
+	for (const [what, change, watcherEnding] of [
+		["the shell gone", async (w, shells) => { shells.now = goneOrReplaced[0][1]; await w.broker.tick(); }, "shell-unregistered"],
+		["the driver's Remove", async w => { await w.real.removeWatcher({ intentId: w.launched.intentId, connectionId: w.connectionId, browserHash: w.browserHash, watcherKey: gatewayHash(w.watcher.launched.intentId) }); }, "watch-removed"],
+		["watching turned off", async w => { await w.real.setWatching({ intentId: w.launched.intentId, connectionId: w.connectionId, browserHash: w.browserHash, enabled: false }); }, "watch-disabled"],
+	]) {
+		const shells = { now: target => ({ sessions: [target], more: 0, unreadable: 0 }) };
+		const w = await attachedDriver(t, { readSessions: target => shells.now(target) });
+		w.watcher = await attachedWatcher(w);
+		await w.broker.tick(); await w.watcher.watch.tick();
+		assert.deepEqual(w.watcher.ends, [], `${what}: renewed, the watch stays`);
+		await change(w, shells);
+		await w.watcher.watch.tick();
+		for (let turn = 0; turn < 200 && !w.watcher.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+		assert.deepEqual(w.watcher.ends, [watcherEnding], what);
+	}
 });

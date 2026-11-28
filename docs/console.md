@@ -2592,9 +2592,10 @@ wide or narrower retain the native command. Closing the browser detaches and kee
 remains a separate confirmed action.
 
 While a browser terminal is open the console reads the shell registrations every second. A shell that is no longer
-registered, or that another container replaced, ends its terminal at once. A read that does not answer, or one that may
-have left the shell out (more than 256 shells registered, or a registration that does not parse), ends nothing by
-itself: the console stops renewing the terminal's five-second authority, so one that stays that way ends it as
+registered, or that another container replaced, ends its terminal at once as "Shell no longer registered": the shell
+may still be running, so open it in your terminal again, then reload Sandboxes. A read that does not answer, or one
+that may have left the shell out (more than 256 shells registered, or a registration that does not parse), ends nothing
+by itself: the console stops renewing the terminal's five-second authority, so one that stays that way ends it as
 "Authorization could not be checked". **Open in browser** on such a read says the authorization could not be read and to
 retry, not that the shell is no longer registered.
 

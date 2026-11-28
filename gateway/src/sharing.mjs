@@ -14,8 +14,9 @@ export function makeSharingController({ store, intent, connectionId, browserHash
 	// The store refuses a control of a revoked driver with the same word it refuses that driver's renewal with, so the
 	// browser reads the same ending whichever of the two reaches the store first (issues #1039, #1048). A new watcher
 	// makes the driver's page acknowledge the roster at once; a console revoking that driver meanwhile is a session end.
-	// Read after the session's own deadline, the same word is the lapse, as for a renewal (`endingFor`).
-	const refusal = result => new Error(endingFor(result.refused, lapsed(), GATEWAY_ANSWERS.control));
+	// Read after the session's own deadline, the same word is the lapse, as for a renewal (`endingFor`). The ending rides
+	// on the error whole, so a word the rule passes reaches the page without a second list here (issue #1129).
+	const refusal = result => { const ending = endingFor(result.refused, lapsed(), GATEWAY_ANSWERS.control); return Object.assign(new Error(ending), { ending }); };
 	const send = value => {
 		if (!authorized() || ws.readyState !== 1) return;
 		const wire = JSON.stringify(value);
@@ -80,7 +81,7 @@ export function makeSharingController({ store, intent, connectionId, browserHash
 				try { await audit(kind, intent, connectionId, reason); } catch { accountingFailed = true; }
 				if (accountingFailed) throw new Error("audit-unavailable");
 				if (authorized()) observe(result.room, true);
-			}).catch(error => fail(["audit-unavailable", "session-ended"].includes(error.message) ? error.message : "authorization-unavailable")).finally(() => { pendingControls--; });
+			}).catch(error => fail(error?.ending ?? (error?.message === "audit-unavailable" ? "audit-unavailable" : "authorization-unavailable"))).finally(() => { pendingControls--; });
 			return true;
 		},
 		get settled() { return chain; },

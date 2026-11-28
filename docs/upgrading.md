@@ -448,6 +448,23 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a browser terminal whose shell is gone or replaced says "Shell no longer registered" (#1129)
+
+A console and a sandbox gateway from this release end a browser terminal whose shell is no longer registered (the
+terminal that opened it stopped renewing the registration, so it expired) or whose registration now names another
+container as "Shell no longer registered", where the page said "Operator session ended" though the sign-in was fine.
+The page says the shell may still be running, since an expired registration does not prove the container stopped, and
+to open it in your terminal again, then reload Sandboxes. Its watchers read the same, or "The driver disconnected" when
+the driver's page on the same gateway ends first. A terminal whose operator lost authority at the same time still says
+"Operator session ended". The console and the sandbox gateway: the console stores the new reason with the revocation,
+and the gateway carries the control store scripts that answer it. The worker, the job image and the receiver are
+unchanged.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Control store (`sandbox-gateway:` keys) | The same keys. A revoked intent's `reason` can be `shell-unregistered`, a new end reason. The scripts a gateway runs for an open terminal (its renewal, starting a driver, readying a watch, a driver's controls) answer that word for such an intent where they said `authorization-expired`, to the intent's own connection only; every other answer is unchanged. Nothing to move: a revoked intent expires a minute after its revocation. |
+| Mixed versions | Upgrade the console and the sandbox gateway together. An older console never writes the word, so a gone or replaced shell still says "Operator session ended" with any gateway. A newer console beside an older gateway: that gateway cannot read an intent holding the new reason, so its next renewal ends the terminal as "Operator session ended" with a 5.4.4 gateway (as before) or as "Authorization could not be checked" with one that has #1039 and #1048, and its release of that attachment fails, so the shell's browser window stays held until its 15-second lease runs out: a browser terminal opened on the same container in that time reads "Already open". |
+
 ### Unreleased: a shell registration read that does not answer no longer ends browser terminals as revoked (#1128)
 
 A console from this release no longer revokes every browser terminal when the read of the shell registrations it makes
