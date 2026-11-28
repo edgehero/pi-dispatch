@@ -108,11 +108,13 @@ async function providerPlan(request, ctx, envRead) {
 	const assigned = typeof present.env[key] === "string" && present.env[key] !== "";
 	if (mode === "add" && assigned) return failure("key-present");
 	if (mode === "replace" && !assigned) return failure("key-missing");
-	let source = assigned ? "deployment-env" : "none";
 	// Issue #1068: with such a fallback set, in the .env or this shell, the worker forwards it and never reads the pi
 	// login (`resolveProviderCredentialAndSource`), so naming a login here would say the key supersedes one no job uses.
-	const fallback = candidates.slice(candidates.indexOf(key) + 1).some((name) => Boolean(present.env[name]) || (typeof ctx.env[name] === "string" && ctx.env[name] !== ""));
-	if (!assigned && !fallback && configured.PI_AUTH_FROM_PI !== "0") {
+	// Issue #1125: the plan names the first one set in pi's order instead (`fallbackKey`, a name, never its value): the
+	// variable this provider's jobs read until the key is set, and which the write leaves in place.
+	const fallbackKey = candidates.slice(candidates.indexOf(key) + 1).find((name) => Boolean(present.env[name]) || (typeof ctx.env[name] === "string" && ctx.env[name] !== "")) ?? null;
+	let source = assigned ? "deployment-env" : fallbackKey ? "fallback-key" : "none";
+	if (!assigned && !fallbackKey && configured.PI_AUTH_FROM_PI !== "0") {
 		// Only identify the declaration being superseded. Its value never leaves this child,
 		// and this does not claim the provider has accepted or can spend with that credential.
 		const agentDir = resolve(ctx.dir, configured.PI_CODING_AGENT_DIR || join(ctx.serviceDeps.home, ".pi", "agent"));
@@ -132,7 +134,8 @@ async function providerPlan(request, ctx, envRead) {
 	const overwrite = mode === "replace" || typeof present.env[key] === "string";
 	const plan = planEnvEdit(envRead.bytes, envRead.path, key, "setup-preview-placeholder", { platform: ctx.platform, overwrite });
 	if (plan.error || (mode === "add" && !plan.changed)) return failure("env-unsafe");
-	return { component: "provider", provider, key, mode, aliases, source, overwrite, effects: ["write-provider-key"], inputs: { provider, key, mode, aliases, source, env: envRead.digest, identity: envRead.identity, config: configured, sources: sources.map(({ path, digest }) => ({ path, digest })) }, sources, envRead };
+	const named = source === "fallback-key" ? { fallbackKey } : {};
+	return { component: "provider", provider, key, mode, aliases, source, ...named, overwrite, effects: ["write-provider-key"], inputs: { provider, key, mode, aliases, source, ...named, env: envRead.digest, identity: envRead.identity, config: configured, sources: sources.map(({ path, digest }) => ({ path, digest })) }, sources, envRead };
 }
 
 async function makePlan(request, ctx) {
@@ -186,7 +189,7 @@ export async function runSetupHost(request, deps = {}) {
 		if (workerRead.untrusted || workerRead.unreadable || workerRead.unread?.length || workerRead.hazardSkipped?.length) return answer("refused", "unsafe-deployment");
 		const registeredName = workerName({ ...env, ...workerRead.env });
 		const digest = hash({ operation: request.operation, entry: entry.entry, uid, dir, registeredName, inputs: plan.inputs });
-		const publicPlan = { digest, component: plan.component, manager: platform === "linux" ? "systemd" : "launchd", host: String((deps.hostname ?? hostname)()).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), workerName: registeredName, account: String(deps.account ?? userInfo().username).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), effects: plan.effects, ...(plan.key ? { key: plan.key, provider: plan.provider, mode: plan.mode, aliases: plan.aliases, source: plan.source } : {}) };
+		const publicPlan = { digest, component: plan.component, manager: platform === "linux" ? "systemd" : "launchd", host: String((deps.hostname ?? hostname)()).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), workerName: registeredName, account: String(deps.account ?? userInfo().username).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), effects: plan.effects, ...(plan.key ? { key: plan.key, provider: plan.provider, mode: plan.mode, aliases: plan.aliases, source: plan.source, ...(plan.fallbackKey ? { fallbackKey: plan.fallbackKey } : {}) } : {}) };
 		if (request.phase === "plan") return answer("planned", "ready", { plan: publicPlan });
 		if (request.phase === "status") return answer(plan.service?.planned.active ? "applied" : "unchanged", "ready", { plan: publicPlan });
 		if (request.expected !== digest) return answer("refused", "plan-stale");

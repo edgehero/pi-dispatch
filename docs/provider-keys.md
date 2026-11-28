@@ -25,6 +25,8 @@ both plans used to share:
 With only the fallback set, the row reads **Shared key set** and names both variables: its jobs run on the shared
 one. **Add key** saves the provider's own variable, which pi prefers from then on, and leaves the shared one in place
 for the other plan that reads it. With the provider's own variable set, the shared one does not change the row.
+The preview of that Add says both: the provider's future jobs use its own variable instead of the shared one, and the
+shared one stays for the other plan, which it names.
 
 A row's status is this host's sources alone. A trigger may bring its own key instead: its `run.secrets` binds the
 provider's API-key variable, and every call its jobs make to that provider, for its own model, a watch rule's

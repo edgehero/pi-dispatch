@@ -7,6 +7,7 @@ import { loginCodesDir, mintLoginCode } from "./console/login-codes.mjs";
 import { apiKeyVariable, nonApiKeyKind, needsHostAuthentication } from "@edgehero/pi-dispatch/provider-key";
 import { acquireSetupLock, setupDeploymentIdentity } from "@edgehero/pi-dispatch/setup-lock";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
+import { providerKeyOrder } from "./provider-inventory.mjs";
 
 export const SETUP_ACTION_NAMES = Object.freeze([...SETUP_OPERATIONS, "setup-viewer-add", "setup-viewer-revoke"]);
 export const SETUP_PRIVATE_TTL_MS = 60_000;
@@ -16,6 +17,13 @@ export const isSetupKeyAction = action => action === "setup-provider-key" || act
 const KEY_SLOT = name => typeof name === "string" && /^[A-Z][A-Z0-9_]*$/.test(name) && nonApiKeyKind(name) === null;
 const canonicalKey = provider => needsHostAuthentication(provider) ? null : apiKeyVariable(typeof provider === "string" && Object.hasOwn(PROVIDER_KEY_NAMES, provider) ? PROVIDER_KEY_NAMES[provider] : []);
 const aliasesFor = key => Object.keys(PROVIDER_KEY_NAMES).filter(provider => canonicalKey(provider) === key).sort();
+// Issue #1125: an Add on a slot pi reads before a variable that is set (a Qwen Token Plan provider on the region variable
+// both plans shared) moves this provider's future jobs to the new key, and the write leaves that variable for the other
+// providers whose candidates name it ("can": the sibling plan reads it only while its own variable is unset).
+const fallbackLine = plan => {
+  const others = Object.keys(PROVIDER_KEY_NAMES).filter(provider => !plan.aliases.includes(provider) && PROVIDER_KEY_NAMES[provider].includes(plan.fallbackKey)).sort();
+  return `Future ${plan.provider} jobs use ${plan.key} instead of ${plan.fallbackKey}, which pi reads only while ${plan.key} is unset. The write leaves ${plan.fallbackKey} in place${others.length ? `, since pi can still read it for ${others.join(", ")}` : ""}.`;
+};
 const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks" });
 export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS.map(reason => [reason, {
   "setup-busy": "Another setup operation holds the deployment lock. Wait for it. After a crash, inspect its PID and external effects on the host; remove .pi-dispatch-setup.lock only when no setup operation remains.",
@@ -163,7 +171,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
       if (isSetupKeyAction(action)) {
         const canonical = canonicalKey(got.plan.provider);
         const aliases = aliasesFor(canonical);
-        if (got.plan.provider !== selectedProvider || !KEY_SLOT(got.plan.key) || got.plan.key !== canonical || got.plan.mode !== (action === "setup-provider-key-replace" ? "replace" : "add") || (got.plan.mode === "replace") !== (got.plan.source === "deployment-env") || !Array.isArray(got.plan.aliases) || JSON.stringify([...got.plan.aliases].sort()) !== JSON.stringify(aliases) || !["deployment-env", "pi-api-key", "none"].includes(got.plan.source)) return problem("The selected provider, key slot or operation could not be verified. Nothing was saved.");
+        if (got.plan.provider !== selectedProvider || !KEY_SLOT(got.plan.key) || got.plan.key !== canonical || got.plan.mode !== (action === "setup-provider-key-replace" ? "replace" : "add") || (got.plan.mode === "replace") !== (got.plan.source === "deployment-env") || !Array.isArray(got.plan.aliases) || JSON.stringify([...got.plan.aliases].sort()) !== JSON.stringify(aliases) || !["deployment-env", "pi-api-key", "fallback-key", "none"].includes(got.plan.source) || (got.plan.source === "fallback-key") !== (got.plan.fallbackKey !== undefined) || got.plan.fallbackKey !== undefined && !providerKeyOrder(got.plan.provider).behind.includes(got.plan.fallbackKey)) return problem("The selected provider, key slot or operation could not be verified. Nothing was saved.");
       }
       const stored = keyHold ?? hold(action, session, { plan: got.plan, exposure }, value);
       if (stored.refusal) return stored;
@@ -174,6 +182,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, opera
         ...(got.plan.aliases.length > 1 ? [`Shared slot: ${got.plan.aliases.join(", ")}. Every listed provider uses this same deployment key.`] : []),
         ...(got.plan.mode === "replace" ? ["The previous deployment key is overwritten and is not retained for Undo. Provider-side revocation remains a separate action."] : []),
         ...(got.plan.source === "pi-api-key" ? ["Use the deployment key for future jobs instead of the current pi API-key fallback. The pi credential file is not changed."] : []),
+        ...(got.plan.source === "fallback-key" ? [fallbackLine(got.plan)] : []),
         "Default provider, models, roles, routing, allowlists and budgets stay unchanged. Saving makes no paid validation call.",
         "A running worker needs a separately confirmed restart to load it. Keep the previous provider-side key valid until reload is verified, then revoke it at the provider if appropriate.",
       ] : [];
