@@ -51,7 +51,9 @@ function fixture({ readRun = async () => null, idleMs = 1000, deviceVerdict = nu
     // The enrollment as the broker's next read finds it: "read", "unreadable" (a `{refusal}`) or "removed" (`{disabled}`).
     enrollment: (state) => enrollment = state,
     // Any answer the token reader gives next, in place of `{file}` or `{refusal}`; null for those again.
-    tokenAnswer: (fn) => tokenAnswer = fn };
+    tokenAnswer: (fn) => tokenAnswer = fn,
+    // Each fleet read from now on, in place of answering `registrations`; null for that again.
+    fleetRead: (fn) => fleet = fn ?? (async () => registrations) };
 }
 test("launch is secret-free outside its explicit handoff and requires an existing enrolled shell", async () => {
   const f = fixture(), out = await f.launch();
@@ -98,7 +100,6 @@ for (const [name, mutate] of [
   ["enrollment change", (f) => f.registry.digest = "changed"],
   ["enrollment removed", (f) => f.enrollment("removed")],
   ["replaced container", (f) => f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }] })],
-  ["unknown tracking", (f) => f.registrations({ unreachable: true })],
 ]) test(`${name} revokes original browser authority`, async () => {
   const f = fixture(), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
   mutate(f); await f.broker.tick(); assert.equal(f.revokes.length, 1); assert.equal(f.revokes[0].reason, "session-ended"); assert.equal(f.renews.length, 0); await f.broker.close();
@@ -293,8 +294,9 @@ test("an unreadable file while a tick is in flight: neither pass revokes, the ti
     assert.equal(f.revokes.length, 0, `${what}: the early pass of the next tick revokes nothing`);
     slow.release(); await first;
     assert.deepEqual([f.revokes.length, f.renews.length], [0, renewals], `${what}: and the tick in flight, judging after its fleet read, neither revokes nor renews`);
-    // Unreadable past the lease: the store refuses the next renewal, and that attachment is no longer held.
-    for (let n = 0; n < 5; n++) { f.advance(1000); await f.broker.tick(); }
+    // Unreadable until the lease is over: the store refuses the next renewal, and that attachment is no longer held. One
+    // unreadable for longer is forgotten without asking the store (issue #1128, below).
+    for (let n = 0; n < 3; n++) { f.advance(1000); await f.broker.tick(); }
     f.store.renewAuthorization = async (input) => { f.renews.push(input); return input.intentId === out.intentId ? { refused: "authorization-expired" } : { ok: true }; };
     const mine = renewed(f, out.intentId).length, others = renewed(f, theirs.intentId).length;
     unreadable(f, false); f.advance(1000); await f.broker.tick(); f.advance(1000); await f.broker.tick();
@@ -329,6 +331,179 @@ test("a remembered device whose record cannot be read is unknown too, while an e
     const out = await f.launch(undefined, signedIn); f.bind(out); assert.equal((await f.authorize(out, OTHER, signedIn)).ok, true);
     device = verdict; f.advance(1000); await f.broker.tick();
     assert.deepEqual([f.revokes.length, f.renews.length], [revoked, 0], JSON.stringify(verdict));
+    await f.broker.close();
+  }
+});
+
+// A shell registration read that did not answer is no evidence the shell went, and neither is a list that may have left it
+// out: one cut at its cap, or one that left out rows it could not parse (issue #1128). Like an unreadable file (#1122),
+// it revokes nothing and renews nothing, so a read that stays like that lets the five-second lease lapse into
+// "Authorization could not be checked".
+const unansweredReads = [
+  ["unknown tracking", (f) => f.registrations({ sessions: [], unreachable: true })],
+  ["a read that throws", (f) => f.fleetRead(async () => { throw new Error("Command timed out"); })],
+  ["a list cut at its cap without the shell", (f) => f.registrations({ sessions: [], more: 1, unreadable: 0 })],
+  ["a list that left out rows it could not parse", (f) => f.registrations({ sessions: [], more: 0, unreadable: 1 })],
+];
+const answered = (f) => { f.fleetRead(null); f.registrations({ sessions: [f.target], more: 0, unreadable: 0 }); };
+test("a shell registration read that does not answer, or a list that may have left the shell out, renews nothing, revokes nothing, and renewal resumes once a read shows it (issue #1128)", async () => {
+  for (const [what, unanswered] of unansweredReads) {
+    const f = fixture({ idleMs: 3600000 }), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
+    f.advance(1000); await f.broker.tick(); assert.equal(f.renews.length, 1, what);
+    unanswered(f);
+    for (let n = 0; n < 3; n++) { f.advance(1000); await f.broker.tick(); }
+    assert.deepEqual([f.revokes.length, f.renews.length], [0, 1], `${what}: no revocation and no renewal`);
+    answered(f); f.advance(1000); await f.broker.tick();
+    assert.deepEqual([f.revokes.length, f.renews.length], [0, 2], `${what}: still held, so the next read that shows the shell renews it`);
+    assert.equal(f.renews[1].observedAt, AT + 5000, `${what}: from that tick's own clock read`);
+    await f.broker.close();
+  }
+});
+test("a shell gone from a whole list, or one an entry names with another container or nonce, cut list or not, still revokes (issue #1128)", async () => {
+  for (const [what, lost] of [
+    ["gone from a whole list", (f) => f.registrations({ sessions: [], more: 0, unreadable: 0 })],
+    ["another container in a cut list", (f) => f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }], more: 1, unreadable: 0 })],
+    ["another nonce in a list that left out rows", (f) => f.registrations({ sessions: [{ ...f.target, nonce: "c".repeat(32) }], more: 0, unreadable: 1 })],
+  ]) {
+    const f = fixture({ idleMs: 3600000 }), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
+    lost(f); f.advance(1000); await f.broker.tick();
+    assert.deepEqual(f.revokes.map((r) => [r.intentId, r.reason]), [[out.intentId, "session-ended"]], what);
+    assert.equal(f.renews.length, 0, what);
+    await f.broker.close();
+  }
+});
+test("a loss either the shell read or the operator's files prove revokes though the other cannot say (issue #1128)", async () => {
+  for (const [why, change] of [
+    ["shell gone, tokens file unreadable", (f) => { f.registrations({ sessions: [] }); f.unreadable(); }],
+    ["shell replaced, enrollment unreadable", (f) => { f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }] }); f.enrollment("unreadable"); }],
+    // A token read that throws judges nobody, so the shell's proven loss is not held back by it.
+    ["shell gone, token read throws", (f) => { f.registrations({ sessions: [] }); f.throwing(true); }],
+    ["token removed, shell read unanswered", (f) => { f.file.tokens.splice(0, 1); f.registrations({ sessions: [], unreachable: true }); }],
+    ["signed out, shell list cut", (f) => { f.sessions.destroy(f.session.id, "elsewhere"); f.registrations({ sessions: [], more: 1, unreadable: 0 }); }],
+  ]) {
+    const f = fixture({ idleMs: 3600000 }), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
+    change(f); f.advance(1000); await f.broker.tick();
+    assert.deepEqual(f.revokes.map((r) => [r.intentId, r.reason]), [[out.intentId, "session-ended"]], why);
+    assert.equal(f.renews.length, 0, why);
+    await f.broker.close();
+  }
+});
+test("a launch refuses as unavailable when the shell registration read cannot say, as changed when the sign-in ended meanwhile, and as target only for a real absence (issue #1128)", async () => {
+  for (const [what, shape, refused] of [
+    ...unansweredReads.map(([what, shape]) => [what, shape, "unavailable"]),
+    ["gone from a whole list", (f) => f.registrations({ sessions: [], more: 0, unreadable: 0 }), "target"],
+    ["another venue", (f) => f.registrations({ sessions: [{ ...f.target, venue: "openshell" }] }), "target"],
+  ]) {
+    const f = fixture(); shape(f);
+    assert.equal((await f.launch()).refused, refused, what);
+    assert.equal(f.values.size, 0, `${what}: nothing written`);
+    await f.broker.close();
+  }
+  // A cut list, or one that left out rows, that names the shell still launches.
+  const cut = fixture(); cut.registrations({ sessions: [cut.target], more: 3, unreadable: 1 });
+  assert.equal((await cut.launch()).ok, true); await cut.broker.close();
+  // Signed out while that read waited: the launch is this sign-in's no longer, whatever the read says.
+  for (const shape of [(f) => f.registrations({ sessions: [f.target] }), (f) => f.registrations({ sessions: [], unreachable: true })]) {
+    const f = fixture(); shape(f);
+    const slow = f.slowFleet(), waiting = f.launch(); await slow.entered;
+    f.sessions.destroy(f.session.id, "elsewhere"); slow.release();
+    assert.equal((await waiting).refused, "changed"); assert.equal(f.values.size, 0);
+    await f.broker.close();
+  }
+});
+test("a step-up whose shell registration read cannot say refuses as unavailable, and an authorization written before that read is revoked, never left to be redeemed (issue #1128)", async () => {
+  for (const [what, shape] of unansweredReads) {
+    // The read the step-up's context makes, before anything is written.
+    const f = fixture(), out = await f.launch(); f.bind(out); shape(f);
+    assert.equal((await f.context(out)).refused, "unavailable", what);
+    assert.equal((await f.authorize(out)).refused, "unavailable", what);
+    assert.equal(f.values.get(out.intentId).state, "bound", `${what}: nothing written`);
+    await f.broker.close();
+    // The read after the store wrote the authorization. Left unrenewed, its owner key would still let the bound browser
+    // redeem it for up to five seconds.
+    const g = fixture(), opened = await g.launch(); g.bind(opened);
+    const write = g.store.authorizeIntent;
+    g.store.authorizeIntent = async (input) => { const result = await write(input); shape(g); return result; };
+    assert.equal((await g.authorize(opened)).refused, "unavailable", what);
+    assert.deepEqual(g.revokes.map((r) => [r.intentId, r.reason]), [[opened.intentId, "session-ended"]], `${what}: the authorization it wrote is revoked`);
+    answered(g); g.advance(1000); await g.broker.tick();
+    assert.equal(g.renews.length, 0, `${what}: and never renewed`);
+    await g.broker.close();
+  }
+  // A shell gone or replaced after the write is lost, as it always was.
+  for (const lost of [(f) => f.registrations({ sessions: [] }), (f) => f.registrations({ sessions: [{ ...f.target, nonce: "c".repeat(32) }] })]) {
+    const f = fixture(), out = await f.launch(); f.bind(out);
+    const write = f.store.authorizeIntent;
+    f.store.authorizeIntent = async (input) => { const result = await write(input); lost(f); return result; };
+    assert.equal((await f.authorize(out)).refused, "changed");
+    assert.equal(f.values.get(out.intentId).state, "revoked");
+    await f.broker.close();
+  }
+  // A sign-in that ended while that read waited is a launch that changed, whatever the read answers.
+  const f = fixture(), out = await f.launch(); f.bind(out);
+  const write = f.store.authorizeIntent;
+  f.store.authorizeIntent = async (input) => { const result = await write(input); f.fleetRead(async () => { f.sessions.destroy(f.session.id, "elsewhere"); return { sessions: [], unreachable: true }; }); return result; };
+  assert.equal((await f.authorize(out)).refused, "changed", "signed out during an unanswered read");
+  assert.equal(f.values.get(out.intentId).state, "revoked");
+  await f.broker.close();
+});
+
+// An unknown terminal is not renewed, so once its lease is over its owner key has expired and its gateway has ended it
+// as "Authorization could not be checked". The broker then forgets it, unrevoked: a list that stays cut or keeps an
+// unparsable row elsewhere, a read that keeps failing, or a tokens file that stays unreadable would otherwise hold its
+// sign-in's four launch slots, and the console's 256, for good (issue #1128).
+const shellNumbered = (f, n) => ({ ...f.target, id: `gh-${n}`, nonce: String(n).repeat(32), containerId: String(n).repeat(64) });
+const lastingUnknown = [
+  // [what, the lasting state with shells 1 to 4 gone (or unjudged), the state once it answers again]
+  ["a registration elsewhere that does not parse", (f) => f.registrations({ sessions: [shellNumbered(f, 5)], more: 0, unreadable: 1 }), () => {}],
+  ["a list cut at its cap", (f) => f.registrations({ sessions: [shellNumbered(f, 5)], more: 1, unreadable: 0 }), () => {}],
+  ["a read that keeps failing", (f) => f.fleetRead(async () => { throw new Error("Command timed out"); }), (f) => f.fleetRead(null)],
+  ["a tokens file that stays unreadable", (f) => f.unreadable(), (f) => f.unreadable(false)],
+];
+async function fourHeld(f) {
+  f.registrations({ sessions: [1, 2, 3, 4, 5].map((n) => shellNumbered(f, n)), more: 0, unreadable: 0 });
+  for (const n of [1, 2, 3, 4]) { const out = await f.launch({ host: "mini1", id: `gh-${n}`, width: 1440 }); assert.equal(out.ok, true); f.bind(out); assert.equal((await f.authorize(out)).ok, true); }
+  assert.equal((await f.launch({ host: "mini1", id: "gh-5", width: 1440 })).refused, "busy", "four held terminals fill the sign-in's slots");
+}
+test("a terminal unknown past its lease is dropped unrevoked, so the sign-in can launch again; within the lease it is held (issue #1128)", async () => {
+  for (const [what, lasting, answers] of lastingUnknown) {
+    const f = fixture({ idleMs: 3600000 }); await fourHeld(f);
+    const renewals = f.renews.length;
+    lasting(f);
+    // Its lease and one tick more: neither revoked nor renewed, and still held.
+    for (let n = 0; n < 6; n++) { f.advance(1000); await f.broker.tick(); }
+    assert.deepEqual([f.revokes.length, f.renews.length], [0, renewals], `${what}: within the lease, neither revoked nor renewed`);
+    if (what !== "a tokens file that stays unreadable") assert.equal((await f.launch({ host: "mini1", id: "gh-5", width: 1440 })).refused, "busy", `${what}: and still held`);
+    for (let n = 0; n < 2; n++) { f.advance(1000); await f.broker.tick(); }
+    // A long outage of the fleet read says so, not that the sign-in has too many launches.
+    if (what === "a read that keeps failing") assert.equal((await f.launch({ host: "mini1", id: "gh-5", width: 1440 })).refused, "unavailable", `${what}: past the lease`);
+    answers(f); f.advance(1000); await f.broker.tick();
+    assert.deepEqual([f.revokes.length, f.renews.length], [0, renewals], `${what}: past the lease, dropped unrevoked, and nothing is renewed when it answers again`);
+    assert.equal((await f.launch({ host: "mini1", id: "gh-5", width: 1440 })).ok, true, `${what}: the sign-in launches again`);
+    await f.broker.close();
+  }
+  // One never renewed since its step-up: its lease runs from that authorization.
+  const g = fixture({ idleMs: 3600000 }), out = await g.launch(); g.bind(out); assert.equal((await g.authorize(out)).ok, true);
+  g.registrations({ sessions: [], more: 1, unreadable: 0 });
+  for (let n = 0; n < 7; n++) { g.advance(1000); await g.broker.tick(); }
+  g.registrations({ sessions: [g.target], more: 0, unreadable: 0 }); g.advance(1000); await g.broker.tick();
+  assert.deepEqual([g.revokes.length, g.renews.length], [0, 0], "forgotten unrevoked, so not renewed when the list is whole again");
+  await g.broker.close();
+});
+test("a terminal whose read answers again inside its lease is renewed, and one renewed meanwhile counts its lease from that renewal (issue #1128)", async () => {
+  for (const [what, lasting, answers] of lastingUnknown) {
+    const f = fixture({ idleMs: 3600000 }); await fourHeld(f);
+    lasting(f);
+    for (let n = 0; n < 4; n++) { f.advance(1000); await f.broker.tick(); }
+    answers(f); f.registrations({ sessions: [1, 2, 3, 4, 5].map((n) => shellNumbered(f, n)), more: 0, unreadable: 0 });
+    const renewals = f.renews.length; f.advance(1000); await f.broker.tick();
+    assert.equal(f.renews.length - renewals, 4, `${what}: all four renewed`);
+    // Unknown again: its lease now runs from that renewal, so the same stretch holds it.
+    lasting(f);
+    for (let n = 0; n < 5; n++) { f.advance(1000); await f.broker.tick(); }
+    answers(f); f.registrations({ sessions: [1, 2, 3, 4, 5].map((n) => shellNumbered(f, n)), more: 0, unreadable: 0 });
+    f.advance(1000); await f.broker.tick();
+    assert.deepEqual([f.revokes.length, f.renews.length - renewals], [0, 8], `${what}: held and renewed again`);
     await f.broker.close();
   }
 });

@@ -15,7 +15,7 @@ const url = process.env.VALKEY_TEST_URL;
 const sha = value => createHash("sha256").update(value).digest("hex");
 
 /** A driver launched and authorized through the real broker, connected through the real store, attached as a session. */
-async function attachedDriver(t, { now, readTokens = file => ({ file }) } = {}) {
+async function attachedDriver(t, { now, readTokens = file => ({ file }), readSessions = target => ({ sessions: [target] }) } = {}) {
 	const redis = makeRedisClient(url, { disconnectTimeoutMs: 0 }); redis.on("error", () => {});
 	const prefix = `gateway-revocation:${gatewayRandom().replaceAll("-", "_")}:`, real = makeGatewayStore({ redis, prefix });
 	t.after(async () => { const keys = await redis.keys(`${prefix}*`); if (keys.length) await redis.del(...keys); redis.disconnect(); });
@@ -24,7 +24,7 @@ async function attachedDriver(t, { now, readTokens = file => ({ file }) } = {}) 
 	const file = { version: 1, generation: 0, tokens: [{ name: "ops", role: "operator", sha256: sha(token) }] };
 	const sessions = makeSessionStore(), signedIn = sessions.create({ name: "ops", role: "operator", tokenHash: sha(token), generation: 0 });
 	const session = sessions.peek(signedIn.id, file), actor = { name: "ops", role: "operator", session: "a".repeat(12) };
-	const broker = makeGatewayBroker({ store: real, sessions, findToken, readTokens: () => readTokens(file), readRegistry: () => ({ config: { consoleOrigin, hosts: { [target.host]: { origin: gatewayOrigin } } }, digest: "r1" }), readSessions: async () => ({ sessions: [target] }), audit: { append() {} }, schedule: false });
+	const broker = makeGatewayBroker({ store: real, sessions, findToken, readTokens: () => readTokens(file), readRegistry: () => ({ config: { consoleOrigin, hosts: { [target.host]: { origin: gatewayOrigin } } }, digest: "r1" }), readSessions: async () => readSessions(target), audit: { append() {} }, schedule: false });
 	t.after(() => broker.close());
 
 	const launched = await broker.launch({ session, body: { host: target.host, id: target.id, width: 1440 }, origin: consoleOrigin, actor });
@@ -87,6 +87,32 @@ test("a tokens file the console cannot read ends the terminal as unconfirmed onc
 	// Still unreadable when that lease ends (the owner key gone, as a lapse leaves it): the store refuses the next renewal
 	// with the revocation's word, and the answer is read at the session's deadline, which is never later than that
 	// renewal's start plus the lease, before its timer runs.
+	await w.redis.del(auth); await w.broker.tick();
+	assert.equal((await w.real.readIntent(w.launched.intentId)).state, "connected", "still nobody revoked it");
+	w.store.renewAttachment = async input => { const answer = await w.real.renewAttachment(input); at = 20 + GATEWAY_AUTH_MS; return answer; };
+	at = 20; await w.driver.tick();
+	for (let turn = 0; turn < 200 && !w.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+	assert.deepEqual(w.ends, ["authorization-unavailable"], "Authorization could not be checked, never Operator session ended");
+});
+
+test("a shell registration read that keeps failing ends the terminal as unconfirmed once its lease runs out, never as a session end (issue #1128)", { skip: !url && "needs VALKEY_TEST_URL" }, async t => {
+	// A read that times out, one that answers unreachable, and a list cut at its cap without the shell, in turn: none of
+	// them says the shell went.
+	const unanswered = [() => { throw new Error("Command timed out"); }, () => ({ sessions: [], unreachable: true }), () => ({ sessions: [], more: 1, unreadable: 0 })];
+	let at = 0, failing = 0;
+	const w = await attachedDriver(t, { now: () => at, readSessions: target => failing ? unanswered[failing++ % unanswered.length]() : { sessions: [target], more: 0, unreadable: 0 } });
+	await w.broker.tick(); await w.driver.tick();
+	assert.deepEqual(w.ends, [], "renewed through the real broker and store, the driver stays");
+	const auth = `${w.prefix}auth:${w.launched.intentId}`, leased = await w.redis.pexpiretime(auth);
+
+	failing = 1; for (let n = 0; n < unanswered.length; n++) await w.broker.tick();
+	at = 10; await w.driver.tick();
+	assert.deepEqual(w.ends, [], "inside the lease the terminal stays");
+	assert.equal((await w.real.readIntent(w.launched.intentId)).state, "connected", "nobody revoked it");
+	assert.equal(await w.redis.pexpiretime(auth), leased, "and nobody renewed it");
+
+	// Still failing when that lease ends (the owner key gone, as a lapse leaves it): the next renewal is refused with the
+	// revocation's word, read at the session's deadline.
 	await w.redis.del(auth); await w.broker.tick();
 	assert.equal((await w.real.readIntent(w.launched.intentId)).state, "connected", "still nobody revoked it");
 	w.store.renewAttachment = async input => { const answer = await w.real.renewAttachment(input); at = 20 + GATEWAY_AUTH_MS; return answer; };

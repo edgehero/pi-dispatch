@@ -132,6 +132,11 @@ logout, token rotation/revocation, role/generation changes, enrollment changes a
 within the five-second authorization lease. This browser limit is stronger than the native shell's prompt-only
 `TMOUT`, whose behavior is unchanged.
 
+The console also reads the shell registrations every second: a shell that is no longer registered, or that another
+container replaced, detaches at once. A read that does not answer, or one that may have left the shell out (more than
+256 shells registered, or a registration that does not parse), detaches nothing by itself; if it stays that way, the
+terminal ends within the lease as "Authorization could not be checked".
+
 Browser terminals require a window wider than 760 pixels and JavaScript. Narrowing an active window disconnects it.
 This is a supported-layout rule, not a secure physical-device detector. Copy the native command on a phone.
 The terminal supports screen-reader output and a visible **Tab moves focus** option; Ctrl+Shift+M switches that
