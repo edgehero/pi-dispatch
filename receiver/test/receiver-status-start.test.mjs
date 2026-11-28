@@ -26,6 +26,7 @@ test("publication starts only after successful listen, using the socket rather t
 		await startReceiver(f.env, f.deps);
 		assert.deepEqual(f.events.slice(0, 3), ["listen", "publisher", "start"]);
 		const p = f.published(); assert.equal(p.name, "mini1"); assert.equal(p.port, 49155); assert.equal(p.bind, "loopback"); assert.deepEqual(p.forges, ["github"]);
+		assert.deepEqual(p.reads, ["dated-start"], "what this receiver reads (issue #1126): doctor's dated-request line goes by it");
 		assert.equal(await p.client(), await f.queue.client); assert.equal(typeof p.observations.observe, "function"); assert.equal(p.now(), AT);
 	} finally { for (const c of f.closers) c.close(); }
 });

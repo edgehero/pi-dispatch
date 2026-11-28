@@ -50,6 +50,7 @@ import {
 	modelUnknownComment,
 } from "./comment-tables.mjs";
 import { mcpRefusalComment } from "./mcp-preflight.mjs";
+import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT } from "./deferred-start.mjs";
 
 /** The page every anchor points into, relative to the repository root. */
 export const REASONS_DOC = "docs/reasons.md";
@@ -171,6 +172,19 @@ const ROWS = [
 	["wait-refused", "Not run: the wait check reported that its condition will never clear.", "Read the check's answer in the worker log, then fix the condition or the check."],
 	["wait-unanswerable", "Not run: the wait check could not answer several times in a row.", "Run the wait profile's check by hand on the worker to see why it fails."],
 	["wait-expired", "Not run: the job gave up waiting, because its condition did not clear within the maximum wait or number of checks.", "Run the job again once the condition holds, or allow a longer wait."],
+	// Issue #1126, dated requests (deferred-gate.mjs). The two refusals with a fixed comment read it from deferred-start.mjs;
+	// the horizon's and the join's comments carry a number of days and a job id, so their templates stay there.
+	["deferred-start-invalid", DEFERRED_START_INVALID_COMMENT, "Fix the date label (`pi:after:2026-12-01` or `pi:after:2026-12-01T08:00Z`) or the comment's date, then ask again."],
+	["deferred-start-beyond-max", "Not run: the request asks to start further out than this deployment holds a dated request.", "Use a nearer date, or raise PI_DEFERRED_START_MAX_MS on the worker (60 days by default)."],
+	["deferred-start-duplicate", "Not run: another job already holds this request for the same date on this item and flow, and it starts at that date.", "Nothing to fix. The held job carries the request."],
+	["deferred-start-replaced", "Not run: the date of this request was moved, and the job holding the new date replaced this one.", "Nothing to fix. The job holding the new date carries the request."],
+	["deferred-start-pending", "Not run: a dated request for this flow is held on this item, or was cancelled after this job was queued, so the job label starts nothing now. A held job was woken to read the item.", "To run now: remove the date label, then remove the job label and add it again; a job label added a few seconds after the dated request ended starts at once."],
+	["deferred-start-label-removed", "Not run: before its date, the item's labels stopped matching the rule that fired it (a label the rule needs was removed, or one it excludes was added).", "Nothing to fix. Put the labels back as the rule asks to ask for the job again."],
+	["deferred-start-cancelled", "Not run: the date label was removed before its date, which cancels the dated request.", "To run it now, remove the job label and add it again; to hold it again, add a date label."],
+	["deferred-start-item-gone", "Not run: when its date came, the item could no longer be found on the forge.", "Nothing to fix, unless the item moved: then ask again there."],
+	["deferred-start-unreadable", DEFERRED_START_UNREADABLE_COMMENT, "Check the worker's forge credentials and the forge's status, then ask again."],
+	["deferred-start-joined", "Not run: when its date came, a job for the same flow on this item was already queued or running, and the dated request was joined to it.", "Nothing to fix. The running job carries the request."],
+	["deferred-start-trigger-gone", "Not run: when its date came, the trigger fired with `--after` was no longer a cron trigger this host runs.", "Fire the trigger again once it is back in the triggers file."],
 	// ── Models and providers ────────────────────────────────────────────────────────────────────────────────────────
 	["model-unknown", modelUnknownComment(null), "Check the trigger's model and provider names, or fix the overlay `models.json` that `pi-dispatch doctor` names."],
 	["model-failover-no-candidate", "Stopped before starting: none of this job's reviewed models can run safely, so no container was started and nothing was spent.", "Check the trigger's run.fallbackModels, its allowed list, provider credentials, pricing and egress. The worker log names each skipped model and its fixed reason."],

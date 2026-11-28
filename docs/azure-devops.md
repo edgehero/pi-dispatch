@@ -93,6 +93,11 @@ Practical consequences:
 - Adding `pi:fix` to a work item fires. Editing its title afterwards does not.
 - **Removing** a tag never fires.
 - A work item **created** already carrying the tag fires: it changed from having none.
+- **A `pi:after:` date tag** ([dated requests](wait-for.md#dated-requests)) is the one addition matched against the
+  whole new tag set: tagging `pi:after:2026-12-01` on a work item that already carries `pi:fix` dates that job. Removing
+  the date tag or the trigger tag wakes the held job, which reads the work item's `System.Tags` and ends. Azure keeps a
+  tag's spelling project-wide, so if a tag `PI:After:...` was ever created, the date is refused as invalid with a
+  comment: only `pi:after:` in lowercase parses. Pull requests carry no tags here, so only a comment's `after` dates one.
 - Tags are one semicolon-separated string on the wire (`"performance;urgent"`); spacing is trimmed, so
   `a; b` and `a;b` behave the same.
 - The `pi-awaiting-input` tag of a parked job ([sessions](sessions.md#parked-jobs-the-agent-asks-then-waits)) is

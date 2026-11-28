@@ -310,3 +310,24 @@ test("a Fire now preview whose scheduler read never answers ends at its bound an
   assert.equal(closes, 1);
   assert.equal(f.admissions.length, 0, "the allowance is not asked of a Valkey that did not answer the queue");
 });
+
+test("Run after (issue #1126): the planned fire is held until then and says the trigger is read again; a moment passed at the confirm queues nothing", async () => {
+  const f = fixture();
+  const after = NOW + 3 * 86_400_000;
+  const { plan } = await planTriggerFire({ ...f.options, after });
+  assert.deepEqual(plan.deferredStart, { at: after, source: "console" });
+  assert.match(plan.summary[0], /held until 2026-01-05T12:00:10.000Z/);
+  assert.match(plan.message, /reads the trigger again/);
+  const res = await enqueueTriggerFire(plan, f.options);
+  assert.equal(res.ok, true);
+  const { enqueueNonce, deferredStart, dataVersion, ...data } = f.adds[0].data;
+  assert.deepEqual(deferredStart, { at: after, source: "console" });
+  assert.equal(dataVersion, 14, "an older worker holds it rather than run it now");
+  assert.deepEqual(data, plan.schedule.data);
+  f.setNow(after + 1);
+  const late = await enqueueTriggerFire(plan, f.options);
+  assert.match(late.refusal, /The Run after moment has passed since the preview/);
+  assert.equal(f.adds.length, 1);
+  const forged = await enqueueTriggerFire({ ...plan, deferredStart: { at: "soon", source: "console" } }, { ...f.options, now: () => NOW });
+  assert.match(forged.refusal, /has passed/, "a date the planner does not write is never dropped into a run now");
+});

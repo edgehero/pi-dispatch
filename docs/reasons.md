@@ -462,6 +462,99 @@ worker could not run the check often enough.
 
 What to do: run the job again once the condition holds, or allow a longer wait. See [wait-for.md](wait-for.md).
 
+### deferred-start-invalid
+
+A dated request asks to start after a date that cannot be read: a `pi:after:` label that is not a date
+(`pi:after:2026-02-31`, a missing zone on a time), a label that looks like a date label but is not spelled
+`pi:after:` exactly (`PI:After:...`, `pi-after-...`), or a comment whose `after` is followed by no date or a wrong one.
+The worker comments with the grammar and starts nothing. A near miss is refused rather than ignored, since ignoring it
+would run the job now.
+
+What to do: fix the label to `pi:after:2026-12-01` (00:00 UTC that day) or `pi:after:2026-12-01T08:00Z`, or the
+comment's date, and ask again. See [wait-for.md](wait-for.md#dated-requests).
+
+### deferred-start-beyond-max
+
+The dated request asks to start further out than this deployment holds a request (`PI_DEFERRED_START_MAX_MS`, 60 days by
+default). The worker comments and starts nothing.
+
+What to do: use a nearer date, or raise `PI_DEFERRED_START_MAX_MS` on the worker.
+
+### deferred-start-duplicate
+
+Another job already holds the same request, for the same date, on this item and flow. Nothing is posted: this is what a
+forge sending the same label event twice, or another label added beside the date label, looks like.
+
+What to do: nothing. The held job starts at the date.
+
+### deferred-start-replaced
+
+The request's date was moved (a new date label, a second comment with a new date, a second `--after` or "Run after"),
+and the job holding the new date replaced this one. Nothing is posted. A second `--after` in the same minute as the
+first moves nothing: its job id is the trigger's and the minute's, so the queue takes it as the same job, the command
+says nothing new was queued, and the first date stays.
+
+What to do: nothing. The job holding the new date carries the request.
+
+### deferred-start-pending
+
+A job label fired while a dated request for the same flow is held on the item, so the worker did not run it now: a forge
+can re-fire a job rule when a label changes, and a cancel must never turn into "run now". The held job was woken to read
+the item. Nothing is posted.
+
+A job label that fired before a dated request ended because its labels went, and was picked only after (another
+check had deferred it), ends the same way, and so does a console Re-run without a date of the label run while the hold
+waits.
+
+What to do: to run now, remove the date label, then remove the job label and add it again. A job label added a few
+seconds or more after the dated request ended starts at once; one added within about 5 seconds of it ends here too,
+and is added once more.
+
+### deferred-start-label-removed
+
+Before its date, the item's labels stopped matching the rule that fired the dated job, which the worker saw when it read
+the item: the job label was removed, another label the rule needs (an `all` label) was removed, or a label the rule
+excludes (a `none` label) was added. Nothing is posted.
+
+What to do: nothing. Put the labels back as the rule asks to ask for the job again.
+
+### deferred-start-cancelled
+
+The date label was removed before its date, which cancels the dated request. The job label stays on the item. On GitLab
+and Azure DevOps it starts nothing more by itself. On GitHub and Forgejo, a label rule fires again whenever any label is
+added to an item that carries its job label, so adding another label later starts the job at once. Nothing is posted.
+
+What to do: to run it now, remove the job label and add it again; to hold it again, add a date label.
+
+### deferred-start-item-gone
+
+When the date came, the item could no longer be found on the forge (deleted, or moved). Nothing is posted.
+
+What to do: nothing, unless the item moved: then ask again there.
+
+### deferred-start-unreadable
+
+The worker could not read the item for a day from the first read that failed (it tried again from every minute up to
+every 15 minutes), and a dated request only starts against the item as it is then. That first read is at the date, or
+earlier when a label change on the item woke the held job (any label change does on Forgejo), so a forge that stays
+down from an early wake can refuse the request before its date. The worker comments and starts nothing.
+
+What to do: check the worker's forge credentials and the forge's status, then ask again.
+
+### deferred-start-joined
+
+When the date came, a job for the same flow on this item was already queued or running, so the dated request was joined
+to it. The worker comments with that job's id.
+
+What to do: nothing. The running job carries the request.
+
+### deferred-start-trigger-gone
+
+A cron trigger fired with `pi-dispatch run --trigger <id> --after <date>` (or the console's "Run after") was no longer a
+cron trigger this host runs when the date came, so nothing started.
+
+What to do: fire the trigger again once it is back in the triggers file.
+
 ## Models and providers
 
 ### model-unknown

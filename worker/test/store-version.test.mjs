@@ -107,7 +107,7 @@ const jobDataFields = () => {
 };
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 13, "a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 14, "a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");

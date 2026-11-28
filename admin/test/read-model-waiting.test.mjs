@@ -224,7 +224,7 @@ test("readWaiting: each bucket from the worker's record, a hold with no record, 
   assert.equal(by["gh-run"].holder, "gh-parent");
   assert.deepEqual([by["gh-retry"].attempt, by["gh-retry"].attempts, by["gh-retry"].attemptsMade], [2, 3, 1]);
   assert.deepEqual([by["gh-slot"].host, by["gh-slot"].untilAt, by["gh-slot"].recordedAt, by["gh-slot"].dueAt], ["build3", AT + 1000, AT - 1000, AT + 1000]);
-  assert.deepEqual(by["gh-held"].held, { since: AT - 10_000, label: "jira + after 2026-10-15T09:00:00Z", checks: 3, after: AT + 3_600_000, answers: [{ profile: "jira", answer: "hold", at: AT - 60_000 }] });
+  assert.deepEqual(by["gh-held"].held, { since: AT - 10_000, label: "jira + after 2026-10-15T09:00:00Z", checks: 3, after: AT + 3_600_000, answers: [{ profile: "jira", answer: "hold", at: AT - 60_000 }], from: null });
   assert.equal(by["gh-none"].held, null, "a stale member is no hold");
   assert.equal(by["gh-wait"].dueAt, null, "only a delayed job has a due instant");
   assert.equal(v.redis.log.filter(([cmd]) => cmd === "srem").length, 0);
@@ -448,7 +448,7 @@ test("readWaiting: hostile values in the record, the job hash, the hold and the 
   v.hset(deferKey("gh-bad"), { why: "host-slot", at: "12abc", until: String(AT + 1), project: "Shop!", host: "<b>bad</b>", holder: "a b", endpoint: "UPPER", budgetWhy: "Not A Token", trigger: "10000", attempt: "0", attempts: "1001" });
   addJob(v, "pi-jobs", "gh-badwhy", {});
   v.hset(deferKey("gh-badwhy"), { why: "Host Slot\u001b[2J", until: String(AT) });
-  v.hset("wait:job:gh-bad", { since: String(AT - 1), label: `jira\u0007`, checks: "many", after: "soon", "a:jira": `go:${AT}`, "a:bad field": `go:${AT}`, "a:x": "maybe:1", "a:y": "hold:abc", "a:z": `fault:${AT - 5}`, "a:a1": `refuse:${AT}`, "a:b2": `unclear:${AT}`, "a:c3": `go:${AT}` });
+  v.hset("wait:job:gh-bad", { since: String(AT - 1), label: `jira\u0007`, checks: "many", after: "soon", source: "fax", dateLabel: "pi:after:<b>", "a:jira": `go:${AT}`, "a:bad field": `go:${AT}`, "a:x": "maybe:1", "a:y": "hold:abc", "a:z": `fault:${AT - 5}`, "a:a1": `refuse:${AT}`, "a:b2": `unclear:${AT}`, "a:c3": `go:${AT}` });
   v.sadd("wait:held", "gh-bad");
   v.zadd("bull:pi-jobs:delayed", "bad id with spaces", AT * 4096);
   v.lpush("bull:pi-jobs:wait", "x".repeat(201));
@@ -468,6 +468,8 @@ test("readWaiting: hostile values in the record, the job hash, the hold and the 
     after: null,
     // At most four, sorted by profile, each with an answer the worker writes and a decimal instant.
     answers: [{ profile: "a1", answer: "refuse", at: AT }, { profile: "b2", answer: "unclear", at: AT }, { profile: "c3", answer: "go", at: AT }, { profile: "jira", answer: "go", at: AT }],
+    // Issue #1126: a source no worker writes, and a date label outside the quotable charset, name no source.
+    from: null,
   });
   const badwhy = got.rows.find((r) => r.jobId === "gh-badwhy");
   assert.deepEqual([badwhy.why, badwhy.known, badwhy.bucket], [null, false, "none"], "a reason outside the charset is none at all");
@@ -1289,4 +1291,20 @@ test("subscription reset evidence remains separate from the next bounded recheck
   assert.equal(known.resetAt, resetAt);
   assert.equal(unknown.untilAt, AT + 60_000);
   assert.equal(unknown.resetAt, null);
+});
+
+test("readWaiting: a dated hold names where its date came from, from the hold record alone (issue #1126)", async () => {
+  const v = fakeValkey();
+  addJob(v, "pi-jobs", "gh-dated", { dueAt: AT + 3_600_000, record: rec("deferred-start") });
+  v.sadd("wait:held", "gh-dated");
+  v.hset("wait:job:gh-dated", { since: String(AT - 1000), label: "", after: String(AT + 3_600_000), source: "label", dateLabel: "pi:after:2026-12-01" });
+  addJob(v, "pi-jobs", "gh-said", { dueAt: AT + 3_600_000, record: rec("deferred-start") });
+  v.sadd("wait:held", "gh-said");
+  v.hset("wait:job:gh-said", { since: String(AT - 1000), after: String(AT + 3_600_000), source: "comment", dateLabel: "" });
+  const got = await readWaiting(v.redis, { queues: [fakeQueue("pi-jobs")], now: () => AT });
+  const by = Object.fromEntries(got.rows.map((r) => [r.jobId, r]));
+  assert.equal(by["gh-dated"].held.from, "label pi:after:2026-12-01");
+  assert.equal(by["gh-dated"].held.after, AT + 3_600_000);
+  assert.equal(by["gh-dated"].bucket, "check");
+  assert.equal(by["gh-said"].held.from, "comment");
 });

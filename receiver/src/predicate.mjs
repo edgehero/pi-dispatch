@@ -11,6 +11,10 @@
  * forge's gate decidable offline, without a server, a socket, or a queue.
  */
 
+// Issue #1126. Also the boot's version check: a receiver installed beside an older @edgehero/pi-dispatch, whose job builder
+// would drop `deferredStart` and run a dated job now, fails at start here, since that release has no `./deferred-start`.
+import { isDateLabel } from "@edgehero/pi-dispatch/deferred-start";
+
 /** The set of label names present on an issue/PR; non-string names are dropped. */
 export function labelSet(labels) {
 	const arr = Array.isArray(labels) ? labels : [];
@@ -54,6 +58,42 @@ export function matchesRule(L, rule) {
 	if (!all.every((x) => L.has(x))) return false;
 	if (none.some((x) => L.has(x))) return false;
 	return true;
+}
+
+/**
+ * The `<phrase> <flow>` override (the comment route of every forge): the word after the phrase when it is a known flow,
+ * else null, so a comment cannot summon an unlisted flow. ONE copy for the four filters (issue #1126 added the dated
+ * grammar beside it, and four copies of the override next to it were four places for a fix to miss one). `\s+` crosses
+ * a line on purpose, as it always has: only the date grammar is held to one line.
+ */
+export function flowOverrideOf(body, phrase, knownFlows) {
+	if (typeof body !== "string" || typeof phrase !== "string" || phrase === "") return null;
+	const match = body.match(new RegExp(escapeRegExp(phrase) + "\\s+(\\S+)"));
+	return match && knownFlows?.has(match[1]) ? match[1] : null;
+}
+
+/**
+ * Whether removing these labels may cancel a dated hold (issue #1126), so the receiver adds a wake notice: one of them is
+ * a date label, or a positive selector (`any` or `all`) of a rule in `ruleLists`, whose removal ends the hold of a job
+ * that rule made. Any other removal wakes nothing and drops as it always has. `removed` is an iterable of names.
+ */
+export function removalWakes(removed, ruleLists) {
+	for (const name of removed ?? []) {
+		if (isDateLabel(name)) return true;
+		for (const rules of ruleLists ?? []) {
+			for (const rule of rules ?? []) {
+				if ((rule?.predicate?.any ?? []).includes(name) || (rule?.predicate?.all ?? []).includes(name)) return true;
+			}
+		}
+	}
+	return false;
+}
+
+/** The names in `previous` that `current` no longer carries (each a subset's `[{ name }]` list), or null for none. */
+export function removedLabels(previous, current) {
+	const now = labelSet(current);
+	const removed = [...labelSet(previous)].filter((name) => !now.has(name));
+	return removed.length > 0 ? removed : null;
 }
 
 /** Escape a literal string for safe embedding in a RegExp -- the trigger phrase is config, not a pattern. */

@@ -159,7 +159,8 @@ import { readFile as fsReadFile } from "node:fs/promises";
 import { configError, workerName } from "@edgehero/pi-dispatch/config";
 import { judgeValkeyAtStart, makeRedisClient, parseConnection, valkeyClientContext } from "@edgehero/pi-dispatch/connection";
 import { makeGitHubAuth } from "@edgehero/pi-dispatch/get-token";
-import { enqueueGitHubJob, makeQueue } from "@edgehero/pi-dispatch/queue";
+import { enqueueDeferredStartWake, enqueueGitHubJob, makeQueue } from "@edgehero/pi-dispatch/queue";
+import { isDateLabel } from "@edgehero/pi-dispatch/deferred-start";
 import { FORGE_JOB_RETENTION_S } from "@edgehero/pi-dispatch/retention";
 import { POLLER_CYCLE_BEAT_MS, POLLER_GRACE_MS, POLLER_TTL_MAX_MS, makePollerBeat, triggersDigest } from "@edgehero/pi-dispatch/poller-status";
 import { trySteer } from "./steer.mjs";
@@ -239,6 +240,9 @@ export async function startPoller(env = process.env, deps = {}) {
 		signals = sleep === undefined,
 		redis,
 		queueFn,
+		// Issue #1126: how a wake notice is added, `(wake) => Promise`. Left out beside an injected `queueFn`, a wake is
+		// logged and added nowhere, so a test that wires only the job seam sees no queue built for it.
+		wakeFn,
 		localEventStore,
 		selfIdFn,
 		tokenFn,
@@ -338,6 +342,8 @@ export async function startPoller(env = process.env, deps = {}) {
 		// Issue #932: a request the window drops against an ended job gets a notice the worker answers on the issue.
 		enqueue = (job) => enqueueGitHubJob(queue, job, { noticeOnDrop: true, now });
 	}
+	// Issue #1126: a removed date or job label wakes the item's dated holds, through the same queue as the jobs.
+	const enqueueWake = wakeFn ?? (queue ? (wake) => enqueueDeferredStartWake(queue, "github", wake) : async () => {});
 
 	const closeOwned = async () => {
 		if (queue) await queue.close();
@@ -355,7 +361,7 @@ export async function startPoller(env = process.env, deps = {}) {
 	const pollerStatus = makePollerStatusFn({ client: redisClient, name: pollerName, version: RECEIVER_VERSION, now, log: (event, fields) => out({ event, ...fields }) });
 
 	const admitLocal = makeLocalEventAdmission({ client: () => redisClient, store: localEventStore, log: out });
-	const ctx = { cfg, selfId, fetchFn, redis: redisClient, enqueue, admitLocal, out, now, random, resolveCloserAuthority, followTriggers: triggersFollower.follow };
+	const ctx = { cfg, selfId, fetchFn, redis: redisClient, enqueue, enqueueWake, admitLocal, out, now, random, resolveCloserAuthority, followTriggers: triggersFollower.follow };
 
 	// The repo set: explicit POLL_REPOS, or the App installation's list (cfg.repos === null only when
 	// the source is app -- poller-config enforces it). An empty discovery is a config error, not an
@@ -514,7 +520,7 @@ export async function startPoller(env = process.env, deps = {}) {
 			cycleNo++;
 			// `steered` (issue #646) only when a comment steered a run this cycle, so a cycle line without one is unchanged;
 			// `held` (issue #638) by the same rule, when a reply was held for a parking run.
-			out({ event: "poll_cycle", repos: repos.length, fetched: stats.fetched, enqueued: stats.enqueued, notModified: stats.notModified, ...(stats.steered > 0 ? { steered: stats.steered } : {}), ...(stats.held > 0 ? { held: stats.held } : {}), ...(stats.localAccepted > 0 ? { localAccepted: stats.localAccepted } : {}), ms: now() - startedAt });
+			out({ event: "poll_cycle", repos: repos.length, fetched: stats.fetched, enqueued: stats.enqueued, notModified: stats.notModified, ...(stats.steered > 0 ? { steered: stats.steered } : {}), ...(stats.held > 0 ? { held: stats.held } : {}), ...(stats.localAccepted > 0 ? { localAccepted: stats.localAccepted } : {}), ...(stats.woken > 0 ? { woken: stats.woken } : {}), ms: now() - startedAt });
 			if (stopped) {
 				// No wait follows a stop, so the families this cycle polled are due at once: a restart reads the
 				// stop itself.
@@ -856,12 +862,18 @@ async function pollLabelEvents(ctx, api, repo, stats) {
 	const fresh = events
 		.filter((e) => typeof e?.id === "number" && e.id > cursor)
 		.sort((a, b) => a.id - b.id); // oldest first: process in the order the webhooks would have fired
+	// Issue #1126: each label entry routes on the labels at ITS moment, as the webhook for it would have carried them.
+	const labelsAt = labelsAtEachEntry(fresh);
 	for (const ev of fresh) {
 		// Before the close guard reads the rules (issue #947): a cycle can start before an edit while its fetch returns an
 		// event made after it, so a close rule added meanwhile must decide whether this `closed` entry is consumed.
 		ctx.followTriggers();
 		if (ev.event === "labeled" && ev.issue) {
-			await handleLabeledEvent(ctx, api, repo, ev, stats);
+			await handleLabeledEvent(ctx, api, repo, atItsMoment(ev, labelsAt), stats);
+		} else if (ev.event === "unlabeled" && ev.issue) {
+			// Issue #1126: a label taken off may cancel a dated hold. Before this, `unlabeled` entries took the do-nothing
+			// path below; the gate still drops every removal that is neither a date label nor a rule's job label.
+			await handleUnlabeledEvent(ctx, repo, atItsMoment(ev, labelsAt), stats);
 		} else if (ev.event === "closed" && ev.issue && (hasCloseTriggers(ctx.cfg?.triggers?.github) || hasLocalCloseListeners(ctx.cfg?.triggers?.github))) {
 			// The coarse hasCloseTriggers guard IS the byte-identity switch (issue #231): with no close
 			// rule armed, a `closed` entry takes the same do-nothing path every unhandled event always
@@ -909,12 +921,86 @@ async function handleLabeledEvent(ctx, api, repo, ev, stats) {
 	const deliveryId = `poll-e${ev.id}`;
 	if (ev.issue.pull_request != null) {
 		const pr = (await api.get(`/repos/${repo}/pulls/${ev.issue.number}`)).json;
-		const payload = { action: "labeled", sender: { id: ev.actor?.id }, pull_request: pr, repository: { full_name: repo } };
+		// Issue #1126: the pull request as it is now, with the labels it had at this entry's moment.
+		const atMoment = pr !== null && typeof pr === "object" && Array.isArray(ev.issue.labels) ? { ...pr, labels: ev.issue.labels } : pr;
+		const payload = { action: "labeled", sender: { id: ev.actor?.id }, pull_request: atMoment, ...labelOf(ev), repository: { full_name: repo } };
 		await gate(ctx, "pull_request", payload, deliveryId, stats);
 	} else {
-		const payload = { action: "labeled", sender: { id: ev.actor?.id }, issue: ev.issue, repository: { full_name: repo } };
+		const payload = { action: "labeled", sender: { id: ev.actor?.id }, issue: ev.issue, ...labelOf(ev), repository: { full_name: repo } };
 		await gate(ctx, "issues", payload, deliveryId, stats);
 	}
+}
+
+/**
+ * Each `labeled` and `unlabeled` entry's labels at ITS moment (issue #1126), by entry id, for the items that carry or
+ * change a date label: what the webhook for each entry would have carried. The feed gives every entry the item's labels
+ * as they are NOW, so one cycle that saw a date label added, the job label added and the date label taken off again
+ * shows the job label's entry beside no date label, and it would build an undated job that runs now. So, for such an
+ * item, start from the labels as now (its newest entry carries them) and walk the cycle's entries newest first: an
+ * entry's labels are the set after it, and undoing it (taking out a label it added, putting back one it removed) gives
+ * the set before it. Each entry then routes as its webhook would have: the job label beside the date label it had then
+ * queues a dated job, and the later removal wakes and cancels it.
+ *
+ * Only those items. An item whose cycle adds or removes no date label, and whose labels now carry none, is left out
+ * and routes on the labels as now, exactly as before dated requests existed: a job label added and taken off again
+ * inside one cycle starts nothing, and nor does one gone by the fetch with no removal listed (the feed lagging, or a
+ * label deleted from the repository). Within a walked item, too, a label absent now with no removal in the cycle
+ * counts as absent; a date label in that state is answered by the gate's stale-date drop, a wake and no job. Entries
+ * of other kinds read no labels and are not given any.
+ */
+export function labelsAtEachEntry(fresh) {
+	const byItem = new Map();
+	for (const e of fresh) {
+		if ((e?.event !== "labeled" && e?.event !== "unlabeled") || !Number.isInteger(e?.issue?.number)) continue;
+		const list = byItem.get(e.issue.number) ?? [];
+		list.push(e);
+		byItem.set(e.issue.number, list);
+	}
+	const at = new Map();
+	for (const entries of byItem.values()) {
+		const now = entries[entries.length - 1].issue.labels;
+		const state = new Map();
+		for (const label of Array.isArray(now) ? now : []) {
+			const name = typeof label === "string" ? label : label?.name;
+			if (typeof name === "string") state.set(name, label);
+		}
+		if (![...state.keys()].some(isDateLabel) && !entries.some((e) => isDateLabel(e.label?.name))) continue;
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const e = entries[i];
+			const name = e.label?.name;
+			at.set(e.id, [...state.values()]);
+			if (typeof name !== "string") continue;
+			if (e.event === "labeled") state.delete(name);
+			else if (!state.has(name)) state.set(name, { name });
+		}
+	}
+	return at;
+}
+
+/** The entry with its item's labels as they were at its moment (`labelsAtEachEntry`), or as it came. */
+function atItsMoment(ev, labelsAt) {
+	const labels = labelsAt.get(ev.id);
+	return labels === undefined ? ev : { ...ev, issue: { ...ev.issue, labels } };
+}
+
+/**
+ * The event's label as the webhook carries it (issue #1126): its name only, and only when the entry names one. The
+ * item's labels in this feed are as they are NOW, so the gate needs the label the event was about to tell a date label
+ * that was added and taken off again before this cycle from one that is still there.
+ */
+function labelOf(ev) {
+	return typeof ev?.label?.name === "string" ? { label: { name: ev.label.name } } : {};
+}
+
+/**
+ * One `unlabeled` event -> the webhook payload it corresponds to -> the unchanged gate (issue #1126). No pull request
+ * fetch, unlike the labeled twin: a removal never builds a job, and the wake it may produce needs only the number.
+ */
+async function handleUnlabeledEvent(ctx, repo, ev, stats) {
+	const deliveryId = `poll-e${ev.id}`;
+	const isPr = ev.issue.pull_request != null;
+	const payload = { action: "unlabeled", sender: { id: ev.actor?.id }, ...(isPr ? { pull_request: { number: ev.issue.number, labels: ev.issue.labels } } : { issue: ev.issue }), ...labelOf(ev), repository: { full_name: repo } };
+	await gate(ctx, isPr ? "pull_request" : "issues", payload, deliveryId, stats);
 }
 
 /**
@@ -1265,6 +1351,13 @@ async function gate(ctx, eventName, payload, deliveryId, stats) {
 	const local = await ctx.admitLocal({ kind: "github", event: eventName, subset, triggers: ctx.cfg.triggers, selfId: ctx.selfId, authorized: closerAuthorized, deliveryId });
 	if (local.length > 0) stats.localAccepted = (stats.localAccepted ?? 0) + local.length;
 	const result = filter(eventName, subset, ctx.cfg, ctx.selfId, deliveryId, closerAuthorized);
+	// Issue #1126: the wake notices the gate asked for, added before anything else so a throw holds the cursor before this
+	// event and the next cycle adds them again (a replay is the same notice id, so it adds nothing twice).
+	for (const wake of result.wakes ?? []) {
+		await ctx.enqueueWake(wake);
+		stats.woken = (stats.woken ?? 0) + 1;
+		ctx.out({ event: "woken", delivery: deliveryId, repo: wake.repo, target: `${wake.target.type}#${wake.target.number}` });
+	}
 	if (!result.enqueue) {
 		// Issue #638, the webhook arms' `heldBeforeLabelOr` at the poller's seam: a phrase-free reply that missed only the
 		// parked marker is held for an awaitInput run parking on its target; otherwise today's drop.

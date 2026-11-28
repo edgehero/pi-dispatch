@@ -372,6 +372,68 @@ The ceiling on that drift is the one for the tier you used: `PI_WAIT_AFTER_MAX_M
 and `PI_WAIT_MAX_MS` / `PI_WAIT_MAX_CHECKS` (about 20 hours at the defaults) for a profile hold. Pinning the
 sha at enqueue for held jobs specifically is an open question (`OQ-029`), not a setting.
 
+## Dated requests
+
+`run.waitFor`'s `after` is an instant the reviewed triggers file sets for every job of a trigger. A **dated request** is
+the other way round: the person asking for one job says when it may start, on the item itself, and the trigger stays as
+it is. Use it for a job that can only succeed after a known date, such as a third-party quota that resets on the first
+of the month.
+
+| Where | How |
+|---|---|
+| A label | `pi:after:2026-12-01` (00:00 UTC that day) or `pi:after:2026-12-01T08:00Z` beside the job label, on an issue, a pull or merge request, or an Azure work item (as a tag) |
+| A comment | `<phrase> after 2026-12-01`, or `<phrase> <flow> after 2026-12-01T08:00+02:00`, with `after` (in any case) right after the phrase or after one word, on the same line, and followed by a word that starts with a digit (that one word must be a flow name: any other makes an invalid request, refused with the grammar); any other `after` is an ordinary word, so `@pi after this, ...` steers or runs as usual |
+| The CLI | `pi-dispatch run --trigger <cron id> --after 2026-12-01` |
+| The console | the optional **Run after** field on a trigger's Fire now and on a forge or cron run's Re-run |
+
+The job waits in the delayed set, unstarted and unbilled, and shows on the Waitlists as "Dated: starts after ..." with
+where its date came from (`label pi:after:2026-12-01`, `comment`, `console` or `CLI`) and the usual Cancel. It starts
+within a minute after the date. When it wakes it **reads the item once more** and starts against it as it is then: its
+title and body as they are now, and for a pull request the head as it is now. For a label request the read also decides
+whether it runs at all:
+
+- the labels no longer match the rule that fired it (its job label is gone, a label the rule needs is gone, or a label
+  the rule excludes was added): it ends `deferred-start-label-removed`, and nothing is posted;
+- no date label is left: it ends `deferred-start-cancelled`, and nothing is posted;
+- the date moved: it holds again until the new date.
+
+A dated request never starts before its date, not even by a second. Removing a label wakes the hold at once, so the row
+leaves the Waitlists within moments rather than at the date. A
+comment, a console start and a CLI fire check no label: a comment is its own request with its own date, and never takes
+the item's date label. A cron trigger fired with `--after` reads its trigger again at the date and runs it as the
+triggers file says then, or ends `deferred-start-trigger-gone` when the file no longer has it.
+
+**One per item and flow.** Two deliveries of one date make one held job (`deferred-start-duplicate` for the second,
+silently). A new date replaces the held job (`deferred-start-replaced`, silently), so the date you set last is the one
+that holds. Each replica of a `run.replicas` trigger holds its own. A trigger's own `after` and a request's date are
+both honoured: the job holds until the later of the two, and each keeps its own ceiling.
+
+**Refused, with a comment:** a date that cannot be read (`deferred-start-invalid`), including a label that only looks
+like one (`PI:After:...`, `pi-after-...`, `pi:after:2026-02-31`): it is refused rather than ignored, since ignoring it
+would run the job now; a date further out than `PI_DEFERRED_START_MAX_MS` (60 days by default,
+`deferred-start-beyond-max`); and an item that could not be read for a day from its first failed read, at the date or
+at an earlier wake a label change brought (`deferred-start-unreadable`). A date already past when the request comes runs now. When the date comes while a job for
+the same flow on the item is already running, or queued within its 10-minute window, the dated job ends
+`deferred-start-joined` and says which job carries the request.
+
+A comment whose `after` comes after a word that is no known flow and before a word that starts with a digit
+(`/pi tidy after 2026-12-01` with no flow `tidy`) is refused as invalid rather than read as prose, so a misspelt flow
+never runs now; so is a date that does not parse there (`/pi after 2026-13-01`, `/pi after 3pm`). A second `--after` for one trigger in the same minute queues nothing and the first date stays; a later
+one moves it.
+
+### 6. A job label added before its date label starts at once
+
+The receiver dates a job by the labels the item carries when the job label's event arrives. A job label added on its
+own starts the job now, and a date label added a minute later cannot call it back. Add the date label first, or both
+labels in one change. The reverse is safe: a date label alone starts nothing.
+
+To run a held request **now** instead: remove the date label, then remove and add the job label again. A job label that
+fires while a dated hold waits (some forges re-fire the job rule when any label changes), or that fired before the hold
+ended and was picked after it, ends `deferred-start-pending` rather than running, so a cancel can never turn into "run
+now" by accident. The hold ends moments after the date label goes; a job label added a few seconds after that starts
+at once (one within about 5 seconds of the end is taken as the re-fire, and needs adding once more). A console Re-run
+of the label run, without a date, is such a job label too, and ends `deferred-start-pending` while the hold waits.
+
 ## Reference
 
 | Piece | Value |
@@ -384,4 +446,6 @@ sha at enqueue for held jobs specifically is an open question (`OQ-029`), not a 
 | Refused at load | `exclusive`, unknown or misspelled keys, a zone-less `after`, two `after`s, a repeated profile, `on.once`, `run.replicas`, `cron` triggers |
 | Panel | the `held` section (appears only when something waits) with its `h` drill-in (`x` cancels a hold), `dispatch_waits`, `dispatch_wait_cancel`, and `pi-dispatch cancel <jobId>` at a terminal |
 | Version floor | worker 1.6.0, admin 1.6.0, receiver 1.4.0 |
+| Dated requests | `pi:after:<date>` label, `<phrase> [<flow>] after <instant>` comment, `run --trigger <id> --after <instant>`, the console's Run after; `PI_DEFERRED_START_MAX_MS` 5184000000 (60 days); worker, receiver and admin of one release (doctor names a receiver that does not read date labels) |
+| Dated reasons | refused with a comment: `deferred-start-invalid`, `deferred-start-beyond-max`, `deferred-start-unreadable`, `deferred-start-joined`; ended silently: `deferred-start-duplicate`, `deferred-start-replaced`, `deferred-start-pending`, `deferred-start-label-removed`, `deferred-start-cancelled`, `deferred-start-item-gone`, `deferred-start-trigger-gone`; waiting: `deferred-start`, `deferred-start-reread` |
 | Related | [quiet hours](pause-windows.md), [scoped limits](scoped-limits.md), [secrets](secrets.md), [workflows](workflows.md) |

@@ -56,8 +56,8 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		if (res.status === 404 && notFound !== undefined) return notFound;
 		if (!res.ok) {
 			// Status only, never the body: a GitLab error body can echo the request, and the request
-			// carried the token.
-			throw new InfraRetry(`gitlab-host: GET ${path} returned ${res.status}`);
+			// carried the token. The status rides the error too, for a caller that tells a gone item from a blip.
+			throw Object.assign(new InfraRetry(`gitlab-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
 		try {
 			return await res.json();
@@ -226,7 +226,21 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		if (!res.ok) throw new InfraRetry(`gitlab-host: PUT ${path} returned ${res.status}`);
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel };
+	/**
+	 * The item as it is NOW (issue #1126): its label names, title and body, from ONE fresh API call, for a dated request
+	 * held to its date, which starts against the item as it is then and ends when its labels say so. An issue and a pull
+	 * request alike, each from its own collection: GitLab numbers issues and merge requests apart, and `labels` is a list of names. Throws on any failure, with the forge's `status` when it answered: a 404 tells the gate the
+	 * item is gone, anything else re-reads later. Never logs the body or the title.
+	 */
+	async function readItem(projectRef, target, token) {
+		const id = projectId(projectRef);
+		const collection = target?.type === "pull_request" ? "merge_requests" : "issues";
+		const item = await get(`/projects/${id}/${collection}/${encodeURIComponent(target?.number)}`, token);
+		const labels = Array.isArray(item?.labels) ? item.labels.map((label) => (typeof label === "string" ? label : label?.name)).filter((name) => typeof name === "string") : [];
+		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "" };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
 }
 
 /**

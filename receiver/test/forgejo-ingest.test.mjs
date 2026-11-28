@@ -72,9 +72,14 @@ async function drive(handler, req, res, raw) {
 	await p;
 }
 
+/**
+ * Records each job added, and apart from them each wake notice (issue #1126): every `label_updated` wakes the item's
+ * dated holds, since Forgejo's payload carries no diff, so a label delivery adds its job AND a notice.
+ */
 function recordingQueue() {
 	const calls = [];
-	return { calls, queue: { add: async (name, data, opts) => (calls.push({ name, data, opts }), { id: opts?.jobId }) } };
+	const wakes = [];
+	return { calls, wakes, queue: { add: async (name, data, opts) => ((data?.deferredStartWake ? wakes : calls).push({ name, data, opts }), { id: opts?.jobId }) } };
 }
 
 const LABELLED = JSON.stringify({
@@ -85,7 +90,7 @@ const LABELLED = JSON.stringify({
 });
 
 function build({ authorized = true, resolve, forgejo = true, logs = [], cfg: cfgOver = cfg, queue: queueOver } = {}) {
-	const { calls, queue: recording } = recordingQueue();
+	const { calls, wakes, queue: recording } = recordingQueue();
 	const queue = queueOver ?? recording;
 	const handler = makeReceiver({
 		queue,
@@ -94,13 +99,15 @@ function build({ authorized = true, resolve, forgejo = true, logs = [], cfg: cfg
 		log: (o) => logs.push(o),
 		forgejo: forgejo ? { secret: FORGEJO_SECRET, selfId: SELF_ID, resolveAuthority: resolve ?? (async () => ({ authorized })) } : null,
 	});
-	return { handler, calls, logs };
+	return { handler, calls, wakes, logs };
 }
 
 test("a collaborator-labelled issue enqueues exactly one forgejo job and answers 202", async () => {
-	const { handler, calls } = build();
+	const { handler, calls, wakes } = build();
 	const res = mockRes();
 	await drive(handler, mockReq({ raw: LABELLED }), res, LABELLED);
+	// Issue #1126: and one wake notice for the item's dated holds, under the delivery's id, which starts nothing.
+	assert.deepEqual(wakes.map((w) => [w.opts.jobId, w.data.deferredStartWake]), [["fj-fj-guid-1-wake", { v: 1 }]]);
 
 	assert.equal(res.statusCode, 202);
 	assert.equal(calls.length, 1);

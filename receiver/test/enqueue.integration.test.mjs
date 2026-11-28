@@ -309,3 +309,29 @@ for (const reason of ["secret-bundle-trigger-changed", "operator-cancel"]) {
 		}
 	});
 }
+
+test("dated requests in a real Valkey (issue #1126): a dated and an undated one never join, one date joins, a new date does not", { skip }, async () => {
+	const { Queue } = await import("bullmq");
+	const { parseConnection } = await import("@edgehero/pi-dispatch/connection");
+	const queue = new Queue(`recv-it-${crypto.randomUUID()}`, { connection: parseConnection(url) });
+	const send = async (labels) => {
+		const raw = JSON.stringify({ action: "labeled", sender: { id: 1 }, repository: { full_name: "octo/repo" }, issue: { number: 42, title: "T", body: "B", labels: labels.map((name) => ({ name })) } });
+		const req = mockReq({ headers: { "content-type": "application/json", "x-hub-signature-256": sign(SECRET, raw), "x-github-event": "issues", "x-github-delivery": crypto.randomUUID() } });
+		const res = mockRes();
+		await drive(makeReceiver({ queue, selfId: SELF_ID, cfg, log: () => {} }), req, res, raw);
+		return { status: res.statusCode, body: JSON.parse(res.body ?? "{}") };
+	};
+	try {
+		await queue.obliterate({ force: true }).catch(() => {});
+		assert.deepEqual(await send(["pi:frontend"]), { status: 202, body: { status: "queued" } }, "an undated request");
+		assert.deepEqual(await send(["pi:frontend", "pi:after:2026-12-01"]), { status: 202, body: { status: "queued" } }, "a dated one never joins the undated window");
+		assert.deepEqual(await send(["pi:frontend", "pi:after:2026-12-01"]), { status: 202, body: { status: "deduplicated" } }, "two deliveries of one date join");
+		assert.deepEqual(await send(["pi:frontend", "pi:after:2026-12-02"]), { status: 202, body: { status: "queued" } }, "a changed date passes the window");
+		assert.deepEqual(await send(["pi:frontend", "pi:after:nope"]), { status: 202, body: { status: "queued" } }, "an invalid date has a window of its own");
+		const jobs = await queue.getJobs(["waiting", "delayed", "prioritized"]);
+		assert.deepEqual(jobs.map((j) => j.data.deferredStart?.at ?? (j.data.deferredStart ? "invalid" : "none")).sort(), [Date.UTC(2026, 11, 1), Date.UTC(2026, 11, 2), "invalid", "none"].sort());
+	} finally {
+		await queue.obliterate({ force: true }).catch(() => {});
+		await queue.close();
+	}
+});

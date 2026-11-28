@@ -125,6 +125,10 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
       if (changes.length > 0 && changes.every((key) => FLAGS.has(key) && a.run[key] === true && b.run[key] === false)) return unattended(base, "Only existing execution flags are turned off.");
     }
   }
+  // Issue #1126: a dated Fire now or Re-run carries a wait instant, and OQ-029 and CONST-TRIGGER-AUTHOR-GATE say no
+  // model-callable tool writes one: person-only, whatever else the planned start would be allowed.
+  const dated = payload?.plan ?? plan;
+  if ((name === "trigger-fire" || name === "rerun") && (dated?.deferredStart !== undefined || dated?.job?.deferredStart !== undefined)) return { ...base, mode: "person", reason: "A dated start's moment comes from a person at the console, never from a tool." };
   if (name === "rerun") {
     const p = payload?.plan ?? plan;
     if (p?.agentAdmitted === true && ["local", "cron"].includes(p.kind)) return unattended(base, "The local or cron run passes fresh process-granted admission.");

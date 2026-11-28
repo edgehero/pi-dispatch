@@ -993,7 +993,9 @@ function waitText(row, view, orphans, operator, s) {
   const stray = strayQueue(s, row.queue) ? html`. It is in <span class="code">${row.queue}</span>, whose host is not in the registry` : null;
   const since = row.held !== null && typeof row.held === "object" && Number.isSafeInteger(row.held.since) && Number.isFinite(view.now) && view.now >= row.held.since ? html`. Held ${ageText(view.now - row.held.since)}` : null;
   const answers = operator && Array.isArray(row.held?.answers) && row.held.answers.length > 0 ? html`; last answers: ${row.held.answers.map((a, i) => html`${i === 0 ? null : ", "}<span class="code">${a.profile}</span> ${ANSWER_WORDS[a.answer] ?? a.answer}`)}` : null;
-  return html`${said}${held}${stray}${since}${answers}`;
+  // Issue #1126: a dated hold says where its date came from (a label, a comment, the console, the CLI).
+  const from = typeof row.held?.from === "string" ? html`. Dated by the <span class="code">${row.held.from}</span>` : null;
+  return html`${said}${from}${held}${stray}${since}${answers}`;
 }
 
 /**

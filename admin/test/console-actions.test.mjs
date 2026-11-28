@@ -404,9 +404,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"],
     "retry-failed": ["jobId", "queue"], "remove-failed": ["jobId", "queue"], "retry-all-failed": ["queue", "repo"], "remove-all-failed": ["queue", "repo"],
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
-    "trigger-fire": ["index"],
+    "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
-    rerun: ["jobId"], "parked-answer": ["jobId", "text", "decision", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
+    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -3423,6 +3423,17 @@ test("the run's Actions say a cron run is fired again from its trigger for a sch
   const says = (jobId) => /A cron run is fired again by hand from its trigger/.test(String(runActionsPanel(context(jobId))));
   assert.equal(says("repeat:nightly:1760500000000"), true);
   for (const jobId of ["manual:nightly:1760500000000", "manual:nightly:1760500000001", "gh-1"]) assert.equal(says(jobId), false, jobId);
+});
+
+test("Run after (issue #1126) on a re-run: a forge run's reads the item again, a cron run's (scheduled or by hand) the trigger, a folder run has none", () => {
+  const actions = (jobId, kind) => String(runActionsPanel({ data: { run: { record: { jobId, kind, startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} }));
+  for (const jobId of ["repeat:nightly:1760500000000", "manual:nightly:1760500000000"]) {
+    const html = actions(jobId, "local");
+    assert.match(html, /id="rerun-after"/, jobId);
+    assert.match(html, /reads the trigger again at that moment/, jobId);
+  }
+  assert.match(actions("gh-1", "github"), /reads the item again at that moment/);
+  assert.doesNotMatch(actions("local-abc", "local"), /rerun-after/, "a folder run's re-run reads nothing again, so it has no date");
 });
 
 // ---- BullMQ-backed actions on database 13 ------------------------------------------------------------------------------
@@ -6549,4 +6560,28 @@ test("a dispatch run the queue took as a duplicate says the start it used, and a
   assert.equal(done.status, 200, done.text);
   assert.deepEqual(done.json().results.map((r) => [r.jobId, r.ok, r.reason ?? null]), [["gh-a", true, null], ["gh-b", false, "action-unconfirmed"], ["gh-c", false, "action-refused"]]);
   assert.deepEqual(b.audit.rows.filter((r) => r.outcome === "failed").map((r) => [r.target, r.reason]), [["gh-b", "action-unconfirmed"], ["gh-c", "action-refused"]]);
+});
+
+test("Run after (issue #1126): a person's preview hands the judged date to the planner; an agent's or a tool's is refused before any plan", async () => {
+  const at = Date.UTC(2026, 10, 28, 12);
+  for (const name of ["trigger-fire", "rerun"]) {
+    const action = ACTIONS.find((a) => a.name === name);
+    const asked = [];
+    const rm = { planTriggerFire: async (o) => (asked.push(o), { refusal: "stop here" }), planRerun: async (o) => (asked.push(o), { refusal: "stop here" }) };
+    const ctx = (session, surface = "console") => ({ session, surface, now: () => at, fs: {}, a: { rm, env: {}, grantsEnv: {}, paths: { triggersPath: "/t", valkeyUrl: "redis://x.invalid", logsDir: "/l" } }, deps: {}, config: {}, log: () => {} });
+    const body = { index: 0, jobId: "gh-1", after: "2026-12-01" };
+    const agent = await action.preview(body, ctx({ id: "a", name: "bot", role: "agent" }));
+    assert.match(agent.refusal, /Run after is a person's field at the console/, name);
+    const tool = await action.preview(body, ctx({ id: "p", name: "alice", role: "operator" }, "tool"));
+    assert.match(tool.refusal, /Run after is a person's field/, name);
+    assert.equal(asked.length, 0, `${name}: nothing was planned for either`);
+    await action.preview(body, ctx({ id: "p", name: "alice", role: "operator" })).catch(() => null);
+    assert.equal(asked[0].after, Date.UTC(2026, 11, 1), `${name}: the planner gets the judged instant`);
+    for (const [raw, said] of [["nope", /takes a date/], ["2026-11-01", /already passed/], ["2027-06-01", /PI_DEFERRED_START_MAX_MS/]]) {
+      assert.match((await action.preview({ ...body, after: raw }, ctx({ id: "p", name: "alice", role: "operator" }))).refusal, said, `${name} ${raw}`);
+    }
+    asked.length = 0;
+    await action.preview({ index: 0, jobId: "gh-1" }, ctx({ id: "p", name: "alice", role: "operator" })).catch(() => null);
+    assert.equal(asked[0].after, undefined, `${name}: no field, no date`);
+  }
 });

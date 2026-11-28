@@ -121,6 +121,8 @@ import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
 import { hostQueueName, makeQueue, enqueueWatchJob, discoverHostQueuesReporting, QUEUE } from "./queue.mjs";
+import { liveUndatedJob } from "./deferred-gate.mjs";
+import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
 import { NETNS_KEEPER_MIN_AGE_MS, NETNS_KEEPER_YOUNG_MARGIN_MS, runtimeFromFacts } from "./netns-keeper.mjs";
 import { makeBackendRegistry, reapAll, resolveBackendName } from "./backend-registry.mjs";
@@ -1960,6 +1962,14 @@ export async function startWorker(
 	// when THIS host noticed the stall). Another host's handle is opened on first use and joins the closers then; the
 	// array is read at shutdown, not at handoff, which is what makes a late push sound (see `extraClosers` below).
 	const otherHostQueues = new Map();
+	// Issue #1126: a queue by its name, for the dated request's seams (a held job's liveness, its promotion by a wake, the
+	// window owner at its date): the shared queue, this host's own, or another host's, opened as a recovery's is. Only a
+	// name this project builds (`pi-jobs`, or `pi-jobs@<worker name>`): the name comes from a Valkey value, and anything
+	// else reads as the shared queue rather than opening a queue nobody runs.
+	const queueNamed = (name) => {
+		if (typeof name !== "string" || name === QUEUE || !name.startsWith(`${QUEUE}@`) || !WORKER_NAME_RE.test(name.slice(QUEUE.length + 1))) return runtimeQueue;
+		return recoveryQueues.host(name);
+	};
 	const recoveryQueues = {
 		shared: () => runtimeQueue,
 		host: (name) => {
@@ -3294,6 +3304,8 @@ export async function startWorker(
 		// processor, so it is one value with one home; the wait state shares the budget's redis client
 		// because it describes the same delayed jobs that client already reasons about.
 		afterMaxMs: () => config.waitAfterMaxMs,
+		// Issue #1126: the dated request's horizon, PI_DEFERRED_START_MAX_MS, read per pickup from config like its sibling.
+		deferredStartMaxMs: () => config.deferredStartMaxMs,
 		// Issue #888: the deployment's job limits (PI_JOB_IDLE_MINUTES, PI_JOB_STALL_MINUTES, PI_JOB_MAX_MINUTES), read per pickup
 		// from config so they have one home; a trigger's own take precedence (job-limits.mjs `effectiveJobLimits`).
 		jobLimits: () => ({ idleMinutes: config.jobIdleMinutes, stallMinutes: config.jobStallMinutes, maxMinutes: config.jobMaxMinutes }),
@@ -3483,9 +3495,34 @@ export async function startWorker(
 			// The free half of the profile check: whether this deployment declares the name at all. A table
 			// lookup, so it belongs with the gate's other free refusals rather than inside the subprocess.
 			waitProfileDeclared: (name) => typeof config.waitProfiles[name] === "string",
+			// Issue #1126, the dated request's four seams (deferred-gate.mjs). `readItem` is the one fresh read of the item at
+			// its date, through the forge host and the same auth and token mint a status comment uses; it throws on any
+			// failure (the gate re-reads later, and a 404 ends the hold). `promoteHeld` moves a held dated job off the delayed
+			// set on its own queue, so a wake notice, a moved date or a re-fired label wakes it now. `liveWindowOwner` is the
+			// live job that owns an item and flow's plain window at a dated job's date. `freshSchedule` is a cron trigger's
+			// entry as the running schedules have it now, or null when the file no longer has it as a cron trigger here.
+			readItem: async (job) => {
+				const ready = await statusAuth(job);
+				if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
+				const token = await ready.auth.mintToken(job);
+				return await ready.forge.host.readItem(job, job.target, token);
+			},
+			promoteHeld: async ({ queueName, jobId }) => {
+				const held = await queueNamed(queueName).getJob(jobId);
+				if (!held) return "missing";
+				if ((await held.getState()) !== "delayed") return "not-delayed";
+				await held.promote();
+				return "promoted";
+			},
+			liveWindowOwner: (job, dedupId) => liveUndatedJob({ queue: queueNamed(job?.queueName), job, dedupId }),
+			freshSchedule: (triggerId) => {
+				const entry = (schedules.current ?? []).find((s) => s.schedulerId === triggerId);
+				return entry && !entry.unserved ? entry.data : null;
+			},
 			checkWait: makeWaitChecker({ profiles: config.waitProfiles, timeoutMs: config.waitCheckTimeoutMs, log }),
-			isJobLive: async (id) => {
-				const held = await runtimeQueue.getJob(id);
+			isJobLive: async (id, queueName) => {
+				// The shared queue unless the caller names the queue the holder is on (a dated hold, issue #1126).
+				const held = await queueNamed(queueName).getJob(id);
 				if (!held) return false;
 				// EXISTENCE IS NOT LIVENESS, and the difference decides whether a target stays deafened:
 				// `removeOnComplete`/`removeOnFail` keep a finished job's hash for `FORGE_JOB_RETENTION_S`, so a

@@ -2,6 +2,7 @@ import { forgeDeliveryJobId } from "./job-id.mjs";
 import { textMayMatchPhrase } from "./artifacts-comment.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
 import { REASONS } from "./reason-catalog.mjs";
+import { SILENT_REFUSALS } from "./refusal-net.mjs";
 
 /**
  * The binding both receipts share (`INT-FORGE-TERMINAL-RECEIPT`, `INT-FORGE-ENDED-RECEIPT`): an ORIGINAL GitHub polling
@@ -37,6 +38,12 @@ export function terminalReceipt({ job, result }) {
 	return textMayMatchPhrase(bound.phrase, text) ? null : text;
 }
 
+/**
+ * The dated request's ends that post no receipt (issue #1126): derived from the refusal net's silent list, so a silent
+ * dated end added there is silent here too, never one list per place.
+ */
+export const SILENT_DATED_ENDS = new Set(Object.keys(SILENT_REFUSALS).filter((reason) => reason.startsWith("deferred-start-")));
+
 /** The fixed sentence under an ended receipt's marker: how the job ended is the marker's, why is the comment before it. */
 export const ENDED_RECEIPT_SENTENCE = "pi-dispatch ended this job without completing it. The label that started it stays on this item: to ask again, remove the label and add it again. This receipt records how the job ended only; it does not explain or verify anything.";
 
@@ -63,6 +70,10 @@ export function endedReceipt({ job, result = null, error = null } = {}) {
 		reason = recordReasonOf({ error });
 	} else {
 		if (result === null || typeof result !== "object" || result.outcome !== "policy") return null;
+		// Issue #1126: a dated request's silent ends post nothing at all. Each is a request another job carries, or one its
+		// requester withdrew, or an item that is gone, and the receipt's sentence ("the label that started it stays on this
+		// item: to ask again, remove the label and add it again") is false or wrong advice for every one of them.
+		if (SILENT_DATED_ENDS.has(result.reason)) return null;
 		if (result.budgetReserved === false) end = "refused";
 		else if (result.budgetReserved === true) end = "stopped";
 		else return null;

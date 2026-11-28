@@ -74,8 +74,8 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		if (res.status === 404 && notFound !== undefined) return notFound;
 		if (!res.ok) {
 			// Status only, never the body: a Forgejo error body can echo the request, and the request
-			// carried the token.
-			throw new InfraRetry(`forgejo-host: GET ${path} returned ${res.status}`);
+			// carried the token. The status rides the error too, for a caller that tells a gone item from a blip.
+			throw Object.assign(new InfraRetry(`forgejo-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
 		try {
 			return await res.json();
@@ -283,7 +283,24 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 		throw new InfraRetry(`forgejo-host: ${owner}/${name} lists more than ${MAX_LABEL_PAGES} pages of labels`);
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel };
+	/**
+	 * The item as it is NOW (issue #1126): its label names, title and body, from ONE fresh API call, for a dated request
+	 * held to its date, which starts against the item as it is then and ends when its labels say so. An issue and a pull
+	 * request alike: Forgejo's issue view of a pull request carries its labels, title and body. Throws on any failure, with the forge's `status` when it answered: a 404 tells the gate the
+	 * item is gone, anything else re-reads later. Never logs the body or the title.
+	 */
+	async function readItem(ref, target, token) {
+		const [owner, name] = splitRepo(ref);
+		const issue = await get(`/repos/${owner}/${name}/issues/${encodeURIComponent(target?.number)}`, token);
+		return { labels: labelNames(issue?.labels), title: typeof issue?.title === "string" ? issue.title : "", body: typeof issue?.body === "string" ? issue.body : "" };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
+}
+
+/** An item's label names from Forgejo's `labels` list. */
+function labelNames(labels) {
+	return Array.isArray(labels) ? labels.map((label) => label?.name).filter((name) => typeof name === "string") : [];
 }
 
 /**

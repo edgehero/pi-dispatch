@@ -33,7 +33,8 @@
  * a paid run, and it must be visible that it was seen and refused.
  */
 
-import { escapeRegExp, firstMatchingRule, heldCandidateOr, labelSet, matchedLabel, matchesRule, steerModeOf } from "./predicate.mjs";
+import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, matchesRule, steerModeOf } from "./predicate.mjs";
+import { commentDeferredStart, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
 import { findCloseRule } from "./close.mjs";
 import { isRecognizedAction, mapAction } from "./forgejo-subset.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
@@ -70,6 +71,15 @@ export function filterForgejo(eventName, subset, triggers, knownFlows, selfId, a
 	// `synchronized` -- one letter from GitHub's words -- from falling out as unrecognised.
 	const raw = subset.action;
 	const group = triggers ?? {};
+	// Issue #1126: every label change wakes the item's dated holds, because Forgejo's payload carries no diff to tell a
+	// removal from an addition (`label_updated` is sent for both, `label_cleared` for clearing them all). A wake costs the
+	// worker one read of the item and decides nothing on its own, so waking on every change is safe where guessing which
+	// label went is not. Only past the gates above: a stranger's or the harness's own change wakes nothing.
+	const wakeNumber = eventName === "pull_request" ? subset.pull_request?.number : subset.issue?.number;
+	const wakes = (eventName === "issues" || eventName === "pull_request") && (raw === "label_updated" || raw === "label_cleared") && Number.isInteger(wakeNumber)
+		? [{ repo: subset.repository?.full_name, target: { type: eventName === "pull_request" ? "pull_request" : "issue", number: wakeNumber }, trigger: { event: eventName, action: raw, deliveryId, sender: { id: subset.sender.id } } }]
+		: [];
+	const withWakes = (result) => wakes.length > 0 ? { ...result, wakes } : result;
 	// Recognised and deliberately ignored, versus never heard of. Two reasons, because they call for two
 	// different operator responses: one is "that is not a trigger", the other is "check your action
 	// vocabulary against your forge's".
@@ -84,7 +94,7 @@ export function filterForgejo(eventName, subset, triggers, knownFlows, selfId, a
 		resolved = routeComment(subset, group, knownFlows);
 	} else {
 		const action = mapAction(eventName, raw);
-		if (action === null) return unactionable();
+		if (action === null) return withWakes(unactionable());
 		if (eventName === "issues" && LABEL_ACTIONS.has(action)) {
 			resolved = routeIssueLabel(subset, group);
 		} else if (eventName === "issues" && action === "closed") {
@@ -105,7 +115,7 @@ export function filterForgejo(eventName, subset, triggers, knownFlows, selfId, a
 			// mapped action decided WHICH route; it must not also decide which rule.
 			resolved = routePullRequest(subset, group, raw);
 		} else {
-			return { enqueue: false, reason: "unhandled-event" };
+			return withWakes({ enqueue: false, reason: "unhandled-event" });
 		}
 	}
 
@@ -114,8 +124,8 @@ export function filterForgejo(eventName, subset, triggers, knownFlows, selfId, a
 	// built, through the SAME `build` below, so the receiver can hold it for a run that is parking right now and the job
 	// that run starts is byte for byte the one the marker would have produced. Still a drop: nothing here enqueues it.
 	if (matchOnly) return { enqueue: resolved.enqueue === true, ...(resolved.reason ? { reason: resolved.reason } : {}) };
-	if (!resolved.enqueue) return heldCandidateOr(resolved, build);
-	return build(resolved);
+	if (!resolved.enqueue) return withWakes(heldCandidateOr(resolved, build));
+	return withWakes(build(resolved));
 
 	// The job from a resolved route. One function for every route and for the held candidate (issue #638), declared
 	// here so it closes over this delivery's subset and ids.
@@ -179,6 +189,8 @@ export function filterForgejo(eventName, subset, triggers, knownFlows, selfId, a
 			...(resolved.secretFiles !== undefined ? { secretFiles: resolved.secretFiles } : {}),
 			...(resolved.secretsProfile !== undefined ? { secretsProfile: resolved.secretsProfile } : {}),
 			...(resolved.waitFor !== undefined ? { waitFor: resolved.waitFor } : {}),
+			// Issue #1126: the requester's date, its own spread: a dropped date runs the job now.
+			...(resolved.deferredStart !== undefined ? { deferredStart: resolved.deferredStart } : {}),
 			...(resolved.instructions !== undefined ? { instructions: resolved.instructions } : {}),
 			...(resolved.mayMerge === true ? { mayMerge: true, mayMergePolicy: resolved.mayMergePolicy } : {}),
 			...(resolved.resume !== undefined ? { resume: resolved.resume } : {}),
@@ -247,6 +259,7 @@ function routeIssueLabel(subset, triggers) {
 		steer: rule.steer,
 		replicas: rule.replicas,
 		matched: { index: rule.index, type: "label", label: matchedLabel(L, rule.predicate) },
+		deferredStart: labelDeferredStart(subset.issue?.labels, rule.predicate),
 		target: { type: "issue", number: subset.issue?.number, title: subset.issue?.title, body: subset.issue?.body },
 	};
 }
@@ -285,11 +298,7 @@ function routeComment(subset, triggers, knownFlows, assumeParked = false) {
 	if (command === undefined) {
 		// Default to the configured flow; an explicit `<phrase> <flow>` overrides only when `<flow>` is a known
 		// flow name, so a comment cannot summon an unlisted flow.
-		flow = triggers.comment?.defaultFlow;
-		const match = body.match(new RegExp(escapeRegExp(phrase) + "\\s+(\\S+)"));
-		if (match && knownFlows?.has(match[1])) {
-			flow = match[1];
-		}
+		flow = flowOverrideOf(body, phrase, knownFlows) ?? triggers.comment?.defaultFlow;
 		if (flow === null || flow === undefined || flow === "") {
 			return { enqueue: false, reason: "no-flow" };
 		}
@@ -299,6 +308,8 @@ function routeComment(subset, triggers, knownFlows, assumeParked = false) {
 	// `pi/issue-<n>` for something that is already a pull request: wrong work, no error, and a run that
 	// looks successful. The issue number IS the PR number here, exactly as on GitHub.
 	const isPR = subset.isPull === true;
+	// Issue #1126: the dated grammar, on a phrase comment of a flow rule only (filter.mjs's routeComment says why).
+	const deferredStart = phraseHit && command === undefined ? commentDeferredStart(body, phrase, knownFlows) : undefined;
 	return {
 		enqueue: true,
 		...(command !== undefined ? { command } : { flow }),
@@ -325,7 +336,8 @@ function routeComment(subset, triggers, knownFlows, assumeParked = false) {
 		// phrase (a parked reply is an answer to a parked run, never a steer) and never on a command rule (the loader refuses
 		// `steer` beside `command`; checked again here so a drifted file cannot reach a run). The author gate above already
 		// ran: this changes where an admitted comment goes, never who may send one. The `later` grammar is `steerModeOf`'s.
-		...(phraseHit && command === undefined && triggers.comment.steer === true && { steerMode: steerModeOf(body, phrase) }),
+		...(phraseHit && command === undefined && triggers.comment.steer === true && deferredStart === undefined && { steerMode: steerModeOf(body, phrase) }),
+		...(deferredStart !== undefined && { deferredStart }),
 		// The invoking comment rides on the trigger. No author_association: Forgejo has none, and the
 		// authority that admitted this comment was resolved from the API, not read off the body.
 		comment: { body: subset.comment.body },
@@ -365,6 +377,8 @@ function routePullRequest(subset, triggers, action) {
 			steer: rule.steer,
 			replicas: rule.replicas,
 			matched: { index: rule.index, type: "pull_request", action },
+			// Issue #1126: a date label on the pull request dates its label and action jobs alike.
+			deferredStart: labelDeferredStart(pr.labels, rule.predicate),
 			target: {
 				type: "pull_request",
 				number: pr.number,

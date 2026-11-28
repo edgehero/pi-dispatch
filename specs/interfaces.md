@@ -4952,6 +4952,17 @@ different shape rather than an extension of this one.)*
   - `issue.labels[].name` and `pull_request.labels[].name` are consumed as a **set**, evaluated by the
     `{any, all, none}` trigger predicate (`REQ-TRIGGER-AUTHOR-GATE`) — this changes *how* the field is
     used, not which fields are read.
+  - **AMENDED 2026-11-28 (#1126): `label.name`, and the `unlabeled` action on `issues` and `pull_request`.** The label
+    a `labeled` or `unlabeled` delivery added or took off, its name only, is projected (present only when the payload
+    carries one). An `unlabeled` delivery never builds a job: when the removed label is a date label or a positive
+    selector of a label or pull request rule it adds a wake notice (`INT-DEFERRED-START`) and answers
+    `202 {status:"accepted"}`; any other removal drops as `unhandled-event`, as every removal did. A `labeled` delivery
+    whose `label.name` is a date label the item's labels no longer carry drops as `deferred-start-label-gone` with a
+    wake notice and never a job. The item's labels also date the job of every label, auto and review route
+    (`pi:after:`, `INT-DEFERRED-START`); close routes ignore them. The polling source synthesizes `unlabeled` entries
+    of the same `/issues/events` feed into the same shape (no pull request fetch: a removal needs only the number), and
+    puts the entry's `label.name` on its `labeled` subsets too. `unlabeled` stays out of `PR_ACTIONS`, the actions a
+    rule may fire on.
   - For a comment-triggered **forge** job, `comment.body` and `comment.author_association` now ride the job as
     `trigger.comment` into `/job/event.json` and the prompt's fenced data region
     (`INT-CONTAINER-JOB-INPUTS`) — the first time these two fields leave the receiver. The subset itself is
@@ -5041,6 +5052,12 @@ payload is a different shape rather than an extension of GitHub's.
     and for a note event the noteable's `{iid, title, description, labels[].title}` under `issue` or
     `merge_request`.
   - **Everything else is ignored.**
+  - **AMENDED 2026-11-28 (#1126), dated requests (`INT-DEFERRED-START`)**: an update whose `changes.labels` took off a
+    date label or a positive selector of a label or merge request rule (previous minus current) adds a wake notice,
+    whatever the route decided, so one update that moves a date queues the new date and wakes the old. When the ADDED
+    labels hold a date label, the rules match the whole current set, so a date put on an item that already carries its
+    job label dates that job; any other addition still matches only what it added. The current labels date every
+    label and merge request job; a note's `after` dates its own.
   - **The `close` action is consumed** (issue #231), on issues and merge requests, routed to the close
     rules and gated by the existing every-delivery member lookup — the sender IS the closer, so no new
     field and no new mechanism. On an issue, the close route runs FIRST and, when the same delivery also
@@ -5095,6 +5112,10 @@ it — which is precisely why it is separate. "Almost the same" is the shape tha
     labels[].name}`, `comment.body`, `pull_request.{number, title, body, labels[].name, head.{ref, sha,
     repo.full_name}, base.ref}`, `repository.full_name`.
   - **Everything else is ignored.**
+  - **AMENDED 2026-11-28 (#1126), dated requests (`INT-DEFERRED-START`)**: every `label_updated` and `label_cleared`
+    on `issues` or `pull_request` adds a wake notice, after the access gate, because the payload carries no diff to
+    tell a removal from an addition; a `label_updated` still builds its job too, dated by the item's labels.
+    `label_cleared` still starts nothing. A comment's `after` dates its own job.
 - **The action vocabulary is Forgejo's, and the mismatch is SILENT.** `HookEventType.Event()` reports an
   `issue_label` event as `X-GitHub-Event: issues` carrying `"action": "label_updated"`. Read against
   GitHub's vocabulary that passes the event check, fails the action check, and falls out as
@@ -5147,6 +5168,11 @@ with it: no delivery-id header, two actor representations, tags as a string, and
     repository.{id, name, project.{id, name}}}` for a pull request; `resource.comment.{content, author.id}`
     and `resource.pullRequest.*` for a pull-request comment.
   - **Everything else is ignored** — including `message` and `detailedMessage`, which are pre-rendered
+  - **AMENDED 2026-11-28 (#1126), dated requests (`INT-DEFERRED-START`)**: a `workitem.updated` whose `System.Tags`
+    lost a date tag or a positive selector of a tag rule (old minus new) adds one wake notice per repository a tag rule
+    names, since a work item's dated job is keyed on its rule's repository. An ADDED date tag matches the rules against
+    the whole new tag set. The work item's tags date its tag jobs; a pull request carries no tags here, so only a
+    comment's `after` dates a pull request job.
     prose containing the work item's title and are exactly the kind of field that looks convenient and
     drags untrusted text into a place it was never classified for.
 - **The delivery id is in the BODY.** Azure sends no delivery-id header at all, so
@@ -5537,12 +5563,13 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   broken, not newer: JSON keeps the last value, so the file that was reviewed and the file that runs are not the same
   file"); a repeated key whose version does not read newer is shown as leniently as before. `dataVersion` is the same
   rule for a queued job's data (`worker/src/job-data-version.mjs`: `JOB_DATA_VERSION` 3 since #800, 4 since #888,
-  5 since #908, 6 since #911, 7 since #922, 8 since #918, 9 since #919, 10 since #932, 11 since #949, 12 since #1008
-  and 13 since #996; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
+  5 since #908, 6 since #911, 7 since #922, 8 since #918, 9 since #919, 10 since #932, 11 since #949, 12 since #1008,
+  13 since #996 and 14 since #1126; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
   `excludeExtensions` and `excludeExtensionTools` at 3, `idleTimeoutMinutes`, `stallTimeoutMinutes` and
   `maxMinutes` at 4, `mayMerge` and `mayMergePolicy` at 5, `localEvent` and `worker` at 6, `modelSelection` and
   `modelSelectionGeneration` at 7, `privateEndpoints` at 8, `secretFiles` at 9, `duplicateOf` and `windowEndsAt` at
-  10, `auxiliaryModels` at 11 and `maxSubscriptionUsd` at 12, and `JOB_DATA_VALUE_VERSIONS`, the values of its
+  10, `auxiliaryModels` at 11, `maxSubscriptionUsd` at 12, `deferredStart` and `deferredStartWake` at 14, and
+  `JOB_DATA_VALUE_VERSIONS`, the values of its
   top-level fields, frozen, whose one rule answers 13 for a `modelSelection` that holds `weights`). It is a JOB-level field, never
   inside `trigger`, so it never reaches `/job/event.json` or any other `/job` input (`INT-CONTAINER-JOB-INPUTS`), and
   every builder stamps it (`forgeJobOf`, `addLocalJob`, the cron template and the receiver's `fallbackJobOf`) only when
@@ -5574,6 +5601,12 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   and a new `WATCH_SEVERITIES` member a `watchSources` rule in `TRIGGERS_BLOCK_VALUE_VERSIONS`, and a
   new `FORK_THINKING_LEVELS` member a `thinkingLevel` rule in `JOB_DATA_VALUE_VERSIONS`. A list written inline is not
   pinned (`DES-STORE-VERSION-WHEN-NEEDED`'s residuals).
+- **A label predicate's lists take at most `SELECTOR_NAMES_MAX` (256) names, each at most `SELECTOR_NAME_MAX` (400)
+  characters with no control character** (AMENDED 2026-11-28, #1126; `worker/src/deferred-start.mjs`, read by
+  `validatePredicate`). 400 is an Azure DevOps tag's limit, the longest label name of the four forges. A dated job
+  carries its rule's predicate as `deferredStart.requires` and the worker reads it against the same constants
+  (`INT-DEFERRED-START`), so a rule beyond them is refused at load, with a message naming the list and the bound,
+  rather than admitted and then dating every job of it invalid.
 - **A cron `on.id` is at most `CRON_ID_MAX` (176) characters** (AMENDED 2026-10-25, #737 PR 3b;
   `worker/src/triggers.mjs`). The id is its scheduler's key, which every admin surface reads back from Valkey and
   bounds there, since anything holding the Valkey's URL can plant a scheduler and a surface prints the key in running
@@ -7335,7 +7368,7 @@ validator rather than a second copy of it.
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-is-sandbox|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|once-already-spent|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-is-sandbox|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|once-already-spent|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -11494,6 +11527,93 @@ that only the jobs of the triggers naming them may reach through the egress prox
 
 ---
 
+## INT-DEFERRED-START
+
+**Requester → receiver, CLI or console → queue → worker (#1126, `REQ-DEFERRED-START`, `DES-DEFERRED-START`).** The one
+grammar lives in `worker/src/deferred-start.mjs` (`@edgehero/pi-dispatch/deferred-start`), read by all three services.
+
+- **The label**: any label whose trimmed name matches `/^pi\s*[:_-]\s*after/i` is a date label. Only
+  `pi:after:<instant>`, at most 64 characters, parses: `<instant>` is `YYYY-MM-DD` (00:00 UTC) or an instant
+  `run.waitFor`'s `after` accepts (`T` time, optional seconds and fraction, a zone `Z` or `+hh:mm`; an impossible date or
+  time refused, never rolled forward). On an item: no date label, no date; one or more valid, the LATEST; any that does
+  not parse, the whole answer is invalid. A label is quoted back only when it matches `^pi:after:[0-9A-Za-z:+.-]{1,40}$`.
+- **The comment**: `<phrase> after <instant>` or `<phrase> <flow> after <instant>` where `<flow>` is a known flow, at
+  the FIRST occurrence of the phrase, separated by spaces or tabs, on one line, `after` in any case, and a date
+  request only when the NEXT word starts with a digit; then the instant is strict, so `after 2026-13-01` or `after
+  3pm` is invalid (refused with the grammar). Any other `after` is prose, as before this contract: `@pi after this,
+  update the changelog` steers or runs. `<phrase> <word> after <digit...>` is a date request too, invalid when `<word>`
+  is not a known flow. Only a phrase comment of a flow rule: a command rule keeps every word as data, and a
+  phrase-free parked reply is unchanged. A dated comment gets no `steerMode`. It never inherits the item's date label.
+- **The CLI**: `pi-dispatch run --trigger <cron id> --after <instant>`, the only flag allowed beside `--trigger`;
+  refused at the command line when it does not parse, is past, or is beyond the horizon (read from the deployment's
+  `PI_DEFERRED_START_MAX_MS`). `--after` without `--trigger` is refused.
+- **The console**: an optional "Run after" field (`after`) on Fire now (`trigger-fire`) and on a forge or cron run's
+  Re-run (`rerun`), judged as the CLI judges it; refused for a folder run, for an agent session and on the tool surface.
+  `dispatch_trigger_fire` and `dispatch_rerun` refuse `after`, and a plan that carries a date is `person` in the
+  action policy.
+- **The job field**: `deferredStart: { at: <epoch ms>, source: "label"|"comment"|"console"|"cli", label?, requires? }`
+  or `{ invalid: true, source }`, at JOB level (never inside `trigger`, so never in `/job/event.json`), job data version
+  14. `requires: { any?, all?, none? }` is the firing rule's label selectors, which the receiver copies onto every
+  label and pull or merge request route of every forge (a rule with none carries none): each list 1 to 256 names, each
+  a string of 1 to 400 characters with no control byte, no other key, the same bounds the triggers loader holds a
+  label predicate to (`INT-TRIGGERS-FILE-CONTRACT`; one set of constants, `SELECTOR_NAMES_MAX` and `SELECTOR_NAME_MAX`
+  in the leaf), so a loaded rule never dates a job invalid; a `requires` of any other shape reads as invalid (refused),
+  never as no requirement. The worker adds `read: <epoch ms>` once it has read the item at the date. Any
+  other shape reads as invalid.
+- **The semantic key part**: `:after:<at>`, or `:after:x` when invalid, after the flow slot and any fork part and
+  before any `:r<i>` (`REQ-DEDUP-BY-DELIVERY-GUID`).
+- **The wake notice**: `{ kind, repo, projectId?, azure?, target: { type, number }, deferredStartWake: { v: 1 },
+  trigger: { event?, action?, deliveryId, sender? } }`, job data version 14, job id `<delivery job id>-wake` (a second
+  notice of one delivery `-wake1`, and so on), no `deduplication`, on the shared queue. No title, body, labels, flow or
+  run field. The worker promotes the jobs `wait:item:<item>` lists and writes no record; its returned result names no
+  reason.
+- **The keys** (beside `INT-WAIT-PROFILES-CONTRACT`'s, all TTL'd): `wait:dated:<key>` STRING `<at> <queue> <job id>`,
+  the dated lease, where `<key>` is the semantic id without its dated part plus `#<trigger index>` (or `cron:<cron
+  id>` for a hand fire), TTL the hold plus an hour; `wait:item:<item>` HASH `<job id>` to `<queue> <key>`, TTL the
+  longest hold it lists; `wait:ended:<semantic id without its dated part>` STRING `<epoch ms>`, PX one hour, written
+  when a hold ends `deferred-start-cancelled` or `-label-removed`; `wait:woke:<item>` STRING `<epoch ms>`, PX one hour,
+  written when a wake notice for the item is answered. The hold hash `wait:job:<id>` gains `source` and `dateLabel` (a
+  dated hold's), `after` (its date, or the trigger's `after` when that is later), `readFailSince` (the first failed
+  read of a wake: at the date, or at an earlier wake a label change brought) and `wakeAt` (set, keeping the hash's TTL,
+  right before the worker promotes a held job to read early: a wake notice, a re-fired job label, a newer date;
+  cleared at the pickup). A job armed by its date
+  alone (no `run.waitFor`) never writes or reads `wait:done:`. The
+  console reads `source` and `dateLabel` only through the same rule (`from`, "label pi:after:2026-12-01", "comment",
+  "console" or "CLI"), and never a delayed job's data.
+- **The horizon**: `PI_DEFERRED_START_MAX_MS`, default 5184000000 (60 days), a positive integer or the worker refuses to
+  boot; apart from `PI_WAIT_AFTER_MAX_MS`.
+- **The read at the date**: never before it (held while the date is later than now, to the millisecond; the trigger's
+  own `after` keeps the wait gate's one second). A held job picked up before its date reads the item only when
+  `wakeAt` is set and the date is more than 1 s away; any other early pickup (a promoting host's clock ahead of this
+  one, or within the last second) goes back to the date with no read and no lease write, deferred past the date by as
+  much as it came early, at most 30 s, so the next pickup lands at this host's date. A first hold that lands after a
+  wake notice of its item (`wait:woke:` no earlier than its `job.timestamp` less 5 s) is marked woken and picked up
+  again at once. A label request ends `deferred-start-label-removed` when the labels no
+  longer match `requires` (no `any` name, an `all` name missing, a `none` name present); a job without `requires` falls
+  back on `trigger.matched.label`, and on a label route that names none, on at least one label that is not a date
+  label. `-cancelled` when no date label is left. A cron fire re-reads its trigger and keeps the fields the enqueue
+  added that the authored schedule lacks: `enqueueNonce`, `modelSelectionGeneration`, `dataVersion`. `-joined` names
+  the semantic window's owner when it is queued or running, else a running job of the same queue with the same
+  semantic id, from one read of at most 500 running jobs.
+- **Pending**: an undated label job (an issue label, a pull or merge request `labeled` or `label_updated`, an Azure
+  tag) ends `deferred-start-pending` while a dated hold of its item and flow waits, and also when its `job.timestamp`
+  is no later than the `wait:ended:` moment plus 5 seconds (the receiver's clock and the worker's may differ by that
+  much), so a re-fire an earlier gate deferred while the hold ended never runs. A job label added later runs. A console
+  Re-run without a date of a label run is such a job.
+- **Reasons**: defer `deferred-start` and `deferred-start-reread` (`INT-DEFER-REASON-KEY`); record
+  `deferred-start-invalid`, `-beyond-max`, `-duplicate`, `-replaced`, `-pending`, `-label-removed`, `-cancelled`,
+  `-item-gone`, `-unreadable`, `-joined` and `-trigger-gone` (`INT-RUN-HISTORY-FILE-CONTRACT`), each a policy outcome
+  that reserved nothing; only `-invalid`, `-beyond-max`, `-unreadable` and `-joined` comment, and the seven silent ones
+  post no ended receipt (`INT-FORGE-ENDED-RECEIPT`).
+- **The poller's cycle**: for an item whose labels now carry a date label, or whose cycle has an entry adding or
+  removing one, each `labeled` and `unlabeled` entry routes on the item's labels at its own moment: the labels as now
+  (the item's newest entry in the cycle), with the cycle's later entries undone (a label added later taken out, one
+  removed later put back); a label absent now with no removal in the cycle counts as absent. Every other item routes on
+  the labels as now, exactly as before this contract. The stale drop (`deferred-start-label-gone` with a wake) is
+  kept for what the walk cannot show: a removal the feed does not list (a label deleted from the repository), and a
+  webhook delivered late or sent again with labels from after the removal.
+- **Traces to**: `REQ-DEFERRED-START`, `DES-DEFERRED-START`, `CONST-TRIGGER-AUTHOR-GATE`, `OQ-029`.
+
 ## INT-SUBSCRIPTIONS-FILE-CONTRACT
 
 - **Producer/Consumer**: operator → admin extension; the worker exports the validator and reads nothing.
@@ -13002,8 +13122,8 @@ worker/src/steer-framing.mjs (`encodeFrame`, `keyFrame`, `frameMac`, `steerFrame
 
 ## INT-RECEIVER-STATUS-KEY
 
-**Receiver → Valkey → Connections only (#775).** A display, never an admission, routing, doctor or
-webhook-authentication input. Removing it changes no receiver behavior. The shared writer and reader are
+**Receiver → Valkey → Connections only (#775).** A display, never an admission, routing or
+webhook-authentication input; since #1126 doctor reads one field of it, `reads`, for a warning only (below). Removing it changes no receiver behavior. The shared writer and reader are
 `worker/src/receiver-status.mjs`, exported as `@edgehero/pi-dispatch/receiver-status`.
 
 ```
@@ -13024,10 +13144,17 @@ Version 1 is rebuilt by field name; another version, an oversized value (64 KiB)
 bucket, unknown bind, or invalid count is unreadable. The value contains:
 
 ```
-{ v: 1, name, version, startedAt, at, port, bind, forges: [<served forge>],
+{ v: 1, name, version, startedAt, at, port, bind, forges: [<served forge>], reads?: [<word>],
   deliveries: { <forge>: { <word>: { lastAt: <epoch ms>|null,
     hours: [[<UTC hour epoch ms>, <nonnegative safe count>], ...24] } } } }
 ```
+
+`reads` (AMENDED 2026-11-28, #1126) is what the receiver reads beyond the v1 core: `dated-start` (`RECEIVER_READS`),
+the `pi:after:` date labels and dated comments (`INT-DEFERRED-START`). Optional, at most `RECEIVER_READS_MAX` (32)
+words of `[a-z][a-z0-9-]{0,31}`, else the record is unreadable; a word this build does not know is dropped on read, and
+a record without it reads as reading none, which is true of the release that wrote it. `v` stays 1. Doctor warns per
+live receiver whose record lacks `dated-start` while any label trigger exists, since that receiver queues a dated
+request to run now.
 
 The forges are `FORGE_KINDS` itself (`RECEIVER_FORGES`, #824), today `github`, `gitlab`, `forgejo`, `azure`; a
 writer's record includes every forge it knows, including refusals on unserved routes. Served forges describe the
@@ -14746,8 +14873,13 @@ pi-dispatch ended this job without completing it. The label that started it stay
   one that page does not name.
 - No receipt for: a completion (that is `INT-FORGE-TERMINAL-RECEIPT`'s), a park (`awaiting-input`,
   `awaiting-approval`), a returned failure (`recovery-enqueued`, whose run goes on), an attempt the queue retries, a
-  stall the failed listener hands to a recovery, a terminal failure another host settled (`settledElsewhere`), and every
-  job the binding refuses (a webhook GUID delivery, a replica, a recovery, a duplicate notice).
+  stall the failed listener hands to a recovery, a terminal failure another host settled (`settledElsewhere`), every
+  job the binding refuses (a webhook GUID delivery, a replica, a recovery, a duplicate notice), and a dated request's
+  silent ends (issue #1126): `deferred-start-duplicate`, `-replaced`, `-pending`, `-label-removed`, `-cancelled`,
+  `-item-gone` and `-trigger-gone`, the refusal net's silent `deferred-start-*` entries. Each is a request another job
+  carries, one its requester withdrew, or an item or trigger that is gone, so the body's "remove the label and add it
+  again" would be false or wrong advice. The dated ends that comment (`-invalid`, `-beyond-max`, `-unreadable`,
+  `-joined`) get the receipt as any refusal does.
 
 It is posted once, best-effort, through the existing comment adapter, AFTER the comment that says why the job ended:
 the processor awaits a refusal's or a stop's comment (or the refusal net's) before it returns, and the failed listener
@@ -15229,6 +15361,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `wait-supersede` | check | the supersede probe could not answer; `holder` is the delivery holding the target |
   | `wait-aborted` | check | a wait check a restart or a cancel stopped |
   | `wait-unclear` | check | a wait check that answered what the gate cannot read |
+  | `deferred-start` | check | a dated request held until its date (issue #1126, `REQ-DEFERRED-START`), or until the trigger's own `after` when that is later |
+  | `deferred-start-reread` | check | a dated request whose date came and whose read of its item failed; reads it again at `until` |
   | `podman-restart` | ready | rootful Podman's service, restarting |
   | `workspace-unseeded` | ready | the runtime has not yet identified surviving local jobs |
   | `netns-keeper` | ready | the rootless network keeper, too young |
@@ -16490,6 +16624,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-11-28 (#1126) | **NEW `INT-DEFERRED-START`**: the date label and comment grammars, the CLI flag, the console's Run after, the `deferredStart` and `deferredStartWake` job fields (version 14), the `:after:` key part, the wake notice's shape and id, the `wait:dated:`, `wait:item:`, `wait:ended:` and `wait:woke:` keys and the hold hash's new fields (`wakeAt` among them), the firing rule's `requires`, the read at the date (early only when woken, never within a second of it), pending, the poller's per-entry labels for an item that carries or changes a date label, the horizon and the reasons. **`INT-WEBHOOK-PAYLOAD-SUBSET` AMENDED**: `label.name`, the `unlabeled` action on `issues` and `pull_request` (a wake notice or `unhandled-event`, never a job), the stale `labeled` drop, the polling source's `unlabeled` entries. **`INT-GITLAB-PAYLOAD-SUBSET`, `INT-FORGEJO-PAYLOAD-SUBSET` and `INT-AZURE-PAYLOAD-SUBSET` AMENDED**: each forge's removal signal and the added-date-label match against the current set. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, its `dataVersion` bullet: job data version 14; and a new bullet: a label predicate's lists at most 256 names of at most 400 characters with no control character, the bounds `requires` is read against. **`INT-RECEIVER-STATUS-KEY` AMENDED**: the optional `reads` list, and doctor reads it for a warning. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason enum gains the eleven `deferred-start-*` tokens. **`INT-DEFER-REASON-KEY` AMENDED**: `deferred-start` and `deferred-start-reread`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: no receipt for the seven silent `deferred-start-*` ends. **`INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked**: `deferredStart` is job level and never reaches `/job/event.json`; a dated job's event file carries the item's title and body as read at the date in the same fields, and a dated pull request job's has no `head` or `base`, the comment-routed shape already described. **Code evidence**: worker/src/deferred-start.mjs -> datedStartOf, commentDeferredStart, deferredStartKeyPart, deferredStartWakeData, requiresReadable; worker/src/wait-state.mjs -> claimDated, indexItem, hold, noteEnded; worker/src/terminal-receipt.mjs -> SILENT_DATED_ENDS; worker/src/receiver-status.mjs -> RECEIVER_READS, parseReceiverStatus; receiver/src/receiver.mjs -> parseSubset, addWakes; receiver/src/poller.mjs -> handleUnlabeledEvent, labelsAtEachEntry; worker/src/triggers.mjs -> validatePredicate; worker/src/cli.mjs -> runTrigger. |
 | 2026-11-28 (#1123) | **`INT-SANDBOX-GATEWAY-CONTRACT` AMENDED**, its "Authorization lease" bullet: the #1039, #1048 paragraph's "admission ... keeps its own mapping" marked SUPERSEDED, and a dated paragraph: admission reads the store's refusals by the attached terminal's rule from one function (`endingFor`) that the session, its driver controls and the server call; admission's deadline is the redeemed grant's (`redeemedAt`, read before `redeem` is sent, plus `min(GATEWAY_AUTH_MS, authRemainingMs)`, kept as `authUntil`) before the upgrade and `expiresAt` after it; the upgrade check and the roster poll read as a renewal, `startDriver` and `readyWatch` pass the four words and read any other as `authorization-unavailable`; a refusal at the upgrade check completes the upgrade and sends the `ended` frame instead of a 403; a store call that throws during admission is `control-unavailable`; `startDriver` answers `driver-ended` (not its own connection or browser, or a second start), then `authorization-expired` (not `connected`, owner key gone or another's), then `window-lost` (another connection's window), and `readyWatch` answers `window-lost` for a watch window another connection holds, where it said `authorization-expired`. UNCHANGED, checked: `GATEWAY_END_REASONS` and the browser's `GATEWAY_END_WORDS` (every ending was already a member), what the session and its controls answer (the same function, the same words), the 2026-11-02 (#754, #792) paragraph's "A refused upgrade is closed outright" (the cookie, origin, host and admission refusals still are; a store refusal is no longer a refused upgrade), "Runtime transport" (the ending socket accepts no data), the lease arithmetic, the other scripts' words, `REQ-SANDBOX-BROWSER-GATEWAY`. **Code evidence**: gateway/src/endings.mjs -> endingFor, GATEWAY_ANSWERS; gateway/src/server.mjs -> createGatewayServer (authUntil, asked, the upgrade's `ending`, the roster poll, the `startDriver`/`readyWatch` answer, pause); gateway/src/session.mjs -> runGatewaySession; gateway/src/sharing.mjs -> makeSharingController (refusal); worker/src/sandbox-gateway-protocol.mjs -> GATEWAY_SCRIPTS (startDriver, watchReady) |
 | 2026-11-28 (#1122) | **`INT-SANDBOX-GATEWAY-CONTRACT` AMENDED**, its "Authorization lease" bullet, a dated paragraph: both passes of a broker tick judge each held intent live, lost or unknown; unknown is a token-file or enrollment read that answered `{refusal}`, or a session `verdict` of `unjudged` (a remembered device's record the store could not judge), and a loss either read proves wins over the other's unknown; a session the store no longer holds (`holds`: signed out) is lost however the token file reads, and a token answer with neither a file nor a refusal is lost, as before; an unknown intent is neither revoked nor renewed that tick and stays held, so a file read again on the next tick costs nothing and one that stays unreadable lets the lease run out into the gateway's `authorization-unavailable`, a lapsed intent being dropped at its next refused renewal; no revocation with another stored reason, since the gateway does not read it. Before, such a read revoked every held intent with `session-ended`, and every terminal said "Operator session ended". UNCHANGED, checked: the lease arithmetic and the "A disappeared session, changed enrollment, read-only, console restart, unreadable token/control state or unavailable broker ... detaches no later than that lease's expiry" sentence (it holds: an unknown intent is not renewed), the early pass's timing and its one read of each file (#1039, #1048 paragraph), a read that throws (skipped by the early pass, dropped unrenewed by the full one), `launch`, `context` and `authorize` (they refuse anything short of live, as before), the store's scripts and refusal words, `REQ-SANDBOX-BROWSER-GATEWAY` ("One window and expiry": unreadable control state still detaches by the lease's expiry). **Code evidence**: admin/src/console/gateway-broker.mjs -> operator, enrolled, standing, live, registryFor, revokeLost, tick; admin/src/console/sessions.mjs -> makeSessionStore (holds) |
 | 2026-11-28 (#1119) | **`INT-SDK-SESSION-OPTIONS` AMENDED**, (m) and its code block: pi 1.7.0 removed install telemetry, the `enableInstallTelemetry` setting and `PI_TELEMETRY`, so `enforceTelemetryOff` and jobSettings' telemetry key are gone (the image sets no `PI_TELEMETRY` either), and pi now puts `attribution: PI_ATTRIBUTION` in every session request's identity; the runner keeps a job's requests free of pi's attribution headers by setting `identity.attribution` to `null` on every call through either half of its meter (a ModelRuntime call or a legacy pi-ai call), which leaves an operator's configured headers as they were. CORRECTED in the same sentence: the headers that setting gated went to OpenRouter, NVIDIA NIM and OpenCode, not Cloudflare (pi-ai's `utils/identity.js` at 1.6.1 and 1.7.0). The evidence's `dist/core/telemetry.js:6-7` pin is marked gone, with a re-verified-at-1.7.0 note citing `client-identity.js`, `sdk.js:205` and pi-ai's `identity.js`; its other line pins are in files the bump left as they were (`model-runtime.js`), left the same length (`sdk.js`) or changed only below the cited lines (`settings-manager.js`). **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, the steering family's namespace paragraph: the runner assigns only `PI_OFFLINE` now, and `OSC7577_TOKEN` (pi-tui's program resume token, read and deleted before pi starts a child) joins the terminal names pi reads outside its namespace and leaves bindable. UNCHANGED, checked: `INT-CONTAINER-RUNTIME-CONTRACT` (no capability, mount or env name moves; the image's `PI_TELEMETRY` line was never part of it), `INT-RUNNER-EXIT-CODE-PROTOCOL` (an image call under a cap is refused `cost-cap` / `unboundable` as before). **Code evidence**: image/runner/src/config.mjs -> jobSettings; image/runner/run-job.mjs; image/runner/src/usage-meter.mjs -> withoutAttribution, markOptions, wrapModelRuntime, wrapProviderStreams; image/Dockerfile; worker/src/provider-steering.mjs (comment); worker/test/provider-steering.test.mjs -> OUTSIDE_PI_NAMESPACE; worker/test/fixtures/provider-steering-sites.json. |

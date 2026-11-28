@@ -984,10 +984,12 @@ function hiddenOf(f) {
  * nothing is written until its Confirm. The attributes are the console's other action forms' (`panels/common.mjs`
  * `actForm`), `autocomplete="off"` included, so the script's one delegated handler reads both alike.
  */
-export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null }) {
+export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null }) {
   if (typeof action !== "string" || !ACTION_RE.test(action)) throw new RangeError(`kit.actForm: an action is a name the script posts, [a-z0-9-]{1,40}, not ${JSON.stringify(action)}`);
   if (!Array.isArray(hidden)) throw new TypeError("kit.actForm: hidden is a list of fields");
-  return html`<form class="act" data-action="${action}" autocomplete="off">${hidden.map(hiddenOf)}${btn({ type: "submit", kind, label, icon: glyph })}</form>`;
+  // `fields` (issue #1126): visible controls before the button, a kit fragment (`field`); an empty one is not posted.
+  if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.actForm: fields is a fragment the kit built");
+  return html`<form class="act" data-action="${action}" autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph })}</form>`;
 }
 
 // ---- a parked run's question ----------------------------------------------------------------------------------------------------

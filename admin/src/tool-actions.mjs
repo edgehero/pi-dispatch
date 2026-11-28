@@ -86,6 +86,9 @@ export async function toolActionRequest(name, params = {}, { fleet } = {}) {
   if (!action) throw publicToolRefusal("this tool has no declared console action");
   if (["dispatch_retry_failed", "dispatch_remove_failed"].includes(name) && (params.all === true ? params.jobId !== undefined : params.repo !== undefined || params.jobId === undefined)) throw publicToolRefusal("send either jobId or all with optional queue/repo, never both");
   if (name === "dispatch_cancel" && (params.allHeld === true ? params.jobId !== undefined || params.queue !== undefined : params.jobId === undefined)) throw publicToolRefusal("send either jobId with optional queue or allHeld, never both");
+  // Issue #1126: "Run after" is a person's field. No model-callable tool supplies a wait instant (OQ-029), so a fire or a
+  // re-run that names one is refused here, before any plan, rather than run now with the date dropped.
+  if ((name === "dispatch_trigger_fire" || name === "dispatch_rerun") && params.after !== undefined) throw publicToolRefusal("after is a person's field at the console: a tool never sets when a run starts. Nothing was queued");
   let body = { ...params };
   if (name === "dispatch_set" && (params.value === undefined || typeof params.value === "string" && params.value.trim() === "")) action = "setting-unset";
   if (action === "setting-unset") delete body.value;

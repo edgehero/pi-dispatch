@@ -221,6 +221,10 @@ Practical consequences:
 - **Removing** the label fires nothing.
 - An issue **opened** with the label already on it fires once (there is no previous set to diff against),
   which is safe only because the access gate above already ran.
+- **A `pi:after:` date label** ([dated requests](wait-for.md#dated-requests)) is the one addition matched against the
+  whole current set: adding `pi:after:2026-12-01` to an issue that already carries its trigger label dates that job,
+  which then waits until the date. Removing the date label or the trigger label (`changes.labels` lost it) wakes the
+  held job, which reads the issue and ends; moving the date is one update that queues the new date and wakes the old.
 
 ## Merge-request actions are GitLab's own words
 

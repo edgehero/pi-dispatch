@@ -25,7 +25,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { escapeRegExp, firstMatchingRule, heldCandidateOr, labelSet, matchedLabel, matchesRule, steerModeOf } from "./predicate.mjs";
+import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, matchesRule, removalWakes, removedLabels, steerModeOf } from "./predicate.mjs";
+import { commentDeferredStart, hasDateLabel, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
 import { PR_COMMENT_EVENT, PR_EVENTS, WORK_ITEM_EVENTS } from "./azure-subset.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
 
@@ -85,8 +86,21 @@ export function filterAzure(subset, triggers, knownFlows, selfId, authorized, de
 	// built, through the SAME `build` below, so the receiver can hold it for a run that is parking right now and the job
 	// that run starts is byte for byte the one the marker would have produced. Still a drop: nothing here enqueues it.
 	if (matchOnly) return { enqueue: resolved.enqueue === true, ...(resolved.reason ? { reason: resolved.reason } : {}) };
-	if (!resolved.enqueue) return heldCandidateOr(resolved, build);
-	return build(resolved);
+	// Issue #1126: an update whose `System.Tags` lost a date tag, or a positive selector of a tag rule, wakes the work
+	// item's dated holds, whatever the route decided (a date moved is one update that adds and removes). A work item has
+	// no repository of its own: a rule names it, so a dated job is keyed on the rule's, and one wake goes to each
+	// repository a tag rule names. Waking one that holds nothing costs a lookup; missing one leaves a hold to its date.
+	const removed = event === "workitem.updated" && subset.tagChanges ? removedLabels(subset.tagChanges.previous, subset.tagChanges.current) : null;
+	const wakes = [];
+	if (removed !== null && Number.isInteger(subset.target?.number) && removalWakes(removed, [group.label])) {
+		for (const repository of new Set((group.label ?? []).map((rule) => rule.repository).filter((name) => typeof name === "string" && name !== ""))) {
+			const scope = resolveScope(subset, { repository });
+			if (scope !== null) wakes.push({ repo: scope.repo, azure: scope.azure, target: { type: "issue", number: subset.target.number }, trigger: { event, action: "updated", deliveryId, sender: { id: hasId ? actor.id : stableActorId(actor.email) } } });
+		}
+	}
+	const withWakes = (result) => wakes.length > 0 ? { ...result, wakes } : result;
+	if (!resolved.enqueue) return withWakes(heldCandidateOr(resolved, build));
+	return withWakes(build(resolved));
 
 	// The job from a resolved route. One function for every route and for the held candidate (issue #638), declared
 	// here so it closes over this delivery's subset and ids.
@@ -164,6 +178,8 @@ export function filterAzure(subset, triggers, knownFlows, selfId, authorized, de
 			...(resolved.secretFiles !== undefined ? { secretFiles: resolved.secretFiles } : {}),
 			...(resolved.secretsProfile !== undefined ? { secretsProfile: resolved.secretsProfile } : {}),
 			...(resolved.waitFor !== undefined ? { waitFor: resolved.waitFor } : {}),
+			// Issue #1126: the requester's date, its own spread: a dropped date runs the job now.
+			...(resolved.deferredStart !== undefined ? { deferredStart: resolved.deferredStart } : {}),
 			...(resolved.instructions !== undefined ? { instructions: resolved.instructions } : {}),
 			...(resolved.mayMerge === true ? { mayMerge: true, mayMergePolicy: resolved.mayMergePolicy } : {}),
 			...(resolved.resume !== undefined ? { resume: resolved.resume } : {}),
@@ -231,12 +247,14 @@ function routeWorkItemTag(subset, triggers, event) {
 			// Forgejo's `label_cleared` gets.
 			return { enqueue: false, reason: "no-label-change" };
 		}
-		return matchLabelRules(subset, triggers, added, "updated");
+		// Issue #1126: an ADDED date tag matches the rules against the whole new set, so a date put on a work item that
+		// already carries its job tag dates that job; any other addition still matches only what it added.
+		return matchLabelRules(subset, triggers, hasDateLabel(added) ? changes.current : added, "updated", changes.current);
 	}
-	return matchLabelRules(subset, triggers, subset.tags ?? [], "created");
+	return matchLabelRules(subset, triggers, subset.tags ?? [], "created", subset.tags ?? []);
 }
 
-function matchLabelRules(subset, triggers, labels, action) {
+function matchLabelRules(subset, triggers, labels, action, current) {
 	const L = labelSet(labels);
 	const rule = firstMatchingRule(triggers.label, L);
 	if (rule === undefined) {
@@ -266,6 +284,8 @@ function matchLabelRules(subset, triggers, labels, action) {
 		steer: rule.steer,
 		replicas: rule.replicas,
 		matched: { index: rule.index, type: "label", label: matchedLabel(L, rule.predicate) },
+		// Issue #1126: a `pi:after:` tag on the work item dates the job.
+		deferredStart: labelDeferredStart(current, rule.predicate),
 		target: { type: "issue", number: subset.target?.number, title: subset.target?.title, body: subset.target?.body },
 	};
 }
@@ -302,15 +322,13 @@ function routeComment(subset, triggers, knownFlows, targetType, assumeParked = f
 	const command = triggers.comment.command;
 	let flow;
 	if (command === undefined) {
-		flow = triggers.comment?.defaultFlow;
-		const match = body.match(new RegExp(escapeRegExp(phrase) + "\\s+(\\S+)"));
-		if (match && knownFlows?.has(match[1])) {
-			flow = match[1];
-		}
+		flow = flowOverrideOf(body, phrase, knownFlows) ?? triggers.comment?.defaultFlow;
 		if (flow === null || flow === undefined || flow === "") {
 			return { enqueue: false, reason: "no-flow" };
 		}
 	}
+	// Issue #1126: the dated grammar, on a phrase comment of a flow rule only (filter.mjs's routeComment says why).
+	const deferredStart = phraseHit && command === undefined ? commentDeferredStart(body, phrase, knownFlows) : undefined;
 	return {
 		enqueue: true,
 		action: "commented",
@@ -339,7 +357,8 @@ function routeComment(subset, triggers, knownFlows, targetType, assumeParked = f
 		// phrase (a parked reply is an answer to a parked run, never a steer) and never on a command rule (the loader refuses
 		// `steer` beside `command`; checked again here so a drifted file cannot reach a run). The author gate above already
 		// ran: this changes where an admitted comment goes, never who may send one. The `later` grammar is `steerModeOf`'s.
-		...(phraseHit && command === undefined && triggers.comment.steer === true && { steerMode: steerModeOf(body, phrase) }),
+		...(phraseHit && command === undefined && triggers.comment.steer === true && deferredStart === undefined && { steerMode: steerModeOf(body, phrase) }),
+		...(deferredStart !== undefined && { deferredStart }),
 		// No author_association: Azure has none, and the authority that admitted this comment was resolved
 		// from the graph, not read off the body.
 		comment: { body },

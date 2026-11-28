@@ -10,6 +10,7 @@ import { parseConnection, makeRedisClient } from "@edgehero/pi-dispatch/connecti
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { withJobDataVersion } from "@edgehero/pi-dispatch/job-data-version";
+import { DEFERRED_START_SOURCES } from "@edgehero/pi-dispatch/deferred-start";
 import { ALLOWANCE_UNREAD, checkDispatchRun, QUEUE_CLOSE_TIMEOUT_MS } from "./read-model.mjs";
 import { ADD_NOT_SENT_WHY, addNeverLeft, ALREADY_MATCH, dropDeadQueue, boundedClient, connectedQueue, CONFIRM_READ_TIMEOUT_MS, LOOK_FIRST, PAID_PLAN_TIMEOUT_MS, queuedAlready, within } from "./job-actions.mjs";
 import { FILE_WORDS, fileCaseOfError } from "./file-case.mjs";
@@ -51,6 +52,7 @@ export async function planTriggerFire({
   index, triggersPath, url, env = {}, grantsEnv = process.env, overlay = {}, modelEndpoints = null,
   builtinModel = () => null, notional = null, fs = nodeFs, queueFn = makeQueue, parseConnectionFn = parseConnection,
   loadSchedulesFn = loadSchedules, admissionFn = checkDispatchRun, now = Date.now, planTimeoutMs = PAID_PLAN_TIMEOUT_MS, lookAlready = false,
+  after = null,
 } = {}) {
   if (!Number.isSafeInteger(index) || index < 0) return { refusal: "index must be a non-negative trigger index. Nothing was queued." };
   if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "The triggers file is not known here (PI_TRIGGERS_FILE). Nothing was queued." };
@@ -117,8 +119,13 @@ export async function planTriggerFire({
   if (stopped) return stopped;
   // Issue #1008: `notional`, the providers the hosts publish as bound to a subscription with no paid extra usage.
   const reserve = estimateReserve(schedule.data, { overlay, env, modelEndpoints, builtinModel, notional });
-  const summary = [`Fire cron trigger row ${index + 1} (${schedule.schedulerId}) now, once`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`];
-  return { plan: { index, schedulerId: schedule.schedulerId, queue: queueName, schedule, reserve, fileDigest: digest(source), title: "Fire cron trigger now", summary, message: summary.join("\n") }, already };
+  // Issue #1126: "Run after", a date the caller already judged (`requestedAfter`): the run is held until then, and at that
+  // moment the worker reads the trigger from the file again, as `pi-dispatch run --trigger --after` does.
+  const dated = Number.isSafeInteger(after) ? { at: after, source: "console" } : null;
+  const summary = dated
+    ? [`Fire cron trigger row ${index + 1} (${schedule.schedulerId}) once, held until ${new Date(after).toISOString()}`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`, "At that moment the worker reads the trigger again and runs it as the triggers file says then; another dated fire of it moves this one"]
+    : [`Fire cron trigger row ${index + 1} (${schedule.schedulerId}) now, once`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`];
+  return { plan: { index, schedulerId: schedule.schedulerId, queue: queueName, schedule, reserve, fileDigest: digest(source), title: dated ? "Fire cron trigger later" : "Fire cron trigger now", summary, message: summary.join("\n"), ...(dated ? { deferredStart: dated } : {}) }, already };
 }
 
 /**
@@ -131,6 +138,8 @@ export async function planTriggerFire({
  */
 export async function enqueueTriggerFire(plan, options = {}) {
   if (!plan || !Number.isSafeInteger(plan.index) || typeof plan.fileDigest !== "string") return { refusal: "Not a Fire now plan. Nothing was queued." };
+  // A dated plan whose moment passed while it waited for its confirm is not run now in its place: the person asked for later.
+  if (plan.deferredStart !== undefined && (!datedOf(plan.deferredStart) || plan.deferredStart.at <= (options.now ?? Date.now)())) return { refusal: "The Run after moment has passed since the preview. Preview again with a later moment, or without one to fire now. Nothing was queued." };
   const { fs = nodeFs, triggersPath, url, grantsEnv = process.env, admissionFn = checkDispatchRun, queueFn = makeQueue, redisFn = makeRedisClient, parseConnectionFn = parseConnection, now = Date.now, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = options;
   try {
     if (digest(fs.readFileSync(triggersPath, "utf8")) !== plan.fileDigest) return { refusal: changed };
@@ -172,7 +181,9 @@ export async function enqueueTriggerFire(plan, options = {}) {
     // Stamped by the same rule as every builder (`DES-STORE-VERSION-WHEN-NEEDED`), so a worker from before canaries waits for an upgrade instead of paying for a plain run.
     const schedule = canary ? { ...current.schedule, data: withJobDataVersion({ ...current.schedule.data, packageCanary: canary }) } : current.schedule;
     sent = true;
-    const { id: jobId, existing } = await enqueueTriggerRunReporting(queue, schedule, { now: instant, ...(canary ? { jobId: id } : {}) });
+    // Issue #1126: the confirmed plan's date, only in the shape the planner writes; a canary is never dated.
+    const dated = !canary && datedOf(plan.deferredStart) ? { at: plan.deferredStart.at, source: "console" } : null;
+    const { id: jobId, existing } = await enqueueTriggerRunReporting(queue, schedule, { now: instant, ...(canary ? { jobId: id } : {}), ...(dated ? { deferredStart: dated } : {}) });
     if (existing === undefined) return { invalid: `A run may have been queued and one start of this hour was used: ${who} could not verify the queued job. ${LOOK_FIRST}`, partial: true, jobId, queue: current.queue };
     if (existing) return { refusal: `${swallowedRunSentence(jobId, existing)} ${ALLOWANCE_USED}`, deduplicated: true, jobId };
     return { ok: true, jobId, queue: current.queue };
@@ -198,4 +209,9 @@ export async function enqueueTriggerFire(plan, options = {}) {
       // already closed
     }
   }
+}
+
+/** Whether a plan's `deferredStart` is one `planTriggerFire` writes: a whole-number instant from the console. */
+function datedOf(deferredStart) {
+  return deferredStart !== null && typeof deferredStart === "object" && Number.isSafeInteger(deferredStart.at) && deferredStart.source === "console" && DEFERRED_START_SOURCES.includes(deferredStart.source);
 }
