@@ -99,7 +99,6 @@ for (const [name, mutate] of [
   ["read-only", (f) => f.readonly()],
   ["enrollment change", (f) => f.registry.digest = "changed"],
   ["enrollment removed", (f) => f.enrollment("removed")],
-  ["replaced container", (f) => f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }] })],
 ]) test(`${name} revokes original browser authority`, async () => {
   const f = fixture(), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
   mutate(f); await f.broker.tick(); assert.equal(f.revokes.length, 1); assert.equal(f.revokes[0].reason, "session-ended"); assert.equal(f.renews.length, 0); await f.broker.close();
@@ -359,34 +358,65 @@ test("a shell registration read that does not answer, or a list that may have le
     await f.broker.close();
   }
 });
-test("a shell gone from a whole list, or one an entry names with another container or nonce, cut list or not, still revokes (issue #1128)", async () => {
+// A shell whose registration is gone, or names another container, is the shell's loss and not the operator's (issue
+// #1129): the revocation carries its own reason, which the gateway reads before its deadline as "Shell no longer
+// registered" where it said "Operator session ended".
+test("a shell gone from a whole list, or one an entry names with another container or nonce, cut list or not, revokes as no longer registered (issues #1128, #1129)", async () => {
   for (const [what, lost] of [
+    ["replaced container", (f) => f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }] })],
     ["gone from a whole list", (f) => f.registrations({ sessions: [], more: 0, unreadable: 0 })],
     ["another container in a cut list", (f) => f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }], more: 1, unreadable: 0 })],
     ["another nonce in a list that left out rows", (f) => f.registrations({ sessions: [{ ...f.target, nonce: "c".repeat(32) }], more: 0, unreadable: 1 })],
   ]) {
     const f = fixture({ idleMs: 3600000 }), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
     lost(f); f.advance(1000); await f.broker.tick();
-    assert.deepEqual(f.revokes.map((r) => [r.intentId, r.reason]), [[out.intentId, "session-ended"]], what);
+    assert.deepEqual(f.revokes.map((r) => [r.intentId, r.reason]), [[out.intentId, "shell-unregistered"]], what);
     assert.equal(f.renews.length, 0, what);
     await f.broker.close();
   }
 });
-test("a loss either the shell read or the operator's files prove revokes though the other cannot say (issue #1128)", async () => {
-  for (const [why, change] of [
-    ["shell gone, tokens file unreadable", (f) => { f.registrations({ sessions: [] }); f.unreadable(); }],
-    ["shell replaced, enrollment unreadable", (f) => { f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }] }); f.enrollment("unreadable"); }],
+test("a loss either the shell read or the operator's files prove revokes though the other cannot say, and the operator's loss names the ending when both hold (issues #1128, #1129)", async () => {
+  // The early pass revokes a lost operator before the fleet read; a token read that throws there, and reads without the
+  // token in the full judgment, leaves both losses to the full judgment.
+  const tokenGoneAfterAThrow = (f) => { let reads = 0; f.tokenAnswer(() => { if (reads++ === 0) throw new Error("EIO"); return { file: { ...f.file, tokens: f.file.tokens.slice(1) } }; }); };
+  for (const [why, change, reason] of [
+    ["shell gone, tokens file unreadable", (f) => { f.registrations({ sessions: [] }); f.unreadable(); }, "shell-unregistered"],
+    ["shell replaced, enrollment unreadable", (f) => { f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }] }); f.enrollment("unreadable"); }, "shell-unregistered"],
     // A token read that throws judges nobody, so the shell's proven loss is not held back by it.
-    ["shell gone, token read throws", (f) => { f.registrations({ sessions: [] }); f.throwing(true); }],
-    ["token removed, shell read unanswered", (f) => { f.file.tokens.splice(0, 1); f.registrations({ sessions: [], unreachable: true }); }],
-    ["signed out, shell list cut", (f) => { f.sessions.destroy(f.session.id, "elsewhere"); f.registrations({ sessions: [], more: 1, unreadable: 0 }); }],
+    ["shell gone, token read throws", (f) => { f.registrations({ sessions: [] }); f.throwing(true); }, "shell-unregistered"],
+    ["token removed, shell read unanswered", (f) => { f.file.tokens.splice(0, 1); f.registrations({ sessions: [], unreachable: true }); }, "session-ended"],
+    ["signed out, shell list cut", (f) => { f.sessions.destroy(f.session.id, "elsewhere"); f.registrations({ sessions: [], more: 1, unreadable: 0 }); }, "session-ended"],
+    ["token removed, shell gone", (f) => { f.file.tokens.splice(0, 1); f.registrations({ sessions: [] }); }, "session-ended"],
+    ["enrollment changed, shell replaced", (f) => { f.registry.digest = "changed"; f.registrations({ sessions: [{ ...f.target, nonce: "c".repeat(32) }] }); }, "session-ended"],
+    ["token gone in the full judgment alone, shell gone", (f) => { tokenGoneAfterAThrow(f); f.registrations({ sessions: [] }); }, "session-ended"],
+    ["token gone in the full judgment alone, shell replaced", (f) => { tokenGoneAfterAThrow(f); f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }] }); }, "session-ended"],
   ]) {
     const f = fixture({ idleMs: 3600000 }), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
     change(f); f.advance(1000); await f.broker.tick();
-    assert.deepEqual(f.revokes.map((r) => [r.intentId, r.reason]), [[out.intentId, "session-ended"]], why);
+    assert.deepEqual(f.revokes.map((r) => [r.intentId, r.reason]), [[out.intentId, reason]], why);
     assert.equal(f.renews.length, 0, why);
     await f.broker.close();
   }
+});
+test("closing, a launch whose pending time is up and a step-up whose shell went after its write still revoke as a session end, while a pending launch whose shell went revokes as no longer registered (issue #1129)", async () => {
+  const f = fixture(), out = await f.launch(); f.bind(out); assert.equal((await f.authorize(out)).ok, true);
+  await f.broker.close();
+  assert.deepEqual(f.revokes.map((r) => [r.intentId, r.reason]), [[out.intentId, "session-ended"]], "closing");
+  const g = fixture({ idleMs: 3600000 }), waiting = await g.launch();
+  g.advance(GATEWAY_BROKER_LIMITS.pendingMs); await g.broker.tick();
+  assert.deepEqual(g.revokes.map((r) => [r.intentId, r.reason]), [[waiting.intentId, "session-ended"]], "pending time up");
+  await g.broker.close();
+  // No gateway holds a step-up's fresh authorization yet, so no page reads that revocation's reason.
+  const h = fixture(), opened = await h.launch(); h.bind(opened);
+  const write = h.store.authorizeIntent;
+  h.store.authorizeIntent = async (input) => { const result = await write(input); h.registrations({ sessions: [] }); return result; };
+  assert.equal((await h.authorize(opened)).refused, "changed");
+  assert.deepEqual(h.revokes.map((r) => [r.intentId, r.reason]), [[opened.intentId, "session-ended"]], "step-up");
+  await h.broker.close();
+  const k = fixture({ idleMs: 3600000 }), pending = await k.launch(); k.bind(pending);
+  k.registrations({ sessions: [] }); k.advance(1000); await k.broker.tick();
+  assert.deepEqual(k.revokes.map((r) => [r.intentId, r.reason]), [[pending.intentId, "shell-unregistered"]], "a pending launch's shell gone");
+  await k.broker.close();
 });
 test("a launch refuses as unavailable when the shell registration read cannot say, as changed when the sign-in ended meanwhile, and as target only for a real absence (issue #1128)", async () => {
   for (const [what, shape, refused] of [

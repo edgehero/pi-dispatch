@@ -15,6 +15,7 @@ export const GATEWAY_END_WORDS = Object.freeze({
 	"session-ended": ["Operator session ended", "The operator session ended or its authority changed. The browser disconnected and its terminal buffer was cleared. Sign in again from the console."],
 	"authorization-unavailable": ["Authorization could not be checked", "The browser disconnected because the console could not confirm its authority. Nothing is replayed. Return to Sandboxes and try a fresh launch."],
 	"sandbox-ended": ["Sandbox ended", "The existing shell stopped. The gateway starts no replacement container. Inspect its workspace from Sandboxes."],
+	"shell-unregistered": ["Shell no longer registered", "The terminal that opened this shell stopped registering it, or a new container replaced it. The shell may still be running. Nothing is replayed. Open it in your terminal again, then reload Sandboxes."],
 	"runtime-unavailable": ["Sandbox runtime unavailable", "The gateway could not keep the existing sandbox attachment. Nothing is replayed. Inspect the host before a fresh launch."],
 	"audit-unavailable": ["Gateway audit unavailable", "The gateway could not write this attachment's audit. Nothing is replayed. Check the gateway host's audit directory before a fresh launch."],
 	"window-lost": ["This browser window lost its attachment", "This exact attachment is no longer owned by this browser. Return to the console and authorize a fresh launch."],

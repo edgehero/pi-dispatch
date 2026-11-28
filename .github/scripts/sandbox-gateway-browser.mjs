@@ -48,6 +48,9 @@ const prefix = `gateway-browser-${randomBytes(8).toString("hex")}:`;
 let redis, consoleServer, gateway, browser, broker, registration, renewer, stage = "startup";
 const audits = [], requests = [], tlsFronts = [];
 const extraShells = [], allBrowsers = [];
+// Shells whose own terminal has stopped renewing their registration (issue #1129). They stay in `extraShells`, so the
+// cleanup below still removes their containers.
+const unrenewed = new Set();
 const siblingNonce = randomBytes(32).toString("base64url");
 const operatorTokens = new Map(["ops", "lee", "sam", "kim", "pat"].map(person => [person, person === "ops" ? token : `pdc_${randomBytes(32).toString("base64url")}`]));
 async function port() { const s = createServer(); await new Promise((r) => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise((r) => s.close(r)); return p; }
@@ -62,7 +65,7 @@ try {
   registration = { v: 1, host, id: runId, nonce, containerId: inspected.Id, venue, by: "browser-smoke", since: Date.now(), at: Date.now() };
   redis = makeRedisClient(process.env.VALKEY_TEST_URL, { noOfflineQueue: true, lazyConnect: true, disconnectTimeoutMs: 0 }); redis.on("error", () => {}); await redis.connect();
   await renewSandboxSession(redis, registration);
-  renewer = setInterval(() => { for (const shell of [registration, ...extraShells]) void renewSandboxSession(redis, shell).catch(() => {}); }, 1000);
+  renewer = setInterval(() => { for (const shell of [registration, ...extraShells]) if (!unrenewed.has(shell)) void renewSandboxSession(redis, shell).catch(() => {}); }, 1000);
   const consolePort = await port(), gatewayPort = await port();
   // Different sites, not merely different ports: Strict cookies are genuinely withheld on both return GETs.
   const consoleOrigin = tls ? `https://${TLS_CONSOLE_HOST}:${consolePort}` : `http://localhost:${consolePort}`;
@@ -784,6 +787,21 @@ try {
   await exec(bin, ["rm", "-f", ...(venue === "podman" ? ["--time=0"] : []), name]);
   await until("(document.querySelector('.wb-pane[data-active=true] [data-terminal-state-title]')||document.getElementById('gateway-state-title')).textContent==='Sandbox ended'", 6500);
   await capture("sandbox-ended-light");
+
+  // Last, on a shell of its own, so no later stage loses one: a registration that goes while its container runs, as when
+  // the terminal that opened it closes or its host stops answering. The page names the shell, never the operator's
+  // session, and says it may still run (issue #1129).
+  stage = "shell registration gone"; on(owner, "ops");
+  const unregistered = await extraShell(4);
+  await launch("light", 1440, { id: unregistered.id });
+  unrenewed.add(unregistered);
+  // A renewal already sent could land after the release and register the shell again, so the release waits it out.
+  await sleep(1500);
+  await releaseSandboxSession(redis, unregistered);
+  assert.equal((await liveShells()).sessions.some(shell => shell.id === unregistered.id), false, "its registration is gone");
+  await until("(document.querySelector('.wb-pane[data-active=true] [data-terminal-state-title]')||document.getElementById('gateway-state-title'))?.textContent==='Shell no longer registered'", 6500);
+  assert.equal((await exec(bin, ["inspect", "-f", "{{.State.Running}}", unregistered.containerId])).stdout.trim(), "true", "its container still runs");
+  await capture("shell-unregistered-light");
   for (const logsDir of [config.logsDir, join(work, "gateway-logs")]) {
     const directory = join(logsDir, "console-audit");
     const raw = fs.readdirSync(directory).filter((n) => n.endsWith(".jsonl")).map((n) => fs.readFileSync(join(directory, n), "utf8")).join("");
@@ -797,7 +815,7 @@ try {
     assert.equal(stored.find(c=>c.name==='__Host-pdg_browser'&&c.domain===TLS_GATEWAY_HOST)?.secure, true);
     assert.equal(await evaluate("isSecureContext"), true);
   }
-  console.log(`Gateway browser ${venue} ${tls ? "TLS" : "HTTP loopback"}: real two-site step-up, xterm I/O/edit/Unicode/keyboard, 6 theme-width renders, safe output, detach, roles, phone, no-JavaScript, revocation, four terminals, three watchers in separate browsers, every watch ending, a frozen driver, the real pi TUI in a pane and external end passed.`);
+  console.log(`Gateway browser ${venue} ${tls ? "TLS" : "HTTP loopback"}: real two-site step-up, xterm I/O/edit/Unicode/keyboard, 6 theme-width renders, safe output, detach, roles, phone, no-JavaScript, revocation, four terminals, three watchers in separate browsers, every watch ending, a frozen driver, the real pi TUI in a pane, external end and a shell no longer registered passed.`);
 } catch (error) {
   console.error(`Failed in stage: ${stage}`);
   throw error;

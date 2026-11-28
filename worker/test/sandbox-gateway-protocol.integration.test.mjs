@@ -151,6 +151,45 @@ test("readyWatch tells a watch window another connection took apart from a revok
 	} finally { await f.close(); }
 });
 
+test("a script that refuses an intent revoked because its shell is no longer registered answers that word, after its identity checks, and every other answer stays (issue #1129)", { skip: !url && "needs VALKEY_TEST_URL" }, async () => {
+	// The broker revokes every intent on a lost shell in one tick, its watchers' too, with the shell's word; any other
+	// revocation keeps the word a lapse has, which the gateway reads by its deadline.
+	for (const [reason, word] of [["shell-unregistered", "shell-unregistered"], ["session-ended", "authorization-expired"]]) {
+		const f = await observerFixture();
+		try {
+			const enabled = await f.store.setWatching({ ...f.identity(f.driver), enabled: true }); assert.equal(enabled.ok, true);
+			const watch = await f.bound("watch", { intentId: f.driver.intentId, connectionId: f.driver.connectionId, epoch: enabled.room.epoch });
+			assert.equal((await f.authorize(watch, { ...f.actor, name: "lee" })).ok, true); assert.equal((await f.connect(watch)).ok, true);
+			for (const m of [watch, f.driver]) assert.equal((await f.store.revoke({ intentId: m.intentId, owner: m.owner, reason })).ok, true);
+			assert.equal((await f.otherProcess.renewAttachment(f.identity(f.driver))).refused, word, `${reason}: a driver's renewal`);
+			assert.equal((await f.otherProcess.renewAttachment(f.identity(watch))).refused, word, `${reason}: a watcher's renewal reads its own revocation, not its driver's end`);
+			assert.equal((await f.store.readyWatch(f.identity(watch))).refused, word, `${reason}: readying a watch`);
+			for (const [control, input] of [["setWatching", { enabled: false }], ["removeWatcher", { watcherKey: gatewayHash(watch.intentId) }], ["acknowledgeRoster", { revision: 0 }], ["updateGeometry", { cols: 90, rows: 30 }]]) {
+				assert.equal((await f.store[control]({ ...f.identity(f.driver), ...input })).refused, word, `${reason}: ${control}`);
+			}
+			// A request that is not the intent's own connection or browser learns nothing of its reason.
+			for (const other of [{ connectionId: gatewayRandom() }, { browserHash: gatewayHash("another browser") }]) {
+				assert.equal((await f.store.renewAttachment({ ...f.identity(f.driver), ...other })).refused, "authorization-expired", `${reason}: renewal ${Object.keys(other)}`);
+				assert.equal((await f.store.renewAttachment({ ...f.identity(watch), ...other })).refused, "authorization-expired", `${reason}: watch renewal ${Object.keys(other)}`);
+				assert.equal((await f.store.readyWatch({ ...f.identity(watch), ...other })).refused, "authorization-expired", `${reason}: readyWatch ${Object.keys(other)}`);
+				assert.equal((await f.store.setWatching({ ...f.identity(f.driver), ...other, enabled: true })).refused, "authorization-expired", `${reason}: control ${Object.keys(other)}`);
+			}
+			assert.equal((await f.store.readyWatch(f.identity(f.driver))).refused, "authorization-expired", `${reason}: a drive intent is no watch`);
+			assert.equal((await f.store.updateGeometry({ ...f.identity(watch), cols: 2, rows: 1 })).refused, "driver-ended", `${reason}: a watch drives nothing`);
+			// The console's own renewal, a redemption and a release answer as before.
+			assert.equal((await f.store.renewAuthorization({ intentId: f.driver.intentId, owner: f.driver.owner, observedAt: await observe(f.store) })).refused, "authorization-expired", `${reason}: the console's renewal`);
+			assert.equal((await f.store.redeem({ intentId: watch.intentId, browserHash: watch.browserHash, connectionId: gatewayRandom() })).refused, "grant-unavailable", `${reason}: a redemption`);
+			assert.equal((await f.store.release({ ...f.identity(f.driver), reason: reason === "shell-unregistered" ? reason : "session-ended" })).ok, true, `${reason}: a release`);
+			assert.deepEqual([(await f.store.readIntent(f.driver.intentId)).state, (await f.store.readIntent(f.driver.intentId)).reason], ["revoked", reason], `${reason}: a release keeps the revocation`);
+			// A driver revoked between its redemption and its start: the window the release freed lets a new one redeem.
+			const next = await f.bound(); assert.equal((await f.authorize(next)).ok, true); assert.equal((await f.connect(next)).ok, true);
+			assert.equal((await f.store.revoke({ intentId: next.intentId, owner: next.owner, reason })).ok, true);
+			assert.equal((await f.store.startDriver({ ...f.identity(next), cols: 80, rows: 24 })).refused, word, `${reason}: startDriver`);
+			assert.equal((await f.store.startDriver({ ...f.identity(next), connectionId: gatewayRandom(), cols: 80, rows: 24 })).refused, "driver-ended", `${reason}: startDriver identity first`);
+		} finally { await f.close(); }
+	}
+});
+
 test("two control processes reserve three watches, require roster acknowledgement, and never trust the window TTL as driver authority", { skip: !url && "needs VALKEY_TEST_URL" }, async () => {
 	const f = await observerFixture();
 	try {

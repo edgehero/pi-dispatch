@@ -13,7 +13,7 @@ export const GATEWAY_MAX_INTENTS = 256;
 export const GATEWAY_MAX_WATCHERS = 3;
 export const GATEWAY_RUN_OUTCOMES = Object.freeze(["completed", "refused", "failed", "awaiting-input", "awaiting-approval", "cancelled"]);
 export const GATEWAY_STATES = Object.freeze(["pending", "bound", "authorized", "connected", "ended", "revoked"]);
-export const GATEWAY_END_REASONS = Object.freeze(["disconnected", "idle", "session-ended", "authorization-unavailable", "sandbox-ended", "runtime-unavailable", "window-lost", "phone", "protocol-error", "backpressure", "audit-unavailable", "gateway-stopped", "watch-disabled", "watch-removed", "driver-ended"]);
+export const GATEWAY_END_REASONS = Object.freeze(["disconnected", "idle", "session-ended", "authorization-unavailable", "sandbox-ended", "runtime-unavailable", "window-lost", "phone", "protocol-error", "backpressure", "audit-unavailable", "gateway-stopped", "watch-disabled", "watch-removed", "driver-ended", "shell-unregistered"]);
 export const gatewayRandom = () => randomBytes(32).toString("base64url");
 export const gatewayHash = (value) => createHash("sha256").update(String(value)).digest("hex");
 export const gatewaySessionKey = (sessionId) => gatewayHash(`sandbox-workbench-session\0${sessionId}`);
@@ -103,6 +103,12 @@ local function prune(r)
  if changed then r.rosterRevision=r.rosterRevision+1 end
 end
 local function saveRoom(r) redis.call('SET',roomKey(r.target),cjson.encode(r),'KEEPTTL') end
+-- The word for an intent no longer connected (issue #1129). The console stores why it revoked an intent, and one reason
+-- is not the operator's: its shell is no longer registered (gone, or replaced by another container). That reason is
+-- answered by name, since the sign-in is fine. Every other revocation and every other state stays
+-- 'authorization-expired', the word a lapse has, which the gateway reads by its own deadline. Each script judges identity
+-- before it asks, so a request that is not the intent's own connection learns nothing of its reason.
+local function unconnected(m) if m.state=='revoked' and m.reason=='shell-unregistered' then return m.reason end; return 'authorization-expired' end
 `;
 const READ = `${PRELUDE}
 local raw=redis.call('GET',KEYS[1]); if not raw then return denied('intent-missing') end
@@ -179,7 +185,8 @@ m.state='connected'; m.reason=nil; m.endedAt=nil; m.connectionId=ARGV[2]; m.conn
 if r then r.watchers[m.intentId].connectionId=ARGV[2]; saveRoom(r) end
 return cjson.encode({ok=true,intent=m,authRemainingMs=redis.call('PTTL',KEYS[2])})`,
 	renewAttachment: `${READ}
-if m.state~='connected' or m.connectionId~=ARGV[1] or m.browserHash~=ARGV[2] then return denied('authorization-expired') end
+if m.connectionId~=ARGV[1] or m.browserHash~=ARGV[2] then return denied('authorization-expired') end
+if m.state~='connected' then return denied(unconnected(m)) end
 local remaining=math.min(${GATEWAY_AUTH_MS},redis.call('PTTL',KEYS[2])); local r=nil; local lock=KEYS[3]; local seen=true
 if m.kind=='watch' then
  local reason; r,reason=watchRoom(m); if not r then return denied(reason) end
@@ -219,10 +226,12 @@ return cjson.encode({ok=true,room=r,authRemainingMs=remaining})`,
 	// Three words, in this order (issue #1123). A request that is not this drive intent's own connection and browser, or
 	// a second start, learns nothing more of it. Then authority before the window, as renewAttachment judges them, so one
 	// state reads one word whichever the gateway sends first: a revoked or lapsed intent is `authorization-expired`,
-	// which the gateway reads by its deadline (a revocation before it), and only then a window another connection holds.
+	// which the gateway reads by its deadline (a revocation before it), or the shell's stored word (`unconnected`, issue
+	// #1129), and only then a window another connection holds.
 	startDriver: `${READ}
 if m.kind~='drive' or m.connectionId~=ARGV[1] or m.browserHash~=ARGV[2] or m.driverReady then return denied('driver-ended') end
-if m.state~='connected' or redis.call('GET',KEYS[2])~=m.owner then return denied('authorization-expired') end
+if m.state~='connected' then return denied(unconnected(m)) end
+if redis.call('GET',KEYS[2])~=m.owner then return denied('authorization-expired') end
 if redis.call('GET',KEYS[3])~=ARGV[1] then return denied('window-lost') end
 local remaining=math.min(${GATEWAY_AUTH_MS},redis.call('PTTL',KEYS[2])); if remaining<=0 then return denied('authorization-expired') end
 local r={v=2,target=m.target,driverIntentId=m.intentId,driverConnectionId=m.connectionId,driverActor=m.actor,sessionKey=m.sessionKey,gatewayOrigin=m.gatewayOrigin,consoleOrigin=m.consoleOrigin,enabled=false,epoch=cjson.null,geometry={cols=tonumber(ARGV[3]),rows=tonumber(ARGV[4]),revision=1},rosterRevision=0,seenRosterRevision=0,watchers={}}
@@ -231,7 +240,9 @@ return cjson.encode({ok=true,intent=m,room=r,authRemainingMs=remaining})`,
 	control: `${READ}
 local r=roomFor(m.target)
 if m.kind~='drive' then return denied('driver-ended') end
-if m.state~='connected' or m.connectionId~=ARGV[1] or m.browserHash~=ARGV[2] or redis.call('GET',KEYS[2])~=m.owner then return denied('authorization-expired') end
+if m.connectionId~=ARGV[1] or m.browserHash~=ARGV[2] then return denied('authorization-expired') end
+if m.state~='connected' then return denied(unconnected(m)) end
+if redis.call('GET',KEYS[2])~=m.owner then return denied('authorization-expired') end
 if not r or r.driverIntentId~=m.intentId or r.driverConnectionId~=ARGV[1] or driverRemaining(r)<=0 then return denied('driver-ended') end
 local action=ARGV[3]
 if action=='policy' then
@@ -254,7 +265,8 @@ else return denied('control-invalid') end
 saveRoom(r)
 return cjson.encode({ok=true,intent=m,room=r,authRemainingMs=driverRemaining(r)})`,
 	watchReady: `${READ}
-if m.kind~='watch' or m.state~='connected' or m.connectionId~=ARGV[1] or m.browserHash~=ARGV[2] then return denied('authorization-expired') end
+if m.kind~='watch' or m.connectionId~=ARGV[1] or m.browserHash~=ARGV[2] then return denied('authorization-expired') end
+if m.state~='connected' then return denied(unconnected(m)) end
 local r,reason=watchRoom(m); if not r then return denied(reason) end
 local w=r.watchers[m.intentId]; if not w or w.expiresAt<=now then return denied('watch-removed') end
 if redis.call('GET',KEYS[2])~=m.owner then return denied('authorization-expired') end

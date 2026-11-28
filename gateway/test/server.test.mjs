@@ -363,6 +363,34 @@ test("a revocation read while a watch waits for its roster, at startDriver or at
 	}
 });
 
+test("the shell's stored word, read during admission before its deadline, reaches the page by name at every step, and as the lapse at or after it (issue #1129)", async t => {
+	for (const [kind, readAt, ending] of [["drive", 100, "shell-unregistered"], ["watch", 100, "shell-unregistered"], ["drive", 5000, "authorization-unavailable"]]) {
+		const label = `${kind} upgrade check at ${readAt}`;
+		let clock = 0, f;
+		f = await fixture(t, { kind, now: () => clock, renewAttachment: async () => { clock = readAt; return { refused: "shell-unregistered" }; } });
+		const connected = await f.connect(); assert.equal(connected.status, 200, label);
+		assert.deepEqual(await frames(f.socket(connected.body.connectionId)), [{ type: "ended", reason: ending }], label);
+		assert.deepEqual(f.calls.filter(c => c[0] === "release").map(c => c[1].reason), [ending], label);
+	}
+	for (const [readAt, ending] of [[100, "shell-unregistered"], [5000, "authorization-unavailable"]]) {
+		let clock = 0, reads = 0, f;
+		f = await fixture(t, { kind: "watch", now: () => clock, pause: async () => {}, renewAttachment: async () => {
+			if (++reads === 1) return { ok: true, intent: f.intent, room: f.room, authRemainingMs: 5000, rosterSeen: false };
+			clock = readAt; return { refused: "shell-unregistered" };
+		} });
+		assert.deepEqual(await frames(f.socket((await f.connect()).body.connectionId)), [{ type: "ended", reason: ending }], `roster poll at ${readAt}`);
+	}
+	for (const [kind, step] of [["drive", "startDriver"], ["watch", "readyWatch"]]) {
+		for (const [readAt, ending] of [[100, "shell-unregistered"], [5000, "authorization-unavailable"]]) {
+			let clock = 0;
+			const f = await fixture(t, { kind, now: () => clock, attach: async () => talkative() });
+			f.store[step] = async () => { clock = readAt; return { refused: "shell-unregistered" }; };
+			assert.deepEqual(await frames(f.socket((await f.connect()).body.connectionId)), [{ type: "ended", reason: ending }], `${step} at ${readAt}`);
+			assert.deepEqual(f.audits.map(a => [a[0], a[3]]), [["opening", undefined], ["open", undefined], ["end", ending]], `${step} at ${readAt}`);
+		}
+	}
+});
+
 test("admission's lease starts before its redemption is sent: a clock that moves during redeem and the runtime inspection does not extend it (issue #1123)", async t => {
 	// The store measured the lease after the request left, so the gateway's deadline must not be later than the store's.
 	for (const [readAt, ending] of [[4999, "session-ended"], [5000, "authorization-unavailable"]]) {

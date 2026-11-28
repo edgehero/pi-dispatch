@@ -87,7 +87,7 @@ export function runGatewaySession({ ws, channel, store, intent, connectionId, br
 						// PTY resize succeeded. Losing the separate consent/geometry store is an
 						// authority failure, never evidence that the container runtime is unavailable.
 						try { await sharing.geometry(current.cols, current.rows); }
-						catch (error) { await finish(error.message === "session-ended" ? "session-ended" : "authorization-unavailable"); return; }
+						catch (error) { await finish(error?.ending ?? "authorization-unavailable"); return; }
 					}
 				}
 			}

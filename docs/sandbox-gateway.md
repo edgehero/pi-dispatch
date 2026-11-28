@@ -133,7 +133,9 @@ within the five-second authorization lease. This browser limit is stronger than 
 `TMOUT`, whose behavior is unchanged.
 
 The console also reads the shell registrations every second: a shell that is no longer registered, or that another
-container replaced, detaches at once. A read that does not answer, or one that may have left the shell out (more than
+container replaced, detaches at once as "Shell no longer registered". The shell may still be running: a registration
+expires when the terminal that opened it stops renewing it, which does not prove the container stopped. Open it in your
+terminal again, then reload Sandboxes. A read that does not answer, or one that may have left the shell out (more than
 256 shells registered, or a registration that does not parse), detaches nothing by itself; if it stays that way, the
 terminal ends within the lease as "Authorization could not be checked".
 
@@ -160,9 +162,10 @@ only that watch. Watches use their own console-session lifetime and the driver's
 timer they cannot satisfy. Watching and output do not keep either console session alive.
 
 **Remove** ends that exact watch; the operator may make a fresh request while watching remains enabled. Turning
-watching off ends every watch. Driver disconnect, either person's lost authority and shell exit also end watches
-within the five-second authorization bound. Watchers are never promoted to driver. Failed controls show an
-unconfirmed result and fail closed; they do not claim that sharing stopped. A slow watcher is disconnected alone.
+watching off ends every watch. Driver disconnect, either person's lost authority, shell exit and a shell no longer
+registered also end watches within the five-second authorization bound. Watchers are never promoted to driver.
+Failed controls show an unconfirmed result and fail closed; they do not claim that sharing stopped. A slow watcher is
+disconnected alone.
 
 ## Boundaries and diagnostics
 
