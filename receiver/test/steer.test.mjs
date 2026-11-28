@@ -258,6 +258,22 @@ for (const forge of Object.keys(GATES)) {
 		assert.equal(GATES[forge]({ body: "@pi later open the PR" }).job.steerMode, "followUp");
 	});
 
+	// Issue #1126: a dated comment is a request of its own, never pushed into a running job; its date rides at job level.
+	test(`${forge}: a dated phrase comment carries its date and no steerMode, even on a steer-armed trigger`, () => {
+		const dated = GATES[forge]({ body: "@pi triage after 2026-12-02" });
+		assert.equal(dated.enqueue, true);
+		assert.deepEqual(dated.job.deferredStart, { at: Date.UTC(2026, 11, 2), source: "comment" });
+		assert.equal("steerMode" in dated.job, false);
+		assert.equal("deferredStart" in dated.job.trigger, false, "never inside trigger");
+		assert.deepEqual(GATES[forge]({ body: "@pi After 3pm" }).job.deferredStart, { invalid: true, source: "comment" }, "a digit after `after`: a date request, and a bad one is refused");
+		// Any other `after` is prose: the comment steers exactly as before dated requests existed.
+		for (const body of ["@pi After this, update the changelog", "@pi after this, update the changelog", "@pi after lunch"]) {
+			const steered = GATES[forge]({ body });
+			assert.equal("deferredStart" in steered.job, false, body);
+			assert.equal(steered.job.steerMode, "steer", body);
+		}
+	});
+
 	test(`${forge}: a comment from someone the author gate refuses never gets steerMode`, () => {
 		const r = GATES[forge]({ body: "@pi later do it", admitted: false });
 		assert.deepEqual(r, { enqueue: false, reason: "author-not-allowed" });

@@ -468,7 +468,61 @@ test("run --trigger takes no folder and no other run flag: the trigger's own fie
 	for (const extra of [["/some/folder"], ["--task", "x"], ["--flow", "f"], ["--model", "m"], ["--provider", "p"], ["--max-turns", "3"], ["--image", "i:1"], ["--force"]]) {
 		const r = await refusedTrigger(["run", "--trigger", "pm-weekly", ...extra], env2);
 		assert.equal(r.code, 1, extra.join(" "));
-		assert.match(r.err, /^error: --trigger takes no folder and no other flag \(got .+\): the trigger's own fields are what runs\. Nothing was queued\.\n$/);
+		assert.match(r.err, /^error: --trigger takes no folder and no other flag but --after \(got .+\): the trigger's own fields are what runs\. Nothing was queued\.\n$/);
+	}
+});
+
+test("run --after: only beside --trigger, a date or a zoned instant, not past and not beyond the horizon, all before Valkey (#1126)", async () => {
+	const { path } = triggersFile([PM(gitRepo({}))]);
+	const env2 = { VALKEY_URL: "redis://127.0.0.1:1", PI_TRIGGERS_FILE: path };
+	const folderRun = await refusedTrigger(["run", "/some/folder", "--task", "t", "--after", "2026-12-01"], env2);
+	assert.equal(folderRun.code, 1);
+	assert.equal(folderRun.err, "error: --after goes with --trigger <cron id> only: it holds a fired cron trigger until a date. Nothing was queued.\n");
+	for (const bad of ["tomorrow", "2026-02-31", "2026-12-01T08:00", ""]) {
+		const r = await refusedTrigger(["run", "--trigger", "pm-weekly", "--after", bad], env2);
+		assert.equal(r.code, 1, bad);
+		assert.match(r.err, /^error: --after takes a date \(2026-12-01, meaning 00:00 UTC\) or an instant with its zone/, bad);
+	}
+	const refusedAt = async (argv, env3, now) => {
+		const err = [];
+		const realErr = process.stderr.write;
+		process.stderr.write = (chunk) => (err.push(String(chunk)), true);
+		try {
+			return { code: await main(argv, env3, { now, valkeyRefusal: async () => assert.fail("reached Valkey"), write: () => assert.fail("printed a queued line") }), err: err.join("") };
+		} finally {
+			process.stderr.write = realErr;
+		}
+	};
+	const now = () => new Date("2026-11-28T12:00:00Z");
+	const past = await refusedAt(["run", "--trigger", "pm-weekly", "--after", "2026-11-01"], env2, now);
+	assert.equal(past.err, "error: --after names a moment that has already passed: fire the trigger without --after to run it now. Nothing was queued.\n");
+	const far = await refusedAt(["run", "--trigger", "pm-weekly", "--after", "2027-03-01"], env2, now);
+	assert.equal(far.err, "error: --after is further out than this deployment holds a run (PI_DEFERRED_START_MAX_MS, 60 days). Nothing was queued.\n");
+	const short = await refusedAt(["run", "--trigger", "pm-weekly", "--after", "2026-12-05"], { ...env2, PI_DEFERRED_START_MAX_MS: String(2 * 86_400_000) }, now);
+	assert.match(short.err, /PI_DEFERRED_START_MAX_MS, 2 days/);
+});
+
+test("run --trigger --after queues the trigger's data with its date, stamped so an older worker holds it (#1126, VALKEY_TEST_URL)", { skip: needsDeps || (process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL") }, async () => {
+	const folder = gitRepo({});
+	const { path } = triggersFile([PM(folder)]);
+	const host = `t1126-${process.pid}-${Date.now()}`;
+	const env2 = { VALKEY_URL: process.env.VALKEY_TEST_URL, PI_TRIGGERS_FILE: path, PI_WORKER_NAME: host };
+	const now = () => new Date("2026-11-28T12:00:31Z");
+	const minute = Date.parse("2026-11-28T12:00:00Z");
+	const { Queue } = await import("bullmq");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const queue = new Queue(`pi-jobs@${host}`, { connection: parseConnection(process.env.VALKEY_TEST_URL) });
+	try {
+		let out = "";
+		assert.equal(await main(["run", "--trigger", "pm-weekly", "--after", "2026-12-01"], env2, { write: (chunk) => ((out += chunk), true), now }), 0);
+		assert.match(out, new RegExp(`^queued manual:pm-weekly:${minute} for cron trigger pm-weekly held until 2026-12-01T00:00:00.000Z; at that moment the worker reads the trigger again\\n`));
+		const job = await queue.getJob(`manual:pm-weekly:${minute}`);
+		assert.deepEqual(job.data.deferredStart, { at: Date.UTC(2026, 11, 1), source: "cli" });
+		assert.equal(job.data.dataVersion, 14);
+		assert.equal(job.data.trigger.id, "pm-weekly");
+	} finally {
+		await queue.obliterate({ force: true }).catch(() => {});
+		await queue.close();
 	}
 });
 

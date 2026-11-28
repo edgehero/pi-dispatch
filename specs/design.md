@@ -9523,6 +9523,106 @@ the provider's reported total replaces and which knows no output bound (an image
 
 ---
 
+## DES-DEFERRED-START
+
+- **Decision** (issue #1126, `REQ-DEFERRED-START`): a dated request holds its job inside the wait gate
+  (`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES`), on the same seam, after the trigger's own determinate refusals and before
+  its holds (`worker/src/deferred-gate.mjs`). One leaf, `worker/src/deferred-start.mjs`
+  (`@edgehero/pi-dispatch/deferred-start`), holds the label grammar, the comment grammar, the key part and the wake
+  notice's data, and the receiver, the worker and the console all read it.
+- **Detect broadly, parse strictly**: any label that looks like a date label (`pi`, a separator, `after`, in any case)
+  is one, and only the exact `pi:after:<instant>` parses. REJECTED: ignoring a label that does not parse. It runs the
+  job now, which is the one thing its author asked not to happen, with nothing on the item to say why.
+- **Several valid labels: the latest wins**. REJECTED: refusing two dates as ambiguous. A forge delivers a date change
+  as two events in either order, and the order where the new label lands first would refuse the person's own edit.
+- **The dated lease is its own key** (`wait:dated:<item and flow>#<trigger index>`, holding `<at> <queue> <job id>`),
+  not `run.waitFor`'s supersede lease. That lease refuses a newcomer with a comment, which suits neither dated case: a
+  newcomer with the same date is a re-fired label and ends silently (`deferred-start-duplicate`), and one with a new date
+  is a moved date and must REPLACE the holder (which it wakes; the holder finds the lease taken and ends
+  `deferred-start-replaced`). The lease names the holder's queue, so its liveness is asked on the queue that holds it.
+- **One read at the date, not a trust in the delivery**. The job reads its item once when it wakes (`readItem` on each
+  forge host, through the status comment's auth and token mint): a label request ends when the item's labels no longer
+  match the rule that fired it or its date label is gone, holds again when the date moved, and otherwise starts with
+  the item's fresh title and body; a pull
+  request's head and base are dropped so the flow resolves them, as a comment-routed pull request job always has. The
+  read is marked on the job (`deferredStart.read`) so a later deferral (a busy scope, a full budget) does not read
+  again. REJECTED: trusting the removal events alone. Forgejo sends no diff (a removal arrives as `label_updated` or not
+  at all), the poller reads labels as they are now, and a wake notice can be lost; the read makes the start depend only
+  on the item as it is at the date, whatever arrived.
+- **The firing rule rides on the job** (`deferredStart.requires`, the rule's `any`, `all` and `none`). The read
+  matches the item's labels against it whole. REJECTED: checking `trigger.matched.label` alone. A pull request label
+  rule names no label there (its `matched` is the action), and a rule's `all` and `none` lists are not one label, so a
+  removed job label on a pull request, a lost `all` label or an added `none` label ran the dated job against the very
+  labels its rule no longer matches. REJECTED: re-reading the triggers file at the date. The receiver may run on
+  another host with another file, and the rule that fired is the one the person labelled for. A malformed `requires`
+  is refused as invalid, never read as no requirement, which would run the job; and the loader holds every label
+  predicate to the same bounds (`SELECTOR_NAMES_MAX` 256, `SELECTOR_NAME_MAX` 400, the longest label name any forge
+  allows), one set of constants in the leaf, so a rule it admits never dates a job invalid. REJECTED: bounds of the
+  worker's own, tighter than the loader's. A legal 300-character Azure tag made every dated job of its rule invalid,
+  with a comment that blamed the date.
+- **Never before the date, to the millisecond**. REJECTED: the wait gate's one-second tolerance for the date itself.
+  The trigger's own `after` keeps the tolerance, as `run.waitFor` has always had it.
+- **Early reads only on a wake; the read waits for now >= date**. BullMQ promotes a delayed job by the promoting
+  worker's own clock, so on a fleet a host whose clock is behind picks the job up before its date. Such a pickup goes
+  back to the date without reading the item or touching the lease, deferred past the date by as much as it came early
+  (at most 30 s), which is the date as the promoting clock counts it: one more pickup, landing at this host's date. A
+  held job reads early only when the worker marked it woken (`wakeAt`) right before promoting it, for a wake notice, a
+  re-fired job label or a newer date, and never within the last second. REJECTED: holding to the bare instant. A host
+  3 s behind then read the item and re-held it 71 times (a pickup every 40 ms), and without the read it spun on the
+  queue thousands of times. REJECTED: a one-second window alone. It ends the reads only for skew under a second.
+- **Early wake through a notice, answered by the worker**. A removal (GitHub's and the poller's `unlabeled`, GitLab's
+  `changes.labels` and Azure's `System.Tags` diffs, every Forgejo `label_updated` and `label_cleared`) adds a notice job
+  (`deferredStartWake`, id `<delivery job id>-wake`, no window) to the shared queue; the worker promotes the dated jobs
+  its item's index (`wait:item:<item>`) lists, on their own queues, and writes no record. REJECTED: the receiver
+  promoting or removing jobs. It would need to know which job holds what and act on another host's queue; it adds jobs
+  only, and the worker owns every state change, as for the duplicate notice (#932). The notice also leaves its moment
+  (`wait:woke:<item>`, an hour): a dated job queued just before it, whose first hold lands after the notice found
+  nothing to promote (a polling cycle queues both at once), is marked woken and reads at once, as it would have with
+  the notice second.
+- **An undated label job while a dated hold waits ends pending** (`deferred-start-pending`) and wakes the hold. A forge
+  can re-fire the job rule on a removal, and running that job would turn a cancel into "run now". The re-fire can be
+  queued before the cancel and picked after it, when an earlier gate (the canary, a pause window, a host that cannot fit
+  it) deferred it while the wake ended the hold; so a hold its labels end leaves its moment (`wait:ended:`, an hour),
+  and an undated label job queued no later than that moment plus 5 seconds ends pending too. The margin is the clock
+  difference between the receiver that stamps `job.timestamp` and the worker that stamps the end, a few seconds under
+  NTP; a job label put back within it ends pending as well and is put back once more. REJECTED: ending every undated
+  job for an hour after a cancel. A person who removes the date to run now would wait an hour. To run now, a person
+  removes the date label and, once the hold has ended (moments later), removes and adds the job label again. A console
+  Re-run without a date of a label run is an undated label job too, and ends pending while a hold waits.
+- **Each polled entry of a dated item routes on the labels at its own moment**. The feed carries an item's labels as
+  they are now, so for an item that carries a date label or gains or loses one in the cycle the poller rebuilds each
+  `labeled` and `unlabeled` entry's labels by undoing the cycle's later entries (a label added later taken out, one
+  removed later put back), and the cycle then ends as its webhooks would: a job label beside the
+  date it had then queues a dated job and the later removal cancels it; a date changed inside one cycle holds until the
+  new date; a label that came before any date runs now. REJECTED: dropping every `labeled` entry of an item a later
+  entry un-dates (the first fix). It lost requests: a date changed inside one cycle left nothing held while the item
+  carried the new date, and another flow's label added before the date never ran. REJECTED: walking every item. It
+  changed the poller for undated rules: a job label added and taken off again within one cycle, or gone by the fetch
+  with no removal listed (the feed lagging, a label deleted from the repository), started a paid job whose label is not
+  on the item; an undated item routes on the labels as now, as before. Within a walked item a label absent now with no
+  removal listed counts as absent. The stale-date drop stays for what the walk cannot show: a removal the feed does not
+  list, and a webhook delivered late or sent again.
+- **In a comment, `after` asks for a date only before a digit**. Then the instant is strict, so `after 2026-13-01` or
+  `after 3pm` is refused with the grammar; any other `after` is prose. REJECTED: `after` in any position as a date
+  request. A steer such as `@pi After this, update the changelog` is common, and it was refused instead of steering.
+- **Joined means running, or queued within the window, read twice**: the semantic window's owner, and, since that window lives ten minutes
+  from the undated job's enqueue, the queue's running jobs (one read, at most 500) with the same semantic id. REJECTED:
+  the window alone. A run longer than ten minutes left the dated job to start a second run of the same flow on the
+  item.
+- **A dated cron fire keeps what its enqueue added**: the trigger as the file has it now, plus `enqueueNonce`,
+  `modelSelectionGeneration` and `dataVersion` where the authored schedule lacks them. Without the generation a random
+  pool's run has no durable identity and is refused before its draw.
+- **No ended receipt for a silent end**: the seven silent dated ends post nothing at all, receipt included, since its
+  "remove the label and add it again" is false or wrong advice for each. The list is the refusal net's, read in one
+  place.
+- **Two horizons, two people**: `PI_DEFERRED_START_MAX_MS` (60 days) bounds what a labeller may ask, apart from
+  `PI_WAIT_AFTER_MAX_MS`, which bounds what the reviewed file may schedule. A job carrying both holds until the later
+  instant and each is held to its own ceiling.
+- **Version skew fails loud**: both fields are job data version 14, so an older worker defers (`newer-release`)
+  instead of running a dated job now or reading a notice as a forge job; the receiver imports the new subpath, so one
+  installed beside an older worker package fails at start instead of dropping the field; and each receiver says in its
+  status record that it reads `dated-start`, which doctor checks while a label trigger exists.
+
 ## DES-AWAIT-INPUT-ENDS-THE-JOB
 
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
@@ -12612,7 +12712,10 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   **Silent by decision** (`SILENT_REFUSALS`, worker/src/refusal-net.mjs): `not-parked` (an ordinary reply; taking the
   stale label off is the visible act), `recovery-superseded` (its superseding outcome already spoke),
   `answer-draft-refused` and `answer-draft-config-changed` (the provenance check gates every credential mint), and
-  `duplicate-request` (the notice posts its own comment, and a malformed one is answered by the record alone).
+  `duplicate-request` (the notice posts its own comment, and a malformed one is answered by the record alone), and seven
+  ends of a dated request (issue #1126, `DES-DEFERRED-START`) that its requester withdrew or another job carries:
+  `deferred-start-duplicate`, `deferred-start-replaced`, `deferred-start-pending`, `deferred-start-label-removed`,
+  `deferred-start-cancelled`, `deferred-start-item-gone` and `deferred-start-trigger-gone`.
   Outside the net by job shape: local jobs (`REQ-LOCAL-JOB-VISIBILITY`, and every cron package canary is one), answer
   drafts, watches, question groupings, and a lost-lock replay (the first attempt already ran the net). No phrase
   guard: no refusal comment has carried one, and the receiver's bot-loop guard drops the worker's own comments first.
@@ -21381,6 +21484,7 @@ still checked inside its draft job: its load reads only the reference's syntax.
 
 | Date | Change |
 |---|---|
+| 2026-11-28 (#1126) | **NEW `DES-DEFERRED-START`**: dated requests hold in the wait gate on its seam; one leaf for the grammars; detect broadly, parse strictly; the latest of several dates wins; a dated lease of their own that replaces on a new date and ends a duplicate silently; one read of the item at the date (`readItem`), marked on the job, matched against the firing rule (`requires`, bounded as the loader bounds a predicate) and never before the date; early reads only on a wake, so skewed clocks cost no reads; an early wake through a notice job the worker answers; an undated label job ends pending while a dated hold waits or when queued before a hold its labels ended; each polled entry of an item that carries or changes a date label routed on the labels at its own moment; `after` in a comment a date only before a digit; a hold after its item's wake reads at once; joined by window or running job; a cron fire keeps its enqueue fields; no ended receipt for a silent end; two horizons for two people; version 14 and the receiver's `reads` for skew. Each with what was rejected. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: the silent list gains seven dated ends that another job carries or the requester withdrew. **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` UNCHANGED, checked**: the trigger's tiers run as before after the dated part returns. **`DES-WAITING-REASONS` UNCHANGED, checked**: the two new defer reasons are table rows (`INT-DEFER-REASON-KEY`). **Code evidence**: worker/src/deferred-gate.mjs -> deferredStartGate, answerDeferredStartWake, pendingDatedHolds; worker/src/wait-state.mjs -> claimDated, indexItem; worker/src/refusal-net.mjs -> SILENT_REFUSALS; receiver/src/receiver.mjs -> addWakes. |
 | 2026-11-28 (#1123) | **`DES-SANDBOX-GATEWAY-ATTACH-ONLY` AMENDED**, its "Liveness and boundaries" bullet, a dated paragraph: admission reads the store's refusals by the attached terminal's rule from one function, against the redeemed grant's lease before the upgrade and `expiresAt` after it, a store call that throws reading as a store that could not answer; a refusal at the upgrade check completes the upgrade and sends the ending frame instead of a 403, which the page read as "Terminal connection lost"; REJECTED: a 403 body (never shown to the page) and a close code (the page reads every close as a lost connection); `startDriver` tells `authorization-expired` and `window-lost` apart from `driver-ended`, authority before the window. UNCHANGED, checked: the same bullet's lease rules and its #1039, #1048 and #1122 paragraphs, the "A hostile page or sibling origin" counterexample (Host and Origin still refuse before any socket opens), "A swapped container or competing connection" (one owner per incarnation; a lost window still ends `window-lost`), "Accepted residuals". **Code evidence**: gateway/src/endings.mjs -> endingFor, GATEWAY_ANSWERS; gateway/src/server.mjs -> createGatewayServer; worker/src/sandbox-gateway-protocol.mjs -> GATEWAY_SCRIPTS (startDriver, watchReady) |
 | 2026-11-28 (#1122) | **`DES-SANDBOX-GATEWAY-ATTACH-ONLY` AMENDED**, its "Liveness and boundaries" bullet, a dated paragraph: a file the console could not read is no evidence of a revocation; the broker judges each held intent live, lost or unknown, and an unknown one (a token file or enrollment that answered a refusal, or a remembered device's record the session store could not judge) is neither revoked nor renewed, so one unreadable tick costs nothing and a file that stays unreadable ends the terminal as "Authorization could not be checked" within the lease; a loss either read proves, and a sign-out (the session store no longer holds the session), still revokes at once; REJECTED: revoking with another stored reason, which the gateway never reads. Found by the #1039, #1048 work: a half-written token file revoked every terminal as "Operator session ended". UNCHANGED, checked: the same bullet's lease rules and its #1039, #1048 paragraph (the early pass still revokes a lost operator first), the "A stolen session or revoked operator" counterexample (a revocation is still bounded by the lease) and "Accepted residuals" (revocation still bounded, not instantaneous). **Code evidence**: admin/src/console/gateway-broker.mjs -> operator, enrolled, standing, revokeLost, tick; admin/src/console/sessions.mjs -> makeSessionStore (holds) |
 | 2026-11-28 (#1119, pi 1.7.0) | **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` AMENDED** in two places. A dated bullet: both meter halves hand every call on with `identity.attribution` null (the runtime wrappers every ModelRuntime call, the compat half every legacy pi-ai call, the dispatch mark kept), since pi 1.7.0 removed the telemetry switch that kept pi's attribution headers (OpenRouter's `HTTP-Referer`, `X-OpenRouter-Title`, `X-OpenRouter-Categories`, NVIDIA NIM's invoke origin, OpenCode's client name) off a job's session requests and now attributes every session request; a session sends the headers it sent at 1.6.1, and an extension's own Agent, which pi-agent-core attributes on every call at 1.6.1 too, sends none now; with the rejected `before_provider_headers` handler and the residuals (no meter, an unmetered child, pi-ai's per-api stream functions imported directly or a raw fetch, a person's own pi in the image). The preload bullet: the subcommand is read as pi 1.7.0's main() reads it, after `--agent-dir <dir>` is taken out (`piCommandArgs`, held to pi's `takeAgentDirArg`), where argv[2] alone let `pi --agent-dir d list` become a prompt; an `--agent-dir` with no directory ends its stub `done`. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, a dated paragraph after the 1.6.1 one: pi 1.7.0 prices image output at a table's `imageOutput`, so the bound's output rate per table is the higher of `output` and the base table's `imageOutput` (1.5 x it on the synthetic long-context tier), a broken one is unboundable, and a model priced only by it is not zero-rated in the bound, for `classify`, in the meter's `pricedModel` or in the worker's `isZeroCost` (and `composedCost` merges an override's `imageOutput`); every worker copy of the bound or the rate set reads it too: `firstCallBoundMicros` (doctor's cap fit, a trigger's plan), `failoverPriceEligible` and doctor's cheaper-route proposal, and the façade's four-rate `isZeroRated` is named as safe (no model it lists has the rate); `openrouter-images` and the new `pi-image` reach `calculateCost` but stay outside `PRICED_APIS`, since `generateImages` is refused under a cap whatever its api, and a job's runtime holds no `pi-image` model. **`DES-MCP-CODEMODE-MODELS` AMENDED**, a dated bullet: `models.generateImages()`'s new `{ aspectRatio, size }` changes nothing the guard reads; an OpenRouter image call is priced at the image rate or at what OpenRouter reports billing, so the zero-price residual narrows to four catalog models. UNCHANGED, checked: `DES-MODEL-POLICY-AT-THE-PROVIDER-WRAPPER` (every module that sends a request still hands the built payload to `onPayload` and sends its result; the classifiers' and `pi-decision`'s one place is json-request's `postJsonRequest` now, which classifier-shared's `postClassifierRequest` only calls), `DES-MODEL-FAILOVER` (no retry or response hook moved in the files it was measured on), `DES-RECOVERY-REPLAY-CLASSES` (pi-agent-core changed its version only). **Code evidence**: image/runner/src/usage-meter.mjs -> withoutAttribution, markOptions, wrapModelRuntime, wrapProviderStreams, callCostBound, PRICE_RATES, pricedModel, PRICED_APIS (comment); image/runner/src/child-route.mjs -> piCommandArgs, injectChildMeter; image/runner/src/child-preload.mjs -> exitsBeforeExtensions; image/runner/src/config.mjs -> jobSettings; worker/src/model-endpoints.mjs -> composedCost, isZeroCost; worker/src/models-json.mjs -> ModelCost, ProviderCompat; worker/src/model-catalog.mjs -> firstCallBoundMicros; worker/src/model-status.mjs -> failoverPriceEligible; worker/src/doctor-model-proposals.mjs -> cheaperRouteChecks; worker/src/pricing.mjs -> isZeroRated (comment). |

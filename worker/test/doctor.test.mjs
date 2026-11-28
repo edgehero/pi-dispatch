@@ -14825,3 +14825,35 @@ test("consumer health fails doctor despite a fresh process row, and an older row
 		if (state !== "healthy") assert.doesNotMatch(c.text(), /doctor: ready/);
 	}
 });
+
+// --- dated requests (issue #1126) ---------------------------------------------------------------------------------
+
+test("doctor: a live receiver that does not read pi:after: labels is named while a label trigger exists; one that does, or none, says so", async () => {
+	const labelled = join(tempDir("pi-triggers-label-"), "triggers.json");
+	writeFileSync(labelled, JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi:deploy"] }, run: { kind: "github", flow: "deploy" } }] }));
+	const env = { PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", VALKEY_URL: "redis://x", PI_TRIGGERS_FILE: labelled };
+	const receivers = (hosts) => collectSeams({ ...EGRESS_OK, "docker info": 0, "docker image": 0 }, { nodeVersion: "22.19.0", readHosts: async () => ({ hosts: [], receivers: { hosts } }) });
+	const old = { name: "edge1", version: "5.4.4", forges: ["github"] };
+	const current = { name: "edge2", version: "5.5.0", forges: ["github"], reads: ["dated-start"] };
+	const mixed = (await collectChecks(env, receivers([old, current]))).find((c) => /pi:after: date labels/.test(c.label));
+	assert.equal(mixed.ok, false);
+	assert.equal(mixed.warn, true);
+	assert.match(mixed.label, /^1 live receiver\(s\) do not read pi:after: date labels: edge1 \(5\.4\.4\)$/);
+	assert.match(mixed.fix, /queues the job to run now/);
+	const fine = (await collectChecks(env, receivers([current]))).find((c) => /pi:after: date labels/.test(c.label));
+	assert.equal(fine.ok, true);
+	assert.equal((await collectChecks(env, receivers([]))).some((c) => /pi:after: date labels/.test(c.label)), false, "no receiver read, no line");
+	assert.equal((await collectChecks(env, receivers([{ name: "edge3", unreadable: true }]))).some((c) => /pi:after: date labels/.test(c.label)), false, "an unreadable record judges nothing");
+	const cronOnly = join(tempDir("pi-triggers-cron-"), "triggers.json");
+	writeFileSync(cronOnly, JSON.stringify({ triggers: [{ on: { type: "cron", id: "n", pattern: "0 3 * * *" }, run: { kind: "local", folder: tempDir("pi-cron-folder-"), flow: "tidy", task: "t" } }] }));
+	assert.equal((await collectChecks({ ...env, PI_TRIGGERS_FILE: cronOnly }, receivers([old]))).some((c) => /pi:after: date labels/.test(c.label)), false, "no label trigger, no line");
+});
+
+test("doctor: a garbled PI_DEFERRED_START_MAX_MS FAILS, as the boot refuses it; a whole number passes silently", async () => {
+	const base = { PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x" };
+	for (const bad of ["60d", "0", "-5", "1.5"]) {
+		const hit = (await collectChecks({ ...base, PI_DEFERRED_START_MAX_MS: bad }, secretsSeams())).find((c) => /PI_DEFERRED_START_MAX_MS/.test(c.label));
+		assert.equal(hit?.ok, false, bad);
+	}
+	assert.equal((await collectChecks({ ...base, PI_DEFERRED_START_MAX_MS: "86400000" }, secretsSeams())).some((c) => /PI_DEFERRED_START_MAX_MS/.test(c.label)), false);
+});

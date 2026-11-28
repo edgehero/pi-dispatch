@@ -40,9 +40,10 @@
  * `changes.labels` matches nothing.
  */
 
-import { firstMatchingRule, heldCandidateOr, labelSet, matchedLabel, steerModeOf } from "./predicate.mjs";
+import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, removalWakes, removedLabels, steerModeOf } from "./predicate.mjs";
 import { findCloseRule } from "./close.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
+import { commentDeferredStart, hasDateLabel, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
 
 /**
 /** The merge-request actions a trigger may name, mirrored from the loader's gitlab vocabulary. */
@@ -114,8 +115,17 @@ export function filterGitLab(subset, triggers, knownFlows, selfId, authorized, d
 	// built, through the SAME `build` below, so the receiver can hold it for a run that is parking right now and the job
 	// that run starts is byte for byte the one the marker would have produced. Still a drop: nothing here enqueues it.
 	if (matchOnly) return { enqueue: resolved.enqueue === true, ...(resolved.reason ? { reason: resolved.reason } : {}) };
-	if (!resolved.enqueue) return heldCandidateOr(resolved, build);
-	return build(resolved);
+	// Issue #1126: an issue or merge request update whose `changes.labels` took off a date label, or a positive selector
+	// of a label or merge request rule, wakes that item's dated holds, whatever the route decided: a removal and an
+	// addition can arrive in one update (a date moved), and a close can move labels too. A wake notice says where the item
+	// is and which delivery said so, nothing the item said.
+	const removed = (kind === "issue" || kind === "merge_request") && subset.labelChanges ? removedLabels(subset.labelChanges.previous, subset.labelChanges.current) : null;
+	const wakes = removed !== null && Number.isInteger(subset.target?.iid) && removalWakes(removed, [triggers?.label, triggers?.pullRequest])
+		? [{ repo: subset.project?.path, projectId: subset.project?.id, target: { type: kind === "merge_request" ? "pull_request" : "issue", number: subset.target.iid }, trigger: { event: kind, action: subset.action, deliveryId, sender: { id: subset.user.id } } }]
+		: [];
+	const withWakes = (result) => wakes.length > 0 ? { ...result, wakes } : result;
+	if (!resolved.enqueue) return withWakes(heldCandidateOr(resolved, build));
+	return withWakes(build(resolved));
 
 	// The job from a resolved route. One function for every route and for the held candidate (issue #638), declared
 	// here so it closes over this delivery's subset and ids.
@@ -181,6 +191,8 @@ export function filterGitLab(subset, triggers, knownFlows, selfId, authorized, d
 			...(resolved.secretFiles !== undefined ? { secretFiles: resolved.secretFiles } : {}),
 			...(resolved.secretsProfile !== undefined ? { secretsProfile: resolved.secretsProfile } : {}),
 			...(resolved.waitFor !== undefined ? { waitFor: resolved.waitFor } : {}),
+			// Issue #1126: the requester's date, its own spread: a dropped date runs the job now.
+			...(resolved.deferredStart !== undefined ? { deferredStart: resolved.deferredStart } : {}),
 			...(resolved.instructions !== undefined ? { instructions: resolved.instructions } : {}),
 			...(resolved.mayMerge === true ? { mayMerge: true, mayMergePolicy: resolved.mayMergePolicy } : {}),
 			// Conditional like packages/image, and for the same reason: an unflagged job's data must stay
@@ -232,7 +244,12 @@ function routeLabel(subset, triggers, targetType) {
 	const added = addedLabels(subset);
 	if (added === null) return { enqueue: false, reason: "no-label-change" };
 
-	const rule = firstMatchingRule(triggers?.label, added);
+	// Issue #1126: an ADDED date label matches the rules against the whole current set, so a date put on an item that
+	// already carries its job label dates that job, as it does on GitHub. Any other addition still matches only what it
+	// added, so adding an unrelated label to a labelled item fires nothing, as before.
+	const current = currentLabels(subset);
+	const L = hasDateLabel([...added]) ? labelSet(current) : added;
+	const rule = firstMatchingRule(triggers?.label, L);
 	if (!rule) return { enqueue: false, reason: "no-allowlisted-label" };
 	return {
 		enqueue: true,
@@ -255,9 +272,15 @@ function routeLabel(subset, triggers, targetType) {
 		recover: rule.recover,
 		steer: rule.steer,
 		replicas: rule.replicas,
-		matched: { index: rule.index, type: "label", label: matchedLabel(added, rule.predicate) },
+		matched: { index: rule.index, type: "label", label: matchedLabel(L, rule.predicate) },
+		deferredStart: labelDeferredStart(current, rule.predicate),
 		target: buildTarget(subset, targetType),
 	};
+}
+
+/** The item's labels as they are after this event: `changes.labels.current` when labels moved, else the item's own. */
+function currentLabels(subset) {
+	return subset.labelChanges?.current ?? subset.target?.labels ?? [];
 }
 
 /**
@@ -293,12 +316,14 @@ function routeMergeRequest(subset, triggers) {
 	if (!MR_ACTIONS.has(action)) return { enqueue: false, reason: "unhandled-event" };
 
 	const added = addedLabels(subset);
+	// Issue #1126: an added date label matches against the whole current set, routeLabel's rule.
+	const L = added !== null && hasDateLabel([...added]) ? labelSet(currentLabels(subset)) : added;
 	for (const rule of triggers?.pullRequest ?? []) {
 		if (!rule.actions.has(action)) continue;
 		const positive = (rule.predicate?.any?.length ?? 0) + (rule.predicate?.all?.length ?? 0) > 0;
 		if (positive) {
-			if (added === null || !firstMatchingRule([rule], added)) continue;
-			return mrResult(subset, rule, { index: rule.index, type: "label", label: matchedLabel(added, rule.predicate) });
+			if (L === null || !firstMatchingRule([rule], L)) continue;
+			return mrResult(subset, rule, { index: rule.index, type: "label", label: matchedLabel(L, rule.predicate) });
 		}
 		return mrResult(subset, rule, { index: rule.index, type: "pull_request", action });
 	}
@@ -328,6 +353,8 @@ function mrResult(subset, rule, matched) {
 		steer: rule.steer,
 		replicas: rule.replicas,
 		matched,
+		// Issue #1126: a date label on the merge request dates its label and action jobs alike.
+		deferredStart: labelDeferredStart(currentLabels(subset), rule.predicate),
 		target: buildTarget(subset, "pull_request"),
 	};
 }
@@ -471,14 +498,14 @@ function routeNote(subset, triggers, knownFlows, assumeParked = false) {
 	if (command === undefined) {
 		// Default to the configured flow; an explicit `<phrase> <flow>` overrides only when `<flow>` is a
 		// known flow name, so a comment cannot summon an unlisted flow.
-		flow = triggers.comment?.defaultFlow;
-		const match = body.match(new RegExp(escapeLiteral(phrase) + "\\s+(\\S+)"));
-		if (match && knownFlows?.has(match[1])) flow = match[1];
+		flow = flowOverrideOf(body, phrase, knownFlows) ?? triggers.comment?.defaultFlow;
 		if (flow === null || flow === undefined || flow === "") {
 			return { enqueue: false, reason: "no-flow" };
 		}
 	}
 	const targetType = subset.noteableType === "MergeRequest" ? "pull_request" : "issue";
+	// Issue #1126: the dated grammar, on a phrase note of a flow rule only (filter.mjs's routeComment says why).
+	const deferredStart = phraseHit && command === undefined ? commentDeferredStart(body, phrase, knownFlows) : undefined;
 	return {
 		enqueue: true,
 		...(command !== undefined ? { command } : { flow }),
@@ -505,18 +532,14 @@ function routeNote(subset, triggers, knownFlows, assumeParked = false) {
 		// phrase (a parked reply is an answer to a parked run, never a steer) and never on a command rule (the loader refuses
 		// `steer` beside `command`; checked again here so a drifted file cannot reach a run). The author gate above already
 		// ran: this changes where an admitted comment goes, never who may send one. The `later` grammar is `steerModeOf`'s.
-		...(phraseHit && command === undefined && triggers?.comment?.steer === true && { steerMode: steerModeOf(body, phrase) }),
+		...(phraseHit && command === undefined && triggers?.comment?.steer === true && deferredStart === undefined && { steerMode: steerModeOf(body, phrase) }),
+		...(deferredStart !== undefined && { deferredStart }),
 		target: buildTarget(subset, targetType),
 		// The invoking comment rides the job as DATA (CONST-ISSUE-TEXT-IS-DATA). No author_association
 		// counterpart exists on GitLab: the approval is the resolved access level, which is a harness
 		// decision and belongs in `matched`, not in a field that looks like payload.
 		comment: { body },
 	};
-}
-
-/** Escape a literal for embedding in a RegExp -- the trigger phrase is config, not a pattern. */
-function escapeLiteral(literal) {
-	return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**

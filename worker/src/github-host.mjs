@@ -256,7 +256,25 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 		}
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel };
+	/**
+	 * The item as it is NOW (issue #1126): its label names, title and body, from ONE fresh API call, for a dated request
+	 * held to its date, which starts against the item as it is then and ends when its labels say so. An issue and a pull
+	 * request alike: GitHub's issue view of a pull request carries its labels, title and body. Throws on any failure, with the forge's `status` when it answered: a 404 tells the gate the
+	 * item is gone, anything else re-reads later. Never logs the body or the title.
+	 */
+	async function readItem(repo, target, token) {
+		const [owner, name] = splitRepo(repo);
+		const octokit = octokitFor(token);
+		const { data } = await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: target?.number });
+		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "" };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
+}
+
+/** An item's label names from a forge's `labels` list: an entry's `name`, or the entry itself when it is a string. */
+function labelNames(labels) {
+	return Array.isArray(labels) ? labels.map((label) => (typeof label === "string" ? label : label?.name)).filter((name) => typeof name === "string") : [];
 }
 
 /** GitHub's largest page for the branch rules read, and how many pages are read before the answer is retried. */

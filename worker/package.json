@@ -101,6 +101,7 @@
     "./queue": "./src/queue.mjs",
     "./capabilities": "./src/capabilities.mjs",
     "./parked": "./src/parked.mjs",
+    "./deferred-start": "./src/deferred-start.mjs",
     "./approval-policy": "./src/approval-policy.mjs",
     "./approval-state": "./src/approval-state.mjs",
     "./connection": "./src/connection.mjs",

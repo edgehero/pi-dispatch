@@ -354,6 +354,11 @@ test("BY SHAPE: every reason in the table is written by a site, and every site w
 	for (const m of scopeWhy.matchAll(/[?:] "([^"]*)"/g)) literal.add(m[1]);
 	assert.match(strip(readFileSync(join(SRC, "defer-write.mjs"), "utf8")), /why: "retry", untilMs: at \+ delay/);
 	literal.add("retry");
+	// Issue #1126: the dated request's gate defers through the same `deferTo`, from its own module.
+	const dated = strip(readFileSync(join(SRC, "deferred-gate.mjs"), "utf8"));
+	const datedSites = [...dated.matchAll(/\bawait deferTo\(job, token, [^\n]*?, "([^"]*)", /g)].map((m) => m[1]);
+	assert.deepEqual(datedSites.sort(), ["deferred-start", "deferred-start", "deferred-start-reread", "wait-supersede", "wait-supersede"], "the hold, an early pickup's return to the date, the re-read, and the two lease re-checks");
+	for (const why of datedSites) literal.add(why);
 	assert.deepEqual([...literal].sort(), Object.keys(DEFER_WHYS).sort(), "the table and the sites agree: no reason nobody writes, no site outside the table");
 	// The four infrastructure retries note their backoff right before their throw.
 	assert.equal([...index.matchAll(/await noteRetry\(job, \{ project \}\);\n\t+throw (?:loop|error);/g)].length, 4);

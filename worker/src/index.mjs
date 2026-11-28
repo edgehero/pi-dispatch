@@ -46,6 +46,9 @@ import { effectiveJobLimits, malformedJobLimits, WALL_CLOCK_FALLBACK_MS } from "
 import { isProjectId } from "./project-id.mjs";
 import { LocalEventWait } from "./local-event-runtime.mjs";
 import { DUPLICATE_REQUEST_REASON, duplicateOfId, duplicateRequestComment, isDuplicateNotice } from "./duplicate-notice.mjs";
+import { DEFERRED_START_MAX_DEFAULT_MS, isDeferredStartWake } from "./deferred-start.mjs";
+import { answerDeferredStartWake, deferredStartGate, pendingDatedHolds, promoteHeldDated, queuedBeforeDatedEnd, undatedLabelJob } from "./deferred-gate.mjs";
+import { semanticItemOf } from "./forges.mjs";
 
 
 export const QUEUE = "pi-jobs";
@@ -388,7 +391,7 @@ function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun
 	};
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes() }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes() }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -821,6 +824,28 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// the state and comment seams fail open by construction, and `recordRun` is relied on not to throw --
 		// its writer swallows fs errors by contract, which is the same reliance the settings-overlay refusal
 		// below already makes.
+		// Issue #1126: an undated LABEL job while a dated hold waits on its item and flow. That is a forge re-firing the job
+		// rule on a label change (Forgejo's `label_updated` on a removal, the poller's labels as they are now), and running
+		// it would turn the removal of a date label, a cancel, into "run now". So it ends `deferred-start-pending` with a
+		// record and no comment, and wakes the hold, which reads the item and ends or holds on as the item now says. Free
+		// (one read of the item's index), before anything is held or spent. To run now instead, the date label comes off,
+		// the hold leaves the Waitlists, and then the job label goes on again (docs/wait-for.md).
+		if (undatedLabelJob(job.data)) {
+			const holds = await pendingDatedHolds(job, { waitState, deps });
+			// A hold that already ended because its labels went counts too, when this job was queued before that moment: a
+			// re-fire an earlier gate deferred while the wake ended the hold (deferred-gate.mjs `queuedBeforeDatedEnd`).
+			const late = holds.length === 0 && await queuedBeforeDatedEnd(job, { waitState });
+			if (holds.length > 0 || late) {
+				await promoteHeldDated(holds, { deps, waitState });
+				deps?.log?.("deferred_start_pending", { jobId: job.id, held: holds.length, ...(late ? { endedBefore: true } : {}) });
+				const at = new Date(now()).toISOString();
+				const result = { outcome: "policy", reason: "deferred-start-pending", exitCode: null, turns: null, tokens: null, budgetReserved: false };
+				await settleSteer({ result });
+				recordRun({ job, result, startedAt: at, endedAt: new Date().toISOString(), earlier });
+				return result;
+			}
+		}
+
 		if (waitArmed(job.data)) {
 			// The supersede identity: the queue's semantic key PLUS the trigger that produced this job.
 			// The semantic key alone is `repo<sep>number:flow`, which two DIFFERENT triggers on one target and
@@ -855,7 +880,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// A sibling that was held on this same target may already have cleared it. Checked FIRST, because
 			// it is free and determinate, and because the window it closes is one no lease can: two jobs
 			// holding through an outage that outlives their leases would each wake, find no holder, and run.
-			if (dedupId) {
+			// Only for the trigger's own `run.waitFor` (issue #1126): a job armed by its date alone has a lease of its own and
+			// no sibling that cleared its conditions, so a re-request with the same, now past, date runs rather than being told
+			// another delivery already finished waiting on conditions it never had.
+			const conditionsArmed = Array.isArray(job.data?.waitFor) && job.data.waitFor.length > 0;
+			if (dedupId && conditionsArmed) {
 				const satisfiedBy = await waitState.satisfiedBy(dedupId);
 				if (satisfiedBy && satisfiedBy !== job.id) {
 					return await refuseWait("wait-superseded", "wait_superseded", { satisfiedBy }, "Another delivery for this target already finished waiting on the same conditions. Not run.");
@@ -890,6 +919,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (holdUntil !== null && holdUntil - nowMs > afterMaxMs()) {
 				return await refuseWait("wait-after-beyond-max", "wait_after_beyond_max", { delayMs: holdUntil - nowMs }, `The \`after\` instant is further out than this deployment allows a job to wait. Not run.`);
 			}
+
+			// Issue #1126: the requester's own date (deferred-gate.mjs), after the trigger's determinate refusals and before
+			// its holds. It holds until the later of its date and the trigger's `after`, each held to its own ceiling, reads
+			// the item again when it wakes, and returns here only once the job may go on (or with the result it ended with).
+			// The trigger's tiers below then run as they always have: a past `after` falls through, a profile is checked.
+			const dated = await deferredStartGate({ job, token, nowMs, project, holdUntil, waitState, deps, deferTo, end: refuseWait, maxMs: deferredStartMaxMs, supersedeRecheckMs: SUPERSEDE_RECHECK_MS, target: targetFor(job.data?.kind, job.data), label: waitLabel(job.data), queueName: QUEUE });
+			if (dated !== null) return dated;
 
 			// The pause gate's boundary guard, for its reason: a tick landing on the instant must run rather
 			// than busy-defer to a moment already past.
@@ -1116,7 +1152,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// afterwards -- asserting a wait ended that never began.
 			const heldForMs = await waitState.heldForMs(job.id);
 			// Say so before releasing: a sibling held on this target must find the answer, not an empty lease.
-			if (heldForMs !== null) await waitState.markSatisfied(job.id, { dedupId });
+			if (heldForMs !== null && conditionsArmed) await waitState.markSatisfied(job.id, { dedupId });
 			await waitState.release(job.id, { dedupId });
 			if (heldForMs !== null) deps?.log?.("wait_cleared", { jobId: job.id, label: waitLabel(job.data), heldForMs });
 		}
@@ -2759,6 +2795,21 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			deps?.log?.("refused_duplicate_request", { jobId: job.id, survivingJobId: duplicateOfId(job.data) });
 			return recordBeforePickup(job, { outcome: "policy", reason: DUPLICATE_REQUEST_REASON });
 		}
+		// Issue #1126: a wake notice (a label came off an item that may hold a dated job). It is never run, so it is answered
+		// here, before every gate that could hold it: the held dated jobs its item's index lists are promoted on their own
+		// queues, and each reads the item and ends, holds on or starts by what it finds. No record and no comment: a notice
+		// is not a request. Its returned outcome names no reason, so the refusal net posts nothing and no window is freed (a
+		// notice holds none).
+		if (isDeferredStartWake(job.data)) {
+			let item = null;
+			try {
+				item = semanticItemOf(job.data.kind, job.data.repo, job.data.target);
+			} catch {
+				item = null;
+			}
+			const woken = await answerDeferredStartWake(job, { waitState, deps, item });
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, woken: woken.promoted };
+		}
 		const sourceRefusal = await checkDraftAnswerSource(job.data, deps);
 		if (sourceRefusal) {
 			return recordBeforePickup(job, sourceRefusal);
@@ -2925,7 +2976,7 @@ export function keeperHoldState(job, at) {
 	return { at, since, startedMs };
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -3038,6 +3089,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			// redis client, and the shared 30-day `after` ceiling), so a bare wiring behaves like a wired one.
 			waitState,
 			afterMaxMs,
+			deferredStartMaxMs,
 			jobLimits,
 			// Issue #230, the polled tier. `concurrencyNow` reads the LIVE slot count rather than the boot value,
 			// because the overlay can lower it through `dispatch_set` and a check must never take the last free

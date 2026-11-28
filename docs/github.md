@@ -139,8 +139,20 @@ after the comment that says why. The marker names the same `gh-poll-e<ID>` job, 
 So a tool watching the item can tell a stop from a completion, and look the reason up to decide whether asking again
 can help, without reading the sentence. The receipt also says that the label that started the job stays on, and that
 removing it and adding it again asks again. An operator can retry a failed job under the same id, so the newest
-receipt for a job is its end. The same limits apply as for completion receipts: polled label jobs only, no recoveries
-or replicas, best-effort posting, and a check of who posted it. See [the exact protocol](../specs/interfaces.md#int-forge-ended-receipt).
+receipt for a job is its end. A dated request that ends silently (a duplicate, a replaced or cancelled date, a job
+label removed before the date, a held request still pending, an item or trigger gone) gets no receipt either, since
+asking again by the label is not what it needs. The same limits apply as for completion receipts: polled label jobs
+only, no recoveries or replicas, best-effort posting, and a check of who posted it. See [the exact protocol](../specs/interfaces.md#int-forge-ended-receipt).
+
+## Dated requests
+
+A `pi:after:2026-12-01` label beside a job label, or `<phrase> after 2026-12-01` in a comment, holds the job until that
+date ([wait-for.md](wait-for.md#dated-requests)). GitHub sends a date change as two deliveries, `unlabeled` and
+`labeled`, in either order: while both labels are on, the later date holds, so the order does not matter. Removing the
+date label or the job label (an `unlabeled` delivery, or the poller's `unlabeled` entry) wakes the held job, which
+reads the item and ends. GitHub re-fires a label rule whenever any label is added to a labelled item: a re-fire with
+the same date joins the held job silently, and one after the date label was removed ends `deferred-start-pending`
+rather than running.
 
 ## When a delivery fails
 

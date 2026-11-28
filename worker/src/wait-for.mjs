@@ -229,18 +229,26 @@ function isAbsolutePath(path) {
  * True when this job carries any wait condition at all. The ONE guard every wait code path is behind, so
  * an unflagged job takes zero new branches and its record, job data and key set stay byte-identical to a
  * run prepared before this field existed.
+ *
+ * A dated request (issue #1126, `deferredStart`) arms it too: its date is a hold at this same gate, and its wait is its
+ * requester's, not a slot's (`queuedAtOf`). Every reader of the conditions below reads them through `conditionsOf`, so a
+ * dated job with no `waitFor` has none.
  */
 export function waitArmed(job) {
-	return Array.isArray(job?.waitFor) && job.waitFor.length > 0;
+	return (Array.isArray(job?.waitFor) && job.waitFor.length > 0) || (job?.deferredStart !== undefined && job?.deferredStart !== null);
 }
+
+/** The job's own `run.waitFor` conditions, or none: a job armed only by its date carries no array. */
+const conditionsOf = (job) => Array.isArray(job?.waitFor) ? job.waitFor : [];
 
 /**
  * The `after` instant this job is holding for, or `null`. At most one `after` per array is legal (the
- * loader refuses a second), so this is a lookup, not a fold.
+ * loader refuses a second), so this is a lookup, not a fold. The trigger's own `after` only: a dated request's date is
+ * `deferredStart.at`, and the gate holds until the later of the two (issue #1126).
  */
 export function afterMs(job) {
 	if (!waitArmed(job)) return null;
-	for (const condition of job.waitFor) {
+	for (const condition of conditionsOf(job)) {
 		const ms = afterInstantMs(condition?.after);
 		if (ms !== null) return ms;
 	}
@@ -267,9 +275,9 @@ export function unreadableConditions(job) {
 	// so a job carrying one arrived from something newer or something wrong, which is this function's whole
 	// subject. Counted here rather than in the shape filter below, which sees one condition at a time.
 	let afters = 0;
-	for (const c of job.waitFor) if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c)[0] === "after") afters += 1;
-	if (afters > 1) return [...job.waitFor];
-	return job.waitFor.filter((condition) => {
+	for (const c of conditionsOf(job)) if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c)[0] === "after") afters += 1;
+	if (afters > 1) return [...conditionsOf(job)];
+	return conditionsOf(job).filter((condition) => {
 		if (condition === null || typeof condition !== "object" || Array.isArray(condition)) return true;
 		const keys = Object.keys(condition);
 		if (keys.length !== 1 || !WAIT_CONDITION_KEYS.includes(keys[0])) return true;
@@ -291,7 +299,7 @@ function isDeclarableName(value) {
 export function waitProfileNames(job) {
 	if (!waitArmed(job)) return [];
 	const names = [];
-	for (const condition of job.waitFor) {
+	for (const condition of conditionsOf(job)) {
 		// Charset-checked HERE, not merely upstream. The loader enforces the same set, but that runs in a
 		// different process and this value ends up in a PUBLIC forge comment and a log line: a name carrying
 		// a backtick breaks the code span it is rendered in, and one carrying a newline is a log injection.
@@ -313,7 +321,7 @@ export function waitProfileNames(job) {
 export function waitLabel(job) {
 	if (!waitArmed(job)) return null;
 	const parts = [];
-	for (const condition of job.waitFor) {
+	for (const condition of conditionsOf(job)) {
 		// Both arms are re-validated for the reason waitProfileNames states: this string is rendered to
 		// operators, and "it was validated upstream" is a claim about another process.
 		if (afterInstantMs(condition?.after) !== null) parts.push(`after ${condition.after}`);

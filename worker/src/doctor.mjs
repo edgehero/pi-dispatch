@@ -859,7 +859,7 @@ export const GITHUB_SERVICE_KEYS = Object.freeze(["GITHUB_AUTH_SOURCE", "GITHUB_
  *  `.env`. TEMP is TMPDIR's twin in the worker's temp root; PI_CODING_AGENT_DIR is where the worker reads auth.json.
  *  Issue #761: PI_CONSOLE_AUDIT_RETENTION_DAYS is here and not in `CONSOLE_ENV_KEYS` although it is named for the
  *  console: the worker reads it (it runs the audit reaper), and a console key set alone makes doctor judge a console. */
-export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_WAIT_AFTER_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 /** Issue #471: the receiver's keys doctor judges its boot by (the receiver's unit reads the same `.env`). */
 export const RECEIVER_SERVICE_KEYS = Object.freeze(["WEBHOOK_SECRET", "GITHUB_INGEST", "POLL_REPOS", "RECEIVER_PORT", "RECEIVER_IDENTITY_RETRY_SECONDS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_WEBHOOK_SECRET", "AZURE_ORG_URL", "AZURE_TOKEN", "AZURE_WEBHOOK_MODE", "AZURE_WEBHOOK_SECRET", "AZURE_WEBHOOK_HEADER"]);
 /**
@@ -1126,6 +1126,7 @@ export const EMPTY_READ_AS_UNSET = Object.freeze({
 	PI_SECRET_RESOLVER_ROOTS: "blank",
 	PI_WAIT_PROFILES: "blank",
 	PI_WAIT_AFTER_MAX_MS: "empty",
+	PI_DEFERRED_START_MAX_MS: "empty",
 	PI_SANDBOX_RETENTION_HOURS: "empty",
 	WEBHOOK_SECRET: "blank",
 	GITHUB_INGEST: "empty",
@@ -2165,7 +2166,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, modelRuns, privateRuns, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, modelRuns, privateRuns, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -4270,6 +4271,25 @@ export async function collectChecks(shellVars, seams) {
 			ok: true,
 			label: `run.waitFor needs worker >= 1.6.0, receiver >= 1.4.0 and admin >= 1.6.0 (a service below the floor drops the field silently; the worker refuses such a job as wait-skew rather than running it unheld)`,
 		});
+	}
+	// Issue #1126: dated requests. A garbled horizon is a worker that will not boot, so it is asked whatever the triggers
+	// say, as PI_WAIT_PROFILES' parse is above.
+	const deferredMax = env.PI_DEFERRED_START_MAX_MS;
+	// The parse is `positiveInt`'s own rule (config.mjs), so doctor fails exactly what the boot refuses.
+	if (deferredMax !== undefined && deferredMax !== "" && !(Number.isInteger(Number.parseInt(deferredMax, 10)) && Number.parseInt(deferredMax, 10) >= 1 && String(Number.parseInt(deferredMax, 10)) === String(deferredMax).trim())) {
+		checks.push({ ok: false, label: "PI_DEFERRED_START_MAX_MS is not a positive whole number of milliseconds", fix: "set it to a whole number of milliseconds (5184000000 is the 60-day default) or remove the line -- the worker refuses to BOOT until this is fixed" });
+	}
+	// The receivers. A label trigger can be held by a `pi:after:` label only if the receiver that queues its job reads one:
+	// a receiver of an older release ignores the label and queues the job to run NOW. Doctor runs on the worker host and
+	// cannot see a receiver's install, but each live receiver says in its record what it reads (`reads`), so the line names
+	// the ones that do not. Only when a label trigger exists, and only from a read that answered: a deployment that holds
+	// nothing by label, or whose receivers could not be read, gets no line about them.
+	const receiverHosts = (fleet.receivers?.hosts ?? []).filter((h) => h && h.unreadable !== true && typeof h.name === "string");
+	if (labelled > 0 && receiverHosts.length > 0) {
+		const blind = receiverHosts.filter((h) => !(Array.isArray(h.reads) && h.reads.includes("dated-start")));
+		checks.push(blind.length === 0
+			? { ok: true, label: `${receiverHosts.length} live receiver(s) read pi:after: date labels and dated comments (dated requests need worker, receiver and admin of one release)` }
+			: { ok: false, warn: true, label: `${blind.length} live receiver(s) do not read pi:after: date labels: ${blind.map((h) => `${printable(h.name)} (${printable(String(h.version))})`).join(", ")}`, fix: "upgrade that receiver to this worker's release: until then it ignores a date label and queues the job to run now, which is the one thing a dated request asks not to happen" });
 	}
 
 	section("models");
@@ -7724,7 +7744,7 @@ function triggerLabel(t, index) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], watchSources: {}, watchRules: 0, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], modelRuns: [], triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], watchSources: {}, watchRules: 0, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], modelRuns: [], triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -7829,6 +7849,9 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// deduped like `secretProfiles` and for its reason: each name costs a lookup, and two triggers
 			// waiting on one profile are one question.
 			waiting: triggers.filter((t) => Array.isArray(t.run.waitFor) && t.run.waitFor.length > 0).length,
+			// Issue #1126: how many forge triggers a label can fire (a label rule, or a pull request rule with a label
+			// selector), for the receivers' `dated-start` line: only such a trigger can be held by a `pi:after:` label.
+			labelled: triggers.filter((t) => t.run.kind !== "local" && (t.on?.type === "label" || (t.on?.type === "pull_request" && ((t.on.any?.length ?? 0) + (t.on.all?.length ?? 0)) > 0))).length,
 			// Issue #502: how many triggers name an allowed-model list, for the version-floor line.
 			listing: triggers.filter((t) => Array.isArray(t.run.models) && t.run.models.length > 0).length,
 			// The `after` instants as WRITTEN, deduped. Not parsed here: `readTriggerFacts` is a fact reader and
@@ -10418,9 +10441,13 @@ async function defaultReadHosts(url) {
 	try {
 		const { readLiveHosts } = await import("./host-registry.mjs");
 		// readLiveHosts bounds each of its own commands.
+		const { readReceiverStatus } = await import("./receiver-status.mjs");
 		return await withDoctorClient(url, async (client) => {
 			const fleet = await readLiveHosts(client);
-			return { ...fleet, consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []) };
+			// Issue #1126: the live receivers' records too, for what each says it reads (`reads`); a read that fails is
+			// no answer, and the line that needs it says nothing rather than guess.
+			const receivers = await readReceiverStatus(client).catch(() => null);
+			return { ...fleet, consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}) };
 		});
 	} catch (err) {
 		return { unreachable: err?.message ?? "registry unreadable" };

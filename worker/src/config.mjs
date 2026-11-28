@@ -17,6 +17,7 @@ import { ARTIFACTS_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRR
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
 import { parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, parseWaitProfiles } from "./wait-for.mjs";
+import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { jobSizeDefaults } from "./job-size.mjs";
 import { hostBudgetSettings } from "./host-budget.mjs";
@@ -702,6 +703,11 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// waits -- so bounding it by the polling budget would refuse "hold this until the maintenance window
 		// next month" for a reason that is about subprocesses it never runs.
 		waitAfterMaxMs: positiveInt(env, "PI_WAIT_AFTER_MAX_MS", WAIT_AFTER_MAX_DEFAULT_MS),
+		// Issue #1126: how far out a DATED request (a `pi:after:` label, a dated comment, the console's "Run after",
+		// `run --after`) may ask to start. Its own variable, not PI_WAIT_AFTER_MAX_MS: that one bounds what a reviewed
+		// file may schedule, this one what a person with a label may, and the two are set for different people. Garbled
+		// fails loud at boot, as its sibling does.
+		deferredStartMaxMs: positiveInt(env, "PI_DEFERRED_START_MAX_MS", DEFERRED_START_MAX_DEFAULT_MS),
 		// How many wait checks may run AT ONCE in this worker process. One by default, and the ceiling it
 		// really pins is duty cycle: slots x timeout is the most wall-clock a worker can spend answering
 		// questions instead of running paid jobs. Clamped below PI_CONCURRENCY at the gate so a check can

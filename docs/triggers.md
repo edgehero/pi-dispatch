@@ -93,6 +93,10 @@ One variation changes that last column for every type. A trigger that names `run
 waits in `/job/event.json` for the command's handler to read. An event-started local command receives no event text (see
 [Multi-stage workflows](#multi-stage-workflows-and-third-party-pi-extensions)).
 
+A label predicate's lists (`any`, `all`, `none`) take at most 256 labels each, and a label name at most 400 characters
+(an Azure DevOps tag's limit, the longest of the four forges) with no control character; a file beyond that is refused
+at load.
+
 Every type also needs `run.kind` (`local` for cron, or the forge for a forge job). A forge event can instead
 start a local command using the additional fields below. You must pick exactly one of
 `run.flow` or `run.command` (naming both, or neither, refuses to load in both services). Cron additionally
@@ -118,7 +122,12 @@ Two matching behaviours to know before you turn on a paid trigger:
 - **Label triggers match differently per forge.** GitHub and Forgejo match the issue's **whole current
   label set**. Reopening an already-labelled issue, or adding an unrelated label to one, fires
   again. GitLab and Azure match only the labels **that event added**. This is exactly why they do not
-  re-fire that way.
+  re-fire that way. The one exception: adding a `pi:after:` date label matches against the whole current set
+  on every forge, so a date put on an item that already carries its job label dates that job.
+- **A request can wait for a date** (issue #1126). A `pi:after:2026-12-01` label beside the job label, or
+  `<phrase> after 2026-12-01` in a comment, holds the job until that date; it then reads the item again and
+  starts against it as it is then, or ends when its labels were removed. Add the date label first, or both in one
+  change: a job label added alone starts at once. See [wait-for.md](wait-for.md#dated-requests).
 
 `action` words are each forge's own vocabulary. They are validated at load so a word from the wrong forge is
 refused rather than silently never matching:

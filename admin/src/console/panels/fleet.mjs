@@ -373,7 +373,7 @@ export const fleetHeld = wrap(
     );
     return html`${rows.map(
       (r) =>
-        html`<div class="fl-held"><div class="fl-held__h">${runLink(r.jobId)}${project(r.project)}<span>${r.target ?? "no target recorded"}</span><span class="muted">held ${ageText(r.waitedMs)}</span><span class="muted">${r.checks ?? 0} of ${s.waitMaxChecks ?? 96} checks</span><span class="end">${jobAct(v, "cancel-held", "Cancel", r)}</span></div><p class="card__sub">${r.label ?? "Conditions not published"}</p><p class="card__sub">It starts when every condition is met. ${r.after ? "After a time" : "Without a time condition"}${
+        html`<div class="fl-held"><div class="fl-held__h">${runLink(r.jobId)}${project(r.project)}<span>${r.target ?? "no target recorded"}</span><span class="muted">held ${ageText(r.waitedMs)}</span><span class="muted">${r.checks ?? 0} of ${s.waitMaxChecks ?? 96} checks</span><span class="end">${jobAct(v, "cancel-held", "Cancel", r)}</span></div><p class="card__sub">${r.label ?? (typeof r.from === "string" ? "A dated request" : "Conditions not published")}${typeof r.from === "string" ? html`, dated by the <span class="code">${r.from}</span>` : null}</p><p class="card__sub">It starts when every condition is met. ${r.after ? "After a time" : "Without a time condition"}${
           list(r.answers).length
             ? `, then ${list(r.answers).length} ${list(r.answers).length === 1 ? "check" : "checks"}${v.role === "operator" ? ` named ${list(r.answers).map((a) => a.profile).join(", ")}` : ""}`
             : ", with no profile answer published yet"

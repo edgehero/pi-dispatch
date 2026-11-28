@@ -1672,8 +1672,11 @@ export async function planRerun({
   planTimeoutMs = PAID_PLAN_TIMEOUT_MS,
   lookAlready = true,
   now = Date.now,
+  // Issue #1126: "Run after", an instant the caller already judged (`requestedAfter`), or null to re-run now.
+  after = null,
 } = {}) {
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: RERUN_BAD_ID };
+  const dated = Number.isSafeInteger(after) ? { at: after, source: "console" } : null;
   // The look for a run like this one is the preview's (`lookAlready`): a confirm's re-plan has no use for it, and on a
   // Valkey that stopped answering it added its list reads' bound to the confirm's.
   const look = (queue, match) => (lookAlready ? queuedAlready([queue], match) : null);
@@ -1718,9 +1721,13 @@ export async function planRerun({
       const folder = folderRefusal(schedule.data.folder, { localRepoProblemFn, gitDirtyFn, cron: true });
       if (folder) return { refusal: `cron trigger "${triggerId}": ${folder}` };
       const queue = localQueueName(env);
-      return { plan: { kind: "cron", jobId, ...(touchSource ? { touchSource } : {}), queue, schedule, job: schedule.data, reserve: reserveOf(schedule.data) }, already: await look(fleet.queueOf(queue), ALREADY_MATCH.manual(triggerId)) };
+      // A dated cron re-run reads its trigger again at its date, as a dated Fire now does.
+      return { plan: { kind: "cron", jobId, ...(touchSource ? { touchSource } : {}), queue, schedule, job: schedule.data, reserve: reserveOf(schedule.data), ...(dated ? { deferredStart: dated } : {}) }, already: await look(fleet.queueOf(queue), ALREADY_MATCH.manual(triggerId)) };
     }
 
+    // A folder run carries its task in its own data, so there is nothing to read again at a date: "Run after" is a forge
+    // or cron re-run's, refused here rather than ignored.
+    if (kind === "local" && dated) return { refusal: `${jobId} is a folder run, and Run after holds only a forge or cron re-run, which read the item or the trigger again at the date` };
     if (kind === "local") {
       if (typeof data.flow !== "string" || data.flow.trim() === "") return { refusal: `${jobId} named no flow, and a run needs one` };
       if (typeof data.folder !== "string" || data.folder === "") return { refusal: `${jobId}'s data names no folder` };
@@ -1755,6 +1762,8 @@ export async function planRerun({
         target: data.target,
         ...runFieldsOf(current.entry, data.flow),
         ...(data.replica !== undefined ? { replica: data.replica } : {}),
+        // Issue #1126: held until then, and the worker reads the item again at that moment; no label is checked.
+        ...(dated ? { deferredStart: dated } : {}),
         trigger: { ...(data.trigger ?? {}), deliveryId },
       };
       const forgePlan = { kind: "forge", forge: kind, jobId, ...(touchSource ? { touchSource } : {}), deliveryId, queue: forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), reserve: reserveOf(job) };
@@ -1791,6 +1800,9 @@ export async function planRerun({
 export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, localRepoProblemFn = localRepoProblem, gitDirtyFn = gitDirty, now = () => Date.now(), touchStore = null, touchOutbox = null, interventionOrigin = "human", connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, counted = false } = {}) {
   const kind = plan?.kind;
   if (kind !== "local" && kind !== "cron" && kind !== "forge") return { refusal: "not a re-run plan" };
+  // Issue #1126: a dated plan whose moment passed while it waited for its confirm is not queued to run now instead.
+  const datedAt = kind === "forge" ? plan.job?.deferredStart : plan.deferredStart;
+  if (datedAt !== undefined && (!datedPlan(datedAt) || datedAt.at <= now())) return { refusal: "The Run after moment has passed since the preview. Preview again with a later moment, or without one to re-run now. Nothing was queued" };
   if (typeof plan.queue !== "string" || !(plan.queue === QUEUE || plan.queue.startsWith(`${QUEUE}@`))) return { refusal: "the plan names no queue" };
   if (kind === "local") {
     const folder = folderRefusal(plan.job?.folder, { localRepoProblemFn, gitDirtyFn });
@@ -1837,7 +1849,7 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
       adds = 1;
       const { id, existing } = kind === "local"
         ? await enqueueLocalJobReporting(queue, { folder: plan.job.folder, flow: plan.job.flow, task: plan.job.task, ...randomRerunFields(plan.job), now: new Date(now()) })
-        : await enqueueTriggerRunReporting(queue, plan.schedule, { now: new Date(now()) });
+        : await enqueueTriggerRunReporting(queue, plan.schedule, { now: new Date(now()), ...(datedPlan(plan.deferredStart) ? { deferredStart: { at: plan.deferredStart.at, source: "console" } } : {}) });
       if (existing === undefined) {
         lost = true;
         return enqueueUnread(what, id);
@@ -2399,4 +2411,9 @@ export async function withdrawSteerMessage(plan, { url, redisFn = makeRedisClien
       // already closed
     }
   }
+}
+
+/** Whether a re-run plan's `deferredStart` is one `planRerun` writes (issue #1126): a whole-number instant from the console. */
+function datedPlan(deferredStart) {
+  return deferredStart !== null && typeof deferredStart === "object" && Number.isSafeInteger(deferredStart.at) && deferredStart.source === "console";
 }

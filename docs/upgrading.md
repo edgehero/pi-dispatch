@@ -448,6 +448,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: dated requests, `pi:after:<date>` (#1126)
+
+A `pi:after:2026-12-01` label beside a job label, `<phrase> after 2026-12-01` in a comment, `pi-dispatch run --trigger
+<id> --after <date>` and the console's Run after hold a request's job until that date, then read the item (or the
+trigger) again and start against it as it is then ([dated requests](wait-for.md#dated-requests)). The worker, the
+receiver and the console change together; the job image is unchanged.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job data | Two new fields, `deferredStart` on a dated job and `deferredStartWake` on a wake notice, and job data version 14 for both. An older worker defers such a job as `newer-release` instead of running it now, so upgrade every worker before the receiver and the console start writing them. |
+| Valkey keys | `wait:dated:<key>` (the dated lease) and `wait:item:<item>` (the held dated jobs of an item), both under `wait:*` and TTL'd to the hold, `wait:ended:<item and flow>` (when a hold its labels ended, kept an hour) and `wait:woke:<item>` (when a wake notice for the item was answered, kept an hour); the hold hash `wait:job:<id>` gains `source`, `dateLabel`, `readFailSince` and `wakeAt`. Nothing to move: an older console ignores the new fields. |
+| Receiver status record | Gains `reads: ["dated-start"]`. An older console and an older doctor ignore it; this doctor names a live receiver that lacks it while a label trigger exists. |
+| `.env` | A new optional `PI_DEFERRED_START_MAX_MS`, default 60 days; a garbled value stops the worker at boot. |
+| Triggers file | A label predicate's lists take at most 256 labels and a label name at most 400 characters with no control character; a file beyond that, which loaded before, is refused at load with a message naming the list. |
+| Mixed versions | Upgrade the worker, the receiver and the console in one install, worker first. A receiver older than this release ignores a date label and queues the job to run now; one of this release installed beside an older worker package fails at start, since that package has no `deferred-start` subpath. On the forge, add the date label first, or both labels in one change: a job label added alone starts its job at once, and a date label added after it cannot call it back. |
+
 ### Unreleased: a browser terminal revoked while it opens says "Operator session ended" (#1123)
 
 A sandbox gateway from this release reads the control store's answers while a browser terminal opens by the rule an open

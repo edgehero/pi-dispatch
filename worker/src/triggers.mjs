@@ -1,4 +1,5 @@
 import { LOCAL_EVENT_ID_RE } from "./local-event-identity.mjs";
+import { SELECTOR_NAME_MAX, SELECTOR_NAMES_MAX, selectorNameReadable } from "./deferred-start.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { MODEL_ENDPOINT_ID_RE } from "./model-endpoints.mjs";
 import { validateAnswerRules, validateStandingAnswers } from "./answerer.mjs";
@@ -1392,6 +1393,15 @@ function validatePredicate(on, index, path, requirePositive) {
 		if (selector === undefined) continue;
 		if (!Array.isArray(selector) || selector.some((s) => typeof s !== "string" || s.trim() === "")) {
 			throw configError(`${at}: on.${key} must be an array of non-empty strings: ${path}`);
+		}
+		// Issue #1126: the bounds a dated job's copy of this predicate (`deferredStart.requires`) is read against, so a
+		// rule admitted here never makes its dated jobs invalid. No supported forge has a longer label name.
+		if (selector.length > SELECTOR_NAMES_MAX) {
+			throw configError(`${at}: on.${key} lists ${selector.length} labels, more than the ${SELECTOR_NAMES_MAX} a selector may list: ${path}`);
+		}
+		const unreadable = selector.findIndex((s) => !selectorNameReadable(s));
+		if (unreadable >= 0) {
+			throw configError(`${at}: on.${key}[${unreadable}] must be at most ${SELECTOR_NAME_MAX} characters with no control character, the longest label any supported forge allows: ${path}`);
 		}
 	}
 	// A `none`-only rule matches every event lacking the excluded labels -- wider than a single-label

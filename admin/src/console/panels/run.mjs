@@ -33,7 +33,7 @@ import { rerunRefusalOf } from "../../job-actions.mjs";
 import { fromNewerRelease, NEWER_RECORD_SENTENCE } from "../../newer-release.mjs";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
-import { isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
+import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
 import { ARTIFACT_DROP_REASONS, ARTIFACT_DROP_TEXT, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -709,12 +709,19 @@ export function runWorkspace(view) {
  * the retained data, cached 15 s), else from the record alone. The click still runs the whole planner (the triggers
  * file, git, a replica). Drawn only where actions can be taken (`canAct`).
  */
-function rerunLine(r, view) {
+function rerunLine(r, view, { dated = false } = {}) {
   if (!canAct(view)) return null;
   const check = view.data?.rerunCheck ?? null;
   const refusal = typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
   if (refusal !== null) return html`${ui.btn({ label: "Preview a re-run", kind: ["sm", "paid"], disabled: true })}<p class="card__sub">Not offered for a re-run: ${refusal}.</p>`;
-  return ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Preview a re-run", kind: ["sm", "paid"], icon: "rerun" });
+  // Issue #1126: "Run after" on a forge or cron run's re-run, which reads the item or the trigger again at its date. Left
+  // empty, it re-runs now.
+  // Drawn in the Actions card only (`dated`), so the page holds one such field and one id.
+  // A forge run reads its item again at the date; a cron run (`repeat:` from the scheduler, `manual:` by hand, as
+  // planRerun tells them) reads its trigger.
+  const cron = cronRunOf(r.jobId) !== null;
+  const after = dated && (isForgeKind(r.kind) || cron) ? ui.field({ label: "Run after (optional)", id: "rerun-after", hint: `Holds the re-run until then (a bare date is 00:00 UTC), and reads ${cron ? "the trigger" : "the item"} again at that moment. Empty re-runs now.`, control: ui.input({ id: "rerun-after", name: "after", placeholder: "2026-12-01 or 2026-12-01T08:00Z", autocomplete: "off", spellcheck: false, describedBy: "rerun-after-hint" }) }) : null;
+  return ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Preview a re-run", kind: ["sm", "paid"], icon: "rerun", fields: after });
 }
 
 /**
@@ -1124,7 +1131,7 @@ export function runActionsPanel(view) {
   if (!r || view.role !== "operator" || !RUN_ID_RE.test(r.jobId ?? "")) return html``;
   const continuing = r.reason === "recovery-enqueued" && [view.data?.chat?.activeJobId, view.data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId);
   if (continuing) return html``;
-  return titled("Actions", html`${rerunLine(r, view)}${forkLine(r, view)}${isSchedulerJobId(r.jobId) ? html`<p>A cron run is fired again by hand from its trigger as the triggers file says now.</p>` : null}`);
+  return titled("Actions", html`${rerunLine(r, view, { dated: true })}${forkLine(r, view)}${isSchedulerJobId(r.jobId) ? html`<p>A cron run is fired again by hand from its trigger as the triggers file says now.</p>` : null}`);
 }
 
 export function runSandbox(view) {

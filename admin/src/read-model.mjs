@@ -71,6 +71,7 @@ import { makeRunBudgetLedger } from "@edgehero/pi-dispatch/run-budget-ledger";
 import { RECOVERY_CAP, recoveryJobId, runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import { STEER_ID_RE, STEER_MODES, STEER_SOURCES, STEER_STATES, isOpen as steerIsOpen, listInboxPublic } from "@edgehero/pi-dispatch/steer-inbox";
 import { HELD_SET, jobKey, pruneHeld, WAIT_ANSWER_PREFIX, WAIT_ANSWERS, WAIT_PROFILE_FIELD_RE } from "@edgehero/pi-dispatch/wait-state";
+import { deferredSourceReadable, deferredStartSourceText } from "@edgehero/pi-dispatch/deferred-start";
 // Why a waiting job waits (issue #737): the worker's closed vocabulary and the rules each field of its record is held to,
 // from the leaf the worker writes with, so the reader and the writer cannot drift on the key, a field or a bucket.
 import { DEFER_BUCKETS, DEFER_FIELDS, DEFER_HOST_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, WAITING_DUE_GRACE_MS, deferKey, parseDefer, recordMatchesDue } from "@edgehero/pi-dispatch/defer-reasons";
@@ -5001,6 +5002,7 @@ async function heldJobs(redis, { prune = true } = {}) {
           checks: decimalOf(h.checks) ?? 0,
           after: instantOf(h.after),
           answers: heldAnswersOf(h),
+          from: heldFromOf(h),
         };
       } catch {
         return null; // one unreadable member degrades one row, never the section
@@ -7506,6 +7508,18 @@ function attemptsOf(attemptsMade, atm) {
   return decimalOf(raw);
 }
 
+/**
+ * Where a dated hold's date came from (issue #1126), from the worker's `source` and `dateLabel` fields: "label
+ * pi:after:2026-12-01", "comment", "console" or "CLI", or null for a hold that is not dated or a pair no worker writes.
+ * The hash lives in a Valkey anything with its URL writes, so the pair is held to the worker's own rule again here; the
+ * console never reads a delayed job's data for it (that holds the item's title and body).
+ */
+function heldFromOf(h) {
+  const source = typeof h?.source === "string" ? h.source : null;
+  const label = typeof h?.dateLabel === "string" && h.dateLabel !== "" ? h.dateLabel : undefined;
+  return source !== null && deferredSourceReadable(source, label) ? deferredStartSourceText({ source, label }) : null;
+}
+
 /** A hold as a waiting row carries it, from the worker's `wait:job:<id>` hash, or null when the hash holds no clock. */
 function waitingHeldOf(h) {
   if (h === null || typeof h !== "object" || typeof h.since !== "string" || h.since === "") return null;
@@ -7515,6 +7529,7 @@ function waitingHeldOf(h) {
     checks: decimalOf(h.checks) ?? 0,
     after: instantOf(h.after),
     answers: heldAnswersOf(h),
+    from: heldFromOf(h),
   };
 }
 

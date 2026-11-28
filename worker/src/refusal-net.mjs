@@ -46,6 +46,16 @@ export const SILENT_REFUSALS = Object.freeze({
 	"answer-draft-refused": "the draft's provenance check gates every credential mint, a refusal comment's included, and the adapter would drop the post anyway",
 	"answer-draft-config-changed": "as answer-draft-refused: the provenance check gates every credential mint, and the adapter would drop the post anyway",
 	"duplicate-request": "the notice posts its own fixed comment, and a notice too malformed to word is answered by the record alone (duplicate-notice.mjs)",
+	// Issue #1126: the dated request's ends that are not refusals of the request. Each is a request carried elsewhere (a
+	// held twin, a newer date, a live job), or one its requester withdrew (a label taken off), or an item that is gone:
+	// a comment on each would be the noise a label change already explains on the item itself.
+	"deferred-start-duplicate": "another job holds the same request for the same date, and starts at that date; a comment for every re-fired label would be the label spam the dated lease exists to absorb",
+	"deferred-start-replaced": "the request's date was moved and the job holding the new date carries it; the person who moved the date already knows",
+	"deferred-start-pending": "a job label re-fired while a dated hold waits on the item; the hold was woken and decides, and a comment on every forge re-fire would be noise",
+	"deferred-start-label-removed": "the person who removed the job label withdrew the request themselves, and the removal is on the item",
+	"deferred-start-cancelled": "the person who removed the date label cancelled the request themselves, and the removal is on the item",
+	"deferred-start-item-gone": "the item no longer exists, so there is nothing to comment on",
+	"deferred-start-trigger-gone": "a cron trigger fired by hand has no item to tell, and the command line and the record say it",
 });
 
 /**

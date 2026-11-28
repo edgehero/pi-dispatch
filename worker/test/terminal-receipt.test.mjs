@@ -121,6 +121,16 @@ test("no ended receipt for a completion, a park, a returned failure, an unknown 
 	}
 });
 
+test("a dated request's silent ends post no ended receipt; its ends that say something still do (issue #1126)", () => {
+	// Each of these is a request another job carries, one its requester withdrew, or an item or trigger that is gone: the
+	// receipt's "remove the label and add it again" would be false or wrong advice.
+	const silent = ["deferred-start-duplicate", "deferred-start-replaced", "deferred-start-pending", "deferred-start-label-removed", "deferred-start-cancelled", "deferred-start-item-gone", "deferred-start-trigger-gone"];
+	for (const reason of silent) assert.equal(endedReceipt({ job: job(), result: { outcome: "policy", reason, budgetReserved: false } }), null, reason);
+	for (const reason of ["deferred-start-invalid", "deferred-start-beyond-max", "deferred-start-unreadable", "deferred-start-joined"]) {
+		assert.equal(endedReceipt({ job: job(), result: { outcome: "policy", reason, budgetReserved: false } }), ended("refused", reason), reason);
+	}
+});
+
 test("the ended receipt is bound exactly as v1: the original poll label route, its target, its own queue job", () => {
 	const changes = [
 		(j) => { j.id = "gh-poll-e9999"; },

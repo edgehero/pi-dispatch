@@ -9,6 +9,7 @@ export { defaultRepeatStrategy } from "bullmq";
 import { metaKeyPattern, queueNameOfMetaKey, readSemanticWindowOwner, releaseCompletedSemanticWindow } from "./bullmq-internals.mjs";
 import { semanticWindowDisposition } from "./semantic-window-policy.mjs";
 import { DUPLICATE_NOTICE_SUFFIX, duplicateNoticeData } from "./duplicate-notice.mjs";
+import { DEFERRED_START_WAKE_SUFFIX, deferredStartKeyPart, deferredStartWakeData } from "./deferred-start.mjs";
 import { VALKEY_COMMAND_TIMEOUT_MS, assertJudgedConnection, givesUp, onValkeyError, parseConnection, replyErrorCode } from "./connection.mjs";
 import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeliveryJobId, manualCanaryJobId, manualTriggerJobId } from "./job-id.mjs";
 import { semanticItemOf } from "./forges.mjs";
@@ -388,9 +389,12 @@ export async function enqueueLocalJobReporting(queue, fields, { dataVersions } =
  * job is not retried, as a scheduled tick is not (a scheduler job carries no `attempts`). The id is
  * `manualTriggerJobId`'s, so `localEventContext` reports `source: "cron"` with `scheduledFor: null`.
  */
-export async function enqueueTriggerRunReporting(queue, schedule, { now = new Date(), jobId = manualTriggerJobId({ triggerId: schedule.schedulerId, now }) } = {}) {
+export async function enqueueTriggerRunReporting(queue, schedule, { now = new Date(), jobId = manualTriggerJobId({ triggerId: schedule.schedulerId, now }), deferredStart } = {}) {
 	return addReporting(queue, async (enqueueNonce) => {
-		await queue.add(schedule.name, { ...withModelSelectionGeneration(schedule.data), enqueueNonce }, { ...schedule.opts, jobId });
+		// `--after` (issue #1126): the fire's date, at job level, stamped so an older worker defers the job rather than run
+		// it now. Absent, the data is the schedule's exactly as before, with only the nonce added.
+		const data = deferredStart === undefined ? withModelSelectionGeneration(schedule.data) : stampJobData({ ...withModelSelectionGeneration(schedule.data), deferredStart });
+		await queue.add(schedule.name, { ...data, enqueueNonce }, { ...schedule.opts, jobId });
 		return { id: jobId };
 	});
 }
@@ -763,6 +767,22 @@ async function addDuplicateNotice(queue, kind, data, { survivingJobId, pttlMs, n
 	}
 }
 
+/**
+ * Add the wake notice for a removal on an item that may hold a dated job (issue #1126, `deferred-start.mjs`). `fields` is
+ * what the receiver's filter said about the delivery (`kind`, `repo`, `projectId`, `azure`, `target`, `trigger`), and the
+ * notice carries no more than `deferredStartWakeData` keeps of it. Its id is the delivery's job id with
+ * `DEFERRED_START_WAKE_SUFFIX`, so a replay of the delivery adds nothing (BullMQ answers an id it holds with that job). No
+ * `deduplication` option: a notice holds no window, and two removals on one item a second apart must each wake. Returns
+ * `{ jobId }`; throws what `queue.add` throws, which the receiver answers 503.
+ */
+export async function enqueueDeferredStartWake(queue, kind, fields, { dataVersions, part = 0 } = {}) {
+	// `part` numbers the notices of one delivery that wakes more than one item (an Azure work item whose tag rules name
+	// several repositories): the first keeps the bare suffix, so a delivery that wakes one item has one id, always.
+	const jobId = `${forgeDeliveryJobId(kind, fields?.trigger?.deliveryId)}${DEFERRED_START_WAKE_SUFFIX}${Number.isSafeInteger(part) && part > 0 ? part : ""}`;
+	await queue.add(kind, stampJobData(deferredStartWakeData({ ...fields, kind }), undefined, dataVersions), { jobId, ...forgeJobOpts() });
+	return { jobId };
+}
+
 // A forge job's retry policy and retention, one table for both of its enqueue paths (the window-deduplicated one above
 // and the late-message resume below). The retention is in SECONDS (`FORGE_JOB_RETENTION_S`, the delivery dedup window
 // of REQ-DEDUP-BY-DELIVERY-GUID, retention.mjs); the semantic window's ttl is in ms.
@@ -795,7 +815,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, replica, replicas, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	if (mayMerge !== undefined && typeof mayMerge !== "boolean") throw new TypeError("merge-policy-invalid");
 	if (mayMerge === true && (command !== undefined || typeof mayMergePolicy !== "string" || !/^[a-f0-9]{64}$/.test(mayMergePolicy))) throw new TypeError("merge-policy-invalid");
@@ -925,6 +945,11 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// longer window would suppress an unflagged sibling's deliveries and go on suppressing them after
 		// this job finished. Coalescing a held target is the worker's `wait:` keyspace's job instead.
 		...(waitFor !== undefined && { waitFor }),
+		// Issue #1126: the requester's own date (a `pi:after:` label, a dated comment, the console's "Run after"), at JOB
+		// level for `waitFor`'s reason: `trigger` is copied verbatim into /job/event.json, and when a job may start is the
+		// worker's business. NAMED here, never collected: this builder keeps only the fields it lists, so a field left out
+		// would be dropped silently and the job would run now. It asks for version 14, so an older worker defers it.
+		...(deferredStart !== undefined && { deferredStart }),
 		// Conditional for the same reason packages/image/resume are: an unflagged job's data must keep
 		// exactly the keys it has today. `replica` is this job's 1-based index and `replicas` the set size;
 		// both are integers, so the run record they land in stays PII-free by construction.
@@ -954,7 +979,10 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	// `cmd:` prefix keeps a command named X from coalescing against a flow named X -- `:` is outside
 	// the skill-name charset, so no real flow can spell the prefixed form -- and a flow job's key
 	// stays byte-identical to before the feature.
-	const dedupId = `${semanticItemOf(kind, repo, target)}:${flowSlot}${fork !== undefined ? `:fork:${fork.id}` : ""}${replica !== undefined ? `:r${replica}` : ""}`;
+	// A dated request (issue #1126) adds `:after:<ms>` (or `:after:x`) before the replica part, so it never joins an
+	// undated job, a changed date passes the window under a new key, and two deliveries of one date still join. Nothing
+	// for an undated request, whose id stays the string it has always been; `semanticItemOfId` reads the item either way.
+	const dedupId = `${semanticItemOf(kind, repo, target)}:${flowSlot}${fork !== undefined ? `:fork:${fork.id}` : ""}${deferredStartKeyPart(deferredStart)}${replica !== undefined ? `:r${replica}` : ""}`;
 	return { jobId, data, dedupId };
 }
 

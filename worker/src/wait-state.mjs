@@ -40,6 +40,21 @@
  *                             TTL sized to the hold
  *   wait:done:<dedupId>       STRING jobId -- this target's wait was satisfied, briefly remembered
  *   wait:key:<dedupId>        STRING jobId -- the supersede lease, TTL sized to the expected hold
+ *
+ * Dated requests (issue #1126, `deferred-start.mjs`) add four more, and four fields to the hold hash (`source`,
+ * `dateLabel`, `readFailSince`, `wakeAt`, the last set right before the worker promotes a held job to read early), each
+ * beside `after`, which a dated hold writes as its date:
+ *   wait:dated:<key>          STRING `<atMs> <queueName> <jobId>` -- the dated lease: one held dated job per item, flow, trigger and
+ *                             replica (or per cron trigger fired with `--after`), and the date it holds for, so a
+ *                             newcomer can tell a duplicate (same date) from a move (a new date). TTL sized to the hold
+ *   wait:ended:<item and flow> STRING <ms> -- when a dated hold of this item and flow last ended because its labels went
+ *                             (cancelled, or its rule no longer matched), for an hour, so an undated label job queued
+ *                             before that moment (a forge re-firing the rule on the removal, picked late) ends pending
+ *   wait:woke:<item>          STRING <ms> -- when a wake notice for this item was last answered, for an hour, so a dated
+ *                             job whose first hold comes just after a wake that found nothing to promote reads at once
+ *   wait:item:<item>          HASH { <jobId>: `<queueName> <key>` } -- the per-item index of held dated jobs, so a wake
+ *                             notice (a label removed) finds them, on whichever queue holds each, without a scan. TTL
+ *                             the longest hold it lists; every reader treats a member as a hint and asks the job itself
  */
 
 /** Slack added to every lease so a hold that wakes exactly on time never races its own key's expiry. */
@@ -70,6 +85,18 @@ export const HELD_SET = "wait:held";
 export const jobKey = (jobId) => `wait:job:${jobId}`;
 export const leaseKey = (dedupId) => `wait:key:${dedupId}`;
 export const satisfiedKey = (dedupId) => `wait:done:${dedupId}`;
+export const datedLeaseKey = (key) => `wait:dated:${key}`;
+export const itemIndexKey = (item) => `wait:item:${item}`;
+export const endedKey = (itemFlow) => `wait:ended:${itemFlow}`;
+export const wokeKey = (item) => `wait:woke:${item}`;
+/** How long an ended hold's moment is remembered: the longest an earlier gate (a pause window aside) defers a re-fire. */
+export const DATED_ENDED_MS = 3600 * 1000;
+
+/** A dated lease's value, `{ atMs, queueName, jobId }`, or null for anything a writer here does not write. */
+export function parseDatedLease(value) {
+	const m = typeof value === "string" ? /^(\d{1,16}) (\S{1,200}) (\S{1,200})$/.exec(value) : null;
+	return m ? { atMs: Number(m[1]), queueName: m[2], jobId: m[3] } : null;
+}
 
 // How long "this target's wait has been satisfied" is remembered. The backoff ceiling, because that is the
 // longest two jobs that cleared together can wake apart.
@@ -183,7 +210,7 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 		 * `afterMs` is the job's own `after` instant (`afterMs(job.data)`), written as `after` beside the label in
 		 * the same HSET when it is a whole number of milliseconds; the hold's lease horizon `untilMs` never is.
 		 */
-		async hold(jobId, { dedupId, target, label, untilMs, afterMs = null }) {
+		async hold(jobId, { dedupId, target, label, untilMs, afterMs = null, source = null, dateLabel = null }) {
 			try {
 				const key = jobKey(jobId);
 				const ttl = leaseMs(untilMs);
@@ -191,7 +218,9 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				// only while its hash has no `since` (HELD_PRUNE_SCRIPT), so this order is what keeps a hold being written
 				// out of every pruner's reach. A member added first could be pruned before its `since` landed.
 				await redis.hsetnx(key, "since", String(now()));
-				await redis.hset(key, "target", target ?? "", "label", label ?? "", "dedupId", dedupId ?? "", ...(Number.isSafeInteger(afterMs) ? ["after", String(afterMs)] : []));
+				// A dated hold (issue #1126) also says where its date came from, `source` and the date label, for the
+				// Waitlists; the caller passes only values `deferred-start.mjs` produced, and a reader checks them again.
+				await redis.hset(key, "target", target ?? "", "label", label ?? "", "dedupId", dedupId ?? "", ...(Number.isSafeInteger(afterMs) ? ["after", String(afterMs)] : []), ...(typeof source === "string" ? ["source", source, "dateLabel", dateLabel ?? ""] : []));
 				await redis.pexpire(key, ttl);
 				await redis.sadd(HELD_SET, jobId);
 				// Refresh OUR lease only, and re-read to find out whether it IS ours: `hold` is no longer
@@ -296,6 +325,209 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				}
 			} catch {
 				// Fail open: the TTLs are the backstop, and every field here is advisory.
+			}
+		},
+
+		/**
+		 * Take the DATED lease (issue #1126) for `key` at `atMs`, or say what to do instead:
+		 *   `{ ok: true }`                     this job holds it now (it was free, it was ours, or its holder is gone:
+		 *                                      `tookOverFrom` then names that holder);
+		 *   `{ ok: true, replaced: holder }`   another job held it for a DIFFERENT date, and this newcomer moved it: the
+		 *                                      caller wakes that holder, which finds the lease taken and ends;
+		 *   `{ duplicateOf: holder }`          another job verifiably still holds it for the SAME date: this one ends;
+		 *   `{ retry: true, holder }`          the holder could not be checked, or Valkey faulted: re-defer and ask again.
+		 * A newcomer with a new date wins whoever held it, so the date a person set last is the one that holds, and a stale
+		 * delivery that wins it back is put right at its date, when the holder reads the item again.
+		 */
+		async claimDated(jobId, { key, atMs, untilMs, isLive, queueName = "-" }) {
+			const leaseKey = datedLeaseKey(key);
+			const value = `${atMs} ${queueName} ${jobId}`;
+			try {
+				if (await redis.set(leaseKey, value, "PX", leaseMs(untilMs), "NX")) return { ok: true };
+				const current = parseDatedLease(await redis.get(leaseKey));
+				const holder = current?.jobId ?? null;
+				const heldAt = current?.atMs ?? null;
+				if (holder === null || holder === jobId) {
+					await redis.set(leaseKey, value, "PX", leaseMs(untilMs));
+					return { ok: true };
+				}
+				if (heldAt !== atMs) {
+					await redis.set(leaseKey, value, "PX", leaseMs(untilMs));
+					return { ok: true, replaced: holder, queueName: current.queueName };
+				}
+				let live = null;
+				if (typeof isLive === "function") {
+					try {
+						live = await isLive(holder, current.queueName);
+					} catch {
+						live = null;
+					}
+				}
+				if (live === false) {
+					await redis.set(leaseKey, value, "PX", leaseMs(untilMs));
+					return { ok: true, tookOverFrom: holder };
+				}
+				if (live !== true) return { retry: true, holder };
+				return { duplicateOf: holder };
+			} catch {
+				return { retry: true, holder: null };
+			}
+		},
+
+		/** Who holds the dated lease for `key`, `{ jobId, queueName, atMs }`, or null (none, unreadable, or a Valkey fault). */
+		async datedHolder(key) {
+			try {
+				return parseDatedLease(await redis.get(datedLeaseKey(key)));
+			} catch {
+				return null;
+			}
+		},
+
+		/** Drop the dated lease for `key`, only while this job holds it, and the job's entry in its item's index. Fail open. */
+		async releaseDated(jobId, { key, item }) {
+			try {
+				if (typeof item === "string" && item !== "") await redis.hdel(itemIndexKey(item), jobId);
+				if (typeof key === "string" && key !== "" && parseDatedLease(await redis.get(datedLeaseKey(key)))?.jobId === jobId) await redis.del(datedLeaseKey(key));
+			} catch {
+				// Fail open: both keys carry a TTL, and a stale index member is asked about before anything acts on it.
+			}
+		},
+
+		/**
+		 * List this held dated job in its item's index, with the queue that holds it and its lease key, and keep the index
+		 * alive at least as long as this hold. Fail open: an unlisted hold misses an early wake and still reads the item at
+		 * its date.
+		 */
+		async indexItem(item, jobId, { queueName, key, untilMs }) {
+			if (typeof item !== "string" || item === "") return;
+			try {
+				const indexKey = itemIndexKey(item);
+				await redis.hset(indexKey, jobId, `${queueName} ${key}`);
+				const ttl = leaseMs(untilMs);
+				const left = Number(await redis.pttl(indexKey));
+				if (!(left >= ttl)) await redis.pexpire(indexKey, ttl);
+			} catch {
+				// Fail open, as above.
+			}
+		},
+
+		/**
+		 * The held dated jobs an item's index lists, `[{ jobId, queueName, key }]`, or `[]` on a Valkey fault. A HINT: an
+		 * entry may name a job that has ended, and every caller asks the job itself before acting on it.
+		 */
+		async itemHolds(item) {
+			if (typeof item !== "string" || item === "") return [];
+			try {
+				const entries = await redis.hgetall(itemIndexKey(item));
+				const out = [];
+				for (const [jobId, value] of Object.entries(entries ?? {})) {
+					const cut = typeof value === "string" ? value.indexOf(" ") : -1;
+					if (cut > 0) out.push({ jobId, queueName: value.slice(0, cut), key: value.slice(cut + 1) });
+				}
+				return out;
+			} catch {
+				return [];
+			}
+		},
+
+		/**
+		 * Remember that a dated hold of `itemFlow` (an item and flow, and replica) ended at `atMs` because its labels went
+		 * (issue #1126), for `DATED_ENDED_MS`. Fail open: a lost moment costs the one race it covers.
+		 */
+		async noteEnded(itemFlow, atMs) {
+			if (typeof itemFlow !== "string" || itemFlow === "" || !Number.isSafeInteger(atMs)) return;
+			try {
+				await redis.set(endedKey(itemFlow), String(atMs), "PX", DATED_ENDED_MS);
+			} catch {
+				// Fail open, as above.
+			}
+		},
+
+		/** Remember that a wake notice for `item` was answered now (issue #1126), for `DATED_ENDED_MS`. Fail open. */
+		async noteItemWake(item) {
+			if (typeof item !== "string" || item === "") return;
+			try {
+				await redis.set(wokeKey(item), String(now()), "PX", DATED_ENDED_MS);
+			} catch {
+				// Fail open: a lost mark leaves a hold that came after its wake to read the item at its date.
+			}
+		},
+
+		/** When a wake notice for `item` was last answered, in ms, or null (none, or a fault). */
+		async itemWokeAt(item) {
+			if (typeof item !== "string" || item === "") return null;
+			try {
+				const value = await redis.get(wokeKey(item));
+				return typeof value === "string" && /^\d{1,16}$/.test(value) ? Number(value) : null;
+			} catch {
+				return null;
+			}
+		},
+
+		/** When a dated hold of `itemFlow` last ended because its labels went, in ms, or null (none, or a fault). */
+		async endedAt(itemFlow) {
+			if (typeof itemFlow !== "string" || itemFlow === "") return null;
+			try {
+				const value = await redis.get(endedKey(itemFlow));
+				return typeof value === "string" && /^\d{1,16}$/.test(value) ? Number(value) : null;
+			} catch {
+				return null;
+			}
+		},
+
+		/**
+		 * How long this held job's item has failed to read, in ms, starting the clock on the first failure of a wake (at
+		 * its date, or an earlier wake a label change brought; HSETNX, so a re-pick does not restart it): the re-read backs off by it and gives up at a day. Null on a fault,
+		 * which the caller reads as a first failure. `clearReadFailure` ends the run once a read answered.
+		 */
+		async noteReadFailure(jobId) {
+			try {
+				await redis.hsetnx(jobKey(jobId), "readFailSince", String(now()));
+				await redis.pexpire(jobKey(jobId), counterTtlMs);
+				const since = Number(await redis.hget(jobKey(jobId), "readFailSince"));
+				return Number.isFinite(since) && since > 0 ? Math.max(0, now() - since) : null;
+			} catch {
+				return null;
+			}
+		},
+
+		async clearReadFailure(jobId) {
+			try {
+				await redis.hdel(jobKey(jobId), "readFailSince");
+			} catch {
+				// Fail open: a stale clock gives up a little early on the next failure, and never runs anything.
+			}
+		},
+
+		/**
+		 * Mark a held dated job as woken (issue #1126, `wakeAt` in its hold hash), right before something promotes it to
+		 * read its item early: a wake notice, a re-fired job label, a newer date. Only while the hold hash exists, and
+		 * keeping its TTL, so a hold that ended in between leaves no stray key. Fail open: an unmarked wake holds to the
+		 * date and reads the item there.
+		 */
+		async noteWake(jobId) {
+			try {
+				const ttl = await redis.pttl(jobKey(jobId));
+				if (!(ttl > 0)) return;
+				await redis.hset(jobKey(jobId), "wakeAt", String(now()));
+				await redis.pexpire(jobKey(jobId), ttl);
+			} catch {
+				// Fail open, as above.
+			}
+		},
+
+		/**
+		 * Whether a held dated job was woken since it last looked, clearing the mark. True on a fault: an early read is
+		 * the safe answer, and costs one read.
+		 */
+		async takeWake(jobId) {
+			try {
+				const at = await redis.hget(jobKey(jobId), "wakeAt");
+				if (at === null || at === undefined) return false;
+				await redis.hdel(jobKey(jobId), "wakeAt");
+				return true;
+			} catch {
+				return true;
 			}
 		},
 

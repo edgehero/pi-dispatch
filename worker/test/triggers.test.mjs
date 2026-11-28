@@ -230,6 +230,29 @@ test("label selector that is not an array of non-empty strings is a config error
 	assert.throws(() => parse([{ on: { type: "label", any: ["", "ok"] }, run: { kind: "github", flow: "x" } }]), isConfigError);
 });
 
+test("label selectors are held to the bounds a dated job's copy is read against, so an admitted rule never dates a job invalid (issue #1126)", async () => {
+	const { SELECTOR_NAME_MAX, SELECTOR_NAMES_MAX, deferredStartOf, labelDeferredStart } = await import("../src/deferred-start.mjs");
+	const long = "t".repeat(SELECTOR_NAME_MAX);
+	const many = Array.from({ length: SELECTOR_NAMES_MAX }, (_, i) => `l${i}`);
+	// At the bounds (an Azure tag may be 400 characters): admitted, on a label rule and a labeled pull request rule alike.
+	for (const [kind, on, extra] of [["azure", { type: "label", any: [long] }, { repository: "repo" }], ["github", { type: "label", any: many, none: [long] }], ["github", { type: "pull_request", action: ["labeled"], all: [long] }]]) {
+		const [rule] = parse([{ on, run: { kind, flow: "x", ...extra } }]);
+		const predicate = { any: rule.on.any, all: rule.on.all, none: rule.on.none };
+		const dated = deferredStartOf({ deferredStart: labelDeferredStart([...(rule.on.any ?? rule.on.all), "pi:after:2026-12-01"], predicate) });
+		assert.equal(dated.invalid, undefined, JSON.stringify(on).slice(0, 80));
+		assert.ok(dated.requires !== undefined);
+	}
+	// Past them: refused at load, with a message that names the bound.
+	for (const [on, message] of [
+		[{ type: "label", any: [`${long}t`] }, /on\.any\[0\] must be at most 400 characters/],
+		[{ type: "label", any: ["ok"], none: ["fine", "tab\there"] }, /on\.none\[1\] must be at most 400 characters with no control character/],
+		[{ type: "label", all: [...many, "one-more"] }, /on\.all lists 257 labels, more than the 256 a selector may list/],
+		[{ type: "pull_request", action: ["labeled"], any: [`${long}t`] }, /on\.any\[0\]/],
+	]) {
+		assert.throws(() => parse([{ on, run: { kind: "github", flow: "x" } }]), (e) => isConfigError(e) && message.test(e.message), JSON.stringify(on).slice(0, 80));
+	}
+});
+
 test("label trigger missing run.flow is a config error", () => {
 	assert.throws(() => parse([{ on: { type: "label", any: ["x"] }, run: { kind: "github" } }]), isConfigError);
 });

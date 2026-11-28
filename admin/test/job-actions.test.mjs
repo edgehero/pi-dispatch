@@ -1908,3 +1908,59 @@ test("ioredis refuses with STREAM_NOT_WRITABLE only a command it did not write, 
   const elsewhere = readdirSync(built, { recursive: true }).filter((f) => f.endsWith(".js") && f !== "Redis.js" && !f.startsWith("cluster")).filter((f) => readFileSync(new URL(f, built), "utf8").includes(quoted));
   assert.deepEqual(elsewhere, []);
 });
+
+test("planRerun with Run after (issue #1126): a cron re-run fires its trigger held to the date, and reads the trigger again then", live, async () => {
+  const v = await freshValkey();
+  const dir = tempDir("pd-1126-rerun-c-");
+  const logsDir = join(dir, "logs");
+  const triggersPath = join(dir, "triggers.json");
+  const at = Date.parse("2026-10-15T12:34:56Z");
+  const after = at + 2 * 86_400_000;
+  try {
+    const folder = gitRepo("pd-1126-cron-");
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder, flow: "audit", task: "t" } }] }));
+    writeRecord(logsDir, { jobId: "repeat:nightly:1760500000000", kind: "local", target: "local:x", outcome: "completed" });
+    const planned = await planRerun({ url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now: () => at, after });
+    assert.equal(planned.plan.kind, "cron");
+    assert.deepEqual(planned.plan.deferredStart, { at: after, source: "console" });
+    const ok = await enqueueRerun(planned.plan, { url: URL12, now: () => at });
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    const queued = await (await v.q("pi-jobs")).getJob(ok.jobId);
+    assert.deepEqual(queued.data.deferredStart, { at: after, source: "console" }, "held to the date, never run now");
+    assert.equal(queued.data.trigger.id, "nightly", "the trigger the date reads again");
+  } finally {
+    await v.done();
+  }
+});
+
+test("planRerun with Run after (issue #1126): a forge re-run carries the date in its job and its own window; a folder run refuses one", live, async () => {
+  const v = await freshValkey();
+  const dir = tempDir("pd-1126-rerun-");
+  const logsDir = join(dir, "logs");
+  const triggersPath = join(dir, "triggers.json");
+  const at = Date.UTC(2026, 9, 30, 12);
+  try {
+    forgeTriggers(triggersPath);
+    const shared = await v.q("pi-jobs");
+    const original = { repo: "org/repo", target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", trigger: { event: "issues", action: "labeled", deliveryId: "orig-1126", sender: { id: 9 }, matched: { index: 0, type: "label", label: "pi" } } };
+    const { jobId } = await enqueueForgeJob(shared, "github", original);
+    writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
+    const after = at + 2 * 86_400_000;
+    const planned = await planRerun({ url: URL12, logsDir, jobId, triggersPath, now: () => at, random: (n) => Buffer.alloc(n, 0xcd), after });
+    assert.deepEqual(planned.plan.job.deferredStart, { at: after, source: "console" });
+    assert.equal(JSON.stringify(planned.plan.job.trigger).includes("deferredStart"), false);
+    // Its own window: the original's (same target and flow, minutes ago) does not swallow a dated re-run.
+    const ok = await enqueueRerun(planned.plan, { url: URL12, now: () => at });
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    const queued = await shared.getJob(ok.jobId);
+    assert.deepEqual(queued.data.deferredStart, { at: after, source: "console" });
+    assert.equal(queued.data.dataVersion, 14);
+    assert.match((await enqueueRerun(planned.plan, { url: URL12, now: () => after + 1 })).refusal, /The Run after moment has passed since the preview/);
+    const folder = gitRepo("pd-1126-repo-");
+    await shared.add("local", { kind: "local", folder, flow: "fix", task: "do it" }, { jobId: "local-1126" });
+    writeRecord(logsDir, { jobId: "local-1126", kind: "local", target: "local:x", outcome: "completed" });
+    assert.match((await planRerun({ url: URL12, logsDir, jobId: "local-1126", now: () => at, after })).refusal, /is a folder run, and Run after holds only a forge or cron re-run/);
+  } finally {
+    await v.done();
+  }
+});

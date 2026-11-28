@@ -47,8 +47,9 @@
  * user); `deliveryId` is the `X-GitHub-Delivery` GUID, carried into the job for downstream dedup.
  */
 import { findCloseRule } from "./close.mjs";
-import { escapeRegExp, firstMatchingRule, heldCandidateOr, labelSet, matchedLabel, matchesRule, steerModeOf } from "./predicate.mjs";
+import { firstMatchingRule, flowOverrideOf, heldCandidateOr, labelSet, matchedLabel, matchesRule, removalWakes, steerModeOf } from "./predicate.mjs";
 import { hasParkedLabel } from "@edgehero/pi-dispatch/parked";
+import { commentDeferredStart, isDateLabel, labelDeferredStart } from "@edgehero/pi-dispatch/deferred-start";
 
 const AUTHOR_ALLOWLIST = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const LABEL_ACTIONS = new Set(["opened", "labeled", "reopened"]);
@@ -69,6 +70,10 @@ const REVIEW_EVENT_ACTION = "submitted";
 // file reads). The word cannot drift: it is what the wire sends, and the route arm below matches the
 // raw payload action against it.
 const CLOSE_ACTION = "closed";
+// A label taken off an issue or a pull request (issue #1126). It never starts a job: it may only WAKE a dated hold, so
+// the worker reads the item and ends it when its label is gone. Deliberately NOT in PR_ACTIONS, which is the list of
+// actions a rule may fire on and is pinned against the loader's vocabulary.
+const UNLABELED_ACTION = "unlabeled";
 
 export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthorized, { matchOnly = false, reviewAuthors, closeActors } = {}) {
 	// (0) Fail-closed on identity. MUST precede the self compare -- see header, ordering constraint.
@@ -116,6 +121,11 @@ export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthori
 		// and one route cannot gate on two different actors -- the same line config.mjs's prClose split
 		// draws, which is what makes `triggers.prClose` the only list this arm ever reads.
 		resolved = routePrClose(subset, triggers, closerAuthorized === true || (matchOnly && localCloseActorAllowed(subset, closeActors)));
+	} else if ((eventName === "issues" || eventName === "pull_request") && action === UNLABELED_ACTION) {
+		// Issue #1126: a removed date label, or a removed job label of a rule, may cancel a dated hold. Guards 0 and 1
+		// above already ran, so the harness's own removals and a payload with no sender wake nothing. Any other removal
+		// is the `unhandled-event` it always was.
+		resolved = routeUnlabeled(eventName, subset, triggers);
 	} else {
 		return { enqueue: false, reason: "unhandled-event" };
 	}
@@ -127,8 +137,14 @@ export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthori
 	// Local listeners reuse this authorization and predicate decision, but none of the forge job's
 	// text or execution metadata. The author exception above is unreachable on a normal forge job.
 	if (matchOnly) return { enqueue: resolved.enqueue === true, ...(resolved.reason ? { reason: resolved.reason } : {}) };
-	if (!resolved.enqueue) return heldCandidateOr(resolved, build);
-	return build(resolved);
+	// The wake notice a route asked for (issue #1126), as `wakes` beside the result: where the item is and which delivery
+	// said so, nothing the item said. The receiver adds it to the queue, and the worker promotes that item's held dated
+	// jobs. Split off the route first, so no drop or job carries the route's own `wake`.
+	const { wake, ...route } = resolved;
+	const wakes = wake !== undefined ? [{ repo: subset.repository?.full_name, target: wake, trigger: { event: eventName, action, deliveryId, sender: { id: subset.sender.id } } }] : [];
+	const withWakes = (result) => wakes.length > 0 ? { ...result, wakes } : result;
+	if (!route.enqueue) return withWakes(heldCandidateOr(route, build));
+	return withWakes(build(route));
 
 	// The job from a resolved route. One function for every route and for the held candidate (issue #638), declared
 	// here so it closes over this delivery's subset and ids.
@@ -207,6 +223,9 @@ export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthori
 			...(resolved.secretFiles !== undefined ? { secretFiles: resolved.secretFiles } : {}),
 			...(resolved.secretsProfile !== undefined ? { secretsProfile: resolved.secretsProfile } : {}),
 			...(resolved.waitFor !== undefined ? { waitFor: resolved.waitFor } : {}),
+			// Issue #1126: the requester's date, from the item's labels or the comment's `after`, its own spread by the
+			// excludeTools rule above: a dropped date runs the job now, the one thing the person who wrote it asked not to.
+			...(resolved.deferredStart !== undefined ? { deferredStart: resolved.deferredStart } : {}),
 			...(resolved.instructions !== undefined ? { instructions: resolved.instructions } : {}),
 			...(resolved.mayMerge === true ? { mayMerge: true, mayMergePolicy: resolved.mayMergePolicy } : {}),
 			// Conditional like packages/image, and for the same reason: an unflagged job's data must stay
@@ -261,6 +280,8 @@ export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthori
 /** Issue label path: the label allowlist IS the human approval gate -- only collaborators can label. */
 function routeIssueLabel(subset, triggers) {
 	const L = labelSet(subset.issue?.labels);
+	const stale = staleDateLabel(subset, L, { type: "issue", number: subset.issue?.number });
+	if (stale !== null) return stale;
 	const rule = firstMatchingRule(triggers.label, L);
 	if (rule === undefined) {
 		return { enqueue: false, reason: "no-allowlisted-label" };
@@ -287,8 +308,39 @@ function routeIssueLabel(subset, triggers) {
 		steer: rule.steer,
 		replicas: rule.replicas,
 		matched: { index: rule.index, type: "label", label: matchedLabel(L, rule.predicate) },
+		// Issue #1126: a `pi:after:` label on the item dates the job, whichever label's event fired the rule.
+		deferredStart: labelDeferredStart(subset.issue?.labels, rule.predicate),
 		target: { type: "issue", number: subset.issue?.number, title: subset.issue?.title, body: subset.issue?.body },
 	};
+}
+
+/**
+ * A `labeled` delivery that names a date label its own labels do not carry (issue #1126). Dropped as
+ * `deferred-start-label-gone` with a wake notice, and never a job: a job built from it would read the labels left and,
+ * with the date gone, run now. Null for every other delivery.
+ *
+ * Still needed where the labels a delivery carries cannot show the label it added. The poller gives each entry the
+ * labels at its own moment by undoing the cycle's later entries (`labelsAtEachEntry`, poller.mjs), which shows every
+ * removal the feed lists, but not one it does not: a label deleted from the repository leaves the items it was on with
+ * no `unlabeled` entry. And a webhook delivered late, or sent again, can carry labels from after the removal.
+ */
+function staleDateLabel(subset, L, target) {
+	if (subset.action !== "labeled") return null;
+	const added = subset.label?.name;
+	if (!isDateLabel(added) || L.has(added)) return null;
+	return { enqueue: false, reason: "deferred-start-label-gone", wake: target };
+}
+
+/**
+ * A label taken off an issue or a pull request (issue #1126): a wake notice when the removed label is a date label or a
+ * positive selector of a label or pull-request rule, else the `unhandled-event` every removal was before. Never a job.
+ */
+function routeUnlabeled(eventName, subset, triggers) {
+	const removed = subset.label?.name;
+	if (typeof removed !== "string" || !removalWakes([removed], [triggers.label, triggers.pullRequest])) return { enqueue: false, reason: "unhandled-event" };
+	const number = eventName === "pull_request" ? subset.pull_request?.number : subset.issue?.number;
+	if (!Number.isInteger(number)) return { enqueue: false, reason: "unhandled-event" };
+	return { enqueue: false, reason: "deferred-start-wake", wake: { type: eventName === "pull_request" ? "pull_request" : "issue", number } };
 }
 
 /**
@@ -334,11 +386,7 @@ function routeComment(subset, triggers, knownFlows, assumeParked = false) {
 	if (command === undefined) {
 		// Default to the configured flow; an explicit `<phrase> <flow>` overrides only when `<flow>` is a
 		// known flow name, so a comment cannot summon an unlisted flow.
-		flow = triggers.comment.defaultFlow;
-		const match = body.match(new RegExp(escapeRegExp(phrase) + "\\s+(\\S+)"));
-		if (match && knownFlows?.has(match[1])) {
-			flow = match[1];
-		}
+		flow = flowOverrideOf(body, phrase, knownFlows) ?? triggers.comment.defaultFlow;
 		if (flow === null || flow === undefined || flow === "") {
 			return { enqueue: false, reason: "no-flow" };
 		}
@@ -348,6 +396,9 @@ function routeComment(subset, triggers, knownFlows, assumeParked = false) {
 	// does not mint a fresh pi/issue-<n> branch. head/base are absent here (not in the comment payload);
 	// the flow resolves them from the number via `gh`.
 	const isPR = subset.issue?.pull_request === true;
+	// Issue #1126: `<phrase> [<flow>] after <instant>` dates the request. Only a phrase comment of a flow rule: a command
+	// rule keeps every trailing word as data (above), and a parked reply answers a run that is waiting now.
+	const deferredStart = phraseHit && command === undefined ? commentDeferredStart(body, phrase, knownFlows) : undefined;
 	return {
 		enqueue: true,
 		...(command !== undefined ? { command } : { flow }),
@@ -376,7 +427,9 @@ function routeComment(subset, triggers, knownFlows, assumeParked = false) {
 		// phrase (a parked reply is an answer to a parked run, never a steer) and never on a command rule (the loader refuses
 		// `steer` beside `command`; checked again here so a drifted file cannot reach a run). The author gate above already
 		// ran: this changes where an admitted comment goes, never who may send one. The `later` grammar is `steerModeOf`'s.
-		...(phraseHit && command === undefined && triggers.comment.steer === true && { steerMode: steerModeOf(body, phrase) }),
+		// Issue #1126: never on a dated comment, which asks for a later start and must not be pushed into a run going now.
+		...(phraseHit && command === undefined && triggers.comment.steer === true && deferredStart === undefined && { steerMode: steerModeOf(body, phrase) }),
+		...(deferredStart !== undefined && { deferredStart }),
 		// The invoking comment rides on the trigger: body and author_association are both named by
 		// INT-WEBHOOK-PAYLOAD-SUBSET, and the body stays DATA all the way down (CONST-ISSUE-TEXT-IS-DATA).
 		comment: { body: subset.comment.body, author_association: subset.comment.author_association },
@@ -430,6 +483,8 @@ function routePullRequest(subset, triggers, action, reviewAuthors) {
 		return { enqueue: false, reason: "missing-pull-request" };
 	}
 	const L = labelSet(pr.labels);
+	const stale = staleDateLabel(subset, L, { type: "pull_request", number: pr.number });
+	if (stale !== null) return stale;
 	const isReview = action === REVIEW_ACTION;
 	const review = subset.review;
 	const login = typeof review?.authorLogin === "string" ? review.authorLogin.toLowerCase() : null;
@@ -486,6 +541,8 @@ function routePullRequest(subset, triggers, action, reviewAuthors) {
 			replicas: rule.replicas,
 			matched: { index: rule.index, type: "pull_request", action },
 			...(isReview ? { review: { id: review.id, body: review.body, state: review.state, author_association: review.author_association } } : {}),
+			// Issue #1126: a date label on the pull request dates its label, auto and review jobs alike.
+			deferredStart: labelDeferredStart(pr.labels, rule.predicate),
 			target: buildPrTarget(pr),
 		};
 	}

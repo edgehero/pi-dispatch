@@ -308,3 +308,18 @@ test("the shared read reads at most hostsMax records from a finished discovery a
 	const all = await readIndexedRecords(redis, { live: RECEIVER_LIVE, keyOf: receiverKey, hostsMax: 3, timeoutMs: 1000, clock: () => 0 });
 	assert.deepEqual({ more: all.more, complete: all.complete }, { more: 0, complete: true });
 });
+
+test("`reads` (issue #1126): the publisher names what it reads, a reader keeps the words it knows, and a record without it reads none", async () => {
+	const { RECEIVER_READS, RECEIVER_READS_MAX } = await import("../src/receiver-status.mjs");
+	assert.deepEqual(RECEIVER_READS, ["dated-start"]);
+	const r = record();
+	assert.equal(parseReceiverStatus(JSON.stringify(r)).reads, undefined, "an older record: the field stays absent, so nothing is claimed for it");
+	assert.deepEqual(parseReceiverStatus(JSON.stringify({ ...r, reads: ["dated-start", "a-newer-word", "dated-start"] })).reads, ["dated-start"]);
+	for (const bad of ["dated-start", [7], ["Dated"], Array.from({ length: RECEIVER_READS_MAX + 1 }, (_, i) => `w${i}`)]) assert.equal(parseReceiverStatus(JSON.stringify({ ...r, reads: bad })), null, JSON.stringify(bad).slice(0, 40));
+	const sets = [];
+	const publisher = makeReceiverPublisher({ client: async () => ({ set: async (_k, v) => (sets.push(JSON.parse(v)), "OK"), sadd: async () => 1, sscan: async () => ["0", []], eval: async () => 0 }), name: "mini1", version: "9.0.0", port: 3000, bind: "all", forges: ["github"], reads: RECEIVER_READS, observations: makeReceiverObservations({ now: () => AT }), now: () => AT });
+	publisher.beat();
+	await new Promise((resolve) => setImmediate(resolve));
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(sets[0].reads, ["dated-start"]);
+});

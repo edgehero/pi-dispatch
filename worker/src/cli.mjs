@@ -74,10 +74,13 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
 
   pi-dispatch run <folder> --task "<what to do>" [--flow <name>]
                            [--provider <p>] [--model <m>] [--max-turns <n>] [--image <ref>] [--force]
-  pi-dispatch run --trigger <cron id>
+  pi-dispatch run --trigger <cron id> [--after <date>]
                            fire one cron trigger now, once, exactly as its schedule would: its folder, flow,
                            task and every other field come from the triggers file (PI_TRIGGERS_FILE, else
                            ./triggers.json here); a second call in the same minute queues nothing.
+                           --after holds that run until a date (2026-12-01, 00:00 UTC, or an instant with a
+                           zone), within PI_DEFERRED_START_MAX_MS; at the date the worker reads the trigger
+                           again, and a second --after for the same trigger moves the first.
                            Both run forms take PI_WORKER_NAME (and --trigger PI_TRIGGERS_FILE and
                            PI_MAX_COST_USD) from this shell, else from ./.env here, refusing a disagreement
   pi-dispatch sandbox <jobId>
@@ -280,9 +283,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 				image: { type: "string" }, // the container image for this one job; blank/absent = PI_JOB_IMAGE
 				force: { type: "boolean", default: false },
 				trigger: { type: "string" }, // issue #505: fire this cron trigger once, by hand
+				after: { type: "string" }, // issue #1126: hold that run until a date, `--trigger` only
 			},
 		});
 		if (values.trigger !== undefined) return runTrigger(values, positionals, env, { write, valkeyRefusal, now });
+		// Issue #1126: a dated start belongs to a fired trigger, whose fields the worker reads again at the date. A folder
+		// run carries its task on the command line, so there is nothing to read again: refused, never ignored.
+		if (values.after !== undefined) return fail("--after goes with --trigger <cron id> only: it holds a fired cron trigger until a date. Nothing was queued.");
 		const folder = positionals[0] && resolve(positionals[0]);
 		if (!folder || !existsSync(folder)) return fail(`folder not found: ${positionals[0] ?? "(none given)"}`);
 		if (!values.task) return fail("a --task is required");
@@ -491,7 +498,16 @@ async function runTrigger(values, positionals, env, { write, valkeyRefusal, now 
 	const extra = ["task", "flow", "provider", "model", "max-turns", "image"].filter((k) => values[k] !== undefined);
 	if (values.force) extra.push("force");
 	if (positionals.length > 0 || extra.length > 0) {
-		return fail(`--trigger takes no folder and no other flag (got ${[...positionals.map((p) => JSON.stringify(p)), ...extra.map((k) => `--${k}`)].join(" ")}): the trigger's own fields are what runs. Nothing was queued.`);
+		return fail(`--trigger takes no folder and no other flag but --after (got ${[...positionals.map((p) => JSON.stringify(p)), ...extra.map((k) => `--${k}`)].join(" ")}): the trigger's own fields are what runs. Nothing was queued.`);
+	}
+	// Issue #1126: `--after`, the one flag allowed beside `--trigger`: the date the run is held until, in the grammar a
+	// `pi:after:` label takes (a bare date is 00:00 UTC; a time needs its zone). Judged here, before anything is read or
+	// queued; the past and the horizon are judged below, once the deployment's horizon is known.
+	let afterMs = null;
+	if (values.after !== undefined) {
+		const { deferredInstantMs } = await import("./deferred-start.mjs");
+		afterMs = deferredInstantMs(values.after);
+		if (afterMs === null) return fail("--after takes a date (2026-12-01, meaning 00:00 UTC) or an instant with its zone (2026-12-01T08:00Z, or +02:00). Nothing was queued.");
 	}
 	// PI_TRIGGERS_FILE and PI_WORKER_NAME by the deployment's rule (review of PR #575), the one VALKEY_URL is read by
 	// below: which file and which host queue are the deployment's facts, and a shell that does not export them must not
@@ -499,13 +515,20 @@ async function runTrigger(values, positionals, env, { write, valkeyRefusal, now 
 	// the one other config value the worker's trigger loader (`loadSchedules`) accepts or refuses a file by (a trigger's
 	// `run.maxCostUsd` above it), so this command refuses exactly the files the worker refuses. `fleet` is the declared
 	// PI_WORKER_NAME, already here. Keep this list equal to the loader's config inputs.
-	const deployment = cliDeploymentEnv(env, TRIGGER_LOADER_ENV_KEYS);
+	// PI_DEFERRED_START_MAX_MS too, when `--after` is given: the horizon is the worker's, and judging it by a different
+	// value here would queue a run the worker then refuses, or refuse one it would hold.
+	const deployment = cliDeploymentEnv(env, afterMs === null ? TRIGGER_LOADER_ENV_KEYS : [...TRIGGER_LOADER_ENV_KEYS, "PI_DEFERRED_START_MAX_MS"]);
 	if (deployment.problem) return fail(`${deployment.problem}. Nothing was queued.`);
 	const { triggersPath } = await import("./doctor.mjs");
 	const path = triggersPath(deployment.env, process.cwd());
 	if (path === "" || !existsSync(path)) return fail(`no triggers file at ${path === "" ? "(PI_TRIGGERS_FILE is empty)" : path}. Set PI_TRIGGERS_FILE or run this from the deployment folder. Nothing was queued.`);
 
 	const config = loadConfig(deployment.env);
+	if (afterMs !== null) {
+		const at = Number(now());
+		if (afterMs <= at) return fail("--after names a moment that has already passed: fire the trigger without --after to run it now. Nothing was queued.");
+		if (afterMs - at > config.deferredStartMaxMs) return fail(`--after is further out than this deployment holds a run (PI_DEFERRED_START_MAX_MS, ${Math.floor(config.deferredStartMaxMs / 86_400_000)} days). Nothing was queued.`);
+	}
 	const { loadSchedules } = await import("./schedules.mjs");
 	let schedule;
 	try {
@@ -538,9 +561,9 @@ async function runTrigger(values, positionals, env, { write, valkeyRefusal, now 
 	if (refused) return fail(refused);
 	const queue = makeQueue(parseConnection(valkeyUrl, { failFast: true }), { ...(hq ? { name: hq } : {}) });
 	try {
-		const { id: jobId, existing } = await enqueueTriggerRunReporting(queue, schedule, { now: now() });
+		const { id: jobId, existing } = await enqueueTriggerRunReporting(queue, schedule, { now: now(), ...(afterMs !== null ? { deferredStart: { at: afterMs, source: "cli" } } : {}) });
 		const hint = existing ? null : await workerHint(queue);
-		write(runQueuedLine({ jobId, existing, trigger: id, hint }, { swallowedRunSentence }));
+		write(runQueuedLine({ jobId, existing, trigger: id, hint, ...(afterMs !== null ? { after: afterMs } : {}) }, { swallowedRunSentence }));
 	} catch (error) {
 		return fail(error?.valkeyRefused ? error.message : `could not reach Valkey at ${(await import("./connection.mjs")).urlShown(valkeyUrl)}: ${(await import("./valkey-auth.mjs")).valkeyDownHint(valkeyUrl)}\n  ${error.message}`);
 	} finally {
@@ -1248,11 +1271,13 @@ function settleQueueReads(names, rawStates, rawPer) {
  * The sentence itself is `queue.mjs`'s, shared with the admin's `/dispatch run`, and handed in because this module
  * imports the queue lazily. `hint` is `workerHint`'s closing line (issue #530); without one, the line true either way.
  */
-export function runQueuedLine({ jobId, existing, folder, trigger, hint = WORKER_HINT_UNKNOWN }, { swallowedRunSentence }) {
+export function runQueuedLine({ jobId, existing, folder, trigger, hint = WORKER_HINT_UNKNOWN, after }, { swallowedRunSentence }) {
 	// `trigger` (issue #505) is `run --trigger`'s cron id, said in place of the folder.
 	if (existing) return `${swallowedRunSentence(jobId, existing)}\n${trigger !== undefined ? "the same trigger queues" : "the same folder and task queue"} a new run from the next minute on.\n`;
 	const unknown = existing === undefined ? "could not check whether an identical run from this minute already held this id.\n" : "";
-	return `queued ${jobId} for ${trigger !== undefined ? `cron trigger ${trigger}` : `folder ${folder}`}\n${unknown}${hint}\n`;
+	// `after` (issue #1126): the run is held until then, and the worker reads the trigger again at that moment.
+	const held = Number.isSafeInteger(after) ? ` held until ${new Date(after).toISOString()}; at that moment the worker reads the trigger again` : "";
+	return `queued ${jobId} for ${trigger !== undefined ? `cron trigger ${trigger}` : `folder ${folder}`}${held}\n${unknown}${hint}\n`;
 }
 
 function fail(message) {

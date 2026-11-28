@@ -249,6 +249,8 @@ function fakeRedis({ ttlFailures = 0, clock = { ms: NOW } } = {}) {
  */
 async function runPoller({ env = { POLL_REPOS: "o/r" }, cycles = 1, routes = [], clock = { ms: NOW }, redis = fakeRedis({ clock }), selfId = SELF, selfIdFn = async () => selfId, fsDeps = FS, queueFn: queueFnOver, localEventStore, nap = (ms) => ms, tokenFn = async () => "poll-token" } = {}) {
 	const queued = [];
+	// Issue #1126: the wake notices the poller adds, through its own seam.
+	const woken = [];
 	const out = [];
 	const sleeps = [];
 	const fetchFn = fakeFetch(routes);
@@ -264,6 +266,9 @@ async function runPoller({ env = { POLL_REPOS: "o/r" }, cycles = 1, routes = [],
 			(async (job) => {
 				queued.push(job);
 			}),
+		wakeFn: async (wake) => {
+			woken.push(wake);
+		},
 		out: (obj) => out.push(obj),
 		now: () => clock.ms,
 		random: () => 0.5,
@@ -279,7 +284,7 @@ async function runPoller({ env = { POLL_REPOS: "o/r" }, cycles = 1, routes = [],
 		},
 	});
 	await poller.done;
-	return { queued, out, sleeps, fetch: fetchFn, redis, clock };
+	return { queued, woken, out, sleeps, fetch: fetchFn, redis, clock };
 }
 
 /**
@@ -2567,4 +2572,135 @@ test("one repository's long request loop beats once a minute too: 24 open pull r
 		if (i > 1 && beats[i].record.nextAt === null) assert.ok(gap >= POLLER_CYCLE_BEAT_MS, `beat ${i}: at most once a minute`);
 	}
 	assert.equal(beats.at(-1).record.nextAt, NOW + cycle.ms + sleeps[0]);
+});
+
+// --- Issue #1126: dated requests over polling ---------------------------------------------------------------------
+
+test("an `unlabeled` entry for a job label wakes the item's dated holds through the wake seam, and starts nothing", async () => {
+	const unlabeled = { id: 401, event: "unlabeled", actor: { id: 5 }, label: { name: "pi:fix" }, issue: { number: 7, title: "T7", body: "B7", labels: [] } };
+	const unrelated = { id: 402, event: "unlabeled", actor: { id: 5 }, label: { name: "bug" }, issue: { number: 7, title: "T7", body: "B7", labels: [] } };
+	const { queued, woken, out } = await runPoller({
+		cycles: 2,
+		routes: [
+			{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, [EV100]), ghResponse(200, [unrelated, unlabeled, EV100])] },
+			{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, [])] },
+			{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, [])] },
+		],
+	});
+	assertNoRepoFailure(out);
+	assert.deepEqual(queued, []);
+	assert.deepEqual(woken, [{ repo: "o/r", target: { type: "issue", number: 7 }, trigger: { event: "issues", action: "unlabeled", deliveryId: "poll-e401", sender: { id: 5 } } }]);
+	assert.ok(out.some((o) => o.event === "woken" && o.delivery === "poll-e401"));
+});
+
+test("a polled `labeled` entry for a date label the item no longer carries, with no removal in the cycle (a label deleted from the repository), is dropped with a wake, never a job now", async () => {
+	const staleDate = { id: 403, event: "labeled", actor: { id: 5 }, label: { name: "pi:after:2026-12-01" }, issue: { number: 7, title: "T7", body: "B7", labels: [{ name: "pi:fix" }] } };
+	const { queued, woken, out } = await runPoller({
+		cycles: 2,
+		routes: [
+			{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, [EV100]), ghResponse(200, [staleDate, EV100])] },
+			{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, [])] },
+			{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, [])] },
+		],
+	});
+	assertNoRepoFailure(out);
+	assert.deepEqual(queued, [], "the job label is still there, and still no job: a dropped date label must not run it now");
+	assert.equal(woken.length, 1);
+	assert.ok(out.some((o) => o.event === "dropped" && o.reason === "deferred-start-label-gone"));
+});
+
+test("labelsAtEachEntry: for an item that carries or changes a date label, the labels as now with the cycle's later entries undone; other items are left out", async () => {
+	const { labelsAtEachEntry } = await import("../src/poller.mjs");
+	const D1 = "pi:after:2026-12-01";
+	const ev = (id, event, name, labels, number = 34) => ({ id, event, label: { name }, issue: { number, labels: labels.map((n) => ({ name: n })) } });
+	const names = (at, id) => at.get(id).map((l) => l.name).sort();
+	// A review label first, then a date, a fix label and the date taken off: now [review, fix].
+	const now = ["pi:review", "pi:fix"];
+	const at = labelsAtEachEntry([ev(421, "labeled", "pi:review", now), ev(422, "labeled", D1, now), ev(423, "labeled", "pi:fix", now), ev(424, "unlabeled", D1, now), { id: 425, event: "closed", issue: { number: 34 } }]);
+	assert.deepEqual(names(at, 421), ["pi:review"], "the review label alone: its run starts now, as its webhook would");
+	assert.deepEqual(names(at, 422), [D1, "pi:review"]);
+	assert.deepEqual(names(at, 423), [D1, "pi:fix", "pi:review"]);
+	assert.deepEqual(names(at, 424), ["pi:fix", "pi:review"]);
+	assert.equal(at.has(425), false, "a close reads no labels");
+	// Items with no date label now and none added or removed in the cycle route on the labels as now, as before.
+	const undated = labelsAtEachEntry([ev(41, "labeled", "pi:fix", [], 41), ev(42, "unlabeled", "pi:fix", [], 41), ev(43, "labeled", "pi:fix", [], 42), ev(44, "labeled", "pi:fix", ["pi:fix"], 43), ev(45, "labeled", "pi:fix", ["pi:fix"], 43)]);
+	assert.equal(undated.size, 0);
+	// A walked item's label absent now with no removal listed counts as absent: a job label, and a date label (for the
+	// stale-date drop).
+	const gap = labelsAtEachEntry([ev(501, "labeled", "pi:fix", [D1], 50), ev(502, "labeled", "pi:after:2026-12-09", [D1], 50)]);
+	assert.deepEqual(names(gap, 501), [D1]);
+	assert.deepEqual(names(gap, 502), [D1]);
+});
+
+test("a polled job label added and taken off again in one cycle, or gone with no removal listed, starts nothing, as before dated requests", async () => {
+	const cycle = [
+		// P5: added and removed in one cycle; now [].
+		{ id: 450, event: "labeled", actor: { id: 5 }, label: { name: "pi:fix" }, issue: { number: 41, title: "T41", body: "B", labels: [] } },
+		{ id: 451, event: "unlabeled", actor: { id: 5 }, label: { name: "pi:fix" }, issue: { number: 41, title: "T41", body: "B", labels: [] } },
+		// P6: added, gone by the fetch, no removal listed (the feed lagging, or a label deleted from the repository).
+		{ id: 452, event: "labeled", actor: { id: 5 }, label: { name: "pi:fix" }, issue: { number: 42, title: "T42", body: "B", labels: [] } },
+	];
+	const { queued, out } = await runPoller({
+		cycles: 2,
+		routes: [
+			{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, [EV100]), ghResponse(200, [...cycle].reverse().concat(EV100))] },
+			{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, [])] },
+			{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, [])] },
+		],
+	});
+	assertNoRepoFailure(out);
+	assert.deepEqual(queued, []);
+	for (const delivery of ["poll-e450", "poll-e452"]) assert.ok(out.some((o) => o.delivery === delivery && o.reason === "no-allowlisted-label"), delivery);
+});
+
+test("each polled label entry routes on the labels at its own moment, so one cycle ends as its webhooks would have", async () => {
+	const D1 = "pi:after:2026-12-01";
+	const D2 = "pi:after:2026-12-05";
+	const now = (...names) => names.map((name) => ({ name }));
+	const ev = (id, event, name, number, labels, extra = {}) => ({ id, event, actor: { id: 5 }, label: { name }, issue: { number, title: `T${number}`, body: "B", labels, ...extra } });
+	const cycle = [
+		// Item 7, a cancel: the date added, the job label added, the date taken off. Now [pi:fix].
+		ev(410, "labeled", D1, 7, now("pi:fix")), ev(411, "labeled", "pi:fix", 7, now("pi:fix")), ev(412, "unlabeled", D1, 7, now("pi:fix")),
+		// Item 31, a date changed inside the cycle: [D1, job, D2, -D1]. Now [pi:fix, D2]: it must hold until D2.
+		ev(420, "labeled", D1, 31, now("pi:fix", D2)), ev(421, "labeled", "pi:fix", 31, now("pi:fix", D2)), ev(422, "labeled", D2, 31, now("pi:fix", D2)), ev(423, "unlabeled", D1, 31, now("pi:fix", D2)),
+		// Item 8, a pull request: its review label beside the date it had then, then the date taken off. Now [pi:review].
+		ev(430, "labeled", D1, 8, now("pi:review"), { pull_request: { url: "x" } }), ev(431, "labeled", "pi:review", 8, now("pi:review"), { pull_request: { url: "x" } }), ev(432, "unlabeled", D1, 8, now("pi:review"), { pull_request: { url: "x" } }),
+		// Item 9: the date taken off first, then the job label added: a new request after the cancel, which runs now.
+		ev(440, "unlabeled", D1, 9, now("pi:fix")), ev(441, "labeled", "pi:fix", 9, now("pi:fix")),
+	];
+	const { queued, woken, out } = await runPoller({
+		cycles: 2,
+		routes: [
+			{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, [EV100]), ghResponse(200, [...cycle].reverse().concat(EV100))] },
+			{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, [])] },
+			{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, [])] },
+			{ path: "/repos/o/r/pulls/8", replies: [ghResponse(200, PR8)] },
+		],
+	});
+	assertNoRepoFailure(out);
+	const dates = queued.map((job) => [job.target.number, job.deferredStart?.at ?? null]);
+	// Item 7 and item 8: a job DATED D1, as the webhook carried it, which the later removal's wake cancels. Never undated.
+	assert.deepEqual(dates.filter(([n]) => n === 7 || n === 8), [[7, Date.UTC(2026, 11, 1)], [8, Date.UTC(2026, 11, 1)]]);
+	// Item 31: D1 from the job label's entry, then D2 from the D2 label's, which replaces it at the worker.
+	assert.deepEqual(dates.filter(([n]) => n === 31), [[31, Date.UTC(2026, 11, 1)], [31, Date.UTC(2026, 11, 5)]]);
+	// Item 9: undated, runs now.
+	assert.deepEqual(dates.filter(([n]) => n === 9), [[9, null]]);
+	// Every date removal wakes its item; no entry was stale, since each carried the label it added.
+	assert.deepEqual(woken.map((w) => w.trigger.deliveryId).sort(), ["poll-e412", "poll-e423", "poll-e432", "poll-e440"]);
+	assert.equal(out.some((o) => o.reason === "deferred-start-label-gone"), false);
+});
+
+test("a polled `labeled` entry on an item with a date label queues the dated job, as the webhook would", async () => {
+	const dated = { id: 404, event: "labeled", actor: { id: 5 }, label: { name: "pi:fix" }, issue: { number: 7, title: "T7", body: "B7", labels: [{ name: "pi:fix" }, { name: "pi:after:2026-12-01" }] } };
+	const { queued, out } = await runPoller({
+		cycles: 2,
+		routes: [
+			{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, [EV100]), ghResponse(200, [dated, EV100])] },
+			{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, [])] },
+			{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, [])] },
+		],
+	});
+	assertNoRepoFailure(out);
+	assert.equal(queued.length, 1);
+	assert.deepEqual(queued[0].deferredStart, { at: Date.UTC(2026, 11, 1), source: "label", label: "pi:after:2026-12-01", requires: { any: ["pi:fix"] } });
 });

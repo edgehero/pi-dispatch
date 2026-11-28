@@ -58,8 +58,8 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 		}
 		if (!res.ok) {
 			// Status only, never the body: an Azure error body can echo the request, and the request carried
-			// the token.
-			throw new InfraRetry(`azure-host: GET ${path} returned ${res.status}`);
+			// the token. The status rides the error too, for a caller that tells a gone item from a blip.
+			throw Object.assign(new InfraRetry(`azure-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
 		try {
 			return await res.json();
@@ -290,7 +290,26 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 		if (!res.ok) throw new InfraRetry(`azure-host: PATCH ${path} returned ${res.status}`);
 	}
 
-	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel };
+	/**
+	 * The item as it is NOW (issue #1126): its tags, title and description, from ONE fresh API call, for a dated request
+	 * held to its date. A work item's tags are `System.Tags` (split as the receiver splits them); a pull request carries no
+	 * tags here (the receiver reads none), so it answers its title and description with no labels. Throws on any failure,
+	 * with the forge's `status` when it answered: a 404 tells the gate the item is gone. Never logs the body or the title.
+	 */
+	async function readItem(ref, target, token) {
+		const { project } = scopeOf(ref);
+		if (target?.type === "pull_request") {
+			const repo = await repoOf(ref, token);
+			const pr = await get(`/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo?.id)}/pullrequests/${encodeURIComponent(target?.number)}?api-version=${API_VERSION}`, token);
+			return { labels: [], title: typeof pr?.title === "string" ? pr.title : "", body: typeof pr?.description === "string" ? pr.description : "" };
+		}
+		const item = await get(`/${encodeURIComponent(project)}/_apis/wit/workitems/${encodeURIComponent(target?.number)}?fields=System.Tags,System.Title,System.Description&api-version=${API_VERSION}`, token);
+		const fields = item?.fields ?? {};
+		const labels = String(fields["System.Tags"] ?? "").split(";").map((tag) => tag.trim()).filter((tag) => tag !== "");
+		return { labels, title: typeof fields["System.Title"] === "string" ? fields["System.Title"] : "", body: typeof fields["System.Description"] === "string" ? fields["System.Description"] : "" };
+	}
+
+	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
 }
 
 /**

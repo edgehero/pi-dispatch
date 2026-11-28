@@ -23,7 +23,7 @@ import { makeReceiverObservations } from "@edgehero/pi-dispatch/receiver-status"
 
 import { makeVerifiedHandler } from "./verify.mjs";
 import { filter, wantsCloserAuthority } from "./filter.mjs";
-import { enqueueForgeJob, enqueueGitHubJob, enqueueGitLabJob } from "@edgehero/pi-dispatch/queue";
+import { enqueueDeferredStartWake, enqueueForgeJob, enqueueGitHubJob, enqueueGitLabJob } from "@edgehero/pi-dispatch/queue";
 import { filterGitLab } from "./filter-gitlab.mjs";
 import { parseGitLabSubset } from "./gitlab-subset.mjs";
 import { makeGitLabVerifiedHandler } from "./verify-gitlab.mjs";
@@ -87,6 +87,10 @@ export function parseSubset(payload) {
 			pull_request: payload.issue?.pull_request != null,
 		},
 		comment: { body: payload.comment?.body, author_association: payload.comment?.author_association },
+		// The label a `labeled` or `unlabeled` delivery added or took off (issue #1126), its name only: the filter wakes a
+		// dated hold when a date label or a job label goes, and drops a `labeled` that names a date label already gone.
+		// Present only when the payload carries one, so every other delivery's subset is the one it always was.
+		...(payload.label ? { label: { name: payload.label.name } } : {}),
 		// pull_request event fields (labeled/opened/synchronize/reopened). head/base are attacker-controlled
 		// fork DATA -- projected for the flow's event.json, NEVER used as a clone ref (the worker clones the
 		// base default-branch SHA). Absent for non-PR events.
@@ -325,6 +329,35 @@ function answerEnqueueFailed({ log, res, delivery, err }) {
 }
 
 /**
+ * The wake notices a filter asked for (issue #1126, `wakes` on its result), added to the queue `routeTo` names for each:
+ * the shared one, since a notice binds no profile. Shared by the four arms for the four-copies reason `fanout` gives.
+ * Throws what an add throws, and the arm answers 503: a wake that did not land leaves a hold to wait for its date, which
+ * still reads the item then, so the delivery's loss is the early end only. A `woken` line per notice names the delivery,
+ * the item in the arm's own grammar and the notice job, never a label or the item's text.
+ */
+async function addWakes({ routeTo, kind, log, delivery, wakes, targetOf }) {
+	for (let i = 0; i < wakes.length; i++) {
+		const { jobId } = await enqueueDeferredStartWake(await routeTo(kind, wakes[i]), kind, wakes[i], { part: i });
+		log?.({ event: "woken", delivery, repo: wakes[i].repo, target: targetOf(wakes[i]), notice: jobId });
+	}
+}
+
+/**
+ * A filter drop that carried only wake notices (issue #1126): added, then answered `202 {status:"accepted"}`, the word a
+ * delivery that was taken but queued no job gets. Null when the drop carried none, and the arm answers it as before.
+ */
+async function wakeOnlyOr({ routeTo, kind, log, res, delivery, result, targetOf }) {
+	if (result.enqueue || !Array.isArray(result.wakes) || result.wakes.length === 0 || result.heldCandidate !== undefined) return null;
+	try {
+		await addWakes({ routeTo, kind, log, delivery, wakes: result.wakes, targetOf });
+	} catch (err) {
+		return answerEnqueueFailed({ log, res, delivery, err });
+	}
+	log?.({ event: "dropped", delivery, reason: result.reason });
+	return respond(res, 202, { status: "accepted" });
+}
+
+/**
  * Comment steering (issue #646), shared by all four arms for the four-copies reason `fanout` gives. Runs after the gate
  * and before any enqueue, and only for a job the filter marked `steerMode` (a phrase comment from an admitted author on
  * a steer-armed trigger): every other delivery passes through untouched, so its job is byte-identical to before.
@@ -503,6 +536,7 @@ function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority,
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "github", event, subset, cfg, selfId, authorized: closerAuthorized, delivery })) return;
 
 		let result = filter(event, subset, cfg, selfId, delivery, closerAuthorized);
+		if (await wakeOnlyOr({ routeTo, kind: "github", log, res, delivery, result, targetOf: hashTarget }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -525,6 +559,7 @@ function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority,
 		let outcome;
 		try {
 			outcome = await fanout(job, async (j) => await enqueueGitHubJob(await routeTo("github", j), j, dropNotice(steer)));
+			if (result.wakes) await addWakes({ routeTo, kind: "github", log, delivery, wakes: result.wakes, targetOf: hashTarget });
 		} catch (err) {
 			// Lost unless redelivered by hand within 3 days; the redelivery keeps the GUID (WHAT A 503 MEANS).
 			return answerEnqueueFailed({ log, res, delivery, err });
@@ -570,6 +605,7 @@ function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, res
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "gitlab", subset, cfg, selfId, authorized: resolved.authorized, delivery })) return;
 
 		let result = filterGitLab(subset, cfg.triggers?.gitlab, cfg.triggers?.knownFlows, selfId, resolved.authorized, delivery);
+		if (await wakeOnlyOr({ routeTo, kind: "gitlab", log, res, delivery, result, targetOf: sepTarget }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -594,6 +630,7 @@ function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, res
 		let outcome;
 		try {
 			outcome = await fanout(job, async (j) => await enqueueGitLabJob(await routeTo("gitlab", j), j, dropNotice(steer)));
+			if (result.wakes) await addWakes({ routeTo, kind: "gitlab", log, delivery, wakes: result.wakes, targetOf: sepTarget });
 		} catch (err) {
 			// Lost unless resent by hand within 2 days; the resend keeps the webhook-id (WHAT A 503 MEANS).
 			return answerEnqueueFailed({ log, res, delivery, err });
@@ -638,6 +675,7 @@ function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveA
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "forgejo", event, subset, cfg, selfId, authorized: resolved.authorized, delivery })) return;
 
 		let result = filterForgejo(event, subset, cfg.triggers?.forgejo, cfg.triggers?.knownFlows, selfId, resolved.authorized, delivery);
+		if (await wakeOnlyOr({ routeTo, kind: "forgejo", log, res, delivery, result, targetOf: hashTarget }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -659,6 +697,7 @@ function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveA
 		let outcome;
 		try {
 			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("forgejo", j), "forgejo", j, dropNotice(steer)));
+			if (result.wakes) await addWakes({ routeTo, kind: "forgejo", log, delivery, wakes: result.wakes, targetOf: hashTarget });
 		} catch (err) {
 			// Lost unless replayed by hand, and a replay is a new GUID: only the semantic window coalesces it.
 			return answerEnqueueFailed({ log, res, delivery, err });
@@ -712,6 +751,7 @@ function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, 
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "azure", subset, cfg, selfId, authorized: resolved.authorized, delivery })) return;
 
 		let result = filterAzure(subset, cfg.triggers?.azure, cfg.triggers?.knownFlows, selfId, resolved.authorized, delivery);
+		if (await wakeOnlyOr({ routeTo, kind: "azure", log, res, delivery, result, targetOf: sepTarget }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -736,6 +776,7 @@ function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, 
 		let outcome;
 		try {
 			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("azure", j), "azure", j, dropNotice(steer)));
+			if (result.wakes) await addWakes({ routeTo, kind: "azure", log, delivery, wakes: result.wakes, targetOf: sepTarget });
 		} catch (err) {
 			// Azure resends the same notification, so the same `id`, for about 3 minutes, then on probation
 			// for about 36 hours, losing new events meanwhile (WHAT A 503 MEANS).

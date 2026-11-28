@@ -863,7 +863,7 @@ test("the fleet reader's held rows carry the checks, the after instant and each 
 	const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { makeQueueFn: queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => NOW });
 	const { held } = await reader.snapshot();
 	const by = Object.fromEntries(held.rows.map((r) => [r.jobId, r]));
-	assert.deepEqual(Object.keys(by["gh-1"]).sort(), ["after", "answers", "checks", "jobId", "label", "target", "waitedMs"]);
+	assert.deepEqual(Object.keys(by["gh-1"]).sort(), ["after", "answers", "checks", "from", "jobId", "label", "target", "waitedMs"], "`from` (issue #1126): where a dated hold's date came from, null for this one");
 	assert.equal(by["gh-1"].checks, 4);
 	assert.equal(by["gh-1"].after, NOW + 3_600_000);
 	assert.deepEqual(by["gh-1"].answers, [

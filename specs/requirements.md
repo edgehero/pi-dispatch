@@ -334,6 +334,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   job's key is byte-identical to before; the prefix cannot be spelled by a real flow because `:` is
   outside the skill-name charset the loader enforces on webhook flows, the same argument `cmd:` already
   stands on. The delivery-GUID layer above is UNCHANGED by #231, checked.
+  **A dated request's key carries its date** (AMENDED 2026-11-28, #1126, `REQ-DEFERRED-START`): `:after:<epoch ms>`,
+  or `:after:x` for a date that does not parse, after the flow slot and any fork part and before any `:r<i>`. So a dated
+  request never joins an undated job's window (and is not swallowed by one), a changed date passes the window under a
+  new key, and two deliveries of one date join (`202 deduplicated`, naming the surviving job). An undated job's key is
+  byte-identical to before, and `semanticItemOfId` reads the item off either. The delivery-GUID layer is UNCHANGED,
+  checked; a wake notice (`<delivery job id>-wake`) has no window at all, so two removals a second apart each wake.
   **A semantic-window swallow is VISIBLE** (issue #289). The two layers answer differently at the pin's
   own Lua, and only one of them used to be readable: a GUID replay returns the SAME id (the shield
   working -- the delivery IS queued, so "queued" is its true answer and its silence is by design), while
@@ -5895,6 +5901,60 @@ writes retain their existing interactive confirmation. This adds no unattended p
   MIRROR case, a job carrying a condition this worker cannot read, it is refused `wait-unreadable`: the
   same skew from the other side, given its own token because the remedy is the opposite one. Given a paused scope, the pause is honoured first and the wait burns nothing.
 
+## REQ-DEFERRED-START
+
+- **Statement**: A forge request, a hand-fired cron trigger or a console start MAY ask to start after a date, and its
+  job is then held until that date and started against the item (or the trigger) as it is then. On the forge: a label
+  `pi:after:<date>` beside the job label (a bare `YYYY-MM-DD` is 00:00 UTC; an instant needs its zone, the grammar
+  `run.waitFor`'s `after` takes), or a phrase comment `<phrase> after <instant>` / `<phrase> <flow> after <instant>`
+  (`after` followed by a word that starts with a digit; any other `after` is prose and steers or runs as before);
+  from the command line `pi-dispatch run --trigger <cron id> --after <date>`; from the console, the optional "Run
+  after" on Fire now and on a forge or cron run's Re-run. The job carries `deferredStart: { at, source, label?,
+  requires? }` (job data version 14), `requires` being the firing rule's label selectors. At most one dated job holds per item, flow, trigger and replica (or per cron trigger fired by hand):
+  the same date again ends `deferred-start-duplicate`, a new date replaces the holder, which ends
+  `deferred-start-replaced`. At its date the job reads the item once: a label request ends `deferred-start-label-removed`
+  when the item's labels no longer match the rule that fired it (its job label gone, an `all` label gone, a `none` label
+  added) and `deferred-start-cancelled` when no date label is left, holds again when the date moved,
+  and otherwise starts with the item's fresh title and body (a pull request's stale head and base dropped). A removed
+  date or job label wakes the hold early through a notice job (`deferredStartWake`), so a cancel takes effect at once.
+  Nothing ever starts before its date, on any forge or route.
+- **Scope**: GitHub (webhook and poller), GitLab, Forgejo and Azure DevOps (work item tags); the issue label route,
+  the pull request label, auto and review routes, and every forge's comment route. Close routes ignore date labels, a
+  command rule's comment keeps every trailing word as data, and a phrase-free parked reply is unchanged. The console's
+  and the CLI's dates are a person's only: no model-callable tool supplies one (`CONST-TRIGGER-AUTHOR-GATE`'s dated
+  start, `OQ-029`).
+- **Why**: some jobs can only succeed after a known date (a third-party quota that resets on the first of the month).
+  Without this a person either starts the job anyway, which fails and spends, or remembers to start it by hand. A cron
+  trigger is per schedule, not per item, and `run.waitFor`'s `after` is a fixed instant in the reviewed file, not a
+  per-request date. The label is detected broadly and parsed strictly: anything that looks like a date label and does
+  not parse (a near miss of the prefix, an impossible date) is refused with a comment, never ignored, because ignoring
+  it would run the job now, the one outcome the person who wrote it asked not to have. Several valid date labels hold
+  until the LATEST, so a date change whose `labeled` event lands before its `unlabeled` event needs no refusal. The
+  read at the date is what makes "cancellable" true on a forge whose payload carries no removal (Forgejo) and when a
+  wake notice is lost: whatever arrives or does not, the job starts only against the labels the item has then.
+- **Acceptance**: Given a `pi:after:` label dated in the future beside a job label, exactly one held job exists for
+  that item and flow, visible on the Waitlists with its date and its source ("label pi:after:2026-12-01"), and it starts
+  within a minute after the date. Given a date in the past when the request came, it runs now with no read. Given an
+  invalid date or a near miss of the prefix, the job is refused `deferred-start-invalid` with a comment that gives the
+  grammar and never the label's text. Given a date further out than `PI_DEFERRED_START_MAX_MS` (60 days by default), it
+  is refused `deferred-start-beyond-max` at first pickup with a comment. Given a trigger's own `run.waitFor` `after`
+  too, it holds until the later of the two, each held to its own ceiling. Given a second delivery of the same date, it
+  joins the first (in the window, `202 deduplicated`; past it, `deferred-start-duplicate`). Given the date label or the
+  job label removed before the date, the hold is woken and ends without a comment. Given an undated label job while a
+  dated hold waits on the item and flow (a forge re-firing the rule on a removal), or one queued before such a hold
+  ended because its labels went and picked after (an earlier gate deferred it), it ends `deferred-start-pending` and
+  wakes any hold: a cancel never turns into "run now"; a job label added after the end runs. Given a polling cycle that
+  adds a job label and then removes a date label on one item, nothing runs; one that changes the date holds until the
+  new date; and a label added in it before any date label runs now, each as its webhooks would have. Given a fleet
+  host whose clock is behind the one that promotes the job, it reads the item once, at its own date. Given a pull request rule's job label
+  removed with its date label kept, the job ends `deferred-start-label-removed` at the read. Given a live undated job for the item and flow at the date, the
+  dated job ends `deferred-start-joined` and names that job in one comment, also when that job is running past its
+  ten-minute window. Given a read that fails at the date (or at an earlier wake), it
+  re-reads from one minute up to fifteen and is refused `deferred-start-unreadable` with a comment after a day; given a
+  404 it ends `deferred-start-item-gone`. Every end is a policy outcome that reserved nothing, so the item's window is
+  released. Given a worker older than this release, the job and the notice wait as `newer-release`. Given a receiver
+  older than this release, doctor names it (its status record does not say it reads `dated-start`).
+
 ## REQ-TOKEN-ACCOUNTING-AND-CAPS
 
 **pi 1.4.0 (issue #693).** The local cost cap must cover full-model-limit compaction and branch-summary
@@ -10177,6 +10237,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-11-28 (#1126) | **NEW `REQ-DEFERRED-START`**: dated requests. A `pi:after:<date>` label beside a job label, `<phrase> [<flow>] after <instant>` in a comment, `pi-dispatch run --trigger <id> --after <date>` and the console's Run after hold the request's job until that date, one per item, flow, trigger and replica; at the date the job reads the item once and starts against it as it is then, ends silently when its labels no longer match the rule that fired it (the rule's selectors ride on the job as `requires`) or its date label is gone, and holds again when the date moved; an undated label job queued before a hold ended because its labels went ends pending too; a polling cycle that carries or changes a date label ends as its webhooks would have (any other item routes as before); a comment's `after` asks for a date only before a digit; a host whose clock lags reads once, at its date; a removed label wakes the hold early through a notice job; a near miss or an impossible date is refused with a comment, never ignored; the horizon is `PI_DEFERRED_START_MAX_MS` (60 days). **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a dated request's semantic key gains `:after:<ms>` (or `:after:x`) before any replica part, so it never joins an undated window and a moved date passes it; the GUID layer is unchanged. **`REQ-WAIT-FOR` UNCHANGED, checked**: a trigger's own `after` stays as written, held to `PI_WAIT_AFTER_MAX_MS`, and a dated job holds until the later of the two. **`REQ-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: every gate runs before the date is read. **Code evidence**: worker/src/deferred-start.mjs -> datedStartOf, commentDeferredStart, deferredStartKeyPart; worker/src/deferred-gate.mjs -> deferredStartGate, pendingDatedHolds, answerDeferredStartWake; worker/src/queue.mjs -> forgeJobOf, enqueueDeferredStartWake; receiver/src/filter.mjs -> routeUnlabeled, staleDateLabel. |
 | 2026-11-28 (#1068) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**, the Provider keys acceptance: a slot is shadowed in pi's order, by a variable pi reads before it (in the `.env` or the console's own environment) or by its own variable in that environment; one pi reads after it is a fallback that shadows nothing (the Qwen Token Plan region variable both plans shared, since pi 1.6.0), and a row on it alone reads configured by it (source and reason `fallback-key`, `fallbackKey` naming it, never a value), with Add offered and both variables named; the host writer plans that Add and leaves the fallback's line. Anthropic's outcomes unchanged. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (g6), whose provider rows already name the first variable set in pi's order. **Code evidence**: admin/src/provider-inventory.mjs -> providerKeyOrder, providerKeyReasonParts, readProviderInventory, providerInventoryView; admin/src/console/panels/provider-keys.mjs -> row; worker/src/setup-host.mjs -> providerPlan. |
 | 2026-11-28 (#1113) | **`REQ-HOST-BUDGET` AMENDED**, its acceptance: doctor on darwin or win32 warns, right after the host budget lines, when the local Docker venue's daemon on this host (Docker Desktop, OrbStack, or a Podman machine serving the Docker API) runs in a VM with 75% or more of the host's memory, with both sizes, the percentage and the VM memory limit to lower, and says nothing at 74.9%, on Linux, for a remote daemon or with either size unknown. UNCHANGED, checked: the reason enum (no token added). **Code evidence**: worker/src/doctor.mjs -> vmMemoryChecks, VM_MEMORY_WARN_PERCENT, collectChecks. |
 | 2026-11-28 (#1057) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, its billed-calls bullet and that bullet's acceptance: `extraUsageCreditMicros` reads the same on either adapter, Claude paid extra usage or ChatGPT purchased credits; a ChatGPT connection with it counts every call under a job cap held to the credit, and its admission still waits on an exhausted window; doctor names each ChatGPT connection its host owns without it, as a fact; the ChatGPT residual is gone, and Claude extra usage turned on at the provider mid-job stays the one named residual; the acceptance adds a ChatGPT connection with purchased credits declared, counted at every stage from the policy parse to the pickup's model windows. UNCHANGED, checked: `REQ-TOKEN-ACCOUNTING-AND-CAPS` (clause (d) names no adapter), the reason enum (no token added). **Code evidence**: worker/src/doctor.mjs -> notionalChatgptChecks, collectChecks; worker/src/reserve-estimate.mjs -> notionalConnection (its comment); worker/src/auth-policy.mjs -> parseAuthConnections, worker/src/subscription-runtime.mjs -> check, prepare, worker/src/subscription-quota.mjs -> admit, image/runner/src/usage-meter.mjs -> notionalProviders (unchanged, pinned by tests). |

@@ -68,6 +68,7 @@ import { createHash } from "node:crypto";
 import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_WHY_RE, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
+import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
@@ -135,6 +136,25 @@ const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const digestOf = (text) => (text === null || text === undefined ? null : sha256(text));
 const codeOf = (e) => (typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error");
 const AGENT_POLICY_TITLES = Object.freeze({ unattended: "Agent may act alone", confirm: "Person confirms for an agent", person: "Person only" });
+/**
+ * "Run after" on Fire now and Re-run (issue #1126): `{ at }`, null for a start now, or `{ refusal }`. A person's field
+ * only: a dated start's moment never comes from a model-callable tool or an agent session (OQ-029,
+ * CONST-TRIGGER-AUTHOR-GATE), so either is refused here, before any plan, and the policy says person for a plan that
+ * carries one. Judged against the deployment's own horizon, as the worker will judge it.
+ */
+const RUN_AFTER_REFUSALS = Object.freeze({
+  person: "Run after is a person's field at the console: a dated start's moment never comes from an agent or a tool. Nothing was queued.",
+  shape: "Run after takes a date (2026-12-01, meaning 00:00 UTC) or an instant with its zone (2026-12-01T08:00Z, or +02:00). Nothing was queued.",
+  past: "Run after names a moment that has already passed. Leave it empty to start now. Nothing was queued.",
+  beyond: "Run after is further out than this deployment holds a dated request (PI_DEFERRED_START_MAX_MS). Nothing was queued.",
+});
+function runAfterOf(body, ctx) {
+  const raw = body?.after;
+  if (raw === undefined || raw === null || raw === "") return { at: null };
+  if (ctx.session?.role === "agent" || ctx.surface === "tool") return { refusal: RUN_AFTER_REFUSALS.person };
+  const judged = requestedAfter(raw, { now: Number(typeof ctx.now === "function" ? ctx.now() : Date.now()), maxMs: deferredStartMaxOf(ctx.a?.env) });
+  return judged.refusal ? { refusal: RUN_AFTER_REFUSALS[judged.refusal] } : { at: judged.at };
+}
 const rerunAuthorityDigest = p => sha256(JSON.stringify({ kind: p.kind, jobId: p.jobId ?? null, queue: p.queue, job: p.job ?? null, schedule: p.schedule ?? null, reserve: p.reserve ?? null }));
 
 /** The count rule every sentence here follows (`confirm-view.mjs` `plural`), re-exported where it always was. */
@@ -1543,11 +1563,14 @@ const jobActions = [
     bulk: false,
     needs: JOB_NEEDS,
     async preview(body, ctx) {
+      const row = index(body);
+      const after = runAfterOf(body, ctx);
+      if (after.refusal) return { refusal: after.refusal };
       if (ctx.session?.role === "agent" || ctx.surface === "tool") {
         const grants = paidStartEnvironment(ctx.a.env, ctx.a.grantsEnv);
         if (grants.refusal) return grants;
       }
-      const result = await ctx.a.rm.planTriggerFire({ index: index(body), triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...(await reserveInputsLive(ctx)), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now, lookAlready: true });
+      const result = await ctx.a.rm.planTriggerFire({ index: row, triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...(await reserveInputsLive(ctx)), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now, lookAlready: true, ...(after.at !== null ? { after: after.at } : {}) });
       if (result.unreachable) return { refusal: "The deployment's queue could not be read, so Fire now could not be previewed. Nothing was changed." };
       const got = planned(result);
       if (!got.plan) return got;
@@ -1573,7 +1596,9 @@ const jobActions = [
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
       const { rm, paths } = ctx.a;
-      const read = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now });
+      const after = runAfterOf(body, ctx);
+      if (after.refusal) return { refusal: after.refusal };
+      const read = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now, ...(after.at !== null ? { after: after.at } : {}) });
       const got = planned(read);
       if (!got.plan) return got;
       const p = got.plan;
@@ -1590,7 +1615,7 @@ const jobActions = [
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
         payload: { plan: p },
         reserve: p.reserve ?? null,
-        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(already ? [already] : [])],
+        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : [])],
       };
     },
     async apply(entry, ctx) {
@@ -1603,7 +1628,9 @@ const jobActions = [
         // read compare the same route; actual host/queue or execution changes must still refuse.
         replay = { random: n => { if (n !== 8) throw new Error("unexpected re-run identity size"); return Buffer.from(id[1], "hex"); } };
       }
-      const fresh = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId: entry.target, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), ...replay, fs: ctx.fs, now: ctx.now, lookAlready: false });
+      // The confirmed plan's own date, so the fresh plan is the same plan (a forge job carries it in its data).
+      const datedAt = entry.payload.plan.job?.deferredStart?.at ?? entry.payload.plan.deferredStart?.at;
+      const fresh = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId: entry.target, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), ...replay, fs: ctx.fs, now: ctx.now, lookAlready: false, ...(Number.isSafeInteger(datedAt) ? { after: datedAt } : {}) });
       // A re-plan whose reads went unanswered (issue #961) showed no change: nothing was sent, and Valkey is why.
       if (fresh?.unread === true) return { unreachable: true };
       if (!fresh?.plan || rerunAuthorityDigest(fresh.plan) !== entry.expect?.rerunAuthority) return { invalid: "The re-run source or current trigger changed; preview the run again before enqueueing." };
@@ -2494,14 +2521,14 @@ const WRITE_RULES = {
     done: (out) => `Queued a fork of ${out.target}`,
   },
   "trigger-fire": {
-    fields: ["index"], danger: false, atConfirm: true,
+    fields: ["index", "after"], danger: false, atConfirm: true,
     undo: (out, body, result) => (result === undefined ? UNDO_SENTENCES.rerunBefore : rerunCancel(result) ? `Cancel ${result.jobId} before it starts` : UNDO_SENTENCES.rerunUnnamed),
     inverse: (out, body, result) => (rerunCancel(result) ? { action: "cancel-queued", body: { jobId: result.jobId, queue: result.queue } } : null),
     confirmLabel: (out) => paidLabel("Fire now", out.reserve),
     done: (out) => `Fired cron trigger ${out.target} once`,
   },
   rerun: {
-    fields: ["jobId"],
+    fields: ["jobId", "after"],
     danger: false,
     // The new job's cancel, decided at the confirm (`atConfirm`): the enqueue mints its id. At the preview (`result`
     // undefined) the bar says the banner will offer it. An answer without the job's id or queue (`enqueueRerun` answers

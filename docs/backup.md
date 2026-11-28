@@ -74,7 +74,7 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `run:checkpoint:*`, `run:recover:*` | Where each durable run's latest checkpoint is, and the recoveries queued or claimed |
 | `run:steer:*`, `run:inbox:*`, `run:await:*`, `run:held:*` | Steering: each running job's inbox, the targets a comment can reach, and answers held for a run that is parking |
 | `run:live:*`, `run:progress:*` | The live transcript (redacted, 24 hours) and the progress summary of each run. A display |
-| `wait:*` | Jobs held on `run.waitFor`, their dedup keys and the check slots |
+| `wait:*` | Jobs held on `run.waitFor` or on a dated request (`pi:after:`), their dedup and dated leases, the held dated jobs of each item, when a dated hold of an item last ended because its labels went or was last woken, and the check slots |
 | `defer:job:*` | Why each deferred job waits. A display |
 | `cancel:*` | Cancel requests and their acknowledgements |
 | `slot:*` | Fleet-wide slots: a scoped-limits row's `concurrent`, and a model endpoint's slots |

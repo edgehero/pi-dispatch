@@ -143,6 +143,9 @@ export const CHECK_REASON_SENTENCES = Object.freeze({
   "missing-pull-request": "The event has no usable pull request.",
   "unhandled-event": "This rule does not handle the described event.",
   "action-not-actionable": "The forge action is deliberately ignored by the receiver.",
+  // Issue #1126: a removed date or job label starts nothing; it only wakes a dated hold on the item.
+  "deferred-start-wake": "A removed label starts nothing; the receiver only wakes any dated request held on the item.",
+  "deferred-start-label-gone": "The date label this event added is no longer on the item, so nothing starts and any dated request held there is woken.",
 });
 
 function matchedOf(result) {

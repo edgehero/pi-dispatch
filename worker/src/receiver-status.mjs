@@ -17,6 +17,16 @@ export const RECEIVER_TTL_MS = 90_000;
 export const RECEIVER_HOSTS_MAX = 64;
 export const RECEIVER_MAX_BYTES = 64 * 1024;
 export const RECEIVER_LIVE = "receiver:live";
+/**
+ * What a receiver says it reads beyond the record's v1 core (issue #1126), as `reads` in its record: `dated-start`, the
+ * `pi:after:` date labels and dated comments (`deferred-start.mjs`). A receiver that does not name it ignores a date label
+ * and queues the job to run now, which doctor warns about. A word this build does not know (a newer receiver's) is
+ * dropped on read; an older record without the field reads as reading none of them, which is true of it.
+ */
+export const RECEIVER_READS = Object.freeze(["dated-start"]);
+/** The most `reads` entries a record may carry, and their charset: a fixed bound, never this build's count. */
+export const RECEIVER_READS_MAX = 32;
+const READ_WORD_RE = /^[a-z][a-z0-9-]{0,31}$/;
 export const receiverKey = (name) => `receiver:h:${name}`;
 const HOUR = 3_600_000;
 const integer = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -94,6 +104,9 @@ export function parseReceiverStatus(raw) {
 	try { d = JSON.parse(raw); } catch { return null; }
 	if (!d || d.v !== 1 || !nameOk(d.name) || typeof d.version !== "string" || !/^[0-9A-Za-z.+-]{1,32}$/.test(d.version) || !instant(d.startedAt) || !instant(d.at) || !Number.isInteger(d.port) || d.port < 1 || d.port > 65535 || !["all", "loopback", "address"].includes(d.bind) || !Array.isArray(d.forges) || d.forges.length > RECEIVER_FORGES_MAX || !plainObject(d.deliveries)) return null;
 	const forges = [...new Set(d.forges.filter((f) => RECEIVER_FORGES.includes(f)))];
+	// Issue #1126: optional, so a record from before it reads as reading nothing; present, it must be a short list of words.
+	if (d.reads !== undefined && (!Array.isArray(d.reads) || d.reads.length > RECEIVER_READS_MAX || d.reads.some((w) => typeof w !== "string" || !READ_WORD_RE.test(w)))) return null;
+	const reads = [...new Set((d.reads ?? []).filter((w) => RECEIVER_READS.includes(w)))];
 	const deliveries = {};
 	for (const forge of RECEIVER_FORGES) {
 		if (!Object.hasOwn(d.deliveries, forge)) {
@@ -114,7 +127,7 @@ export function parseReceiverStatus(raw) {
 			deliveries[forge][word] = { lastAt: v.lastAt, hours: v.hours.map(([at, n]) => [at, n]) };
 		}
 	}
-	return { v: 1, name: d.name, version: d.version, startedAt: d.startedAt, at: d.at, port: d.port, bind: d.bind, forges, deliveries };
+	return { v: 1, name: d.name, version: d.version, startedAt: d.startedAt, at: d.at, port: d.port, bind: d.bind, forges, ...(d.reads !== undefined ? { reads } : {}), deliveries };
 }
 
 function bounded(p, timeoutMs, onTimeout = () => {}) {
@@ -199,7 +212,7 @@ export async function readIndexedRecords(redis, { live, keyOf, names = [], hosts
 }
 
 /** A timeout diagnoses the write but never frees its flight: ioredis may still have it queued offline. */
-export function makeReceiverPublisher({ client, name, version, port, bind, forges, observations, now = Date.now, log = () => {}, timeoutMs = 2000, intervalMs = RECEIVER_BEAT_MS, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
+export function makeReceiverPublisher({ client, name, version, port, bind, forges, reads = [], observations, now = Date.now, log = () => {}, timeoutMs = 2000, intervalMs = RECEIVER_BEAT_MS, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
 	let closed = false;
 	let busy = false;
 	let timer = null;
@@ -217,7 +230,7 @@ export function makeReceiverPublisher({ client, name, version, port, bind, forge
 		const work = async () => {
 			const redis = await client();
 			if (closed) return;
-			const record = { v: 1, name, version, startedAt, at: now(), port, bind, forges, deliveries: observations.snapshot() };
+			const record = { v: 1, name, version, startedAt, at: now(), port, bind, forges, ...(reads.length > 0 ? { reads } : {}), deliveries: observations.snapshot() };
 			if (!parseReceiverStatus(JSON.stringify(record))) throw new Error("record");
 			if (await redis.set(receiverKey(name), JSON.stringify(record), "PX", RECEIVER_TTL_MS) !== "OK") throw new Error("set");
 			if (closed) return;

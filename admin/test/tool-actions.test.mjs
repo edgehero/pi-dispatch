@@ -484,3 +484,10 @@ test("only source-owned refusal provenance can preserve a public model message",
   const sourceError = publicToolRefusal("setting-set is confirm: Only a cap decrease is unattended.");
   assert.equal(modelToolRefusal(sourceError), sourceError.message);
 });
+
+test("dispatch_trigger_fire and dispatch_rerun refuse `after`: no model-callable tool sets when a run starts (issue #1126)", async () => {
+  const { toolActionRequest } = await import("../src/tool-actions.mjs");
+  await assert.rejects(toolActionRequest("dispatch_trigger_fire", { index: 0, after: "2026-12-01" }), /after is a person's field at the console/);
+  await assert.rejects(toolActionRequest("dispatch_rerun", { jobId: "gh-1", after: "2026-12-01" }), /after is a person's field at the console/);
+  assert.deepEqual(await toolActionRequest("dispatch_trigger_fire", { index: 0 }), { action: "trigger-fire", body: { index: 0 } });
+});

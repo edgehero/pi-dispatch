@@ -426,6 +426,8 @@ export function triggerKinds(v) {
                     </p>
                     ${actForm("trigger-fire", {
                       hidden: [["index", v.query.index, "int"]],
+                      // Issue #1126: optional; left empty, the trigger fires now, as before.
+                      fields: field("after", "Run after (optional)", { placeholder: "2026-12-01 or 2026-12-01T08:00Z", max: 64, hint: "Holds this run until then (a bare date is 00:00 UTC). At that moment the worker reads the trigger again. Empty fires now." }),
                       label: "Fire now",
                     })}`
                 : html`<p>${v.data?.triggerFireCheck?.unreachable ? "Fire now could not be checked: the deployment's queue did not answer. Reload the page to check again." : "Fire now cannot be checked here."}</p>`

@@ -87,3 +87,11 @@ test("paid grants are process-owned and both must be explicit", () => {
   assert.ok(paidStartEnvironment(deployment, { PI_DISPATCH_RUN_ROOTS: "/allowed", PI_DISPATCH_RUN_PER_HOUR: "Infinity" }).refusal);
   assert.equal(paidStartEnvironment(deployment, { PI_DISPATCH_RUN_ROOTS: "/process", PI_DISPATCH_RUN_PER_HOUR: "2" }).env.PI_DISPATCH_RUN_ROOTS, "/process");
 });
+
+test("a dated Fire now or Re-run is person-only, whatever the planned start would otherwise be allowed (issue #1126, OQ-029)", async () => {
+  const { evaluateAgentAction } = await import("../src/action-policy.mjs");
+  assert.equal(evaluateAgentAction("trigger-fire", { plan: { deferredStart: { at: 1, source: "console" } } }).mode, "person");
+  assert.equal(evaluateAgentAction("rerun", { payload: { plan: { kind: "local", agentAdmitted: true, job: { deferredStart: { at: 1, source: "console" } } } } }).mode, "person");
+  assert.equal(evaluateAgentAction("trigger-fire", { plan: {} }).mode, "unattended", "an undated fire keeps its policy");
+  assert.equal(evaluateAgentAction("rerun", { payload: { plan: { kind: "local", agentAdmitted: true } } }).mode, "unattended");
+});

@@ -876,7 +876,7 @@ readers ([Live updates](#live-updates)).
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
 | `/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules and Watch. |
 | `/triggers/check` | Which rule a hypothetical event would start, read only. |
-| `/config/trigger?index=2` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now and Delete. |
+| `/config/trigger?index=2` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
 | `/config/trigger-add` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
 | `/watch?rule=<rule>` | Watch sources, rules and the retained findings for a rule, read fresh with Reload ([Watch](watch.md)). |
 | `/watch/board?rule=<rule>&finding=<finding>` | A finding's board, its evidence and each decision ([Watch decisions](watch-decisions.md)). |
@@ -1511,7 +1511,7 @@ group for each reason that has jobs, in this order:
 |---|---|
 | Waiting for a free slot | a job slot on its host or room in its host's budget, a host where its size fits, its folder, repository, project or model endpoint to be free, or a host that serves its secret bundle's profile; and every job waiting its turn in a queue that is not paused |
 | Waiting for another run to finish | the run a chained job follows, or the run a recovery continues while that run's attempt still runs |
-| Waiting on a time or a check | its [`run.waitFor`](wait-for.md): the `after` time, or its wait check |
+| Waiting on a time or a check | its [`run.waitFor`](wait-for.md): the `after` time, or its wait check; or a [dated request](wait-for.md#dated-requests)'s date ("Dated: starts after <time>"), with where the date came from |
 | Retry backoff | the next attempt after a failed one |
 | In a pause window | the end of a pause window |
 | Waiting for its host to get ready | rootful Podman's service to restart, the network keeper to settle, or its host's upgrade: a newer pi-dispatch queued the job, wrote the settings, triggers or pause windows file it reads, or wrote the run record a retry must choose its model from ("Queued or configured by a newer pi-dispatch: waits for this host's upgrade", asked again every ten minutes) |
@@ -1524,7 +1524,9 @@ Each group lists up to five jobs, then says how many more it does not list ("And
 the overview lists the first 5 of each reason."). A job's line has its project (where it is known before the job
 starts; when a line shown has none, a note says once that such a job "is in no project, or its project is not known
 until it starts"), its id and why it waits in the worker's own words: "build3 has no free job slot", "Chained after
-gh-b3d7; starts when its folder is free", "Held until <time>", "Attempt 2 of 3 at <time>". A cron trigger's run is
+gh-b3d7; starts when its folder is free", "Held until <time>", "Attempt 2 of 3 at <time>". A dated request's line adds where
+its date came from, read from the hold the worker recorded and never from the job's data: "Dated by the label
+pi:after:2026-12-01", the comment, the console or the CLI. A cron trigger's run is
 named by its trigger and its run time ("hourly-sync, <time> run"), its id (`repeat:<trigger>:<time>`) in the tooltip.
 The line adds the job that is gone and still holds one of the host's slots, where a job sits in the queue of a host
 the registry no longer names ("It is in `pi-jobs@zeta`, whose host is not in the registry": only that host's worker
@@ -2322,6 +2324,19 @@ Re-run on a run's page queues the same work again:
   (flow, model, cost cap, secret profile, image, backend) comes from that trigger as the triggers file says now, and
   the preview lists it. If the trigger was deleted, changed kind, stopped matching that label or action, or runs
   another flow, the re-run is refused: start it again from the forge.
+
+**Run after** (issue #1126): a forge or cron run's re-run (scheduled or fired by hand), and a cron trigger's Fire now,
+take an optional date
+(`2026-12-01`, 00:00 UTC, or an instant with its zone, such as `2026-12-01T08:00Z`). The job is held until then and
+shows on the [Waitlists](#waitlists) as dated by the console; at the date the worker reads the item (or the trigger)
+again and starts against it as it is then, and the preview says so. A date that has passed, one further out than
+`PI_DEFERRED_START_MAX_MS` (60 days by default) or one that cannot be read is refused at the preview, and one that
+passes while the preview waits for its confirm is refused at the confirm, never run now in its place. A folder run's
+re-run takes none. Run after is a person's field: the agent tools (`dispatch_trigger_fire`, `dispatch_rerun`) refuse
+`after`, and an agent session's preview is refused, since no model-callable tool chooses when a run starts
+([wait-for.md](wait-for.md#dated-requests)). A re-run without a date of a label run, while a dated request for the same
+flow is held on that item, ends `deferred-start-pending` instead of running and wakes the held job: to run now, remove
+the item's date label first.
 
 A run whose data has expired, a `/command` run, an answer to a parked run (answer the parked run again instead), a
 run recorded by a newer pi-dispatch, and a job queued by one (its data carries a version this console cannot read, so

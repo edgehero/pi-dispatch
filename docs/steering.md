@@ -155,6 +155,13 @@ decides what happens to a comment that arrives too late (see [Late messages](#la
   phrase in the comment, in lowercase, separated by spaces (not on the next line); anywhere else it is just a word.
   Your whole comment is delivered, `later` included. (If you have a flow named `later`, `@pi later` also picks that
   flow, which only matters for a comment that ends up starting a job.)
+- **A date is a request, not a steer.** A comment whose `after` (in any case) comes right after the phrase, or after
+  one word, and is followed by a word that starts with a digit, such as `@pi after 2026-12-01` or
+  `@pi fix after 2026-12-01`, is a [dated request](wait-for.md#dated-requests): it is held until that date as a job of
+  its own and is not pushed into the run. The one word must be a flow name: any other word there (`@pi later after 5
+  minutes, stop`) makes an invalid dated request, which is refused with a comment that gives the grammar, and so is a
+  date that cannot be read (`@pi after 3pm`). Any other `after` is an ordinary word: `@pi after this, update the
+  changelog` steers as usual.
 - **Which run.** Every running job of a steer-armed trigger on that same issue or pull request takes the comment,
   up to four (replicas of one start each get it), whichever trigger started it: steering is per issue or pull
   request, not per trigger. A job on another issue never does.
