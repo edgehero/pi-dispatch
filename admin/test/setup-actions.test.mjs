@@ -573,6 +573,29 @@ test("pi API-key fallback source switching is explicit and does not request a qu
   assert.equal(p.body.danger, false);
 });
 
+test("issue #1125: an Add beside the shared Qwen Token Plan variable says which key future jobs use and that the shared one stays", async t => {
+  const shared = { source: "fallback-key", fallbackKey: "QWEN_TOKEN_PLAN_API_KEY" };
+  const said = async (provider, extra) => {
+    const f = fixture(t, { broker: { async preview() { return { state: "planned", plan: keyPlan(provider, "setup-provider-key", extra) }; } } });
+    return f.preview("setup-provider-key", { provider, value: KEY });
+  };
+  const team = await said("qwen-token-plan", shared);
+  assert.equal(team.status, 200);
+  assert.ok(team.body.summary.includes("Future qwen-token-plan jobs use QWEN_TOKEN_PLAN_TEAM_API_KEY instead of QWEN_TOKEN_PLAN_API_KEY, which pi reads only while QWEN_TOKEN_PLAN_TEAM_API_KEY is unset. The write leaves QWEN_TOKEN_PLAN_API_KEY in place, since pi can still read it for qwen-token-plan-individual."), team.body.summary.join("\n"));
+  assert.equal(team.body.summary.some(line => /pi API-key fallback/.test(line)), false, "no pi login is named beside the shared variable");
+  const cn = await said("qwen-token-plan-individual-cn", { source: "fallback-key", fallbackKey: "QWEN_TOKEN_PLAN_CN_API_KEY" });
+  assert.ok(cn.body.summary.includes("Future qwen-token-plan-individual-cn jobs use QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY instead of QWEN_TOKEN_PLAN_CN_API_KEY, which pi reads only while QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY is unset. The write leaves QWEN_TOKEN_PLAN_CN_API_KEY in place, since pi can still read it for qwen-token-plan-cn."), cn.body.summary.join("\n"));
+  const plain = await said("qwen-token-plan", {});
+  assert.equal(plain.status, 200);
+  assert.equal(plain.body.summary.some(line => line.startsWith("Future ")), false, "a plan that names no fallback says nothing of one");
+  // A plan the console cannot square with its own copy of pi's order is refused, never worded.
+  for (const [label, extra] of [["no name", { source: "fallback-key" }], ["a name with another source", { source: "none", fallbackKey: "QWEN_TOKEN_PLAN_API_KEY" }], ["another region's variable", { source: "fallback-key", fallbackKey: "QWEN_TOKEN_PLAN_CN_API_KEY" }], ["the key itself", { source: "fallback-key", fallbackKey: "QWEN_TOKEN_PLAN_TEAM_API_KEY" }]]) {
+    const refused = await said("qwen-token-plan", extra);
+    assert.notEqual(refused.status, 200, label);
+    assert.match(JSON.stringify(refused.body), /could not be verified/, label);
+  }
+});
+
 test("Replace private input expires, cancels and refuses foreign sessions without effects or leaked values", async t => {
   for (const mode of ["expiry", "cancel", "foreign", "audit", "revoke"]) {
     const f = fixture(t);

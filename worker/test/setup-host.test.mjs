@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { runSetupHost, runSetupHostCli } from "../src/setup-host.mjs";
-import { SETUP_OPERATIONS, SETUP_EFFECTS, validSetupRequest, validSetupResult } from "../src/setup-contract.mjs";
+import { SETUP_OPERATIONS, SETUP_EFFECTS, SETUP_VERSION, validSetupRequest, validSetupResult } from "../src/setup-contract.mjs";
 import { resolveSetupWorkerEntry } from "../src/setup-host-entry.mjs";
 
 const id = "a".repeat(32);
@@ -246,14 +246,20 @@ test("issue #1068: Add of a Qwen Token Plan plan's own key goes ahead beside the
 		assert.equal(p.state, "planned", `${provider}: the shared variable in the .env`);
 		assert.equal(p.plan.key, key);
 		assert.equal(p.plan.mode, "add");
+		// Issue #1125: the plan names the variable this provider's jobs read until the key is set, never its value.
+		assert.equal(p.plan.source, "fallback-key");
+		assert.equal(p.plan.fallbackKey, shared);
 		assert.equal(validSetupResult(p), true);
 		assert.equal(JSON.stringify(p).includes("private-shared-canary"), false);
 		const added = await runSetupHost(request("setup-provider-key", "apply", { expected: p.plan.digest, input: { provider, value: `private-${provider}` } }), deps);
 		assert.equal(added.state, "applied");
 		assert.equal(fs.readFileSync(path, "utf8"), `${base}${key}=private-${provider}\n`, "only the plan's own line is added; the shared one stays for the other plan");
-		// The shared variable in this shell instead: also a fallback.
+		// The shared variable in this shell instead: also a fallback, and named as one.
 		const shell = await pinnedProviders(host(`PI_PROVIDER=${provider}\n`));
-		assert.equal((await runSetupHost(request("setup-provider-key", "plan", { input: { provider } }), { ...shell, env: { [shared]: "private-shared-canary" } })).state, "planned", `${provider}: the shared variable in this shell`);
+		const inShell = await runSetupHost(request("setup-provider-key", "plan", { input: { provider } }), { ...shell, env: { [shared]: "private-shared-canary" } });
+		assert.equal(inShell.state, "planned", `${provider}: the shared variable in this shell`);
+		assert.deepEqual([inShell.plan.source, inShell.plan.fallbackKey], ["fallback-key", shared]);
+		assert.equal(JSON.stringify(inShell).includes("private-shared-canary"), false);
 		// The plan's own key in this shell outranks the .env line, as before.
 		assert.equal((await runSetupHost(request("setup-provider-key", "plan", { input: { provider } }), { ...shell, env: { [key]: "inherited" } })).reason, "provider-shadowed", `${provider}: its own key in this shell`);
 	}
@@ -277,16 +283,49 @@ test("issue #1068: an Add beside the shared region variable names no pi login as
 		const p = await runSetupHost(request("setup-provider-key", "plan", { input: { provider: "qwen-token-plan" } }), { ...deps, env });
 		assert.equal(p.state, "planned");
 		assert.equal(JSON.stringify(p).includes("private-login-canary"), false);
-		return { source: p.plan.source, dir };
+		return { source: p.plan.source, fallbackKey: p.plan.fallbackKey, dir };
 	};
 	for (const [label, text, env] of [["in the .env", "QWEN_TOKEN_PLAN_API_KEY=private-shared\n", {}], ["in this shell", "", { QWEN_TOKEN_PLAN_API_KEY: "private-shared" }]]) {
-		const { source, dir } = await withLogin(text, env);
-		assert.equal(source, "none", `the shared variable ${label}: the preview must not say the key replaces the pi login`);
+		const { source, fallbackKey, dir } = await withLogin(text, env);
+		assert.equal(source, "fallback-key", `the shared variable ${label}: the preview must not say the key replaces the pi login`);
+		assert.equal(fallbackKey, "QWEN_TOKEN_PLAN_API_KEY", `the shared variable ${label}: the preview names what jobs read now (issue #1125)`);
 		// What a job on this host spends: the shared variable, the login unread.
 		assert.equal(resolveProviderCredentialAndSource({ provider: "qwen-token-plan", hostEnv: { QWEN_TOKEN_PLAN_API_KEY: "private-shared" }, authFromPi: true, agentDir: dir }).source, "host-env");
 	}
 	// With no variable set, the login is what jobs spend, and the preview still says the key replaces it.
-	assert.equal((await withLogin("")).source, "pi-api-key");
+	const login = await withLogin("");
+	assert.deepEqual([login.source, login.fallbackKey], ["pi-api-key", undefined]);
+});
+
+test("issue #1125: the plan's digest binds the fallback it names, so an Add previewed beside the shared variable is not applied once that variable is gone", async () => {
+	const deps = await pinnedProviders(host("PI_PROVIDER=qwen-token-plan\nPI_AUTH_FROM_PI=0\n"));
+	const path = join(deps.cwd, ".env");
+	const before = fs.readFileSync(path, "utf8");
+	const p = await runSetupHost(request("setup-provider-key", "plan", { input: { provider: "qwen-token-plan" } }), { ...deps, env: { QWEN_TOKEN_PLAN_API_KEY: "private-shared" } });
+	assert.deepEqual([p.plan.source, p.plan.fallbackKey], ["fallback-key", "QWEN_TOKEN_PLAN_API_KEY"]);
+	const without = await runSetupHost(request("setup-provider-key", "plan", { input: { provider: "qwen-token-plan" } }), deps);
+	assert.deepEqual([without.plan.source, without.plan.fallbackKey], ["none", undefined]);
+	assert.notEqual(without.plan.digest, p.plan.digest, "the same files, another fallback: another plan");
+	const applied = await runSetupHost(request("setup-provider-key", "apply", { expected: p.plan.digest, input: { provider: "qwen-token-plan", value: "private-own" } }), deps);
+	assert.notEqual(applied.state, "applied");
+	assert.equal(fs.readFileSync(path, "utf8"), before, "nothing was written");
+});
+
+test("issue #1125: a provider plan names a fallback only with the fallback-key source, and only another variable", () => {
+	const plan = { digest: "a".repeat(64), component: "provider", manager: "systemd", host: "h", account: "a", effects: ["write-provider-key"], key: "QWEN_TOKEN_PLAN_TEAM_API_KEY", provider: "qwen-token-plan", mode: "add", aliases: ["qwen-token-plan"], source: "fallback-key", fallbackKey: "QWEN_TOKEN_PLAN_API_KEY" };
+	const result = (p, operation = "setup-provider-key") => ({ version: SETUP_VERSION, id: "b".repeat(32), operation, state: "planned", reason: "ready", plan: p });
+	assert.equal(validSetupResult(result(plan)), true);
+	const { fallbackKey, ...unnamed } = plan;
+	for (const [label, bad, operation] of [
+		["fallback-key without its name", { ...unnamed }],
+		["a name beside another source", { ...plan, source: "none" }],
+		["a name beside the pi login", { ...plan, source: "pi-api-key" }],
+		["the key itself", { ...plan, fallbackKey: plan.key }],
+		["not a variable name", { ...plan, fallbackKey: "qwen token" }],
+		["a replace", { ...plan, mode: "replace" }, "setup-provider-key-replace"],
+	]) assert.equal(validSetupResult(result(bad, operation)), false, label);
+	assert.equal(validSetupResult({ ...result({ digest: "a".repeat(64), component: "doctor", manager: "systemd", host: "h", account: "a", effects: ["publish-doctor"], fallbackKey }, "setup-doctor") }), false, "no other component names one");
+	assert.equal(validSetupResult({ ...result({ digest: "a".repeat(64), component: "doctor", manager: "systemd", host: "h", account: "a", effects: ["publish-doctor"] }, "setup-doctor") }), true);
 });
 
 test("provider selection and alias groups are derived exhaustively from the actual pinned mapping", async () => {

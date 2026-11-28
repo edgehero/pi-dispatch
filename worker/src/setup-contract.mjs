@@ -23,17 +23,19 @@ export function validSetupResult(value) {
 	if (value.effects !== undefined && !effects(value.effects)) return false;
 	if (value.plan !== undefined) {
 		const p = value.plan;
-		if (!keys(p, ["digest", "component", "manager", "host", "workerName", "account", "effects", "key", "provider", "mode", "aliases", "source"]) || !/^[a-f0-9]{64}$/.test(p.digest ?? "") || !["worker", "receiver", "egress", "doctor", "provider"].includes(p.component) || !["systemd", "launchd"].includes(p.manager) || !short(p.host, 64) || !short(p.account, 64) || !effects(p.effects)) return false;
+		if (!keys(p, ["digest", "component", "manager", "host", "workerName", "account", "effects", "key", "provider", "mode", "aliases", "source", "fallbackKey"]) || !/^[a-f0-9]{64}$/.test(p.digest ?? "") || !["worker", "receiver", "egress", "doctor", "provider"].includes(p.component) || !["systemd", "launchd"].includes(p.manager) || !short(p.host, 64) || !short(p.account, 64) || !effects(p.effects)) return false;
 		const component = value.operation.startsWith("setup-provider-key") ? "provider" : value.operation === "setup-doctor" ? "doctor" : value.operation.split("-")[1];
 		if (p.component !== component) return false;
 		if (p.workerName !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.workerName)) return false;
 		if (p.key !== undefined && !/^[A-Z_][A-Z0-9_]{0,127}$/.test(p.key)) return false;
 		if (p.provider !== undefined && !/^[a-z0-9][a-z0-9._-]{0,127}$/.test(p.provider)) return false;
 		if (p.component === "provider") {
-			if (!p.key || !p.provider || p.mode !== (value.operation === "setup-provider-key-replace" ? "replace" : "add") || !["deployment-env", "pi-api-key", "none"].includes(p.source)) return false;
+			if (!p.key || !p.provider || p.mode !== (value.operation === "setup-provider-key-replace" ? "replace" : "add") || !["deployment-env", "pi-api-key", "fallback-key", "none"].includes(p.source)) return false;
 			if ((p.mode === "replace") !== (p.source === "deployment-env")) return false;
+			// Issue #1125: `fallback-key` names the variable pi reads in the key's place (a name, never a value); no other source names one.
+			if ((p.source === "fallback-key") !== (p.fallbackKey !== undefined) || p.fallbackKey !== undefined && (!/^[A-Z_][A-Z0-9_]{0,127}$/.test(p.fallbackKey) || p.fallbackKey === p.key)) return false;
 			if (!Array.isArray(p.aliases) || p.aliases.length === 0 || p.aliases.length > 128 || new Set(p.aliases).size !== p.aliases.length || !p.aliases.includes(p.provider) || p.aliases.some((name) => !/^[a-z0-9][a-z0-9._-]{0,127}$/.test(name))) return false;
-		} else if (p.mode !== undefined || p.aliases !== undefined || p.source !== undefined || p.key !== undefined || p.provider !== undefined) return false;
+		} else if (p.mode !== undefined || p.aliases !== undefined || p.source !== undefined || p.fallbackKey !== undefined || p.key !== undefined || p.provider !== undefined) return false;
 	}
 	return value.state !== "planned" || value.plan !== undefined;
 }

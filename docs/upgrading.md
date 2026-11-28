@@ -448,6 +448,18 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the Add preview for a Qwen Token Plan provider on the shared key says what changes (#1125)
+
+The preview of **Add key** for a Qwen Token Plan provider whose own variable is unset while the shared region variable
+is set now says that the provider's future jobs use the new key instead of the shared one, and that the shared one
+stays in place for the other plan that reads it ([the variables pi reads](provider-keys.md)). The worker's setup host
+names the shared variable in its plan, so the worker and the console change together. What Add writes is unchanged.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `.env` | Nothing changes: Add still writes the provider's own variable alone. |
+| Mixed versions | A console older than this release cannot read the plan of a worker from this release for such an Add: it says "Host setup reports process-failed" and saves nothing (`up --console` refuses a worker and a console of different versions on one host). Upgrade the console with the worker. A console from this release beside an older worker previews the Add as before, without the two sentences. |
+
 ### Unreleased: a browser terminal whose shell is gone or replaced says "Shell no longer registered" (#1129)
 
 A console and a sandbox gateway from this release end a browser terminal whose shell is no longer registered (the
