@@ -16,6 +16,7 @@ import { readEnvAssignments } from "@edgehero/pi-dispatch/env-file";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
 import { makeCheckWaitSkew } from "@edgehero/pi-dispatch/triggers-file";
+import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
 import { FIRST_CALL_SHORT_TASK_BYTES, builtinModel, checkModelsKnown, firstCallFloorMicros } from "@edgehero/pi-dispatch/model-catalog";
 import { modelOnList } from "@edgehero/pi-dispatch/model-ref";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
@@ -2301,6 +2302,146 @@ test("the worker's check reads through the dry run: it sees the proposed bytes, 
   await svc.preview(ask(f, { mcp: ["linear"] }), operator);
   const check = makeCheckWaitSkew({ triggersPath: f.paths.triggersPath, fs: dry });
   assert.deepEqual(await check({ kind: "github", flow: "fix", trigger: { matched: { index: 1, type: "comment" } } }), { skewed: true, field: "mcp" });
+});
+
+// ---- the jobs in line a pool edit refuses (issue #1078) -----------------------------------------------------------------
+
+const POOL = Object.freeze({ strategy: "random", candidates: [HAIKU, SONNET] });
+const POOL_LIST = Object.freeze([HAIKU, SONNET, OPUS]);
+const poolDoc = () => ({ version: 6, triggers: [cron, comment({ models: [...POOL_LIST], modelSelection: POOL })] });
+/** A job of row 2 queued under that pool. It carries what its trigger authored, so the skew check has nothing to name. */
+const pooled = (id, extra = {}) => queued(id, { models: [...POOL_LIST], modelSelection: POOL, ...extra });
+const poolRow = (jobId, queue = "pi-jobs") => ({ jobId, queue, reason: "model-selection-policy-changed" });
+const poolSaid = (jobId) => `With this change, a host reading this file refuses 1 of this trigger's jobs in line, before it spends: ${jobId} as model-selection-policy-changed (its model pool).`;
+/** Real jobs read through the worker's two real checks on the file the planner hands over, with the deployment's list as the worker reads it. */
+function poolFixture(jobs, { doc = poolDoc(), allowedModels = null, env = {}, deps = {} } = {}) {
+  const waiting = { rows: jobs.map((job) => ({ jobId: job.id, queue: "pi-jobs" })) };
+  const seen = [];
+  const f = fixture({
+    doc,
+    env,
+    deps: {
+      readHosts: async () => ({ hosts: [] }),
+      ...deps,
+      readSkew: (index, dry) => {
+        seen.push(dry);
+        return readTriggerSkew({ index, waiting, triggersPath: f.paths.triggersPath, fs: dry, allowedModels, lookupJob: async (_q, id) => ({ data: jobs.find((job) => job.id === id).data }) });
+      },
+    },
+  });
+  return { f, seen, waiting };
+}
+
+test("a pool edit names the jobs in line it refuses, a candidate added or one taken off, judged on the proposed file as the worker's own check judges the written one", async () => {
+  for (const candidates of [[HAIKU, SONNET, OPUS], [HAIKU]]) {
+    const { f, seen, waiting } = poolFixture([pooled("gh-1")]);
+    const out = await f.service.preview(ask(f, { modelSelection: { strategy: "random", candidates } }), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    assert.deepEqual(out.plan.skew, { rows: [poolRow("gh-1")], incomplete: false }, JSON.stringify(candidates));
+    assert.ok(out.summary.includes(poolSaid("gh-1")), out.summary.join("\n"));
+    // The file read is the dry run's: the same job against the file on disk is refused by nothing.
+    assert.deepEqual(JSON.parse(seen[0].readFileSync(f.paths.triggersPath, "utf8")).triggers[1].run.modelSelection.candidates, candidates);
+    const today = await readTriggerSkew({ index: 1, waiting, triggersPath: f.paths.triggersPath, allowedModels: null, lookupJob: async () => ({ data: pooled("gh-1").data }) });
+    assert.deepEqual(today.rows, []);
+    assert.deepEqual(await f.service.apply(out, operator), { ok: true });
+    const check = makeCheckModelSelectionPolicy({ triggersPath: f.paths.triggersPath, allowedModels: null });
+    assert.deepEqual(check(pooled("gh-1").data, { queueJobId: "gh-1" }), { refused: "model-selection-policy-changed" }, "the worker's own answer, on the written file");
+  }
+});
+
+test("taking run.models off a pool where the deployment's list leaves a candidate out names the jobs in line, by that list as the worker reads it", async () => {
+  // The planner reads PI_ALLOWED_MODELS from the deployment's .env (`readHostEnv`), and the fleet reader the same file (`workerAllowedModelsOf`).
+  const { f } = poolFixture([pooled("gh-1")], { allowedModels: [HAIKU, OPUS], env: { PI_ALLOWED_MODELS: `${HAIKU},${OPUS}` } });
+  const out = await f.service.preview(ask(f, { models: null }), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.skew, { rows: [poolRow("gh-1")], incomplete: false });
+  assert.ok(out.summary.includes(poolSaid("gh-1")), out.summary.join("\n"));
+  assert.deepEqual(await f.service.apply(out, operator), { ok: true });
+  assert.deepEqual(makeCheckModelSelectionPolicy({ triggersPath: f.paths.triggersPath, allowedModels: [HAIKU, OPUS] })(pooled("gh-1").data, { queueJobId: "gh-1" }), { refused: "model-selection-policy-changed" });
+});
+
+test("a pool put in another order, its weights alone changed, or an edit that leaves the pool alone, refuses no job in line and says nothing of one", async () => {
+  for (const change of [{ modelSelection: { strategy: "random", candidates: [SONNET, HAIKU] } }, { modelSelection: { strategy: "random", candidates: [HAIKU, SONNET], weights: { [HAIKU]: 3 } } }, { packages: false }]) {
+    const { f } = poolFixture([pooled("gh-1")]);
+    const out = await f.service.preview(ask(f, change), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    assert.deepEqual(out.plan.skew, { rows: [], incomplete: false }, JSON.stringify(change));
+    assert.ok(!out.summary.some((line) => line.includes("a host reading this file refuses")), out.summary.join("\n"));
+    assert.deepEqual(await f.service.apply(out, operator), { ok: true });
+    assert.deepEqual(makeCheckModelSelectionPolicy({ triggersPath: f.paths.triggersPath, allowedModels: null })(pooled("gh-1").data, { queueJobId: "gh-1" }), { ok: true });
+  }
+});
+
+test("a job both checks refuse is named once, by the pool check, which the worker asks first", async () => {
+  // The edit adds a cap the job lacks and changes its pool: the skew check alone would name it as trigger-skew (run.maxCostUsd).
+  const { f } = poolFixture([pooled("gh-1")]);
+  const out = await f.service.preview(ask(f, { maxCostUsd: "5", modelSelection: { strategy: "random", candidates: [HAIKU] } }), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.skew, { rows: [poolRow("gh-1")], incomplete: false });
+  assert.ok(out.summary.includes(poolSaid("gh-1")), out.summary.join("\n"));
+  assert.ok(!out.summary.some((line) => line.includes("trigger-skew (run.")), out.summary.join("\n"));
+  assert.deepEqual(await f.service.apply(out, operator), { ok: true });
+  assert.deepEqual(await makeCheckWaitSkew({ triggersPath: f.paths.triggersPath })(pooled("gh-1").data), { skewed: true, field: "maxCostUsd" }, "the skew check would refuse it too");
+});
+
+test("a schedule with a pool reads its jobs in line by its id, and names the ones its pool edit refuses", async () => {
+  const pooledCron = { ...cron, run: { ...cron.run, models: [...POOL_LIST], modelSelection: POOL } };
+  const job = { id: "cron-1", data: { kind: "local", folder: "/nowhere", flow: "tidy", task: "PRIVATE TASK", models: [...POOL_LIST], modelSelection: POOL, trigger: { id: "daily", pattern: cron.on.pattern } } };
+  const { f } = poolFixture([job], { doc: { version: 6, triggers: [pooledCron, comment()] } });
+  const out = await f.service.preview(ask(f, { modelSelection: { strategy: "random", candidates: [HAIKU] } }, 0), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.skew, { rows: [poolRow("cron-1")], incomplete: false });
+  assert.ok(out.summary.includes(poolSaid("cron-1")), out.summary.join("\n"));
+  assert.ok(out.summary.includes("A job already in line keeps what it was queued with and runs without this change, unless it is named below as refused. A running job is not touched."), out.summary.join("\n"));
+  assert.doesNotMatch(JSON.stringify(out.plan.skew), /PRIVATE/);
+  assert.deepEqual(await f.service.apply(out, operator), { ok: true });
+  assert.deepEqual(makeCheckModelSelectionPolicy({ triggersPath: f.paths.triggersPath, allowedModels: null })(job.data, { queueJobId: "cron-1" }), { refused: "model-selection-policy-changed" });
+});
+
+test("a line not read whole names the pool refusal beside the skew one where the trigger has a pool, and only it on a schedule", async () => {
+  const read = async () => ({ rows: [], incomplete: true });
+  const forge = fixture({ doc: poolDoc(), deps: { readHosts: async () => ({ hosts: [] }), readSkew: read } });
+  const forgeOut = await forge.service.preview(ask(forge, { packages: false }), operator);
+  assert.ok(forgeOut.summary.includes("The jobs in line could not all be read, so any of them may also be refused as trigger-skew or model-selection-policy-changed."), forgeOut.summary.join("\n"));
+  const pooledCron = { ...cron, run: { ...cron.run, models: [...POOL_LIST], modelSelection: POOL } };
+  const schedule = fixture({ doc: { version: 6, triggers: [pooledCron, comment()] }, deps: { readHosts: async () => ({ hosts: [] }), readSkew: read } });
+  const scheduleOut = await schedule.service.preview(ask(schedule, { packages: false }, 0), operator);
+  assert.ok(scheduleOut.summary.includes("The jobs in line could not all be read, so any of them may also be refused as model-selection-policy-changed."), scheduleOut.summary.join("\n"));
+  // No pool before or after: the sentence it said before, and a schedule reads nothing.
+  const plain = fixture({ deps: { readSkew: read } });
+  assert.ok((await plain.service.preview(ask(plain, { packages: false }), operator)).summary.includes("The jobs in line could not all be read, so any of them may also be refused as trigger-skew."));
+});
+
+test("a pool taken off names the jobs in line queued under it, on a forge trigger and on a schedule, and a line not read whole names the pool refusal", async () => {
+  const refused = { refused: "model-selection-policy-changed" };
+  // A forge trigger: the pool check refuses a job whose pool the entry no longer holds.
+  const forge = poolFixture([pooled("gh-1")]);
+  const out = await forge.f.service.preview(ask(forge.f, { modelSelection: null }), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.skew, { rows: [poolRow("gh-1")], incomplete: false });
+  assert.ok(out.summary.includes(poolSaid("gh-1")), out.summary.join("\n"));
+  assert.deepEqual(await forge.f.service.apply(out, operator), { ok: true });
+  assert.deepEqual(makeCheckModelSelectionPolicy({ triggersPath: forge.f.paths.triggersPath, allowedModels: null })(pooled("gh-1").data, { queueJobId: "gh-1" }), refused);
+  // A schedule: only the pool it had before the change makes the preview read its jobs in line at all.
+  const pooledCron = { ...cron, run: { ...cron.run, models: [...POOL_LIST], modelSelection: POOL } };
+  const scheduleDoc = () => ({ version: 6, triggers: [pooledCron, comment()] });
+  const job = { id: "cron-1", data: { kind: "local", folder: "/nowhere", flow: "tidy", task: "PRIVATE TASK", models: [...POOL_LIST], modelSelection: POOL, trigger: { id: "daily", pattern: cron.on.pattern } } };
+  const schedule = poolFixture([job], { doc: scheduleDoc() });
+  const scheduleOut = await schedule.f.service.preview(ask(schedule.f, { modelSelection: null }, 0), operator);
+  assert.ok(scheduleOut.plan, JSON.stringify(scheduleOut));
+  assert.deepEqual(scheduleOut.plan.skew, { rows: [poolRow("cron-1")], incomplete: false });
+  assert.ok(scheduleOut.summary.includes(poolSaid("cron-1")), scheduleOut.summary.join("\n"));
+  assert.ok(scheduleOut.summary.includes("A job already in line keeps what it was queued with and runs without this change, unless it is named below as refused. A running job is not touched."), scheduleOut.summary.join("\n"));
+  assert.deepEqual(await schedule.f.service.apply(scheduleOut, operator), { ok: true });
+  assert.deepEqual(makeCheckModelSelectionPolicy({ triggersPath: schedule.f.paths.triggersPath, allowedModels: null })(job.data, { queueJobId: "cron-1" }), refused);
+  // A line not read whole, after the pool is taken off: the pool refusal is still one a job in it may meet.
+  const read = async () => ({ rows: [], incomplete: true });
+  for (const [doc, index, sentence] of [[poolDoc(), 1, "The jobs in line could not all be read, so any of them may also be refused as trigger-skew or model-selection-policy-changed."], [scheduleDoc(), 0, "The jobs in line could not all be read, so any of them may also be refused as model-selection-policy-changed."]]) {
+    const g = fixture({ doc, deps: { readHosts: async () => ({ hosts: [] }), readSkew: read } });
+    const said = await g.service.preview(ask(g, { modelSelection: null }, index), operator);
+    assert.ok(said.plan, JSON.stringify(said));
+    assert.ok(said.summary.includes(sentence), said.summary.join("\n"));
+  }
 });
 
 // ---- each host's release ----------------------------------------------------------------------------------------------

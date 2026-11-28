@@ -24,6 +24,7 @@ export async function triggerGolden({
   forges = ["github", "gitlab"],
   githubRestart = false,
   localEventStatus,
+  skew = null,
 } = {}) {
   const snapshot = {
     readAt: NOW,
@@ -44,7 +45,8 @@ export async function triggerGolden({
     query,
     {
       now: () => NOW,
-      fleet: { snapshot: async () => snapshot },
+      // `skew`: what the fleet reader's trigger skew read answers (`readTriggerSkew`), for a page that names jobs in line.
+      fleet: { snapshot: async () => snapshot, ...(skew ? { triggerSkew: async () => skew } : {}) },
       triggerEditor: () => ({
         backends: [
           {
@@ -107,6 +109,11 @@ export const TRIGGER_DRAW = {
     localEventStatus: { current: { jobId: "event-current", phase: "running", count: 3, dueAt: NOW - 60000 }, next: { jobId: "event-followup", phase: "pending", count: 2, dueAt: NOW + 10000 } },
   }),
   "trigger-may-merge.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
+  // Issue #1078: jobs in line the file refuses now, one by its random pool and one by a field it lacks.
+  "trigger-pool-refused.operator": () => triggerGolden({
+    trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], models: ["google/gemini-2.5-flash"], modelSelection: { strategy: "random", candidates: ["google/gemini-2.5-flash"] } },
+    skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "model-selection-policy-changed" }, { jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }, { jobId: "gh-c9e1", queue: "pi-jobs" }], incomplete: false },
+  }),
   // Issue #918: a trigger whose jobs may reach a device: the By hand row, at the end, and nothing else moves.
   "trigger-private-endpoints.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["hil"], privateEndpoints: ["bench-device"] } }),
   "trigger-spent.operator": () =>

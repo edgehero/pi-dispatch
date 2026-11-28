@@ -11,7 +11,7 @@ import { acquireConsoleLock, consoleLockPath } from "../src/console/lock.mjs";
 import * as realPages from "../src/console/pages.mjs";
 import * as server from "../src/console/server.mjs";
 import * as sandboxData from "../src/sandbox-data.mjs";
-import { readTriggerEditor, configLocationsOf, deploymentOwnQueue, FAILED_READ_KEEP_MS, panelEnv, PANEL_SERVICE_KEYS } from "../src/read-model.mjs";
+import { readTriggerEditor, readTriggerSkew, configLocationsOf, deploymentOwnQueue, FAILED_READ_KEEP_MS, panelEnv, PANEL_SERVICE_KEYS, workerAllowedModelsOf } from "../src/read-model.mjs";
 import * as realWhatif from "../src/console/whatif.mjs";
 import { RESTART_CLEARED, RESTART_RECHECK_MS, RESTART_TITLE } from "../src/console/restart-notice.mjs";
 import { makeRedisClient, VALKEY_CONTEXT_KEYS } from "@edgehero/pi-dispatch/connection";
@@ -1794,7 +1794,9 @@ test("the console's own command is what wires a person's trigger change, each re
     triggerSkew: async (index, waiting, opts) => (asks.push(["skew", index, waiting, opts]), { rows: [], incomplete: false }),
     dispose: async () => {},
   };
-  modules.readModel.createFleetReader = () => fleet;
+  let fleetSeams;
+  modules.readModel.createFleetReader = (_paths, seams) => ((fleetSeams = seams), fleet);
+  modules.readModel.workerAllowedModelsOf = workerAllowedModelsOf;
   modules.readModel.readHosts = async (args) => (asks.push(["hosts", args.url]), { hosts: [] });
   let options;
   const service = { preview() {}, apply() {} };
@@ -1825,6 +1827,19 @@ test("the console's own command is what wires a person's trigger change, each re
     modules.serviceEnv = { deploymentServiceEnv: () => ({ env: { PI_EGRESS: "0" }, unread: [], hazardSkipped: [], ...state }) };
     assert.throws(() => options.readHostEnv(["PI_EGRESS"]));
   }
+  // Issue #1078: the fleet reader's pool check reads the allowed-model list through the same reader, at each check: the
+  // worker's parse of the file's line, null where the file sets none, and unknown where the file or the line cannot be vouched for.
+  const listAsked = [];
+  const listFile = (state) => { modules.serviceEnv = { deploymentServiceEnv: (args) => (listAsked.push([args.dir, args.keys, args.env]), { env: {}, unread: [], hazardSkipped: [], ...state }) }; };
+  listFile({ env: { PI_ALLOWED_MODELS: "google/gemini-2.5-flash,openai/gpt-5.4" } });
+  assert.deepEqual(fleetSeams.allowedModelsFn(), ["google/gemini-2.5-flash", "openai/gpt-5.4"]);
+  assert.deepEqual(listAsked, [[dep.dir, ["PI_ALLOWED_MODELS"], {}]], "the deployment's file alone, as for a person's trigger change");
+  listFile({});
+  assert.equal(fleetSeams.allowedModelsFn(), null, "unset is the worker's unrestricted list");
+  for (const state of [{ unreadable: "EACCES" }, { untrusted: "group-writable" }, { unread: [{ key: "PI_ALLOWED_MODELS", line: 2 }] }, { hazardSkipped: ["PI_ALLOWED_MODELS"], hazard: { line: 2 } }, { env: { PI_ALLOWED_MODELS: "no slash" } }]) {
+    listFile(state);
+    assert.equal(fleetSeams.allowedModelsFn(), undefined, JSON.stringify(state));
+  }
   // The real reader over a real file. The shell's values never reach the answer, either way round, and a line the reader cannot
   // vouch for comes back by name and not as absent.
   modules.serviceEnv = realEnv;
@@ -1845,6 +1860,28 @@ test("the console's own command is what wires a person's trigger change, each re
   modules.serviceEnv = { deploymentServiceEnv: (args) => realEnv.deploymentServiceEnv({ ...args, platform: "linux" }) };
   writeFileSync(join(dep.dir, ".env"), "PI_EGRESS=0\n. ./more.env\n", { mode: 0o600 });
   assert.deepEqual(options.readHostEnv(["GITLAB_URL"]), { env: {}, unread: [], hazardLine: null });
+  // Issue #1078: the allowed-model list over that same file. A sourcing shell's loader runs `. ./more.env`, which can set
+  // PI_ALLOWED_MODELS without spelling it: the reader names no unread key, only the line, and the list is unknown there, so a
+  // job in line with a pool is not judged and the check says it was incomplete. Read as unset, the list would be the
+  // unrestricted one, and the job's pool would be named refused while the worker reads the narrower list.
+  const pool = { strategy: "random", candidates: ["google/gemini-2.5-flash", "openai/gpt-5.4"] };
+  const poolFile = { readFileSync: () => JSON.stringify({ version: 6, triggers: [{ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "work", modelSelection: pool } }] }) };
+  const inLine = (allowedModels) => readTriggerSkew({ index: 0, waiting: { rows: [{ queue: "q", jobId: "j" }] }, triggersPath: "/t", fs: poolFile, allowedModels, lookupJob: async () => ({ data: { kind: "github", flow: "work", modelSelection: pool, trigger: { matched: { index: 0, type: "label", label: "pi:go" } } } }) });
+  modules.serviceEnv = { deploymentServiceEnv: (args) => realEnv.deploymentServiceEnv({ ...args, platform: "darwin" }) };
+  assert.deepEqual(options.readHostEnv(["PI_ALLOWED_MODELS"]), { env: {}, unread: [], hazardLine: 2 });
+  assert.equal(fleetSeams.allowedModelsFn(), undefined, "a sourced line can set the list: not known, never unrestricted");
+  assert.deepEqual(await inLine(fleetSeams.allowedModelsFn()), { rows: [], queued: [{ jobId: "j", queue: "q" }], incomplete: true });
+  // The control: systemd does not run that line, so the file sets no list, which is the worker's unrestricted one, and a
+  // pool with no run.models has no ceiling it may draw under.
+  modules.serviceEnv = { deploymentServiceEnv: (args) => realEnv.deploymentServiceEnv({ ...args, platform: "linux" }) };
+  assert.equal(fleetSeams.allowedModelsFn(), null);
+  assert.deepEqual(await inLine(fleetSeams.allowedModelsFn()), { rows: [{ jobId: "j", queue: "q", reason: "model-selection-policy-changed" }], queued: [{ jobId: "j", queue: "q" }], incomplete: false });
+  writeFileSync(join(dep.dir, ".env"), `PI_EGRESS=0\nPI_ALLOWED_MODELS=${pool.candidates.join(",")}\n`, { mode: 0o600 });
+  for (const platform of ["darwin", "linux"]) {
+    modules.serviceEnv = { deploymentServiceEnv: (args) => realEnv.deploymentServiceEnv({ ...args, platform }) };
+    assert.deepEqual(fleetSeams.allowedModelsFn(), pool.candidates, platform);
+    assert.deepEqual(await inLine(fleetSeams.allowedModelsFn()), { rows: [], queued: [{ jobId: "j", queue: "q" }], incomplete: false }, platform);
+  }
   for (const key of shellHolds) delete dep.env[key];
   modules.modelEndpoints = { loadModelEndpoints: () => [{ id: "e", host: "h", port: 443 }], readOverlayModels: () => null };
   assert.deepEqual(options.readEndpoints(), [{ id: "e", host: "h", port: 443 }]);

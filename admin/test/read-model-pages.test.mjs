@@ -2949,6 +2949,30 @@ test("createFleetReader: a job's lookup on a host that left the registry goes to
   assert.equal(built.some((q) => q.name === "pi-jobs@never-held"), false, "a lookup replaces what the pool holds, and builds nothing for a name a row carries");
 });
 
+test("createFleetReader: a trigger's skew read asks allowedModelsFn at each check, the pool's ceiling where the trigger has no run.models (issue #1078)", async () => {
+  const candidates = ["google/gemini-2.5-flash", "openai/gpt-5.4"];
+  const logsDir = tempDir("pd-1078-pool-");
+  const triggersPath = join(logsDir, "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ version: 6, triggers: [{ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "work", modelSelection: { strategy: "random", candidates } } }] }));
+  const data = { kind: "github", flow: "work", modelSelection: { strategy: "random", candidates }, trigger: { matched: { index: 0, type: "label", label: "pi:go" } } };
+  const { mk } = endingQueues();
+  let list;
+  let asked = 0;
+  const reader = createFleetReader(
+    { valkeyUrl: "redis://unused", logsDir, triggersPath },
+    { makeQueueFn: (conn, opts) => Object.assign(mk(conn, opts), { getJob: async () => ({ data }) }), parseConnectionFn: () => ({}), redisFn: readyRedis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => 1_800_000_000_000, readOnly: true, allowedModelsFn: () => { asked += 1; return list; } },
+  );
+  const line = { rows: [{ queue: "pi-jobs", jobId: "gh-1" }] };
+  list = [...candidates];
+  assert.deepEqual(await reader.triggerSkew(0, line), { rows: [], queued: [{ jobId: "gh-1", queue: "pi-jobs" }], incomplete: false });
+  list = [candidates[0]];
+  assert.deepEqual((await reader.triggerSkew(0, line)).rows, [{ jobId: "gh-1", queue: "pi-jobs", reason: "model-selection-policy-changed" }]);
+  list = undefined;
+  assert.deepEqual(await reader.triggerSkew(0, line), { rows: [], queued: [{ jobId: "gh-1", queue: "pi-jobs" }], incomplete: true }, "a list that could not be read judges no pool");
+  assert.equal(asked, 3, "asked at each check: the .env can change under a running console");
+  await reader.dispose?.();
+});
+
 test("createFleetReader replaces a sandbox request queue whose client ended, and closes the replacement at dispose", async () => {
   const { built, mk } = endingQueues();
   const reader = endingReader(() => ({ name: "pi-jobs" }), [], {

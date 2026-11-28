@@ -833,7 +833,19 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const ownQueueOf = () => m.readModel.deploymentOwnQueue?.({ env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid }) ?? { names: [], problem: null };
     const ownQueueNamesFn = () => ownQueueOf().names;
     const ownQueueProblemFn = () => ownQueueOf().problem;
-    fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null });
+    // What the worker's pickup check reads on this host: the deployment's file alone, each key by the service's own rule. The
+    // console's shell is not the service's, so a value only it holds would pass a job the worker refuses, and a value it
+    // overrides would refuse one the worker runs. A line the reader cannot vouch for comes back by name, never as absent, and
+    // a file another account can change gives nothing: the check then says it could not run. A line the service's loader reads
+    // differently stops the reader taking any value the file spells, so `hazardLine` says which line it was: those keys were not on it.
+    // A line a sourcing shell runs is said whatever was asked for: `. ./more.env` spells no key and can set every one.
+    // One reader for a person's trigger change and for the trigger skew read's allowed-model list (issue #1078).
+    const readHostEnv = (keys) => {
+      const read = m.serviceEnv.deploymentServiceEnv({ env: {}, dir: config.dir, keys, fs, platform: io.platform ?? process.platform, uid });
+      if (read.unreadable || read.untrusted) throw new Error("the deployment's .env cannot be read");
+      return { env: read.env, unread: [...read.unread.map((row) => row.key), ...read.hazardSkipped], hazardLine: read.shellRunsLine ?? (read.hazardSkipped.length > 0 ? read.hazard?.line ?? null : null) };
+    };
+    fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
     // Issue #845: what this console read at start and keeps for its life (its settings and the read side's, `layered` and
     // `side` above) against what the same reads give now, the databases its two held clients were refused, and whether
     // either declined a changed password. Every page
@@ -1066,18 +1078,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       readHostLoads: () => pageDeps.hostLoads(),
       readSkew: async (index, proposedFs) => fleet.triggerSkew(index, await fleet.waiting(), { fs: proposedFs }),
       readRunRecords: async (index) => m.readModel.triggerDetailOf(await fleet.snapshot(), index)?.history,
-      // What the worker's pickup check reads on this host: the deployment's file alone, each key by the service's own rule. The
-      // console's shell is not the service's, so a value only it holds would pass a job the worker refuses, and a value it
-      // overrides would refuse one the worker runs. A line the reader cannot vouch for comes back by name, never as absent, and
-      // a file another account can change gives nothing: the check then says it could not run. A line the service's loader reads
-      // differently stops the reader taking any value the file spells, so `hazardLine` says which line it was: those keys were not on it.
-      // A line a sourcing shell runs is said whatever was asked for: `. ./more.env` spells no key and can set every one.
       deploymentDir: config.dir,
-      readHostEnv: (keys) => {
-        const read = m.serviceEnv.deploymentServiceEnv({ env: {}, dir: config.dir, keys, fs, platform: io.platform ?? process.platform, uid });
-        if (read.unreadable || read.untrusted) throw new Error("the deployment's .env cannot be read");
-        return { env: read.env, unread: [...read.unread.map((row) => row.key), ...read.hazardSkipped], hazardLine: read.shellRunsLine ?? (read.hazardSkipped.length > 0 ? read.hazard?.line ?? null : null) };
-      },
+      readHostEnv,
       readEndpoints: () => endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.()?.endpoints ?? [],
       // Issue #1008: which providers the live hosts bind to a subscription, so a cap is not judged against their models.
       readSubscriptionStatus: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }),

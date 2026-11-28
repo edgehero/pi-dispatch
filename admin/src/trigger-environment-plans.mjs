@@ -1130,15 +1130,22 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     }
   }
 
-  function skewLines({ rows = [], incomplete = false }) {
+  /**
+   * The jobs in line this file refuses, in one sentence whichever check refuses each (`readTriggerSkew`): a row with a `reason`
+   * is the pool check's (issue #1078), named by the worker's own reason. `skews` and `pools` say which refusals a job of this
+   * trigger can meet, for the sentence over a line not read whole: a schedule's jobs carry no index the skew check compares, and
+   * only a trigger with a pool before or after the change has jobs the pool check reads.
+   */
+  function skewLines({ rows = [], incomplete = false }, { skews = true, pools = false } = {}) {
     const lines = [];
     if (rows.length > 0) {
-      const said = rows.slice(0, SKEW_NAMED_MAX).map((row) => (row.conditions ? `${row.jobId} as wait-skew (its wait conditions)` : `${row.jobId} as trigger-skew (run.${row.field})`));
+      const said = rows.slice(0, SKEW_NAMED_MAX).map((row) => (typeof row.reason === "string" ? `${row.jobId} as ${row.reason} (its model pool)` : row.conditions ? `${row.jobId} as wait-skew (its wait conditions)` : `${row.jobId} as trigger-skew (run.${row.field})`));
       const more = rows.length - said.length;
       // Names, and no way out: a job a `/command` queued is not re-run from the console, so no instruction here holds of them all.
       lines.push(`With this change, a host reading this file refuses ${rows.length} of this trigger's jobs in line, before ${rows.length === 1 ? "it spends" : "they spend"}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`);
     }
-    if (incomplete) lines.push("The jobs in line could not all be read, so any of them may also be refused as trigger-skew.");
+    const reasons = [...(skews ? ["trigger-skew"] : []), ...(pools ? ["model-selection-policy-changed"] : [])];
+    if (incomplete && reasons.length > 0) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${reasons.join(" or ")}.`);
     return lines;
   }
 
@@ -1214,8 +1221,13 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(flowChange && hostsUnread ? [`What the hosts published could not be read, so which of them have ${judged.body.flow} is unknown.`] : []),
     ];
     // A schedule's and a watch rule's jobs carry no matched index, so the skew check has nothing to compare them with: it answers
-    // `ok` for every one (`makeCheckWaitSkew`). Nothing to read, and nothing to say about what could not be read.
-    const noSkew = judged.type === "cron" || judged.type === "watch";
+    // `ok` for every one (`makeCheckWaitSkew`). A schedule's jobs with a pool are the pool check's all the same (issue #1078): it
+    // finds their entry by the schedule's id, and refuses one whose pool this change no longer holds or allows. So a schedule
+    // with a pool before or after the change reads its jobs in line, and any other schedule or watch rule reads nothing and has
+    // nothing to say about what could not be read.
+    const pools = Boolean(judged.wasRun?.modelSelection || judged.nextRun?.modelSelection);
+    const skews = judged.type !== "cron" && judged.type !== "watch";
+    const noSkew = !skews && !(judged.type === "cron" && pools);
     const skew = noSkew ? { rows: [], incomplete: false } : await jobsRefused(judged.body.index, judged.dry);
     const lines = [
       ...said.flatMap((change) => [change.line, ...(change.takes ? [change.takes] : []), ...(change.widening ? [change.widening] : [])]),
@@ -1230,7 +1242,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(judged.wasRun?.modelSelection || judged.nextRun?.modelSelection ? ["Random jobs recheck this trigger's current pool and allowed-model list before starting. A changed pool or a candidate no longer allowed refuses the old queued policy."] : []),
       "A host with its own copy of this file keeps what it has until that copy changes.",
       ...(judged.type === "cron" ? ["While hosts' copies differ on a schedule, no host installs a change to one, so this one moves when they agree."] : []),
-      ...skewLines(skew),
+      ...skewLines(skew, { skews, pools }),
       ...(judged.need.triggersVersion > judged.fileVersion ? [`Stamps the file version ${judged.need.triggersVersion}: a host from before 5.0.0 ignores that and runs this trigger's jobs wider, and a later host that reads less waits on every trigger's jobs.`] : []),
       ...(judged.need.triggersVersion < judged.fileVersion ? [`The file no longer needs version ${judged.fileVersion}, so this write takes the stamp off.`] : []),
       // The one stamp no line above speaks of: a `"version": 1`, or one the loader cannot read, which a file needing no more than version 1 is written without.
