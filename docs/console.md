@@ -2591,6 +2591,13 @@ cookie and exact sandbox incarnation. Viewers, agents and read-only consoles can
 wide or narrower retain the native command. Closing the browser detaches and keeps the sandbox. **End this shell**
 remains a separate confirmed action.
 
+While a browser terminal is open the console reads the shell registrations every second. A shell that is no longer
+registered, or that another container replaced, ends its terminal at once. A read that does not answer, or one that may
+have left the shell out (more than 256 shells registered, or a registration that does not parse), ends nothing by
+itself: the console stops renewing the terminal's five-second authority, so one that stays that way ends it as
+"Authorization could not be checked". **Open in browser** on such a read says the authorization could not be read and to
+retry, not that the shell is no longer registered.
+
 The gateway workbench holds up to four distinct drive or watch panes on one enrolled host, under one original sign-in.
 Tabs, splits and keyboard layout controls preserve each attachment. Adding a terminal opens a host-bound chooser in
 a helper tab; choosing its shell still requires fresh same-token verification. The chooser carries only a checked

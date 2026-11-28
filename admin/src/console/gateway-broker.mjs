@@ -1,6 +1,6 @@
 /** Console-owned human authorization. No runtime socket or terminal bytes enter this process (#754). */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { makeGatewayStore, gatewaySessionKey } from "@edgehero/pi-dispatch/sandbox-gateway-protocol";
+import { makeGatewayStore, gatewaySessionKey, GATEWAY_AUTH_MS } from "@edgehero/pi-dispatch/sandbox-gateway-protocol";
 import { readSandboxSessions } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { gatewayRunFacts } from "./gateway-run-facts.mjs";
 
@@ -12,6 +12,10 @@ const hostOk = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}
 const tuple = (v) => JSON.stringify([v?.host, v?.id, v?.venue, v?.containerId, v?.nonce]);
 const input = (v, keys) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).every((k) => keys.includes(k));
 export const GATEWAY_BROKER_LIMITS = Object.freeze({ pending: 256, perSession: 4, pendingMs: 300000, tickMs: 1000 });
+// How long an authorized attachment the broker cannot judge stays held after its last renewal (issue #1128): its lease,
+// plus a tick. Its owner key expires by then whatever the hosts' clocks say, since the lease ran from a Redis instant
+// read before that renewal, so the store would refuse any renewal and its gateway has ended the terminal.
+const UNRENEWED_HOLD_MS = GATEWAY_AUTH_MS + GATEWAY_BROKER_LIMITS.tickMs;
 export const GATEWAY_REFUSALS = Object.freeze({
   disabled: "Browser terminals are not enabled for this host. Use Open in Terminal or copy its command.",
   configuration: "Gateway enrollment changed or could not be read. Restart from Sandboxes after checking the console host.",
@@ -66,10 +70,24 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
     const host = enrolled(entry, enrollment);
     return host === "lost" ? "lost" : signedIn === "unknown" || host === "unknown" ? "unknown" : "live";
   };
+  // The registrations one fleet read shows for `host:id`, or null when that read cannot say (issue #1128): it did not
+  // answer (it threw, or answered `{unreachable}`), or it left the shell out of a list that may not be whole, one cut at
+  // its cap (`more`) or one that left out rows it could not parse (`unreadable`). Neither proves the shell went.
+  const registrationsOf = (read, host, id) => {
+    if (!read || read.unreachable || !Array.isArray(read.sessions)) return null;
+    const same = read.sessions.filter((s) => s?.host === host && s?.id === id);
+    return same.length || !(read.more > 0 || read.unreadable > 0) ? same : null;
+  };
+  // A target's shell as one fleet read shows it: "live" for its exact tuple, "lost" when its `host:id` names another
+  // container or nonce (replaced) or is absent from a whole list, and "unknown" when the read cannot say.
+  const shellStanding = (target, read) => {
+    const same = registrationsOf(read, target.host, target.id);
+    return same === null ? "unknown" : same.some((s) => tuple(s) === tuple(target)) ? "live" : "lost";
+  };
   async function registered(target) {
-    const result = await readSessions();
-    if (result?.unreachable) return false;
-    return result?.sessions?.some((s) => tuple(s) === tuple(target)) === true;
+    let read;
+    try { read = await readSessions(); } catch { read = null; }
+    return shellStanding(target, read);
   }
   function record(actor, kind, target, outcome = "ok", reason) {
     audit.append({ actor, action: "write", kind, target, outcome, ...(reason ? { reason } : {}) });
@@ -114,18 +132,30 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
       try { snapshot = await readSessions(); } catch { snapshot = { unreachable: true }; }
       await Promise.all([revoked, ...[...held].map(async ([id, entry]) => {
         try {
-          const current = !snapshot?.unreachable && snapshot?.sessions?.some((s) => tuple(s) === tuple(entry.target));
-          const judged = current ? standing(entry) : "lost";
+          // The shell and the operator are judged alike, and a loss either proves wins over the other's unknown. A fleet
+          // read that cannot say is unknown, never lost (issue #1128): it revoked every held terminal as a session end.
+          // A token read that throws judges nobody, so it does not hold back a shell loss proven without it; with the
+          // shell live or unknown, the throw drops the attachment unrenewed, as it always has.
+          const shell = shellStanding(entry.target, snapshot);
+          let signedIn = "unknown";
+          try { signedIn = standing(entry); } catch (error) { if (shell !== "lost") throw error; }
+          const judged = signedIn === "lost" || shell === "lost" ? "lost" : signedIn === "unknown" || shell === "unknown" ? "unknown" : "live";
           if (judged === "lost") { await revoke(id, entry, "session-ended"); return; }
           if (!entry.authorized && now() - entry.createdAt >= GATEWAY_BROKER_LIMITS.pendingMs) { await revoke(id, entry, "session-ended"); return; }
-          // Unknown: no renewal this tick, and the attachment stays held. A file unreadable for one tick costs nothing
-          // when the next one reads it; one that stays unreadable lets the five-second lease lapse, and the gateway ends
-          // the terminal as "Authorization could not be checked". A lapsed attachment goes at its next refused renewal.
-          if (judged === "unknown") return;
+          // Unknown: no renewal this tick, and the attachment stays held while its lease lasts. A file or a fleet read that
+          // cannot say for one tick costs nothing when the next one can; one that stays so lets the five-second lease
+          // lapse, and the gateway ends the terminal as "Authorization could not be checked". Past that lease the broker
+          // forgets it, unrevoked: a list that stays cut or keeps an unparsable row, a read that keeps failing or a tokens
+          // file that stays unreadable would otherwise hold its sign-in's launch slots and the console's for good.
+          if (judged === "unknown") {
+            if (entry.authorized && now() - entry.renewedAt > UNRENEWED_HOLD_MS) held.delete(id);
+            return;
+          }
           if (entry.authorized) {
             if (observedAt === null) { held.delete(id); return; }
             const result = await protocol.renewAuthorization({ intentId: id, owner: entry.owner, observedAt });
             if (!result?.ok) held.delete(id);
+            else entry.renewedAt = now();
           }
         } catch { held.delete(id); /* No renewal: its short lease expires even when the control store cannot answer. */ }
       })]);
@@ -147,10 +177,15 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
       if (origin !== read.config.consoleOrigin) return refusal("origin");
       await tick();
       if (full(session.id)) return refusal("busy");
-      let registrations;
-      try { registrations = await readSessions(); } catch { return refusal("unavailable"); }
-      const found = registrations?.sessions?.find((s) => s.host === body.host && s.id === body.id);
-      if (registrations?.unreachable || !found || !["local", "podman"].includes(found.venue) || !live(session)) return refusal("target");
+      let shells;
+      try { shells = await readSessions(); } catch { shells = null; }
+      // Each refusal says what is known (issue #1128): a sign-in that ended while the read waited, a read that cannot say
+      // whether the shell is registered, and only then a shell that is not (or not on a venue the gateway attaches).
+      if (!live(session)) return refusal("changed");
+      const registrations = registrationsOf(shells, body.host, body.id);
+      if (registrations === null) return refusal("unavailable");
+      const found = registrations[0];
+      if (!found || !["local", "podman"].includes(found.venue)) return refusal("target");
       const target = Object.fromEntries(["host", "id", "nonce", "containerId", "venue"].map((k) => [k, found[k]]));
       let room = null;
       if (kind === "watch") {
@@ -185,7 +220,10 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
         const remote = await protocol.readIntent(body.intentId);
         // Only the browser that ran the bootstrap has this. A tab with the launch's proof but not its receipt did not
         // follow its own link, so that step-up would arm whoever did.
-        if (!remote || remote.state !== "bound" || typeof remote.receiptHash !== "string" || !same(remote.receiptHash, digest(body.receipt)) || !await registered(entry.target)) return refusal("changed");
+        if (!remote || remote.state !== "bound" || typeof remote.receiptHash !== "string" || !same(remote.receiptHash, digest(body.receipt))) return refusal("changed");
+        // A shell registration read that cannot say refuses as such, never as a launch that changed (issue #1128).
+        const shell = await registered(entry.target);
+        if (shell !== "live") return refusal(shell === "unknown" ? "unavailable" : "changed");
         if (entry.kind === "watch") {
           const room = await protocol.readRoom(entry.target);
           if (!room || room.driverIntentId !== entry.driver.intentId || room.driverConnectionId !== entry.driver.connectionId) return refusal("driver-ended");
@@ -222,11 +260,17 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
         if (!result?.ok) return protocolRefusal(result);
         // The store write may have waited while the operator signed out or this host changed. Its success is
         // not current authority until the live session, enrollment and immutable registration pass again.
-        if (held.get(body.intentId) !== entry || !live(session) || !registryFor(entry) || !await registered(entry.target) || !live(session) || !registryFor(entry)) {
+        const current = () => held.get(body.intentId) === entry && live(session) && registryFor(entry);
+        const shell = current() ? await registered(entry.target) : "lost", still = current();
+        if (shell !== "live" || !still) {
+          // A registration read that cannot say refuses as such (issue #1128), and still revokes what was just written:
+          // left unrenewed, its owner key would let the bound browser redeem it until that key runs out. No gateway
+          // holds it yet, so no page reads this revocation.
           await revoke(body.intentId, entry, "session-ended");
-          return refusal("changed");
+          return refusal(shell === "unknown" && still ? "unavailable" : "changed");
         }
         entry.authorized = true;
+        entry.renewedAt = now();
         entry.proofHash = null;
         return { ok: true, returnUrl: `${entry.gatewayOrigin}/s/${body.intentId}` };
       } catch { return refusal("unavailable"); }

@@ -448,6 +448,24 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a shell registration read that does not answer no longer ends browser terminals as revoked (#1128)
+
+A console from this release no longer revokes every browser terminal when the read of the shell registrations it makes
+every second does not answer (it timed out on a slow Valkey, say), nor a terminal whose shell that read may have left
+out: one past the first 256 registrations, or beside a registration that does not parse. Each page said "Operator
+session ended" though nobody revoked anyone. The console now stops renewing those terminals while it cannot tell: a read
+that answers at the next check costs nothing, and one that stays unanswered ends each terminal within its five-second
+lease as "Authorization could not be checked" (with a sandbox gateway from this release). A shell that is gone from the
+registrations, or that another container replaced, still ends its terminal at once. **Open in browser** on such a read
+says the authorization could not be read and to retry, where it said the shell was no longer registered, and one whose
+sign-in ended while the read waited says the launch changed. The console only: the sandbox gateway, the worker, the job
+image and the receiver are unchanged, and nothing stored changes.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Control store (`sandbox-gateway:` keys) | Nothing: the same keys, scripts and refusal words. The console writes no revocation for a read that did not answer. |
+| Mixed versions | An older console revokes on such a read, as before. Upgrade the console and the sandbox gateway together, as #1039, #1048 and #1122 already need. |
+
 ### Unreleased: questions a skill can ask, shown until answered (#917)
 
 `await_human_input` takes a dedup key, a fixed cue, answer options and a private question copy, and `run.awaitInput`
