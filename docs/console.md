@@ -2941,7 +2941,9 @@ Secret values and resolver references never appear.
 
 Open a trigger to see what starts it, who may fire it, its last 24 hours and last five runs, jobs in line,
 [what its jobs get](#what-a-triggers-jobs-get), the other run fields and their defaults, sandbox capabilities and the
-effect of a change on queued jobs. A viewer sees these facts but no write controls or private task/instruction text.
+effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, by the field it
+lacks, its count of wait conditions, or as `model-selection-policy-changed (its model pool)` where the file no longer holds or
+allows the random pool it was queued with. A viewer sees these facts but no write controls or private task/instruction text.
 Instructions are escaped for operators.
 Runs are matched by what the row says, so where the triggers file could not be read, or has no such row, the page says nothing of
 its runs or its jobs in line. Where the file gives the row but does not load, it says it could not match runs to this row.
@@ -3033,8 +3035,15 @@ holds, and the bar and the Edit form both say so. With no script the page reads 
   next reload, for the jobs they queue after that." A job in line keeps what it was queued with and runs without this change, unless
   the preview names it as refused, and a running job is not touched. "A host with its own copy of this file keeps what it has
   until that copy changes." A schedule adds that while hosts' copies differ, no host installs a change to one;
-- the jobs in line a host reading this file refuses, judged on the proposed entry and named up to five (`trigger-skew`, or
-  `wait-skew`), or that the line could not all be read;
+- the jobs in line a host reading this file refuses, judged on the proposed entry and named up to five, each by the worker's
+  reason: `trigger-skew` or `wait-skew` for what the job lacks, and `model-selection-policy-changed (its model pool)` for a job
+  whose random pool the change no longer holds or allows (a candidate added or taken off, or `run.models` taken off where the
+  deployment's `PI_ALLOWED_MODELS` leaves a candidate out). A pool
+  put in another order, or a change to its weights alone, refuses none. A job both would refuse is named once, by the pool check,
+  which the worker asks first. That check reads `PI_ALLOWED_MODELS` from the deployment's `.env`, as the worker does, never from
+  the console's own environment, and where it cannot read it a job with a pool is not judged. A schedule with a pool reads its
+  jobs in line for this too. Where the line could not all be read, the preview says so, and that any of them may also be
+  refused as `trigger-skew` (not said on a schedule), or as `model-selection-policy-changed` where the trigger has a pool;
 - what it warns of, below, and which hosts have a server it adds, or that what the hosts published could not be read;
 - where it is written and how it is audited (`trigger-edit`, by you), then the file's lines as they would change, the Undo and
   one Confirm.

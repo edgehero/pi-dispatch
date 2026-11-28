@@ -448,6 +448,20 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the trigger edit preview names the jobs in line a pool edit refuses (#1078)
+
+A console from this release names, in a trigger's edit preview and under Before you change it on its page, each job in line
+that a worker will refuse as `model-selection-policy-changed (its model pool)`: one whose random pool the file no longer holds
+(a candidate added or taken off), or no longer allows (`PI_ALLOWED_MODELS` in the deployment's `.env` leaves a candidate out
+where the trigger has no `run.models`). It asks the worker's own pool check of each job, and a schedule with a pool now reads
+its jobs in line for it too ([the edit preview](console.md#what-a-triggers-jobs-get)). Workers refuse exactly what they
+refused before, and nothing stored changes.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The console reads the jobs in line it already read for the skew check, and `PI_ALLOWED_MODELS` from the deployment's `.env`. |
+| Mixed versions | The worker package exports its pool check (`@edgehero/pi-dispatch/model-selection-policy`), which the console's build inlines, so a published console carries its own copy and never looks for the export at run time. Release the console and the worker together. An older worker on another host runs the same check, unchanged, so it refuses what the preview names; an older console names none of these jobs. |
+
 ### Unreleased: the Add preview for a Qwen Token Plan provider on the shared key says what changes (#1125)
 
 The preview of **Add key** for a Qwen Token Plan provider whose own variable is unset while the shared region variable

@@ -46,6 +46,16 @@ test("unread scheduler health and counters stay unknown and incomplete skew coun
  assert.match(kinds,/unknown|unavailable/);assert.doesNotMatch(kinds,/on time|stalls\s+0/);
  assert.match(change,/At least 1 job in view/);assert.doesNotMatch(change,/1 jobs/);assert.match(change,/incomplete/);assert.match(change,/\/run\?id=gh-1/);assert.match(change,/recover/);
 });
+test("a job in line its pool no longer allows reads as the pool check's reason, beside a skew row, and never as trigger changed (issue #1078)",async()=>{
+ const { triggerChange } = await import("../src/console/panels/trigger.mjs");
+ const trigger={type:"label",index:0,forge:"github",flow:"fix",any:["pi"]};
+ const view={query:{index:0},role:"viewer",data:{snapshot:{triggers:{triggers:[trigger]}},triggerDetail:{trigger,skewed:[{jobId:"gh-1",queue:"pi-jobs",field:"mcp"},{jobId:"gh-2",queue:"pi-jobs",reason:"model-selection-policy-changed"}],skewIncomplete:false}}};
+ const change=String(triggerChange(view));
+ assert.match(change,/2 jobs in view would be refused now\./);
+ assert.match(change,/\/run\?id=gh-2[^]*?: model-selection-policy-changed \(its model pool\)<\/p>/);
+ assert.match(change,/\/run\?id=gh-1[^]*?: mcp<\/p>/);
+ assert.doesNotMatch(change,/trigger changed/);
+});
 test("unloaded trigger files show the newest named doctor result and never fabricate empty queue or skew facts",async()=>{
  const { triggerGolden } = await import("./helpers/trigger-goldens.mjs");
  const page=String(await triggerGolden({invalid:true}));

@@ -261,16 +261,20 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
  * the page's own file: its Confirm, its refusals and its words are the ones a person gets. Which jobs in line it refuses is the one
  * thing a file cannot hold, so that read answers gh-c9e1, the card's job in line.
  */
-function getsWorld({ env = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "2", ...GETS_HOST_ENV }, inLineLacks = "mcp" } = {}) {
+function getsWorld({ env = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "2", ...GETS_HOST_ENV }, inLineLacks = "mcp", entry = GETS_ENTRY, rows = null, hostsRead = { triggersVersion: "2", jobDataVersion: "3" } } = {}) {
   const dir = tempDir("panel-goldens-gets-");
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: null, globalPiDir: join(dir, "overlay") };
-  nodeFs.writeFileSync(paths.triggersPath, getsFile());
+  nodeFs.writeFileSync(paths.triggersPath, getsFile(entry));
   nodeFs.writeFileSync(paths.settingsFile, "{}");
   nodeFs.mkdirSync(paths.globalPiDir);
   nodeFs.writeFileSync(join(paths.globalPiDir, "mcp.json"), JSON.stringify(GETS_MCP_JSON));
-  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env, now: () => NOW, deploymentDir: dir, readHosts: async () => ({ hosts: ["build3", "mini1", "mini2"].map((name) => ({ name, triggersVersion: "2", jobDataVersion: "3" })) }), readHostLoads: async () => getsHostLoads(), readRunRecords: async () => [LOADED_SAMPLES.everything()], readSkew: async () => ({ rows: [{ jobId: "gh-c9e1", queue: "pi-jobs", field: inLineLacks }], incomplete: false }) });
-  return { world: actionWorld({ triggerEnvironment }), body: (change) => ({ index: 2, pageDigest: triggerEntryDigest(GETS_ENTRY), ...change }) };
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env, now: () => NOW, deploymentDir: dir, readHosts: async () => ({ hosts: ["build3", "mini1", "mini2"].map((name) => ({ name, ...hostsRead })) }), readHostLoads: async () => getsHostLoads(), readRunRecords: async () => [LOADED_SAMPLES.everything()], readSkew: async () => ({ rows: rows ?? [{ jobId: "gh-c9e1", queue: "pi-jobs", field: inLineLacks }], incomplete: false }) });
+  return { world: actionWorld({ triggerEnvironment }), body: (change) => ({ index: 2, pageDigest: triggerEntryDigest(entry), ...change }) };
 }
+
+/** Issue #1078: trigger 3 with a random pool whose candidates each fit the deployment's cap, for a preview that takes one off. */
+const GETS_POOL = Object.freeze(["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-5-5"]);
+const GETS_POOL_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", models: [...GETS_POOL], modelSelection: { strategy: "random", candidates: [...GETS_POOL] } } });
 
 // ---- the script's steps, each asserted to apply once -----------------------------------------------------------------
 
@@ -822,6 +826,12 @@ const TRIGGER_GETS_CONFIRM = Object.freeze({
     const { world, body } = getsWorld();
     const answer = await world.preview("trigger-environment-edit", body({ model: "claude-opus-5-5" }));
     return openSlotAfter(await triggerGetsPage(), "p-trigger-gets", { inner: answerHtml(answer, 400, "a model no call of which fits the cap") });
+  },
+  // Issue #1078: the jobs in line a pool edit refuses, each named by the pool check's reason.
+  "trigger-gets-pool-preview.operator": async () => {
+    const { world, body } = getsWorld({ entry: GETS_POOL_ENTRY, rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "model-selection-policy-changed" }, { jobId: "gh-c9e1", queue: "pi-jobs", reason: "model-selection-policy-changed" }], hostsRead: { triggersVersion: "12", jobDataVersion: "13" } });
+    const answer = await world.preview("trigger-environment-edit", body({ modelSelection: { strategy: "random", candidates: [GETS_POOL[0]] } }));
+    return openSlotAfter(await triggerGetsPage({ entry: GETS_POOL_ENTRY }), "p-trigger-gets", { inner: answerHtml(answer, 200, "a candidate taken off the pool") });
   },
   "trigger-gets-refused-stale.operator": async () => {
     const { world, body } = getsWorld();

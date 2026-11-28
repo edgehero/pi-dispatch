@@ -116,6 +116,71 @@ test("skew warning counts a GitLab merge request a label matched and a comment r
   assert.deepEqual(routed.rows, [{ jobId: "j", queue: "q", field: "maxCostUsd" }]);
 });
 
+// Issue #1078: the pool check beside the skew check, each answer the worker's own.
+const POOL = { strategy: "random", candidates: ["google/gemini-2.5-flash", "openai/gpt-5.4"] };
+const poolFs = (triggers, version = 6) => ({ readFileSync: () => JSON.stringify({ version, triggers }) });
+const poolEntry = (on = { type: "label", any: ["pi:go"] }, run = {}) => ({ on, run: { kind: "github", flow: "work", models: [...POOL.candidates], modelSelection: POOL, ...run } });
+const poolJob = (over = {}) => ({ kind: "github", flow: "work", models: [...POOL.candidates], modelSelection: POOL, trigger: { matched: { index: 0, type: "label", label: "pi:go" } }, body: "PRIVATE BODY", ...over });
+const readPool = (fs, jobs, opts = {}) => readTriggerSkew({ index: 0, waiting: { rows: Object.keys(jobs).map((jobId) => ({ queue: "q", jobId })) }, triggersPath: "/t", fs, lookupJob: async (_q, id) => ({ data: jobs[id] }), allowedModels: null, ...opts });
+const POOL_REFUSED = "model-selection-policy-changed";
+
+test("a pool the file or the deployment no longer allows names its job by the pool check's reason, and nothing else of it", async () => {
+  // The file's pool lost a candidate: only the id, the queue and the reason leave the read.
+  const dropped = await readPool(poolFs([poolEntry(undefined, { modelSelection: { ...POOL, candidates: [POOL.candidates[0]] } })]), { j: poolJob() });
+  assert.deepEqual(dropped, { rows: [{ jobId: "j", queue: "q", reason: POOL_REFUSED }], queued: [{ jobId: "j", queue: "q" }], incomplete: false });
+  assert.doesNotMatch(JSON.stringify(dropped), /PRIVATE|work|haiku/);
+  // No run.models: the deployment's list, as the worker reads it, is the ceiling.
+  const noList = poolFs([poolEntry(undefined, { models: undefined })]);
+  assert.deepEqual((await readPool(noList, { j: poolJob() }, { allowedModels: [...POOL.candidates] })).rows, []);
+  assert.deepEqual((await readPool(noList, { j: poolJob() }, { allowedModels: [POOL.candidates[1]] })).rows, [{ jobId: "j", queue: "q", reason: POOL_REFUSED }]);
+  assert.deepEqual((await readPool(noList, { j: poolJob() }, { allowedModels: null })).rows, [{ jobId: "j", queue: "q", reason: POOL_REFUSED }], "a pool grants no authority of its own");
+});
+
+test("a deployment list that could not be read judges no job with a pool and says the read is incomplete, while a fixed job is still judged", async () => {
+  // The fixed job was queued before the trigger had its pool: the skew check names the field it lacks.
+  const fs = poolFs([poolEntry(undefined, { models: undefined })]);
+  const got = await readPool(fs, { pool: poolJob(), fixed: poolJob({ modelSelection: undefined }) }, { allowedModels: undefined });
+  assert.deepEqual(got.rows, [{ jobId: "fixed", queue: "q", field: "modelSelection" }]);
+  assert.equal(got.incomplete, true);
+});
+
+test("a job no trigger queued, a CLI job or an outbox child, is no trigger's: neither check names it, on a forge trigger or a schedule", async () => {
+  const schedule = { on: { type: "cron", id: "nightly", pattern: "0 0 * * *" }, run: { kind: "local", folder: "/p", flow: "work", task: "task", models: [...POOL.candidates], modelSelection: { ...POOL, candidates: [POOL.candidates[0]] } } };
+  const fs = poolFs([schedule, poolEntry(undefined, { modelSelection: { ...POOL, candidates: [POOL.candidates[0]] } })]);
+  const jobs = { cli: { kind: "local", folder: "/p", flow: "work", task: "task", models: [...POOL.candidates], modelSelection: POOL }, child: { kind: "local", folder: "/p", flow: "work", modelSelection: POOL, parentJobId: "parent" } };
+  for (const index of [0, 1]) assert.deepEqual(await readPool(fs, jobs, { index }), { rows: [], queued: [], incomplete: false }, String(index));
+  // The schedule's own job, by its id, is the pool check's.
+  const own = await readPool(fs, { ...jobs, cron: { ...jobs.cli, trigger: { id: "nightly", pattern: "0 0 * * *" } } });
+  assert.deepEqual(own.rows, [{ jobId: "cron", queue: "q", reason: POOL_REFUSED }]);
+  assert.deepEqual(own.queued.map((r) => r.jobId), ["cron"]);
+});
+
+test("a one-shot's own retry keeps its pool's authority after its disarm, and another job of it does not", async () => {
+  const once = poolEntry({ type: "issue", action: ["closed"], number: 1, once: true, disarmed: { at: "2026-11-16T00:00:00.000Z", jobId: "gh-own" } });
+  const job = poolJob({ trigger: { matched: { index: 0, type: "issue", action: "closed" } } });
+  const got = await readPool(poolFs([once]), { "gh-own": job, "gh-other": job });
+  assert.deepEqual(got.rows, [{ jobId: "gh-other", queue: "q", reason: POOL_REFUSED }]);
+  assert.equal(got.incomplete, false);
+});
+
+test("a pool check that throws or meets a newer file names no job and makes the read incomplete, never a clean line", async () => {
+  const text = JSON.stringify({ version: 6, triggers: [poolEntry(undefined, { modelSelection: { ...POOL, candidates: [POOL.candidates[0]] } })] });
+  // The read's own parse is the first read and the pool check, asked first, is the second: a transient error there.
+  let reads = 0;
+  const flaky = { readFileSync: () => { reads += 1; if (reads === 2) throw Object.assign(new Error("private path"), { code: "EIO" }); return text; } };
+  assert.deepEqual(await readPool(flaky, { j: poolJob() }), { rows: [], queued: [{ jobId: "j", queue: "q" }], incomplete: true });
+  // A newer release's file: the pool check holds the job, and the skew check never answers for it. A schedule's job is the
+  // case only the pool check can say this of, since the skew check answers `ok` for a job with no matched index first.
+  const newer = await readPool(poolFs([poolEntry(undefined, { modelSelection: { ...POOL, candidates: [POOL.candidates[0]] } })], 99), { j: poolJob() });
+  assert.deepEqual([newer.rows, newer.incomplete], [[], true]);
+  const schedule = { on: { type: "cron", id: "nightly", pattern: "0 0 * * *" }, run: { kind: "local", folder: "/p", flow: "work", task: "task", models: [...POOL.candidates], modelSelection: POOL } };
+  const cronJob = { kind: "local", folder: "/p", flow: "work", task: "task", models: [...POOL.candidates], modelSelection: POOL, trigger: { id: "nightly", pattern: "0 0 * * *" } };
+  assert.deepEqual(await readPool(poolFs([schedule]), { c: cronJob }), { rows: [], queued: [{ jobId: "c", queue: "q" }], incomplete: false }, "the control: the same file at a version this build reads");
+  assert.deepEqual(await readPool(poolFs([schedule], 99), { c: cronJob }), { rows: [], queued: [{ jobId: "c", queue: "q" }], incomplete: true });
+  // And a job with no pool, which the pool check passes unread: the skew check's own `{ newer: true }` is no answer either way.
+  assert.deepEqual(await readPool(poolFs([poolEntry()], 99), { f: poolJob({ modelSelection: undefined }) }), { rows: [], queued: [{ jobId: "f", queue: "q" }], incomplete: true });
+});
+
 test("detail metered spend excludes plan-covered and unmetered runs and names the incomplete coverage", () => {
   const runs = [rec("paid", 1), rec("plan", 2, { provider: "plan-provider" }), rec("unknown", 3, { tokens: null })];
   const got = triggerDetailOf({ readAt: AT, triggers: { triggers: [{ index: 2, type: "label" }] }, runs }, 2, { subscriptions: [{ id: "plan", provider: "plan-provider", models: ["*"] }] });

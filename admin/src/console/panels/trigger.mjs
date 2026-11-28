@@ -453,6 +453,14 @@ function skewText(d) {
   if (d.skewIncomplete !== true) return jobs;
   return n === 0 ? SKEW_UNKNOWN_TEXT : `At least ${jobs} The queue check was incomplete.`;
 }
+/**
+ * One refused job's row: the field it lacks, its count of wait conditions, or, from the pool check (issue #1078), the
+ * worker's own reason, said as the edit preview says it. A row with none of them reads "trigger changed".
+ */
+function skewRowText(job) {
+  if (typeof job.reason === "string") return `${job.reason} (its model pool)`;
+  return job.field ?? job.conditions ?? "trigger changed";
+}
 export function triggerChange(v) {
   const t = trigger(v);
   return card(
@@ -472,7 +480,7 @@ export function triggerChange(v) {
           : skewText(detail(v))}
       </p>
       <p>${othersUnread(v) ? TRIGGER_GETS_WORDS.othersUnread : fileTrouble(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? fileRefused(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? (t ? "This console loads the triggers file." : null)}</p>
-      ${(detail(v).skewed ?? []).map(job => html`<p>${runLink(job.jobId)}: ${job.field ?? job.conditions ?? "trigger changed"}</p>`)}
+      ${(detail(v).skewed ?? []).map(job => html`<p>${runLink(job.jobId)}: ${skewRowText(job)}</p>`)}
       ${t && changesOffered(v)
         ? actForm("trigger-delete", {
             hidden: [["index", v.query.index, "int"]],

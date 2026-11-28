@@ -98,6 +98,7 @@ import { RUNS_INDEX, RUNS_INDEX_MAX, UNREAD_RECORD, hostsIn, mergeRuns, readMirr
 import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { makeCheckWaitSkew } from "@edgehero/pi-dispatch/triggers-file";
+import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -3784,15 +3785,46 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
 }
 
 /**
- * Read at most 200 in-line jobs through the worker's exact skew checker. Only ids and the missing field leave this
- * function; job data can contain forge text. A short queue read is a floor, never evidence that no other job is skewed.
+ * The deployment's allowed-model list as the worker's pickup reads it (issue #1078): `config.allowedModels`, the list in
+ * PI_ALLOWED_MODELS or null where it is unset, by the worker's own parse (`allowedModelsFrom`), from the deployment's
+ * `.env` through `readHostEnv` (the console's reader of that file by the service's own rule: `{ env, unread, hazardLine }`,
+ * throwing for a file it cannot read or trust). The console's shell is not the service's, so it is never asked. Undefined
+ * where the list cannot be said: the file was not read, a line for the key (or one a sourcing shell runs) reads
+ * differently to the service's loader, or the value is one the worker refuses to start on.
  */
-export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob, fs = nodeFs, timeoutMs = 2500 } = {}) {
-  if (!Array.isArray(waiting?.rows) || typeof lookupJob !== "function") return { rows: [], incomplete: true };
+export function workerAllowedModelsOf(readHostEnv) {
   try {
-    if (!Array.isArray(JSON.parse(fs.readFileSync(triggersPath, "utf8"))?.triggers)) return { rows: [], incomplete: true };
+    const read = readHostEnv(["PI_ALLOWED_MODELS"]);
+    if (read?.hazardLine || (read?.unread?.length ?? 0) > 0) return undefined;
+    return allowedModelsFrom(read?.env ?? {});
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Read at most 200 in-line jobs through the worker's exact checks: the skew checker, and the random pool's (issue #1078,
+ * `makeCheckModelSelectionPolicy`, which refuses a job whose pool the file no longer holds or no longer allows as
+ * `model-selection-policy-changed`). Only ids, the missing field and the pool check's reason leave this function; job data
+ * can contain forge text. A short queue read is a floor, never evidence that no other job is refused.
+ *
+ * `allowedModels` is the deployment's list as the worker's pickup reads it (`config.allowedModels`: the list, or null
+ * where PI_ALLOWED_MODELS is unset), the pool's ceiling where the trigger has no `run.models`; undefined where it could
+ * not be read (`workerAllowedModelsOf`). A job that carries a pool is then not judged at all, and the read is incomplete:
+ * guessing the list could name a job the worker runs, or run one it refuses.
+ */
+export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob, allowedModels, fs = nodeFs, timeoutMs = 2500 } = {}) {
+  if (!Array.isArray(waiting?.rows) || typeof lookupJob !== "function") return { rows: [], incomplete: true };
+  let entries;
+  try {
+    entries = JSON.parse(fs.readFileSync(triggersPath, "utf8"))?.triggers;
+    if (!Array.isArray(entries)) return { rows: [], incomplete: true };
   } catch { return { rows: [], incomplete: true }; }
+  // A schedule's jobs carry its id and no matched index (`localRunData` beside `trigger: { id }` in the worker's
+  // schedules), which is how the pool check finds their entry; the skew check answers `ok` for every one of them.
+  const cronId = entries[index]?.on?.type === "cron" && typeof entries[index].on.id === "string" ? entries[index].on.id : null;
   const check = makeCheckWaitSkew({ triggersPath, fs });
+  const checkPool = allowedModels === undefined ? null : makeCheckModelSelectionPolicy({ triggersPath, allowedModels, fs });
   // A floor too where the set of queues behind the rows may be short (`queuesShort`, issue #1037: the registry was
   // not read, or the look for queues was not whole): a job of this trigger may wait in a queue nobody asked. A list
   // that was not read (`listsUnread`) makes the read `truncated` itself.
@@ -3803,9 +3835,25 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
     try {
       const job = await withTimeout(Promise.resolve(lookupJob(row.queue, row.jobId)), timeoutMs, null);
       if (!job?.data) { incomplete = true; return; }
-      if (job.data.trigger?.matched?.index !== index) return;
+      const matched = job.data.trigger?.matched;
+      // A CLI job and an outbox child carry neither, so they are no trigger's: the pool check answers `ok` for them too.
+      const ours = matched !== undefined ? matched?.index === index : cronId !== null && job.data.kind === "local" && job.data.trigger?.id === cronId;
+      if (!ours) return;
       queued.push(Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])));
+      // In the order the worker asks them at pickup: the pool check in the model selection (worker/src/index.mjs, its
+      // `checkModelSelectionPolicy` call), whose refusal is recorded before `runJob` is called; then the skew check,
+      // inside `runJob` (worker/src/processor.mjs, its `checkWaitSkew` block). So a job both refuse is named once, by the
+      // pool check. One that check cannot answer for (a read that failed, which it throws, or a file a newer release
+      // wrote, `{ newer: true }`) is retried or held there and never reaches the skew check: the read is incomplete,
+      // and the job is not named by either. The queue job's id lets a one-shot's own retry keep its authority, as the
+      // worker passes it.
+      if (checkPool === null && job.data.modelSelection !== undefined) { incomplete = true; return; }
+      const pool = checkPool === null ? { ok: true } : await checkPool(job.data, { queueJobId: row.jobId });
+      if (pool?.newer === true) { incomplete = true; return; }
+      if (typeof pool?.refused === "string") { rows.push({ jobId: row.jobId, queue: row.queue, reason: pool.refused }); return; }
       const result = await check(job.data);
+      // A file a newer release wrote may author a narrowing field this build has no row for: not an answer either way.
+      if (result.newer === true) { incomplete = true; return; }
       if (result.skewed) rows.push({ jobId: row.jobId, queue: row.queue, ...(result.field ? { field: result.field } : {}), ...(result.conditions ? { conditions: result.conditions } : {}) });
     } catch { incomplete = true; }
   }));
@@ -5254,6 +5302,11 @@ export function createFleetReader(
     openHostArtifactTransferFn = openHostArtifactTransfer,
     artifactsWaitFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     artifactsSlotWaitMs = HOST_ARTIFACT_SLOT_WAIT_MS,
+    // Issue #1078: the deployment's allowed-model list as the worker reads it, for the trigger skew read's pool check
+    // (`workerAllowedModelsOf`: the list, null where it is unset, undefined where it cannot be read). Asked at each
+    // check, since the `.env` can change under a running console. None by default, so a reader that passes none judges
+    // no job that carries a pool and says its check was incomplete.
+    allowedModelsFn = () => undefined,
   } = {},
 ) {
   const prune = readOnly !== true;
@@ -6030,8 +6083,11 @@ export function createFleetReader(
     // `timeoutMs` (issue #988): the bound of each job's lookup where a caller names one (a page hands it what is left
     // of its deadline), `TRIGGER_SKEW_READ_MS` otherwise. The check then ends inside the caller's time and says for
     // itself that it was incomplete, where a caller that stopped waiting could only say nothing was checked.
+    // `allowedModelsFn` (issue #1078) is read once per check: the pool check's ceiling where a trigger has no `run.models`.
     async triggerSkew(index, waiting, { fs: viaFs = fs, timeoutMs = TRIGGER_SKEW_READ_MS } = {}) {
-      return readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, fs: viaFs, lookupJob: async (name, id) => {
+      let allowedModels;
+      try { allowedModels = allowedModelsFn(); } catch { allowedModels = undefined; }
+      return readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, fs: viaFs, allowedModels, lookupJob: async (name, id) => {
         const queues = await fleetQueues();
         const q = queues.find((q) => q.name === name) ?? (pool.has(name) ? queueNamed(name) : null);
         return q ? q.getJob(id) : null;
