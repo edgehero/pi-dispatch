@@ -231,6 +231,48 @@ removed.
 
 What to do: nothing to fix. See [sessions.md](sessions.md).
 
+### question-answered
+
+A reply answered a question a skill asked in fresh mode (a trigger with `run.awaitInput` and no `run.resume`). The
+answer was saved, and a new run of the flow that asked was queued with the question and the answer. This run started no
+container and spent nothing.
+
+What to do: nothing to fix. Open the question on the run page to follow the new run. See [questions.md](questions.md).
+
+### question-already-answered
+
+An answer raced another one for the same question and came second (two answers taken at the same moment), or a console
+answer came from a page drawn before the question was answered, so it was not taken. The first answer stands. Nothing
+was started and nothing was spent. A forge reply written after the question was answered is not refused: it runs as the
+ordinary comment job it is.
+
+What to do: nothing to fix. The run page of the question says which run the first answer started. See
+[questions.md](questions.md).
+
+### question-superseded
+
+An answer, or the new run an answer started, belongs to a question that was asked again, replaced by a newer one,
+withdrawn or closed since, so that answer was not used. Nothing was started and nothing was spent.
+
+What to do: answer the question as it stands now, on the item or from the console's Parked page. See
+[questions.md](questions.md).
+
+### question-policy-changed
+
+The trigger that asked a question changed (its flow, its forge, its mode) or is gone, so the question was withdrawn
+before its answer could start a run. Nothing was started and nothing was spent.
+
+What to do: review the trigger. If the question still matters, the flow asks it again under the current trigger. See
+[questions.md](questions.md).
+
+### question-state-unavailable
+
+The worker could not save or read the question's record in Valkey, or the record a reply names is gone. A run that
+asked keeps its spend and says so here instead of showing a question nobody can answer.
+
+What to do: check that Valkey answers and that every worker and the console run the same release, then let the flow ask
+again. See [questions.md](questions.md).
+
 ## Budgets and caps
 
 ### over-budget
@@ -674,6 +716,11 @@ The image does not carry the forge's own MCP server, which `run.mcp` names as `f
 
 The image cannot stop to wait for an answer, so its runner would ignore `run.awaitInput`. See
 [sessions.md](sessions.md).
+
+### job-image-questions-unsupported
+
+The image cannot ask a question that a fresh job answers: it needs both `questions` and `exitAuth`, so a trigger with
+`run.awaitInput` and no `run.resume` was refused before anything was spent. See [questions.md](questions.md).
 
 ### job-image-progress-unsupported
 

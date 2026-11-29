@@ -144,6 +144,13 @@ label removed before the date, a held request still pending, an item or trigger 
 asking again by the label is not what it needs. The same limits apply as for completion receipts: polled label jobs
 only, no recoveries or replicas, best-effort posting, and a check of who posted it. See [the exact protocol](../specs/interfaces.md#int-forge-ended-receipt).
 
+## Answering a question a skill asked
+
+A flow armed with `run.awaitInput` can ask a person a question ([questions.md](questions.md)). Answer it with a
+comment that starts this item's comment trigger: the next such comment is the answer to a free-text question, and only
+`<phrase> /approve` or `<phrase> /decline [reason]` answers one that takes a decision. The comment passes the comment
+trigger's author rules like any other, and the worker takes it as the answer before anything is spent.
+
 ## Dated requests
 
 A `pi:after:2026-12-01` label beside a job label, or `<phrase> after 2026-12-01` in a comment, holds the job until that

@@ -252,3 +252,14 @@ fix is rebuilding it against a current base rather than editing the trigger.
   rule load clean and never fire.
 - **Inferring the author gate from the payload.** Membership comes from the API, or the trigger does not
   fire.
+
+## Answering a question a skill asked
+
+A flow armed with `run.awaitInput` can ask a person a question ([questions.md](questions.md)). Answer it with a
+comment that starts this item's comment trigger: the next such comment is the answer to a free-text question, and only
+`<phrase> /approve` or `<phrase> /decline [reason]` answers one that takes a decision. The comment passes the comment
+trigger's author rules like any other, and the worker takes it as the answer before anything is spent.
+
+A work item's question is not closed when the work item closes (Azure's closed states are the process template's own
+words): it waits for an answer, a withdraw or its 30-day expiry. A pull request's is closed when it completes or is
+abandoned.

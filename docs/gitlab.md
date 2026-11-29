@@ -177,6 +177,13 @@ not silently drop the event: "we could not tell" and "you are not allowed" are d
 of them should look like a refusal. GitLab does not send it again on its own, so resend it once the lookup works
 ([When a delivery fails](#when-a-delivery-fails)).
 
+## Answering a question a skill asked
+
+A flow armed with `run.awaitInput` can ask a person a question ([questions.md](questions.md)). Answer it with a
+comment that starts this item's comment trigger: the next such comment is the answer to a free-text question, and only
+`<phrase> /approve` or `<phrase> /decline [reason]` answers one that takes a decision. The comment passes the comment
+trigger's author rules like any other, and the worker takes it as the answer before anything is spent.
+
 ## When a delivery fails
 
 GitLab sends each delivery once. A 4xx, a 5xx or a timeout is a failure, and GitLab does not retry it. The

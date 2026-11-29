@@ -9627,6 +9627,15 @@ the provider's reported total replaces and which knows no output bound (an image
 
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
+**Extension (#917):** the job still ends, in two modes now (`REQ-QUESTION-LIFECYCLE`). Resume mode is the decision below.
+Fresh mode (no `run.resume`) ends the asking run `completed` with no reason and keeps no transcript; the answer starts a
+fresh job of the asking trigger whose event.json carries the question and the answer. One mechanism, not a second tool:
+`await_human_input` takes a closed `key`, `cue` and `options` and a private `question`, and the non-terminal
+`withdraw_question` withdraws an earlier one. Rejected: *a second tool for fresh mode* (two reserved names, two shadow
+checks and two descriptions for one act); *the job's MCP* (an MCP tool has no reserved name, no `terminate` and no
+signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *saving the conversation beside a secret*
+(the reason `run.resume` refuses `run.secrets`: a transcript holds whatever a command echoed, and fresh mode keeps none).
+
 - **Decision** (issue #625, `REQ-AWAIT-INPUT`): an agent that needs a person's answer ENDS its job. It posts the
   question, calls the job's own `await_human_input` tool, whose result carries pi's `terminate`, and the runner exits
   `0` / `awaiting-input`. The worker promotes the transcript, marks the key `parked` and posts one fixed sentence. The
@@ -9763,6 +9772,56 @@ the provider's reported total replaces and which knows no output bound (an image
 - **Traces to**: `REQ-AWAIT-INPUT`, `REQ-RESUMABLE-SESSION`, `DES-SANDBOX-IS-A-FRESH-CONTAINER`,
   `CONST-RETRY-INFRA-ONLY`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`,
   `REQ-DEDUP-BY-DELIVERY-GUID`, `DES-QUEUE-BULLMQ-OVER-CUSTOM`, `DES-STEER-HELD-WHILE-PARKED`.
+
+## DES-QUESTION-RECORD-IS-THE-TRUTH
+
+- **Decision** (issue #917, `REQ-QUESTION-LIFECYCLE`): one durable record per item, flow and key, in Valkey
+  (`INT-QUESTION-STATE-CONTRACT`), is the only truth about a question a skill asked. Every console surface reads its state
+  from the record (by the run record's `question.id`, or off the record store's open index for a fresh question, which
+  has no parked run), and only six named writers change it, each one compare-and-set: a bound answer, the run that resumed
+  the asking run's own transcript, `withdraw_question` from a later completed run of the same item and flow, an
+  operator's audited withdraw, the sweep (expiry, the item merged, closed or gone, a trigger change) and the cap.
+- **Why**: the signal #917 lost was lost twice. A credential flow could not ask at all (`run.resume` is refused beside a
+  secret), and the console derived "answered" from "a later run on the same item", so a label run or a push cleared a
+  question nobody had answered. A record keyed by item, flow and key gives a question an identity of its own: asking
+  again updates it (no pile-up, no comment noise), an unrelated run has no transition, and the run that asked keeps its
+  green completed outcome while the question is purple beside it.
+- **The handoff**: the question is model text, so it never rides the exit line. At a completed exit the runner writes
+  `question.json` beside its session file, in the per-job session folder every venue brings back (a bind on docker,
+  podman and openshell-bind; an in-out transfer on openshell, downloaded after the exec), and only its sha256,
+  `askDigest`, rides the SIGNED line. The worker reads the file only off a verified line whose digest matches,
+  `O_NOFOLLOW` and bounded, scrubs the copy with the job's secret redactor, and keeps it privately on the record.
+- **One ask, one waiting run**: a run is judged by its record only while the record's current ask is its own (the
+  generation its run record names); asked again, by a later run of a resume chain or by a re-ask under the same key, the
+  older run is answered on every surface (`questionStateForRun`, `asked-again`), so one question is one row.
+- **Nothing is dead for good, and nothing is paid twice**: a retried answering job finds its own answer (by the record's
+  `answer.decisionId`, through a decision key on the forge path, since the record left the open index) and queues the
+  same continuation id again; an answered record its continuation never claims is queued again by the sweep and ends
+  `unclaimed` after `QUESTION_EXPIRY_MS`, so its key can be asked again; an answer binds against when the question last
+  OPENED (`openedAt`), so a re-ask that lands before a reply's pickup does not lose the reply.
+- **Resume parks never depend on the store**: the park worked before #917, so a record that cannot be written in resume
+  mode is logged and the park completes as before, its run record naming no question (the later-run rule then judges
+  it). Only a fresh ask, whose record is its only trace, ends `question-state-unavailable`.
+- **Rejected**:
+  - *Reading review prose or the forge's labels in the console* (`needs-owner`, a verdict). Project policy belongs in the
+    flow; the console reads a validated, closed contract.
+  - *Reusing `question-groups`* (zero-touch grouping of parked questions for drafts): a different identity (per run, not
+    per item and key) and a different lifecycle.
+  - *A forge label for fresh questions*: pull requests would need label writes, and the record is the truth.
+  - *Falling back to the later-run rule when the store cannot be read*: it is exactly the rule that cleared questions;
+    an unreadable store is said ("could not be read"), and a legacy park (no question id) alone keeps the old rule.
+  - *Binding any comment as the answer*: with `approve-decline` only a decision binds, so a person can still ask the bot
+    for other work on the item.
+- **Accepted costs**: a lost Valkey volume drops every open question (the run record keeps its id, and the run page says
+  the state is not known); a free-text question takes the next phrase comment on its item as its answer (documented); a
+  command comment trigger cannot answer (the console can); an Azure work item's close is not read (`OQ-060`); a
+  continuation an operator removed from its queue is queued again by the sweep, so a cancel does not hold: the operator
+  withdraws the answered question instead (allowed until the continuation claims it), and the queued continuation then
+  refuses at pickup with no spend; a
+  console answer is quoted on the item under the operator's token name, the #642 trail a
+  resume-mode console answer already leaves, so the thread holds every answer.
+- **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `INT-QUESTION-STATE-CONTRACT`,
+  `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`.
 
 ## DES-SESSION-KEY-IS-DERIVED-NOT-INDEXED
 
@@ -21484,6 +21543,7 @@ still checked inside its draft job: its load reads only the reference's syntax.
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#917) | **NEW `DES-QUESTION-RECORD-IS-THE-TRUTH`**: one durable record per item, flow and key is the only truth about a question a skill asked; every console surface reads it, six named writers change it by compare-and-set, the question rides a `question.json` in the per-job session folder whose sha256 `askDigest` is on the signed exit line, and an unreadable store is said, never replaced by the later-run rule; one ask is one waiting run (`asked-again` for an older run once a later ask is open); a retried answering job finds its own answer by a decision key, an answered record its continuation never claims is queued again and ends `unclaimed`, a reply binds against `openedAt`; resume parks never depend on the store; a console answer keeps the #642 trail, quoted on the item; an operator stops an answered question's continuation by withdrawing the question, since a cancel is queued again; rejected: review prose or labels in the console, reusing zero-touch grouping, a forge label for fresh questions, the later-run fallback, binding any comment. **`DES-AWAIT-INPUT-ENDS-THE-JOB` AMENDED**: the Extension (#917) paragraph, two modes on one tool, and why not a second tool, the job's MCP or a transcript beside a secret. UNCHANGED, checked: `DES-SANDBOX-IS-A-FRESH-CONTAINER` (nothing waits in a container), `DES-MCP-OPERATOR-ONLY` (neither tool is on the job's MCP). **Code evidence**: worker/src/question-record.mjs -> makeQuestionStore; worker/src/question-runtime.mjs -> makeQuestionRuntime, readQuestionHandoff; image/runner/src/await-input.mjs -> createAwaitInput, writeQuestionFile; worker/src/run-container.mjs; admin/src/read-model.mjs -> readParkedRuns, readOpenQuestions; worker/src/question-record.mjs -> questionStateForRun; worker/src/processor.mjs -> runJobInner. |
 | 2026-11-28 (#1126) | **NEW `DES-DEFERRED-START`**: dated requests hold in the wait gate on its seam; one leaf for the grammars; detect broadly, parse strictly; the latest of several dates wins; a dated lease of their own that replaces on a new date and ends a duplicate silently; one read of the item at the date (`readItem`), marked on the job, matched against the firing rule (`requires`, bounded as the loader bounds a predicate) and never before the date; early reads only on a wake, so skewed clocks cost no reads; an early wake through a notice job the worker answers; an undated label job ends pending while a dated hold waits or when queued before a hold its labels ended; each polled entry of an item that carries or changes a date label routed on the labels at its own moment; `after` in a comment a date only before a digit; a hold after its item's wake reads at once; joined by window or running job; a cron fire keeps its enqueue fields; no ended receipt for a silent end; two horizons for two people; version 14 and the receiver's `reads` for skew. Each with what was rejected. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: the silent list gains seven dated ends that another job carries or the requester withdrew. **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` UNCHANGED, checked**: the trigger's tiers run as before after the dated part returns. **`DES-WAITING-REASONS` UNCHANGED, checked**: the two new defer reasons are table rows (`INT-DEFER-REASON-KEY`). **Code evidence**: worker/src/deferred-gate.mjs -> deferredStartGate, answerDeferredStartWake, pendingDatedHolds; worker/src/wait-state.mjs -> claimDated, indexItem; worker/src/refusal-net.mjs -> SILENT_REFUSALS; receiver/src/receiver.mjs -> addWakes. |
 | 2026-11-28 (#1123) | **`DES-SANDBOX-GATEWAY-ATTACH-ONLY` AMENDED**, its "Liveness and boundaries" bullet, a dated paragraph: admission reads the store's refusals by the attached terminal's rule from one function, against the redeemed grant's lease before the upgrade and `expiresAt` after it, a store call that throws reading as a store that could not answer; a refusal at the upgrade check completes the upgrade and sends the ending frame instead of a 403, which the page read as "Terminal connection lost"; REJECTED: a 403 body (never shown to the page) and a close code (the page reads every close as a lost connection); `startDriver` tells `authorization-expired` and `window-lost` apart from `driver-ended`, authority before the window. UNCHANGED, checked: the same bullet's lease rules and its #1039, #1048 and #1122 paragraphs, the "A hostile page or sibling origin" counterexample (Host and Origin still refuse before any socket opens), "A swapped container or competing connection" (one owner per incarnation; a lost window still ends `window-lost`), "Accepted residuals". **Code evidence**: gateway/src/endings.mjs -> endingFor, GATEWAY_ANSWERS; gateway/src/server.mjs -> createGatewayServer; worker/src/sandbox-gateway-protocol.mjs -> GATEWAY_SCRIPTS (startDriver, watchReady) |
 | 2026-11-28 (#1122) | **`DES-SANDBOX-GATEWAY-ATTACH-ONLY` AMENDED**, its "Liveness and boundaries" bullet, a dated paragraph: a file the console could not read is no evidence of a revocation; the broker judges each held intent live, lost or unknown, and an unknown one (a token file or enrollment that answered a refusal, or a remembered device's record the session store could not judge) is neither revoked nor renewed, so one unreadable tick costs nothing and a file that stays unreadable ends the terminal as "Authorization could not be checked" within the lease; a loss either read proves, and a sign-out (the session store no longer holds the session), still revokes at once; REJECTED: revoking with another stored reason, which the gateway never reads. Found by the #1039, #1048 work: a half-written token file revoked every terminal as "Operator session ended". UNCHANGED, checked: the same bullet's lease rules and its #1039, #1048 paragraph (the early pass still revokes a lost operator first), the "A stolen session or revoked operator" counterexample (a revocation is still bounded by the lease) and "Accepted residuals" (revocation still bounded, not instantaneous). **Code evidence**: admin/src/console/gateway-broker.mjs -> operator, enrolled, standing, revokeLost, tick; admin/src/console/sessions.mjs -> makeSessionStore (holds) |

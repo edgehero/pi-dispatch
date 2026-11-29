@@ -213,6 +213,11 @@ continued it, and `disabled`, which every job that did not arm `run.resume` reco
 
 ## Parked jobs: the agent asks, then waits
 
+This is the resume mode of [questions a skill can ask](questions.md). A trigger without `run.resume` asks in fresh mode
+instead: nothing is saved, and the answer starts a new job of the same trigger. Since issue #917 every park also opens a
+question record, and only that record says whether the park still waits: a later run on the issue no longer counts as
+its answer unless it resumed the parked conversation.
+
 Some work needs a decision only a person can make: which of two fixes, whether a breaking change is fine,
 what a vague issue means. A trigger can let the agent stop and ask instead of guessing.
 

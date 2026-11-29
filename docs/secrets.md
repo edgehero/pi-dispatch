@@ -482,7 +482,9 @@ A worker detects a producer that dropped `run.secretFiles` as `trigger-skew` whe
    resolver that exits 1 for everything still works; you simply pay one extra retry on a genuine typo.
 2. **`run.secrets` and `run.secretFiles` cannot be combined with `run.resume`.** A resumed job replays a transcript kept on host
    disk, and any command the agent ran that echoed a resolved value wrote it into that transcript, which is
-   then prefilled into every later job on the same key. The file is refused at load if you write both.
+   then prefilled into every later job on the same key. The file is refused at load if you write both. A flow that
+   holds a secret can still ask a person: `run.awaitInput` without `run.resume` is fresh mode, which keeps no
+   transcript ([questions](questions.md)).
 3. **On a `local` (cron) trigger, `/workspace` is your own folder**, bind-mounted read-write with no clone.
    An agent handed a credential often persists it to make its next command simpler, and on a local job that
    `.env` lands in your real repository. Nothing scans for it. `pi-dispatch doctor` warns when a local
