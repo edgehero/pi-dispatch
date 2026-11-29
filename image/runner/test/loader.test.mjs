@@ -1502,7 +1502,7 @@ test("no builtin: extension (MCP, codemode, tool-search, llama.cpp) is loaded in
 	assert.match(runJob, /const timeLimit = readTimeLimit\(process\.env\);/, "read, and taken out of the environment, with the other limits");
 	assert.equal(runJob.split("extensionFactories").length - 1, 3, "extensionFactories is built once and passed once");
 	assert.match(runJob, /\.\.\.\(extensionFactories\.length > 0 && \{ extensionFactories \}\)/);
-	assert.match(runJob, /const awaitInput = cfg\.awaitInput \? createAwaitInput\(\{ sessionFile: cfg\.sessionFile \}\) : null;/);
+	assert.match(runJob, /const awaitInput = cfg\.awaitInput \? createAwaitInput\(\{ sessionFile: cfg\.sessionFile, mode: cfg\.askMode \}\) : null;/);
 	assert.match(runJob, /const reportProgress = cfg\.reportProgress \? createReportProgress\(\) : null;/);
 	assert.match(runJob, /const roleSubagents = roleInputs \? createRoleSubagents\(roleInputs, \{ excludeTools: sessionExclusions, \.\.\.roleChildren \}\) : null;/);
 	assert.match(runJob, /const inbox = cfg\.steer \? createInbox\(\{ [^\n]*\}\) : null;/);

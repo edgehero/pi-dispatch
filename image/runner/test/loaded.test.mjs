@@ -238,7 +238,7 @@ test("LOADED_JOB_TOOLS is every tool a job's own factories register, read off th
 	const answerTools = [...source("answerer.mjs").matchAll(/^\t\ttool\("([a-z_]+)"/gm)].map((match) => match[1]);
 	const watchTools = [...source("watch-tools.mjs").matchAll(/tools\.push\(\{ name: "([a-z_]+)"/g)].map((match) => match[1]);
 	assert.ok(answerTools.includes("submit_answer_draft") && watchTools.includes("board_write"), "the two reads above found their tools");
-	const everyOne = [constant("report-progress.mjs", "REPORT_PROGRESS_TOOL"), constant("await-input.mjs", "AWAIT_INPUT_TOOL"), constant("request-approval.mjs", "APPROVAL_TOOL"), constant("model-roles.mjs", "ROLE_SUBAGENT_TOOL"), ...frozen("mcp.mjs", "MCP_DISCOVERY_TOOLS"), ...frozen("mcp.mjs", "MCP_RESOURCE_TOOLS"), ...answerTools, ...watchTools];
+	const everyOne = [constant("report-progress.mjs", "REPORT_PROGRESS_TOOL"), constant("await-input.mjs", "AWAIT_INPUT_TOOL"), constant("await-input.mjs", "WITHDRAW_QUESTION_TOOL"), constant("request-approval.mjs", "APPROVAL_TOOL"), constant("model-roles.mjs", "ROLE_SUBAGENT_TOOL"), ...frozen("mcp.mjs", "MCP_DISCOVERY_TOOLS"), ...frozen("mcp.mjs", "MCP_RESOURCE_TOOLS"), ...answerTools, ...watchTools];
 	assert.deepEqual([...LOADED_JOB_TOOLS].sort(), [...new Set(everyOne)].sort());
 	for (const name of LOADED_JOB_TOOLS) assert.ok(LOADED_TOOL_NAME_RE.test(name), name);
 });
@@ -420,7 +420,7 @@ test("three forms, largest first: compact loses what names things, minimal keeps
 test("each form's worst case is measured and pinned (a cap that grows moves a number here, and the exit line's budget with it)", () => {
 	const [full, compact, minimal] = fitLoaded(maximalLoaded());
 	const sizes = { full: JSON.stringify(full).length, compact: JSON.stringify(compact).length, minimal: JSON.stringify(minimal).length };
-	assert.deepEqual(sizes, { full: 4289, compact: 1170, minimal: 232 });
+	assert.deepEqual(sizes, { full: 4309, compact: 1170, minimal: 232 });
 	// What the caps are, read off the line, so the pinned sizes above are of the caps this file claims.
 	assert.equal(full.packages.length, LOADED_MAX_PACKAGES);
 	assert.equal(full.mcp.length, LOADED_MAX_SERVERS);

@@ -506,6 +506,14 @@ PROBE
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "await_human_input" /app/image/runner/src/await-input.mjs 2>/dev/null \
 					|| fail "the image declares 'awaitInput' but its baked runner never reads PI_AWAIT_INPUT or carries the await_human_input tool"
 				;;
+			questions)
+				# Issue #917. Same evidence style as 'awaitInput': the baked runner must read the fresh mode, carry the withdraw
+				# tool and write the question file whose digest rides the signed exit line.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "withdraw_question" /app/image/runner/src/await-input.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "fresh" /app/image/runner/src/question-contract.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "askDigest" /app/image/runner/run-job.mjs 2>/dev/null \
+					|| fail "the image declares 'questions' but its baked runner carries no withdraw_question tool, no fresh mode or no question file digest"
+				;;
 			approvalGates)
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_APPROVAL_GATES" /app/image/runner/src/request-approval.mjs 2>/dev/null \
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "appendContextEdit" /app/image/runner/src/request-approval.mjs 2>/dev/null \

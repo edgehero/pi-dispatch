@@ -67,7 +67,7 @@ import { attachTokenBudget } from "./src/token-budget.mjs";
 import { assertExcludeToolsKnown, excludableToolNames } from "./src/tools.mjs";
 import { createJobMcp, mcpExcludableNames, mcpShadow, readJobMcp } from "./src/mcp.mjs";
 import { applyApprovalDecision, approvalDecisionFromEvent, approvalShadow, approvalTerminal, createRequestApproval } from "./src/request-approval.mjs";
-import { awaitInputShadow, createAwaitInput, parkedTerminal } from "./src/await-input.mjs";
+import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile } from "./src/await-input.mjs";
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
@@ -506,8 +506,8 @@ async function main() {
 	const jobMcp = mcpDocument ? createJobMcp(mcpDocument, { pi: { createMcpExtension, createCodemodeExtension, createToolSearchExtension }, log }) : null;
 	if (jobMcp) stopMcp = () => jobMcp.lifecycle.stop();
 	// The tool a job armed with run.awaitInput may end on (issue #625). Null otherwise, so an unarmed job's loader
-	// options are byte-identical to before the feature.
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile }) : null;
+	// options are byte-identical to before the feature. Issue #917: in the mode the worker armed (`resume` or `fresh`).
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode }) : null;
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	const reportProgress = cfg.reportProgress ? createReportProgress() : null;
@@ -1056,6 +1056,18 @@ async function main() {
 	const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" ? failureObserver.failure(terminal) : null;
 	// A root event bus cannot prove that a child or another session ran no tools. Unknown is never replay-safe.
 	const replaySafe = providerReplaySafe({ toolsStarted: toolStarts.toolsStarted, observer: failureObserver, tokens });
+	// Issue #917: a COMPLETED run's question file (the ask it ended on, the questions it withdrew), beside the session
+	// file, and its digest for this signed line. Nothing on any other exit: a withdrawal counts only when the run ended
+	// normally (CONST-RETRY-INFRA-ONLY), and an infrastructure exit is retried with nothing handed over. A file that
+	// cannot be written hands over nothing, logged, and the exit stays what it was.
+	let askDigest = null;
+	if (awaitInput && outcome.code === 0) {
+		try {
+			askDigest = writeQuestionFile({ sessionFile: cfg.sessionFile, state: awaitInput.state, parked: outcome.reason === "awaiting-input" });
+		} catch (error) {
+			log("question_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
 	// Issue #505: a read-only look at /outbox/priorities.json, logged as enum tokens so the job's log says what the host
 	// is likely to make of the plan. Its result is DISCARDED and it never throws: the host decides after exit, and nothing
 	// a plan file holds may change this exit code or this exit line.
@@ -1064,7 +1076,7 @@ async function main() {
 	} catch {}
 	// capExitMessage: a provider's error body is unbounded, and the worker reads this line from a bounded
 	// tail, so an uncapped message can push `code` and `reason` out of what the host ever sees.
-	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...activityExitFields(), ...recoveryField(), ...steerField() });
+	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...activityExitFields(), ...recoveryField(), ...steerField() });
 	return outcome.code;
 }
 

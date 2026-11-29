@@ -646,7 +646,7 @@ function maximal() {
 }
 
 /** Measured off `maximal` below, and said in INT-RUN-HISTORY-FILE-CONTRACT. A new cap moves this and the spec together. */
-const WORST_RECORD_BYTES = 21_322;
+const WORST_RECORD_BYTES = 21_342;
 
 test("the record stays under 24 KiB at every cap, and the worst case is measured and pinned", () => {
 	const { forged, known, img, baseSha } = maximal();
