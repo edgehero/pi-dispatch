@@ -85,6 +85,9 @@ export function emptyRedis({ mirrorDown = false } = {}) {
       return [];
     },
     async exists() { return 0; },
+    // Issue #917: the question store's console index, which holds nothing here either.
+    async zrevrange() { return []; },
+    async zcard() { return 0; },
     disconnect() {},
   };
 }
@@ -126,6 +129,9 @@ export function keyedRedis(keys = {}, { registryDown = () => false, scanDown = (
       return withScores ? picked.flatMap(([m, s]) => [m, String(s)]) : picked.map(([m]) => m);
     },
     async zscore(key, member) { const hit = (at(key)?.zset ?? []).find(([m]) => m === member); return hit ? String(hit[1]) : null; },
+    // Issue #917: the question store's console index (`run:question:open`), newest first, and its size.
+    async zrevrange(key, start, stop) { return range([...(at(key)?.zset ?? [])].sort((a, b) => b[1] - a[1]), start, stop).map(([m]) => m); },
+    async zcard(key) { return (at(key)?.zset ?? []).length; },
     async zrevrangebyscore() { return []; },
     async scan(_cursor, _match, pattern) {
       if (scanDown()) throw new Error("ETIMEDOUT");

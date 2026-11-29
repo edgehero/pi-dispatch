@@ -453,6 +453,9 @@ export function timelineModel({ now, anchor = now, recorded = false, zoom = null
   };
 }
 
+/** A park's word: its question's fixed cue words where it names one (issue #917), else the plain parked word. */
+const parkedWord = (p) => (typeof p?.question?.cueWords === "string" ? p.question.cueWords.toLowerCase() : TIMELINE_WORDS.parked);
+
 /**
  * Every item of the window, before any filter or grouping, as `{ kind, jobId, target, project, host, word, startAt,
  * endAt, ... }` with times in ms (`endAt` null for a waiting job, which has no end yet). What ended before the window's
@@ -523,8 +526,9 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
         continue;
       }
       if (unanswered.has(r.jobId)) {
+        const p = unanswered.get(r.jobId);
         unanswered.delete(r.jobId);
-        out.push({ kind: "parked", ...base, word: TIMELINE_WORDS.parked });
+        out.push({ kind: "parked", ...base, word: parkedWord(p) });
         continue;
       }
       if (endAt < start) continue;
@@ -538,10 +542,12 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
     out.push({ kind, ...base, word, ...(kind === "refused" ? { startAt: endAt } : {}) });
   }
 
-  // A park the day's records do not reach: still waited on, so drawn, from its instant, by what its row says.
+  // A park the day's records do not reach: still waited on, so drawn, from its instant, by what its row says. Issue #917:
+  // so is an open fresh-mode question, whose asking run is drawn above as the green completed run it was: the question
+  // is this purple item of its own, from its ask, under its cue's fixed words.
   for (const p of unanswered.values()) {
     const at = Math.min(ms(p.parkedAt) ?? now, now);
-    out.push({ kind: "parked", jobId: p.jobId, target: str(p.target), project: str(p.project), host: null, word: TIMELINE_WORDS.parked, startAt: at, endAt: at });
+    out.push({ kind: "parked", jobId: p.jobId, target: str(p.target), project: str(p.project), host: null, word: parkedWord(p), startAt: at, endAt: at });
   }
 
   const waitRows = list(Array.isArray(waiting) ? waiting : waiting?.rows);
@@ -925,7 +931,9 @@ function shape(i, { by, now, start, nowX, xOf }) {
     if (overTail && (idIn !== null || !s.pill)) s.variants.push(placement(idIn, s.x0, nowX, PARKED_TAIL_TEXT));
     if (s.pill && s.x0 - before >= 0) s.variants.push(placement({ text: id, sub: PARKED_TAIL_TEXT, side: "before" }, s.x0 - before, nowX));
     s.variants.push(placement(idIn, s.x0, nowX, overTail ? PARKED_TAIL_TEXT : null));
-    s.title = () => `${i.jobId}${target}: awaiting input since ${whenText(i.endAt, now)} UTC`;
+    // Issue #917: a question's park says its cue's words ("awaiting owner decision since 15:20 UTC"); every other park
+    // says what it always did.
+    s.title = () => `${i.jobId}${target}: ${typeof i.word === "string" && i.word !== "" ? i.word : TIMELINE_WORDS.parked} since ${whenText(i.endAt, now)} UTC`;
   } else if (i.kind === "held") {
     const ended = i.word !== null && Number.isFinite(i.endedAt);
     // "cancelled 10:59", but "ended 10:59" for a record whose outcome is not known: "outcome not known 10:59" read as

@@ -355,6 +355,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-fire": "trigger-fire",
     rerun: "run-rerun",
     "parked-answer": "parked-answer",
+    "question-answer": "question-answer",
+    "question-withdraw": "question-withdraw",
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
     "fleet-pause": "fleet-pause",
@@ -387,7 +389,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "package-canary", "parked-answer", "queue-resume", "rerun", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -407,6 +409,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
+    "question-answer": ["questionId", "generation", "text", "decision"], "question-withdraw": ["questionId", "generation"],
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -419,7 +422,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 64 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 66 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -455,6 +458,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     removed: "The queue's copy is gone; the run records its attempts wrote stay.",
     answer: "The answer is queued, and the worker posts it once the job passes its checks.",
     withdrawn: "Send the message again if you still mean it.",
+    questionWithdrawn: "The flow opens the question again the next time it asks it.",
     allocation: "Revert it from the allocation history, which keeps the split before it.",
     envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
     envelopeAfter: "Set it back with the envelope form: the console kept no copy of the old values.",
@@ -531,6 +535,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["rerun", { target: "gh-r", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Re-run for up to $2.00", "Queued a re-run of gh-r"],
     ["rerun", { target: "gh-r", reserve: zero }, twice(U.rerunBefore), null, "Re-run (zero-rated)", "Queued a re-run of gh-r"],
     ["parked-answer", { target: "gh-p", reserve: r(2_000_000) }, twice(U.answer), null, "Answer for up to $2.00", "Answered parked run gh-p"],
+    ["question-answer", { target: "b".repeat(64), reserve: r(2_000_000) }, twice(U.answer), null, "Answer for up to $2.00", `Answered question ${"b".repeat(12)}`],
+    ["question-withdraw", { target: "b".repeat(64) }, twice(U.questionWithdrawn), null, "Confirm", `Withdrew question ${"b".repeat(12)}`],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
     ["steer-withdraw", { payload: { plan: { id, jobId: "gh-s" } } }, twice(U.withdrawn), null, "Confirm", `Withdrew message ${id} from job gh-s`],
@@ -3288,6 +3294,32 @@ test("issue #1008: every preview that shows a reserve reads the same live status
   const started = Date.now();
   assert.equal((await c.act("trigger-fire", { index: 0 })).json().confirmLabel, "Fire now for up to $1.50");
   assert.ok(Date.now() - started < 5_000, "answered within the bound");
+});
+
+test("issue #917: question-answer previews the asking trigger's cap and the answer's digest, question-withdraw names the item, and both apply through the job actions", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64);
+  const calls = [];
+  const answerPlan = { kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "owner-decision", options: "approve-decline", target: "acme/web#1360", job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: "/decline answer-canary" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const rm = {
+    ...RM,
+    planQuestionAnswer: async (opts) => (calls.push(["plan-answer", opts.id, opts.generation, opts.decision, opts.text, opts.by]), { plan: answerPlan }),
+    enqueueQuestionAnswer: async (plan) => (calls.push(["enqueue-answer", plan.id]), { ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }),
+    planQuestionWithdraw: async (opts) => (calls.push(["plan-withdraw", opts.id, opts.generation]), { plan: { kind: "question-withdraw", id: qid, generation: 2, target: "acme/web#1360", cue: "owner-decision" } }),
+    withdrawQuestion: async (plan, opts) => (calls.push(["withdraw", plan.id, opts.by]), { ok: true }),
+  };
+  const c = await start({ paths, a: { rm } });
+  const answered = (await c.act("question-answer", { questionId: qid, generation: 2, decision: "decline", text: "answer-canary" })).json();
+  assert.ok(answered.html.includes("Decide the question on acme/web#1360"), answered.html);
+  assert.ok(answered.html.includes("$1.50"), "the asking trigger's cap is the preview's reserve");
+  assert.deepEqual(calls[0], ["plan-answer", qid, 2, "decline", "answer-canary", "alice"]);
+  assert.equal((await c.confirm("question-answer", answered.ticket)).status, 200);
+  assert.deepEqual(calls.at(-1), ["enqueue-answer", qid]);
+  const withdraw = (await c.act("question-withdraw", { questionId: qid, generation: 2 })).json();
+  assert.ok(withdraw.html.includes("Withdraw the question on acme/web#1360"), withdraw.html);
+  assert.equal((await c.confirm("question-withdraw", withdraw.ticket)).status, 200);
+  assert.deepEqual(calls.at(-1), ["withdraw", qid, "alice"], "the record keeps who withdrew it, from the session, never the body");
+  assert.equal((await c.act("question-answer", { questionId: qid, generation: 2, decision: "maybe" })).json().error, "a decision is approve or decline; nothing was queued");
 });
 
 test("rerun and parked-answer previews show the forge run fields the plan takes from the trigger now, escaped, the secret profile by name only", async () => {

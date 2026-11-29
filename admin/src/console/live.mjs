@@ -807,6 +807,9 @@ export function makeLiveHub({
 // ---------------------------------------------------------------------------------------------------------------------
 
 const str = (v) => (typeof v === "string" ? scrubControls(v).slice(0, 200) : v === null || v === undefined ? null : scrubControls(String(v)).slice(0, 200));
+
+/** A parked row's question as `/api/state` shows it (issue #917): closed words, a digest id and integers, else null. */
+const questionFactOf = (q) => (q && typeof q === "object" && /^[0-9a-f]{64}$/.test(q.id ?? "") && typeof q.state === "string" && /^[a-z]{1,16}$/.test(q.state) ? { id: q.id, state: q.state, mode: typeof q.mode === "string" && /^[a-z]{1,16}$/.test(q.mode) ? q.mode : null, cue: typeof q.cue === "string" && /^[a-z-]{1,32}$/.test(q.cue) ? q.cue : null, askCount: Number.isSafeInteger(q.askCount) ? q.askCount : null } : null);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const COUNT_KEYS = Object.freeze(["waiting", "active", "paused", "delayed", "failed"]);
 
@@ -957,7 +960,9 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     },
     // Issue #647: with the parked run's `jobId` (a worker-minted run id, the run-id charset or null), so a script or the
     // terminal chat can open the run, or answer it through the `parked-answer` action, without a second lookup.
-    parked: (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ target: str(p?.target), kind: str(p?.kind), jobId: typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId) ? p.jobId : null, ageMs: num(p?.ageMs), chainCount: num(p?.chainCount) })),
+    // Issue #917: and the question a row stands for, by its public facts alone (its record's id, state, mode, cue and ask
+    // count, never the question or an answer), only on a row that has one.
+    parked: (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ target: str(p?.target), kind: str(p?.kind), jobId: typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId) ? p.jobId : null, ageMs: num(p?.ageMs), chainCount: num(p?.chainCount), ...(questionFactOf(p?.question) ? { question: questionFactOf(p.question) } : {}) })),
     // True when the parked list could not be read: `parked: []` then means "unknown", never "nobody is waiting".
     parkedUnknown: Boolean(s.parkedUnreachable),
     failures24h: num(s.failures24h),

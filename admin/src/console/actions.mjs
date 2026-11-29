@@ -1701,6 +1701,59 @@ const jobActions = [
     },
   },
   {
+    // Issue #917 (REQ-QUESTION-LIFECYCLE): an operator's answer to a fresh-mode question. PAID, because the answer starts
+    // the asking trigger's new run, whose cap the preview shows (`estimateReserve` over the asking job); the answer job
+    // itself spends nothing. The question is named by its record's id and the generation the page drew: a question asked
+    // again since refuses, so a person never answers a version they did not see. The text is in the preview alone; the
+    // audit row carries its sha256 (`afterDigest`).
+    name: "question-answer",
+    kind: "question-answer",
+    paid: true,
+    bulk: false,
+    async preview(body, ctx) {
+      const id = str(body, "questionId", { required: true, max: 64 });
+      const generation = Number(body.generation);
+      if (body.decision !== undefined && body.decision !== "" && !["approve", "decline"].includes(body.decision)) return { refusal: "a decision is approve or decline; nothing was queued" };
+      const decision = body.decision === "approve" || body.decision === "decline" ? body.decision : null;
+      const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, by: ctx.session.name, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      if (!got.plan) return got;
+      const p = got.plan;
+      const answer = String(p.job?.trigger?.comment?.body ?? "");
+      return {
+        target: p.id,
+        payload: { plan: p },
+        reserve: p.reserve ?? null,
+        afterDigest: sha256(answer),
+        summary: [`${p.options === "approve-decline" ? "Decide" : "Answer"} the question on ${p.target ?? "its item"}, as ${ctx.session.name}`, "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", "Once answered, the worker posts one comment on the item saying the operator console answered, quoting the answer."],
+        diff: textHtml(answer),
+      };
+    },
+    async apply(entry, ctx) {
+      const res = await ctx.a.rm.enqueueQuestionAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl });
+      return funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+    },
+  },
+  {
+    // Issue #917, writer 4 of REQ-QUESTION-LIFECYCLE: an operator says an item no longer needs a question. Person-only and
+    // audited (the funnel's row); free, and it starts nothing. The record keeps the operator's token name as a digest.
+    name: "question-withdraw",
+    kind: "question-withdraw",
+    paid: false,
+    bulk: false,
+    async preview(body, ctx) {
+      const id = str(body, "questionId", { required: true, max: 64 });
+      const generation = Number(body.generation);
+      const got = planned(await ctx.a.rm.planQuestionWithdraw({ url: ctx.a.paths.valkeyUrl, id, generation, now: ctx.now }));
+      if (!got.plan) return got;
+      return { target: got.plan.id, payload: { plan: got.plan }, summary: got.plan.answered === true
+        ? [`Withdraw the answered question on ${got.plan.target ?? "its item"}: the new run its answer queued does not start (a queued one is refused when it is picked up, and spends nothing), and it is not queued again.`, "The flow can ask it again; asking again opens it again."]
+        : [`Withdraw the question on ${got.plan.target ?? "its item"}: it stops showing as waiting, and no answer to it can start a run.`, "The flow can ask it again; asking again opens it again."] };
+    },
+    async apply(entry, ctx) {
+      return funnelResult(await ctx.a.rm.withdrawQuestion(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now }), {});
+    },
+  },
+  {
     // Issue #646 (REQ-STEER-RUNNING-JOB): a message into a running, steer-armed job. PAID, because the run spends tokens
     // reading it and acting on it, but it takes NO NEW RESERVE: the run already holds its reservation, and its turn,
     // dollar and token caps bind the extra turns exactly as they bind the rest (so `reserve` is null and the summary says
@@ -2192,6 +2245,7 @@ export const UNDO_SENTENCES = Object.freeze({
   removed: "The queue's copy is gone; the run records its attempts wrote stay.",
   answer: "The answer is queued, and the worker posts it once the job passes its checks.",
   withdrawn: "Send the message again if you still mean it.",
+  questionWithdrawn: "The flow opens the question again the next time it asks it.",
   allocation: "Revert it from the allocation history, which keeps the split before it.",
   envelope: "Set it back with the envelope form: this preview's diff shows the old values; the console keeps no copy.",
   envelopeAfter: "Set it back with the envelope form: the console kept no copy of the old values.",
@@ -2540,6 +2594,8 @@ const WRITE_RULES = {
     confirmLabel: (out) => paidLabel("Re-run", out.reserve),
     done: (out) => `Queued a re-run of ${out.target}`,
   },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered question ${String(out.target).slice(0, 12)}` },
+  "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew question ${String(out.target).slice(0, 12)}` },
   "parked-answer": { fields: ["jobId", "text", "decision", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered parked run ${out.target}` },
   steer: {
     fields: ["jobId", "mode", "text"],

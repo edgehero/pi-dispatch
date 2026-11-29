@@ -143,7 +143,8 @@ export function navParkedCount(data) {
   if (Object.hasOwn(d, "snapshot")) {
     const s = d.snapshot;
     if (!s || s.parkedUnreachable || !Array.isArray(s.parked)) return null;
-    return s.parked.length;
+    // Issue #917: and the open questions past the console's read bound, which Parked counts aloud.
+    return s.parked.length + (Number.isSafeInteger(s.parkedQuestionsMore) && s.parkedQuestionsMore > 0 ? s.parkedQuestionsMore : 0);
   }
   return Number.isSafeInteger(d.parkedCount) && d.parkedCount >= 0 ? d.parkedCount : null;
 }
