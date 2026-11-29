@@ -44,7 +44,7 @@ ENGINES = card("Engine", f"""<div class="seg dp-seg" role="group" aria-label="En
   <div class="dp-e dp-e--on">
     <p class="dp-e__h"><b>Jev decisions</b><span class="badge tone-running">{ic('running')}service up 3d 4h on mini1</span></p>
     {facts([("Decisions", "186 in 24h, $0.008; fresh container each"), ("Context", "current event's structured fields only"), ("Restart", "durable event receipts and fenced cursors")], 1)}
-    <p class="dp-p">Resident model containers are rejected. Service uptime does not extend a decision's lifetime. A cursor alone cannot prove a paid start.</p>
+    <p class="dp-p">A resident decision container is rejected for dispatchers; residents (#1136) are a separate kind, for operator code. Service uptime does not extend a decision's lifetime. A cursor alone cannot prove a paid start.</p>
   </div>
   <div class="dp-e">
     <p class="dp-e__h"><b>LLM flow</b><span class="dp-k">{ic('clock', 'ic ic--sm')}every 10 minutes today</span></p>
@@ -127,7 +127,7 @@ JOBS = card("Jobs it started", f"""<ul class="rows dp-jobs">
 
 def page():
     proposal = banner("attention", "info", "Proposed boundaries, nothing built",
-                      "A deterministic service starts fresh decision containers. Resident model loops and forge starts are rejected. "
+                      "A deterministic service starts fresh decision containers. Resident decision loops and forge starts are rejected for dispatchers. "
                       "CloudWatch, deployment and git-change adapters remain proposed; adoption always needs a person.").replace("\n  \n", "\n\n")
     inner = (trigger_tabs("Dispatchers") + proposal + KPIS + BOUNDARY +
              f'<div class="cols"><div class="stack">{LIVE}</div><div class="stack">{ENGINES}{JOBS}</div></div>{PROPS}')
@@ -242,7 +242,7 @@ One proposed dispatcher in full. A dispatcher is a service with a purpose of its
 - **The event never picks the flow or model.** Jev picks from options a person wrote. Untrusted text can sway a choice, but not widen it. Log text is untrusted and shown as plain text.
 - **Jev gives no reasons.** The question, its answer and the probability are the why.
 - **No model context lives on across Jev decisions.** Each sees only its current event's structured fields, never raw log or issue text and never a previous event's model output. A deterministic service may retain bounded structured facts for later ordinary LLM jobs, not Jev's next event.
-- **Resident Jev containers are rejected.** A deterministic service reads inputs and starts one fresh metered container per bounded decision. A cursor alone cannot prevent duplicate paid starts: durable event identity, fenced ownership and atomic admission receipts are prerequisites for restart correctness.
+- **Resident Jev containers are rejected.** Residents (#1136, needing a decision) are a separate kind, for an operator's own reviewed code; a dispatcher never becomes one and keeps one fresh container per decision. A deterministic service reads inputs and starts one fresh metered container per bounded decision. A cursor alone cannot prevent duplicate paid starts: durable event identity, fenced ownership and atomic admission receipts are prerequisites for restart correctness.
 - **The LLM flow** is just a flow: a skill in an ordinary job. It may reason across reviewed bounded inputs and structured facts. Each run lasts at most 30 minutes; long runs, hourly budget renewal and refreshing a job's credentials remain deferred to a separate issue.
 - **Each job it starts is ordinary:** its own container, budget held before it starts, local read-only target, flow and model from this dispatcher's list, never from the event. The same canonical target and flow within 10 minutes become one job regardless of dispatcher, input or chosen model.
 - **Triggers change through a person.** Proposals are adopted as reviewed edits, audited as `trigger-add` or `trigger-edit` with the proposal's id. Models change only this way. These follow #735 and #650's decisions.

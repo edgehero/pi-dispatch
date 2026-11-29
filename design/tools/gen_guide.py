@@ -11,6 +11,11 @@ def readme(name, text):
 
 def code(t): return f'<span class="code">{E(t)}</span>'
 
+def stclass(st):
+    """A status's class is one word: "needs a decision" has spaces, so it is drawn with the class decide."""
+    first = st.split(",")[0]
+    return {"needs a decision": "decide"}.get(first, first)
+
 def page(title, sub, inner):
     return f"""<a class="skip" href="#main">Skip to content</a>
 <main id="main" class="page guide">
@@ -55,6 +60,11 @@ def concept_svg():
     n.append(node(C1, 182, 280, 64, "Watch rules", ["a finding in logs or alerts"], "", "eye"))
     n.append(node(C1, 262, 280, 64, "Dispatchers", ["start listed jobs, propose triggers"], "proposed", "flows",
                   ("proposed, #776", "proposed")))
+    # beside the jobs: a resident, which starts no job itself and holds no slot
+    n.append(f'<text class="cm-h" x="{C1}" y="350">Beside the jobs</text>')
+    n.append(node(C1, 360, 280, 80, "A resident", ["operator code in one long-running", "container, outside the slots"], "decide", "box",
+                  ("needs a decision, #1136", "decide")))
+    n.append(node(C1, 472, 280, 64, "Its exchange partner", ["a second resident, with the", "other kind of credential"], "decide", "chain"))
     # column 2: queue and host
     n.append(node(C2, 36, 270, 50, "The queue", ["waits for a slot, a time or a check"], "", "queue"))
     n.append(node(C2, 126, 270, 50, "A worker on a host", ["caps checked before anything spends"], "", "fleet"))
@@ -67,6 +77,7 @@ def concept_svg():
     n.append(node(OX, 226, OW, 50, "Refused", ["a rule said no; nothing spent"], "refused", "refused"))
     n.append(node(OX, 286, OW, 50, "Parked", ["awaiting input"], "parked", "parked"))
     n.append(node(OX, 346, OW, 64, "Waiting for approval", ["a named action, then parked"], "parked", "shield"))
+    n.append(node(OX, 424, OW, 64, "Lifecycle feed", ["job starts and ends, ids only"], "decide", "runs", ("needs a decision, #1136", "decide")))
     # column 4: where a person steps in
     n.append(node(C4, 36, 290, 50, "Steer or cancel", ["while it runs"], "you", "steer"))
     n.append(node(C4, 92, 290, 50, "Merge the pull request", ["always yours, never automatic"], "you", "git"))
@@ -107,13 +118,20 @@ def concept_svg():
     # counted
     e.append(edge("M507,278 V498")); e.append(label(515, 400, "reserved first"))
     e.append(edge("M1199,458 V498", dashed=True)); e.append(label(1207, 482, "each one counted"))
+    # a resident: supervised by its worker, reading its own copy of the feed, joined to one partner
+    e.append(edge("M372,160 H352 V392 H300", dashed=True)); e.append(label(358, 318, "supervises it, no slot"))
+    e.append(edge("M734,378 V456 H746", dashed=True))
+    e.append(edge("M748,466 H320 V424 H300", dashed=True)); e.append(label(560, 459, "reads its own copy"))
+    e.append(edge("M156,440 V472", dashed=True, arrow=False)); e.append(label(164, 460, "exchange folders"))
 
     desc = ("Triggers, the CLI, watch rules and proposed dispatchers put jobs on the queue. A worker on a host takes "
             "one when a slot is free, and a venue runs it in one container. It becomes a run with a record, which ends "
             "completed, failed, refused or parked, or waits for approval. A person steers or cancels a running run, "
             "merges the pull request, opens the sandbox, re-runs, answers the question or sends a drafted answer, and "
             "decides approvals. Every job reserves spend against caps first, and the runs a person acted on are counted as "
-            "touches.")
+            "touches. Beside the jobs, a resident, which needs a decision, is an operator's own code in one long-running "
+            "container that a worker supervises outside the slots; it reads its own copy of the lifecycle feed of job "
+            "starts and ends, and may share exchange folders with one partner.")
     return (f'<svg class="cm-svg" viewBox="0 0 1360 580" role="img" aria-labelledby="cm-title cm-desc">'
             f'<title id="cm-title">How pi-dispatch fits together</title><desc id="cm-desc">{E(desc)}</desc>'
             f'{"".join(e)}{"".join(n)}</svg>')
@@ -123,7 +141,8 @@ def swatch(cls):
     return f'<svg class="cm-sw" width="30" height="18" viewBox="0 0 30 18" aria-hidden="true"><g class="cm-n {kinds}"><rect x="1" y="1" width="28" height="16" rx="5"/></g></svg>'
 
 LEGEND = [("", "Solid: in pi-dispatch today"), ("planned", "Dashed blue: planned, with its issue"),
-          ("proposed", "Dashed grey: proposed, nothing decided"), ("you", "Violet edge: a person acts here"),
+          ("proposed", "Dashed grey: proposed, nothing decided"), ("decide", "Dashed yellow: needs a decision, with its issue"),
+          ("you", "Violet edge: a person acts here"),
           ("ok", "Tinted: how a run ends, always with its word")]
 
 LIST = [
@@ -131,6 +150,9 @@ LIST = [
                           ("terminal", "The CLI: pi-dispatch run, from a shell.", ""),
                           ("eye", "Watch rules: a finding in logs or alerts starts a read-only job.", ""),
                           ("flows", "Dispatchers: start listed jobs and propose triggers.", "proposed")]),
+    ("Beside the jobs", [("box", "A resident: an operator's own code in one long-running container, supervised by its worker outside the slots.", "needs a decision, #1136"),
+                         ("runs", "The lifecycle feed: each job's admission, start and end, ids only; a resident reads its own copy.", "needs a decision, #1136"),
+                         ("chain", "Its exchange partner: a second resident with the other kind of credential, joined by exchange folders.", "needs a decision, #1136")]),
     ("Queue and host", [("queue", "The queue holds each job until a slot, a time or a check is free.", ""),
                         ("fleet", "A worker on a host takes it, after the caps are checked.", ""),
                         ("box", "A venue (local, podman or openshell) runs one job in one container.", "")]),
@@ -152,7 +174,7 @@ LIST = [
 def concept_list():
     secs = []
     for head, items in LIST:
-        lis = "".join(f'<li>{ic(i, "ic ic--sm")}<span>{E(t)}{f" <span class={chr(34)}cm-li__st cm-li__st--{st.split(',')[0]}{chr(34)}>{E(st)}</span>" if st else ""}</span></li>'
+        lis = "".join(f'<li>{ic(i, "ic ic--sm")}<span>{E(t)}{f" <span class={chr(34)}cm-li__st cm-li__st--{stclass(st)}{chr(34)}>{E(st)}</span>" if st else ""}</span></li>'
                       for i, t, st in items)
         secs.append(f'<div class="cm-sec"><h3>{head}</h3><ul>{lis}</ul></div>')
     return f'<div class="cm-list">{"".join(secs)}</div>'
@@ -178,15 +200,18 @@ CM_CSS = """
 .cm-n--parked rect { fill: var(--parked-tint); stroke: var(--parked); }
 .cm-n--planned rect { fill: var(--surface); stroke: var(--running); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .cm-n--proposed rect { fill: var(--surface); stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.cm-n--decide rect { fill: var(--surface); stroke: var(--attention); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .cm-t { font-family: var(--font-sans); font-size: 14px; font-weight: 700; fill: var(--ink); }
 .cm-s { font-family: var(--font-sans); font-size: 12px; font-weight: 500; fill: var(--ink-muted); }
 .cm-tag { font-family: var(--font-sans); font-size: 11px; font-weight: 750; }
 .cm-tag--planned { fill: var(--running-ink); }
 .cm-tag--proposed { fill: var(--ink-muted); }
+.cm-tag--decide { fill: var(--attention-ink); }
 .cm-ic { color: var(--ink-muted); }
 .cm-n--ok .cm-ic { color: var(--ok-ink); } .cm-n--failed .cm-ic { color: var(--failed-ink); }
 .cm-n--refused .cm-ic { color: var(--refused-ink); } .cm-n--parked .cm-ic, .cm-n--you .cm-ic { color: var(--parked-ink); }
 .cm-n--planned .cm-ic { color: var(--running-ink); }
+.cm-n--decide .cm-ic { color: var(--attention-ink); }
 .cm-e { fill: none; stroke: var(--ink-muted); stroke-width: 1.4; }
 .cm-e--d { stroke-dasharray: 5 4; }
 .cm-el { font-family: var(--font-sans); font-size: 11px; font-weight: 600; fill: var(--ink-muted); }
@@ -201,6 +226,7 @@ CM_CSS = """
 .cm-sec li .ic { margin-top: 2px; color: var(--ink-muted); }
 .cm-li__st { font-size: 12px; font-weight: 700; color: var(--ink-muted); }
 .cm-li__st--planned { color: var(--running-ink); }
+.cm-li__st--decide { color: var(--attention-ink); }
 @media (max-width: 760px) {
   .cm-box { display: none; }
   .cm-list { display: block; }
@@ -253,6 +279,11 @@ G = [
         ("dispatcher", "A trigger that reads git changes and infra streams, and may only start listed jobs and propose triggers.", "Triggers, Dispatchers tab", "proposed"),
         ("decision model (Jev)", "A model that answers choice questions with probabilities and no reasons, used to classify.", "Watch board, Parked with an answer rule", ""),
     ]),
+    ("Residents", [
+        ("resident", "A long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for and stops, outside the job slots, with model keys or a forge credential, never both. Unlike a job it holds no slot and keeps a folder across restarts; unlike a sandbox it runs code and may hold a credential; unlike a dispatcher it is the operator's own code, and no dispatcher becomes one.", "Fleet, Residents tab", "needs a decision, #1136"),
+        ("segment", "One container lifetime of a resident, ending at 00:00 UTC at the latest. It reserves what is left of the resident's day hold before it starts, and settles when it ends.", "Resident detail", "needs a decision, #1136"),
+        ("lifecycle feed", "A file per UTC day in a host's logs folder with each job's admission, start, park and end, as ids and codes only. Each host has its own; a resident reads a copy filtered to what its entry reads.", "Resident detail", "needs a decision, #1136"),
+    ]),
     ("Money", [
         ("cap", "A limit on jobs, tokens or dollars per window. A job reserves against it before it calls a model.", "Spend, Overview", ""),
         ("soft hold", "A mark on the job caps (softHoldPct) from which the worker refuses new starts, before the cap itself.", "Spend, Overview", ""),
@@ -278,7 +309,7 @@ def glossary_page():
     for sec, items in G:
         rows.append(f'<tr class="gl-sec"><th colspan="3" scope="colgroup">{sec}</th></tr>')
         for term, means, where, st in items:
-            stx = f'<span class="gl-st gl-st--{st.split(",")[0]}">{E(st)}</span>' if st else ""
+            stx = f'<span class="gl-st gl-st--{stclass(st)}">{E(st)}</span>' if st else ""
             rows.append(f'<tr><th scope="row" class="gl-term">{E(term)}{stx}</th><td class="wide" data-l="">{E(means)}</td>'
                         f'<td class="gl-where" data-l="Shows on">{E(where)}</td></tr>')
     n = sum(len(i) for _, i in G)
@@ -293,6 +324,7 @@ GL_CSS = """
 .gl-tbl td { vertical-align: top; line-height: 19px; }
 .gl-st { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--ink-muted); }
 .gl-st--planned { color: var(--running-ink); }
+.gl-st--decide { color: var(--attention-ink); }
 .gl-where { width: 240px; color: var(--ink-muted); }
 .gl-sec th { position: static; padding: 18px var(--space-5) 8px !important; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; border-bottom: 1px solid var(--line); }
 @media (max-width: 760px) {
@@ -403,8 +435,9 @@ A guide card, not a console screen: one picture of how the pieces fit, read left
 - **The run.** It becomes a run with a record, and ends completed, failed, refused or parked, or waits for approval of a named action (#649).
 - **Where a person steps in.** Each outcome points at what a person does next: steer or cancel while it runs, merge the pull request (always theirs), open the sandbox, re-run, answer the question, send a drafted answer (#772, proposed), decide an approval (#649).
 - **What is counted.** Spend against caps, reserved before any model call, and touches (Zero touch, #770, proposed).
-- **The legend** says what solid, dashed blue, dashed grey, a violet edge and a tint mean. Every planned or proposed box also says so in words, with its issue.
-- **On a phone** the map becomes the same content as a list, in the same five groups.
+- **Beside the jobs.** A resident (#1136, needs a decision): an operator's own code in one long-running container, which its worker supervises outside the slots. It reads its own copy of the lifecycle feed of job starts and ends, and may share exchange folders with one partner that holds the other kind of credential.
+- **The legend** says what solid, dashed blue, dashed grey, dashed yellow, a violet edge and a tint mean. Every planned or proposed box also says so in words, with its issue.
+- **On a phone** the map becomes the same content as a list, in the same six groups.
 
 **Panels.** `p-cm-map`.
 
@@ -414,8 +447,8 @@ A guide card, not a console screen: one picture of how the pieces fit, read left
 A guide card: the words the design cards use, each in one sentence, with where it shows.
 
 **How a person uses it.**
-- **Grouped by where you meet a word:** starting work, running, waiting for a person, sandboxes, Zero touch and answers, watch and dispatchers, money, projects and people, and the design status words.
-- **Planned and proposed words say so** under the term, with their issue, so nobody mistakes them for shipped behaviour.
+- **Grouped by where you meet a word:** starting work, running, waiting for a person, sandboxes, Zero touch and answers, watch and dispatchers, residents, money, projects and people, and the design status words.
+- **Planned and proposed words say so** under the term, with their issue, so nobody mistakes them for shipped behaviour; so do the words that need a decision (resident, segment, lifecycle feed, #1136).
 - **One word, one meaning.** Where a word changed, the current one is used and the old one named once: "answer rule" was "answerer".
 - **On a phone** each row stacks: the term, its meaning, then where it shows.
 

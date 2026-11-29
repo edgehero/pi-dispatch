@@ -134,7 +134,7 @@ def page():
   {btn('How to add one', '', 'info')}
 </section>"""
     proposal = banner("attention", "info", "Proposed boundaries, nothing built",
-                      "Resident model containers and forge job starts are rejected in #776. All starts are local and read-only. "
+                      "A resident decision container for a dispatcher and forge job starts are rejected in #776; residents (#1136) are a separate kind, for an operator's own code. All starts are local and read-only. "
                       "CloudWatch, deployment and git-change adapters remain proposed; long LLM runs are deferred.").replace("\n  \n", "\n\n")
     inner = (trigger_tabs("Dispatchers") + proposal + KPIS + ACTIVITY + f'<div class="ds-grid">{cards}</div>' +
              MEET)
@@ -259,7 +259,7 @@ The Dispatchers tab on Triggers. Many dispatchers can run at once, and most do d
 - **Two requests for the same canonical local target and flow** within 10 minutes become one job, regardless of dispatcher, input or chosen model. A different model never bypasses deduplication.
 - **Identical proposals for one trigger** become one proposal with both origins. Conflicting edits stay separate for a person to resolve.
 - **None can change another**, start a flow outside its own list, or edit its own rules. Adopting a proposal is a reviewed edit.
-- **Resident Jev containers are rejected.** A deterministic service reads inputs; a fresh metered container answers each bounded decision using only its current event's projected fields. Bounded deterministic facts may feed later ordinary LLM jobs, never Jev's next event. No model transcript persists between jobs.
+- **Resident Jev containers are rejected.** Residents (#1136, needing a decision) are a separate kind, for an operator's own reviewed code; a dispatcher never becomes one and keeps fresh decision containers. A deterministic service reads inputs; a fresh metered container answers each bounded decision using only its current event's projected fields. Bounded deterministic facts may feed later ordinary LLM jobs, never Jev's next event. No model transcript persists between jobs.
 - **A cursor alone is not a paid-start receipt.** Durable event identities, fenced ownership and atomic admission records must survive crashes so a restart cannot repeat a paid start. This is proposed acceptance behaviour, not supplied by the card.
 - **LLM flows remain ordinary jobs**, at most 30 minutes, with no renewable hourly hold or days-long model credential. The longer-lived alternative remains deferred.
 
