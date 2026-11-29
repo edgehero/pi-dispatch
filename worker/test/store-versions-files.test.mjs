@@ -190,7 +190,7 @@ const triggersPathWith = (doc) => {
 };
 
 test("triggers: the shipped tables hold the rule, against the run keys and blocks the loader reads", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 12, "a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	assert.equal(TRIGGERS_FILE_VERSION, 13, "a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
 	// Every `run.<key>` any worker module reads: a lenient superset (comments add names), which is enough to refuse a
 	// table row naming a key nothing reads.
 	const runKeys = new Set();
@@ -206,7 +206,7 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.ok(blocks.includes("secretBundles") && blocks.includes("triggers"), blocks.join(","));
 	const weightedPool = TRIGGER_RUN_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"], weights: { "openai/a": 3 } });
 	// Issue #1013: and a block value, a declared key on the zeroTouch block, needs the newest reader of all.
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }) }), { known: [...runKeys, ...blocks, "on"], version: TRIGGERS_FILE_VERSION }), []);
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }) }), { known: [...runKeys, ...blocks, "on", "run"], version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGERS_BLOCK_VALUE_VERSIONS, { known: blocks, version: TRIGGERS_FILE_VERSION }), []);
 	// The value tables: an entry's own fields (every `entry.<key>` the loader reads), and the same `run` keys as above.
 	const entryKeys = [...new Set([...src("triggers.mjs").matchAll(/\bentry\??\.(\w+)/g)].map((m) => m[1]))];
@@ -214,7 +214,12 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.deepEqual(valueTableProblems(TRIGGER_VALUE_VERSIONS, { known: entryKeys, version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGER_RUN_VALUE_VERSIONS, { known: [...runKeys], version: TRIGGERS_FILE_VERSION }), []);
 	// Every value rule is named and probed; the close-actor probe above also participates in the maximum.
-	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["on", "modelSelection", "secretBundles", "answerRules", "zeroTouch"]);
+	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["on", "run", "modelSelection", "secretBundles", "answerRules", "zeroTouch"]);
+	// Issue #917: a fresh-mode trigger (`run.awaitInput` without `run.resume`) needs 13; resume mode moves no file.
+	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), 13);
+	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true, resume: true }), 1);
+	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review" }), 1);
+	assert.equal(TRIGGER_VALUE_VERSIONS.run(null), 1);
 	assert.equal(weightedPool, 12);
 	assert.equal(TRIGGER_RUN_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"] }), 1, "a pool without weights moves no file");
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.secretBundles({ lab: { files: ["DEVICE_KEY"] } }), 8);

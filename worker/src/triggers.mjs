@@ -362,7 +362,7 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 12;
+export const TRIGGERS_FILE_VERSION = 13;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -382,7 +382,8 @@ export const TRIGGERS_FILE_VERSION = 12;
  * with no dollar limit at all, on a clean record.
  *
  * Version 12 is a value rule's, not a row here (issue #1013): `secrets` and `secretsProfile` on an answer rule or on the
- * `zeroTouch` block (`TRIGGERS_BLOCK_VALUE_VERSIONS`).
+ * `zeroTouch` block (`TRIGGERS_BLOCK_VALUE_VERSIONS`). So is version 13 (issue #917): an entry's `run` that arms fresh
+ * mode, `run.awaitInput: true` without `run.resume` (`TRIGGER_VALUE_VERSIONS.run`).
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 
@@ -397,6 +398,10 @@ export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({});
  */
 export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	on: (on) => on && Object.hasOwn(on, "closeActors") ? 10 : on && ["forge", "debounceSeconds", "reviewAuthors"].some((key) => Object.hasOwn(on, key)) ? 5 : 1,
+	// Issue #917: `run.awaitInput: true` without `run.resume: true` (fresh mode). Read off the whole `run`, since the
+	// value alone cannot say which mode it is. An older loader refuses that pairing as broken; stamped, it defers instead.
+	// A file with no fresh-mode trigger keeps the version it had.
+	run: (run) => isFreshAskRun(run) ? 13 : 1,
 });
 
 /**
@@ -844,8 +849,9 @@ function normalizeCron(on, run, index, path, state) {
 	// `false` or absent. Both must keep reaching the job payload unchanged -- an operator who wrote down
 	// today's default must not get a `data` that disagrees with the file they reviewed.
 	const resume = validateResumeFlag(run, `cron trigger "${id}"`, path);
-	// Called for its refusal only (issue #625): `true` needs run.resume, which cron refuses, so the returned `run`
-	// grows no `awaitInput` key, exactly as it grows no `replicas` one.
+	// Called for its refusal only (issues #625, #917): a cron run is local, and a local run has no issue or pull request
+	// to ask on, so `true` is refused in either mode and the returned `run` grows no `awaitInput` key, exactly as it grows
+	// no `replicas` one.
 	validateAwaitInputFlag(run, `cron trigger "${id}"`, path);
 	// Returned: run.progress is legal on cron, and run.statusComment survives only as `false` (issue #644).
 	const { progress, statusComment } = validateProgressFlags(run, `cron trigger "${id}"`, path, { onType: "cron" });
@@ -995,10 +1001,17 @@ function validateResumeFlag(run, at, path) {
  * that ends a run to wait for a person's answer. Strictly boolean, validateResumeFlag's rule and for its reason: a
  * truthy `"false"` would arm what the operator meant to leave off.
  *
- * `true` needs `run.resume: true` beside it, and that one rule carries every other refusal: a parked run is only
- * worth anything if the next run resumes its transcript, and `run.resume` is already refused on cron and beside
- * `run.command`, `run.replicas` and `run.secrets`, each for a reason that holds here too. So this adds no list of
- * its own, which is one place fewer for the two to disagree.
+ * Two modes (issue #917, REQ-QUESTION-LIFECYCLE), decided by `run.resume` beside it:
+ *   - with `run.resume: true`, RESUME mode, the issue #625 park: the next run on the item continues the saved
+ *     transcript with the reply. `run.resume` already carries every refusal that mode needs (cron, `run.command`,
+ *     `run.replicas`, `run.secrets`), so it adds no list of its own;
+ *   - without it, FRESH mode: the run ends completed and the answer starts a new job of this same trigger with the
+ *     question and the answer as its input and no transcript. Nothing is kept on host disk, so it stands beside
+ *     `run.secrets`, `run.secretFiles` and a project bundle (the reason `run.resume` cannot). It needs an issue or pull
+ *     request to ask on (so never cron), an agent to ask and a flow to start again (so never `run.command`), and one
+ *     asker per item (so never `run.replicas`).
+ * A file with a fresh-mode trigger is stamped version 13 (`TRIGGER_VALUE_VERSIONS.run`), since an older loader refuses
+ * `run.awaitInput` without `run.resume` as broken.
  *
  * Returns the flag, undefined when absent, so an unflagged trigger normalizes byte-identically to today's.
  */
@@ -1007,9 +1020,16 @@ function validateAwaitInputFlag(run, at, path) {
 		throw configError(`${at}: run.awaitInput must be true or false when present: ${path}`);
 	}
 	if (run.awaitInput === true && run.resume !== true) {
-		throw configError(`${at}: run.awaitInput needs run.resume: true beside it -- a run that stops to wait for an answer is continued by the next run on the same issue or pull request, and only run.resume keeps the transcript it would continue from: ${path}`);
+		if (run.kind === "local") throw configError(`${at}: run.awaitInput needs an issue or pull request to ask its question on, and a local run (a cron trigger or a local event) has none: ${path}`);
+		if (run.command !== undefined) throw configError(`${at}: run.awaitInput without run.resume cannot be combined with run.command: a command job runs an extension handler, not the agent, so there is nothing to ask the question and no flow for the answer to start again: ${path}`);
+		if (run.replicas !== undefined) throw configError(`${at}: run.awaitInput without run.resume cannot be combined with run.replicas: every replica would ask the same question on the same item, and one answer would start one new job of a set meant to run several: ${path}`);
 	}
 	return run.gates !== undefined ? true : run.awaitInput;
+}
+
+/** Whether a trigger's raw `run` arms fresh mode (issue #917): `run.awaitInput: true` without `run.resume: true`. */
+export function isFreshAskRun(run) {
+	return run !== null && typeof run === "object" && run.awaitInput === true && run.resume !== true;
 }
 
 /**

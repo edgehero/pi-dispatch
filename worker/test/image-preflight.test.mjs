@@ -339,7 +339,7 @@ test("Podman's bare-hex image id is published in docker's sha256: spelling, and 
 // --- the capability gates are ONE table (issues #501, #502) ---
 
 test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502), costCap (#501), mcp, forgeMcp, awaitInput (#625), reportProgress (#644), recover (#645), steer (#646), sandboxLayout (#683) and observableRunner (#730), each keyed once, each free for a job without its feature", async () => {
-	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
+	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
 	for (const key of ["token", "result", "reason", "event"]) {
 		assert.equal(new Set(CAPABILITY_GATES.map((gate) => gate[key])).size, CAPABILITY_GATES.length, `${key} is unique per row`);
 	}
@@ -350,7 +350,7 @@ test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502
 	assert.deepEqual(await none(all), { replicaUnsupported: "i", declared: [] });
 	// Declare tokens one at a time: each declaration moves the refusal to the next row, then passes.
 	for (let i = 0; i < CAPABILITY_GATES.length; i++) {
-		const declared = CAPABILITY_GATES.slice(0, i + 1).map((gate) => gate.token);
+		const declared = CAPABILITY_GATES.slice(0, i + 1).flatMap((gate) => [gate.token, ...(gate.also ?? [])]);
 		// `copies` and `brokered`, so the venue-armed rows (#683, #730) are reached as every trigger-armed one is.
 		const preflight = makeImagePreflight({ image: "i", copies: true, brokered: true, spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
 		const next = CAPABILITY_GATES[i + 1];
@@ -359,6 +359,7 @@ test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502
 	for (const gate of CAPABILITY_GATES) {
 		assert.equal(gate.needed({ kind: "github" }), false, `${gate.token}: an unflagged job pays nothing`);
 		assert.equal(gate.needed({ kind: "github", models: null }), false, `${gate.token}: a null list is unrestricted, not a feature`);
+		assert.equal(gate.needed({ kind: "github", awaitInput: true, resume: true }), gate.token === "awaitInput", `${gate.token}: a resume-mode question needs only awaitInput`);
 		assert.match(gate.comment("img", "is absent"), /^Refused: the job image "img" does not declare .* \(`dev\.pi-dispatch\.capabilities` is absent\).* Rebuild the image from a version that has this feature\. Not run\.$/);
 	}
 });
@@ -395,7 +396,7 @@ test("subscriptionRoles (#946): a subscription job with a role map needs it; one
 	const label = (caps) => `sha256:abc${FIELD_SEP}1.6.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "subscriptionRoles");
 	assert.deepEqual([row.result, row.reason, row.event], ["subscriptionRolesUnsupported", "job-image-subscription-roles-unsupported", "refused_image_subscription_roles_unsupported"]);
-	assert.equal(CAPABILITY_GATES.at(-1), row, "last, so a job lacking an older feature is refused for that one as before");
+	assert.equal(CAPABILITY_GATES.at(-2), row, "last but the questions row (#917), so a job lacking an older feature is refused for that one as before");
 	// An image with every other row's token: only this row can refuse.
 	const declared = CAPABILITY_GATES.filter((gate) => gate !== row).map((gate) => gate.token);
 	const older = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
@@ -562,4 +563,20 @@ test("mergePolicy: opted-in jobs refuse old images while default jobs remain com
 			else assert.deepEqual(result, { mergePolicyUnsupported: "i", declared });
 		}
 	}
+});
+
+test("a fresh-mode question (issue #917) needs both questions and exitAuth, refused before spend, and a resume-mode one neither", async () => {
+	const label = (caps) => `sha256:abc${FIELD_SEP}1.7.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
+	const row = CAPABILITY_GATES.find((gate) => gate.token === "questions");
+	assert.deepEqual([...row.also], ["exitAuth"]);
+	assert.equal(row.reason, "job-image-questions-unsupported");
+	const fresh = { kind: "github", awaitInput: true };
+	for (const declared of [["awaitInput"], ["awaitInput", "questions"], ["awaitInput", "exitAuth"]]) {
+		const preflight = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
+		assert.deepEqual(await preflight(fresh), { questionsUnsupported: "i", declared }, declared.join(","));
+		assert.equal((await preflight({ ...fresh, resume: true })).ok, true, `${declared.join(",")}: resume mode runs as before`);
+	}
+	const both = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label("awaitInput,questions,exitAuth")) });
+	assert.equal((await both(fresh)).ok, true);
+	assert.match(row.comment("img", "declares: awaitInput"), /take both `questions` and `exitAuth`/);
 });

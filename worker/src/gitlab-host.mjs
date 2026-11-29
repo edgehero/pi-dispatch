@@ -237,7 +237,10 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		const collection = target?.type === "pull_request" ? "merge_requests" : "issues";
 		const item = await get(`/projects/${id}/${collection}/${encodeURIComponent(target?.number)}`, token);
 		const labels = Array.isArray(item?.labels) ? item.labels.map((label) => (typeof label === "string" ? label : label?.name)).filter((name) => typeof name === "string") : [];
-		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "" };
+		// Issue #917: the item's state for the question sweep. GitLab says `closed` or `merged` outright; `opened`, `locked`
+		// and anything else read as open, the direction that keeps a question shown.
+		const state = item?.state === "merged" ? "merged" : item?.state === "closed" ? "closed" : "open";
+		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "", state };
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };

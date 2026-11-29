@@ -815,12 +815,17 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	if (mayMerge !== undefined && typeof mayMerge !== "boolean") throw new TypeError("merge-policy-invalid");
 	if (mayMerge === true && (command !== undefined || typeof mayMergePolicy !== "string" || !/^[a-f0-9]{64}$/.test(mayMergePolicy))) throw new TypeError("merge-policy-invalid");
 	if (mayMerge !== true && mayMergePolicy !== undefined) throw new TypeError("merge-policy-invalid");
 	if (approvalRequestId !== undefined && (typeof approvalRequestId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(approvalRequestId))) throw new TypeError("approval-request-invalid");
+	// Issue #917: a question's answer (the console's) and its continuation each name a record and its generation, nothing
+	// else; rebuilt from the two fields so no other key rides into durable job data, and refused when either is malformed.
+	const questionRef = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && /^[a-f0-9]{64}$/.test(value.id ?? "") && Number.isSafeInteger(value.generation) && value.generation > 0;
+	if (questionAnswer !== undefined && !questionRef(questionAnswer)) throw new TypeError("question-answer-invalid");
+	if (questionContinuation !== undefined && !questionRef(questionContinuation)) throw new TypeError("question-continuation-invalid");
 	if (replyReceivedAt !== undefined && (!Number.isSafeInteger(replyReceivedAt) || replyReceivedAt < 0 || resume !== true || typeof trigger?.comment?.body !== "string")) throw new TypeError("reply-receipt-invalid");
 	// Issue #642: an answer typed into the operator console carries WHO typed it, `{ by: <token name> }`, and nothing
 	// else. Rebuilt from the one field rather than copied, `parkedReply`'s rule for durable job data, and refused when the
@@ -904,6 +909,12 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// REQ-AWAIT-INPUT (issue #625): only when armed, so an unflagged job's data is byte-identical, and at JOB level
 		// for resume's reason: `trigger` is copied verbatim into /job/event.json.
 		...(awaitInput === true && { awaitInput: true }),
+		// Issue #917: a console answer to a fresh-mode question, and the continuation an answer started. NAMED here, never
+		// collected (this builder keeps only what it lists, and a field left out would run the answer as a request, or the
+		// continuation without its answer); each asks for version 15, so an older worker defers it. At JOB level: `trigger`
+		// is copied verbatim into /job/event.json, and which record a job answers is the worker's business.
+		...(questionAnswer !== undefined && { questionAnswer: { id: questionAnswer.id, generation: questionAnswer.generation } }),
+		...(questionContinuation !== undefined && { questionContinuation: { id: questionContinuation.id, generation: questionContinuation.generation } }),
 		...(gates !== undefined && { gates }),
 		...(approvalRequestId !== undefined && { approvalRequestId }),
 		...(gateTimeout !== undefined && { gateTimeout }),

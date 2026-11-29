@@ -301,12 +301,16 @@ export function makeAzureHost({ orgUrl, fetchFn = fetch } = {}) {
 		if (target?.type === "pull_request") {
 			const repo = await repoOf(ref, token);
 			const pr = await get(`/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo?.id)}/pullrequests/${encodeURIComponent(target?.number)}?api-version=${API_VERSION}`, token);
-			return { labels: [], title: typeof pr?.title === "string" ? pr.title : "", body: typeof pr?.description === "string" ? pr.description : "" };
+			// Issue #917: a pull request's state for the question sweep, `completed` merged and `abandoned` closed.
+			const state = pr?.status === "completed" ? "merged" : pr?.status === "abandoned" ? "closed" : "open";
+			return { labels: [], title: typeof pr?.title === "string" ? pr.title : "", body: typeof pr?.description === "string" ? pr.description : "", state };
 		}
+		// Issue #917: a work item's state is not read (`state: null`): its closed states are a process template's own
+		// words, which this host does not know, so the question sweep leaves a work item's questions to expiry (an OQ).
 		const item = await get(`/${encodeURIComponent(project)}/_apis/wit/workitems/${encodeURIComponent(target?.number)}?fields=System.Tags,System.Title,System.Description&api-version=${API_VERSION}`, token);
 		const fields = item?.fields ?? {};
 		const labels = String(fields["System.Tags"] ?? "").split(";").map((tag) => tag.trim()).filter((tag) => tag !== "");
-		return { labels, title: typeof fields["System.Title"] === "string" ? fields["System.Title"] : "", body: typeof fields["System.Description"] === "string" ? fields["System.Description"] : "" };
+		return { labels, title: typeof fields["System.Title"] === "string" ? fields["System.Title"] : "", body: typeof fields["System.Description"] === "string" ? fields["System.Description"] : "", state: null };
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
