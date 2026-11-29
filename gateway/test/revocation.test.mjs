@@ -14,6 +14,12 @@ import { runGatewaySession } from "../src/session.mjs";
 const url = process.env.VALKEY_TEST_URL;
 const sha = value => createHash("sha256").update(value).digest("hex");
 const WATCHER_TOKEN = `pdc_${"w".repeat(43)}`;
+// Waits for a session to end by the wall clock, not by a count of event-loop turns: under a loaded runner a store round
+// trip can outlast any fixed number of turns (200 did, in CI). It returns as soon as an ending is there.
+async function untilEnded(ends, ms = 5000) {
+	const deadline = performance.now() + ms;
+	while (!ends.length && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 1));
+}
 
 /** A driver launched and authorized through the real broker, connected through the real store, attached as a session. */
 async function attachedDriver(t, { now, readTokens = file => ({ file }), readSessions = target => ({ sessions: [target] }) } = {}) {
@@ -41,7 +47,7 @@ async function attachedDriver(t, { now, readTokens = file => ({ file }), readSes
 	const driver = runGatewaySession({ ws, channel: { stream: new EventEmitter(), detach() {} }, store, intent: redeemed.intent, connectionId, browserHash, room: started.room, authRemainingMs: started.authRemainingMs, idleMinutes: 0, runtime: { inspect: async () => ({ ok: true }) }, audit: async () => {}, ...(now ? { now } : {}), setTimer: () => ({}), clearTimer: () => {}, onEnd: result => ends.push(result.reason) });
 	const acknowledge = async () => {
 		ws.emit("message", Buffer.from(JSON.stringify({ type: "sharing-seen", revision: started.room.rosterRevision })), false);
-		for (let turn = 0; turn < 200 && !ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+		await untilEnded(ends);
 	};
 	return { redis, prefix, real, store, broker, file, sessions, target, consoleOrigin, gatewayOrigin, launched, connectionId, browserHash, started, driver, ends, acknowledge, now };
 }
@@ -115,7 +121,7 @@ test("a tokens file the console cannot read ends the terminal as unconfirmed onc
 	assert.equal((await w.real.readIntent(w.launched.intentId)).state, "connected", "still nobody revoked it");
 	w.store.renewAttachment = async input => { const answer = await w.real.renewAttachment(input); at = 20 + GATEWAY_AUTH_MS; return answer; };
 	at = 20; await w.driver.tick();
-	for (let turn = 0; turn < 200 && !w.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+	await untilEnded(w.ends);
 	assert.deepEqual(w.ends, ["authorization-unavailable"], "Authorization could not be checked, never Operator session ended");
 });
 
@@ -141,7 +147,7 @@ test("a shell registration read that keeps failing ends the terminal as unconfir
 	assert.equal((await w.real.readIntent(w.launched.intentId)).state, "connected", "still nobody revoked it");
 	w.store.renewAttachment = async input => { const answer = await w.real.renewAttachment(input); at = 20 + GATEWAY_AUTH_MS; return answer; };
 	at = 20; await w.driver.tick();
-	for (let turn = 0; turn < 200 && !w.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+	await untilEnded(w.ends);
 	assert.deepEqual(w.ends, ["authorization-unavailable"], "Authorization could not be checked, never Operator session ended");
 });
 
@@ -161,7 +167,7 @@ test("a driver whose shell is gone or replaced ends as no longer registered thro
 			assert.deepEqual([stored.state, stored.reason], ["revoked", "shell-unregistered"], `${what}: the console revoked it for its shell`);
 			w.store.renewAttachment = async input => { const answer = await w.real.renewAttachment(input); at = readAt; return answer; };
 			at = 1; await w.driver.tick();
-			for (let turn = 0; turn < 200 && !w.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+			await untilEnded(w.ends);
 			assert.deepEqual(w.ends, [ending], `${what}, read at ${readAt}`);
 		}
 	}
@@ -180,7 +186,7 @@ test("a watcher of a gone shell reads that the shell is no longer registered, wh
 		assert.deepEqual(w.watcher.ends, [], `${what}: renewed, the watch stays`);
 		await change(w, shells);
 		await w.watcher.watch.tick();
-		for (let turn = 0; turn < 200 && !w.watcher.ends.length; turn++) await new Promise(resolve => setImmediate(resolve));
+		await untilEnded(w.watcher.ends);
 		assert.deepEqual(w.watcher.ends, [watcherEnding], what);
 	}
 });
