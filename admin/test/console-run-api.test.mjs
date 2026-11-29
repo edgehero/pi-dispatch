@@ -1017,3 +1017,23 @@ test("issue #998: /api/run carries where the main credential came from, rebuilt 
   // Raw records an agent's state document carries (its runs page) are rebuilt by the same closed list, not by shape alone.
   assert.deepEqual(agentReadProjection({ runs: [{ jobId: "gh-1", mainCredential: { source: "run-secret", variable: "OPENAI_API_KEY" } }, { jobId: "gh-2", mainCredential: { source: "made-up" } }] }).runs, [{ jobId: "gh-1", mainCredential: { source: "run-secret" } }, { jobId: "gh-2" }]);
 });
+
+test("issue #917: a park that names a question is answered by its record, never by a later run; an unreadable store leaves it unknown; /api/run names the question", async () => {
+  const QID = "a".repeat(64);
+  const parked = record("gh-q", { reason: "awaiting-input", target: "acme/web#22", question: { id: QID, generation: 1, role: "ask", mode: "resume", cue: "input" } });
+  const later = record("gh-later", { target: "acme/web#22", endedAt: iso(T0 + 60_000) });
+  const withQuestion = (answer) => ({ ...fakeFleet({ records: { "gh-q": parked, "gh-later": later }, runs: [later, parked], jobs: { "gh-q": { found: true, state: "completed", continuesAs: null } } }), question: async () => answer });
+  const open = await chatFactsOf(withQuestion({ question: { id: QID, state: "open", mode: "resume", cue: "input", options: "free-text", generation: 1, askCount: 1 } }), "gh-q", parked);
+  assert.equal(open.mode, "reply", "a later run on the item does not answer a question with an open record");
+  const done = await chatFactsOf(withQuestion({ question: { id: QID, state: "claimed", mode: "resume", cue: "input", options: "free-text", generation: 1, askCount: 1, answer: { continuation: "gh-later" } } }), "gh-q", parked);
+  assert.notEqual(done.mode, "reply");
+  assert.equal(done.newer.jobId, "gh-later");
+  const unknown = await chatFactsOf(withQuestion({ unreachable: true }), "gh-q", parked);
+  assert.notEqual(unknown.mode, "reply", "an unreadable store never offers a reply on a guess");
+  const c = await runConsole(withQuestion({ question: { id: QID, state: "open", mode: "resume", cue: "input", options: "free-text", generation: 1, askCount: 1 } }));
+  assert.deepEqual((await c.get("/api/run?id=gh-q")).json().question, { id: QID, role: "ask", mode: "resume", cue: "input", options: "free-text", state: "open", generation: 1, askCount: 1 });
+  // Asked again by a later run of the chain: this run's ask is no longer the open one, on the API (and so in the
+  // terminal chat and an agent's read) as on the run page.
+  const again = await runConsole(withQuestion({ question: { id: QID, state: "open", mode: "resume", cue: "input", options: "free-text", generation: 2, askCount: 1, runs: ["gh-later", "gh-q"] } }));
+  assert.equal((await again.get("/api/run?id=gh-q")).json().question.state, "asked-again");
+});

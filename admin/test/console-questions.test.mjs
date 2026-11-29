@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { actionAgentPolicy } from "../src/action-policy.mjs";
+import { PAGES } from "../src/console/pages.mjs";
+import { overviewNeeds } from "../src/console/panels/overview.mjs";
+import { QUESTION_STATE_WORDS, runQuestion } from "../src/console/panels/run.mjs";
+import { collect, TIMELINE_WORDS } from "../src/console/timeline.mjs";
+import { createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
+import { loadPageData } from "../src/console/pages.mjs";
+import { parkedQuestions } from "../src/console/panels/parked.mjs";
+import { chatFactsOf } from "../src/console/run-api.mjs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+/**
+ * Issue #917 on the console: the question RECORD is the only truth (DES-QUESTION-RECORD-IS-THE-TRUTH). A run that names
+ * a question is answered exactly when its record says so, never by a later run; a store that cannot be read is said,
+ * never replaced by the later-run rule; an open fresh question is a row of its own; and every surface shows the cue's
+ * fixed words, never model text. Canned at a fixed instant: nothing here reads a Valkey or the wall clock.
+ */
+
+const T0 = Date.UTC(2026, 10, 29, 12, 0, 0);
+const MIN = 60_000;
+const QID = "e".repeat(64);
+const iso = (ms) => new Date(ms).toISOString();
+const run = (jobId, over = {}) => ({ v: 1, jobId, kind: "github", target: "acme/web#1360", project: "web", outcome: "completed", reason: null, startedAt: iso(T0 - 30 * MIN), endedAt: iso(T0 - 20 * MIN), ...over });
+const record = (over = {}) => ({ id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", cue: "owner-decision", options: "approve-decline", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0 - 20 * MIN, firstAskedAt: T0 - 40 * MIN, expiresAt: T0 + 30 * 86_400_000, runs: ["gh-ask"], ...over });
+const store = (records) => ({ unreachable: null, records: new Map(records.map((r) => [r.id, r])), open: records.filter((r) => r.state === "open"), more: 0 });
+
+test("a resume-mode park that names a question is answered by its record alone: an unrelated later run does not clear it", () => {
+  const parked = run("gh-park", { reason: "awaiting-input", question: { id: QID, generation: 1, role: "ask", mode: "resume", cue: "input" } });
+  const unrelated = run("gh-label", { startedAt: iso(T0 - 10 * MIN), endedAt: iso(T0 - 5 * MIN) });
+  const open = readParkedRuns({ runs: [unrelated, parked], now: T0, questions: store([record({ mode: "resume", cue: "input", options: "free-text", askedRunId: "gh-park", generation: 1, askCount: 1 })]) });
+  assert.equal(open.length, 1);
+  assert.equal(open[0].answered, false, "a later run on the item does not answer a question that has a record");
+  assert.equal(open[0].question.cueWords, "Awaiting input");
+  const done = readParkedRuns({ runs: [parked], now: T0, unansweredOnly: true, questions: store([record({ mode: "resume", state: "claimed", askedRunId: "gh-park" })]) });
+  assert.deepEqual(done, [], "its record answered: gone from the waiting list");
+  // A legacy park (no question id) keeps the later-run rule.
+  const legacy = readParkedRuns({ runs: [unrelated, run("gh-old", { reason: "awaiting-input" })], now: T0, questions: store([]) });
+  assert.equal(legacy[0].answered, true);
+});
+
+test("a question store that cannot be read is said on every row that names one, never replaced by the later-run rule", () => {
+  const parked = run("gh-park", { reason: "awaiting-input", question: { id: QID, generation: 1, role: "ask", mode: "resume", cue: "decision" } });
+  const later = run("gh-later", { startedAt: iso(T0 - 5 * MIN), endedAt: iso(T0 - MIN) });
+  for (const questions of [null, { unreachable: "the question store could not be read", records: new Map(), open: [] }]) {
+    const rows = readParkedRuns({ runs: [later, parked], now: T0, unansweredOnly: true, questions });
+    assert.equal(rows.length, 1, "kept, since nobody knows it was answered");
+    assert.equal(rows[0].answered, null);
+    assert.deepEqual([rows[0].question.state, rows[0].question.cueWords], ["unreachable", "Awaiting decision"]);
+  }
+  // A record gone: unknown while the run is young enough to have one, answered after.
+  const gone = readParkedRuns({ runs: [parked], now: T0, questions: store([]) });
+  assert.deepEqual([gone[0].answered, gone[0].question.state], [null, "unknown"]);
+  const old = readParkedRuns({ runs: [parked], now: T0 + 40 * 86_400_000, questions: store([]) });
+  assert.equal(old[0].answered, true);
+  assert.equal(questionViewOf({ newer: true, id: QID }).state, "newer");
+});
+
+test("an open fresh question is a row of its own, from its ask, with the asking run's project, and the asking run stays a plain completed run", () => {
+  const asking = run("gh-ask");
+  const rows = readParkedRuns({ runs: [asking], now: T0, unansweredOnly: true, questions: store([record()]) });
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].jobId, rows[0].target, rows[0].kind, rows[0].project, rows[0].parkedAt, rows[0].answered], ["gh-ask", "acme/web#1360", "github", "web", T0 - 20 * MIN, false]);
+  assert.deepEqual([rows[0].question.mode, rows[0].question.cueWords, rows[0].question.askCount], ["fresh", "Awaiting owner decision", 2]);
+  assert.equal(JSON.stringify(rows).includes("text"), false, "no question text in a row");
+  // Answered, withdrawn or closed: no row.
+  for (const state of ["answered", "claimed", "withdrawn", "closed", "expired", "superseded"]) assert.deepEqual(readParkedRuns({ runs: [asking], now: T0, questions: store([record({ state })]) }), [], state);
+});
+
+test("Runs by project: the asking run keeps its green completed pill, and the question is the purple parked item under its cue's words", () => {
+  const asking = { jobId: "gh-ask", target: "acme/web#1360", project: "web", host: "build3", outcome: "completed", reason: null, startedAt: T0 - 30 * MIN, endedAt: T0 - 20 * MIN };
+  const parked = readParkedRuns({ runs: [run("gh-ask")], now: T0, unansweredOnly: true, questions: store([record()]) });
+  const items = collect({ now: T0, start: T0 - 120 * MIN, recorded: false, runs: [asking], active: [], hostJobs: [], waiting: null, parked });
+  const kinds = items.map((i) => [i.kind, i.word]);
+  assert.deepEqual(kinds, [["ok", TIMELINE_WORDS.completed], ["parked", "awaiting owner decision"]]);
+  // An archive page draws the completed run alone.
+  const archive = collect({ now: T0, start: T0 - 120 * MIN, recorded: true, runs: [asking], active: [], hostJobs: [], waiting: null, parked: [] });
+  assert.deepEqual(archive.map((i) => i.kind), ["ok"]);
+});
+
+test("Needs you: a purple row with the cue's words, the item linked, Answer to the Parked page for an operator, and the headline counts it", () => {
+  const parked = readParkedRuns({ runs: [run("gh-ask")], now: T0, unansweredOnly: true, questions: store([record()]) }).map((p) => ({ ...p, answering: false }));
+  const snapshot = { parked, parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
+  const draw = (role) => String(overviewNeeds({ page: "overview", role, readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
+  const operator = draw("operator");
+  assert.match(operator, /Awaiting owner decision/);
+  assert.match(operator, /href="https:\/\/github\.com\/acme\/web\/issues\/1360" rel="noreferrer noopener" target="_blank"/, "the item, linked out");
+  assert.match(operator, /href="\/parked"[^>]*>[^<]*Answer/, "Answer goes where the question is answered");
+  assert.ok(!operator.includes("owner-only"), "no model text");
+  assert.match(draw("viewer"), /href="\/run\?id=gh-ask"[^>]*>[^<]*Open/);
+});
+
+test("the run page's Question card: the outcome stays the run's own, the card says the record's state, and only an operator sees the private copy, escaped", () => {
+  const view = (role, question, asked = { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" }) => ({ page: "run", role, readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: asked }) }, question } });
+  const open = { question: { ...questionViewOf(record()), target: "acme/web#1360", kind: "github", flow: "review", text: "Merge <b>it</b>?" } };
+  const operator = String(runQuestion(view("operator", open)));
+  assert.match(operator, /<b>Awaiting owner decision<\/b>: open, waiting for an answer\./);
+  assert.match(operator, /Asked 2 times, without a saved conversation/);
+  assert.match(operator, /This run asked it\./);
+  assert.ok(operator.includes("Merge &lt;b&gt;it&lt;/b&gt;?"), "the private copy, escaped");
+  assert.ok(!String(runQuestion(view("viewer", open))).includes("Merge"), "never for a viewer");
+  const continued = { question: { ...questionViewOf(record({ state: "claimed", answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } };
+  assert.match(String(runQuestion(view("viewer", continued))), /answered, and its flow continued with the answer, as <a[^>]*href="\/run\?id=gh-question-eeeeeeeeeeee-2"/);
+  const merged = { question: { ...questionViewOf(record({ state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } };
+  assert.match(String(runQuestion(view("viewer", merged))), /closed because its item was merged\./);
+  assert.match(String(runQuestion(view("viewer", { unreachable: true }))), new RegExp(QUESTION_STATE_WORDS.unreachable.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.equal(String(runQuestion({ ...view("viewer", open), data: { run: { record: run("gh-plain") } } })), "", "a run that touched no question draws no card");
+});
+
+test("only a person answers or withdraws a question: both actions are person-only, and no agent tool reaches either", () => {
+  for (const name of ["question-answer", "question-withdraw"]) {
+    assert.equal(actionAgentPolicy(name).mode, "person", name);
+    assert.deepEqual([...actionAgentPolicy(name).tools], [], `${name}: no tool entry point`);
+  }
+});
+
+test("readOpenQuestions reads the index and the named records, publicly, and says when the store did not answer", async () => {
+  const raw = (over) => JSON.stringify({ version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: "PRIVATE", continueJobJson: "{}", ...over });
+  const redis = { async get() { return null; }, async zrevrange() { return [QID]; }, async zcard() { return 1; }, async mget(...keys) { return keys.map(() => raw()); } };
+  const got = await readOpenQuestions({ redis });
+  assert.equal(got.unreachable, null);
+  assert.equal(got.open.length, 1);
+  assert.equal(JSON.stringify([...got.records.values()]).includes("PRIVATE"), false, "no text leaves the store read");
+  const down = await readOpenQuestions({ redis: { async get() { return null; }, async zrevrange() { throw new Error("ECONNREFUSED"); } } });
+  assert.equal(down.unreachable, "the question store could not be read");
+  assert.deepEqual(down.open, []);
+});
+
+// ---- one question, one waiting run: a resume chain that asked again (issue #917) ----
+
+test("a resume chain that asked again under the same key leaves ONE waiting row, the newest asker's, on Parked and Needs you", () => {
+  const ask = (jobId, at, generation) => run(jobId, { reason: "awaiting-input", startedAt: iso(at - MIN), endedAt: iso(at), question: { id: QID, generation, role: "ask", mode: "resume", cue: "input" } });
+  const runs = [ask("gh-B", T0 - 5 * MIN, 2), ask("gh-A", T0 - 60 * MIN, 1)];
+  const reopened = record({ mode: "resume", cue: "input", options: "free-text", generation: 2, askCount: 1, askedRunId: "gh-B", askedAt: T0 - 5 * MIN, runs: ["gh-B", "gh-A"] });
+  const rows = readParkedRuns({ runs, now: T0, unansweredOnly: true, questions: store([reopened]) });
+  assert.deepEqual(rows.map((r) => r.jobId), ["gh-B"], "A was continued by B, which asked again");
+  const all = readParkedRuns({ runs, now: T0, questions: store([reopened]) });
+  assert.deepEqual(all.map((r) => [r.jobId, r.answered, r.question.state]), [["gh-B", false, "open"], ["gh-A", true, "asked-again"]]);
+  const snapshot = { parked: rows.map((p) => ({ ...p, answering: false })), parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
+  const needs = String(overviewNeeds({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
+  assert.equal((needs.match(/Awaiting input/g) ?? []).length, 1, "one question, one row");
+});
+
+test("the run API and the run page read the chain's older run as continued, not waiting; the CLI's reply view is not offered for it", async () => {
+  const askedA = { id: QID, generation: 1, role: "ask", mode: "resume", cue: "input" };
+  const reopened = questionViewOf(record({ mode: "resume", cue: "input", options: "free-text", generation: 2, askCount: 1, askedRunId: "gh-B", runs: ["gh-B", "gh-A"] }));
+  const recordA = run("gh-A", { reason: "awaiting-input", question: askedA });
+  const fleet = {
+    question: async () => ({ question: { ...reopened, target: "acme/web#1360", kind: "github" } }),
+    jobStatus: async () => ({ found: false, state: null }),
+  };
+  // No newer-run search: the record alone answers, naming the run that continued A and asked again.
+  const facts = await chatFactsOf(fleet, "gh-A", recordA, { searchNewer: "none", now: () => T0 });
+  assert.deepEqual(facts.newer, { known: true, jobId: "gh-B" }, JSON.stringify(facts));
+  const factsB = await chatFactsOf(fleet, "gh-B", run("gh-B", { reason: "awaiting-input", question: { ...askedA, generation: 2 } }), { searchNewer: "none", now: () => T0 });
+  assert.deepEqual(factsB.newer, { known: true, jobId: null }, "B is the one waiting");
+  const card = String(runQuestion({ page: "run", role: "viewer", readOnly: false, query: { id: "gh-A" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: recordA }, question: { question: { ...reopened, target: "acme/web#1360", kind: "github" } } } }));
+  assert.ok(card.includes(QUESTION_STATE_WORDS["asked-again"]), card);
+  assert.ok(!card.includes(QUESTION_STATE_WORDS.open), "not waiting");
+  const cardB = String(runQuestion({ page: "run", role: "viewer", readOnly: false, query: { id: "gh-B" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-B", { reason: "awaiting-input", question: { ...askedA, generation: 2 } }) }, question: { question: { ...reopened, target: "acme/web#1360", kind: "github" } } } }));
+  assert.ok(cardB.includes(QUESTION_STATE_WORDS.open), "the newest asker waits");
+});
+
+test("the run page asks the store for the question's private copy on an operator's load alone", async () => {
+  const asked = [];
+  const asking = run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } });
+  const deps = { now: () => T0, fleet: { runById: async () => ({ record: asking, source: "local" }), question: async (_id, opts) => (asked.push(opts?.withText === true), { question: { ...questionViewOf(record()), target: "acme/web#1360", kind: "github" } }) } };
+  for (const who of [{ role: "operator" }, { live: true }, { role: "viewer" }, { role: "agent" }, {}, { live: true, role: "viewer" }]) await loadPageData("run", { id: "gh-ask" }, deps, who);
+  assert.deepEqual(asked, [true, true, false, false, false, false]);
+});
+
+// ---- past the read's bound, and the fleet reader's fold ----
+
+test("open questions past the console's read bound are counted and said on Parked and Needs you, never cut silently", async () => {
+  const raw = (id, over = {}) => JSON.stringify({ version: 1, id, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], ...over });
+  const ids = ["a", "b", "c", "d"].map((c) => c.repeat(64));
+  const redis = { async get() { return null; }, async zrevrange(_k, start, stop) { return ids.slice(start, stop + 1); }, async zcard() { return ids.length; }, async mget(...keys) { return keys.map((k) => raw(k.slice(-64))); } };
+  const got = await readOpenQuestions({ redis, limit: 2 });
+  assert.equal(got.open.length, 2);
+  assert.equal(got.more, 2, "the two the bound left out");
+  const named = await readOpenQuestions({ redis, limit: 2, ids: [ids[3]] });
+  assert.equal(named.more, 1, "one a run named was read, so only one is not shown");
+  const snapshot = { parked: [], parkedUnreachable: null, parkedQuestionsMore: 3, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
+  const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } };
+  const parked = String(parkedQuestions(view));
+  assert.match(parked, /3 more open questions are not shown: the console reads the newest 200/);
+  assert.ok(!parked.includes("Nothing is parked."), "not the empty state");
+  const needs = String(overviewNeeds({ ...view, page: "overview" }));
+  assert.match(needs, /3 more open questions are not shown/);
+  assert.ok(!needs.includes("All clear"));
+});
+
+test("the fleet reader: a fresh row is never marked answering by an unrelated job, an unreadable store is said and leaves the count unknown, and the rows past the bound count", async () => {
+  const logsDir = tempDir("pd-917-fold-");
+  writeFileSync(join(logsDir, "gh-ask.json"), JSON.stringify({ v: 1, ...run("gh-ask") }));
+  const rawRecord = JSON.stringify({ version: 1, ...record(), key: "owner-decision", text: "PRIVATE", continueJobJson: "{}" });
+  const filler = Array.from({ length: 200 }, (_, i) => [i.toString(16).padStart(64, "0"), T0 - 90 * MIN - i]);
+  const keys = { "run:question:open": { zset: [[QID, T0 - 20 * MIN], ...filler] }, [`run:question:q:${QID}`]: rawRecord };
+  const unrelated = { id: "gh-label-1", name: "github", data: { kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "fix" } };
+  const queue = { name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return { waiting: 1, active: 0, paused: 0, delayed: 0, failed: 0 }; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs(states) { return states.includes("waiting") ? [unrelated] : []; }, async close() {} };
+  const reader = (redis) => createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  const fleet = reader(keyedRedis(keys));
+  try {
+    const snap = await fleet.snapshot();
+    assert.equal(snap.parkedUnreachable, null);
+    const row = snap.parked.find((p) => p.question?.id === QID);
+    assert.ok(row, JSON.stringify(snap.parked));
+    assert.equal(row.answering, false, "a job queued on the item answers nothing: only a bound reply does");
+    assert.equal(snap.parkedQuestionsMore, 1, "the 201st open question");
+    assert.equal(await fleet.parkedCount(), 2, "the row read, and the one past the bound");
+    const needs = String(overviewNeeds({ page: "overview", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot: snap } }));
+    assert.match(needs, /Awaiting owner decision/);
+    assert.ok(!needs.includes("being answered now"));
+  } finally {
+    await fleet.dispose();
+  }
+  const down = keyedRedis(keys);
+  down.zrevrange = async () => { throw new Error("ECONNREFUSED"); };
+  const blind = reader(down);
+  try {
+    const snap = await blind.snapshot();
+    assert.match(String(snap.parkedUnreachable), /question store could not be read/, "said, never an empty list");
+    assert.equal(await blind.parkedCount(), null, "a count the store did not answer is not known");
+  } finally {
+    await blind.dispose();
+  }
+});
+
+test("the console's day counts for a question come from the record store's constants, never written out", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { QUESTION_EXPIRY_MS } = await import("@edgehero/pi-dispatch/question-record");
+  const { FORGE_JOB_RETENTION_DAYS } = await import("@edgehero/pi-dispatch/retention");
+  const { PARKED_HOW } = await import("../src/console/panels/parked.mjs");
+  const days = QUESTION_EXPIRY_MS / 86_400_000;
+  assert.ok(PARKED_HOW.includes(`expires after ${days} days`));
+  assert.ok(QUESTION_STATE_WORDS.expired.includes(`${days} days`));
+  assert.ok(QUESTION_STATE_WORDS.unknown.includes(`${FORGE_JOB_RETENTION_DAYS} days`));
+  for (const file of ["../src/console/panels/parked.mjs", "../src/console/panels/run.mjs"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /(?:after|unanswered after|within|job's) (?:30|31) days/, `${file}: a question's days are derived`);
+  }
+});
+
+test("the run page offers an operator Withdraw on an answered question, saying a cancel of its queued run does not hold", async () => {
+  const { QUESTION_ANSWERED_STOP } = await import("../src/console/panels/run.mjs");
+  const view = (role, state, readOnly = false) => ({ page: "run", role, readOnly, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } }) }, question: { question: { ...questionViewOf(record({ state, answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } } } });
+  const operator = String(runQuestion(view("operator", "answered")));
+  assert.match(operator, /<form class="act qform" data-action="question-withdraw"[^]*name="questionId" value="e{64}"[^]*name="generation" value="2"/);
+  assert.ok(operator.includes(QUESTION_ANSWERED_STOP.replace(/'/g, "&#39;")));
+  assert.ok(!String(runQuestion(view("viewer", "answered"))).includes('data-action="question-withdraw"'), "never for a viewer");
+  assert.ok(!String(runQuestion(view("operator", "answered", true))).includes('data-action="question-withdraw"'), "nor on a read-only console");
+  assert.ok(!String(runQuestion(view("operator", "claimed"))).includes('data-action="question-withdraw"'), "a claimed question ran");
+});

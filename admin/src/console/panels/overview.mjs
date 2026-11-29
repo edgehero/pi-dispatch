@@ -51,6 +51,7 @@ import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_PROJECT_RE, DEFER_TIME_MA
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
+import { forgeLinkOf, OPEN_QUESTIONS_MAX } from "../../read-model.mjs";
 import { NO_EXPLANATION, docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -84,7 +85,7 @@ export const OVERVIEW_UNREAD_HEADLINE = "Valkey could not be read; the next refr
 export const OVERVIEW_UNREAD_TEXT = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
 /** Needs you's definition, under its numbers: drawn with them, so not under "0 nothing needs you" (the card's). */
-export const NEEDS_DEFINITION = "A question is a parked run nobody has answered; to fix is a failed job the queue still keeps whose work has not been done since, or a registered host whose doctor fails.";
+export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, or a registered host whose doctor fails.";
 
 /**
  * Issue #897: the failed jobs Needs you leaves out because a later run of the same work completed (`supersededBy`,
@@ -224,6 +225,20 @@ function hrefTo(view, name, query = null, fallback = null) {
 
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
 const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
+
+/**
+ * A question row's words (issue #917), linked out to its item where `forgeLinkOf` builds a link from the deployment's env,
+ * else as they are.
+ */
+function itemLinkOf(p, env, words) {
+  const href = typeof p?.target === "string" && p.target !== "" ? forgeLinkOf(p, env ?? {}) : null;
+  if (typeof href !== "string") return html`<span>${words}</span>`;
+  try {
+    return ui.outLink({ href, label: words });
+  } catch {
+    return html`<span>${words}</span>`;
+  }
+}
 
 // ---- small words ----------------------------------------------------------------------------------------------------------
 
@@ -371,8 +386,10 @@ function needsOf(s) {
   const day = { read: dayRead, floor: dayRead && s.failures24hFloor === true, failed: dayRead ? s.failures24h : 0, refused: dayRead && Number.isSafeInteger(s.refusals24h?.count) && s.refusals24h.count > 0 ? s.refusals24h.count : 0 };
   const read = unread.length === 0;
   const noWorker = workers.none;
-  const clear = read && !noWorker && questions.length === 0 && fix === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, answering, failedRows, failedJobs, superseded, failingHosts, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
+  const questionsMore = parkedRead ? questionsNotShown(s) : 0;
+  const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
+  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -411,7 +428,8 @@ export function overviewHeadline(view) {
   const running = runningText(s);
   if (need.clear) return html`All clear. ${capFirst(running)}, nothing needs you.`;
   // What was read, counted; a read that failed adds nothing here (its list is empty) and is said after.
-  const parts = [...(need.questions.length > 0 ? [plural(need.questions.length, "question")] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
+  const asked = need.questions.length + need.questionsMore;
+  const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
   // With no worker online the line leads with it: nothing in line runs until one starts, which needs the person first.
   const lead = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `Needs you: ${parts.join(" and ")}. ` : ""}`;
   if (!need.read) {
@@ -455,6 +473,17 @@ function needsBig(known, n, { one, many, status, href }) {
   return ui.big({ n: "-", label: `${many}: not known`, href });
 }
 
+/** Issue #917: how many open questions the console's read did not reach (`parkedQuestionsMore`), 0 for none or unknown. */
+export function questionsNotShown(s) {
+  const n = s?.parkedQuestionsMore;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
+/** The sentence for them: the console reads the newest OPEN_QUESTIONS_MAX open questions, and says what it left out. */
+export function questionsNotShownText(n) {
+  return `${count(n)} more open ${n === 1 ? "question is" : "questions are"} not shown: the console reads the newest ${count(OPEN_QUESTIONS_MAX)} open questions a skill asked. Answer or withdraw some, and the rest appear.`;
+}
+
 export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   const need = needsOf(s);
   const act = canAct(view);
@@ -465,8 +494,15 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   for (const p of need.questions) {
     const href = runHref(view, p.jobId);
     const project = projectId(p.project) ?? projects.get(p.jobId) ?? null;
+    // Issue #917: a row that stands for a question record says its cue's fixed words, linked out to its item, in place of
+    // the run's id (a row this narrow holds one of them: the run is on the Parked page and behind Open); a fresh one is
+    // answered on the Parked page, since its run completed.
+    const words = typeof p?.question?.cueWords === "string" ? p.question.cueWords : null;
+    const fresh = p?.question?.mode === "fresh";
+    const items = words === null ? idItems(project, String(p.jobId ?? "-")) : [...(project === null ? [] : [ui.ptag(project)]), itemLinkOf(p, view?.env, words)];
     // Answer where this page can take the answer (an operator on a console that takes changes); else the run's page.
-    rows.push({ pill: ui.rowPill({ icon: "parked", status: "parked", items: idItems(project, String(p.jobId ?? "-")), action: href === null ? null : { label: act ? "Answer" : "Open", href } }), tagless: project === null });
+    const action = fresh && act ? { label: "Answer", href: hrefTo(view, "parked") } : href === null ? null : { label: act ? "Answer" : "Open", href };
+    rows.push({ pill: ui.rowPill({ icon: "parked", status: "parked", items, action }), tagless: project === null });
   }
   for (const j of need.failedRows) {
     const id = typeof j?.jobId === "string" ? j.jobId : null;
@@ -488,16 +524,17 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   const more = hidden > 0 ? html`<p class="card__sub">And ${count(hidden)} more: see <a href="${hrefTo(view, "parked")}">Parked</a> and <a href="${hrefTo(view, "fleet")}">Fleet</a>.</p>` : null;
   // The 0 and its "nothing needs you" only where all four reads were made and found nothing, and a worker is online to
   // run what is in line; else the two numbers, each a count, a floor or "not known".
-  const zero = need.read && !need.noWorker && need.questions.length === 0 && need.fix === 0;
+  const zero = need.read && !need.noWorker && need.questions.length === 0 && need.questionsMore === 0 && need.fix === 0;
+  const notShown = need.questionsMore > 0 ? html`<p class="card__sub"><a href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a></p>` : null;
   const head = zero
     ? ui.kpi(count(0), NEEDS_EMPTY.title)
-    : html`<div class="bigpair">${needsBig(need.questionsKnown, need.questions.length, { one: "question", many: "questions", status: "parked", href: hrefTo(view, "parked") })}${needsBig(need.fixKnown, need.fix, { one: "to fix", many: "to fix", status: "failed", href: hrefTo(view, "fleet") })}</div>`;
+    : html`<div class="bigpair">${needsBig(need.questionsKnown, need.questions.length + need.questionsMore, { one: "question", many: "questions", status: "parked", href: hrefTo(view, "parked") })}${needsBig(need.fixKnown, need.fix, { one: "to fix", many: "to fix", status: "failed", href: hrefTo(view, "fleet") })}</div>`;
   // An unread registry says, beside the doctors it leaves uncounted, that whether a worker is online is not known either
   // where the queue sees none connected (BullMQ's list answers that alone).
   const part = registryReadInPart(s);
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : UNREAD[key]);
   const notes = [...(need.noWorker ? [NO_WORKER_TEXT] : []), ...need.unread.map(unreadText), ...(shown.some((r) => r.tagless) ? [NEEDS_UNKNOWN_PROJECT_TEXT] : [])];
-  const body = html`${head}${shown.length > 0 ? html`<ul class="rows">${shown.map((r) => r.pill)}</ul>` : null}${more}${answering}${superseded}${need.clear ? ui.empty({ status: "ok", icon: "done", title: "All clear", body: NEEDS_EMPTY.body }) : null}${notes.map((n) => html`<p class="card__sub">${n}</p>`)}${dayLine(need.day, view)}${zero ? null : html`<p class="card__sub">${NEEDS_DEFINITION}</p>`}`;
+  const body = html`${head}${shown.length > 0 ? html`<ul class="rows">${shown.map((r) => r.pill)}</ul>` : null}${more}${notShown}${answering}${superseded}${need.clear ? ui.empty({ status: "ok", icon: "done", title: "All clear", body: NEEDS_EMPTY.body }) : null}${notes.map((n) => html`<p class="card__sub">${n}</p>`)}${dayLine(need.day, view)}${zero ? null : html`<p class="card__sub">${NEEDS_DEFINITION}</p>`}`;
   return ui.card({ title: "Needs you", body });
 });
 

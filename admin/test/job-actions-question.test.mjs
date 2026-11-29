@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+import { planQuestionAnswer, planQuestionWithdraw, QUESTION_UNREAD, withdrawQuestion } from "../src/job-actions.mjs";
+
+/**
+ * Issue #917: the console's plans for a question a skill asked. An answer names the record and the generation the page
+ * drew; every refusal is said before anything is queued; the job it plans is the answer job the worker binds before
+ * any spend, queued on the shared queue, with the asking trigger's cap as its reserve. A withdraw is the operator's,
+ * kept on the record as a digest of the token's name.
+ */
+
+const T0 = Date.UTC(2026, 10, 29, 12, 0, 0);
+const QID = "c".repeat(64);
+const record = (over = {}) => ({ version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: "PRIVATE question", continueJobJson: JSON.stringify({ kind: "github", provider: "openai", model: "gpt-test", maxCostUsd: "1.50" }), ...over });
+const reading = (raw) => () => ({ on() {}, disconnect() {}, async get() { return raw; } });
+const plan = (raw, over = {}) => planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", redisFn: reading(raw), random: () => Buffer.alloc(8, 1), now: () => T0, ...over });
+
+test("an approve-decline question plans the answer job from its record: the decision as the comment, the record named, the shared queue, no text of the question", async () => {
+  const got = await plan(JSON.stringify(record()), { decision: "decline", text: "  split the change  " });
+  assert.equal(got.refusal, undefined, got.refusal);
+  const p = got.plan;
+  assert.deepEqual([p.kind, p.id, p.generation, p.forge, p.queue, p.target, p.cue, p.options], ["question-answer", QID, 2, "github", "pi-jobs", "acme/web#1360", "owner-decision", "approve-decline"]);
+  assert.deepEqual(p.job.questionAnswer, { id: QID, generation: 2 });
+  assert.equal(p.job.trigger.comment.body, "/decline split the change");
+  assert.deepEqual(p.job.console, { by: "ops" });
+  assert.match(p.job.trigger.deliveryId, /^console-[a-f0-9]{16}$/);
+  assert.equal(JSON.stringify(p).includes("PRIVATE"), false, "the question's text is never in a plan");
+  assert.equal((await plan(JSON.stringify(record()), { decision: "approve" })).plan.job.trigger.comment.body, "/approve");
+});
+
+test("every refusal is said before anything is queued: a stale generation, a closed question, the wrong kind of answer, an unreadable store", async () => {
+  const says = async (raw, over) => (await plan(raw, over)).refusal;
+  assert.match(await says(JSON.stringify(record()), { generation: 1, decision: "approve" }), /asked again since the page was drawn/);
+  assert.match(await says(JSON.stringify(record({ state: "answered" })), { decision: "approve" }), /no longer open \(answered\)/);
+  assert.match(await says(JSON.stringify(record({ mode: "resume" })), { decision: "approve" }), /answer its parked run instead/);
+  assert.match(await says(JSON.stringify(record()), { text: "yes" }), /takes a decision/);
+  assert.match(await says(JSON.stringify(record({ options: "free-text" })), { decision: "approve" }), /takes a written answer/);
+  assert.match(await says(JSON.stringify(record({ options: "free-text" })), { text: "" }), /./, "an empty answer");
+  assert.match(await says(null, { decision: "approve" }), /record is gone/);
+  assert.equal(await says(JSON.stringify({ version: 2, id: QID }), { decision: "approve" }), QUESTION_UNREAD, "a newer release's record");
+  assert.equal(await says(JSON.stringify(record()), { decision: "maybe" }), "a decision is approve or decline; nothing was queued");
+  assert.match(await says(JSON.stringify(record()), { by: "panel", decision: "approve" }), /other than the panel's/);
+  assert.match(await says(JSON.stringify(record()), { id: "x", decision: "approve" }), /record's id and the generation/);
+  const down = await planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", decision: "approve", redisFn: () => ({ on() {}, disconnect() {}, async get() { throw new Error("ECONNREFUSED"); } }), now: () => T0 });
+  assert.equal(down.refusal, QUESTION_UNREAD);
+});
+
+test("a withdraw plan names an open question of the generation the page drew, and refuses anything else", async () => {
+  const withdraw = (raw, generation = 2) => planQuestionWithdraw({ url: "redis://unused", id: QID, generation, redisFn: reading(raw), now: () => T0 });
+  assert.deepEqual((await withdraw(JSON.stringify(record()))).plan, { kind: "question-withdraw", id: QID, generation: 2, target: "acme/web#1360", cue: "owner-decision" });
+  assert.match((await withdraw(JSON.stringify(record()), 1)).refusal, /asked again since the page was drawn/);
+  assert.match((await withdraw(JSON.stringify(record({ state: "withdrawn" })))).refusal, /no longer open \(withdrawn\)/);
+  // Answered and not yet claimed: withdrawing it is how an operator stops its new run (a cancel is queued again).
+  const answered = record({ state: "answered", answer: { decisionId: "gh-c-1", actor: { kind: "forge", id: "h" }, text: "/approve", at: T0, continuation: "gh-question-cccccccccccc-2" } });
+  assert.deepEqual((await withdraw(JSON.stringify(answered))).plan, { kind: "question-withdraw", id: QID, generation: 2, target: "acme/web#1360", cue: "owner-decision", answered: true });
+  assert.match((await withdraw(JSON.stringify({ ...answered, state: "claimed" }))).refusal, /already started its new run/, "a claimed one ran");
+  assert.match((await withdraw(null)).refusal, /record is gone/);
+  assert.deepEqual(await withdrawQuestion({ kind: "other" }, { url: "redis://unused", by: "ops" }), { refusal: "not a question-withdraw plan" });
+});
+
+const url = process.env.VALKEY_TEST_URL;
+const skip = url ? false : "VALKEY_TEST_URL not set; the withdraw is a script on the record";
+test("the operator's withdraw ends an open question on the store, keeping the token name as a digest, and a moved record refuses", { skip }, async () => {
+  const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
+  const { makeQuestionStore, questionId, questionKeys } = await import("@edgehero/pi-dispatch/question-record");
+  const redis = makeRedisClient(url);
+  redis.on("error", () => {});
+  const repo = `acme/withdraw-${randomBytes(6).toString("hex")}`;
+  const store = makeQuestionStore({ redis, now: () => T0 });
+  try {
+    const opened = await store.publish({ kind: "github", repo, target: { type: "issue", number: 7 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", mode: "fresh", runId: "gh-ask", at: T0, text: "Q?", continueJob: { kind: "github" } });
+    assert.ok(opened.ok, JSON.stringify(opened));
+    const id = opened.record.id;
+    const done = await withdrawQuestion({ kind: "question-withdraw", id, generation: 1 }, { url, by: "ops", now: () => T0 + 1 });
+    assert.deepEqual(done, { ok: true });
+    const after = (await store.read(id)).record;
+    assert.equal(after.state, "withdrawn");
+    assert.equal(after.closed.cause, "operator");
+    assert.match(after.closed.by, /^[a-f0-9]{64}$/, "a digest of the token's name, never the name");
+    assert.equal(JSON.stringify(after).includes("\"ops\""), false);
+    assert.deepEqual(await withdrawQuestion({ kind: "question-withdraw", id, generation: 1 }, { url, by: "ops", now: () => T0 + 2 }), { ok: true }, "the same operator's withdraw again is the same withdraw");
+    assert.match((await withdrawQuestion({ kind: "question-withdraw", id, generation: 1 }, { url, by: "ada", now: () => T0 + 3 })).invalid, /changed since the preview/);
+  } finally {
+    // By name, never by matching the stored JSON (its codec writes `/` as `\/`): this record's key, its item set and
+    // its entries in the deployment prefix's indexes.
+    const keys = questionKeys();
+    const id = questionId({ kind: "github", repo, target: { type: "issue", number: 7 }, flow: "review", key: "owner-decision" });
+    await redis.del(keys.record(id), keys.item({ kind: "github", repo, target: { type: "issue", number: 7 } }));
+    for (const index of [keys.open, keys.due, keys.check]) await redis.zrem(index, id);
+    await redis.quit();
+  }
+});
+
+test("a parked run is answered by its record first: answered, or its chain asked again, refuses before any later-run rule or queue read", async () => {
+  const { planParkedAnswer } = await import("../src/job-actions.mjs");
+  const { writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tempDir } = await import("./helpers/temp-dir.mjs");
+  const logsDir = tempDir("pd-917-parked-");
+  const triggersPath = join(logsDir, "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ triggers: [] }));
+  const iso = (ms) => new Date(ms).toISOString();
+  writeFileSync(join(logsDir, "gh-A.json"), JSON.stringify({ v: 1, jobId: "gh-A", kind: "github", target: "acme/web#1360", flow: "review", outcome: "completed", reason: "awaiting-input", startedAt: iso(T0 - 120_000), endedAt: iso(T0 - 60_000), question: { id: QID, generation: 1, role: "ask", mode: "resume", cue: "input" } }));
+  const resume = (over) => JSON.stringify(record({ mode: "resume", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "gh-A", sessionKey: "s", host: "h", continueJobJson: undefined, ...over }));
+  const plan = (raw) => planParkedAnswer({ url: "redis://unused", logsDir, jobId: "gh-A", text: "use the staging bucket", by: "ops", triggersPath, runsFn: async () => [], redisFn: () => ({ on() {}, disconnect() {}, async get(key) { return key.endsWith(`q:${QID}`) ? raw : null; }, async hgetall() { return {}; }, async smembers() { return []; } }), queueFn: () => { throw new Error("no queue is read for an answered park"); }, now: () => T0 });
+  assert.match((await plan(resume({ state: "claimed", answer: { decisionId: "gh-B", actor: { kind: "resume", id: "resume" }, text: "", at: T0, continuation: "gh-B" } }))).refusal, /already answered or its question closed \(claimed\)/, "no later run is known, the record says");
+  assert.match((await plan(resume({ generation: 2, askedRunId: "gh-B", runs: ["gh-B", "gh-A"] }))).refusal, /gh-B continued it and asked again/);
+});

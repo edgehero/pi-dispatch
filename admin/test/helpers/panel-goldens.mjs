@@ -500,6 +500,13 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
   return markLive(String(out.html), "on");
 }
 
+/** Issue #917: a fresh-mode owner decision a review asked, as the run record names it and as its question record reads. */
+const QUESTION_ID = "f".repeat(64);
+const QUESTION_ASKED = Object.freeze({ id: QUESTION_ID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" });
+const QUESTION_VIEW = Object.freeze({ id: QUESTION_ID, state: "open", mode: "fresh", cue: "owner-decision", cueWords: "Awaiting owner decision", options: "approve-decline", askCount: 2, generation: 2, askedRunId: "gh-pulse", askedAt: NOW - 26 * MIN, firstAskedAt: NOW - 90 * MIN, expiresAt: NOW + 30 * 24 * HOUR, kind: "github", target: "acme/web#1360", flow: "review" });
+/** The fresh question's own row on the Parked page and Needs you, as `readParkedRuns` adds it. */
+const questionRow = (over = {}) => ({ jobId: "gh-pulse", kind: "github", target: "acme/web#1360", project: "web", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: null, answering: false, question: { ...QUESTION_VIEW, ...over } });
+
 /** A parked row as the snapshot's `parked` list holds one, `over` setting what it is about. */
 const parkedRow = (over) => ({ jobId: "gh-2f6a", kind: "github", target: "acme/api#131", project: "api", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: 1, pendingScan: { jobId: null }, ...over });
 
@@ -978,6 +985,12 @@ const RUN_CARD_STATES = {
   "run-artifacts-elsewhere-busy.operator": () => runCard(artifactsOnMini2({ state: "elsewhere", why: "busy" })),
   // Issue #998: a run whose main model spent the key its trigger declared, named on the Model usage card, never a value.
   "run-credential-declared.operator": () => runCard({ rec: record({ jobId: "gh-pulse", usage: { piAi: "1.6.0", models: [{ provider: "anthropic", model: "claude-sonnet-5-5", calls: 4, input: 900, output: 300, cost: 0.11 }] }, mainCredential: { source: "run-secret", variable: "ANTHROPIC_API_KEY" } }) }),
+  // Issue #917: a review run that asked an owner decision in fresh mode. Its outcome stays a green completed; the Question
+  // card says what the question's record says now, and only an operator reads the private copy, escaped.
+  "run-question-open.operator": () => runCard({ rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: { ...QUESTION_VIEW, text: "The change edits an owner-only path (deploy/<prod>.yaml). Merge it, or ask for a smaller change?" } } }),
+  "run-question-open.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: QUESTION_VIEW } }),
+  "run-question-continued.operator": () => runCard({ rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: { ...QUESTION_VIEW, state: "claimed", answer: { at: NOW - 5 * MIN, actorKind: "forge", decision: "approved", continuation: "gh-question-ffffffffffff-2" } } } }),
+  "run-question-closed.operator": () => runCard({ rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: { ...QUESTION_VIEW, state: "closed", closed: { cause: "merged", at: NOW - 2 * MIN } } } }),
 };
 export const RUN_PANEL_STATES = Object.freeze(Object.keys(RUN_CARD_STATES));
 
@@ -1153,6 +1166,10 @@ const DRAW = {
   // of step, and one whose registry row has no expiry (the OverviewScreen card's Hosts).
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
+  // Issue #917: the owner decision a review asked, beside the parked run: purple in Needs you with its cue's words and its
+  // item, and on Runs by project as the parked item beside the green completed run that asked it.
+  "overview-question.operator": async () => overviewLive(overviewSnapshot({ parked: [...overviewSnapshot().parked, { ...questionRow(), jobId: "gh-91aa", parkedAt: at(15, 20), ageMs: NOW - at(15, 20), question: { ...QUESTION_VIEW, askedRunId: "gh-91aa", askedAt: at(15, 20) } }] })),
+  "overview-question.viewer": async () => overviewLive(overviewSnapshot({ parked: [...overviewSnapshot().parked, { ...questionRow(), jobId: "gh-91aa", parkedAt: at(15, 20), ageMs: NOW - at(15, 20), question: { ...QUESTION_VIEW, askedRunId: "gh-91aa", askedAt: at(15, 20) } }] }), { session: VIEWER }),
   "setup-nothing-ready.operator": async () => overviewLive(firstRun()),
   "setup-partial.operator": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR)),
   "setup-partial.viewer": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR), { session: VIEWER }),
@@ -1193,6 +1210,10 @@ const DRAW = {
   "parked-being-answered.operator": async () => parkedLive([parkedRow({ pendingScan: { jobId: "gh-3c88" } })]),
   "parked-unknown.operator": async () => parkedLive([parkedRow({ pendingScan: { unknown: true } })]),
   "parked-empty.viewer": async () => parkedLive([], { session: VIEWER }),
+  // Issue #917: a question a skill asked in fresh mode, answered on its record: a decision, a written answer, a viewer.
+  "parked-question-decide.operator": async () => parkedLive([questionRow()]),
+  "parked-question-free-text.operator": async () => parkedLive([questionRow({ options: "free-text", cue: "information", cueWords: "Awaiting information", askCount: 1, generation: 1 })]),
+  "parked-question.viewer": async () => parkedLive([questionRow()], { session: VIEWER }),
   "parked-no-snapshot.operator": async () => parkedLive([], { down: true }),
   "parked-no-snapshot.viewer": async () => parkedLive([], { session: VIEWER, down: true }),
   // ErrorPage: a run id the console looked for everywhere and did not find, the search holding it.

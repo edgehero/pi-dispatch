@@ -39,7 +39,9 @@ import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, d
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, formatMicros } from "@edgehero/pi-dispatch/money";
-import { modelRolesTelemetryOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
+import { questionRecordOf, modelRolesTelemetryOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { FORGE_MCP_SERVER_NAME, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
@@ -1378,7 +1380,7 @@ import { ADD_NOT_SENT_WHY, addNeverLeft, dropDeadQueue, boundedClient, boundedTe
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
 /**
@@ -5729,6 +5731,18 @@ export function createFleetReader(
   // The last pending-answer scan for the parked rows (issue #647), `{ at, key, got, until }`, reused for
   // DOLLAR_RECORDS_TTL_MS, and an unreachable one for FAILED_READ_KEEP_MS (issue #1073).
   let parkedPending = null;
+  // Issue #917: the last read of the question store (`readOpenQuestions`), `{ at, key, got, until }`, at the same rhythm:
+  // reused for DOLLAR_RECORDS_TTL_MS for the same questions, and a store that did not answer for FAILED_READ_KEEP_MS.
+  let questionsCache = null;
+  const questionsRead = async (windowRuns) => {
+    const ids = [...new Set((Array.isArray(windowRuns) ? windowRuns : []).filter((r) => r?.reason === "awaiting-input").map((r) => questionRecordOf(r.question)?.id).filter(Boolean))].slice(0, OPEN_QUESTIONS_MAX);
+    const key = ids.join(",");
+    const at = nowFn();
+    if (questionsCache && questionsCache.key === key && at >= questionsCache.at && at < questionsCache.until) return questionsCache.got;
+    const got = await readOpenQuestions({ redis, ids });
+    questionsCache = { at, key, got, until: got.unreachable ? Math.min(at + DOLLAR_RECORDS_TTL_MS, nowFn() + FAILED_READ_KEEP_MS) : at + DOLLAR_RECORDS_TTL_MS };
+    return got;
+  };
   // The wide window from this host's records (`local`, the index's answer) and the mirror's (`readMirroredRuns`').
   const wideOf = (at, local, { runs: fromMirror, degraded }) => {
     const mirrored = Array.isArray(fromMirror) ? fromMirror.map(shownRecord) : fromMirror;
@@ -6220,9 +6234,12 @@ export function createFleetReader(
       // DOLLAR_RECORDS_TTL_MS). Caught as a unit: a failure here costs these two fields, never the snapshot.
       const nowMs = nowFn();
       const fold = await wideRuns().then(
-        (w) => ({
-          // Answered runs are dropped BEFORE the chain counter is read, so a run nobody waits on costs no fs call.
-          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true }),
+        async (w) => ({ w, questions: await questionsRead(w.runs) }),
+      ).then(
+        ({ w, questions }) => ({
+          // Answered runs are dropped BEFORE the chain counter is read, so a run nobody waits on costs no fs call. Issue
+          // #917: a run that names a question is judged by its record, and open fresh questions are rows of their own.
+          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions }),
           // By the console's word (issue #737), as `refusalsIn` counts refusals: a recovery end is recorded `policy` and
           // reads "failed" on every surface, so the overview's count and the runs page's agree.
           failures24h: w.runs.filter((r) => outcomeWord(r?.outcome, r?.reason).word === OUTCOME_WORDS.failed.word && runAt(r) >= nowMs - DAY_MS && runAt(r) <= nowMs).length,
@@ -6231,7 +6248,11 @@ export function createFleetReader(
           // A floor when the window ended before the day did: every one of WIDE_RUNS runs is inside the day. The same
           // window, so the same floor holds for `refusals24h`.
           failures24hFloor: w.runs.length >= WIDE_RUNS && runAt(w.runs[w.runs.length - 1]) >= nowMs - DAY_MS,
-          parkedUnreachable: w.partial ? scrubReason(w.partial) : null,
+          // A question store that did not answer makes the list as unknown as a window not read whole (issue #917).
+          parkedUnreachable: w.partial ? scrubReason(w.partial) : questions.unreachable ? scrubReason(questions.unreachable) : null,
+          // Issue #917: the open questions past the read's bound (OPEN_QUESTIONS_MAX), which Parked and Needs you count
+          // aloud, never cut silently. 0 when every open question was read, or when the store was not (then unknown).
+          parkedQuestionsMore: Number.isSafeInteger(questions.more) && questions.more > 0 && !questions.unreachable ? questions.more : 0,
           recordReasons: newestReasonsOf(w.runs),
           recordDetails: new Map(w.runs.map((r) => [r.jobId, r]).reverse()),
           recordsWhole: w.whole === true,
@@ -6268,14 +6289,18 @@ export function createFleetReader(
       // queues on every tick. `pendingScan` per row is the scan's answer for its target (`pendingScanFor`, the shape the
       // shared verdict `parkedVerdictOf` reads, so the inbox and the Chat panel decide alike), and `answering` the same
       // read as the job's id, false (the scan saw everything and found none), or null (unknown: partial or unreadable).
-      if (fold.parked.length > 0) {
-        const parkKey = fold.parked.map((p) => `${p.kind}\u0000${p.target}\u0000${p.jobId}`).join("\n");
+      // Issue #917: a fresh-mode question is answered by binding a reply to its record, never by whatever job is queued on
+      // its item, so it is not scanned: its row is never marked "answering" by an unrelated job.
+      const scanned = fold.parked.filter((p) => p?.question?.mode !== "fresh");
+      for (const p of fold.parked) if (p?.question?.mode === "fresh") p.answering = false;
+      if (scanned.length > 0) {
+        const parkKey = scanned.map((p) => `${p.kind}\u0000${p.target}\u0000${p.jobId}`).join("\n");
         if (!parkedPending || parkedPending.key !== parkKey || nowMs < parkedPending.at || nowMs >= parkedPending.until) {
-          const got = await readPendingOnTargets({ queues, targets: fold.parked.map((p) => ({ kind: p.kind, target: p.target, runId: typeof p.jobId === "string" ? p.jobId : null })), timeoutMs: FLEET_READ_TIMEOUT_MS });
+          const got = await readPendingOnTargets({ queues, targets: scanned.map((p) => ({ kind: p.kind, target: p.target, runId: typeof p.jobId === "string" ? p.jobId : null })), timeoutMs: FLEET_READ_TIMEOUT_MS });
           parkedPending = { at: nowMs, key: parkKey, got, until: got?.unreachable ? Math.min(nowMs + DOLLAR_RECORDS_TTL_MS, nowFn() + FAILED_READ_KEEP_MS) : nowMs + DOLLAR_RECORDS_TTL_MS };
         }
         const got = parkedPending.got;
-        for (const p of fold.parked) {
+        for (const p of scanned) {
           p.pendingScan = pendingScanFor(got, targetKeyOf(p.kind, p.target));
           const facts = pendingFactsOf(p.pendingScan);
           p.answering = facts.pending === true ? facts.pendingJobId : facts.pending === false ? false : null;
@@ -6408,6 +6433,7 @@ export function createFleetReader(
         activeUnreachable: activeLists.some((list) => !Array.isArray(list)) || hostQueuesUnasked,
         parked: fold.parked,
         parkedUnreachable: fold.parkedUnreachable,
+        parkedQuestionsMore: fold.parkedQuestionsMore ?? 0,
         failures24h: fold.failures24h,
         refusals24h: fold.refusals24h,
         failures24hFloor: fold.failures24hFloor,
@@ -6475,7 +6501,11 @@ export function createFleetReader(
       try {
         const w = await wideRuns();
         if (w.partial) return null;
-        return readParkedRuns({ runs: w.runs, now: nowFn(), sessionsDir: null, fs, unansweredOnly: true }).length;
+        const questions = await questionsRead(w.runs);
+        // Issue #917: a store that did not answer leaves the count unknown, as a partial window does.
+        if (questions.unreachable) return null;
+        // The open questions past the read's bound count too: the badge says how many wait, never only how many were read.
+        return readParkedRuns({ runs: w.runs, now: nowFn(), sessionsDir: null, fs, unansweredOnly: true, questions }).length + (Number.isSafeInteger(questions.more) && questions.more > 0 ? questions.more : 0);
       } catch {
         return null;
       }
@@ -6685,6 +6715,25 @@ export function createFleetReader(
       const found = (got) => (!got || got.unreachable ? undefined : got.byKey?.size > 0 ? true : got.complete === true ? false : null);
       try {
         return (await withTimeout(lookUp(ask, found, {}), 3 * FLEET_READ_TIMEOUT_MS, undefined)) ?? { unreachable: true };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /**
+     * Issue #917: one question record for the run page, by its id: `{ question }` (`questionViewOf`'s view, its target
+     * as a run record spells one, and with `withText` the record's private copy of the question, which only an
+     * operator's load asks for), `{ question: null }` for a record gone, `{ newer: true }`, or `{ unreachable: true }`.
+     * Never throws, and never reads a run record: the question's state is its record's alone.
+     */
+    async question(id, { withText = false } = {}) {
+      if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)) return { unreachable: true };
+      try {
+        const got = await withTimeout(makeQuestionStore({ redis }).read(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+        if (!got?.ok) return { unreachable: true };
+        if (got.newer) return { newer: true };
+        if (!got.record) return { question: null };
+        const view = questionViewOf(publicQuestion(got.record));
+        return { question: { ...view, kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}) } };
       } catch {
         return { unreachable: true };
       }
@@ -8597,6 +8646,52 @@ function readChainCount(sessionsDir, key, fs) {
   return Number.isInteger(n) && n >= 0 && String(n) === raw ? n : null;
 }
 
+/** The most open questions the console reads off the question store's index in one read (issue #917). */
+export const OPEN_QUESTIONS_MAX = 200;
+
+/**
+ * The questions skills asked (issue #917, DES-QUESTION-RECORD-IS-THE-TRUTH), read off the question store with no text:
+ * `{ unreachable, records, open, more }`. `records` maps an id to its public shape (`publicQuestion`: state, mode, cue,
+ * options, counts, run ids and instants, never the question, the answer text, a key or a session), `{ newer: true }` for
+ * a record a newer release wrote, or null for none (expired, or never written); `open` the open ones among them, newest
+ * ask first, at most OPEN_QUESTIONS_MAX off the index, plus `ids` (the questions the runs being shown name, read by id
+ * so a resume-mode park is judged by its record). `more` counts the open questions this read did not see: the index's
+ * total less every open one it read (off the index or by a run's id), so Parked and Needs you say how many are not
+ * shown rather than cut them silently. A store that does not answer is `unreachable` with empty lists, and every
+ * surface says so: never read as "nobody is asked anything".
+ */
+export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTIONS_MAX, prefix } = {}) {
+  const none = (why) => ({ unreachable: why, records: new Map(), open: [], more: 0 });
+  try {
+    const store = makeQuestionStore({ redis, ...(typeof prefix === "string" ? { prefix } : {}) });
+    const index = await store.openIds(limit);
+    if (!index.ok) return none("the question store could not be read");
+    const got = await store.readMany([...index.ids, ...(Array.isArray(ids) ? ids : [])]);
+    if (!got.ok) return none("the question store could not be read");
+    const records = new Map();
+    for (const [id, record] of got.records) records.set(id, record === null ? null : record.newer ? { newer: true, id } : publicQuestion(record));
+    const open = [...records.values()].filter((r) => r && r.newer !== true && r.state === "open").sort((a, b) => b.askedAt - a.askedAt);
+    const seen = new Set([...index.ids, ...open.map((r) => r.id)]);
+    return { unreachable: null, records, open, more: Math.max(0, (index.total ?? 0) - seen.size) };
+  } catch {
+    return none("the question store could not be read");
+  }
+}
+
+/**
+ * A question's view on a console row (issue #917): the record's public fields and its fixed cue words, or the state a
+ * surface says when it cannot read one (`unreachable`, `unknown` for a record gone or never written, `newer` for one a
+ * newer release wrote, which is shown and never cleared). With `asked` (a run's own question fact) the state is the one
+ * that run reads (`questionStateForRun`): `asked-again` once the record's current ask is a later run's.
+ */
+export function questionViewOf(record, asked = null) {
+  if (record && record.newer !== true && typeof record.id === "string") {
+    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
+  }
+  const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
+  return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };
+}
+
 /**
  * The parked runs in `runs` (issue #641; REQ-AWAIT-INPUT, issue #625): a run that ended `completed` with reason
  * `awaiting-input` asked a person a question. `[{ target, kind, jobId, project, parkedAt, ageMs, answered, chainCount }]`,
@@ -8608,8 +8703,18 @@ function readChainCount(sessionsDir, key, fs) {
  * `resume-chain` counter for the run's re-derived key when `sessionsDir` is on this host and the key has a directory,
  * else null ("unknown"), never 0 for a store this host cannot see. `unansweredOnly` drops the answered runs BEFORE that
  * read, so a caller that shows only the waiting ones (the fleet reader) pays no fs call for a run nobody waits on.
+ *
+ * ISSUE #917, THE STORE FIRST. A run whose record names a question (`question.id`) is answered exactly when its question
+ * record is no longer open or its current ask is no longer this run's (`questionStateForRun`: asked again by a later run
+ * of the chain), never by an unrelated later run, so an unrelated run on the item cannot clear it; its row
+ * carries the record's view (`question`, with its fixed cue words). `questions` is `readOpenQuestions`' answer: when it
+ * is missing or `unreachable` such a run's `answered` is null and its question's state `unreachable`, never the later-run
+ * rule; a record gone is `unknown` while the run is younger than the record's own lifetime, and answered after it. A
+ * legacy run (no question id) keeps the later-run rule. Then every OPEN FRESH-mode question is a row of its own (its
+ * asking run completed, so no run is parked for it): `jobId` the run that asked, `parkedAt` the ask, `project` the asking
+ * run's when the window holds it. Resume-mode questions come from their runs, so no row is listed twice.
  */
-export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false } = {}) {
+export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false, questions = null } = {}) {
   const list = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object" && r.purpose !== "answer-draft") : [];
   const nowMs = typeof now === "function" ? now() : now;
   const latest = new Map(); // kind + target (`targetKeyOf`) -> the newest run's instant
@@ -8620,12 +8725,33 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
     if (!latest.has(k) || at > latest.get(k)) latest.set(k, at);
   }
   const out = [];
+  const storeRead = questions !== null && typeof questions === "object" && !questions.unreachable && questions.records instanceof Map;
   for (const r of list) {
     if (r.outcome !== "completed" || !["awaiting-input", "awaiting-approval"].includes(r.reason)) continue;
     const at = runAt(r);
     const known = typeof r.target === "string" && typeof r.kind === "string";
-    const answered = known && Number.isFinite(at) && latest.get(targetKeyOf(r.kind, r.target)) > at;
-    if (answered && unansweredOnly) continue;
+    const asked = r.reason === "awaiting-input" ? questionRecordOf(r.question) : null;
+    let answered;
+    let question = null;
+    if (asked !== null) {
+      const record = storeRead ? questions.records.get(asked.id) : undefined;
+      if (!storeRead) {
+        answered = null;
+        question = questionViewOf(null, { ...asked, state: "unreachable" });
+      } else if (record === null || record === undefined) {
+        answered = Number.isFinite(at) && Number.isFinite(nowMs) && nowMs - at < QUESTION_FINISHED_TTL_MS ? null : true;
+        question = questionViewOf(null, { ...asked, state: "unknown" });
+      } else if (record.newer === true) {
+        answered = null;
+        question = questionViewOf(record, asked);
+      } else {
+        // Waiting only while the record is open AND its current ask is this run's: a resume chain that asked again (or a
+        // re-ask under the same key) leaves one waiting row, the newest asker's.
+        question = questionViewOf(record, asked);
+        answered = question.state !== "open";
+      }
+    } else answered = known && Number.isFinite(at) && latest.get(targetKeyOf(r.kind, r.target)) > at;
+    if (answered === true && unansweredOnly) continue;
     out.push({
       target: typeof r.target === "string" ? r.target : null,
       kind: typeof r.kind === "string" ? r.kind : null,
@@ -8635,8 +8761,27 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
       ageMs: Number.isFinite(at) && Number.isFinite(nowMs) ? Math.max(0, nowMs - at) : null,
       answered,
       ...(r.reason === "awaiting-approval" ? { reason: r.reason, approval: approvalRecordOf(r.approval) } : {}),
+      ...(question !== null ? { question } : {}),
       chainCount: readChainCount(sessionsDir, sessionKeyOfRecord(r), fs),
     });
+  }
+  if (storeRead) {
+    const byJob = new Map(list.map((r) => [r.jobId, r]));
+    for (const record of Array.isArray(questions.open) ? questions.open : []) {
+      if (record.mode !== "fresh") continue;
+      const asking = byJob.get(record.askedRunId) ?? null;
+      out.push({
+        target: targetFor(record.kind, record),
+        kind: record.kind,
+        jobId: record.askedRunId,
+        project: typeof asking?.project === "string" && PROJECT_ID_RE.test(asking.project) ? asking.project : null,
+        parkedAt: record.askedAt,
+        ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - record.askedAt) : null,
+        answered: false,
+        question: questionViewOf(record),
+        chainCount: null,
+      });
+    }
   }
   out.sort((a, b) => (b.parkedAt ?? -Infinity) - (a.parkedAt ?? -Infinity));
   return out;

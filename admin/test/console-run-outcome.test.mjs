@@ -37,7 +37,9 @@ const joined = (panels) => panels.map((p) => p.html).join("");
 const count = (text, needle) => text.split(needle).length - 1;
 
 test("the viewer disclosure precedes the outcome and Workspace, then the run's progress", () => {
-  assert.deepEqual(panelIds("run").slice(0, 4), ["p-viewer", "p-outcome", "p-workspace", "p-progress"]);
+  // Issue #917: the Question card sits right under the outcome, which stays the run's own; it draws nothing for a run that
+  // touched no question.
+  assert.deepEqual(panelIds("run").slice(0, 5), ["p-viewer", "p-outcome", "p-question", "p-workspace", "p-progress"]);
 });
 
 test("a refused run: the banner says the outcome word, the catalog's sentence for its why, the next step and the docs link; Progress and Chat draw nothing", async () => {

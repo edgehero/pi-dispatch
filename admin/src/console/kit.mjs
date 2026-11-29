@@ -1043,6 +1043,29 @@ export function approvalForms({ jobId, id }) {
 }
 
 /**
+ * Issue #917: the answer to a fresh-mode question, by its record's id and the generation the page drew (the action
+ * refuses a question asked again since). `options` is the question's: `free-text` draws one answer box, and
+ * `approve-decline` an approve form and a decline form with an optional reason. Each posts `question-answer` through the
+ * same preview and Confirm every answer takes; nothing is sent before Confirm.
+ */
+export function questionAnswerForms({ questionId, generation, options, id, hint = null }) {
+  const fid = idOf(id, "questionAnswerForms");
+  if (!/^[a-f0-9]{64}$/.test(String(questionId ?? "")) || !Number.isSafeInteger(generation) || generation < 1) throw new TypeError("kit.questionAnswerForms: a question id and its generation");
+  const hidden = html`${hiddenOf(["questionId", questionId])}${hiddenOf(["generation", generation, "int"])}`;
+  if (options === "approve-decline") {
+    return html`<form class="act qform" data-action="question-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "approve"])}${btn({ type: "submit", kind: "primary", icon: "done", label: "Preview approval" })}</form><form class="act qform" data-action="question-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "decline"])}<label for="${fid}">Reason for declining (optional)</label>${textarea({ id: fid, name: "text", rows: 2, maxlength: ANSWER_MAX, placeholder: "Why not?" })}${btn({ type: "submit", kind: "danger", label: "Preview decline" })}</form>`;
+  }
+  const said = given(hint) ? html`<p class="field__hint" id="${idOf(`${fid}-hint`, "questionAnswerForms")}">${hint}</p>` : null;
+  return html`<form class="act qform" data-action="question-answer" autocomplete="off">${hidden}<label class="sr" for="${fid}">Your answer</label>${textarea({ id: fid, name: "text", rows: 3, maxlength: ANSWER_MAX, placeholder: "Write your answer", required: true, describedBy: given(hint) ? `${fid}-hint` : null })}<div class="qform__act">${btn({ type: "submit", kind: "answer", icon: "comment", label: "Preview the answer" })}</div>${said}</form>`;
+}
+
+/** Issue #917: the operator's withdraw of a question (the `question-withdraw` action), through preview and Confirm. */
+export function questionWithdrawForm({ questionId, generation }) {
+  if (!/^[a-f0-9]{64}$/.test(String(questionId ?? "")) || !Number.isSafeInteger(generation) || generation < 1) throw new TypeError("kit.questionWithdrawForm: a question id and its generation");
+  return html`<form class="act qform" data-action="question-withdraw" autocomplete="off">${hiddenOf(["questionId", questionId])}${hiddenOf(["generation", generation, "int"])}${btn({ type: "submit", kind: "ghost", label: "Withdraw the question" })}</form>`;
+}
+
+/**
  * A link out of the console (a run's issue on its forge, a reasons docs page): `href` a canonical sandbox opener URI or an http(s) URL in its own
  * canonical form with no user name (`outHrefOf`; every link `forgeLinkOf` and `docsHref` build is one), drawn as the
  * design's link (`code` sets it in the code face), opening in a new tab that gets no handle on this window and no

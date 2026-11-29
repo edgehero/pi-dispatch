@@ -32,7 +32,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@edgehero/pi-dispatch/connection";
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
 import { makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
-import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
+import { makeQuestionStore, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
+import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
@@ -2033,13 +2035,25 @@ export async function planParkedAnswer({
       draftBinding = { draftRunId, draftDigest, draftSourceRunId: jobId };
     }
     if (record.outcome !== "completed" || !["awaiting-input", "awaiting-approval"].includes(record.reason)) return { refusal: notParkedRefusal(jobId, record) };
-    // Answered = a LATER run on the same kind and target (readParkedRuns' rule): the newest runs of this host and the
-    // mirror, the fleet reader's wide window, which holds any run newer than this one.
-    const runs = runsFn ? await runsFn() : await answeredWindow(redis, { logsDir, fs, now, timeoutMs });
-    const at = runAt(record);
-    const key = targetKeyOf(record.kind, record.target);
-    const later = (Array.isArray(runs) ? runs : []).find((r) => r?.purpose !== "answer-draft" && key !== null && targetKeyOf(r?.kind, r?.target) === key && runAt(r) > at);
-    if (later) return { refusal: `${jobId} was already answered: ${String(later.jobId ?? "a later run")} ran on ${String(record.target)} after it` };
+    // Issue #917 (DES-QUESTION-RECORD-IS-THE-TRUTH): a run whose record names a question is answered exactly when its
+    // question record is no longer open or its current ask is a later run's (the chain asked again, so that later run is
+    // the one to answer), and a store that cannot be read refuses, never the later-run rule below.
+    const asked = record.reason === "awaiting-input" ? questionRecordOf(record.question) : null;
+    if (asked !== null) {
+      const current = await within(makeQuestionStore({ redis, now }).read(asked.id), timeoutMs, () => ({ error: "timeout" }));
+      if (!current.ok || current.newer) return { refusal: QUESTION_UNREAD };
+      const state = current.record ? questionStateForRun(current.record, asked) : null;
+      if (state === "asked-again") return { refusal: `${jobId} was already answered: ${current.record.askedRunId} continued it and asked again, and that run is the one waiting for an answer` };
+      if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
+    } else {
+      // Answered = a LATER run on the same kind and target (readParkedRuns' rule): the newest runs of this host and the
+      // mirror, the fleet reader's wide window, which holds any run newer than this one.
+      const runs = runsFn ? await runsFn() : await answeredWindow(redis, { logsDir, fs, now, timeoutMs });
+      const at = runAt(record);
+      const key = targetKeyOf(record.kind, record.target);
+      const later = (Array.isArray(runs) ? runs : []).find((r) => r?.purpose !== "answer-draft" && key !== null && targetKeyOf(r?.kind, r?.target) === key && runAt(r) > at);
+      if (later) return { refusal: `${jobId} was already answered: ${String(later.jobId ?? "a later run")} ran on ${String(record.target)} after it` };
+    }
     fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, readOnly: true });
     const found = await fleet.find(jobId);
     const data = found?.job?.data ?? null;
@@ -2101,6 +2115,141 @@ export async function planParkedAnswer({
   } finally {
     release();
     work.then(release, release);
+  }
+}
+
+/** Issue #917: a question record that could not be read; nothing is ever decided on the later-run rule instead. */
+export const QUESTION_UNREAD = "the question's record could not be read (the question store did not answer, or a newer release wrote it); nothing was queued, try again";
+
+/**
+ * Plan an operator's answer to a fresh-mode question (issue #917, REQ-QUESTION-LIFECYCLE): `{ plan }` or `{ refusal }`.
+ * The record is read from the question store and must be open, fresh-mode and of the `generation` the page showed (a
+ * question asked again since is a new question, answered again). An `approve-decline` question takes `decision`
+ * (`approve`, or `decline` with an optional reason in `text`), a `free-text` one takes `text` alone; the text is bounded
+ * as every console answer is (`boundAnswerText`). The planned job is the answer job the worker binds at pickup, before
+ * any spend (`questionAnswer: { id, generation }`, the comment body, `console.by`); it is queued without the semantic
+ * window (`enqueueLateForgeJob`), since an answer must never be taken for a duplicate of the run it answers. Its
+ * reserve is the asking trigger's (the continuation's, `estimateReserve` over the record's asking job): the answer job
+ * itself spends nothing.
+ */
+export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
+  const who = consoleAnswerBy({ by });
+  if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the answer needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
+  if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
+  if (decision !== null && !["approve", "decline"].includes(decision)) return { refusal: "a decision is approve or decline; nothing was queued" };
+  let redis = null;
+  const work = (async () => {
+    redis = boundedClient(redisFn, url);
+    const got = await within(makeQuestionStore({ redis, now }).read(id), timeoutMs, () => ({ error: "timeout" }));
+    if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD };
+    const record = got.record;
+    if (!record) return { refusal: "this question's record is gone (expired, or never written); nothing was queued" };
+    if (record.mode !== "fresh") return { refusal: "this question continues a saved conversation; answer its parked run instead" };
+    if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was queued` };
+    if (record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
+    const decides = record.options === "approve-decline";
+    if (decides && decision === null) return { refusal: "this question takes a decision: approve, or decline with an optional reason" };
+    if (!decides && decision !== null) return { refusal: "this question takes a written answer, not a decision" };
+    const body = decision === "approve" ? "/approve" : decision === "decline" ? `/decline${String(text ?? "").trim() ? ` ${String(text).trim()}` : ""}` : String(text ?? "");
+    const bounded = boundAnswerText(body);
+    if (bounded.refusal) return { refusal: bounded.refusal };
+    const deliveryId = consoleDeliveryId(random);
+    const job = {
+      repo: record.repo,
+      ...(record.projectId !== undefined ? { projectId: record.projectId } : {}),
+      ...(record.azure !== undefined ? { azure: record.azure } : {}),
+      target: { type: record.target.type, number: record.target.number, title: "", body: "" },
+      flow: record.flow,
+      questionAnswer: { id: record.id, generation: record.generation },
+      console: { by: who },
+      trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
+    };
+    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, target: targetFor(record.kind, record), job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+  })();
+  try {
+    return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
+  } catch (err) {
+    return { refusal: `could not read the question (${boundedText(err?.message ?? String(err))}); nothing was queued` };
+  } finally {
+    try {
+      redis?.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * Queue an answer `planQuestionAnswer` planned (issue #917): exactly one job, under its own console delivery id, with no
+ * semantic window. `{ ok: true, jobIds: [id], queue }`, `{ refusal }` for a plan that is not one, `{ unreachable }`;
+ * once the add was sent only Valkey's reply says nothing was queued (`enqueueParkedAnswer`'s rule, issue #987).
+ */
+export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+  if (plan?.kind !== "question-answer" || !/^[a-f0-9]{64}$/.test(plan.job?.questionAnswer?.id ?? "") || !isForgeKind(plan.forge) || plan.queue !== QUEUE) return { refusal: "not a question-answer plan" };
+  const connected = await connectedQueue({ url, options: { name: plan.queue }, queueFn, parseConnectionFn, connectTimeoutMs });
+  if (!connected.queue) return { unreachable: connected.unreachable };
+  const { queue } = connected;
+  try {
+    const res = await enqueueLateForgeJob(queue, plan.forge, plan.job);
+    return { ok: true, jobIds: [res.jobId], queue: plan.queue };
+  } catch (err) {
+    if (refusedByValkey(err)) return { unreachable: `${boundedText(err?.message ?? String(err))}; nothing was queued` };
+    if (addNeverLeft(err)) {
+      dropDeadQueue(queue);
+      return { unreachable: ADD_NOT_SENT };
+    }
+    return enqueueUnconfirmed(`the answer to question ${String(plan.id).slice(0, 12)}`);
+  } finally {
+    void closeWithin(queue, QUEUE_CLOSE_TIMEOUT_MS);
+  }
+}
+
+/**
+ * Plan an operator's withdraw of a question (issue #917, the `question-withdraw` action, person-only and audited): the
+ * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, target, cue } }` or
+ * `{ refusal }`.
+ */
+export async function planQuestionWithdraw({ url, id, generation, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const got = await within(makeQuestionStore({ redis, now }).read(id), timeoutMs, () => ({ error: "timeout" }));
+    if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD };
+    if (!got.record) return { refusal: "this question's record is gone; there is nothing to withdraw" };
+    // Open, or answered and not yet claimed (issue #917): withdrawing an answered question is how an operator stops its
+    // continuation, which the sweep would queue again after a cancel. A claimed one ran, and stays.
+    if (got.record.state === "claimed") return { refusal: "this question's answer already started its new run; nothing was changed" };
+    if (got.record.state !== "open" && got.record.state !== "answered") return { refusal: `this question is no longer open (${got.record.state}); nothing was changed` };
+    if (got.record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it before withdrawing" };
+    return { plan: { kind: "question-withdraw", id, generation, target: targetFor(got.record.kind, got.record), cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}) } };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * Withdraw the question a `planQuestionWithdraw` plan names (writer 4 of REQ-QUESTION-LIFECYCLE): `by` is the session's
+ * token name, kept on the record as its sha256 only. `{ ok: true }`, `{ invalid }` when the record moved since the
+ * preview, `{ unreachable }` when the store did not answer.
+ */
+export async function withdrawQuestion(plan, { url, by, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (plan?.kind !== "question-withdraw" || typeof by !== "string" || by === "") return { refusal: "not a question-withdraw plan" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const out = await within(makeQuestionStore({ redis, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation }), timeoutMs, () => ({ error: "timeout" }));
+    if (out.ok) return { ok: true };
+    if (out.error) return { unreachable: "the question store did not answer; whether the question was withdrawn is not known, reload the page" };
+    return { invalid: "the question changed since the preview (answered, asked again or closed); reload it" };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
   }
 }
 

@@ -49,6 +49,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "secret-bundle-add": rule("person", "Bundle declarations grant credentials and host execution."),
   "secret-bundle-remove": rule("person", "Bundle declarations belong to the operator."),
   "parked-answer": rule("person", "Only a person sends an answer or decides an approval."),
+  "question-answer": rule("person", "Only a person answers a question a skill asked; no tool can."),
+  "question-withdraw": rule("person", "Only a person says an item no longer needs a question; no tool can."),
   "standing-answer-add": rule("person", "Only a person adopts standing guidance."),
   "answer-draft-drop": rule("person", "Draft decisions belong to the person answering."),
   "steer": rule("person", "A message into a running agent must come from a person."),

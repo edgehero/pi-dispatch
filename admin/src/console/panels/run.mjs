@@ -1,6 +1,8 @@
 import { answererRun, standingAnswerEditor, offeredAnswerDraft } from "./answerer.mjs";
 import { sandboxLinks, sandboxBrowserLink, sandboxCopy, sandboxNativeLink, sandboxDriverLine } from "../sandbox-links.mjs";
 import { modelRolesTelemetryOf } from "@edgehero/pi-dispatch/run-history";
+import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { modelChoiceSentence, providerFailureSentence } from "../../model-words.mjs";
 import { LOADED_WORDS, loadedFold, loadedOf, loadedRows, loadedVerdict, outcomeBanner, outcomeNote, runningVerdict } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
@@ -23,7 +25,7 @@ import { RECOVERY_CAP, RECOVERY_TTL_MS, RECOVERY_MAX_WAIT_MS } from "@edgehero/p
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
 import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../../doctor-view.mjs";
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
-import { PARKED_ELSEWHERE_TITLE } from "./parked.mjs";
+import { PARKED_ELSEWHERE_TITLE, QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
 import { NO_EXPLANATION, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason } from "../../words.mjs";
@@ -577,6 +579,62 @@ export function runChat(view) {
   const why = !kept ? record?.session?.reason ? `${nestedText("session.reason", record.session.reason)} There is no saved transcript to fork.` : "This run's trigger keeps no session (no run.resume), so there is no transcript to fork." : sessionKeyOfRecord(record) === null ? "This run's session cannot be found from its record (a pull or merge request's session is keyed by its head branch, which the record does not carry), so a fork would refuse." : null;
   if (why !== null) return titled(title, html`${status}<p class="note">${why}</p>`);
   return titled(title, html`${status}<p class="note">Continue it in your own pi, as a fork of its session: run this on a host that holds the session store (PI_SESSIONS_DIR). The session's transcript is not redacted and goes to your pi's provider; the run's own transcript is never written.</p>${chat.newer?.jobId ? html`<p class="warn">The session holds a later run's turns too: ${runLink(chat.newer.jobId)} continued it on ${record.target} after this run.</p>` : null}${terminal(jobId)}`);
+}
+
+/** What a question's record says it is now (issue #917), in fixed words: never model text, never a run's outcome. */
+export const QUESTION_STATE_WORDS = Object.freeze({
+  open: "open, waiting for an answer",
+  "asked-again": "asked again by a later run since; the question is open under that newer ask",
+  answered: "answered; the new run of its flow is queued",
+  claimed: "answered, and its flow continued with the answer",
+  superseded: "superseded by a newer question on the same item",
+  withdrawn: "withdrawn",
+  closed: "closed",
+  expired: `expired, unanswered after ${QUESTION_EXPIRY_DAYS} days`,
+  unclaimed: `ended: answered, but no new run of its flow took the answer within ${QUESTION_EXPIRY_DAYS} days`,
+  unreachable: "not known: the question store could not be read",
+  unknown: `not known: its record is gone (a question's record is kept a day past a job's ${FORGE_JOB_RETENTION_DAYS} days once it ends)`,
+  newer: "not known here: a newer release wrote its record",
+});
+
+/** Beside Withdraw on an answered question: cancelling its queued run does not hold; withdrawing the question does. */
+export const QUESTION_ANSWERED_STOP = `To stop the new run this answer queued, withdraw the question: cancelling the queued run does not hold, since the worker queues it again until the question is withdrawn or ${QUESTION_EXPIRY_DAYS} days pass.`;
+
+/** Who ended a question, by its record's `closed.cause` (issue #917). */
+const QUESTION_CAUSE_WORDS = Object.freeze({ flow: "by the flow, on a later run", operator: "by an operator", policy: "because the trigger that asked changed", merged: "because its item was merged", closed: "because its item was closed", gone: "because its item is gone", cap: "", expiry: "", unclaimed: "" });
+
+/** This run's part in its question (the record's `question.role`). */
+const QUESTION_ROLE_WORDS = Object.freeze({ ask: "This run asked it.", answer: "This run took the answer; it started no container and spent nothing.", continue: "This run continued the flow with the answer." });
+
+/**
+ * The run page's Question card (issue #917): the outcome above stays this run's own (an asking run is a green
+ * completed), and this says what its question's RECORD says now: the cue's fixed words, its state (open; answered and
+ * continued as a run; superseded; withdrawn and by whom; closed because merged; expired), how often it was asked, its
+ * item, and for an operator the private copy of the question the skill handed over, escaped. Nothing for a run that
+ * touched no question.
+ */
+export function runQuestion(view) {
+  const record = view.data?.run?.record ?? null;
+  const asked = record?.question;
+  if (!asked || typeof asked !== "object" || !/^[a-f0-9]{64}$/.test(asked.id ?? "")) return html``;
+  const got = view.data?.question ?? null;
+  const q = got?.question ?? null;
+  // The state THIS run reads (`questionStateForRun`): asked again by a later run, its ask is no longer the one waiting.
+  const read = got?.unreachable ? "unreachable" : got?.newer ? "newer" : q === null ? "unknown" : questionStateForRun(q, asked);
+  const state = read === "expired" && q?.closed?.cause === "unclaimed" ? "unclaimed" : read;
+  const cue = q?.cueWords ?? null;
+  const cause = q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
+  const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
+  const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${Object.hasOwn(QUESTION_STATE_WORDS, state) ? QUESTION_STATE_WORDS[state] : "not known"}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
+  const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
+  const role = Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? html`<p class="card__sub">${QUESTION_ROLE_WORDS[asked.role]}</p>` : null;
+  const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
+  const where = item ? html`<p class="card__sub">On ${item}.</p>` : null;
+  const text = view.role === "operator" && typeof q?.text === "string" && q.text !== "" ? html`<p class="card__sub">The question as the skill handed it over (an operator's view only):</p><blockquote class="qcard__body"><p>${q.text}</p></blockquote>` : null;
+  // Answered and not yet claimed: Withdraw is how an operator stops the new run its answer queued. A cancelled job does
+  // not hold, since the sweep queues it again until the question is withdrawn or ends.
+  const stop = state === "answered" && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
+  return titled("Question", html`${stateLine}${asks}${role}${where}${text}${stop}`);
 }
 
 /**

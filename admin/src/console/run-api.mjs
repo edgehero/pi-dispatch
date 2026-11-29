@@ -31,7 +31,8 @@ import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { SESSION_NOT_SAVED } from "@edgehero/pi-dispatch/record-reason";
-import { modelRolesTelemetryOf, approvalRecordOf, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { modelRolesTelemetryOf, approvalRecordOf, questionRecordOf, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { chatModeOf, pendingFactsOf, runStateOf } from "@edgehero/pi-dispatch/chat-mode";
 import { repoOfTarget } from "../costs.mjs";
 import { activeProgressOf, FAILED_READ_KEEP_MS, FORGE_URL_MAX, forgeLinkOf, forgeTargetOf, isProgressSnapshot, PENDING_STATES, pendingScanFor, recordRecovery, RUN_RECORD_UNREAD, RUNS_PAGE_EXAMINE_MAX, runAbsent, runPlaces, runPlacesText, targetKeyOf } from "../read-model.mjs";
@@ -431,7 +432,26 @@ export async function chatFactsOf(fleet, id, record, { searchNewer = "always", n
   let newer = searchNewer === "always" ? await newerRunOf(fleet, record) : cached && (parkedRecord || (searchNewer === "saved" && sessionSavedOf(record) && chatModeOf({ state: jobState, record, activeJobId, queuedJobId }).mode === "fork")) ? await newerRunCached(fleet, id, record, now) : { known: false, jobId: null };
   let parked = null;
   let answeringJobId = null;
-  if (parkedRecord && newer.known && newer.jobId === null && activeJobId === null && typeof fleet.pendingAnswer === "function") {
+  // Issue #917 (DES-QUESTION-RECORD-IS-THE-TRUTH): a park whose record names a question is answered exactly when its
+  // question record is no longer open, or its current ask is a later run's (`questionStateForRun`: the chain asked again),
+  // whatever unrelated later run there is; a store that cannot be read leaves the park unknown.
+  const asked = parkedRecord && record.reason === "awaiting-input" ? questionRecordOf(record.question) : null;
+  if (asked !== null) {
+    const got = typeof fleet.question === "function" ? await fleet.question(asked.id).catch(() => ({ unreachable: true })) : { unreachable: true };
+    const state = got?.question ? questionStateForRun(got.question, asked) : null;
+    if (got?.unreachable || got?.newer) newer = { known: false, jobId: null };
+    else if (state === "open") newer = { known: true, jobId: null };
+    else {
+      // The run that continued this one: the answer's continuation, or, asked again, the ask after this run's in the
+      // record's newest-first list of runs (in resume mode that later run resumed this one's transcript).
+      const runs = Array.isArray(got?.question?.runs) ? got.question.runs : [];
+      const at = runs.indexOf(id);
+      const later = state === "asked-again" && at > 0 ? str(runs[at - 1], RUN_ID_RE) : null;
+      newer = { known: true, jobId: str(got?.question?.answer?.continuation, RUN_ID_RE) ?? later };
+      parked = { answered: true };
+    }
+  }
+  if (parked === null && parkedRecord && newer.known && newer.jobId === null && activeJobId === null && typeof fleet.pendingAnswer === "function") {
     const read = cached ? await parkCheckCached(pendingCache, fleet, id, record, now, () => pendingRead(fleet, id, record)) : { got: await pendingRead(fleet, id, record), answerLeft: false };
     if (read.answerLeft) {
       newerCache.get(fleet)?.delete(id);
@@ -449,6 +469,16 @@ export async function chatFactsOf(fleet, id, record, { searchNewer = "always", n
   // `found` is the lookup's own: true, false (no queue holds the job, every queue asked), or null (none of the queues
   // read holds it, and they were not all of them), so a run-not-found answer is drawn from a whole lookup alone.
   return { found: status.found === true ? true : status.found === false ? false : null, jobState, activeJobId, queuedJobId, newer, answeringJobId, state: runStateOf(facts), mode, says };
+}
+
+/** Issue #917: `{ question }` for a record that names a question, read from the question store; `{}` for every other run. */
+async function questionFactOf(fleet, record) {
+  const asked = questionRecordOf(record?.question);
+  if (asked === null) return {};
+  const got = typeof fleet?.question === "function" ? await fleet.question(asked.id).catch(() => ({ unreachable: true })) : { unreachable: true };
+  const q = got?.question ?? null;
+  if (q === null) return { question: { id: asked.id, role: asked.role, mode: asked.mode, cue: asked.cue, state: got?.unreachable ? "unreachable" : got?.newer ? "newer" : "unknown" } };
+  return { question: { id: q.id, role: asked.role, mode: q.mode, cue: q.cue, options: q.options, state: questionStateForRun(q, asked), generation: q.generation, askCount: q.askCount } };
 }
 
 /** The query: `{ id }`, `{ url }` or `{ refusal }`. Exactly one of the two, once, and nothing else. */
@@ -629,6 +659,10 @@ export async function runDocument(fleet, id, env = {}) {
     newerRunOnTarget: facts.newer.known ? facts.newer.jobId : null,
     // The job queued or running on a parked run's target that takes its answer (no record yet), or null.
     pendingRunOnTarget: facts.answeringJobId,
+    // Issue #917: the question this run asked, answered or continued, from its record (closed words, a digest id and
+    // integers, never its text), only on a run whose record names one: `pi-dispatch chat` answers an open fresh
+    // question through the console's `question-answer` with it. Read once, with the record's own bound.
+    ...(await questionFactOf(fleet, record)),
   };
   return { doc, record };
 }

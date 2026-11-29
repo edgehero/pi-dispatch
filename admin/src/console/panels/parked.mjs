@@ -38,12 +38,31 @@ import { capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RUN_ID_RE, ageText, canAct, count, snapshotMissingText } from "./common.mjs";
-import { OVERVIEW_LINKS } from "./overview.mjs";
+import { OVERVIEW_LINKS, questionsNotShown, questionsNotShownText } from "./overview.mjs";
+import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
+
+/** A question's fixed life in whole days (issue #917), from the record store's own constant, for every sentence that says it. */
+export const QUESTION_EXPIRY_DAYS = Math.round(QUESTION_EXPIRY_MS / 86_400_000);
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
 /** Where a parked run's question is read: never on this page (see the header). */
 export const PARKED_QUESTION_WHERE = "The question is the run's last message: read it on its issue or pull request, or on its run page while its live transcript is kept (24 hours after the run).";
+
+/**
+ * Where a question a skill asked in fresh mode is read (issue #917): the skill posted it on the item, and the private copy
+ * it handed the worker is shown, escaped, to an operator on the run page of the run that asked. Never on this page.
+ */
+export const PARKED_FRESH_QUESTION_WHERE = "The question is posted on its issue or pull request; an operator reads the copy the skill handed over on the run page of the run that asked.";
+
+/** The line under a fresh question's answer box (issue #917): what the answer starts. */
+export const QUESTION_ANSWER_HINT = "Nothing is sent until you confirm. The answer starts a new run of the flow that asked, with the question and your answer, and is posted on its item as a comment.";
+
+/** How many times a question was asked (issue #917): a re-ask updates the one question, never adds another. */
+export function askedText(n) {
+  if (!Number.isSafeInteger(n) || n < 1) return null;
+  return n === 1 ? "asked once" : `asked ${count(n)} times`;
+}
 
 /** The banner's title over the planner's refusal, where the answer form would be. */
 export const PARKED_ELSEWHERE_TITLE = "This question cannot be answered here";
@@ -52,7 +71,7 @@ export const PARKED_ELSEWHERE_TITLE = "This question cannot be answered here";
  * How answers work, the side column's card. One sentence true on every console, so it names the console that can take
  * an answer rather than saying "here": a read-only console draws the same card, and no answer can be given from it.
  */
-export const PARKED_HOW = "A parked run asked a question and ended; a reply on its issue or merge request resumes it, and an operator can answer it on the Parked page of a console that takes changes.";
+export const PARKED_HOW = `A parked run asked a question and ended; a reply on its issue or merge request resumes it, and an operator can answer it on the Parked page of a console that takes changes. A question a skill asked without a saved conversation starts a new run of its flow once it is answered, and shows here until it is answered, withdrawn, its item closes or merges, or it expires after ${QUESTION_EXPIRY_DAYS} days.`;
 
 /** The empty state: no parked run waits for an answer. */
 export const PARKED_EMPTY = "Nothing is parked.";
@@ -94,7 +113,8 @@ const idOk = (p) => typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId);
  */
 export function parkedCheckRows(snapshot) {
   const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
-  return rows.filter((p) => idOk(p) && verdictOf(p).mode === "reply").slice(0, PARKED_CHECKS_MAX);
+  // Issue #917: a fresh-mode question is answered on its record, so the planner's check of a parked run is not asked.
+  return rows.filter((p) => idOk(p) && p?.question?.mode !== "fresh" && verdictOf(p).mode === "reply").slice(0, PARKED_CHECKS_MAX);
 }
 
 // ---- the panel ---------------------------------------------------------------------------------------------------------
@@ -138,8 +158,30 @@ function whereOf(p) {
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
+/**
+ * Issue #917: the answer slot of a row that stands for a question record. A fresh one is answered on its record (the
+ * question id and the generation drawn); either mode may be withdrawn by an operator while it is open. Nothing for a
+ * viewer or a console that takes no changes, and nothing while its record could not be read.
+ */
+function questionAnswerOf(p, i, view) {
+  const q = p.question;
+  if (!canAct(view) || q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
+  const withdraw = ui.questionWithdrawForm({ questionId: q.id, generation: q.generation });
+  if (q.mode !== "fresh") return withdraw;
+  return html`${ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, id: `question-${i + 1}`, hint: QUESTION_ANSWER_HINT })}${withdraw}`;
+}
+
+/** A row's question line (issue #917): its cue's fixed words, how often it was asked, or the state its record is in. */
+function questionLineOf(p) {
+  const q = p.question;
+  if (!q) return null;
+  const said = q.state === "unreachable" ? "its question's state could not be read" : q.state === "unknown" ? "its question's state is not known" : q.state === "newer" ? "its question was written by a newer release" : askedText(q.askCount);
+  return html`<p><b>${q.cueWords ?? "Awaiting input"}</b>${said ? html`, ${said}` : null}.</p>`;
+}
+
 /** A card's answer slot (see the header's order), or null. */
 function answerOf(p, i, view) {
+  if (p?.question?.mode === "fresh") return questionAnswerOf(p, i, view);
   const v = verdictOf(p);
   if (v.answeringJobId !== null) {
     const href = hrefTo(view, "run", { id: v.answeringJobId });
@@ -168,8 +210,8 @@ function cardOf(p, i, view) {
     project: projectOf(p),
     target: targetOf(p, view.env),
     where: whereOf(p),
-    body: p.reason === "awaiting-approval" ? html`<p>Awaiting approval for <span class="code">${p.approval?.action ?? "unknown action"}</span>.</p><p>${p.approval?.action === "budget-raise" ? "Worker-enforced: approval permits the declared run cap, subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}</p><p>${PARKED_QUESTION_WHERE}</p>` : PARKED_QUESTION_WHERE,
-    answer: answerOf(p, i, view),
+    body: p.reason === "awaiting-approval" ? html`<p>Awaiting approval for <span class="code">${p.approval?.action ?? "unknown action"}</span>.</p><p>${p.approval?.action === "budget-raise" ? "Worker-enforced: approval permits the declared run cap, subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}</p><p>${PARKED_QUESTION_WHERE}</p>` : p.question ? html`${questionLineOf(p)}<p>${p.question.mode === "fresh" ? PARKED_FRESH_QUESTION_WHERE : PARKED_QUESTION_WHERE}</p>` : PARKED_QUESTION_WHERE,
+    answer: p?.question && p.question.mode !== "fresh" ? html`${answerOf(p, i, view) ?? ""}${questionAnswerOf(p, i, view) ?? ""}` : answerOf(p, i, view),
   });
 }
 
@@ -184,12 +226,14 @@ export function parkedQuestions(view) {
   const unread = s === null ? snapshotMissingText(view) : typeof s.parkedUnreachable === "string" && s.parkedUnreachable !== "" ? parkedUnreadText(s.parkedUnreachable) : null;
   const rows = s !== null && unread === null && Array.isArray(s.parked) ? s.parked : [];
   const approvals = rows.filter((p) => p.reason === "awaiting-approval").length;
-  const tabs = ui.tabs([{ label: approvals > 0 ? "Questions and approvals" : "Questions", count: unread === null ? rows.length : null, href: hrefTo(view, "parked"), current: true }], { label: "Parked" });
+  // Issue #917: the open questions the read did not reach are counted aloud, never cut silently.
+  const more = unread === null ? questionsNotShown(s) : 0;
+  const tabs = ui.tabs([{ label: approvals > 0 ? "Questions and approvals" : "Questions", count: unread === null ? rows.length + more : null, href: hrefTo(view, "parked"), current: true }], { label: "Parked" });
   const main = unread !== null
     ? ui.banner({ status: "attention", title: unread })
-    : rows.length === 0
+    : rows.length === 0 && more === 0
       ? ui.card({ body: ui.empty({ status: "ok", icon: "done", title: PARKED_EMPTY }) })
-      : rows.map((p, i) => cardOf(p, i, view));
+      : html`${rows.map((p, i) => cardOf(p, i, view))}${more > 0 ? ui.banner({ status: "attention", sm: true, title: questionsNotShownText(more) }) : null}`;
   const how = ui.card({ title: "How answers work", body: html`<p class="muted">${PARKED_HOW}</p>` });
   return html`${tabs}<div class="cols"><div class="stack">${main}</div><div class="stack">${how}</div></div>`;
 }

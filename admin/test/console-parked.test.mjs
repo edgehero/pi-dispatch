@@ -6,7 +6,7 @@ import { PAGES } from "../src/console/pages.mjs";
 import { OVERVIEW_UNREAD_TEXT } from "../src/console/panels/overview.mjs";
 import {
   PARKED_ANSWERING, PARKED_ANSWER_HINT, PARKED_CHECKS_MAX, PARKED_CHECK_SKIPPED, PARKED_CHECK_UNREAD, PARKED_ELSEWHERE_TITLE,
-  PARKED_EMPTY, PARKED_HOW, PARKED_QUESTION_WHERE, parkedCheckRows, parkedQuestions, parkedUnreadText,
+  PARKED_EMPTY, PARKED_FRESH_QUESTION_WHERE, PARKED_HOW, PARKED_QUESTION_WHERE, QUESTION_ANSWER_HINT, askedText, parkedCheckRows, parkedQuestions, parkedUnreadText,
 } from "../src/console/panels/parked.mjs";
 
 /**
@@ -35,7 +35,7 @@ const OK = { ok: true };
 test("the sentences, word for word: where the question is read, the banner's title, how answers work, the empty state", () => {
   assert.equal(PARKED_QUESTION_WHERE, "The question is the run's last message: read it on its issue or pull request, or on its run page while its live transcript is kept (24 hours after the run).");
   assert.equal(PARKED_ELSEWHERE_TITLE, "This question cannot be answered here");
-  assert.equal(PARKED_HOW, "A parked run asked a question and ended; a reply on its issue or merge request resumes it, and an operator can answer it on the Parked page of a console that takes changes.");
+  assert.equal(PARKED_HOW, "A parked run asked a question and ended; a reply on its issue or merge request resumes it, and an operator can answer it on the Parked page of a console that takes changes. A question a skill asked without a saved conversation starts a new run of its flow once it is answered, and shows here until it is answered, withdrawn, its item closes or merges, or it expires after 30 days.");
   assert.equal(PARKED_EMPTY, "Nothing is parked.");
   assert.equal(PARKED_ANSWER_HINT, "Nothing is sent until you confirm. The answer resumes the run as a reply on its issue would, and is posted there as a comment.");
   assert.equal(PARKED_ANSWERING, "Being answered by the run queued or running on its target now:");
@@ -207,4 +207,56 @@ test("the rows whose planner check the page reads: the reply rows with a run id,
   const out = draw("operator", snap, { parkedChecks: checks });
   assert.equal(forms(out).length, PARKED_CHECKS_MAX);
   assert.equal(out.split(PARKED_CHECK_SKIPPED).length - 1, 5, "the reply rows past the bound");
+});
+
+// ---- issue #917: questions a skill asked, on their records ---------------------------------------------------------
+
+const QID = "d".repeat(64);
+const question = (over = {}) => ({ id: QID, state: "open", mode: "fresh", cue: "owner-decision", cueWords: "Awaiting owner decision", options: "approve-decline", askCount: 3, generation: 3, askedRunId: "gh-ask", askedAt: T0 - 26 * MIN, expiresAt: T0 + 30 * 86_400_000, ...over });
+const freshRow = (over = {}) => ({ target: "acme/web#1360", kind: "github", jobId: "gh-ask", parkedAt: T0 - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: null, project: "web", answering: false, question: question(over), ...over.row });
+
+test("issue #917: a fresh question's card says its cue's fixed words and how often it was asked, links its run and item, and never shows its text", () => {
+  assert.equal(PARKED_FRESH_QUESTION_WHERE, "The question is posted on its issue or pull request; an operator reads the copy the skill handed over on the run page of the run that asked.");
+  assert.equal(QUESTION_ANSWER_HINT, "Nothing is sent until you confirm. The answer starts a new run of the flow that asked, with the question and your answer, and is posted on its item as a comment.");
+  assert.deepEqual([askedText(1), askedText(3), askedText(0)], ["asked once", "asked 3 times", null]);
+  for (const role of ["operator", "viewer"]) {
+    const out = draw(role, { parked: [freshRow()] });
+    const [card] = cards(out);
+    assert.match(card, /<b>Awaiting owner decision<\/b>, asked 3 times\./, role);
+    assert.match(card, /href="\/run\?id=gh-ask"/, `${role}: the asking run is linked`);
+    assert.ok(card.includes(esc(PARKED_FRESH_QUESTION_WHERE)), role);
+    assert.equal(forms(out).length, 0, `${role}: no parked-answer form for a fresh question`);
+  }
+  const viewer = draw("viewer", { parked: [freshRow()] });
+  assert.ok(!viewer.includes('data-action="question-answer"') && !viewer.includes('data-action="question-withdraw"'), "a viewer gets no form");
+});
+
+test("issue #917: an operator answers a fresh question on its record, by its id and generation: approve and decline, or one answer box, and withdraws it", () => {
+  const decide = draw("operator", { parked: [freshRow()] });
+  const answerForms = decide.match(/<form class="act qform" data-action="question-answer"[^]*?<\/form>/g) ?? [];
+  assert.equal(answerForms.length, 2, "approve and decline");
+  for (const f of answerForms) {
+    assert.ok(f.includes(`name="questionId" value="${QID}"`) && f.includes('name="generation" value="3" data-type="int"'), f);
+  }
+  assert.ok(answerForms[0].includes('name="decision" value="approve"') && answerForms[1].includes('name="decision" value="decline"'));
+  assert.match(decide, /<form class="act qform" data-action="question-withdraw"[^]*name="questionId" value="d{64}"[^]*Withdraw the question/);
+  const free = draw("operator", { parked: [freshRow({ options: "free-text", cue: "information", cueWords: "Awaiting information" })] });
+  const box = free.match(/<form class="act qform" data-action="question-answer"[^]*?<\/form>/g) ?? [];
+  assert.equal(box.length, 1);
+  assert.match(box[0], /<textarea[^>]*name="text"[^>]*required/);
+  assert.ok(box[0].includes(esc(QUESTION_ANSWER_HINT)));
+  assert.deepEqual(parkedCheckRows({ parked: [freshRow()] }), [], "the parked run planner is never asked for a fresh question");
+  const readOnly = draw("operator", { parked: [freshRow()] }, {}, { readOnly: true });
+  assert.ok(!readOnly.includes('data-action="question-answer"'), "a read-only console draws no form");
+});
+
+test("issue #917: a resume-mode park with a question says its cue and keeps its own answer form, plus Withdraw; a record that could not be read says so", () => {
+  const resume = row("gh-park", { question: question({ mode: "resume", options: "free-text", cue: "input", cueWords: "Awaiting input", askCount: 1, generation: 1 }) });
+  const out = draw("operator", { parked: [resume] }, { parkedChecks: { "gh-park": OK } });
+  assert.match(out, /<b>Awaiting input<\/b>, asked once\./);
+  assert.equal(forms(out).length, 1, "the parked run's own answer form");
+  assert.match(out, /data-action="question-withdraw"/);
+  const unread = draw("operator", { parked: [row("gh-park", { answered: null, question: { id: QID, state: "unreachable", mode: "resume", cue: "input", cueWords: "Awaiting input" } })] }, { parkedChecks: { "gh-park": OK } });
+  assert.match(unread, /<b>Awaiting input<\/b>, its question&#39;s state could not be read\./);
+  assert.ok(!unread.includes('data-action="question-withdraw"'), "nothing is withdrawn on a state nobody could read");
 });
