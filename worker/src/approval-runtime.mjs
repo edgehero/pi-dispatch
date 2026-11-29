@@ -8,14 +8,15 @@ export const APPROVAL_REVOKED_COMMENT = "The approval request was withdrawn beca
 export const approvalExpiryJobId = (requestId) => `approval-expiry-${requestId}`;
 const failed = (out) => out?.error ? { error: out.error } : { refused: typeof out?.refused === "string" && out.refused.startsWith("approval-") ? out.refused : "approval-state-conflict" };
 
-/** checkPolicy(job) returns {ok:true,digest}; enqueueExpiry(request) must use approvalExpiryJobId(request.requestId).
- * The comment hook receives (request, fixedText); it owns forge delivery/idempotence, never a model summary. */
-export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now(), host, hostQueue = null, requireSessionDigest = false, enqueueExpiry, comment = async () => {}, touchStore = null, touchOutbox = null } = {}) {
-	if (!store || typeof checkPolicy !== "function" || typeof host !== "string" || !host) throw new TypeError("approval runtime needs store, checkPolicy and host");
-	// `{ newer: true }` (issue #761) passes through untouched: the triggers file was written by a newer pi-dispatch, so
-	// this build cannot judge the declaration either way. It is neither a refusal nor a changed policy, so no request is
-	// cancelled, declined, decided or claimed on it; the processor defers the job (`newer-release`) and the sweep skips it.
-	const policy = async (job, request = null) => {
+/**
+ * The live-file policy check as the runtime asks it: `(job, request?)` answers the check's `{ ok, digest }`, a refusal,
+ * or, against a parked `request`, `approval-policy-changed` where the digest it was parked under or its action is gone.
+ * `{ newer: true }` (issue #761) passes through untouched: the triggers file was written by a newer pi-dispatch, so this
+ * build cannot judge the declaration either way. It is neither a refusal nor a changed policy, so no request is
+ * cancelled, declined, decided or claimed on it; the processor defers the job (`newer-release`) and the sweep skips it.
+ */
+export function approvalPolicyOf(checkPolicy) {
+	return async (job, request = null) => {
 		let out;
 		try { out = await checkPolicy(job); } catch { return { refused: "approval-policy-unavailable" }; }
 		if (out?.newer === true) return { newer: true };
@@ -23,6 +24,66 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 		if (request && (out.digest !== request.configDigest || !job?.gates?.includes(request.action))) return { refused: "approval-policy-changed" };
 		return out;
 	};
+}
+
+/**
+ * What the pickup does with a job the approval check reads, READ ONLY (issue #1141): the reads of `before` (the store's
+ * `find`, and `policy`, `approvalPolicyOf`'s check of the live file) and the answer they lead to, with no write and no
+ * clock. `makeApprovalRuntime().before` performs it; the trigger edit preview (`pickup-file-gates.mjs`) asks it with a
+ * store that holds only `find` and `read`, so a write there is a TypeError and never a change. `host` is the host that
+ * takes the job; null where that host is the request's own, as the queue routes a reply (`enqueueForgeJob`). One of:
+ *
+ *   - the policy check's own answer for a job with no request (`{ ok, digest }`, a refusal or `{ newer: true }`), or
+ *     `{ ok: true }` for one that declares no gate;
+ *   - `{ cancel: request, refused: "approval-policy-changed" }`: a parked request whose policy the live file changed,
+ *     which is cancelled and refused;
+ *   - `{ expiry: request }`: the request's own expiry job, which claims the system's decline;
+ *   - `{ expired: request }`: a reply to a request the deadline already declined, refused `approval-expired`;
+ *   - `{ decide: request, reply, actor }`: a reply that decides the request by compare-and-set, then claims it;
+ *   - `{ refused }`, `{ newer: true }` or `{ error }`, as `before` answers them.
+ */
+export async function decideApprovalPickup(job, { store, policy, host = null, requireSessionDigest = false } = {}) {
+	let configInvalid = false;
+	if (job.gates !== undefined || job.gateTimeout !== undefined || job.gateBudgetRaiseUsd !== undefined) {
+		try { validateApprovalConfig(job); } catch { configInvalid = true; }
+	}
+	const found = await store.find(job);
+	if (!found.ok) return failed(found);
+	const request = found.request;
+	if (!request) {
+		if (job.approvalRequestId) return { refused: "approval-request-stale" };
+		if (configInvalid) return { refused: "approval-config-invalid" };
+		return job.gates !== undefined ? policy(job) : { ok: true };
+	}
+	if (host !== null && request.host !== host) return { refused: "approval-host-mismatch" };
+	if (requireSessionDigest && !/^[a-f0-9]{64}$/.test(request.sessionDigest ?? "")) return { refused: "approval-session-unavailable" };
+	if (job.approvalRequestId && job.approvalRequestId !== request.requestId) return { refused: "approval-request-stale" };
+	if (typeof job.id !== "string" || !job.id) return { refused: "approval-job-id-missing" };
+	if (job.approvalRequestId !== request.requestId) return { refused: job.trigger?.comment ? "approval-request-unbound" : "approval-pending" };
+	// The reply and the initiating trigger are independent declarations. Keeping the comment rule must
+	// not preserve an approval whose original label/PR rule was revoked, including requests without a deadline.
+	const initiating = await policy(request.resumeJob, request);
+	const checked = initiating.ok ? await policy(job, request) : initiating;
+	if (!checked.ok) return checked.refused === "approval-policy-changed" ? { cancel: request, refused: "approval-policy-changed" } : checked;
+	if (configInvalid) return { refused: "approval-config-invalid" };
+	const expiryJob = job.id === approvalExpiryJobId(request.requestId) && job.approvalRequestId === request.requestId && job.trigger?.deliveryId === `expiry-${request.requestId}`;
+	if (expiryJob) {
+		if (request.decision?.actor?.kind !== "system" || request.decision?.actor?.id !== "expiry" || request.decision?.decision !== "declined") return { refused: "approval-expiry-invalid" };
+		return { expiry: request };
+	}
+	if (request.decision?.actor?.kind === "system") return { expired: request };
+	if (!job.trigger?.comment || typeof job.trigger.comment.body !== "string") return { refused: "approval-pending" };
+	if (job.approvalRequestId !== request.requestId) return { refused: "approval-request-unbound" };
+	const actor = approvalActor(job);
+	if (!actor) return { refused: "approval-author-missing" };
+	return { decide: request, reply: approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase }), actor };
+}
+
+/** checkPolicy(job) returns {ok:true,digest}; enqueueExpiry(request) must use approvalExpiryJobId(request.requestId).
+ * The comment hook receives (request, fixedText); it owns forge delivery/idempotence, never a model summary. */
+export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now(), host, hostQueue = null, requireSessionDigest = false, enqueueExpiry, comment = async () => {}, touchStore = null, touchOutbox = null } = {}) {
+	if (!store || typeof checkPolicy !== "function" || typeof host !== "string" || !host) throw new TypeError("approval runtime needs store, checkPolicy and host");
+	const policy = approvalPolicyOf(checkPolicy);
 	const waitWriter = touchOutbox ?? (touchStore ? { begin: typeof touchStore.begin === "function" ? (event) => touchStore.begin(event) : async (event) => ({ event }), applied: (intent) => touchStore.write(intent.event), abort: (intent) => touchStore.abort?.(intent.event) } : null);
 	const waitEvent = (request, reason, at = now()) => {
 		if (reason === "approval-expired") {
@@ -66,57 +127,33 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 			return { sessionKey: found.request.sessionKey, sourceRunId: found.request.runId, required: true };
 		},
 		async before(job) {
-			let configInvalid = false;
-			if (job.gates !== undefined || job.gateTimeout !== undefined || job.gateBudgetRaiseUsd !== undefined) {
-				try { validateApprovalConfig(job); } catch { configInvalid = true; }
-			}
-			const found = await store.find(job);
-			if (!found.ok) return failed(found);
-			let request = found.request;
-			if (!request) {
-				if (job.approvalRequestId) return { refused: "approval-request-stale" };
-				if (configInvalid) return { refused: "approval-config-invalid" };
-				return job.gates !== undefined ? policy(job) : { ok: true };
-			}
-			if (request.host !== host) return { refused: "approval-host-mismatch" };
-			if (requireSessionDigest && !/^[a-f0-9]{64}$/.test(request.sessionDigest ?? "")) return { refused: "approval-session-unavailable" };
-			if (job.approvalRequestId && job.approvalRequestId !== request.requestId) return { refused: "approval-request-stale" };
-			if (typeof job.id !== "string" || !job.id) return { refused: "approval-job-id-missing" };
-			if (job.approvalRequestId !== request.requestId) return { refused: job.trigger?.comment ? "approval-request-unbound" : "approval-pending" };
-			// The reply and the initiating trigger are independent declarations. Keeping the comment rule must
-			// not preserve an approval whose original label/PR rule was revoked, including requests without a deadline.
-			const initiating = await policy(request.resumeJob, request);
-			const checked = initiating.ok ? await policy(job, request) : initiating;
-			if (!checked.ok) {
-				if (checked.refused !== "approval-policy-changed") return checked;
-				const cancelled = await terminalMove(request, "approval-policy-changed", () => store.cancel({ requestId: request.requestId, jobId: job.id }));
+			// The reads and the answer are `decideApprovalPickup`'s (issue #1141), shared with the trigger edit preview; the
+			// writes they lead to (a cancel, the wait's end, a decision and its touch, the claim) are made here, and only here.
+			const decided = await decideApprovalPickup(job, { store, policy, host, requireSessionDigest });
+			let request;
+			if (decided.cancel) {
+				const cancelled = await terminalMove(decided.cancel, "approval-policy-changed", () => store.cancel({ requestId: decided.cancel.requestId, jobId: job.id }));
 				return cancelled.ok ? { refused: "approval-policy-changed", request: cancelled.request, audit: approvalAudit(cancelled.request), ...(cancelled.touchWarning ? { touchWarning: cancelled.touchWarning } : {}) } : failed(cancelled);
 			}
-			if (configInvalid) return { refused: "approval-config-invalid" };
-			const expiryJob = job.id === approvalExpiryJobId(request.requestId) && job.approvalRequestId === request.requestId && job.trigger?.deliveryId === `expiry-${request.requestId}`;
-			if (expiryJob) {
-				if (request.decision?.actor?.kind !== "system" || request.decision?.actor?.id !== "expiry" || request.decision?.decision !== "declined") return { refused: "approval-expiry-invalid" };
+			if (decided.expired) { const touchWarning = await publishWait(decided.expired, "approval-expired"); return { refused: "approval-expired", ...(touchWarning ? { touchWarning } : {}) }; }
+			if (decided.expiry) {
+				request = decided.expiry;
 				await publishWait(request, "approval-expired");
-			} else {
-				if (request.decision?.actor?.kind === "system") { const touchWarning = await publishWait(request, "approval-expired"); return { refused: "approval-expired", ...(touchWarning ? { touchWarning } : {}) }; }
-				if (!job.trigger?.comment || typeof job.trigger.comment.body !== "string") return { refused: "approval-pending" };
-				if (job.approvalRequestId !== request.requestId) return { refused: "approval-request-unbound" };
-				const actor = approvalActor(job);
-				if (!actor) return { refused: "approval-author-missing" };
+			} else if (decided.decide) {
+				request = decided.decide;
 				const touch = { runId: request.runId, cause: "approval-decision", at: now(), parkedAt: request.createdAt, scopeId: touchScopeOf(request.resumeJob, host), nonce: job.id };
 				const writer = touchOutbox ?? (touchStore?.begin ? { begin: (event) => touchStore.begin(event), applied: (intent) => touchStore.write(intent.event), abort: (intent) => touchStore.abort(intent.event) } : null);
 				const intent = writer ? await writer.begin(touch) : null;
-				const decided = await store.decide({ requestId: request.requestId, decisionId: job.id, ...approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase }), actor });
-				if (!decided.ok) { if (intent) await writer.abort(intent); return failed(decided); }
-				request = decided.request;
+				const decidedNow = await store.decide({ requestId: request.requestId, decisionId: job.id, ...decided.reply, actor: decided.actor });
+				if (!decidedNow.ok) { if (intent) await writer.abort(intent); return failed(decidedNow); }
+				request = decidedNow.request;
 				// A human racing the exact deadline may cause the store to persist an expiry decline. Only its own
 				// synthetic job may consume it; otherwise both the human job and the sweep could start containers.
 				if (request.decision.actor.kind === "system") { if (intent) await writer.abort(intent); const touchWarning = await publishWait(request, "approval-expired"); return { refused: "approval-expired", ...(touchWarning ? { touchWarning } : {}) }; }
 				const event = cleanTouch({ ...touch, at: request.decision.at, nonce: request.decision.decisionId });
 				if (intent) await writer.applied({ ...intent, event });
 				else if (touchStore) await touchStore.write(event);
-
-			}
+			} else return decided;
 			const claimed = await store.claim({ requestId: request.requestId, jobId: job.id });
 			if (!claimed.ok) return failed(claimed);
 			request = claimed.request;

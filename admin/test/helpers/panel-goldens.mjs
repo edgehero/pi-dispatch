@@ -261,14 +261,14 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
  * the page's own file: its Confirm, its refusals and its words are the ones a person gets. Which jobs in line it refuses is the one
  * thing a file cannot hold, so that read answers gh-c9e1, the card's job in line.
  */
-function getsWorld({ env = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "2", ...GETS_HOST_ENV }, inLineLacks = "mcp", entry = GETS_ENTRY, rows = null, hostsRead = { triggersVersion: "2", jobDataVersion: "3" }, questions = null } = {}) {
+function getsWorld({ env = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "2", ...GETS_HOST_ENV }, inLineLacks = "mcp", entry = GETS_ENTRY, rows = null, hostsRead = { triggersVersion: "2", jobDataVersion: "3" }, questions = null, approvals = null } = {}) {
   const dir = tempDir("panel-goldens-gets-");
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: null, globalPiDir: join(dir, "overlay") };
   nodeFs.writeFileSync(paths.triggersPath, getsFile(entry));
   nodeFs.writeFileSync(paths.settingsFile, "{}");
   nodeFs.mkdirSync(paths.globalPiDir);
   nodeFs.writeFileSync(join(paths.globalPiDir, "mcp.json"), JSON.stringify(GETS_MCP_JSON));
-  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env, now: () => NOW, deploymentDir: dir, readHosts: async () => ({ hosts: ["build3", "mini1", "mini2"].map((name) => ({ name, ...hostsRead })) }), readHostLoads: async () => getsHostLoads(), readRunRecords: async () => [LOADED_SAMPLES.everything()], readSkew: async () => ({ rows: rows ?? [{ jobId: "gh-c9e1", queue: "pi-jobs", field: inLineLacks }], incomplete: false }), ...(questions ? { readQuestionsAsked: async () => questions } : {}) });
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env, now: () => NOW, deploymentDir: dir, readHosts: async () => ({ hosts: ["build3", "mini1", "mini2"].map((name) => ({ name, ...hostsRead })) }), readHostLoads: async () => getsHostLoads(), readRunRecords: async () => [LOADED_SAMPLES.everything()], readSkew: async () => ({ rows: rows ?? [{ jobId: "gh-c9e1", queue: "pi-jobs", field: inLineLacks }], incomplete: false }), ...(questions ? { readQuestionsAsked: async () => questions } : {}), ...(approvals ? { readParkedApprovals: async () => approvals } : {}) });
   return { world: actionWorld({ triggerEnvironment }), body: (change) => ({ index: 2, pageDigest: triggerEntryDigest(entry), ...change }) };
 }
 
@@ -277,6 +277,8 @@ const GETS_POOL = Object.freeze(["anthropic/claude-haiku-4-5", "anthropic/claude
 const GETS_POOL_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", models: [...GETS_POOL], modelSelection: { strategy: "random", candidates: [...GETS_POOL] } } });
 /** Issue #1140: trigger 3 asking in fresh mode, for a preview that changes its flow. */
 const GETS_ASK_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", awaitInput: true } });
+/** Issue #1141: trigger 3 with an approval gate and a job cap its model's first call fits, for a preview that moves the cap. */
+const GETS_GATED_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", resume: true, gates: ["deploy:staging"], maxCostUsd: "1.5" } });
 
 // ---- the script's steps, each asserted to apply once -----------------------------------------------------------------
 
@@ -841,6 +843,13 @@ const TRIGGER_GETS_CONFIRM = Object.freeze({
     const { world, body } = getsWorld({ entry: GETS_ASK_ENTRY, rows: [{ jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs", reason: "question-policy-changed" }], questions: { count: 2, complete: true }, hostsRead: { triggersVersion: "13", jobDataVersion: "14" } });
     const answer = await world.preview("trigger-environment-edit", body({ flow: "review" }));
     return openSlotAfter(await triggerGetsPage({ entry: GETS_ASK_ENTRY }), "p-trigger-gets", { inner: answerHtml(answer, 200, "the flow of a trigger that asks") });
+  },
+  // Issue #1141: a cap edit of a gated trigger: its job in line, named by the approval check's reason, and the parked
+  // approval it cancels.
+  "trigger-gets-approval-preview.operator": async () => {
+    const { world, body } = getsWorld({ entry: GETS_GATED_ENTRY, rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "approval-policy-changed" }], approvals: { count: 1, complete: true } });
+    const answer = await world.preview("trigger-environment-edit", body({ maxCostUsd: "1.8" }));
+    return openSlotAfter(await triggerGetsPage({ entry: GETS_GATED_ENTRY }), "p-trigger-gets", { inner: answerHtml(answer, 200, "the job cap of a gated trigger") });
   },
   "trigger-gets-refused-stale.operator": async () => {
     const { world, body } = getsWorld();

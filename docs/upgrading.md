@@ -448,6 +448,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the trigger edit preview names every refusal the triggers file causes at pickup (#1141)
+
+A console from this release asks, in a trigger's edit preview and under Before you change it on its page, the rest of the
+checks a worker makes at pickup that read the triggers file, in the worker's order: after the question check, the approval
+check, the one-shot's, the merge permission's and the private endpoints' grant. A job is named
+`approval-policy-changed`, `once-already-spent`, `merge-policy-changed` or `private-endpoint-withdrawn` where the worker
+will refuse it so, and the card preview of a gated trigger's cap edit says how many parked approvals it cancels
+([the edit preview](console.md#what-a-triggers-jobs-get), [approval gates](approval-gates.md#a-trigger-that-changes)).
+Workers refuse, decide and cancel exactly as before. A block of its own beside #1140's, since each says what one change
+reads and asks of the worker.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The console reads approval requests (by an item, by the id a parked run's record or a reply names, and off the deadline index) and never writes them. |
+| Mixed versions | The worker package's `@edgehero/pi-dispatch/pickup-file-gates` holds all seven checks, and the approval runtime's pickup reads are split from its writes (`decideApprovalPickup`), with the worker's behaviour unchanged. The console's build inlines both. Release the console and the worker together. An older worker on another host makes the same checks in the same order, so it refuses what the preview names; an older console names none of these jobs. |
+
 ### Unreleased: the trigger edit preview names the jobs in line the question check refuses (#1140)
 
 A console from this release asks, in a trigger's edit preview and under Before you change it on its page, three of the

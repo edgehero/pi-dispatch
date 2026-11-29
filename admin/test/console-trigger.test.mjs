@@ -71,6 +71,19 @@ test("a continuation in line its asker no longer matches reads as the question c
  // Resume mode's answer resumes the asking run, and a trigger that asks nothing has no question: neither says it.
  for(const other of [{...trigger,resume:true},{...trigger,awaitInput:false}]) assert.ok(!String(triggerChange({...view,data:{...view.data,snapshot:{triggers:{triggers:[other]}},triggerDetail:{...view.data.triggerDetail,trigger:other}}})).includes(recheck),JSON.stringify(other));
 });
+test("each check's refusal of a job in line reads as its reason and why, and a gated trigger says what a change does to its approvals (issue #1141)",async()=>{
+ const { APPROVAL_RECHECK_TEXT, triggerChange } = await import("../src/console/panels/trigger.mjs");
+ const trigger={type:"label",index:0,forge:"github",flow:"deploy",any:["pi:gate"],gates:["deploy:staging"],resume:true};
+ const skewed=[["gh-1","approval-policy-changed","its approval policy"],["gh-2","once-already-spent","a one-shot already spent"],["gh-3","merge-policy-changed","its merge permission"],["gh-4","private-endpoint-withdrawn","its private endpoints"]];
+ const view={query:{index:0},role:"viewer",data:{snapshot:{triggers:{triggers:[trigger]}},triggerDetail:{trigger,skewed:skewed.map(([jobId,reason])=>({jobId,queue:"pi-jobs",reason})),skewIncomplete:false}}};
+ const change=String(triggerChange(view));
+ assert.match(change,/4 jobs in view would be refused now\./);
+ for(const [jobId,reason,why] of skewed) assert.ok(new RegExp(`/run\\?id=${jobId}[^]*?: ${reason} \\(${why}\\)</p>`).test(change),reason);
+ const recheck=APPROVAL_RECHECK_TEXT.replaceAll("'","&#39;");
+ assert.ok(change.includes(recheck));
+ const ungated={...trigger,gates:undefined};
+ assert.ok(!String(triggerChange({...view,data:{...view.data,snapshot:{triggers:{triggers:[ungated]}},triggerDetail:{...view.data.triggerDetail,trigger:ungated}}})).includes(recheck));
+});
 test("unloaded trigger files show the newest named doctor result and never fabricate empty queue or skew facts",async()=>{
  const { triggerGolden } = await import("./helpers/trigger-goldens.mjs");
  const page=String(await triggerGolden({invalid:true}));
