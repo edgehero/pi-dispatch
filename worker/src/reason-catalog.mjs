@@ -39,6 +39,7 @@ import {
 	MERGE_POLICY_COMMENTS,
 	PRIVATE_ENDPOINT_COMMENTS,
 	MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS,	BUNDLE_COMMENTS,
+	QUESTION_COMMENTS,
 	MODEL_NOT_ALLOWED_COMMENTS,
 	FAILED_COMMENT_BY_REASON,
 	OPENSHELL_REFUSALS,
@@ -124,6 +125,14 @@ const ROWS = [
 	["job-image-model-roles-unsupported", "Refused: the job image does not declare modelRoles support. Rebuild it before running role-mapped jobs. Not run.", REBUILD],
 	["job-image-subscription-roles-unsupported", imageRefusal("subscription role children", "its runner would start this job's subagent as a separate pi process, which the subscription refuses, and the job would stop at the first child call"), REBUILD],
 	...Object.entries(APPROVAL_COMMENTS).map(([token, sentence]) => [token, sentence, "Check the current approval, its saved session, and the trigger declaration; reload before replying again."]),
+	// Issue #917: the question reasons. The answer itself is a completed run that started nothing; the rest end a reply or a
+	// continuation before any spend.
+	["question-answered", QUESTION_COMMENTS["question-answered"], "Nothing to fix: open the run the question names to follow the new run of its flow."],
+	["question-already-answered", QUESTION_COMMENTS["question-already-answered"], "Nothing to fix: the first answer stands. Open the question on the console to see which run it started."],
+	["question-superseded", QUESTION_COMMENTS["question-superseded"], "Answer the question as it stands now, on the item or from the console's Parked page."],
+	["question-policy-changed", QUESTION_COMMENTS["question-policy-changed"], "Review the trigger that asked; if the question still matters, let the flow ask it again under the current trigger."],
+	["question-state-unavailable", QUESTION_COMMENTS["question-state-unavailable"], "Check that Valkey answers and that every worker and the console run this release, then run the flow again if its question still matters."],
+	["job-image-questions-unsupported", imageRefusal("questions a fresh job answers (both `questions` and `exitAuth`)", "its runner could not ask the question `run.awaitInput` arms without `run.resume`"), REBUILD],
 	// ── Stopped while running ───────────────────────────────────────────────────────────────────────────────────────
 	["worker-abort", TERMINAL_COMMENTS["worker-abort"], "Check the worker log for the shutdown, then run the job again if its work is still wanted."],
 	["idle", TERMINAL_COMMENTS["idle"], "Read the job log for what it waited on. If a command really needs longer in silence, raise the trigger's `run.idleTimeoutMinutes` or `PI_JOB_IDLE_MINUTES`, or make the command print as it goes."],

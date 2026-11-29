@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FORGE_KINDS } from "../src/forges.mjs";
-import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
+import { parseTriggersDocument, TRIGGERS_FILE_VERSION, triggersFileVersionFor } from "../src/triggers.mjs";
 import { ANSWER_CLASSIFICATIONS, validateAnswerRules, validateStandingAnswers, answerStandingSource, answerConfigDigest, answerRuleConfigDigest, makeAnswerDraftStore } from "../src/answerer.mjs";
 import { consoleDraftOf, answerTrailComment } from "../src/console-answer.mjs";
 import { enqueueAnswerDraftJob, enqueueForgeJob } from "../src/queue.mjs";
@@ -62,7 +62,7 @@ test("issue #1013: a rule declaring a key needs triggers file version 12, so an 
 	assert.throws(() => parseTriggersDocument(JSON.stringify({ triggers: [], answerRules: [{ ...keyed, secretsProfile: undefined }] }), "/config"), /"answerRules" holds a value that needs triggers file version 12, and the file declares 1:/);
 	assert.equal(triggersFileVersionFor({ triggers: [], answerRules: [rule, keyed] }), 12);
 	assert.equal(triggersFileVersionFor({ triggers: [], answerRules: [rule] }), 1, "a rule without either field keeps the file's version");
-	assert.throws(() => loadRules([keyed], 13), (error) => error.newer === true, "a file a newer build wrote defers");
+	assert.throws(() => loadRules([keyed], TRIGGERS_FILE_VERSION + 1), (error) => error.newer === true, "a file a newer build wrote defers");
 });
 
 test("issue #1013: an answer draft job carries its rule's declared keys of its main and decision providers, and withholds the rest by name", async () => {

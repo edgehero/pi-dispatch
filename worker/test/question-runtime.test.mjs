@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
+import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, QUESTION_EXPIRY_MS, questionId } from "../src/question-record.mjs";
+import {
+	continuationFields,
+	entryQuestionDigest,
+	isAnswerCandidate,
+	makeCheckQuestionPolicy,
+	makeQuestionRuntime,
+	questionConfigDigest,
+	questionContinuationJobId,
+	questionEventBlock,
+	readQuestionHandoff,
+	readReply,
+} from "../src/question-runtime.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+/**
+ * Issue #917: the question runtime. The pure parts first (the handoff file, the reply, the continuation's data, the
+ * policy digest), then the lifecycle against the suite's Valkey with the real store: binding, exactly-once
+ * continuation, a changed trigger, resume mode's one writer, and the sweep with per-forge item reads and its fleet claim.
+ */
+
+const AT = Date.parse("2026-11-29T12:00:00Z");
+// This file's own key prefix: the sweep reads the store's fleet-wide indexes, so another suite's records never meet it.
+const PREFIX = `run:question-test-${randomBytes(6).toString("hex")}:`;
+
+test("the handoff is read only when its bytes match the signed digest, never through a link, and its question is scrubbed", () => {
+	const dir = tempDir("question-handoff-");
+	const text = questionFileText({ ask: { key: "owner-decision", cue: "owner-decision", options: "approve-decline", question: "Ship with sk-test-SECRET\u0007 now?" }, withdraw: ["old"] });
+	writeFileSync(join(dir, "question.json"), text);
+	const read = readQuestionHandoff({ dir, digest: askDigestOf(text), redact: (s) => s.replaceAll("sk-test-SECRET", "[redacted]") });
+	assert.deepEqual(read, { ask: { key: "owner-decision", cue: "owner-decision", options: "approve-decline", question: "Ship with [redacted] now?" }, withdraw: ["old"] });
+	assert.deepEqual(readQuestionHandoff({ dir, digest: "0".repeat(64) }), { refused: "question-file-mismatch" }, "a file the runner did not sign is nothing");
+	assert.deepEqual(readQuestionHandoff({ dir, digest: null }), { refused: "question-file-unsigned" });
+	assert.deepEqual(readQuestionHandoff({ dir: tempDir("question-handoff-"), digest: askDigestOf(text) }), { refused: "question-file-missing" });
+	const linked = tempDir("question-handoff-");
+	symlinkSync(join(dir, "question.json"), join(linked, "question.json"));
+	assert.deepEqual(readQuestionHandoff({ dir: linked, digest: askDigestOf(text) }), { refused: "question-file-invalid" });
+	const big = tempDir("question-handoff-");
+	writeFileSync(join(big, "question.json"), "x".repeat(65537));
+	assert.deepEqual(readQuestionHandoff({ dir: big, digest: askDigestOf("x".repeat(65537)) }), { refused: "question-file-invalid" });
+	const odd = tempDir("question-handoff-");
+	writeFileSync(join(odd, "question.json"), '{"version":1,"withdraw":["Bad"]}');
+	assert.deepEqual(readQuestionHandoff({ dir: odd, digest: askDigestOf('{"version":1,"withdraw":["Bad"]}') }), { refused: "question-file-invalid" });
+});
+
+test("a reply loses its comment phrase, and only /approve or /decline [reason] is a decision", () => {
+	assert.deepEqual(readReply("@pi /approve", { phrase: "@pi" }), { text: "/approve", decision: "approved" });
+	assert.deepEqual(readReply("@pi /decline too risky", { phrase: "@pi" }), { text: "/decline too risky", decision: "declined" });
+	assert.deepEqual(readReply("@pi use the second option", { phrase: "@pi" }), { text: "use the second option", decision: null });
+	assert.deepEqual(readReply("@pirate /approve", { phrase: "@pi" }), { text: "@pirate /approve", decision: null }, "a phrase is a whole word");
+	assert.deepEqual(readReply("/approved", {}), { text: "/approved", decision: null });
+});
+
+test("a candidate answer is an ordinary comment-trigger job on an item, nothing else", () => {
+	const job = { kind: "github", repo: "o/r", target: { type: "pull_request", number: 1 }, trigger: { matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi yes" } } };
+	assert.equal(isAnswerCandidate(job), true);
+	for (const over of [{ trigger: { matched: { type: "label" }, comment: { body: "x" } } }, { questionContinuation: { id: "a", generation: 1 } }, { questionAnswer: {} }, { approvalRequestId: "r" }, { answerDraft: {} }, { parkedReply: true }, { console: { by: "rob" } }, { kind: "local", target: undefined }]) {
+		assert.equal(isAnswerCandidate({ ...job, ...over }), false, JSON.stringify(over));
+	}
+});
+
+test("the continuation's data is the asking job's, without what a queue or a pickup owns, under the record's own delivery id", () => {
+	const record = { id: "ab".repeat(32), kind: "github", generation: 3, continueJob: { kind: "github", repo: "o/r", flow: "review", id: "x", maxCostMicros: 5, dataVersion: 14, deferredStart: { at: 1 }, questionContinuation: { id: "old", generation: 1 }, console: { by: "rob" }, trigger: { deliveryId: "d-1", comment: { body: "old comment" }, matched: { index: 0, type: "pull_request" } } } };
+	const fields = continuationFields(record);
+	assert.deepEqual(fields, { kind: "github", repo: "o/r", flow: "review", trigger: { deliveryId: "question-abababababab-3", matched: { index: 0, type: "pull_request" } }, questionContinuation: { id: record.id, generation: 3 } });
+	assert.equal(questionContinuationJobId(record), "gh-question-abababababab-3");
+	assert.deepEqual(questionEventBlock({ key: "k", cue: "decision", options: "approve-decline", text: "Q?", answer: { decision: "declined" }, askedRunId: "run-1" }), { key: "k", cue: "decision", options: "approve-decline", text: "Q?", decision: "declined", askedRunId: "run-1" });
+});
+
+test("the policy digest is the asker's type, forge, flow and mode; the live check passes, refuses a change, defers a newer file", () => {
+	const entry = { on: { type: "pull_request" }, run: { kind: "github", flow: "review", awaitInput: true } };
+	const digest = entryQuestionDigest(entry);
+	assert.equal(digest, questionConfigDigest({ type: "pull_request", kind: "github", flow: "review", mode: "fresh" }));
+	assert.notEqual(entryQuestionDigest({ ...entry, run: { ...entry.run, resume: true } }), digest, "a mode change is a policy change");
+	assert.equal(entryQuestionDigest({ ...entry, run: { kind: "github", flow: "review" } }), null, "a trigger that asks nothing has no digest");
+	const check = (entries, error = null) => makeCheckQuestionPolicy({ triggersPath: "/t.json", parseTriggers: () => { if (error) throw error; return entries; }, fs: { readFileSync: () => "{}" } });
+	assert.deepEqual(check([entry])({ triggerIndex: 0, configDigest: digest }), { ok: true });
+	assert.deepEqual(check([{ ...entry, run: { ...entry.run, flow: "other" } }])({ triggerIndex: 0, configDigest: digest }), { refused: "question-policy-changed" });
+	assert.deepEqual(check([])({ triggerIndex: 0, configDigest: digest }), { refused: "question-policy-changed" }, "a trigger that is gone");
+	assert.deepEqual(check([entry])({ configDigest: digest }), { refused: "question-policy-changed" }, "no index names no asker");
+	assert.deepEqual(check([], Object.assign(new Error("newer"), { newer: true }))({ triggerIndex: 0, configDigest: digest }), { newer: true });
+	assert.deepEqual(check([], new Error("ENOENT"))({ triggerIndex: 0, configDigest: digest }), { unavailable: true });
+});
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("question-runtime tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; the lifecycle needs real Valkey";
+let redis;
+async function world({ policy = () => ({ ok: true }), readItem = null } = {}) {
+	if (!redis) {
+		const { makeRedisClient } = await import("../src/connection.mjs");
+		const liveUrl = new URL(url);
+		liveUrl.pathname = "/0";
+		redis = makeRedisClient(liveUrl.toString());
+		redis.on("error", () => {});
+	}
+	let at = AT;
+	const clock = { now: () => at, set: (v) => { at = v; } };
+	const repo = `org/question-runtime-${randomBytes(8).toString("hex")}`;
+	// One prefix per world: each test's sweep sees its own questions only (the cleanup takes them all by PREFIX).
+	const store = makeQuestionStore({ redis, now: clock.now, prefix: `${PREFIX}${randomBytes(4).toString("hex")}:` });
+	const enqueued = [];
+	const comments = [];
+	const checked = [];
+	const runtime = makeQuestionRuntime({
+		store, now: clock.now, host: "host-1",
+		checkPolicy: (ref) => (checked.push(ref), policy(ref)),
+		enqueueContinuation: async (record) => { enqueued.push({ jobId: questionContinuationJobId(record), fields: continuationFields(record) }); return { jobId: questionContinuationJobId(record) }; },
+		readItem,
+		comment: async (job, text) => comments.push([job, text]),
+	});
+	return { store, runtime, clock, repo, enqueued, comments, checked };
+}
+test.after(async () => {
+	if (!redis) return;
+	let cursor = "0";
+	do {
+		const [next, found] = await redis.scan(cursor, "MATCH", `${PREFIX}*`, "COUNT", 500);
+		if (found.length) await redis.del(...found);
+		cursor = next;
+	} while (cursor !== "0");
+	await redis.quit();
+});
+
+const asker = (repo, over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 1360, title: "t", body: "b" }, flow: "review", provider: "anthropic", model: "m", awaitInput: true, trigger: { deliveryId: "pr-1", sender: { id: 7 }, matched: { index: 0, type: "pull_request" } }, ...over });
+const handoff = (over = {}) => ({ ask: { key: "owner-decision", cue: "owner-decision", options: "approve-decline", question: "Merge the owner-only change?", ...over }, withdraw: [] });
+const reply = (repo, body, over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 1360 }, flow: "fix", id: `gh-c-${randomBytes(4).toString("hex")}`, trigger: { deliveryId: "c-1", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body } }, ...over });
+
+test("a fresh ask opens one record with its continuation data; asking again updates it and opens nothing", { skip }, async () => {
+	const w = await world();
+	const first = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 60_000, handoff: handoff(), parked: true, verified: true, queue: "pi-jobs" });
+	assert.equal(first.failed, null);
+	assert.equal(first.question.role, "ask");
+	assert.equal(first.question.mode, "fresh");
+	assert.equal(first.opened.options, "approve-decline", "the caller posts the opening comment for this record");
+	const record = (await w.store.read(first.question.id)).record;
+	assert.equal(record.continueJob.flow, "review");
+	assert.equal(record.queue, "pi-jobs");
+	assert.equal(record.configDigest, questionConfigDigest({ type: "pull_request", kind: "github", flow: "review", mode: "fresh" }));
+	w.clock.set(AT + 1000);
+	const again = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-2", startedAt: AT + 500, handoff: handoff(), parked: true, verified: true });
+	assert.equal(again.opened, null, "a re-ask posts no comment");
+	assert.equal(again.question.generation, 2);
+	assert.equal((await w.store.openOnItem(asker(w.repo))).records.length, 1);
+	// A fresh ask with no verified question is said, never dropped.
+	const lost = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-3", startedAt: AT + 900, handoff: null, parked: true, verified: false });
+	assert.equal(lost.failed, "question-state-unavailable");
+});
+
+test("withdraw_question ends a question only from a run of the same flow that started after the ask", { skip }, async () => {
+	const w = await world();
+	const { question } = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 1, handoff: handoff(), parked: true, verified: true });
+	const early = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-0", startedAt: AT - 5000, handoff: { withdraw: ["owner-decision"] }, parked: false, verified: true });
+	assert.deepEqual(early.withdrawn, [], "a run that started before the ask cannot withdraw it");
+	const other = await w.runtime.afterRun({ job: asker(w.repo, { flow: "fix" }), runId: "run-x", startedAt: AT + 10, handoff: { withdraw: ["owner-decision"] }, parked: false, verified: true });
+	assert.deepEqual(other.withdrawn, [], "another flow's withdraw names another record");
+	const later = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-2", startedAt: AT + 10, handoff: { withdraw: ["owner-decision"] }, parked: false, verified: true });
+	assert.deepEqual(later.withdrawn, [question.id]);
+	assert.equal((await w.store.read(question.id)).record.state, "withdrawn");
+});
+
+test("a forge comment binds the newest fresh question asked before it was queued; approve-decline binds only a decision", { skip }, async () => {
+	const w = await world();
+	const { question } = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 1, handoff: handoff(), parked: true, verified: true });
+	assert.deepEqual(await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT - 1 }), { pass: true }, "a comment written before the ask answers nothing");
+	assert.deepEqual(await w.runtime.before(reply(w.repo, "@pi please rebase"), { queuedAt: AT + 1 }), { pass: true }, "any other request runs as it would have");
+	const job = reply(w.repo, "@pi /decline needs a design review");
+	const out = await w.runtime.before(job, { queuedAt: AT + 1 });
+	assert.equal(out.answered.record.state, "answered");
+	assert.equal(out.answered.record.answer.decision, "declined");
+	assert.equal(out.answered.record.answer.text, "/decline needs a design review");
+	assert.equal(out.answered.continuation, questionContinuationJobId(out.answered.record));
+	assert.equal(w.enqueued.length, 1);
+	assert.deepEqual(w.enqueued[0].fields.questionContinuation, { id: question.id, generation: 1 });
+	// The same answer job again (a retry) re-queues the same id, which BullMQ keeps once; a second reply finds nothing open.
+	await w.runtime.before(job, { queuedAt: AT + 1 });
+	assert.equal(new Set(w.enqueued.map((e) => e.jobId)).size, 1);
+	assert.deepEqual(await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT + 2 }), { pass: true }, "a second reply runs as an ordinary comment");
+});
+
+test("a free-text question takes the next comment; the console names a record and a generation; first answer wins", { skip }, async () => {
+	const w = await world();
+	const { question } = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 1, handoff: handoff({ options: "free-text", key: "other", cue: "information" }), parked: true, verified: true });
+	const consoleJob = { ...reply(w.repo, "Use the staging bucket"), trigger: { deliveryId: "console-1", comment: { body: "Use the staging bucket" } }, console: { by: "rob" }, questionAnswer: { id: question.id, generation: 2 } };
+	assert.equal((await w.runtime.before(consoleJob, {})).refused, "question-superseded", "an answer to a generation the page no longer shows");
+	const won = await w.runtime.before({ ...consoleJob, questionAnswer: { id: question.id, generation: 1 } }, {});
+	assert.equal(won.answered.record.answer.actor.kind, "operator");
+	assert.equal(won.answered.record.answer.text, "Use the staging bucket");
+	const late = await w.runtime.before({ ...consoleJob, id: "gh-console-2", questionAnswer: { id: question.id, generation: 1 } }, {});
+	assert.equal(late.refused, "question-already-answered");
+});
+
+test("the continuation claims its record once, checks the live trigger first, and a changed trigger withdraws the question", { skip }, async () => {
+	let allow = true;
+	const w = await world({ policy: () => (allow ? { ok: true } : { refused: "question-policy-changed" }) });
+	await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 1, handoff: handoff(), parked: true, verified: true });
+	const bound = await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT + 1 });
+	const cont = { ...w.enqueued[0].fields, id: w.enqueued[0].jobId };
+	assert.deepEqual(await w.runtime.before({ ...cont, id: "gh-someone-else" }, {}), { refused: "question-superseded", record: (await w.store.read(bound.answered.record.id)).record }, "only the queued continuation may claim");
+	const first = await w.runtime.before(cont, {});
+	assert.equal(first.continuation.record.state, "claimed");
+	assert.equal(first.continuation.commentBody, "/approve");
+	assert.deepEqual(first.continuation.question, { key: "owner-decision", cue: "owner-decision", options: "approve-decline", text: "Merge the owner-only change?", decision: "approved", askedRunId: "run-1" });
+	assert.equal((await w.runtime.before(cont, {})).continuation.record.state, "claimed", "a retry of the same continuation is the same claim");
+	assert.ok(w.checked.length >= 2, "the live trigger is read at every pickup");
+	// A second question whose trigger changes before its continuation runs.
+	const second = await w.runtime.afterRun({ job: asker(w.repo, { flow: "fix" }), runId: "run-5", startedAt: AT, handoff: handoff(), parked: true, verified: true });
+	await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT + 5 });
+	allow = false;
+	const next = w.enqueued.at(-1);
+	const refused = await w.runtime.before({ ...next.fields, id: next.jobId }, {});
+	assert.equal(refused.refused, "question-policy-changed");
+	assert.equal((await w.store.read(second.question.id)).record.state, "withdrawn");
+});
+
+test("resume mode: a signed park from an older runner opens a default record, and only the run that resumed it closes it", { skip }, async () => {
+	const w = await world();
+	const job = asker(w.repo, { resume: true, trigger: { deliveryId: "pr-r", sender: { id: 7 }, matched: { index: 0, type: "pull_request" } } });
+	const asked = await w.runtime.afterRun({ job, runId: "run-1", startedAt: AT - 1, handoff: null, parked: true, verified: true, sessionKey: "sess-1" });
+	assert.deepEqual(asked.question, { id: questionId({ ...job, key: "default" }), generation: 1, role: "ask", mode: "resume", cue: "input" });
+	assert.equal(asked.opened.mode, "resume", "opened, though in resume mode the park posts its own comment");
+	assert.deepEqual((await w.runtime.resumed({ job, askedRunId: "run-other", runId: "run-2" })).closed, [], "an unrelated run closes nothing");
+	assert.deepEqual((await w.runtime.resumed({ job, askedRunId: "run-1", runId: "run-2" })).closed, [asked.question.id]);
+	assert.equal((await w.store.read(asked.question.id)).record.state, "claimed");
+});
+
+test("the sweep: expiry with no comment, a merged, closed or gone item closes, a work item is not read, a trigger change withdraws with one comment", { skip }, async () => {
+	const states = new Map();
+	const reads = [];
+	let changed = null;
+	const w = await world({
+		policy: (ref) => (ref.triggerIndex === changed ? { refused: "question-policy-changed" } : { ok: true }),
+		readItem: async (item) => { reads.push(item.target.number); const s = states.get(item.target.number); if (s === 404) throw Object.assign(new Error("gone"), { status: 404 }); if (s === 502) throw Object.assign(new Error("down"), { status: 502 }); return { state: s ?? "open" }; },
+	});
+	const ask = async (number, key, index = 0) => (await w.runtime.afterRun({ job: asker(w.repo, { target: { type: "pull_request", number, title: "", body: "" }, trigger: { deliveryId: `pr-${number}-${key}`, sender: { id: 7 }, matched: { index, type: "pull_request" } } }), runId: `run-${number}-${key}`, startedAt: AT - 1, handoff: handoff({ key }), parked: true, verified: true })).question.id;
+	const merged = await ask(1360, "owner-decision");
+	const down = await ask(1360, "k");
+	const gone = await ask(7, "owner-decision");
+	const revoked = await ask(7, "other", 3);
+	states.set(1360, "merged");
+	states.set(7, 404);
+	// Not yet due: nothing is read.
+	assert.equal((await w.runtime.sweep()).checked, 0);
+	w.clock.set(AT + QUESTION_CHECK_INTERVAL_MS);
+	states.set(1360, "merged");
+	changed = 3;
+	const tick = await w.runtime.sweep();
+	assert.equal(tick.closed, 3, JSON.stringify(tick));
+	assert.equal(tick.withdrawn, 1);
+	assert.deepEqual((await w.store.read(merged)).record.closed.cause, "merged");
+	assert.deepEqual((await w.store.read(down)).record.closed.cause, "merged");
+	assert.deepEqual((await w.store.read(gone)).record.closed.cause, "gone");
+	assert.equal((await w.store.read(revoked)).record.state, "withdrawn");
+	assert.equal(w.comments.length, 1, "only the trigger change comments");
+	assert.match(w.comments[0][1], /trigger that asked this question changed/);
+	// Expiry, with no comment.
+	const late = await ask(7, "default");
+	w.clock.set(AT + QUESTION_CHECK_INTERVAL_MS + QUESTION_EXPIRY_MS);
+	const expired = await w.runtime.sweep();
+	assert.ok(expired.expired >= 1);
+	assert.equal((await w.store.read(late)).record.state, "expired");
+	assert.equal(w.comments.length, 1);
+});
+
+test("an Azure work item's question is never read, and a forge that does not answer is read again later", { skip }, async () => {
+	const reads = [];
+	let fail = true;
+	const w = await world({ readItem: async (item) => { reads.push(item.kind); if (fail) throw Object.assign(new Error("down"), { status: 502 }); return { state: "open" }; } });
+	const azure = (await w.runtime.afterRun({ job: { ...asker(w.repo), kind: "azure", target: { type: "issue", number: 7 }, azure: { project: "p", repository: "r" } }, runId: "run-az", startedAt: AT - 1, handoff: handoff(), parked: true, verified: true })).question.id;
+	const gh = (await w.runtime.afterRun({ job: asker(w.repo), runId: "run-gh", startedAt: AT - 1, handoff: handoff(), parked: true, verified: true })).question.id;
+	w.clock.set(AT + QUESTION_CHECK_INTERVAL_MS);
+	await w.runtime.sweep();
+	assert.deepEqual(reads, ["github"], "the work item is not read");
+	assert.equal((await w.store.read(gh)).record.state, "open", "an unanswered read closes nothing");
+	assert.equal((await w.store.read(azure)).record.state, "open");
+});

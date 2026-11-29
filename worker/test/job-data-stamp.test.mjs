@@ -43,17 +43,19 @@ function fakeQueue(request = null) {
 const FORGE = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-02T09:00:00Z") };
 
-test("the shipped table names what an older worker would misread, and this build reads version 14", () => {
+test("the shipped table names what an older worker would misread, and this build reads version 15", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
-	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14 });
+	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15 });
 	// Issue #932: it would read a notice that a request was dropped as a forge job and run its flow, the very request refused.
 	// Issue #918: it would start a paid job that cannot reach the device its trigger names.
 	// Explicit auxiliary grants need 11: dropping one changes the models and billing routes a reviewed panel may use.
 	// Issue #1008: a subscription allowance needs 12: dropping it runs the job's subscription calls with no dollar limit.
 	// Issue #996: a random pool's weights need 13, a value rule rather than a field (store-version.test.mjs probes it).
 	// Issue #1126: a dated request needs 14: an older worker would run it now, and read a wake notice as a forge job.
-	assert.equal(JOB_DATA_VERSION, 14);
+	// Issue #917: a question's console answer and its continuation need 15: an older worker would run the answer as a
+	// request, or the continuation without its answer and without claiming its question.
+	assert.equal(JOB_DATA_VERSION, 15);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 
@@ -157,4 +159,19 @@ test("the cron template is stamped like every builder: nothing today, the lowest
 	const table = { table: Object.freeze({ models: 2 }), supported: 2 };
 	assert.equal(load(cron({ models: ["anthropic/m"] }), table).dataVersion, 2);
 	assert.equal(Object.hasOwn(load(cron({}), table), "dataVersion"), false, "a schedule without the field needs nothing");
+});
+
+test("a question's answer and continuation (issue #917) are rebuilt from their two fields, stamped 15, and a malformed one is refused", async () => {
+	const ref = { id: "a".repeat(64), generation: 2 };
+	const q = { adds: [], add: async (name, data, opts) => { q.adds.push({ name, data, opts }); return {}; } };
+	await enqueueLateForgeJob(q, "github", { ...FORGE, questionContinuation: { ...ref, extra: "dropped" } });
+	assert.deepEqual(q.adds.at(-1).data.questionContinuation, ref, "only the two fields ride");
+	assert.equal(q.adds.at(-1).data[JOB_DATA_VERSION_FIELD], 15);
+	await enqueueLateForgeJob(q, "github", { ...FORGE, trigger: { ...FORGE.trigger, deliveryId: "d-917" }, questionAnswer: ref });
+	assert.deepEqual(q.adds.at(-1).data.questionAnswer, ref);
+	assert.equal(q.adds.at(-1).data[JOB_DATA_VERSION_FIELD], 15);
+	for (const bad of [{ id: "x", generation: 1 }, { id: "a".repeat(64), generation: 0 }, { id: "a".repeat(64) }, "ref"]) {
+		await assert.rejects(enqueueLateForgeJob(q, "github", { ...FORGE, questionAnswer: bad }), /question-answer-invalid/);
+		await assert.rejects(enqueueLateForgeJob(q, "github", { ...FORGE, questionContinuation: bad }), /question-continuation-invalid/);
+	}
 });

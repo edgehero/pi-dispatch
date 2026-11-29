@@ -37,6 +37,7 @@ import { apiKeyVariable, isOAuthTokenValue, needsHostAuthentication, nonApiKeyKi
 import { isDeterminateFsCode } from "./transient.mjs";
 import { KEYLESS_HOW, keylessVerdict, providerRenameHint, readOverlayModels, RENAMED_PROVIDERS } from "./model-endpoints.mjs";
 import { KEYLESS_ENV_NAME, isPrivateEndpointEnvName, privateEndpointEnvNames } from "./reserved-env.mjs";
+import { AWAIT_INPUT_ENV_VALUES } from "./question-contract.mjs";
 
 function configError(message) {
 	const error = new Error(message);
@@ -688,8 +689,9 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// admits only lowercase letters, digits and `-`). Absent means none, never an empty string.
 		PI_MCP_SERVERS: mcpServers.length > 0 ? mcpServers.join(",") : undefined,
 		// The trigger's run.awaitInput (issue #625): "1" offers the job the tool a parked run ends on. Absent means not
-		// armed, never "0" or an empty string, for PI_PACKAGES' reason.
-		PI_AWAIT_INPUT: awaitInput === true ? "1" : undefined,
+		// armed, never "0" or an empty string, for PI_PACKAGES' reason. Issue #917: "fresh" arms fresh mode (a trigger with
+		// no run.resume), whose answer starts a new job; the two values are the question contract's (AWAIT_INPUT_ENV_VALUES).
+		PI_AWAIT_INPUT: awaitInput === true ? AWAIT_INPUT_ENV_VALUES.resume : awaitInput === "fresh" ? AWAIT_INPUT_ENV_VALUES.fresh : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Human text travels in the existing read-only event file, never the gateway's logged exec argv.
 		PI_APPROVAL_DECISION: approvalDecision ? JSON.stringify({ requestId: approvalDecision.requestId, action: approvalDecision.action, toolCallId: approvalDecision.toolCallId, decision: approvalDecision.decision }) : undefined,

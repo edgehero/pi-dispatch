@@ -518,7 +518,7 @@ test("run --trigger --after queues the trigger's data with its date, stamped so 
 		assert.match(out, new RegExp(`^queued manual:pm-weekly:${minute} for cron trigger pm-weekly held until 2026-12-01T00:00:00.000Z; at that moment the worker reads the trigger again\\n`));
 		const job = await queue.getJob(`manual:pm-weekly:${minute}`);
 		assert.deepEqual(job.data.deferredStart, { at: Date.UTC(2026, 11, 1), source: "cli" });
-		assert.equal(job.data.dataVersion, 14);
+		assert.equal(job.data.dataVersion, 14, "a dated request stamps 14 still; 15 is only for the question fields (issue #917)");
 		assert.equal(job.data.trigger.id, "pm-weekly");
 	} finally {
 		await queue.obliterate({ force: true }).catch(() => {});

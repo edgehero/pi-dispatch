@@ -46,7 +46,8 @@ export function resolveJobImage(job, defaultImage) {
  *                            CAPABILITY_GATES row (replicaUnsupported, commandUnsupported,
  *                            excludeToolsUnsupported, loadExclusionsUnsupported, modelPolicyUnsupported, costCapUnsupported, mcpUnsupported,
  *                            forgeMcpUnsupported, awaitInputUnsupported, progressUnsupported, recoverUnsupported,
- *                            steerUnsupported, subscriptionAllowanceUnsupported, subscriptionRolesUnsupported)
+ *                            steerUnsupported, subscriptionAllowanceUnsupported, subscriptionRolesUnsupported,
+ *                            questionsUnsupported)
  *                            => POLICY
  *
  * A non-zero `docker image inspect` is AMBIGUOUS -- an absent image and an unreachable daemon both exit 1 --
@@ -112,7 +113,7 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 			// the job actually carries the feature it guards. The gates, their order and why each exists are
 			// the CAPABILITY_GATES table; the first one this job needs and the image lacks refuses.
 			for (const gate of CAPABILITY_GATES) {
-				if (gate.needed(job, { copies, brokered, subscriptionAuthRequired }) && !(capabilities ?? []).includes(gate.token)) {
+				if (gate.needed(job, { copies, brokered, subscriptionAuthRequired }) && ![gate.token, ...(gate.also ?? [])].every((token) => (capabilities ?? []).includes(token))) {
 					return { [gate.result]: wanted, declared: capabilities ?? [] };
 				}
 			}
@@ -136,6 +137,7 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
  * row whose `needed(job)` holds and whose `token` the image does not declare, before any spend.
  *
  *   token    the capability the image must declare
+ *   also     optional: further capabilities the row needs beside `token` (issue #917's `questions` needs `exitAuth`)
  *   needed   whether this job carries the feature (a job that does not pays nothing for the row), given the job and
  *            the venue's `{ copies }` (issue #683: the one row a venue rather than a trigger arms)
  *   result   the key the preflight result names the image under, which the processor branches on
@@ -375,6 +377,19 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		reason: "job-image-subscription-roles-unsupported",
 		event: "refused_image_subscription_roles_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare subscription role children (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would start this job's subagent as a separate pi process, which the subscription refuses, and the job would stop at the first child call. Rebuild the image from a version that has this feature. Not run.`,
+	}),
+	// Issue #917: a fresh-mode question (`run.awaitInput` without `run.resume`). A runner that predates it refuses
+	// PI_AWAIT_INPUT=fresh as a config error after the reservation, and one that cannot sign its exit line hands over a
+	// question file the worker never trusts, so the job would run, ask, and publish nothing. `also` is the second token
+	// the row needs: the question's digest is read off the SIGNED line only (`exitAuth`, EXIT_AUTH_CAPABILITY below).
+	Object.freeze({
+		token: "questions",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => job?.awaitInput === true && job?.resume !== true,
+		result: "questionsUnsupported",
+		reason: "job-image-questions-unsupported",
+		event: "refused_image_questions_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare questions a fresh job answers, which take both \`questions\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask the question \`run.awaitInput\` arms without \`run.resume\`. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 

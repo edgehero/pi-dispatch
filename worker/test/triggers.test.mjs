@@ -7,7 +7,7 @@ import { FORGE_HOST_VARS, FORGE_KINDS, MINTED_TOKEN_VARS, RECEIVER_ONLY_VARS, fo
 import { PROVIDER_STEERING_VARS } from "../src/provider-steering.mjs";
 import { CONTAINER_ENV_NAMES, RUNNER_ENV_NAMES } from "../src/reserved-env.mjs";
 import { DEFER_ID_RE } from "../src/defer-reasons.mjs";
-import { CRON_ID_MAX, ISSUE_ACTIONS, PR_ACTIONS, forgeActions, parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
+import { CRON_ID_MAX, ISSUE_ACTIONS, PR_ACTIONS, forgeActions, isFreshAskRun, parseTriggers, parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 
 // parseTriggers is pure over the file TEXT -- no fs, no bullmq. `parse` serializes triggers and feeds
 // them through with a stable path for the "names the path" assertions.
@@ -1712,17 +1712,48 @@ test("run.awaitInput is carried beside run.resume on every forge kind, and absen
 	assert.equal("awaitInput" in plain.run, false, "an unflagged trigger normalizes byte-identically");
 });
 
-test("run.awaitInput: true needs run.resume: true, and a non-boolean is refused", () => {
+test("run.awaitInput without run.resume is fresh mode (issue #917): carried beside run.secrets and run.secretFiles on every forge type, in a file stamped 13", () => {
+	const parse13 = (triggers) => parseTriggers(JSON.stringify({ version: 13, triggers }), PATH);
+	const secrets = { REVIEW_TOKEN: "op://ci/review" };
+	const [label, comment, issue, pr] = parse13([
+		{ on: { type: "label", any: ["pi:review"] }, run: { kind: "github", flow: "review", awaitInput: true, secrets } },
+		{ on: { type: "comment", phrase: "@pi" }, run: { kind: "gitlab", flow: "review", awaitInput: true, secretFiles: { REVIEW_KEY: "op://ci/key" } } },
+		{ on: { type: "issue", action: ["closed"] }, run: { kind: "forgejo", flow: "review", awaitInput: true } },
+		{ on: { type: "pull_request", action: ["created"] }, run: { kind: "azure", flow: "review", awaitInput: true, secrets } },
+	]);
+	for (const t of [label, comment, issue, pr]) {
+		assert.equal(t.run.awaitInput, true);
+		assert.equal(t.run.resume, undefined, "fresh mode keeps no transcript");
+	}
+	assert.deepEqual(label.run.secrets, secrets);
+	// An older loader refuses the pairing as broken, so a file that holds it must say 13, and the writer stamps it.
 	assert.throws(
-		() => parse([{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", awaitInput: true } }]),
-		(e) => isConfigError(e) && /run\.awaitInput needs run\.resume: true/.test(e.message) && e.message.includes(PATH),
+		() => parse([{ on: { type: "label", any: ["pi:review"] }, run: { kind: "github", flow: "review", awaitInput: true } }]),
+		(e) => isConfigError(e) && /needs triggers file version 13/.test(e.message) && e.message.includes(PATH),
+	);
+	assert.equal(triggersFileVersionFor({ triggers: [{ on: { type: "label", any: ["pi:review"] }, run: { kind: "github", flow: "review", awaitInput: true } }] }), 13);
+	assert.equal(triggersFileVersionFor({ triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, awaitInput: true } }] }), 1, "resume mode moves no file");
+	assert.equal(isFreshAskRun({ awaitInput: true }), true);
+	assert.equal(isFreshAskRun({ awaitInput: true, resume: true }), false);
+	assert.equal(isFreshAskRun({ awaitInput: false }), false);
+});
+
+test("fresh mode is refused beside run.command, run.replicas and on cron, and a non-boolean is refused (issue #917)", () => {
+	const parse13 = (triggers) => parseTriggers(JSON.stringify({ version: 13, triggers }), PATH);
+	assert.throws(
+		() => parse13([{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", command: "wf", awaitInput: true } }]),
+		(e) => isConfigError(e) && /run\.awaitInput without run\.resume cannot be combined with run\.command/.test(e.message) && e.message.includes(PATH),
+	);
+	assert.throws(
+		() => parse13([{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", replicas: 2, awaitInput: true } }]),
+		(e) => isConfigError(e) && /run\.awaitInput without run\.resume cannot be combined with run\.replicas/.test(e.message),
 	);
 	assert.throws(
 		() => parse([{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, awaitInput: "false" } }]),
 		(e) => isConfigError(e) && /run\.awaitInput must be true or false/.test(e.message),
 	);
-	// Cron cannot arm run.resume, so it cannot arm this either; the refusal names the missing resume.
-	assert.throws(() => parse([withRun(CRON, { awaitInput: true })]), (e) => isConfigError(e) && /run\.awaitInput needs run\.resume/.test(e.message));
+	// Cron has no issue or pull request to ask on, in either mode.
+	assert.throws(() => parseTriggers(JSON.stringify({ version: 13, triggers: [withRun(CRON, { awaitInput: true })] }), PATH), (e) => isConfigError(e) && /a local run \(a cron trigger or a local event\) has none/.test(e.message));
 	const [cron] = parse([withRun(CRON, { awaitInput: false })]);
 	assert.equal("awaitInput" in cron.run, false, "a cron entry never carries the key");
 });

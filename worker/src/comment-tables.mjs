@@ -106,6 +106,29 @@ export const PARKED_COMMENT_PR = "This run stopped to wait for an answer to the 
 export function parkedComment(target) {
 	return target?.type === "pull_request" ? PARKED_COMMENT_PR : PARKED_COMMENT;
 }
+
+// Issue #917: the one comment a FRESH-mode question posts when its record opens (never on a re-ask of an open one, so a
+// review that asks again on every push adds no comment). The agent posted its own question; this says how it is
+// answered and what happens then. Fixed and model-free, PARKED_COMMENT's rule: the question never crosses the exit line.
+// One per answer option, since an approve-decline question binds only a decision and any other comment runs as usual.
+export const QUESTION_OPEN_COMMENT = "This run asked the question above and ended. Answer it in a comment that starts with this repository's pi-dispatch comment phrase (the next such comment is taken as the answer), or from the operator console. A new run of the same flow then starts with the question and the answer.";
+export const QUESTION_OPEN_DECISION_COMMENT = "This run asked for the decision above and ended. Reply with this repository's pi-dispatch comment phrase followed by /approve, or /decline and an optional reason, or decide from the operator console. A new run of the same flow then starts with the decision. Any other comment runs as usual.";
+/** The opening comment for an answer option (`free-text` or `approve-decline`). */
+export function questionOpenComment(options) {
+	return options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : QUESTION_OPEN_COMMENT;
+}
+
+/**
+ * Issue #917: the fixed sentences of the question reasons, keyed by reason, so the reason catalog reads them. No question
+ * text, no answer text, no name: the reader may be anyone on the item.
+ */
+export const QUESTION_COMMENTS = Object.freeze({
+	"question-answered": "Answer received. A new run of the flow that asked the question starts with it. This reply started no other work and spent nothing.",
+	"question-already-answered": "Refused: the question this reply answers was already answered, so it was not taken and nothing was started. Nothing was spent. Not run.",
+	"question-superseded": "Refused: the question this belongs to was asked again, replaced, withdrawn or closed since, so this answer was not used and nothing was started. Nothing was spent. Not run.",
+	"question-policy-changed": "Refused: the trigger that asked this question changed or is gone, so the question was withdrawn and nothing was started. Nothing was spent. Not run.",
+	"question-state-unavailable": "The question could not be saved or read on this worker, so it is not shown and no answer can start a run. Ask the operator to check Valkey and the worker log.",
+});
 // Issue #638: the park's comment when a reply that arrived while the run was parking was taken as its answer (the
 // held reply, held-settle.mjs), so the resumed run is already queued and "Reply here" would invite a second answer to
 // a question that has one. One sentence for an issue and a pull request alike: it says how the run continues, never

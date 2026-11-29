@@ -261,12 +261,17 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 	 * held to its date, which starts against the item as it is then and ends when its labels say so. An issue and a pull
 	 * request alike: GitHub's issue view of a pull request carries its labels, title and body. Throws on any failure, with the forge's `status` when it answered: a 404 tells the gate the
 	 * item is gone, anything else re-reads later. Never logs the body or the title.
+	 *
+	 * Issue #917: and its `state`, `open`, `closed` or `merged`, for the question sweep, which closes a question whose item
+	 * closed or merged. The issue view of a pull request carries `pull_request.merged_at`; anything it does not say is
+	 * `open`, the direction that keeps a question shown rather than closing it on a guess.
 	 */
 	async function readItem(repo, target, token) {
 		const [owner, name] = splitRepo(repo);
 		const octokit = octokitFor(token);
 		const { data } = await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: target?.number });
-		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "" };
+		const state = data?.state !== "closed" ? "open" : typeof data?.pull_request?.merged_at === "string" && data.pull_request.merged_at !== "" ? "merged" : "closed";
+		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state };
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem };
