@@ -1080,6 +1080,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       readSkew: async (index, proposedFs) => fleet.triggerSkew(index, await fleet.waiting(), { fs: proposedFs }),
       // Issue #1140: the open questions the trigger asked under the digest the change moves, read off the question store.
       readQuestionsAsked: (index, configDigest) => fleet.openQuestionsOf(index, configDigest),
+      // Issue #1141: the parked approvals of the trigger that the proposed file cancels, off the parked runs and the approval store.
+      readParkedApprovals: (index, proposedFs) => fleet.parkedApprovalsOf(index, { fs: proposedFs }),
       readRunRecords: async (index) => m.readModel.triggerDetailOf(await fleet.snapshot(), index)?.history,
       deploymentDir: config.dir,
       readHostEnv,

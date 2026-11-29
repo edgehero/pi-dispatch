@@ -400,12 +400,16 @@ export function listed(names) {
 
 /**
  * What of its trigger a queued job no longer matches, for each pickup refusal a row of the trigger edit preview and of
- * the trigger page's Before you change it names by the worker's own reason (issues #1078 and #1140): one table, so the
- * two say one thing. A skew row names its field or its count of wait conditions instead.
+ * the trigger page's Before you change it names by the worker's own reason (issues #1078, #1140 and #1141): one table, so
+ * the two say one thing. A skew row names its field or its count of wait conditions instead.
  */
 export const PICKUP_REFUSAL_WHY = Object.freeze({
   "model-selection-policy-changed": "its model pool",
   "question-policy-changed": "the trigger that asked its question",
+  "approval-policy-changed": "its approval policy",
+  "once-already-spent": "a one-shot already spent",
+  "merge-policy-changed": "its merge permission",
+  "private-endpoint-withdrawn": "its private endpoints",
 });
 
 /**

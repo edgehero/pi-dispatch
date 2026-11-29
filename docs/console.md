@@ -2954,10 +2954,13 @@ Open a trigger to see what starts it, who may fire it, its last 24 hours and las
 [what its jobs get](#what-a-triggers-jobs-get), the other run fields and their defaults, sandbox capabilities and the
 effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, by the field it
 lacks, its count of wait conditions, as `model-selection-policy-changed (its model pool)` where the file no longer holds or
-allows the random pool it was queued with, or as `question-policy-changed (the trigger that asked its question)` for the run
-an answer queued, whose question this trigger no longer asks as it did. A trigger that asks in fresh mode also says that a
-change of its event, forge, flow or ask mode withdraws its questions. A viewer sees these facts but no write controls or
-private task/instruction text.
+allows the random pool it was queued with, as `question-policy-changed (the trigger that asked its question)` for the run
+an answer queued, whose question this trigger no longer asks as it did, or by the reason of another check the worker makes
+of the file before it starts a job: `approval-policy-changed (its approval policy)`, `once-already-spent (a one-shot already
+spent)`, `merge-policy-changed (its merge permission)` or `private-endpoint-withdrawn (its private endpoints)`. A trigger
+that asks in fresh mode also says that a change of its event, forge, flow or ask mode withdraws its questions, and a gated
+one that a change of its gates, their deadline or raise, or its job cap cancels its parked approvals. A viewer sees these
+facts but no write controls or private task/instruction text.
 Instructions are escaped for operators.
 Runs are matched by what the row says, so where the triggers file could not be read, or has no such row, the page says nothing of
 its runs or its jobs in line. Where the file gives the row but does not load, it says it could not match runs to this row.
@@ -3061,14 +3064,29 @@ holds, and the bar and the Edit form both say so. With no script the page reads 
   `question-policy-changed (the trigger that asked its question)` where the change moves the trigger's event, forge, flow
   or ask mode (a flow edit, on this card), or where its question was already withdrawn for that; a comment that answers an
   open question ends there and is never named, also where the change adds a field the job lacks. The pool check still
-  comes first, so after a pool edit an answer on a pooled trigger is named `model-selection-policy-changed`. Where the line
-  could not all be read, the preview says so, and that any of them may also be refused as `trigger-skew` (not said on a
-  schedule), as `model-selection-policy-changed` where the trigger has a pool, or as `question-policy-changed` where it asks
-  in fresh mode;
+  comes first, so after a pool edit an answer on a pooled trigger is named `model-selection-policy-changed`. The worker's
+  other checks of the file come between the question check and the skew check, and the preview asks them too: a job of a
+  gated trigger whose job cap the change moves is named `approval-policy-changed (its approval policy)`, and so is a reply
+  to one of its parked approvals: its comment rule queued the reply, but the worker checks it against the trigger that
+  parked the approval, so it counts as that trigger's job in line. A reply the store will refuse (another reply decided
+  first, or the deadline passed) ends at the approval check and is not named. Any change to a trigger that may merge names
+  its jobs `merge-policy-changed (its merge permission)`; and a job of a one-shot another job spent, or one whose private endpoint the trigger no longer grants, is
+  named `once-already-spent` or `private-endpoint-withdrawn`. Where the line could not all be read, the preview says so,
+  and that any of them may also be refused as `trigger-skew` (not said on a schedule), as `model-selection-policy-changed`
+  where the trigger has a pool, as `question-policy-changed` where it asks in fresh mode, or by another check's reason
+  where the trigger declares what that check reads (gates, a one-shot, merge permission, private endpoints);
 - the open questions this trigger asked that the change withdraws, where it moves the trigger's event, forge, flow or ask
   mode: "This change withdraws 2 open questions this trigger asked, each at its next check; each item gets a comment
   saying so." A store whose list of open questions was cut says "at least", and one that could not be read says so, never
   none ([questions](questions.md#a-trigger-that-changes));
+- the parked approvals of a gated trigger that the change cancels, where it moves the trigger's gates, their deadline or
+  raise, or its job cap: "This change cancels 1 parked approval of this trigger when it is answered or reaches its
+  deadline." A trigger with a `gateTimeout` has every such approval in the approval store's deadline index, so that count
+  is whole (or "at least" where the index could not all be read). Without one, an approval has no deadline and no index
+  lists it, so the count is the ones the parked runs the console read name, said as "at least", and the sentence says an
+  approval parked before those runs is cancelled too when it is answered. A store that could not be read is said, never
+  none, and one the file as it stands already cancels is not this change's
+  ([approval gates](approval-gates.md#a-trigger-that-changes));
 - what it warns of, below, and which hosts have a server it adds, or that what the hosts published could not be read;
 - where it is written and how it is audited (`trigger-edit`, by you), then the file's lines as they would change, the Undo and
   one Confirm.

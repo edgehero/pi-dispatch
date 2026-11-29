@@ -65,3 +65,18 @@ Public records contain request/action and decision identifiers, hashed decider I
 human reasons stay in the private transcript/answer data and never become run-record metadata.
 
 If terminal request cleanup cannot reach Valkey, the worker logs `approval_terminal_finish_failed`. Restore Valkey and retry the existing failed job before removing it; a new reply cannot take over another job's claim.
+
+## A trigger that changes
+
+A request belongs to the trigger that parked it as that trigger was then: its gates, their `gateTimeout` and
+`gateBudgetRaiseUsd`, and its `maxCostUsd`. Change any of them (on the trigger's card, the job cap is the one of them it
+edits) and:
+
+- every queued job of that trigger is refused `approval-policy-changed` at pickup, before it spends;
+- each parked request is cancelled as `approval-policy-changed` when it is answered, or when it reaches its deadline, with a
+  fixed comment on its item. No continuation starts.
+
+The preview of such an edit names each job in line it refuses, a reply to one of the trigger's parked approvals among
+them, and says how many parked approvals it cancels: every one, for a trigger with a `gateTimeout`; at least the ones its
+parked runs name, for one without ([the edit preview](console.md#what-a-triggers-jobs-get)). A change to anything else, such as the flow or a model, keeps
+them.

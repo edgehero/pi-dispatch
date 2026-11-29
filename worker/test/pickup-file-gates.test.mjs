@@ -1,23 +1,28 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { approvalConfigDigest, approvalRequestId, makeCheckApprovalPolicy } from "../src/approval-policy.mjs";
+import { approvalPolicyOf, decideApprovalPickup, makeApprovalRuntime } from "../src/approval-runtime.mjs";
+import { APPROVAL_DUE_KEY, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
+import { makeCheckMergePolicy, mergePolicyDigest } from "../src/merge-policy.mjs";
 import { makeCheckModelSelectionPolicy } from "../src/model-selection-policy.mjs";
-import { makePickupFileGates, PICKUP_FILE_GATES, PICKUP_FILE_REFUSALS } from "../src/pickup-file-gates.mjs";
+import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates, PICKUP_FILE_GATES, PICKUP_FILE_REFUSALS } from "../src/pickup-file-gates.mjs";
 import { makeQuestionStore } from "../src/question-record.mjs";
 import { continuationFields, decideQuestionPickup, makeCheckQuestionPolicy, makeQuestionRuntime, questionConfigDigest, questionContinuationJobId } from "../src/question-runtime.mjs";
-import { makeCheckWaitSkew } from "../src/triggers-file.mjs";
-import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
+import { makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew } from "../src/triggers-file.mjs";
+import { isFreshAskRun, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
- * Issue #1140: the pickup checks that read the triggers file, as the trigger edit preview asks them (`makePickupFileGates`),
- * against the real pickup: the model selection and `runJob` of `makeProcessor`, wired with the same check factories over
- * the same proposed file, and the real question runtime and store on the suite's Valkey. For each kind of queued job and
- * each edit, `judge` answers what the worker records: the reason it refuses with, a job it settles at the question check,
- * or a job it runs. Then the order: a job two adjacent gates refuse is recorded by the earlier gate's reason.
+ * Issues #1140 and #1141: the pickup checks that read the triggers file, as the trigger edit preview asks them
+ * (`makePickupFileGates`), against the real pickup: the model selection and `runJob` of `makeProcessor`, wired with the
+ * same check factories over the same proposed file, and the real question and approval runtimes and stores on the suite's
+ * Valkey. For each kind of queued job and each edit, `judge` answers what the worker records: the reason it refuses with,
+ * a job it settles at a gate, or a job it runs. Then the order: a job two adjacent gates refuse is recorded by the
+ * earlier gate's reason; and the list holds every check of the worker's that reads the file.
  */
 
 let makeProcessor;
@@ -38,6 +43,10 @@ const POOL = ["openai/gpt-a", "google/gemini-b"];
 const RANDOM = { strategy: "random", candidates: POOL };
 const GENERATION = "12345678-1234-4234-8234-123456789abc";
 
+// The approval store has no key prefix of its own: the keys each test made, by name, removed after the file, and the ids
+// of the requests with a deadline taken out of the shared deadline indexes.
+const APPROVAL_KEYS = new Set();
+const DUE_IDS = new Set();
 let redis;
 async function client() {
 	if (!redis) {
@@ -55,26 +64,51 @@ test.after(async () => {
 		if (found.length) await redis.del(...found);
 		cursor = next;
 	} while (cursor !== "0");
+	if (APPROVAL_KEYS.size) await redis.del(...APPROVAL_KEYS);
+	if (DUE_IDS.size) for (const key of [APPROVAL_DUE_KEY, approvalDueKey("host-1")]) await redis.zrem(key, ...DUE_IDS);
 	await redis.quit();
 });
 
 /**
  * The deployment's triggers as the file holds them before any edit: 0 asks in fresh mode, 1 is GitHub's comment rule, 2 is
- * GitLab's comment rule with a random pool, 3 a schedule with a pool, 4 a pooled trigger that asks in fresh mode.
+ * GitLab's comment rule with a random pool, 3 a schedule with a pool, 4 a pooled trigger that asks in fresh mode; 5 a
+ * gated Forgejo label rule and 9 its gated comment rule (a reply's own policy is checked too), 6 a rule that may merge,
+ * 7 a one-shot, 8 a rule with a private endpoint, and 10 to 12 the pairs: a gated one-shot, a one-shot that may merge,
+ * and a rule that may merge with a private endpoint.
  */
+const GATES = ["deploy:staging"];
 const LIVE = () => [
 	{ on: { type: "pull_request", action: ["opened", "synchronize"] }, run: { kind: "github", flow: "review", awaitInput: true } },
 	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } },
 	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "gitlab", flow: "fix", models: [...POOL], modelSelection: structuredClone(RANDOM) } },
 	{ on: { type: "cron", id: "nightly", pattern: "0 0 * * *" }, run: { kind: "local", folder: "/p", flow: "tidy", task: "tidy up", models: [...POOL], modelSelection: structuredClone(RANDOM) } },
 	{ on: { type: "pull_request", action: ["reopened"] }, run: { kind: "github", flow: "plan", awaitInput: true, models: [...POOL], modelSelection: structuredClone(RANDOM) } },
+	{ on: { type: "label", any: ["pi:gate"] }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
+	{ on: { type: "label", any: ["pi:merge"] }, run: { kind: "github", flow: "land", mayMerge: true } },
+	{ on: { type: "issue", action: ["closed"], number: 42, once: true }, run: { kind: "github", flow: "follow-up" } },
+	{ on: { type: "label", any: ["pi:hil"] }, run: { kind: "github", flow: "bench", privateEndpoints: ["bench-device"] } },
+	{ on: { type: "comment", phrase: "@pi" }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
+	{ on: { type: "issue", action: ["closed"], number: 43, once: true }, run: { kind: "forgejo", flow: "deploy", resume: true, gates: [...GATES], maxCostUsd: 1 } },
+	{ on: { type: "issue", action: ["closed"], number: 44, once: true }, run: { kind: "github", flow: "land", mayMerge: true } },
+	{ on: { type: "label", any: ["pi:hil-merge"] }, run: { kind: "github", flow: "land", mayMerge: true, privateEndpoints: ["bench-device"] } },
 ];
+/** The loader's entry `index` of the live file, which a merge permission's digest is taken over. */
+const loaded = (index) => parseTriggers(fileText(LIVE()), "/t")[index];
 
-/** The edits, each to one entry's `run`: the card's flow, a narrowing field the skew check covers, the pool, and none. */
+/**
+ * The edits, each to one entry (`run`, `entry`): the card's fields (flow, a narrowing cap, a model, a server, the pool),
+ * and what only the file can say (a one-shot spent by another job or by this one, a private endpoint withdrawn, a trigger
+ * that stops asking).
+ */
 const EDITS = {
 	none: () => {},
 	flow: (run) => { run.flow = "triage"; },
 	maxCostUsd: (run) => { run.maxCostUsd = 2; },
+	model: (run) => { run.provider = "openai"; run.model = "gpt-b"; },
+	mcp: (run) => { run.mcp = ["docs"]; },
+	disarm: (_run, entry) => { entry.on.disarmed = { at: "2026-11-29T12:00:00.000Z", jobId: "gh-someone-else" }; },
+	disarmOwn: (_run, entry, { jobId }) => { entry.on.disarmed = { at: "2026-11-29T12:00:00.000Z", jobId }; },
+	withdraw: (run) => { delete run.privateEndpoints; },
 	// A candidate taken off a pool, or a pool given to a trigger that had none.
 	pool: (run) => {
 		if (run.modelSelection) run.modelSelection = { strategy: "random", candidates: [POOL[0]] };
@@ -86,7 +120,9 @@ const EDITS = {
 	unasked: (run) => { delete run.awaitInput; },
 };
 
-const fileText = (entries) => `${JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: entries }, null, 2)}\n`;
+function fileText(entries) {
+	return `${JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: entries }, null, 2)}\n`;
+}
 const actor = { event: "issue_comment", action: "created", sender: { id: 42 } };
 const item = (number) => ({ type: "pull_request", number, title: "t", body: "b" });
 
@@ -103,30 +139,39 @@ async function deployment() {
 	const now = () => AT + 600_000;
 	const store = makeQuestionStore({ redis: valkey, now: () => AT, prefix: `${PREFIX}${randomBytes(4).toString("hex")}:` });
 	const repo = `org/gates-${randomBytes(4).toString("hex")}`;
-	// The proposed file: the live entries with `edits` (names of `EDITS`) made to entry `index`.
-	const write = (index, ...edits) => {
+	const approvalStore = makeApprovalStore({ redis: valkey, now: () => AT });
+	// The proposed file: the live entries with `edits` (names of `EDITS`) made to entry `index`, `ctx` the queue job's id.
+	const write = (index, edits = [], ctx = {}) => {
 		const entries = LIVE();
-		for (const edit of edits) EDITS[edit](entries[index].run);
+		for (const edit of [edits].flat()) EDITS[edit](entries[index].run, entries[index], ctx);
 		writeFileSync(triggersPath, fileText(entries));
 	};
-	const judge = (job, allowedModels = null) => makePickupFileGates({ triggersPath, allowedModels, parseTriggers, questionStore: store, now })(job.data, { queueJobId: job.id, queuedAt: job.timestamp });
+	const judge = (job, allowedModels = null) => makePickupFileGates({ triggersPath, allowedModels, parseTriggers, questionStore: store, approvalStore, now })(job.data, { queueJobId: job.id, queuedAt: job.timestamp });
 	const pickup = async (job, allowedModels = null) => {
 		const seen = [];
 		const processor = makeProcessor({
 			redis: modelSelectionRedis(), cancelJob: () => {}, stopContainer: () => {}, now,
 			getSettings: () => ({ provider: "openai", model: "gpt-a", maxTurns: 5, dailyCap: 10, concurrency: 3, softHoldPct: null }),
 			modelEndpoints: () => [], overlayModels: () => null, recordRun: () => {},
+			// This host declares the private endpoint the rules grant, so a job keeps its grant here and meets the later gates.
+			privateEndpoints: () => [{ id: "bench-device", host: "192.0.2.1", ports: [443] }], hostName: "host-1",
 			deps: {
 				allowedModels,
 				checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath, allowedModels }),
 				checkWaitSkew: makeCheckWaitSkew({ triggersPath }),
+				checkOnceSpent: makeCheckOnceSpent({ triggersPath }),
+				checkMergePolicy: makeCheckMergePolicy({ triggersPath }),
+				checkPrivateEndpoints: makeCheckPrivateEndpoints({ triggersPath }),
 				questionRuntime: makeQuestionRuntime({ store, checkPolicy: makeCheckQuestionPolicy({ triggersPath, parseTriggers }), now, enqueueContinuation: async (record) => ({ jobId: questionContinuationJobId(record) }) }),
-				imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "modelPolicy", "modelFailover", "costCap", "awaitInput", "questions"] }),
+				approvalRuntime: makeApprovalRuntime({ store: approvalStore, checkPolicy: makeCheckApprovalPolicy({ triggersPath, parseTriggers }), now, host: "host-1", requireSessionDigest: true, enqueueExpiry: async () => ({ ok: true }) }),
+				imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "modelPolicy", "modelFailover", "costCap", "awaitInput", "questions", "approvalGates", "mergePolicy", "privateEndpoints"] }),
 				now: new Date(now()), checkFailoverCandidate: async () => null, randomInt: (max) => max - 1,
+				sessionsDir: "/sessions",
 				mintToken: async () => (seen.push("mint"), "token"), isDefaultBranchProtected: async () => true,
-				prepareWorkspace: async () => (seen.push("prepare"), { workspaceDir: "/w", jobDir: "/j" }), cleanup: async () => {},
+				prepareWorkspace: async (j) => (seen.push("prepare"), { workspaceDir: "/w", jobDir: "/j", ...(j.resume === true ? { session: { key: "session-1", resume: true } } : {}) }), cleanup: async () => {},
+				promoteSession: () => ({ promoted: true }), collectChain: async () => ({ enqueued: 0, refused: 0 }), parkedLabel: async () => {}, releaseParkedWindow: async () => {}, takeHeldReplies: async () => null,
 				comment: async () => {}, recordTouch: async () => {}, log: () => {},
-				runContainer: async () => (seen.push("container"), { code: 0, aborted: false }),
+				runContainer: async () => (seen.push("container"), { code: 0, aborted: false, exitAuth: "verified" }),
 			},
 		});
 		try {
@@ -141,8 +186,24 @@ async function deployment() {
 		assert.ok(published.ok, JSON.stringify(published));
 		return published.record;
 	};
-	return { store, repo, triggersPath, write, judge, pickup, ask };
+	// A parked approval request on `number`, as the worker's `afterPark` publishes one: the gated job it continues
+	// (`resumeJob`), the digest of the live trigger, and a session digest, which this worker requires.
+	const park = async (number, { index = 5, kind = "forgejo", job = {}, createdAt = AT, expiresAt } = {}) => {
+		const resumeJob = { kind, repo, target: { type: "issue", number }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, trigger: { event: "issues", action: "labeled", deliveryId: `fj-${number}`, sender: { id: 7 }, matched: { index, type: "label", label: "pi:gate" } }, ...job };
+		// The run id is this deployment's own, so no two tests' requests share an id.
+		const runId = `fj-park-${number}-${repo.slice(-8)}`;
+		const requestId = approvalRequestId(runId, "call-1");
+		const published = await approvalStore.publish({ requestId, runId, kind, repo, target: { type: "issue", number }, action: GATES[0], toolCallId: "call-1", configDigest: approvalConfigDigest(loaded(index).run), sessionKey: "session-1", host: "host-1", sessionDigest: "d".repeat(64), createdAt, ...(expiresAt !== undefined ? { expiresAt } : {}), resumeJob });
+		assert.ok(published.ok, JSON.stringify(published));
+		APPROVAL_KEYS.add(`run:approval:request:${requestId}`).add(approvalTargetKey(published.request));
+		if (expiresAt !== undefined) DUE_IDS.add(requestId);
+		return published.request;
+	};
+	return { store, approvalStore, repo, triggersPath, write, judge, pickup, ask, park };
 }
+
+/** A reply on `number` that approves `request`, queued by the gated comment rule and bound to the request. */
+const replyTo = (d, request, number) => ({ id: `fj-c-${number}`, timestamp: AT + 60_000, data: { kind: "forgejo", repo: d.repo, target: { type: "issue", number }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, approvalRequestId: request.requestId, trigger: { ...actor, deliveryId: `fj-c-${number}`, matched: { index: 9, type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } } } });
 
 /** The kinds of job in line, each built on a deployment, with the trigger an edit of its own touches. */
 const KINDS = {
@@ -179,6 +240,45 @@ const KINDS = {
 		await d.ask(7, { kind: "gitlab", index: 2, flow: "fix", type: "comment" });
 		return { index: 2, job: { id: "gl-n-7", timestamp: AT + 60_000, data: { kind: "gitlab", repo: d.repo, target: item(7), flow: "fix", models: [...POOL], modelSelection: structuredClone(RANDOM), modelSelectionGeneration: GENERATION, trigger: { ...actor, event: "note", deliveryId: "n-7", matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } } } } };
 	},
+	// A gated job queued by the label rule, before it parks: the approval check reads its policy against the live entry.
+	async gatedJob(d) {
+		return { index: 5, job: { id: "fj-500", timestamp: AT + 60_000, data: { kind: "forgejo", repo: d.repo, target: { type: "issue", number: 500 }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, trigger: { event: "issues", action: "labeled", deliveryId: "fj-500", sender: { id: 7 }, matched: { index: 5, type: "label", label: "pi:gate" } } } } };
+	},
+	// A reply that approves a request the label rule's job parked, queued by the gated comment rule and bound to the request.
+	async approvalReply(d) {
+		const request = await d.park(501);
+		return { index: 5, job: { id: "fj-c-501", timestamp: AT + 60_000, data: { kind: "forgejo", repo: d.repo, target: { type: "issue", number: 501 }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, approvalRequestId: request.requestId, trigger: { ...actor, deliveryId: "fj-c-501", matched: { index: 9, type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } } } } };
+	},
+	// A reply whose comment named a flow no rule routes to: once it decides, the processor runs it as the parked job's flow,
+	// so the later checks find its own comment rule by that flow, where by its own they would find no rule at all.
+	async approvalReplyOtherFlow(d) {
+		const { job } = await KINDS.approvalReply(d);
+		return { index: 9, job: { ...job, data: { ...job.data, flow: "unrouted" } } };
+	},
+	// A reply bound while the request was pending, after another reply decided it first: the store refuses its decision.
+	async replyAfterAnotherDecided(d) {
+		const request = await d.park(910);
+		const other = await d.approvalStore.decide({ requestId: request.requestId, decisionId: "fj-c-910-other", decision: "approved", actor: { kind: "forge", id: "someone" }, text: "" });
+		assert.ok(other.ok, JSON.stringify(other));
+		return { index: 9, job: replyTo(d, request, 910) };
+	},
+	// A reply to a request whose deadline passed before the sweep declined it: the store writes the deadline's decline.
+	async replyPastDeadline(d) {
+		const request = await d.park(911, { createdAt: AT - 2000, expiresAt: AT - 1000 });
+		return { index: 9, job: replyTo(d, request, 911) };
+	},
+	// A job of the rule that may merge, carrying the digest of the entry it was queued under.
+	async mergeJob(d) {
+		return { index: 6, job: { id: "gh-merge-600", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: item(600), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(6)), trigger: { event: "pull_request", action: "labeled", deliveryId: "pr-600", sender: { id: 7 }, matched: { index: 6, type: "label", label: "pi:merge" } } } } };
+	},
+	// A one-shot's job: the close that fired it.
+	async oneShot(d) {
+		return { index: 7, job: { id: "gh-close-42", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: { type: "issue", number: 42 }, flow: "follow-up", trigger: { event: "issues", action: "closed", deliveryId: "close-42", sender: { id: 7 }, matched: { index: 7, type: "issue", action: "closed", once: true } } } } };
+	},
+	// A job its rule grants a private endpoint.
+	async privateJob(d) {
+		return { index: 8, job: { id: "gh-hil-800", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: { type: "issue", number: 800 }, flow: "bench", privateEndpoints: ["bench-device"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-800", sender: { id: 7 }, matched: { index: 8, type: "label", label: "pi:hil" } } } } };
+	},
 	// `pi-dispatch run`: no trigger at all.
 	async cli() {
 		return { index: 3, job: { id: "manual-cli-1", timestamp: AT + 60_000, data: { kind: "local", folder: "/p", flow: "tidy", task: "tidy up" } } };
@@ -190,12 +290,15 @@ const KINDS = {
 };
 
 const QUESTION_SETTLES = ["question-answered", "question-superseded", "question-already-answered", "question-state-unavailable"];
+// The approval check's ends that are no reason of the file's: a decision the store refuses, a deadline's decline, and the rest.
+const APPROVAL_SETTLES = ["approval-state-conflict", "approval-expired", "approval-pending", "approval-request-stale", "approval-request-unbound", "approval-host-mismatch", "approval-session-unavailable", "approval-config-invalid", "approval-author-missing", "approval-job-id-missing", "approval-expiry-invalid"];
 const FILE_REASONS = Object.values(PICKUP_FILE_REFUSALS).flat();
 /** What the real pickup did, in the preview's words: a file reason, a question it settled, a run, or what else it did. */
 function workerSaid({ result, ran, thrown, message }) {
 	if (thrown) return `held:${thrown}:${message}`;
 	if (FILE_REASONS.includes(result.reason)) return result.reason;
 	if (QUESTION_SETTLES.includes(result.reason)) return "settled:question";
+	if (APPROVAL_SETTLES.includes(result.reason)) return "settled:approval";
 	if (result.outcome === "completed" && result.reason === undefined && ran) return "run";
 	return `other:${result.outcome}:${result.reason}`;
 }
@@ -216,6 +319,19 @@ const MATRIX = {
 	pooledAnswer: { none: "settled:question", flow: "settled:question", maxCostUsd: "settled:question", pool: "model-selection-policy-changed" },
 	cli: { none: "run", flow: "run", maxCostUsd: "run", pool: "run" },
 	schedule: { none: "run", flow: "model-selection-policy-changed", maxCostUsd: "run", pool: "model-selection-policy-changed" },
+	// The job cap is part of the approval digest; a model, a server and a flow are not, and only the server is narrowing.
+	gatedJob: { none: "run", maxCostUsd: "approval-policy-changed", model: "run", mcp: "trigger-skew", flow: "run" },
+	// A reply is checked against the parked job's trigger as well as its own, and goes on as that job's flow.
+	approvalReply: { none: "run", maxCostUsd: "approval-policy-changed", model: "run", mcp: "run", flow: "run" },
+	approvalReplyOtherFlow: { none: "run", mcp: "trigger-skew" },
+	// The store will refuse the decision: the job ends at the approval check, whatever a later check would say.
+	replyAfterAnotherDecided: { none: "settled:approval", mcp: "settled:approval" },
+	replyPastDeadline: { none: "settled:approval", mcp: "settled:approval" },
+	// The merge digest is the whole entry: any card edit withdraws the permission.
+	mergeJob: { none: "run", maxCostUsd: "merge-policy-changed", model: "merge-policy-changed", mcp: "merge-policy-changed", flow: "merge-policy-changed" },
+	oneShot: { none: "run", disarm: "once-already-spent", disarmOwn: "run", maxCostUsd: "trigger-skew" },
+	// A flow edit makes the entry another rule's, which grants nothing.
+	privateJob: { none: "run", withdraw: "private-endpoint-withdrawn", flow: "private-endpoint-withdrawn", maxCostUsd: "trigger-skew" },
 };
 
 test("the matrix holds every kind of job in line", () => {
@@ -228,7 +344,10 @@ for (const [kind, edits] of Object.entries(MATRIX)) {
 			const d = await deployment();
 			const { index, job } = await KINDS[kind](d);
 			const allowedModels = edit === "models" ? [...POOL] : null;
-			d.write(index, edit);
+			// The preview reads the job as the job in line of the trigger this edit touches (`isTriggersJob`): one it queued,
+			// a schedule's, or a reply to an approval it parked (approvalReply: queued by the comment rule, 9, read at 5).
+			assert.equal(await isTriggersJob(job.data, { index, cronId: index === 3 ? "nightly" : null, approvalStore: d.approvalStore }), kind !== "cli", "the edited trigger's job in line");
+			d.write(index, edit, { jobId: job.id });
 			// The preview first: the pickup's own writes (a bind, a claim, a withdraw) would change what it reads.
 			const previewed = judgeSaid(await d.judge(job, allowedModels));
 			const recorded = workerSaid(await d.pickup(job, allowedModels));
@@ -244,40 +363,153 @@ test("a retried forge answer is settled at the question check, as the real picku
 	const d = await deployment();
 	const { index, job } = await KINDS.forgeAnswer(d);
 	assert.equal(workerSaid(await d.pickup(job)), "settled:question", "its first attempt binds the question");
-	d.write(index, "maxCostUsd");
+	d.write(index, "maxCostUsd", { jobId: job.id });
 	const previewed = judgeSaid(await d.judge(job));
 	const recorded = workerSaid(await d.pickup({ ...job, attemptsMade: 1 }));
 	assert.equal(recorded, "settled:question", "what the real pickup records for the retry");
 	assert.equal(previewed, recorded, "what the preview's gates say of it");
 });
 
-/** For each adjacent pair of the worker's gates, a job and two edits, each of which one gate alone refuses it for. */
+/**
+ * For each adjacent pair of the worker's gates, three cases: a job the later gate alone refuses, a job the earlier alone
+ * refuses, and a job both refuse, which the real pickup must record as the earlier gate's (and the preview name so). Each
+ * case is a kind of job, the edits to its trigger and, where the pair needs one, a change to the job's own data. For the
+ * last case `later` asks the later gate's own check of that job and file, so "both refuse" is shown, not assumed.
+ */
 const PAIRS = {
-	"pool>question": { kind: "pooledContinuation", earlier: "pool", later: "unasked" },
-	"question>skew": { kind: "continuation", earlier: "unasked", later: "maxCostUsd" },
+	"pool>question": { cases: [{ kind: "pooledContinuation", edits: ["unasked"], gate: "question" }, { kind: "pooledContinuation", edits: ["pool"], gate: "pool" }, { kind: "pooledContinuation", edits: ["pool", "unasked"], gate: "pool" }],
+		later: (triggersPath) => makeCheckQuestionPolicy({ triggersPath, parseTriggers })({ triggerIndex: 4, configDigest: questionConfigDigest({ type: "pull_request", kind: "github", flow: "plan", mode: "fresh" }) }).refused === "question-policy-changed" },
+	// No job meets both: see the test of this pair below.
+	"question>approval": null,
+	// A disarm makes the entry the loader's disarmed type, which the approval check reads as a changed trigger: a gated
+	// one-shot's spent job is refused by both, and a one-shot without gates (which the approval check does not read) by the
+	// one-shot check alone.
+	"approval>once-spent": { cases: [{ kind: "oneShot", edits: ["disarm"], gate: "once-spent" }, { kind: "gatedOneShot", edits: ["maxCostUsd"], gate: "approval" }, { kind: "gatedOneShot", edits: ["disarm"], gate: "approval" }],
+		later: async (triggersPath, job) => Boolean((await makeCheckOnceSpent({ triggersPath })(job.data, { queueJobId: job.id })).refused) },
+	// The one-shot check finds its entry by flow as well, so the merge permission is changed here by the cap.
+	"once-spent>merge": { cases: [{ kind: "mergeOneShot", edits: ["maxCostUsd"], gate: "merge" }, { kind: "mergeOneShot", edits: ["disarm"], gate: "once-spent" }, { kind: "mergeOneShot", edits: ["disarm", "maxCostUsd"], gate: "once-spent" }],
+		later: (triggersPath, job) => makeCheckMergePolicy({ triggersPath })(job.data, { queueJobId: job.id }).refused === "merge-policy-changed" },
+	// The merge digest is the whole entry, so an entry that stops granting the endpoint changes it too: the grant alone is
+	// withdrawn for a job that names an endpoint the unchanged entry never granted.
+	"merge>private-endpoints": { cases: [{ kind: "mergePrivate", edits: [], extraEndpoint: true, gate: "private-endpoints" }, { kind: "mergePrivate", edits: ["flow"], gate: "merge" }, { kind: "mergePrivate", edits: ["flow"], extraEndpoint: true, gate: "merge" }],
+		later: (triggersPath, job) => makeCheckPrivateEndpoints({ triggersPath })(job.data, { queueJobId: job.id }).refused === "private-endpoint-withdrawn" },
+	"private-endpoints>skew": { cases: [{ kind: "privateJob", edits: ["maxCostUsd"], gate: "skew" }, { kind: "privateJob", edits: ["withdraw"], gate: "private-endpoints" }, { kind: "privateJob", edits: ["withdraw", "maxCostUsd"], gate: "private-endpoints" }],
+		later: async (triggersPath, job) => (await makeCheckWaitSkew({ triggersPath })(job.data)).skewed === true },
 };
-const GATE_REASON = { pool: "model-selection-policy-changed", question: "question-policy-changed", skew: "trigger-skew" };
+const GATE_REASON = { pool: "model-selection-policy-changed", question: "question-policy-changed", approval: "approval-policy-changed", "once-spent": "once-already-spent", merge: "merge-policy-changed", "private-endpoints": "private-endpoint-withdrawn", skew: "trigger-skew" };
+/** The pairs' own kinds of job: a gated one-shot (10), a one-shot that may merge (11), a rule that may merge with an endpoint (12). */
+const PAIR_KINDS = {
+	async gatedOneShot(d) {
+		return { index: 10, job: { id: "fj-close-43", timestamp: AT + 60_000, data: { kind: "forgejo", repo: d.repo, target: { type: "issue", number: 43 }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, trigger: { event: "issues", action: "closed", deliveryId: "close-43", sender: { id: 7 }, matched: { index: 10, type: "issue", action: "closed", once: true } } } } };
+	},
+	async mergeOneShot(d) {
+		return { index: 11, job: { id: "gh-close-44", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: { type: "issue", number: 44 }, flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(11)), trigger: { event: "issues", action: "closed", deliveryId: "close-44", sender: { id: 7 }, matched: { index: 11, type: "issue", action: "closed", once: true } } } } };
+	},
+	async mergePrivate(d) {
+		return { index: 12, job: { id: "gh-hil-1200", timestamp: AT + 60_000, data: { kind: "github", repo: d.repo, target: item(1200), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(12)), privateEndpoints: ["bench-device"], trigger: { event: "pull_request", action: "labeled", deliveryId: "hil-1200", sender: { id: 7 }, matched: { index: 12, type: "label", label: "pi:hil-merge" } } } } };
+	},
+};
 
 test("the drift guard holds every adjacent pair of the worker's gates, in its order, and every gate's refusals", () => {
 	assert.deepEqual(Object.keys(PAIRS), PICKUP_FILE_GATES.slice(1).map((gate, i) => `${PICKUP_FILE_GATES[i]}>${gate}`));
 	assert.deepEqual(Object.keys(PICKUP_FILE_REFUSALS), [...PICKUP_FILE_GATES]);
 	for (const gate of PICKUP_FILE_GATES) assert.ok(PICKUP_FILE_REFUSALS[gate].includes(GATE_REASON[gate]), gate);
+	for (const [pair, held] of Object.entries(PAIRS)) if (held !== null) assert.deepEqual(held.cases.map((c) => c.gate), [pair.split(">")[1], pair.split(">")[0], pair.split(">")[0]], pair);
 });
 
-for (const [pair, { kind, earlier, later }] of Object.entries(PAIRS)) {
+for (const [pair, held] of Object.entries(PAIRS)) {
+	if (held === null) continue;
 	const [first, second] = pair.split(">");
 	test(`a job the ${first} and ${second} gates both refuse is recorded by the real pickup as the ${first} gate's reason, and the preview names it so`, { skip }, async () => {
-		for (const [edits, gate] of [[[later], second], [[earlier], first], [[earlier, later], first]]) {
+		for (const [n, { kind, edits, extraEndpoint, gate }] of held.cases.entries()) {
 			const d = await deployment();
-			const { index, job } = await KINDS[kind](d);
-			d.write(index, ...edits);
+			const built = await (KINDS[kind] ?? PAIR_KINDS[kind])(d);
+			const job = extraEndpoint ? { ...built.job, data: { ...built.job.data, privateEndpoints: [...built.job.data.privateEndpoints, "other-device"] } } : built.job;
+			d.write(built.index, edits, { jobId: job.id });
 			const previewed = judgeSaid(await d.judge(job));
 			const recorded = workerSaid(await d.pickup(job));
-			assert.equal(recorded, GATE_REASON[gate], `${edits.join(" and ")}: what the real pickup records`);
-			assert.equal(previewed, recorded, `${edits.join(" and ")}: what the preview's gates say of it`);
+			const said = `${edits.join(" and ") || "no edit"}${extraEndpoint ? ", an endpoint never granted" : ""}`;
+			assert.equal(recorded, GATE_REASON[gate], `${said}: what the real pickup records`);
+			assert.equal(previewed, recorded, `${said}: what the preview's gates say of it`);
+			if (n === 2) assert.equal(await held.later(d.triggersPath, job), true, `${said}: the ${second} gate's own check refuses it too`);
 		}
 	});
 }
+
+test("no job meets both the question and the approval refusal: a question's continuation is fresh mode, and a gated trigger is never", () => {
+	// The question check refuses only a continuation for the file (question-policy-changed), and a continuation exists only
+	// for a question asked in fresh mode. A gated trigger must resume, so it never asks in fresh mode, and the approval check
+	// reads a job by `gates`, `approvalRequestId` or `resume`, none of which a fresh asker's continuation carries.
+	const asking = { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review", awaitInput: true } };
+	assert.throws(() => parseTriggers(fileText([{ ...asking, run: { ...asking.run, gates: [...GATES] } }]), "/t"), /resumable/);
+	const gated = parseTriggers(fileText([{ ...asking, run: { ...asking.run, gates: [...GATES], resume: true } }]), "/t")[0];
+	assert.equal(isFreshAskRun(gated.run), false);
+	const record = { id: "a".repeat(64), generation: 1, kind: "github", continueJob: { kind: "github", flow: "review", awaitInput: true, approvalRequestId: "stray", trigger: { deliveryId: "pr-1", matched: { index: 0, type: "pull_request" } } } };
+	const fields = continuationFields(record);
+	assert.deepEqual([fields.gates, fields.approvalRequestId, fields.resume], [undefined, undefined, undefined]);
+});
+
+/**
+ * Every reader the worker's start hands the triggers file (`onceTriggersFile` in start.mjs), by the factory it calls, and
+ * what that reader is to a queued job at pickup: a gate of `PICKUP_FILE_GATES` (its call found in the worker in the list's
+ * order), a check the processor asks only after the skew check (its call found after the skew check's), or why it refuses
+ * no trigger's job in line before the skew check. A reader added to start.mjs fails the test until it is placed here, one
+ * removed fails it as well, and each call is looked for, so neither an empty scan nor a moved check passes.
+ */
+const FILE_READERS = {
+	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
+	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
+	makeCheckApprovalPolicy: { gate: "approval", call: ["processor.mjs", "deps.approvalRuntime.before("] },
+	makeCheckOnceSpent: { gate: "once-spent", call: ["processor.mjs", "checkOnceSpent(job)"] },
+	makeCheckMergePolicy: { gate: "merge", call: ["processor.mjs", "checkMergePolicy(job,"] },
+	makeCheckPrivateEndpoints: { gate: "private-endpoints", call: ["processor.mjs", "checkPrivateEndpoints(job,"] },
+	makeCheckWaitSkew: { gate: "skew", call: ["processor.mjs", "checkWaitSkew(job)"] },
+	makeCheckPortfolioFlag: { after: "checkPortfolioFlag(job)" },
+	makeCheckForkPolicy: { after: "checkForkPolicy(job)" },
+	makeFindSecretBundle: { after: ".then(() => findSecretBundle(job" },
+	makeReadModelRoles: { not: "the file's modelRoles block, never a trigger entry: no trigger edit moves what it answers" },
+	makeCheckQuotaReserve: { not: "a subscription's quota reserve, which holds a job (a wait), never refuses one" },
+	makeDisarmOnce: { not: "a one-shot's disarm, written after its run" },
+	makeLocalEventRuntime: { not: "a local event's own jobs, which carry no matched index or schedule id, so no trigger's job in line" },
+	makeAnswerDraftRuntimeFn: { not: "answer draft jobs, which no trigger queues as its job in line" },
+	makeQuestionGroupRuntimeFn: { not: "question grouping jobs, which no trigger queues as its job in line" },
+	makeWatchRuntime: { not: "a watch rule's findings, whose jobs the preview does not read (a watch rule has no skew check)" },
+	makeCheckRetainSandbox: { not: "whether a finished run's sandbox is kept, after its run" },
+	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
+	parseTriggersDocument: { count: 3, not: "a watch issue's close and the question capture switch, both after a run, and a resident's folder check before it starts" },
+	parseTriggers: { not: "whether to start the approval sweep at boot" },
+	makeResidentDirectories: { not: "the residents block, never a trigger entry: a local job's folder against the residents' folders, which no trigger edit moves" },
+	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },
+	dirname: { not: "the file's folder, which a resident's folder may not be or hold; the file itself is not read" },
+};
+
+test("every reader of the triggers file the worker wires is a gate of the list, asked after the skew check, or named for why not", () => {
+	const src = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+	const lines = src("start.mjs").split("\n");
+	const callee = (text) => [...text.matchAll(/\b(make\w+|create\w+|parseTriggers(?:Document)?)\(/g)].map((m) => m[1]).at(-1) ?? null;
+	const found = {};
+	lines.forEach((line, i) => {
+		const at = line.search(/\bonceTriggersFile\b/);
+		if (at < 0 || /const onceTriggersFile =/.test(line) || /^\s*\/\//.test(line)) return;
+		// The factory nearest before the path on its line, or the line above's where the path stands alone in its options.
+		const name = /\bdirname\(onceTriggersFile\)/.test(line) ? "dirname" : callee(line.slice(0, at)) ?? callee(lines[i - 1] ?? "");
+		found[name] = (found[name] ?? 0) + 1;
+	});
+	assert.deepEqual(Object.fromEntries(Object.entries(found).sort()), Object.fromEntries(Object.entries(FILE_READERS).map(([name, row]) => [name, row.count ?? 1]).sort()));
+	// The list's gates are its readers, and their calls stand in the worker in the list's order.
+	assert.deepEqual(Object.values(FILE_READERS).filter((row) => row.gate).map((row) => row.gate), [...PICKUP_FILE_GATES]);
+	const processor = src("processor.mjs");
+	const index = src("index.mjs");
+	const gates = Object.values(FILE_READERS).filter((row) => row.gate);
+	for (const { gate, call: [file, token] } of gates) assert.equal(src(file).split(token).length, 2, `${gate}: one call, ${token}`);
+	assert.ok(index.indexOf(gates[0].call[1]) < index.indexOf("await runJob(effectiveJob"), "the pool check before runJob");
+	const positions = gates.slice(1).map(({ call: [, token] }) => processor.indexOf(token));
+	assert.deepEqual(positions, [...positions].sort((a, b) => a - b), "runJob's gates in the list's order");
+	for (const [name, row] of Object.entries(FILE_READERS).filter(([, row]) => row.after)) {
+		assert.equal(processor.split(row.after).length, 2, `${name}: one call, ${row.after}`);
+		assert.ok(processor.indexOf(row.after) > processor.indexOf("checkWaitSkew(job)"), `${name}: asked after the skew check`);
+	}
+});
 
 const WRITES = ["publish", "answer", "claim", "resumed", "withdraw", "close", "expire", "checked", "claimChecks"];
 /** The real store's reads, and every write method a throw that is also counted: the decision must call none of them. */
@@ -352,8 +584,97 @@ test("a gate that cannot answer names no reason: a store that does not answer or
 	const pooled = { kind: "local", folder: "/p", flow: "tidy", task: "tidy up", models: [...POOL], modelSelection: structuredClone(RANDOM), trigger: { id: "nightly", pattern: "0 0 * * *" } };
 	assert.deepEqual(await gates({ triggersPath: join(dir, "newer.json") })(pooled, at), { newer: true });
 	assert.deepEqual(await gates({ triggersPath: join(dir, "newer.json") })({ ...comment, trigger: { ...comment.trigger, comment: undefined } }, at), { newer: true });
+	// A newer file at the merge permission and at the endpoint grant: held, never a refusal.
+	const merging = { kind: "github", repo: "org/r", target: item(6), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(6)), trigger: { event: "pull_request", action: "labeled", deliveryId: "pr-6", matched: { index: 6, type: "label", label: "pi:merge" } } };
+	assert.deepEqual(await gates({ triggersPath: join(dir, "newer.json") })(merging, at), { newer: true });
+	const granted = { kind: "github", repo: "org/r", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["bench-device"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 8, type: "label", label: "pi:hil" } } };
+	assert.deepEqual(await gates({ triggersPath: join(dir, "newer.json") })(granted, at), { newer: true });
 	// The deployment's list unread: a pooled job is not judged, a fixed one is.
 	assert.deepEqual(await gates({ allowedModels: undefined })(pooled, at), { unknown: true });
 	assert.deepEqual(await gates({ allowedModels: undefined })({ ...comment, trigger: { ...comment.trigger, comment: undefined } }, at), { pass: true });
 	assert.deepEqual(await gates()(null, at), { unknown: true });
+});
+
+const APPROVAL_WRITES = ["publish", "decide", "claim", "finish", "cancel", "expire"];
+/** The real approval store's reads, and every write a counted throw: the approval decision must call none of them. */
+function approvalReadsOnly(store) {
+	const writes = [];
+	const double = { find: store.find, read: store.read };
+	for (const name of APPROVAL_WRITES) double[name] = async () => { writes.push(name); throw new Error(`${name} is a write`); };
+	return { double, writes };
+}
+
+test("the approval decision reads and never writes: a gated job's policy, a reply that decides, a reply its policy change cancels, the expiry's", { skip }, async () => {
+	const d = await deployment();
+	const { double, writes } = approvalReadsOnly(d.approvalStore);
+	const decide = (job, host = "host-1") => decideApprovalPickup({ ...job.data, id: job.id }, { store: double, policy: approvalPolicyOf(makeCheckApprovalPolicy({ triggersPath: d.triggersPath, parseTriggers })), host, requireSessionDigest: true });
+	const gated = (await KINDS.gatedJob(d)).job;
+	assert.equal((await decide(gated)).ok, true);
+	const reply = (await KINDS.approvalReply(d)).job;
+	const decided = await decide(reply);
+	assert.deepEqual([decided.decide?.state, decided.reply?.decision, decided.actor?.kind], ["pending", "approved", "forge"]);
+	assert.equal((await decide(reply, "host-2")).refused, "approval-host-mismatch", "the worker's host is asked where one is named");
+	d.write(5, ["maxCostUsd"]);
+	assert.deepEqual(Object.keys(await decide(reply)).sort(), ["cancel", "refused"]);
+	// The request's own expiry job, over a decline the deadline wrote (a store double: the deadline is the store's to write).
+	const declined = { ...decided.decide, state: "decided", decision: { decisionId: `expiry-${decided.decide.requestId}`, decision: "declined", actor: { kind: "system", id: "expiry" }, text: "", at: AT } };
+	const expiring = { find: async () => ({ ok: true, request: declined }), read: double.read };
+	d.write(5, []);
+	const expiryJob = { ...reply.data, id: `approval-expiry-${declined.requestId}`, trigger: { ...reply.data.trigger, deliveryId: `expiry-${declined.requestId}` } };
+	assert.equal((await decideApprovalPickup(expiryJob, { store: expiring, policy: approvalPolicyOf(makeCheckApprovalPolicy({ triggersPath: d.triggersPath, parseTriggers })), host: "host-1", requireSessionDigest: true })).expiry?.requestId, declined.requestId);
+	assert.equal((await decideApprovalPickup({ ...reply.data, id: reply.id }, { store: expiring, policy: approvalPolicyOf(makeCheckApprovalPolicy({ triggersPath: d.triggersPath, parseTriggers })), host: "host-1", requireSessionDigest: true })).expired?.requestId, declined.requestId);
+	assert.deepEqual(writes, [], "no write was asked for");
+	assert.equal((await d.approvalStore.read(decided.decide.requestId)).request.state, "pending", "the request is as it was parked");
+});
+
+test("the gates hand the approval check the store's find and read alone, and judge what they cannot read as unknown", async () => {
+	const seen = [];
+	const store = {
+		find: async function find() { seen.push(Object.keys(this).sort()); return { ok: true, request: null }; },
+		read: async function read() { seen.push(Object.keys(this).sort()); return { ok: true, request: null }; },
+		...Object.fromEntries(APPROVAL_WRITES.map((name) => [name, async () => { throw new Error(`${name} is a write`); }])),
+	};
+	const dir = tempDir("pickup-file-gates-");
+	const triggersPath = join(dir, "triggers.json");
+	writeFileSync(triggersPath, fileText(LIVE()));
+	const gated = { kind: "forgejo", repo: "org/r", target: { type: "issue", number: 5 }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, trigger: { event: "issues", action: "labeled", deliveryId: "fj-5", sender: { id: 7 }, matched: { index: 5, type: "label", label: "pi:gate" } } };
+	const at = { queueJobId: "fj-5", queuedAt: AT };
+	const gates = (over = {}) => makePickupFileGates({ triggersPath, allowedModels: null, now: () => AT, ...over });
+	assert.deepEqual(await gates({ approvalStore: store })(gated, at), { pass: true });
+	for (const keys of seen) assert.deepEqual(keys, ["find", "read"]);
+	assert.ok(seen.length >= 1);
+	// No store, a store that does not answer: not judged. A resumed job on an item with a pending request it does not
+	// name ends at the approval check, for no reason of the file's.
+	assert.deepEqual(await gates()(gated, at), { unknown: true });
+	assert.deepEqual(await gates({ approvalStore: { find: async () => ({ error: "ECONNRESET" }), read: async () => ({ error: "ECONNRESET" }) } })(gated, at), { unknown: true });
+	const pending = { requestId: "r".repeat(64), runId: "fj-park", host: "host-1", sessionDigest: "d".repeat(64), state: "pending", action: GATES[0], configDigest: approvalConfigDigest(loaded(5).run), resumeJob: gated };
+	assert.deepEqual(await gates({ approvalStore: { find: async () => ({ ok: true, request: pending }), read: async () => ({ ok: true, request: pending }) } })(gated, at), { settled: true, gate: "approval" });
+	// A file the merge permission or the endpoint grant cannot read is retried by the worker: unknown here.
+	const eio = { readFileSync: () => { throw Object.assign(new Error("private"), { code: "EIO" }); }, statSync: () => { throw Object.assign(new Error("private"), { code: "EIO" }); } };
+	const merging = { kind: "github", repo: "org/r", target: item(6), flow: "land", mayMerge: true, mayMergePolicy: mergePolicyDigest(loaded(6)), trigger: { event: "pull_request", action: "labeled", deliveryId: "pr-6", matched: { index: 6, type: "label", label: "pi:merge" } } };
+	assert.deepEqual(await gates({ fs: eio })(merging, at), { unknown: true });
+	const granted = { kind: "github", repo: "org/r", target: { type: "issue", number: 8 }, flow: "bench", privateEndpoints: ["bench-device"], trigger: { event: "issues", action: "labeled", deliveryId: "hil-8", matched: { index: 8, type: "label", label: "pi:hil" } } };
+	assert.deepEqual(await gates({ fs: eio })(granted, at), { unknown: true });
+	// A malformed merge half is the job's own: the worker ends it at the merge check, not for the file.
+	assert.deepEqual(await gates()({ ...merging, mayMergePolicy: "not-a-digest" }, at), { settled: true, gate: "merge" });
+});
+
+test("a parked approval is this change's to cancel only where the file as it stands keeps it and the proposed one does not", async () => {
+	const dir = tempDir("pickup-file-gates-");
+	const triggersPath = join(dir, "triggers.json");
+	writeFileSync(triggersPath, fileText(LIVE()));
+	const proposed = (index, ...edits) => {
+		const entries = LIVE();
+		for (const edit of edits) EDITS[edit](entries[index].run, entries[index], {});
+		const text = fileText(entries);
+		return { readFileSync: () => text, statSync: () => ({ mtimeMs: 1, size: text.length }) };
+	};
+	const resumeJob = { kind: "forgejo", repo: "org/r", target: { type: "issue", number: 5 }, flow: "deploy", resume: true, awaitInput: true, gates: [...GATES], maxCostUsd: 1, trigger: { deliveryId: "fj-5", matched: { index: 5, type: "label", label: "pi:gate" } } };
+	const request = { requestId: "r".repeat(64), action: GATES[0], configDigest: approvalConfigDigest(loaded(5).run), resumeJob };
+	const judge = (proposedFs, liveFs) => makeParkedApprovalJudge({ triggersPath, proposedFs, ...(liveFs ? { liveFs } : {}) })(request);
+	assert.equal(await judge(proposed(5, "maxCostUsd")), "cancels");
+	assert.equal(await judge(proposed(5, "model")), "keeps", "a model is not in the approval digest");
+	assert.equal(await judge(proposed(5, "maxCostUsd"), proposed(5, "maxCostUsd")), "keeps", "the file as it stands already cancels it");
+	assert.equal(await judge(proposed(5, "maxCostUsd"), { readFileSync: () => { throw Object.assign(new Error("private"), { code: "EIO" }); } }), "unknown");
+	assert.equal(await judge({ readFileSync: () => JSON.stringify({ version: TRIGGERS_FILE_VERSION + 1, triggers: [] }) }), "unknown", "a newer file is no answer");
 });

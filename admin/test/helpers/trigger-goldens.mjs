@@ -119,6 +119,16 @@ export const TRIGGER_DRAW = {
     trigger: { type: "comment", index: 0, forge: "github", flow: "fix", phrase: "@pi", awaitInput: true },
     skew: { rows: [{ jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }, { jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs", reason: "question-policy-changed" }], queued: [{ jobId: "gh-c9e1", queue: "pi-jobs" }, { jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs" }], incomplete: false },
   }),
+  // Issue #1141: a gated trigger's job in line the file refuses now by the approval check's reason, and what a change does
+  // to its approvals; a trigger that may merge, its job refused by the merge check's.
+  "trigger-approval-refused.operator": () => triggerGolden({
+    trigger: { type: "label", index: 0, forge: "github", flow: "deploy", any: ["pi:gate"], resume: true, gates: ["deploy:staging"], maxCostUsd: "1.5" },
+    skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "approval-policy-changed" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }], incomplete: false },
+  }),
+  "trigger-merge-refused.operator": () => triggerGolden({
+    trigger: { type: "label", index: 0, forge: "github", flow: "land", any: ["pi:merge"], mayMerge: true },
+    skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "merge-policy-changed" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }], incomplete: false },
+  }),
   // Issue #918: a trigger whose jobs may reach a device: the By hand row, at the end, and nothing else moves.
   "trigger-private-endpoints.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["hil"], privateEndpoints: ["bench-device"] } }),
   "trigger-spent.operator": () =>

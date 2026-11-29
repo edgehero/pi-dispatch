@@ -2532,6 +2532,79 @@ test("a line not read whole names the question refusal where the trigger asks in
   }
 });
 
+// ---- the approval, one-shot, merge and private endpoint checks (issue #1141) ---------------------------------------------
+
+const gatedRule = (run = {}) => ({ on: { type: "label", any: ["pi:gate"] }, run: { kind: "github", flow: "deploy", resume: true, gates: ["deploy:staging"], maxCostUsd: "1", ...run } });
+const gatedDoc = (run = {}) => ({ version: TRIGGERS_FILE_VERSION, triggers: [cron, comment(), gatedRule(run)] });
+
+test("each check's refusal is named by the worker's reason and why, in one sentence", async () => {
+  const rows = [["gh-1", "approval-policy-changed"], ["gh-2", "once-already-spent"], ["gh-3", "merge-policy-changed"], ["gh-4", "private-endpoint-withdrawn"]].map(([jobId, reason]) => ({ jobId, queue: "pi-jobs", reason }));
+  const f = fixture({ deps: { readSkew: async () => ({ rows, incomplete: false }) } });
+  const out = await f.service.preview(ask(f, { packages: false }), operator);
+  assert.ok(out.summary.includes("With this change, a host reading this file refuses 4 of this trigger's jobs in line, before they spend: gh-1 as approval-policy-changed (its approval policy), gh-2 as once-already-spent (a one-shot already spent), gh-3 as merge-policy-changed (its merge permission), gh-4 as private-endpoint-withdrawn (its private endpoints)."), out.summary.join("\n"));
+});
+
+test("a cap edit of a gated trigger counts the parked approvals it cancels, asked of the proposed file", async () => {
+  const calls = [];
+  let triggersPath = null;
+  const said = async (answer, change = { maxCostUsd: "2" }, doc = gatedDoc()) => {
+    const f = fixture({ doc, deps: { readHosts: async () => ({ hosts: [] }), jobsReadMs: 5, readParkedApprovals: (...args) => { calls.push(args); return typeof answer === "function" ? answer() : answer; } } });
+    triggersPath = f.paths.triggersPath;
+    const out = await f.service.preview(ask(f, change, 2), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    return out.summary.filter((line) => /parked approval/.test(line));
+  };
+  assert.deepEqual(await said({ count: 1, complete: true }), ["This change cancels 1 parked approval of this trigger when it is answered or reaches its deadline."]);
+  assert.equal(calls[0][0], 2);
+  assert.equal(JSON.parse(calls[0][1].readFileSync(triggersPath, "utf8")).triggers[2].run.maxCostUsd, "2", "the dry run's file, with the change");
+  assert.deepEqual(await said({ count: 3, complete: true }), ["This change cancels 3 parked approvals of this trigger, each when it is answered or reaches its deadline."]);
+  assert.deepEqual(await said({ count: 3, complete: false }), ["This change cancels at least 3 parked approvals of this trigger, each when it is answered or reaches its deadline."]);
+  assert.deepEqual(await said({ count: 0, complete: true }), []);
+  assert.deepEqual(await said({ count: 0, complete: false }), ["Not every parked approval could be read, so this change may cancel some of this trigger's: any it does is cancelled when it is answered or reaches its deadline."]);
+  const unknown = "The parked approvals could not be read, so whether this change cancels any of this trigger's is not known: any it does is cancelled when it is answered or reaches its deadline.";
+  for (const answer of [{ unreachable: true }, () => { throw new Error("down"); }, null, () => new Promise(() => {}), { count: 1.5, complete: true }]) assert.deepEqual(await said(answer), [unknown], JSON.stringify(answer));
+  // A trigger whose approvals carry no deadline is counted off the parked runs the console read: the sentence says so.
+  const unseen = "Its approvals have no deadline, so any parked under its current policy before those runs is not seen here, and this change cancels it when it is answered.";
+  assert.deepEqual(await said({ count: 1, complete: false, kept: true }), [`This change cancels at least 1 parked approval of this trigger, when it is answered: the ones the parked runs this console read name. ${unseen}`]);
+  assert.deepEqual(await said({ count: 2, complete: false, kept: true }), [`This change cancels at least 2 parked approvals of this trigger, each when answered: the ones the parked runs this console read name. ${unseen}`]);
+  assert.deepEqual(await said({ count: 0, complete: false, kept: true }), [`The parked runs this console read name no parked approval of this trigger that this change cancels. ${unseen}`]);
+  // A model is not in the approval digest, and a trigger with no gates parks no approval: neither is read.
+  calls.length = 0;
+  assert.deepEqual(await said({ count: 2, complete: true }, { flow: "review" }), []);
+  assert.deepEqual(await said({ count: 2, complete: true }, { maxCostUsd: "2" }, { version: TRIGGERS_FILE_VERSION, triggers: [cron, comment(), { ...gatedRule(), run: { kind: "github", flow: "deploy", maxCostUsd: "1" } }] }), []);
+  assert.deepEqual(calls, []);
+});
+
+test("the jobs in line and the parked approvals are read at once, each within its own bound", async () => {
+  // Each read answers only once the other has been asked: one after the other, the first would wait out its bound.
+  let release;
+  const both = new Promise((resolve) => { release = resolve; });
+  let asked = 0;
+  const answering = (answer) => async () => { asked += 1; if (asked === 2) release(); await both; return answer; };
+  const f = fixture({ doc: gatedDoc(), deps: { readHosts: async () => ({ hosts: [] }), jobsReadMs: 200, readSkew: answering({ rows: [{ jobId: "gh-1", queue: "pi-jobs", reason: "approval-policy-changed" }], incomplete: false }), readParkedApprovals: answering({ count: 1, complete: true }) } });
+  const out = await f.service.preview(ask(f, { maxCostUsd: "2" }, 2), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.skew, { rows: [{ jobId: "gh-1", queue: "pi-jobs", reason: "approval-policy-changed" }], incomplete: false });
+  assert.ok(out.summary.includes("This change cancels 1 parked approval of this trigger when it is answered or reaches its deadline."), out.summary.join("\n"));
+});
+
+test("a line not read whole names each check that reads what this trigger declares: gates, a one-shot, merge permission, private endpoints", async () => {
+  const read = async () => ({ rows: [], incomplete: true });
+  const cut = (reasons) => `The jobs in line could not all be read, so any of them may also be refused as ${reasons}.`;
+  const rule = (on, run) => ({ on, run: { kind: "github", flow: "fix", ...run } });
+  for (const [entry, reasons] of [
+    [gatedRule(), "trigger-skew or approval-policy-changed"],
+    [rule({ type: "issue", action: ["closed"], number: 42, once: true }, {}), "trigger-skew or once-already-spent"],
+    [rule({ type: "label", any: ["pi:merge"] }, { mayMerge: true }), "trigger-skew or merge-policy-changed"],
+    [rule({ type: "label", any: ["pi:hil"] }, { privateEndpoints: ["bench-device"] }), "trigger-skew or private-endpoint-withdrawn"],
+  ]) {
+    const f = fixture({ doc: { version: TRIGGERS_FILE_VERSION, triggers: [cron, comment(), entry] }, deps: { readHosts: async () => ({ hosts: [] }), readSkew: read } });
+    const out = await f.service.preview(ask(f, { packages: false }, 2), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    assert.ok(out.summary.includes(cut(reasons)), out.summary.join("\n"));
+  }
+});
+
 // ---- each host's release ----------------------------------------------------------------------------------------------
 
 // ---- the version gate, on this build's own tables (#800): run.excludeExtensions and run.excludeExtensionTools make a file need version 2

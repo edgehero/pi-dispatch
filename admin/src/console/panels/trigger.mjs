@@ -468,6 +468,11 @@ function skewRowText(job) {
  * the pickup of the run an answer queued.
  */
 export const QUESTION_RECHECK_TEXT = "A question this trigger asked is withdrawn at its next check, and the run its answer queued is refused, once this trigger's event, forge, flow or ask mode changes.";
+/**
+ * What a change does to a gated trigger's approvals (issue #1141): the approval check holds a queued job and a parked
+ * request to the trigger's gates, their deadline and raise, and its job cap (`approvalConfigDigest`).
+ */
+export const APPROVAL_RECHECK_TEXT = "A change to this trigger's gates, their deadline or raise, or its job cap refuses its queued jobs, and cancels each parked approval when it is answered or reaches its deadline.";
 export function triggerChange(v) {
   const t = trigger(v);
   return card(
@@ -477,7 +482,7 @@ export function triggerChange(v) {
         change here, unless this trigger has gained a narrowing field the job
         lacks, such as a list of models, a cap or a server: then it is refused.`}
         Random jobs recheck this trigger's current pool and allowed-model list before starting.
-        A changed pool or a candidate no longer allowed refuses the old queued policy.${t?.awaitInput === true && t?.resume !== true ? ` ${QUESTION_RECHECK_TEXT}` : ""}
+        A changed pool or a candidate no longer allowed refuses the old queued policy.${t?.awaitInput === true && t?.resume !== true ? ` ${QUESTION_RECHECK_TEXT}` : ""}${Array.isArray(t?.gates) ? ` ${APPROVAL_RECHECK_TEXT}` : ""}
         Adding or deleting a row renumbers the rows after it.
       </p>
       <p>

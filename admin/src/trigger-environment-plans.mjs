@@ -41,7 +41,7 @@ import { RADIUS_COST_CAP_FIX, RADIUS_COST_CAP_LABEL } from "@edgehero/pi-dispatc
 import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { effectiveCostCapMicros, formatMicros, optionalUsdMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { outputCapView, outputUnboundable } from "@edgehero/pi-dispatch/output-cap";
-import { entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
+import { approvalConfigDigest, entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
@@ -465,7 +465,7 @@ function modelFacts({ paths, readHostEnv, fs }) {
   return { deployment, deploymentCap, ceiling, envList, note, capOf: (value) => effectiveCostCapMicros(value, deployment.maxCostUsd) };
 }
 
-export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, builtinModel = catalogModel, builtinChatModels = catalogChatModels, readHosts = async () => ({ unreachable: "the live hosts are not wired" }), readHostLoads = async () => ({ hosts: [] }), readSkew = async () => ({ rows: [], incomplete: true }), readQuestionsAsked = async () => ({ unreachable: true }), readRunRecords = async () => null, versionTables = {}, jobsReadMs = JOBS_READ_MS, deploymentDir = ".", readHostEnv = () => ({ env, unread: [] }), readEndpoints = () => [], readSubscriptionStatus = async () => null } = {}) {
+export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, builtinModel = catalogModel, builtinChatModels = catalogChatModels, readHosts = async () => ({ unreachable: "the live hosts are not wired" }), readHostLoads = async () => ({ hosts: [] }), readSkew = async () => ({ rows: [], incomplete: true }), readQuestionsAsked = async () => ({ unreachable: true }), readParkedApprovals = async () => ({ unreachable: true }), readRunRecords = async () => null, versionTables = {}, jobsReadMs = JOBS_READ_MS, deploymentDir = ".", readHostEnv = () => ({ env, unread: [] }), readEndpoints = () => [], readSubscriptionStatus = async () => null } = {}) {
   const triggersTables = versionTables.triggers ?? {};
   const jobDataTables = versionTables.jobData ?? {};
 
@@ -1034,7 +1034,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       jobDataVersion: parseTriggers(afterText, paths.triggersPath, triggersTables).reduce((most, trigger) => Math.max(most, jobDataVersionFor(trigger?.run, jobDataTables)), 1),
     };
     const fileVersion = Number.isSafeInteger(doc.version) ? doc.version : 1;
-    return { body, expect, row, type: entry.on?.type, beforeText, afterText, mutate, dry, changes, unjudged, thin, warnings, keepsLayout, undo, inverse, need, fileVersion, stamped: Object.hasOwn(doc, "version"), wasRun, nextRun: nowRun };
+    return { body, expect, row, type: entry.on?.type, once: entry.on?.once === true, beforeText, afterText, mutate, dry, changes, unjudged, thin, warnings, keepsLayout, undo, inverse, need, fileVersion, stamped: Object.hasOwn(doc, "version"), wasRun, nextRun: nowRun };
   }
 
   /**
@@ -1160,6 +1160,48 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     return [`This change withdraws ${read.complete ? "" : "at least "}${read.count} open question${read.count === 1 ? "" : "s"} this trigger asked, ${read.count === 1 ? "at its next check" : "each at its next check"}; each item gets a comment saying so.`];
   }
 
+  /**
+   * The parked approvals of this trigger that the change cancels (issue #1141): a reply to a parked request, or the sweep
+   * at its deadline, checks the request's initiating job against the live entry (`approvalConfigDigest`: its gates, their
+   * deadline and raise, and its job cap), and cancels one whose policy changed. Only a gated trigger whose digest the
+   * change moves has any this change cancels; one the file as it stands already cancels is not this change's. Null where
+   * nothing can be cancelled, `{ count, complete }` from `readParkedApprovals`, or `{ unreachable: true }`. A slow read
+   * costs the sentence, never the preview.
+   */
+  async function approvalsCancelled(judged) {
+    if (!Array.isArray(judged.wasRun?.gates) || approvalConfigDigest(judged.wasRun) === approvalConfigDigest(judged.nextRun ?? {})) return null;
+    let timer;
+    try {
+      const late = new Promise((resolve) => {
+        timer = setTimeout(resolve, jobsReadMs, { unreachable: true });
+      });
+      const read = await Promise.race([Promise.resolve().then(() => readParkedApprovals(judged.body.index, judged.dry)), late]);
+      return Number.isSafeInteger(read?.count) && read.count >= 0 ? { count: read.count, complete: read.complete === true, kept: read.kept === true } : { unreachable: true };
+    } catch {
+      return { unreachable: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The sentence for `approvalsCancelled`, `questionLines`' rule: a count, a floor, or that it is not known. A trigger whose
+   * approvals carry no deadline is counted off the parked runs the console read (`kept`), which never list them all: the
+   * sentence says which ones it counted, and that one parked before them goes the same way.
+   */
+  function approvalLines(read) {
+    if (read === null || (read.complete && read.count === 0)) return [];
+    if (read.unreachable) return ["The parked approvals could not be read, so whether this change cancels any of this trigger's is not known: any it does is cancelled when it is answered or reaches its deadline."];
+    if (read.kept) {
+      const unseen = "Its approvals have no deadline, so any parked under its current policy before those runs is not seen here, and this change cancels it when it is answered.";
+      if (read.count === 0) return [`The parked runs this console read name no parked approval of this trigger that this change cancels. ${unseen}`];
+      return [`This change cancels at least ${read.count} parked approval${read.count === 1 ? "" : "s"} of this trigger, ${read.count === 1 ? "when it is" : "each when"} answered: the ones the parked runs this console read name. ${unseen}`];
+    }
+    if (read.count === 0) return ["Not every parked approval could be read, so this change may cancel some of this trigger's: any it does is cancelled when it is answered or reaches its deadline."];
+    const n = `${read.complete ? "" : "at least "}${read.count}`;
+    return [read.count === 1 ? `This change cancels ${n} parked approval of this trigger when it is answered or reaches its deadline.` : `This change cancels ${n} parked approvals of this trigger, each when it is answered or reaches its deadline.`];
+  }
+
   /** The tool names this trigger's runs show, or null where that cannot be said. A slow read costs the confirmation, never the preview. */
   async function runTools(index) {
     let timer;
@@ -1177,13 +1219,14 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
 
   /**
    * The jobs in line this file refuses, in one sentence whichever check refuses each (`readTriggerSkew`): a row with a `reason`
-   * is the pool check's (issue #1078) or the question check's (issue #1140), named by the worker's own reason and why
-   * (`PICKUP_REFUSAL_WHY`). `skews`, `pools` and `questions` say which refusals a job of this trigger can meet, for the
-   * sentence over a line not read whole: a schedule's jobs carry no index the skew check compares, only a trigger with a
-   * pool before or after the change has jobs the pool check reads, and only one that asks in fresh mode before or after the
-   * change has continuations the question check refuses.
+   * is another of the worker's checks that read the file (issues #1078, #1140 and #1141), named by the worker's own reason
+   * and why (`PICKUP_REFUSAL_WHY`). `skews`, `pools`, `questions`, `approvals`, `once`, `merges` and `privates` say which
+   * refusals a job of this trigger can meet, for the sentence over a line not read whole: a schedule's jobs carry no index
+   * the skew check compares, and each other check refuses only a trigger's job that carries what it reads, before or after
+   * the change: a pool, a question asked in fresh mode (a continuation), gates, a one-shot, merge permission, private
+   * endpoints.
    */
-  function skewLines({ rows = [], incomplete = false }, { skews = true, pools = false, questions = false } = {}) {
+  function skewLines({ rows = [], incomplete = false }, { skews = true, pools = false, questions = false, approvals = false, once = false, merges = false, privates = false } = {}) {
     const lines = [];
     if (rows.length > 0) {
       const said = rows.slice(0, SKEW_NAMED_MAX).map((row) => (typeof row.reason === "string" ? `${row.jobId} as ${row.reason}${Object.hasOwn(PICKUP_REFUSAL_WHY, row.reason) ? ` (${PICKUP_REFUSAL_WHY[row.reason]})` : ""}` : row.conditions ? `${row.jobId} as wait-skew (its wait conditions)` : `${row.jobId} as trigger-skew (run.${row.field})`));
@@ -1191,7 +1234,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       // Names, and no way out: a job a `/command` queued is not re-run from the console, so no instruction here holds of them all.
       lines.push(`With this change, a host reading this file refuses ${rows.length} of this trigger's jobs in line, before ${rows.length === 1 ? "it spends" : "they spend"}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`);
     }
-    const reasons = [...(skews ? ["trigger-skew"] : []), ...(pools ? ["model-selection-policy-changed"] : []), ...(questions ? ["question-policy-changed"] : [])];
+    const reasons = [...(skews ? ["trigger-skew"] : []), ...(pools ? ["model-selection-policy-changed"] : []), ...(questions ? ["question-policy-changed"] : []), ...(approvals ? ["approval-policy-changed"] : []), ...(once ? ["once-already-spent"] : []), ...(merges ? ["merge-policy-changed"] : []), ...(privates ? ["private-endpoint-withdrawn"] : [])];
     const either = reasons.length < 2 ? reasons.join("") : `${reasons.slice(0, -1).join(", ")} or ${reasons.at(-1)}`;
     if (incomplete && reasons.length > 0) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${either}.`);
     return lines;
@@ -1276,10 +1319,14 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const pools = Boolean(judged.wasRun?.modelSelection || judged.nextRun?.modelSelection);
     const skews = judged.type !== "cron" && judged.type !== "watch";
     const noSkew = !skews && !(judged.type === "cron" && pools);
-    const skew = noSkew ? { rows: [], incomplete: false } : await jobsRefused(judged.body.index, judged.dry);
+    // Three independent reads, each bounded by `jobsReadMs` of its own, at once: the jobs in line, the open questions the
+    // change withdraws (issue #1140) and the parked approvals it cancels (issue #1141).
+    const [skew, withdrawn, cancelled] = await Promise.all([noSkew ? { rows: [], incomplete: false } : jobsRefused(judged.body.index, judged.dry), questionsWithdrawn(judged), approvalsCancelled(judged)]);
     // Issue #1140: only a question asked in fresh mode queues a continuation, the job the question check refuses for the file.
     const questions = isFreshAskRun(judged.wasRun) || isFreshAskRun(judged.nextRun);
-    const withdrawn = await questionsWithdrawn(judged);
+    // Issue #1141: the checks that read what only some triggers declare, each named where this one does before or after.
+    const beforeOrAfter = (test) => test(judged.wasRun ?? {}) || test(judged.nextRun ?? {});
+    const readBy = { approvals: beforeOrAfter((run) => Array.isArray(run.gates)), once: judged.once, merges: beforeOrAfter((run) => run.mayMerge === true), privates: beforeOrAfter((run) => Array.isArray(run.privateEndpoints) && run.privateEndpoints.length > 0) };
     const lines = [
       ...said.flatMap((change) => [change.line, ...(change.takes ? [change.takes] : []), ...(change.widening ? [change.widening] : [])]),
       ...(judged.keepsLayout ? [] : ["This file is not in the writer's layout, so this write also rewrites all of it: spacing and line breaks move in lines this change does not touch, and what each key says does not. Undo puts the values back, not that layout."]),
@@ -1293,8 +1340,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(judged.wasRun?.modelSelection || judged.nextRun?.modelSelection ? ["Random jobs recheck this trigger's current pool and allowed-model list before starting. A changed pool or a candidate no longer allowed refuses the old queued policy."] : []),
       "A host with its own copy of this file keeps what it has until that copy changes.",
       ...(judged.type === "cron" ? ["While hosts' copies differ on a schedule, no host installs a change to one, so this one moves when they agree."] : []),
-      ...skewLines(skew, { skews, pools, questions }),
+      ...skewLines(skew, { skews, pools, questions, ...readBy }),
       ...questionLines(withdrawn),
+      ...approvalLines(cancelled),
       ...(judged.need.triggersVersion > judged.fileVersion ? [`Stamps the file version ${judged.need.triggersVersion}: a host from before 5.0.0 ignores that and runs this trigger's jobs wider, and a later host that reads less waits on every trigger's jobs.`] : []),
       ...(judged.need.triggersVersion < judged.fileVersion ? [`The file no longer needs version ${judged.fileVersion}, so this write takes the stamp off.`] : []),
       // The one stamp no line above speaks of: a `"version": 1`, or one the loader cannot read, which a file needing no more than version 1 is written without.

@@ -2975,6 +2975,55 @@ test("createFleetReader: a trigger's skew read asks the question check over the 
   await reader.dispose?.();
 });
 
+test("createFleetReader: the skew read asks the approval check over the reader's own client, and the parked approvals a file cancels are counted off the window's parked runs (issue #1141)", async () => {
+  const { approvalConfigDigest } = await import("@edgehero/pi-dispatch/pickup-file-gates");
+  const { approvalTargetKey } = await import("@edgehero/pi-dispatch/approval-state");
+  const { TRIGGERS_FILE_VERSION } = await import("@edgehero/pi-dispatch/triggers");
+  const AT = 1_800_000_000_000;
+  const gates = ["deploy:staging"];
+  const gated = { on: { type: "label", any: ["pi:gate"] }, run: { kind: "forgejo", flow: "deploy", resume: true, gates, maxCostUsd: 1 } };
+  const logsDir = tempDir("pd-1141-approval-");
+  const triggersPath = join(logsDir, "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [gated] }));
+  const proposed = JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ ...gated, run: { ...gated.run, maxCostUsd: 2 } }] });
+  const capped = { readFileSync: () => proposed, statSync: () => ({ mtimeMs: 2, size: proposed.length }) };
+  const job = { kind: "forgejo", repo: "acme/web", target: { type: "issue", number: 5 }, flow: "deploy", resume: true, awaitInput: true, gates, maxCostUsd: 1, trigger: { event: "issues", action: "labeled", deliveryId: "fj-5", sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:gate" } } };
+  const requestId = "e".repeat(64);
+  const request = { version: 1, requestId, runId: "fj-park-1", kind: "forgejo", repo: "acme/web", target: { type: "issue", number: 6 }, action: gates[0], toolCallId: "call-1", configDigest: approvalConfigDigest({ ...gated.run, awaitInput: true }), sessionKey: "session-1", host: "host-1", sessionDigest: "d".repeat(64), createdAt: AT, state: "pending", identity: "x", resumeJob: { ...job, target: { type: "issue", number: 6 } } };
+  // The parked run in this host's records, as the worker writes it: its request named on `approval`.
+  writeFileSync(join(logsDir, "fj-park-1.json"), JSON.stringify({ v: 1, jobId: "fj-park-1", kind: "forgejo", target: "acme/web#6", flow: "deploy", outcome: "completed", reason: "awaiting-approval", triggerIndex: 0, triggerType: "label", startedAt: new Date(AT - 120_000).toISOString(), endedAt: new Date(AT - 60_000).toISOString(), approval: { requestId, action: gates[0] } }));
+  const writes = [];
+  const redis = { ...readyRedis(), zrevrangebyscore: async () => [], get: async (key) => (key === `run:approval:request:${requestId}` ? JSON.stringify(request) : key === approvalTargetKey(job) ? null : null), eval: async () => { writes.push("eval"); throw new Error("no write"); } };
+  const { mk } = endingQueues();
+  const reader = createFleetReader(
+    { valkeyUrl: "redis://unused", logsDir, triggersPath },
+    { makeQueueFn: (conn, opts) => Object.assign(mk(conn, opts), { getJob: async () => ({ data: job, timestamp: AT }) }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, readOnly: true, allowedModelsFn: () => null },
+  );
+  assert.deepEqual((await reader.triggerSkew(0, { rows: [{ queue: "pi-jobs", jobId: "fj-5" }] }, { fs: capped })).rows, [{ jobId: "fj-5", queue: "pi-jobs", reason: "approval-policy-changed" }]);
+  assert.deepEqual((await reader.triggerSkew(0, { rows: [{ queue: "pi-jobs", jobId: "fj-5" }] })).rows, [], "the file as it stands");
+  // No deadline on the trigger: counted off the parked runs this host's records hold, a floor.
+  assert.deepEqual(await reader.parkedApprovalsOf(0, { fs: capped }), { count: 1, complete: false, kept: true });
+  assert.deepEqual(await reader.parkedApprovalsOf(0, { fs: nodeFs }), { count: 0, complete: false, kept: true }, "the file as it stands cancels none");
+  assert.deepEqual(writes, []);
+  await reader.dispose?.();
+  // With a deadline every request the entry keeps sits in the deadline index, so its read whole is the whole count, also
+  // of a request no kept run names any more.
+  writeFileSync(triggersPath, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ ...gated, run: { ...gated.run, gateTimeout: 3 } }] }));
+  const deadlined = { ...request, configDigest: approvalConfigDigest({ ...gated.run, gateTimeout: 3 }), expiresAt: AT + 3 * 86_400_000, resumeJob: { ...request.resumeJob, gateTimeout: 3 } };
+  const proposedTimed = JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ ...gated, run: { ...gated.run, gateTimeout: 3, maxCostUsd: 2 } }] });
+  const asked = [];
+  const timed = { ...redis, zrange: async (key, ...args) => (asked.push([key, ...args]), [requestId]), zcard: async () => 1, get: async (key) => (key === `run:approval:request:${requestId}` ? JSON.stringify(deadlined) : null) };
+  nodeFs.rmSync(join(logsDir, "fj-park-1.json"));
+  const later = createFleetReader(
+    { valkeyUrl: "redis://unused", logsDir, triggersPath },
+    { makeQueueFn: (conn, opts) => Object.assign(mk(conn, opts), { getJob: async () => ({ data: job, timestamp: AT }) }), parseConnectionFn: () => ({}), redisFn: () => timed, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, readOnly: true, allowedModelsFn: () => null },
+  );
+  assert.deepEqual(await later.parkedApprovalsOf(0, { fs: { readFileSync: () => proposedTimed, statSync: () => ({ mtimeMs: 3, size: proposedTimed.length }) } }), { count: 1, complete: true });
+  assert.deepEqual(asked, [["run:approval:due", 0, 199]]);
+  assert.deepEqual(writes, []);
+  await later.dispose?.();
+});
+
 test("createFleetReader: a trigger's skew read asks allowedModelsFn at each check, the pool's ceiling where the trigger has no run.models (issue #1078)", async () => {
   const candidates = ["google/gemini-2.5-flash", "openai/gpt-5.4"];
   const logsDir = tempDir("pd-1078-pool-");
