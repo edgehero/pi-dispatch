@@ -610,7 +610,8 @@ test("no assignment in .env.example carries an inline comment, live or commented
 	// PI_QUOTA_RESERVE_PERCENT adds the Claude subscription quota reserve (#1008).
 	// PI_DEFERRED_START_MAX_MS adds the dated request's horizon (#1126).
 	// PI_LIFECYCLE_FEED adds the job lifecycle feed's switch (#1136).
-	assert.equal(scanned, 153, "the scan must actually reach every assignment in the file");
+	// PI_RESIDENTS_DIR, PI_RESIDENT_MAX_MEMORY and PI_RESIDENT_MAX_CPUS add the residents' host folders and size maxima (#1136).
+	assert.equal(scanned, 156, "the scan must actually reach every assignment in the file");
 	assert.match("  PI_X=1 # c", /^\s*(# )?([A-Z_][A-Z0-9_]*)=(.*)$/, "and the shape it scans for is the shape the file uses, indented or not");
 
 	// systemd drops an `export` line entirely (measured: "Ignoring invalid environment assignment"), and a BOM

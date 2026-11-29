@@ -11,6 +11,13 @@
 # `network <name>` line naming the job's network), after it attaches the proxy to the job's network and before the
 # job starts, and deletes before it detaches the proxy. The folder is mounted read-only here.
 #
+# RESIDENTS (issue #1136). The same program answers the `pi_resident` external ACL, whose lines are
+# `<address> <destination> resident` and `<address> <destination> host`: `<destination>` is squid's `%DST`, the host a
+# request names. A resident's grant file carries a `resident <name>` marker line and one `host <name>` line per host its
+# entry lists. `resident` answers OK when the file at `<address>` carries the marker, which says the request came in on a
+# resident's own network; `host` answers OK when it carries the marker and a `host` line naming `<destination>`, compared
+# without regard to case as DNS names are. A job's grant carries no marker, so both answer ERR for every job.
+#
 # Why bash and nothing else: the pinned squid image has no nc, curl or wget, and this must not depend on a tool the
 # image might drop. Only bash builtins are used, so nothing is forked per request.
 #
@@ -27,7 +34,29 @@ set -u
 grants=/etc/pi-dispatch/grants
 while IFS= read -r line; do
 	answer=ERR
-	if [[ "$line" =~ ^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-f]*:[0-9a-f:]*)\ ([a-z0-9-]{1,32})$ ]]; then
+	if [[ "$line" =~ ^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-f]*:[0-9a-f:]*)\ ([A-Za-z0-9._-]{1,253})\ (resident|host)$ ]]; then
+		file="$grants/${BASH_REMATCH[1]}"
+		destination="${BASH_REMATCH[3]}"
+		question="${BASH_REMATCH[4]}"
+		if [[ -f "$file" && ! -L "$file" && -r "$file" ]]; then
+			n=0
+			marked=0
+			listed=0
+			while (( n < 16 )) && { IFS= read -r granted || [[ -n "$granted" ]]; }; do
+				n=$((n + 1))
+				if [[ "$granted" =~ ^resident\ [a-z][a-z0-9-]{0,22}[a-z0-9]$ ]]; then
+					marked=1
+				elif [[ "$granted" == host\ * ]]; then
+					shopt -s nocasematch
+					[[ "$granted" == "host $destination" ]] && listed=1
+					shopt -u nocasematch
+				fi
+			done < "$file"
+			if [[ "$question" == resident && $marked == 1 ]] || [[ "$question" == host && $marked == 1 && $listed == 1 ]]; then
+				answer=OK
+			fi
+		fi
+	elif [[ "$line" =~ ^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-f]*:[0-9a-f:]*)\ ([a-z0-9-]{1,32})$ ]]; then
 		file="$grants/${BASH_REMATCH[1]}"
 		id="${BASH_REMATCH[3]}"
 		if [[ -f "$file" && ! -L "$file" && -r "$file" ]]; then

@@ -12,7 +12,10 @@ import {
 	PRIVATE_ENDPOINTS_VERSION,
 	PRIVATE_INCLUDE_HEADER,
 	REFUSED_PRIVATE_PORTS,
+	RESIDENT_ACL_TYPE,
+	RESIDENT_INCLUDE_LINES,
 	endpointsOverlap,
+	includeHasResidentRules,
 	loadPrivateEndpoints,
 	parsePrivateEndpoints,
 	privateEndpointsPath,
@@ -118,19 +121,35 @@ const block = (id, host, port) => [
 	`http_access allow CONNECT ppe_${id}_host ppe_${id}_port ppe_${id}_grant`,
 	`http_access deny ppe_${id}_host ppe_${id}_port`,
 ];
-const GOLDEN = `${[PRIVATE_INCLUDE_HEADER, "", GRANT_ACL_TYPE, ...block("bench-device", "10.0.5.20", 22), ...block("lab", "lab.lan", 8022), ...block("zz-last", "[fd00::2]", 2222)].join("\n")}\n`;
+// Issue #1136: the residents' static lines close every include, after every endpoint's own lines.
+const GOLDEN = `${[PRIVATE_INCLUDE_HEADER, "", GRANT_ACL_TYPE, ...block("bench-device", "10.0.5.20", 22), ...block("lab", "lab.lan", 8022), ...block("zz-last", "[fd00::2]", 2222), "", ...RESIDENT_INCLUDE_LINES].join("\n")}\n`;
 
 test("renderPrivateInclude: golden, sorted by id, the type defined once and first", () => {
 	assert.equal(renderPrivateInclude(parse(DECLARED)), GOLDEN);
 	assert.equal(renderPrivateInclude(parse([...DECLARED].reverse())), GOLDEN, "file order does not matter");
 	const text = renderPrivateInclude(parse(DECLARED));
-	assert.equal(text.split("external_acl_type").length - 1, 1, "one definition: squid silently keeps the first of two");
-	assert.ok(text.indexOf("external_acl_type") < text.indexOf(" external pi_grant "), "defined before any use, or squid's parse dies");
+	assert.equal(text.split("external_acl_type pi_grant").length - 1, 1, "one definition: squid silently keeps the first of two");
+	assert.ok(text.indexOf("external_acl_type pi_grant") < text.indexOf(" external pi_grant "), "defined before any use, or squid's parse dies");
+	assert.ok(text.indexOf("external_acl_type pi_resident") < text.indexOf(" external pi_resident "), "the residents' type before its use too");
 });
 
-test("renderPrivateInclude of no endpoints is the header alone and defines no helper", () => {
-	assert.equal(renderPrivateInclude([]), `${PRIVATE_INCLUDE_HEADER}\n`);
-	assert.doesNotMatch(renderPrivateInclude([]), /external_acl_type/);
+test("renderPrivateInclude of no endpoints is the header and the residents' static lines, and defines no endpoint grant type (#1136)", () => {
+	assert.equal(renderPrivateInclude([]), `${PRIVATE_INCLUDE_HEADER}\n\n${RESIDENT_INCLUDE_LINES.join("\n")}\n`);
+	assert.doesNotMatch(renderPrivateInclude([]), /external_acl_type pi_grant/);
+});
+
+test("the residents' static lines: from a resident's network, deny what is not a CONNECT, not to 443, or not to a listed host; cheap ACLs first, never per resident (#1136)", () => {
+	assert.deepEqual(RESIDENT_INCLUDE_LINES.filter((l) => l.startsWith("http_access")), ["http_access deny !CONNECT pi_resident_net", "http_access deny !pi_resident_port pi_resident_net", "http_access deny pi_resident_net !pi_resident_host"]);
+	assert.ok(RESIDENT_INCLUDE_LINES.includes("acl pi_resident_port port 443"));
+	assert.ok(RESIDENT_INCLUDE_LINES.includes("acl pi_resident_net external pi_resident resident"));
+	assert.ok(RESIDENT_INCLUDE_LINES.includes("acl pi_resident_host external pi_resident host"));
+	for (const opt of ["ttl=0", "negative_ttl=0", "cache=0", "children-startup=0", "%>la", "%DST"]) assert.match(RESIDENT_ACL_TYPE, new RegExp(`(^| )${opt}( |$)`), opt);
+	assert.ok(RESIDENT_ACL_TYPE.endsWith(` ${GRANT_HELPER_TARGET}`), "the same helper, one family");
+	assert.ok(!RESIDENT_INCLUDE_LINES.some((l) => /allow/.test(l)), "they only deny: a resident is held to less, never given more");
+	assert.equal(includeHasResidentRules(renderPrivateInclude([])), true);
+	assert.equal(includeHasResidentRules(renderPrivateInclude(parse(DECLARED))), true);
+	assert.equal(includeHasResidentRules(`${PRIVATE_INCLUDE_HEADER}\n`), false, "an include rendered before them");
+	assert.equal(includeHasResidentRules(`${renderPrivateInclude([])}acl later something\n`), false, "they must close the include");
 });
 
 test("the helper type stores no answer and starts no helper before it is needed (pinned: either value brings back a fault)", () => {
@@ -167,6 +186,27 @@ test("the shipped helper is executable bash and answers OK only for a granted id
 	assert.deepEqual(
 		runHelper(dir, ["192.168.148.2 bench-device", "192.168.148.2 lab", "192.168.148.2 other", "192.168.155.2 bench-device", "fd07:b51a:cc66:d000::2 bench-device", "192.168.148.2 network"].join("\n") + "\n"),
 		["OK", "OK", "ERR", "ERR", "OK", "ERR"],
+	);
+});
+
+test("the shipped helper answers the residents' questions: the marker at that address, and a listed host, case aside; never for a job's grant (#1136)", () => {
+	const dir = tmp();
+	writeFileSync(join(dir, "192.168.150.2"), "network pi-resident-triage-net\nresident triage\nhost api.github.com\nhost hooks.example.com\nbench-device\n");
+	writeFileSync(join(dir, "192.168.148.2"), "network pi-job-a-net\nbench-device\nhost api.github.com\n");
+	assert.deepEqual(
+		runHelper(dir, [
+			"192.168.150.2 0.0.0.0 resident",
+			"192.168.150.2 api.github.com host",
+			"192.168.150.2 API.GitHub.com host",
+			"192.168.150.2 evil.example.com host",
+			"192.168.150.2 bench-device",
+			"192.168.148.2 0.0.0.0 resident",
+			"192.168.148.2 api.github.com host",
+			"192.168.155.2 api.github.com host",
+			"192.168.150.2 api.github.com other",
+			"192.168.150.2 api.github.com host extra",
+		].join("\n") + "\n"),
+		["OK", "OK", "OK", "ERR", "OK", "ERR", "ERR", "ERR", "ERR", "ERR"],
 	);
 });
 

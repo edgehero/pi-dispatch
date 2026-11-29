@@ -8,6 +8,7 @@ import { materializePiDir } from "./materialize.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { isDeterminateFsCode } from "./transient.mjs";
 import { checkSandboxWorkspace } from "./sandbox-workspace-guard.mjs";
+import { checkResidentFolders } from "./resident-folder-guard.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
 import { FORGE_KINDS, LOCAL_EVENT_ID_RE } from "./triggers.mjs";
@@ -50,7 +51,7 @@ export const LOCAL_FOLDER_HOLDS_ENVELOPE = "local-folder-holds-envelope";
  * default keeps a directly-constructed call (tests, older wiring) honest: a job with no derived
  * context is a manual run.
  */
-export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, portfolio = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
+export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, residentDirectories = null, portfolio = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
 	requirePath(fs, named, `local folder does not exist: ${named}`, "the local folder");
 	// Issue #504 part B: the folder is RESOLVED here, once, and the resolved path is the one everything below reads and the
 	// one the container mounts (`workspace`). The raw string was mounted before, so a link below a job path swapped after
@@ -85,6 +86,13 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 	const sandbox = checkSandboxWorkspace({ kind: "local", folder: named }, { sandboxDir, fs, resolvedFolder: folder });
 	if (sandbox?.unavailable) throw new InfraRetry("the local workspace sandbox boundary could not be read");
 	if (sandbox) return sandbox;
+	// Issue #1136: and a resident's folder or exchange directory, on the resolved folder, for the same window. `null`
+	// (no wiring) checks nothing; a wired reader that cannot say which folders the residents hold retries the job.
+	if (typeof residentDirectories === "function") {
+		const resident = checkResidentFolders({ kind: "local", folder: named }, { directories: residentDirectories(), fs, resolvedFolder: folder });
+		if (resident?.unavailable) throw new InfraRetry("the residents' folders could not be read");
+		if (resident) return resident;
+	}
 	const placement = judgePlacement(fs, named, folder, { jobPaths: typeof jobPaths === "function" ? jobPaths() : jobPaths, envelopeFile });
 	if (placement) return { outcome: "policy", reason: placement };
 	// Issue #524: a folder that is not a repository is its own determinate refusal, RETURNED with its own reason

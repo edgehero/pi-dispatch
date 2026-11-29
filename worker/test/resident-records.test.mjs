@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { tempDir } from "./helpers/temp-dir.mjs";
+import {
+	RESIDENT_AUDIT_EVENTS,
+	RESIDENT_SEGMENT_REASONS,
+	currentResidentSegment,
+	listResidentSegments,
+	makeResidentAudit,
+	makeResidentAuditReaper,
+	makeResidentRecords,
+	makeResidentRecordsReaper,
+	parseResidentSegmentRecord,
+	residentAuditDir,
+	residentLogPath,
+	residentRecordPath,
+	residentSegmentRecord,
+} from "../src/resident-records.mjs";
+
+// A resident's records on its host (issue #1136, INT-RUN-HISTORY-FILE-CONTRACT "Resident segments"): one record per
+// segment, numbered per host and never repeated, written by tmp and rename at 0600 in a 0700 folder; the audit file by
+// O_APPEND at 0600; and both reapers on the log retention.
+
+const T0 = Date.parse("2026-11-29T12:00:00.000Z");
+const IMAGE = `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`;
+const opened = { name: "triage", venue: "local", image: IMAGE, restarts: 0, credentials: [] };
+const mode = (path) => fs.statSync(path).mode & 0o777;
+
+test("the paths: records and logs beside each other under residents/, the audit below it, from an admitted name only (#1136)", () => {
+	assert.equal(residentRecordPath("/l", "triage", 3), "/l/residents/triage.s3.json");
+	assert.equal(residentLogPath("/l", "triage", 3), "/l/residents/triage.s3.log");
+	assert.equal(residentAuditDir("/l"), "/l/residents/audit");
+	for (const [name, segment] of [["../x", 1], ["pi-x", 1], ["triage", 0], ["triage", 1.5]]) assert.throws(() => residentRecordPath("/l", name, segment), TypeError, `${name} ${segment}`);
+});
+
+test("open numbers a resident's segments from 1, one above the highest record, and close rewrites once by rename, 0600 in a 0700 folder (#1136)", () => {
+	const logsDir = tempDir("resident-records-");
+	let t = T0;
+	const records = makeResidentRecords({ logsDir, host: "mini2", now: () => t });
+	const first = records.open(opened);
+	assert.equal(first.segment, 1);
+	assert.deepEqual(first.record, { v: 1, name: "triage", segment: 1, host: "mini2", venue: "local", image: IMAGE, startedAt: "2026-11-29T12:00:00.000Z", stoppedAt: null, reason: null, restarts: 0, exitAuth: null, hold: null, credentials: [] });
+	assert.equal(mode(join(logsDir, "residents")), 0o700);
+	assert.equal(mode(first.path), 0o600);
+	assert.deepEqual(parseResidentSegmentRecord(fs.readFileSync(first.path, "utf8")), first.record);
+	t += 60_000;
+	const closed = records.close("triage", 1, { reason: "restart", exitAuth: "verified", restarts: 1 });
+	assert.deepEqual([closed.stoppedAt, closed.reason, closed.exitAuth, closed.restarts], ["2026-11-29T12:01:00.000Z", "restart", "verified", 1]);
+	assert.deepEqual(records.read("triage", 1), closed);
+	assert.equal(mode(first.path), 0o600);
+	assert.equal(records.open(opened).segment, 2);
+	assert.equal(records.open({ ...opened, name: "labeler" }).segment, 1, "numbered per resident");
+	assert.deepEqual(listResidentSegments(logsDir, "triage"), [1, 2]);
+	assert.equal(currentResidentSegment(logsDir, "triage"), 2);
+	assert.equal(currentResidentSegment(logsDir, "sweeper"), null);
+	assert.deepEqual(fs.readdirSync(join(logsDir, "residents")).filter((n) => n.endsWith(".tmp")), [], "no tmp left behind");
+	assert.equal(records.close("triage", 9, { reason: "crashed" }), null, "a record this host never wrote is not invented");
+	// The hold, once the spend build carries one, is held to its shape too.
+	const held = records.close("triage", 2, { reason: "segment-end", hold: { day: "2026-11-29", seq: 2, reservedMicros: 4_000_000, settledMicros: 1_000_000, basis: "per-call", state: "settled" } });
+	assert.deepEqual(held.hold, { day: "2026-11-29", seq: 2, reservedMicros: 4_000_000, settledMicros: 1_000_000, basis: "per-call", state: "settled" });
+});
+
+test("discard removes only a record this host opened that is still open: a start given up before its container leaves none, and its number is free again (#1136)", () => {
+	const logsDir = tempDir("resident-records-");
+	const records = makeResidentRecords({ logsDir, host: "mini2", now: () => T0 });
+	const first = records.open(opened);
+	records.close("triage", first.segment, { reason: "restart", exitAuth: "verified" });
+	const given = records.open(opened);
+	assert.equal(records.discard("triage", given.segment), true);
+	assert.equal(records.read("triage", given.segment), null);
+	assert.equal(currentResidentSegment(logsDir, "triage"), first.segment);
+	assert.equal(records.open(opened).segment, given.segment, "no container carried that number, so it is taken again");
+	assert.equal(records.discard("triage", first.segment), false, "a closed record stays");
+	assert.ok(records.read("triage", first.segment) !== null);
+	const other = makeResidentRecords({ logsDir, host: "mini3", now: () => T0 });
+	assert.equal(other.discard("triage", given.segment), false, "another host's record stays");
+	assert.equal(records.discard("triage", 99), false);
+});
+
+test("a number another writer took first is skipped, never shared, and a later open still goes above the highest (#1136)", () => {
+	const logsDir = tempDir("resident-records-race-");
+	const records = makeResidentRecords({ logsDir, host: "mini2", now: () => T0 });
+	records.open(opened);
+	// A second writer lands segment 2 between this writer's read of the folder and its link.
+	let raced = false;
+	const racing = { ...fs, linkSync(from, to) {
+		if (!raced && to.endsWith("triage.s2.json")) {
+			raced = true;
+			fs.writeFileSync(to, "{}\n", { mode: 0o600 });
+		}
+		return fs.linkSync(from, to);
+	} };
+	const other = makeResidentRecords({ logsDir, host: "mini2", fs: racing, now: () => T0 });
+	assert.equal(other.open(opened).segment, 3);
+	assert.equal(fs.readFileSync(residentRecordPath(logsDir, "triage", 2), "utf8"), "{}\n", "the other writer's record is not overwritten");
+	assert.equal(records.open(opened).segment, 4);
+});
+
+test("a record holds ids, times, counts and closed words only: every field is checked, both ways (#1136)", () => {
+	const base = { name: "triage", segment: 1, host: "mini2", venue: "local", image: IMAGE, startedAt: "2026-11-29T12:00:00.000Z" };
+	assert.equal(residentSegmentRecord(base).v, 1);
+	for (const [over, why] of [[{ venue: "openshell" }, /venue/], [{ image: "ghcr.io/acme/triage:1" }, /digest/], [{ startedAt: "today" }, /startedAt/], [{ stoppedAt: "2026-11-29T12:01:00.000Z" }, /together/], [{ reason: "lease-lost", stoppedAt: "2026-11-29T12:01:00.000Z" }, /reason/], [{ exitAuth: "signed" }, /exitAuth/], [{ credentials: ["sk-live xyz"] }, /names only/], [{ hold: { day: "2026-11-29", seq: 1, reservedMicros: 1, state: "spent" } }, /hold/], [{ host: "a b" }, /host/]]) {
+		assert.throws(() => residentSegmentRecord({ ...base, ...over }), why, JSON.stringify(over));
+	}
+	assert.ok(!RESIDENT_SEGMENT_REASONS.includes("lease-lost"), "a lost lease is not a record reason: the next holder records crashed");
+	assert.equal(parseResidentSegmentRecord('{"v":2}'), null);
+	assert.equal(parseResidentSegmentRecord("{"), null);
+});
+
+test("the audit file: one O_APPEND line per row in the UTC month's file, 0600 in 0700, closed fields only, and a failure throws (#1136)", () => {
+	const logsDir = tempDir("resident-audit-");
+	let t = Date.parse("2026-11-30T23:59:59.999Z");
+	const audit = makeResidentAudit({ logsDir, host: "mini2", now: () => t });
+	assert.deepEqual(audit.append({ event: "pause", name: "triage", by: "cli@mini2", kind: "person" }), { at: "2026-11-30T23:59:59.999Z", host: "mini2", event: "pause", name: "triage", by: "cli@mini2", kind: "person" });
+	t += 1;
+	audit.append({ event: "start", name: "triage", segment: 4, generation: 2 });
+	const dir = residentAuditDir(logsDir);
+	assert.deepEqual(fs.readdirSync(dir).sort(), ["2026-11.jsonl", "2026-12.jsonl"], "the month of the row, in UTC");
+	assert.equal(mode(dir), 0o700);
+	assert.equal(mode(join(dir, "2026-11.jsonl")), 0o600);
+	assert.deepEqual(JSON.parse(fs.readFileSync(join(dir, "2026-12.jsonl"), "utf8")), { at: "2026-12-01T00:00:00.000Z", host: "mini2", event: "start", name: "triage", segment: 4, generation: 2 });
+	const appends = [];
+	const recording = { ...fs, appendFileSync: (path, text, options) => { appends.push(options); return fs.appendFileSync(path, text, options); } };
+	makeResidentAudit({ logsDir, host: "mini2", fs: recording, now: () => t }).append({ event: "resume", name: "triage", by: "cli@mini2" });
+	assert.deepEqual(appends, [{ flag: "a", mode: 0o600 }], "one append with the a flag per row");
+	for (const [row, why] of [[{ event: "deleted", name: "triage" }, /event/], [{ event: "stop", name: "pi-x" }, /resident name/], [{ event: "stop", name: "triage", path: "/srv" }, /holds no path/], [{ event: "stop", name: "triage", reason: "Some Text" }, /closed word/], [{ event: "stop", name: "triage", by: "a\nb" }, /short name/], [{ event: "stop", name: "triage", segment: 0 }, /whole number/]]) {
+		assert.throws(() => audit.append(row), why, JSON.stringify(row));
+	}
+	const full = { ...fs, appendFileSync: () => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); } };
+	assert.throws(() => makeResidentAudit({ logsDir, host: "mini2", fs: full, now: () => t }).append({ event: "start", name: "triage" }), (error) => error.code === "ENOSPC");
+	for (const event of ["start", "stop", "pause", "resume", "egress-reattached", "renewal", "withdrawal"]) assert.ok(RESIDENT_AUDIT_EVENTS.includes(event), event);
+	assert.throws(() => makeResidentAudit({ logsDir, host: "a:b", now: () => t }), /worker name/);
+});
+
+test("the records reaper: past the retention goes, each resident's newest record and log stay, other names are never touched (#1136)", async () => {
+	const logsDir = tempDir("resident-reap-");
+	const records = makeResidentRecords({ logsDir, host: "mini2", now: () => T0 });
+	for (let n = 0; n < 3; n++) records.open(opened);
+	records.open({ ...opened, name: "labeler" });
+	const dir = join(logsDir, "residents");
+	for (const n of [1, 2, 3]) fs.writeFileSync(residentLogPath(logsDir, "triage", n), "out\n");
+	fs.writeFileSync(join(dir, "notes.txt"), "mine\n");
+	const old = (T0 - 40 * 86_400_000) / 1000;
+	for (const name of fs.readdirSync(dir)) if (name !== "audit") fs.utimesSync(join(dir, name), old, old);
+	const lines = [];
+	await makeResidentRecordsReaper({ logsDir, retentionDays: 30, now: () => T0, log: (event, fields) => lines.push([event, fields]) })();
+	assert.deepEqual(fs.readdirSync(dir).sort(), ["labeler.s1.json", "notes.txt", "triage.s3.json", "triage.s3.log"]);
+	assert.equal(lines.filter(([event]) => event === "reaped_resident_record").length, 4);
+	assert.equal(records.open(opened).segment, 4, "the count goes on above the kept record");
+	await makeResidentRecordsReaper({ logsDir, retentionDays: 0, now: () => T0 + 1e12 })();
+	assert.ok(fs.readdirSync(dir).includes("triage.s4.json"), "0 keeps everything");
+	await makeResidentRecordsReaper({ logsDir: join(logsDir, "absent"), retentionDays: 30 })();
+});
+
+test("the audit reaper: month files past the retention go, others stay, and nothing else is touched (#1136)", async () => {
+	const logsDir = tempDir("resident-audit-reap-");
+	const audit = makeResidentAudit({ logsDir, host: "mini2", now: () => T0 });
+	audit.append({ event: "start", name: "triage" });
+	const dir = residentAuditDir(logsDir);
+	fs.writeFileSync(join(dir, "2026-09.jsonl"), "{}\n");
+	fs.writeFileSync(join(dir, "keep.txt"), "mine\n");
+	const old = (T0 - 40 * 86_400_000) / 1000;
+	for (const name of ["2026-09.jsonl", "keep.txt"]) fs.utimesSync(join(dir, name), old, old);
+	await makeResidentAuditReaper({ logsDir, retentionDays: 30, now: () => T0 })();
+	assert.deepEqual(fs.readdirSync(dir).sort(), ["2026-11.jsonl", "keep.txt"]);
+});

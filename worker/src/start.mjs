@@ -44,7 +44,7 @@ import { readdirSync, readFileSync, statSync, watch } from "node:fs";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { homedir, networkInterfaces, release as osRelease, userInfo } from "node:os";
 import { dirname, basename, join } from "node:path";
-import { configError, ensureJobsDir, ensureSandboxDir, ensureUnderAccountRoot, loadConfig } from "./config.mjs";
+import { configError, ensureJobsDir, ensureResidentsDir, ensureSandboxDir, ensureUnderAccountRoot, loadConfig } from "./config.mjs";
 import { passwdNameFrom, probeTcpAddress, readSubuidRanges, resolveWorkerValkey } from "./podman-stack.mjs";
 import { valkeyClientContext } from "./valkey-endpoint.mjs";
 import { authRefusalFor, makeRedisClient, onValkeyError, parseConnection, valkeyAuthState, valkeyPasswordFor } from "./connection.mjs";
@@ -63,7 +63,7 @@ import { makeForgejoAuth } from "./forgejo-auth.mjs";
 import { makeForgejoHost } from "./forgejo-host.mjs";
 import { makeAzureAuth } from "./azure-auth.mjs";
 import { makeAzureHost } from "./azure-host.mjs";
-import { makeEgressPreflight } from "./egress.mjs";
+import { egressEnv, makeEgressPreflight } from "./egress.mjs";
 import { checkSlotKey, endpointSlotKey, hash16, makeClaimSweeper, makeFleetLease, makeScopeClaimSweeper, scopeSlotKey } from "./fleet-lease.mjs";
 import { MAX_SLOTS, loadModelEndpoints, modelEndpointsPath, readOverlayModels } from "./model-endpoints.mjs";
 import { sweepSecretFiles } from "./secret-files.mjs";
@@ -77,7 +77,7 @@ import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status
 import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
 import { budgetField, readUserServiceLimits } from "./host-budget.mjs";
-import { helperName as cpuReserveHelperName, makeCpuReserve, removeKilledDoctorHelper, reservePlan } from "./cpu-reserve.mjs";
+import { cgroupParentFor, helperName as cpuReserveHelperName, makeCpuReserve, removeKilledDoctorHelper, reservePlan } from "./cpu-reserve.mjs";
 import { makeImagePreflight } from "./image-preflight.mjs";
 import { createWorker, JOB_TIMEOUT_MS, STALLED_FAILED_REASON } from "./index.mjs";
 import { BACKSTOP_GRACE_MS } from "./job-limits.mjs";
@@ -91,6 +91,15 @@ import { makeCleanup, makeForgePreparers, makePrepareWorkspace } from "./prepare
 import { listRunningSandboxes, makeSandboxNetworkSweeper, makeSandboxRuntimeWatch, sandboxSyncRefusal } from "./sandbox.mjs";
 import { createSandboxPreparer } from "./sandbox-prepare.mjs";
 import { checkSandboxWorkspace } from "./sandbox-workspace-guard.mjs";
+import { checkResidentFolders, makeResidentDirectories } from "./resident-folder-guard.mjs";
+import { RESIDENT_CGROUP_PARENT, makeResidentRunner } from "./resident-container.mjs";
+import { makeResidentEgress } from "./resident-egress.mjs";
+import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
+import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
+import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
+import { pushResidentSegment, readResidentPauses, setResidentPaused, writeResidentStatus } from "./resident-state.mjs";
+import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch } from "./resident-supervisor.mjs";
+import { residentFolderRefusal, residentStartRefusal } from "./residents.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
 import { startSandboxPrepareWorker } from "./sandbox-prepare-requests.mjs";
 import { makeSandboxInventory } from "./sandbox-inventory.mjs";
@@ -971,6 +980,14 @@ export async function startWorker(
 		// removes nothing in a logs folder.
 		makeLifecycleFeed: makeLifecycleFeedFn = makeLifecycleFeed,
 		makeLifecycleFeedReaper: makeLifecycleFeedReaperFn = makeLifecycleFeedReaper,
+		// Issue #1136: the resident supervisor's factory, a seam so a wiring test sees what it is handed and nothing spawns a
+		// runtime CLI for a resident; and the reapers of the residents' records, audit files and feed copies, a seam so a
+		// wiring test removes nothing in a logs or residents folder.
+		makeResidentSupervisor: makeResidentSupervisorFn = makeResidentSupervisor,
+		// Issue #1136: each blessed venue's resident runner, a seam so a wiring test's boot sweep lists nothing and no
+		// runtime CLI is spawned for a resident.
+		makeResidentRunner: makeResidentRunnerFn = makeResidentRunner,
+		makeResidentReapers: makeResidentReapersFn = (opts) => ({ records: makeResidentRecordsReaper(opts), audit: makeResidentAuditReaper(opts), feeds: makeResidentFeedReaper({ ...opts, residentsDir: opts.residentsDir }) }),
 		// The local event reconciler's loop, a seam so a wiring test sees the removal hook it is started with.
 		startLocalEventReconciler: startLocalEventReconcilerFn = startLocalEventReconciler,
 		makeRunMirror: makeRunMirrorFn = makeRunMirror,
@@ -1755,6 +1772,12 @@ export async function startWorker(
 	// reaper never reaches either. The receiver reaps them too, for a host that runs it without a worker. Never throws.
 	const reapLifecycleFeed = makeLifecycleFeedReaperFn({ logsDir: config.logsDir, retentionDays: config.logRetentionDays, now, log });
 	await reapLifecycleFeed();
+	// Issue #1136: the residents' segment records and logs, their audit files and each resident's feed copy, on the same
+	// retention (the newest record of each resident is kept, so its segment numbers never repeat). Never throw.
+	const { records: reapResidentRecords, audit: reapResidentAudit, feeds: reapResidentFeeds } = makeResidentReapersFn({ logsDir: config.logsDir, residentsDir: config.residentsDir, retentionDays: config.logRetentionDays, now, log });
+	await reapResidentRecords();
+	await reapResidentAudit();
+	await reapResidentFeeds();
 	// Issue #640: the operator console's audit files (`console-audit/YYYY-MM.jsonl`). The worker runs it, not the console,
 	// because the worker always runs and the console may never; it never reaps the newest file (the chain's head). Never
 	// throws. Issue #761: on its OWN retention (`PI_CONSOLE_AUDIT_RETENTION_DAYS`, which inherits the run history's when
@@ -2075,6 +2098,12 @@ export async function startWorker(
 		log("session_reaper_skipped", { reason: scrubCredentials(err?.message) });
 	}
 	const disarmOnce = makeDisarmOnce({ triggersPath: onceTriggersFile, log });
+	// Issue #1136: every resident's folder and exchange directory, read from the same file per job (`resident-folder`).
+	const residentDirectoriesNow = makeResidentDirectories({ triggersPath: onceTriggersFile, log });
+	// The stores no local job's folder may be or hold (issue #504 part B, #781): the envelope's file, the kept sandboxes
+	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
+	// so a resident's read-write `/state` is held off every store a job's folder is.
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also what keeps a single-host deployment byte-identical, since
@@ -3305,6 +3334,158 @@ export async function startWorker(
 		log,
 	});
 	const localEventRuntime = makeLocalEventRuntime({ store: localEventStore, triggersPath: onceTriggersFile, worker: config.workerName, now });
+
+	// Issue #1136 (`DES-RESIDENT-SUPERVISOR`): the resident supervisor, for the entries of the `residents` block that name
+	// this worker. Built here, after the job reaper and the grant sweep, so its first tick's sweep of the resident
+	// namespace never races them; and before the worker, whose host budget reads its reservations from boot on (an entry
+	// is reserved before its first start, so jobs never take the room it was promised). It reads the block from the
+	// worker's own triggers file on every tick, by mtime and size, so an edit reaches it without a restart.
+	const residentEntriesNow = makeResidentEntriesReader({ triggersPath: onceTriggersFile, log });
+	const residentLogsDir = config.logsDir;
+	const residentRecords = makeResidentRecords({ logsDir: residentLogsDir, host: config.workerName, now });
+	let residentsDirReady = false;
+	const residentsDirUsable = () => {
+		if (residentsDirReady) return true;
+		try {
+			ensureResidentsDir(config.residentsDir, { env });
+			residentsDirReady = true;
+		} catch (err) {
+			log("residents_dir_unusable", { reason: scrubCredentials(err?.message) });
+		}
+		return residentsDirReady;
+	};
+	// The image check of a resident (`{ image, resident: entry }`, so only the `resident` row and what it requires arm) and
+	// the venue's own job-user and cgroup decisions, the ones its jobs run under: a resident's container is never given
+	// a uid or a parent a job on that venue would not get.
+	const residentImageReason = (pre) => (pre?.ok ? null : pre?.unavailable ? "runtime-unavailable" : pre?.missing ? "image-missing" : "image-capability");
+	const residentVenues = {};
+	// Each venue's image check is built on its first use: a host that serves no resident builds none.
+	const residentPreflights = {};
+	const residentPreflight = (bin) => (residentPreflights[bin] ??= makeImagePreflightFn({ image: config.jobImage, bin }));
+	if (localBlessed) {
+		const preflight = (job) => residentPreflight("docker")(job);
+		residentVenues[DEFAULT_BACKEND] = makeResidentRunnerFn({
+			venue: DEFAULT_BACKEND,
+			bin: "docker",
+			logsDir: residentLogsDir,
+			residentsDir: config.residentsDir,
+			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
+			options: async (entry) => {
+				const pre = await preflight({ image: entry.image, resident: entry });
+				if (residentImageReason(pre)) return { refused: residentImageReason(pre) };
+				const chosen = await localJobUserPreflight({ backend: DEFAULT_BACKEND }, { capabilities: pre.capabilities ?? [] });
+				if (chosen.refused || chosen.unavailable) return { refused: "runtime-unavailable" };
+				return { user: chosen.user ?? null, relabel: chosen.relabel === true, cgroupParent: RESIDENT_CGROUP_PARENT };
+			},
+		});
+	}
+	if (podmanBlessed) {
+		const preflight = (job) => residentPreflight("podman")(job);
+		residentVenues[PODMAN_BACKEND] = makeResidentRunnerFn({
+			venue: PODMAN_BACKEND,
+			bin: "podman",
+			logsDir: residentLogsDir,
+			residentsDir: config.residentsDir,
+			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
+			options: async (entry) => {
+				const pre = await preflight({ image: entry.image, resident: entry });
+				if (residentImageReason(pre)) return { refused: residentImageReason(pre) };
+				const read = await (podmanInfo ?? readPodmanInfoFn)();
+				const decision = decidePodmanJobUser({ platform: jobUserIdentity.platform, euid: jobUserIdentity.euid, egid: jobUserIdentity.egid, read });
+				const chosen = resolvePodmanImageUser(decision, { capabilities: pre.capabilities ?? [], euid: jobUserIdentity.euid, egid: jobUserIdentity.egid });
+				if (chosen.refused || chosen.unavailable) return { refused: "runtime-unavailable" };
+				const parent = cgroupParentFor({ podman: true, cgroupManager: read?.answered === true ? (read.info?.cgroupManager ?? null) : null });
+				return { user: chosen.user ?? null, relabel: chosen.relabel === true, cgroupParent: parent === null ? null : RESIDENT_CGROUP_PARENT };
+			},
+		});
+	}
+	const residentEgress = makeResidentEgress({
+		armed: config.egress,
+		proxy: config.egressProxy,
+		venues: Object.fromEntries(Object.values(residentVenues).map((v) => [v.venue, { bin: v.bin, grantsDir: grantsDirOf(process.cwd(), v.bin) }])),
+		now,
+		log,
+	});
+	// The refusals that need the deployment and the disk, in `INT-RESIDENTS-BLOCK`'s order: a credential or spend field
+	// first (`credentials-not-built`, until the spend build lands), then the entry against this deployment, then the
+	// folders on real paths. The image and the venue's user are the venue's `options`.
+	const residentPreStart = async (entry) => {
+		if (!residentsDirUsable()) return { reason: "residents-dir-unwritable" };
+		let projectIds = null;
+		try {
+			projectIds = (projects.current ?? []).map((p) => p.id);
+		} catch {
+			projectIds = null;
+		}
+		const refusal = residentStartRefusal(entry, {
+			credentialsBuilt: false,
+			allowlist: readEgressAllowlist(),
+			providerHosts: [],
+			privateEndpoints: (privateEndpoints.current ?? []).map((e) => e.id),
+			dayCapMicros: optionalUsdMicros(config.dailyCostUsd, "PI_DAILY_COST_USD"),
+			maxMemMiB: config.residentMax.memMiB,
+			maxCpuCenti: config.residentMax.cpuCenti,
+			projects: projectIds,
+		});
+		if (refusal) return refusal;
+		let doc;
+		try {
+			doc = parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile);
+		} catch {
+			return { reason: "folder-unreadable", field: "folder" };
+		}
+		const absolute = (f) => typeof f === "string" && f.startsWith("/");
+		const triggerFolders = (doc.triggers ?? []).map((t) => t?.run?.folder).filter(absolute);
+		const skillsDirs = (doc.triggers ?? []).map((t) => t?.run?.skillsDir).filter(absolute);
+		// The stores a local job's folder is refused too (`jobPlacementStores`, the job path's own list), beside the
+		// deployment's folders: a resident's `/state` is read-write, so none of them may be or hold it.
+		return residentFolderRefusal(entry.name, doc.residents ?? {}, {
+			deployment: process.cwd(),
+			triggers: dirname(onceTriggersFile),
+			logs: config.logsDir,
+			jobs: config.jobsDir,
+			sessions: config.sessionsDir ?? null,
+			residents: config.residentsDir,
+			overlay: config.globalPiDir ?? null,
+			authStore: jobPlacementStores.authStoreDir,
+			sandboxes: jobPlacementStores.sandboxDir,
+			envelope: jobPlacementStores.envelopeFile ? dirname(jobPlacementStores.envelopeFile) : null,
+			artifacts: config.artifactsDir ?? null,
+			settings: config.settingsFile ? dirname(config.settingsFile) : null,
+			triggerFolders,
+			skillsDirs,
+		});
+	};
+	// The fleet kill switch (the `recovery-queue.mjs` precedent): `pi-jobs`, or this worker's own host queue, paused. Read
+	// every tick, bounded, and FAIL CLOSED (`residentKillSwitch`): an answer that is not a boolean per queue in time is a
+	// throw, and the supervisor then starts nothing.
+	const residentKillSwitchRead = residentKillSwitch(cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]);
+	let residentHostBudget = null;
+	const residentSupervisor = makeResidentSupervisorFn({
+		entries: residentEntriesNow,
+		workerName: config.workerName,
+		host: config.workerName,
+		venues: residentVenues,
+		leaseFor: (name) => makeResidentLease({ redis, name, host: config.workerName, now }),
+		readLease: (name) => readResidentLease(redis, name),
+		state: {
+			readPauses: () => readResidentPauses(redis),
+			setPaused: (name, fields) => setResidentPaused(redis, name, { ...fields, now }),
+			writeStatus: writeResidentStatus,
+			pushSegment: pushResidentSegment,
+		},
+		hostBudget: () => residentHostBudget,
+		egress: residentEgress,
+		records: { ...residentRecords, current: (name) => currentResidentSegment(residentLogsDir, name) },
+		audit: makeResidentAudit({ logsDir: residentLogsDir, host: config.workerName, now }),
+		feedFilter: makeResidentFeedFilter({ logsDir: config.logsDir, residentsDir: config.residentsDir, now, log }),
+		isPaused: residentKillSwitchRead,
+		preStart: residentPreStart,
+		residentsDir: config.residentsDir,
+		maxTurns: config.maxTurns,
+		now,
+		log,
+	});
 	const worker = createWorkerFn({
 		endpointSlots,
 		connection: valkeyConn(),
@@ -3315,6 +3496,8 @@ export async function startWorker(
 			jobDefault: { memMiB: config.jobSize.memMiB, cpuCenti: config.jobSize.cpuCenti },
 			readFacts: readHostFacts,
 			onRefresh: syncCpuReserve,
+			// Issue #1136: what the residents assigned to this worker reserve, subtracted in every refresh, never a ledger entry.
+			residentReservations: () => residentSupervisor.reservations(),
 			// Issue #681: asked of the venue that holds the container, through the registry. This used to pick the CLI from the
 			// venue's name and send every venue but podman to docker, so a third venue's orphan was either freed while it still
 			// ran (docker lists no such name) or never freed (no docker on the host).
@@ -3731,6 +3914,8 @@ export async function startWorker(
 			// is how a fact ends up dispatched on one path and hardcoded on another.
 			neverStartedExits: backends.neverStartedExits,
 			checkSandboxWorkspace: (job) => checkSandboxWorkspace(job, { sandboxDir: config.sandboxDir }),
+			// Issue #1136: the residents' folders, from this worker's own triggers file, refused to any local job.
+			checkResidentFolders: (job) => (job?.kind === "local" ? checkResidentFolders(job, { directories: residentDirectoriesNow() }) : null),
 			checkSecretFilesPlacement: (job, { prepared = null } = {}) => checkSecretFilesPlacement(job, { jobsDir: config.jobsDir, globalPiDir: config.globalPiDir, prepared }),
 			packageCanary: makePackageCanaryRuntime({ globalPiDir: config.globalPiDir, env, host: config.workerName, log, publishFacts: (facts) => publishCanaryFacts(redis, facts) }),
 			prepareWorkspace: makePrepareWorkspaceFn({
@@ -3750,7 +3935,7 @@ export async function startWorker(
 				defaultBackend: config.defaultBackend,
 				// Issue #504 part B: a local job's folder is resolved at prepare and mounted resolved; one named inside a run
 				// root or a cron folder must still resolve inside it, and none may be the envelope's folder or above it.
-				localPlacement: { jobPaths: envelopeJobPathsNow, envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null },
+				localPlacement: { jobPaths: envelopeJobPathsNow, ...jobPlacementStores, residentDirectories: residentDirectoriesNow },
 				// Issue #505: /job/portfolio.json for a confirmed portfolio job.
 				portfolioSnapshot,
 				preparers: makeForgePreparers({ gitlabApiUrl: config.gitlab?.apiUrl ?? null, forgejoApiUrl: config.forgejo?.apiUrl ?? null, azureOrgUrl: config.azure?.orgUrl ?? null }),
@@ -3868,6 +4053,13 @@ export async function startWorker(
 		const sandboxInventory = makeSandboxInventoryFn({ redis, host: config.workerName, read: retainedNow, settings: { image: config.jobImage, defaultBackend: config.defaultBackend, backends: config.backends, egress: config.egress, egressProxy: config.egressProxy, sandboxRetentionHours: config.sandboxRetentionHours, sandboxPinDays: config.sandboxPinDays, jobMemory: env.PI_JOB_MEMORY, jobCpus: env.PI_JOB_CPUS }, now, log });
 		sandboxInventory.start();
 		extraClosers.push(sandboxInventory);
+		// Issue #1136: the resident supervisor's boot, once the worker (and its host budget) exists. Not awaited: its first
+		// tick may stop a crashed worker's resident containers, each with its grace, and job pickup does not wait on that.
+		// It never throws. Its stop joins the closers, so a worker stop stops every resident in the one stop order.
+		residentHostBudget = worker.hostBudget ?? null;
+		if (Object.values(residentEntriesNow() ?? {}).some((entry) => entry?.worker === config.workerName)) residentsDirUsable();
+		void residentSupervisor.boot();
+		extraClosers.push(residentSupervisor);
 
 		// REQ-LOCAL-JOB-VISIBILITY: exactly one terminal line per job, carrying the job id and outcome,
 		// where the operator is already looking. This is the local counterpart of the GitHub issue
@@ -4266,6 +4458,10 @@ export async function startWorker(
 					{ name: "allocation_log", reap: reapAllocationLogs },
 					// Issue #1136: where boot runs it, right after the allocation files.
 					{ name: "lifecycle_feed", reap: (options) => reapLifecycleFeed(options) },
+					// Issue #1136: the residents' records, audit files and feed copies, where boot runs them.
+					{ name: "resident_records", reap: (options) => reapResidentRecords(options) },
+					{ name: "resident_audit", reap: (options) => reapResidentAudit(options) },
+					{ name: "resident_feed", reap: (options) => reapResidentFeeds(options) },
 					{ name: "console_audit", reap: reapConsoleAudit },
 					{ name: "touch_outbox", reap: () => touchOutbox.repair() },
 					{ name: "zero_touch_outcomes", reap: (options) => reapZeroTouchOutcomes(options) },

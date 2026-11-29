@@ -499,15 +499,19 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 
 ## DES-CONCURRENCY-3
 
-- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: residents are outside both the knob and the reaper.** A resident
+- **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): residents are outside both the knob and the reaper.** Built:
+  the resident sweep runs at the supervisor's first tick, before any lease, whether or not this worker serves a resident
+  (`DES-RESIDENT-SUPERVISOR`, "Boot"), and the job reaper's listing of `pi-resident-x` removes nothing
+  (`worker/test/backend-local.test.mjs`). A resident
   (`REQ-RESIDENT-SERVICES`) is not a job: it never counts against `PI_CONCURRENCY` and never takes a slot. Its
   container is `pi-resident-<name>`, and its entry's name may not contain `pi-`, because the boot reaper's
   `--filter name=pi-job-` is a SUBSTRING match (`isJobNamespace` in `worker/src/backend-local.mjs` re-anchors it at the
   call sites): with no `pi-` anywhere in the name, no listing of the job or sandbox prefix can even return a resident.
   The boot reaper is UNCHANGED and keeps clearing every stray `pi-job-*`. A separate resident boot sweep runs after
-  it and after the grant sweep, lists only the anchored `pi-resident-` prefix, and for each container found withdraws
-  its forge credential, stops it and cleans up, and its open segment is settled at its reservation before the worker
-  starts its residents fresh; it never touches a
+  it and after the grant sweep, lists only the anchored `pi-resident-` prefix, leaves a name whose lease another process
+  on this host holds, and for each other container found withdraws its forge credential, stops it and cleans up, and its
+  open segment is recorded `crashed` (PROPOSED, with spend: and settled at its reservation) before the worker starts its
+  residents fresh; it never touches a
   `pi-job-` or `pi-sandbox-` container (`DES-RESIDENT-SUPERVISOR`, "Boot"). The one-worker-per-daemon invariant covers
   it as it covers the reaper.
 - **Decision**: Default worker concurrency 3, exposed as `PI_CONCURRENCY`.
@@ -711,18 +715,28 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 
 ## DES-HOST-BUDGET
 
-- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: resident reservations.** `makeHostBudget` gains a
+- **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): resident reservations.** Built: the reader is the
+  supervisor's `reservations()`, summed by `residentReservationsOf` (`worker/src/host-budget.mjs`), the one rule doctor's
+  budget line uses too. CORRECTED 2026-11-29 (#1136), who counts: a resident counts from the moment it passes
+  `residentFits` (`starting`, `running`, `restarting` inside a backoff), and while another process on THIS host holds its
+  lease (`elsewhere` here, since that container runs on this host); never from boot alone, and never while refused,
+  paused, stopped as a crash loop, stopped, or held by another host. Starts are one at a time, so each start's check
+  sees what the one before it reserved. A resident the reservations do not count yet hands its size to `residentFits`,
+  one they count hands nothing. Doctor, which sees no slot, takes off every resident its triggers file assigns to the
+  worker that `resident:paused` does not hold (every assigned one when that read fails, and says so), and its budget
+  line and its CPU quota line both judge that lowered budget. `makeHostBudget` gains a
   `residentReservations()` reader, and `refresh()` subtracts what it returns from the budget `computeHostBudget` gave,
   so `gate`, `neverFits` and `snapshot` all judge jobs against the lowered budget, and `onRefresh` hands
   `syncCpuReserve` the lowered CPU budget, so the jobs' parent slice shrinks with it. A resident is never a ledger entry
   (every ledger entry counts against `PI_CONCURRENCY`, and its size would be released on the job's exit, which a
   resident does not have), and the reaper's label seeding never sees one (its listing is the job prefix). The
-  reservations come from configuration, not from a listing: an assigned entry reserves from boot until it is removed,
-  paused or refused, whether or not its container is up, so a crash loop never hands its room to a job for a moment.
+  reservations come from configuration and the supervisor's own slots, not from a listing, and a resident between
+  restarts keeps its room, so a restart never hands it to a job for a moment.
   A resident starts only when the budget left after every reservation, its own included, still fits one job of the
   default size (`hostBudgetSettings`' floor); otherwise it is `refused` with reason `host-budget`. Residents run under
   `--cgroup-parent=piresident.slice`, a sibling of `pidispatch.slice`, each with its own hard `--cpus` and an equal
-  `--memory` and `--memory-swap`; `piresident.slice` on local and user Podman is measured before it is relied on.
+  `--memory` and `--memory-swap`; measured on Docker 27.5 (`cpu.max 50000 100000` for 0.5 CPUs), unmeasured on user
+  Podman (`OQ-062`).
 - **Decision** (issue #596, phase 2): each worker keeps ONE ledger of the sizes its running jobs were started at, and
   starts a job only when that size fits beside them inside the host's budget, in memory AND CPU AND the job count
   (`PI_CONCURRENCY`, one per job), with its project
@@ -11347,7 +11361,12 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 
 ## DES-PRIVATE-ENDPOINT-GRANTS
 
-- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: a resident's grant lasts its lifetime.** A resident
+- **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): a resident's grant lasts its lifetime.** Built:
+  `residentGrantText` writes it, refused rather than cut past the helper's 16 lines, and `grantOnAttach` takes a
+  `resident` option that ALWAYS writes it, even with no host and no endpoint, and reads back the marker, each host and
+  each id. CORRECTED 2026-11-29 (#1136): the helper answers `host` only when the file carries the marker as well, and
+  its load was not measured before the rule shipped: the build ran no proxy, so it stays a residual (`OQ-062`), with the
+  cheap ACLs first on each static line so a job's CONNECT to 443 asks once. A resident
   (`DES-RESIDENT-SUPERVISOR`) gets its grant file at the proxy's address on `pi-resident-<name>-net` through the same
   `grantOnAttach`, written after the proxy joins and before the container starts, and removed by `removeGrantsOf`
   before the proxy leaves, but held for the resident's whole life across segments rather than one job. Beside the
@@ -21411,10 +21430,14 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 ## DES-RESIDENT-SUPERVISOR
 
-- **Status**: **PROPOSED, spec only** (2026-11-29, issue #1136), the architecture for `REQ-RESIDENT-SERVICES`. No
-  module, Valkey key, container or file named here exists yet; the names are where the builds put them. The
-  supervisor without credentials lands first, refusing an entry that declares `models` or `forge` as
-  `credentials-not-built`; credentials and spend land second and lift that refusal.
+- **Status**: **LANDED in part** (2026-11-29, issue #1136), the architecture for `REQ-RESIDENT-SERVICES`. LANDED: the
+  supervisor for residents that hold no credential (its states, lease, self-fence, heartbeat, backoff and crash loop,
+  exit codes, kill switch, planned midnight end, entry changes, stop order, boot sweep, status and segment keys, records
+  and audit), the container (`runResidentContainer`), the feed copy, the egress below, the host budget's reservations,
+  the folder refusal and doctor's lines. An entry declaring any credential or spend field is refused before its start as
+  `credentials-not-built`. Still **PROPOSED**: Segments' reserve and settlement, Settlement, Decision models and
+  Credentials below (the spend build, which lifts that refusal), and the console (its own build). Where building showed
+  this entry wrong, the paragraph says "Built" or "CORRECTED 2026-11-29 (#1136)".
 - **Decision**: each worker runs one supervisor (`worker/src/resident-supervisor.mjs`: `boot`, a `tick` every 5 s,
   `stop`, `snapshot`) for the entries of the `residents` block whose `worker` is its own name, and for no other. A
   resident is never a queue job: no BullMQ job, no processor, no slot. Its states are closed:
@@ -21423,8 +21446,8 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   - `restarting`: between a crash or a missed beat and the next start, inside the backoff;
   - `paused`: stopped by a person's pause, after an exit 2, or while the fleet kill switch holds (that one derived from
     the queues, never stored), until resumed;
-  - `crash-loop`: stopped because `maxRestarts` restarts fell within `withinMinutes`, shown as something to recover; its
-    own state, never a kind of `paused`, though its stop is stored in the same hash;
+  - `crash-loop`: stopped because a failure would have been restart number `maxRestarts + 1` within `withinMinutes`,
+    shown as something to recover; its own state, never a kind of `paused`, though its stop is stored in the same hash;
   - `stopped`: not running for a planned reason (the worker stopping, the entry removed);
   - `refused`: its entry or this host cannot serve it now, with a closed reason (`host-budget`, `egress-not-ready`,
     `credentials-not-built`, `image-capability`, and the pre-start refusals of `INT-RESIDENTS-BLOCK`);
@@ -21439,19 +21462,24 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   - Only the worker named in the entry tries. A second worker carrying the same name by mistake finds the lease held and
     shows `elsewhere`.
   - **Self-fence.** After 15 s without a successful renew (half the TTL, so it acts while its lease may still be
-    live), the holder withdraws the resident's forge credential, stops its container, removes its grants and network,
-    logs `resident_lease_lost`, and writes NOTHING else: no record, no settlement, no status, since a successor may
-    already hold the lease. A lost lease is not a record reason: the next holder records that segment `crashed` and
-    settles it at its reservation (`settled-crashed`).
+    live), the holder withdraws the resident's forge credential, stops its container with a 5-second grace
+    (`RESIDENT_FENCE_GRACE_S`), removes its grants and network, logs `resident_lease_lost`, and writes NOTHING else: no
+    record, no settlement, no status, since a successor may already hold the lease. A lost lease is not a record
+    reason: a next holder on the same host records that segment `crashed` from its record there (one on another host
+    has no record of it and records nothing) and, PROPOSED with spend, settles it at its reservation
+    (`settled-crashed`).
   - The resident's own status key (`resident:status:<name>`) is written only by a script that first compares the lease
     value, so a holder that lost its lease cannot write it. The dollar reserve and the day's ledger, shared with jobs'
     code, are guarded instead by the supervisor's order (a holder that has not renewed for 15 s starts nothing and
     settles nothing) and by the ledger's own compare-and-set on each hold.
-  - **Two hosts.** While both workers are alive, the fenced lease lets exactly one run the resident. The self-fence's 15
-    s plus the stop's 30-second grace, 45 s, is longer than the lease's 30 s, so a successor may start while the old
-    container is still stopping; that timing is measured in the supervisor's PR before it is relied on. A worker that
-    died leaves its container running, and a second worker carrying the same name may then start a copy beside it until
-    the runner's backstop ends the orphan: `OQ-062`'s residual, not something the lease prevents.
+  - **Two hosts.** While both workers are alive, the fenced lease lets exactly one run the resident. CORRECTED
+    2026-11-29 (#1136), the bound: the fence starts at most 15 s plus one 5-second tick after the last successful
+    renew, and its stop's 5-second grace ends 25 s after it, inside the lease's 30 s, so the old container is gone
+    before a successor can take the lease (`RESIDENT_SELF_FENCE_MS + RESIDENT_TICK_MS + RESIDENT_FENCE_GRACE_S` under
+    `RESIDENT_LEASE_TTL_MS`, pinned by a test). One lab run on Docker 27.5 measured the fence 16 s after the last renew.
+    A worker that died leaves its container running, and a second worker carrying the same name on another host may then
+    start a copy beside it until the runner's backstop ends the orphan: `OQ-062`'s residual, not something the lease
+    prevents.
 - **State keys**: `resident:paused`, one hash keyed by name whose value is `{by, at, kind}` (kinds `person`, `exit-2`
   and `crash-loop`; the kill switch is never stored), kept in backups because losing it would restart a resident a
   person paused; `resident:status:<name>`, fenced, with a 1-day TTL, what the console reads; `resident:segments:<name>`,
@@ -21462,7 +21490,9 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   lose (the lease value's random part still fences); the lease itself, ephemeral. Their shapes, writers and lifetimes
   are `INT-RESIDENT-RUNTIME-CONTRACT`'s "Keys". The segment records, the resident's feed copy and its audit file stay on
   the resident's host; a console elsewhere shows the segments from Valkey and names the host that holds the rest.
-- **The kill switch is not a stored kind.** A resident is stopped while `pi-jobs` or its worker's host queue is paused,
+- **The kill switch is not a stored kind.** Built: a pause flag that cannot be read (an answer that is not a boolean
+  for each queue within 2 s) shows a resident that is not running as `refused` with `pause-unreadable`, and so does a
+  stored-pause read that fails; a running one keeps running. A resident is stopped while `pi-jobs` or its worker's host queue is paused,
   and shows `paused` for that reason, derived from the queues; it starts again from current configuration on the first
   tick after both are resumed. Resuming the fleet is already a confirm action; its preview names the residents it
   starts, since they spend again. A resident a person paused, or one stopped as `crash-loop` or `exit-2`, stays stopped
@@ -21471,22 +21501,33 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   `/run/pi-dispatch/heartbeat`, and the path is in the container's `PI_RESIDENT_HEARTBEAT`. The worker `lstat`s it and
   reads only its mtime: never its content, and a symlink or anything that is not a regular file counts as a missed beat.
   No beat for `missedAfterSeconds` (15 to 3600, default 120, counted from the container's start for the first beat)
-  restarts the container. `heartbeat: false` declares none, and then only the container's own exit is watched.
-- **Restarts, backoff and crash loop.** A missed beat, a crash, an OOM kill, a return from the command
+  restarts the container. `heartbeat: false` declares none, and then only the container's own exit is watched. Built:
+  the beat's age counts from the later of its mtime and this container's start, so a new segment never carries the age
+  of the container before it, and it is a whole number of milliseconds (an mtime has a fraction after a plain write).
+- **Restarts, backoff and crash loop.** CORRECTED 2026-11-29 (#1136), the count made exact: `maxRestarts` is how many
+  restarts the window allows, so the failure that would be restart number `maxRestarts + 1` inside `withinMinutes`
+  stops the resident as `crash-loop` instead (its segment recorded `crash-loop`), and the status's `restarts` counts the
+  restarts inside the window. The backoff resets when the container that failed had run 10 minutes or more, and a
+  resume starts a new window with no backoff. A missed beat, a crash, an OOM kill, a return from the command
   (`command-completed`) and a thrown handler (`command-error`) each count as a restart. The backoff starts at 5 s and
-  doubles to at most 300 s, and resets after 10 minutes running healthy. `maxRestarts` (1 to 20, default 5) restarts
-  within `withinMinutes` (1 to 1440, default 10) stop it as `crash-loop`, recorded in `resident:paused` with that kind,
-  until a person resumes it.
+  doubles to at most 300 s, and resets after 10 minutes running healthy. The failure that would be restart number
+  `maxRestarts + 1` (`maxRestarts` 1 to 20, default 5) within `withinMinutes` (1 to 1440, default 10) stops it as
+  `crash-loop`, recorded in `resident:paused` with that kind, until a person resumes it.
 - **Exit 2.** A container that exits 2 is stopped as `exit-2` and not restarted until a person resumes it, unless its
   verified exit line is `resident-hold-spent`, which is a planned end. Exit 2 is this project's determinate refusal,
   which every supervisor of a pi-dispatch process already declines to restart: `RestartPreventExitStatus=2` in
   `DES-SERVICE-ENV-SETUP-SEAM`, and the rule in `DES-TRANSIENT-VERSUS-DETERMINATE-IS-ONE-RULE`. (Not
   `DES-CONSUMER-LIVENESS`, which governs the worker's own queue consumers and says nothing about exit 2.) A container
   that exits 2 without the runner's line (the resident's own `process.exit(2)`) is stopped the same way, and its
-  segment, having no verified line, settles at its reservation.
+  segment, having no verified line, settles at its reservation (PROPOSED, with spend).
 - **Planned ends are not crashes**: the 00:00:00 UTC segment end, a spent hold, a changed entry, a pause, the kill
   switch and a worker stop end a segment without counting a restart.
-- **Stop paths.** A person's pause (the CLI's `pi-dispatch resident pause <name>`, the console's `resident-pause`); the
+- **Stop paths.** CORRECTED 2026-11-29 (#1136), which stops give the lease up: the last step, releasing the lease, is
+  taken where the resident leaves this worker (its entry removed or moved to another worker, the worker stopping). A
+  paused, crash-looping, exit-2 or refused resident's worker keeps the lease and renews it, so its fenced status stays
+  current and a second worker of the same name shows `elsewhere`. The worker's own stop uses a 10-second grace per
+  container, the stops side by side, so several residents fit the unit's stop timeout (`RESIDENT_WORKER_STOP_GRACE_S`);
+  every other stop keeps 30 s. A person's pause (the CLI's `pi-dispatch resident pause <name>`, the console's `resident-pause`); the
   fleet kill switch, on the `worker/src/recovery-queue.mjs` precedent of reading `isPaused()` per queue: a resident
   stops when `pi-jobs` or its own worker's host queue `pi-jobs@<worker>` is paused, so a fleet pause and a pause of that
   host both cover it, read every tick, and a read that fails starts nothing and is read again on the next tick. That
@@ -21500,16 +21541,40 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   written refuses a START, never a stop. A changed entry restarts the resident from the current configuration, so a
   narrowed entry is narrow from its next container. Resume (the CLI's `pi-dispatch resident resume <name>`, which
   confirms at a TTY or takes `--yes`, or the console's `resident-resume`, which needs a person's Confirm) clears only
-  that resident's pause and admits it again from current configuration. How long the worker's own unit gives it to stop
-  (`TimeoutStopSec`) against several residents' 30-second graces is measured before it is relied on.
-- **Boot.** After the job reaper and the grant sweep, the supervisor lists `pi-resident-*` (filtered by name, then
-  re-anchored, as `isJobNamespace` does for jobs) and, for each container found, withdraws its forge credential, stops
-  it and removes its grants and network. Only then does it acquire the leases of the entries assigned to this worker.
-  For each lease it holds, it first walks `resident:budget-days:<name>` and floors every hold of that resident still
-  `held` on each listed day (`settleCrashed`, `settled-crashed`), recording each such segment `crashed`, so it never
-  settles a segment another holder is running and never misses one left in an earlier UTC day, and then starts that
-  resident fresh. It never touches a `pi-job-` or `pi-sandbox-` container, and the job reaper never touches a resident
-  (`DES-CONCURRENCY-3`). **A backstop for a dead worker**: a worker that dies leaves its resident's container running
+  that resident's pause and admits it again from current configuration. The worker's stop against its unit's
+  `TimeoutStopSec`: one resident's stop measured 0.4 s on Docker 27.5; several residents' stops side by side are
+  unmeasured (`OQ-062`). Built: one tick at a time (a tick that comes while one runs is skipped); the worker's stop waits
+  for a tick in flight and every step and start it began; no lease is taken and no container started once the stop
+  began (`stopping` is asked before an acquire and right before the container); and an exit seen once the worker is
+  stopping is recorded `worker-stop`, with no restart and no stored pause. The attached client keeps the runtime's
+  default signal forwarding, as a job's does (`run-container.mjs` passes no `--sig-proxy`), so a stop signal the unit
+  sends the worker's control group can reach a resident during the job drain, before the supervisor's own stop; such an
+  end is counted as a restart (not measured). A start's audit row is written last, right before the container, after
+  every refusal, so a start refused at any step writes none; one whose row cannot be written closes what it made (the
+  network and grant, and its record, which is removed, since nothing ran under it) and is refused.
+- **Boot.** CORRECTED 2026-11-29 (#1136), the sweep's rule. The lease value is `<gen>:<host>:<uuid>` and a container
+  lives on ONE host's runtime, so:
+  1. **The eager sweep.** At the supervisor's first tick, after the job reaper and the grant sweep and before any lease,
+     whether or not this worker has an entry, it lists `pi-resident-*` containers and networks (filtered by name, then
+     re-anchored, as `isJobNamespace` does for jobs) on every venue the worker has. It asks while the triggers file
+     declares a resident for any worker, or `PI_RESIDENTS_DIR` holds a resident's folder (one ran here before); a host
+     with neither asks nothing.
+  2. **What it may stop.** A name whose `resident:lease:<name>` THIS host holds with another uuid is left (a live twin of
+     the same worker name on this runtime, or this host's own dead process whose lease is about to lapse) and kept on a
+     pending list, looked at again every tick: once its lease is gone or no longer this host's, it is swept the same
+     way. A live twin that keeps renewing is never touched. Every other name (no lease, or a lease another host holds,
+     whose container runs on that host's runtime) is stopped (`stop -t 30`, then `rm -f`), its forge credential
+     withdrawn first, its network and grant removed, and, for a name this worker no longer serves, its open local
+     segment recorded `crashed` (one it serves is recorded when its lease is taken, below).
+  3. **Right after an acquire**, before anything else, a container of that name still on the entry's venue is a lapsed
+     holder's orphan: it is stopped, its network and grant removed, the open segment of this host recorded `crashed`,
+     and only then does the resident start. This also keeps a `docker run --name` from meeting the old name.
+  4. **A failed listing** is asked again every tick, said at most once a minute (`resident_boot_sweep_failed`); until
+     one succeeds no lease is taken and no resident starts on that venue (it shows `starting`, with no restart counted).
+  PROPOSED, with spend: for each lease it holds, it first walks `resident:budget-days:<name>` and floors every hold of
+  that resident still `held` on each listed day (`settleCrashed`, `settled-crashed`), so it never settles a segment
+  another holder is running and never misses one left in an earlier UTC day. It never touches a `pi-job-` or
+  `pi-sandbox-` container, and the job reaper never touches a resident (`DES-CONCURRENCY-3`). **A backstop for a dead worker**: a worker that dies leaves its resident's container running
   (the attached client's death does not stop it), so the runner is told its segment's end and ends the segment itself,
   with its signed line, a minute after 00:00:00 UTC if no SIGTERM came; a container whose worker died runs to the next
   UTC midnight at most, within its own cost cap.
@@ -21536,28 +21601,64 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
     resident's grant file, and doctor's include check (`privateIncludeCheck`, against `renderPrivateInclude`) expects
     the static lines in every include. The helper ships beside the grant helper and is held to the package's copy by
     `up`, `service install` and doctor as that one is. No new proxy image and no change to the shipped proxy rules;
+  - built (2026-11-29, #1136): the grant also answers `host` only beside the marker, comparing without regard to case
+    as DNS names are; the cheap ACLs lead each static line, so a job's CONNECT to 443 asks the helper once; a re-attach
+    whose grant cannot be written takes the proxy off the network again, so the resident reaches nothing rather than
+    what the allowlist admits; and `pi-dispatch egress render` runs the helper inside the proxy before it writes ANY
+    changed include, since every include now asks it. CORRECTED 2026-11-29 (#1136): with nothing declared it refuses
+    nothing, so a deployment with no resident keeps working through a plain upgrade: a helper that does not answer
+    leaves the include as it is, said, and only the supervisor's readiness check refuses residents;
   - a resident is refused `egress-not-ready` when the running proxy configuration lacks the static resident lines (an
     include rendered before them, a proxy from before issue #918, or a Podman copy, `worker/src/egress-conf-copy.mjs`),
-    and every resident is refused under `PI_EGRESS=0`;
+    and every resident is refused under `PI_EGRESS=0`; CORRECTED 2026-11-29 (#1136): that refusal's reason is
+    `egress-off`, and the readiness check also asks the helper inside the proxy a resident's question through a probe
+    grant, since a helper from before residents answers ERR to every one and the static lines would then never match.
+    Each probe takes its own random address in `0.0.0.0/8` (never `0.0.0.0`; no runtime gives a container one), so doctor
+    and the worker, which share the grant folder, never remove each other's probe, and the worker asks one readiness
+    read per venue at a time (a second caller shares it); a probe left by a crash names no live network and the boot's
+    grant sweep removes it. The check reads the include file the proxy mounts, not what squid loaded: between a render
+    and squid's reload a resident may start with a job's reach (`OQ-062`);
   - a 30-second tick re-attaches the proxy if it was recreated, writes the grant again and audits
-    `egress-reattached`;
+    `egress-reattached`. Built: the tick also compares the grant at each of the proxy's addresses on the network with
+    the resident's own (marker, hosts and endpoint ids), and grants again where it sits on a mismatch (a proxy restarted
+    at another address, a grant removed), audited the same way. The container starts only after `open`'s read back of
+    the grant passed;
   - `jobNetworksOf` (`worker/src/egress-proxy-state.mjs`, today `pi-job-` and `pi-sandbox-` only) learns
     `pi-resident-`, so `pi-dispatch up` and the console setup's `setup-egress-start` (`worker/src/setup-egress.mjs`)
     refuse to replace the proxy under a running resident.
-  - Measured first: the helper's load once it answers every request, the per-address rule order, and the re-attach
-    after a Quadlet proxy restart.
-- **Running the container**: its own path, `runResidentContainer` (`worker/src/resident-container.mjs`), and NEVER
+  - Measured (2026-11-29, #1136, the pinned proxy image on Docker 27.5 in a dind): `squid -k parse` exits 0 on the
+    include with nothing declared and with endpoints declared; from a resident's network only a CONNECT to 443 of its
+    own hosts passes (any letter case), port 80 and other hosts are refused, and a job's network on the same proxy is
+    unchanged; a recreated proxy was re-attached in 28 s, and none of 2,650 port 80 requests across it passed. Not
+    measured: the helper's load now that it answers every request of every job, and the re-attach after a Podman
+    Quadlet proxy restart (`OQ-062`).
+- **Running the container**, as built (2026-11-29, #1136): `buildResidentRunArgs` writes the argv itself from
+  `ISOLATION_FLAGS`, the job's env rule (`jobEnvArgs`, so a bare `-e NAME` takes its value from the CLI's environment)
+  and Podman's pinned namespaces, rather than through `argsFromSpec`, whose job spec has no read-only root, no tmpfs and
+  a pinned `/workspace` working directory; the working directory is `/state`. The worker's own per-resident folders
+  carry `:Z` where the runtime confines containers with SELinux, the operator's `/state` and exchange directories never.
+  The user, the relabel and the parent come from the venue's own job-user and cgroup decisions (`localJobUserPreflight`,
+  `resolvePodmanImageUser`, `cgroupParentFor`). The segment log is cut to its newest part past 16 MiB, and the exit line
+  is read from an 8 KiB tail of stdout kept beside it. Docker gets `--log-driver=local` with `max-size=10m` and
+  `max-file=2`, so the daemon's own copy of a day of output is bounded; Podman keeps its default driver, since an option
+  the account's driver does not take refuses the run. The builder's argv is built once before anything is made
+  (`check`), so an entry the venue cannot run (a Podman resident with no job user to map, a path a mount cannot carry)
+  is `refused` with `run-args-refused`, never a container that failed; the loader refuses a `folder` or exchange
+  directory holding a `:` or a `,` by the builder's own rule (`mountableHostPath`). Its own path, `runResidentContainer` (`worker/src/resident-container.mjs`), and NEVER
   `makeProcessor`, whose 30-minute wall-clock fallback (`WALL_CLOCK_FALLBACK_MS`, `worker/src/job-limit-rules.mjs`)
   applies whenever no activity watch is armed and would kill a resident at 30 minutes.
   - An attached `docker run -i` (or Podman's), held by the worker like a job's: the exit key on stdin and then stdin
     closed, `-i` only with a key, as `worker/src/run-container.mjs` does.
-  - Its argv is `buildResidentRunArgs`: `ISOLATION_FLAGS` (`worker/src/docker-run.mjs`) plus the spec translation
-    (`argsFromSpec`), `--read-only` with a tmpfs `/tmp`, its own network, its mounts and its env.
+  - Its argv is `buildResidentRunArgs`: `ISOLATION_FLAGS` (`worker/src/docker-run.mjs`), the job's env rule
+    (`jobEnvArgs`) and Podman's pinned namespaces, written by the builder itself rather than through `argsFromSpec`,
+    `--read-only` with a tmpfs `/tmp`, its own network, its mounts and its env.
   - stdout goes to a size-capped segment log on disk, never into memory and never into the unbounded
     `PI_CAPTURE_JOB_LOGS` file; the exit line is read from its last 8 KiB, as a job's is.
   - The runner's idle and stall watch stays off (no `PI_JOB_IDLE_MS` or `PI_JOB_STALL_MS`): the heartbeat replaces it.
-    The credential drop is armed on its own, never only through an activity channel as a job's is today.
-  - Container log rotation flags, measured on Podman.
+    PROPOSED, with spend: the credential drop is armed on its own, never only through an activity channel as a job's
+    is today.
+  - Log rotation: Docker gets the flags the builder sets (`--log-driver=local`, `max-size=10m`, `max-file=2`); Podman
+    stays on its default driver, unmeasured.
 - **Segments.** A segment is EXACTLY one container lifetime and ends at 00:00:00 UTC at the latest: the supervisor
   then stops it (SIGTERM, 30 s grace) and starts a fresh container, which opens the next segment. A restart, a crash, a
   pause, a lost lease and a spent hold end one too. One segment is one container, so the existing per-container exit
@@ -21647,6 +21748,14 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   token only under those names.
 - **Records and audit** (`INT-RUN-HISTORY-FILE-CONTRACT`): `<logs>/residents/<name>.s<n>.json` per segment and
   `<logs>/residents/audit/YYYY-MM.jsonl`, written by `worker/src/resident-records.mjs`.
+- **Measured (2026-11-29, #1136, the runner's build, Docker 27.4 on arm64)**: pi 1.7.0 dispatching a command keyless,
+  and a derived image's extension loading in resident mode (`INT-RESIDENT-RUNTIME-CONTRACT`). **Measured (2026-11-29,
+  #1136, one lab run on Docker 27.5 in a dind)**: the rule order and the squid syntax (above), `piresident.slice` on
+  Docker (`cpu.max 50000 100000`), the Docker re-attach, one resident's stop at a worker stop (0.4 s), and the
+  self-fence 16 s after the last renew. **Not measured**: a 24-hour attached run, `piresident.slice` and the log options
+  on user Podman, `isPaused()` latency, `/state` ownership under rootless Podman, the unit's stop timeout against
+  several residents, the helper's load, and the re-attach after a Quadlet proxy restart. Each stays a residual until
+  measured (`OQ-062`).
 - **Measured before relied on**, each in the build that needs it: pi 1.7.0 dispatching a command keyless once the
   runner's "no configured auth" preflight is skipped for an entry with no models; a derived image's extension loading in
   resident mode; SIGTERM during a model call still producing a signed line; a 24-hour attached `docker run -i` (log
@@ -21949,6 +22058,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#1136) | The resident supervisor's build. **AMENDED: `DES-RESIDENT-SUPERVISOR`**, LANDED in part (everything but the spend, settlement, decision model and credential paragraphs, and the console, each marked PROPOSED, with spend, where a built paragraph names it), with what building showed: CORRECTED, a crash loop is the failure that would be restart number `maxRestarts + 1` inside the window, in the states list and the restarts paragraph alike; CORRECTED, only a resident that leaves this worker gives its lease up, and a paused, crash-looping or refused one keeps renewing it so its status stays current; the worker's own stop uses a 10-second grace per container, side by side; CORRECTED, the boot sweep's rule: an eager listing at the first tick, before any lease and whether or not this worker serves a resident (asked while the file declares a resident or the residents folder holds one), a name whose lease another process on this host holds left and looked at again each tick, every other one stopped with its network and grant and its open segment recorded `crashed`, a container still there right after an acquire stopped the same way before the start, and a failed listing asked again each tick with nothing started on that venue meanwhile; CORRECTED, the self-fence stops with a 5-second grace, so 15 s plus one tick plus 5 s stays inside the 30 s lease (pinned by a test), and one lab run measured the fence 16 s after the last renew, where the entry said the timing would be measured; one tick at a time, starts one at a time, no start once the worker's stop began, an exit seen then recorded `worker-stop`, and the start's audit row written last, right before the container; the heartbeat's age counted from the later of the beat and the container's start, in whole milliseconds; an unreadable pause flag shows `refused` with `pause-unreadable`; the argv is written from `ISOLATION_FLAGS`, the job's env rule and Podman's pinned namespaces, not through `argsFromSpec`, and built once before anything is made, so an entry its venue cannot run is `refused` with `run-args-refused`; Docker gets the log flags the builder sets and Podman keeps its default, unmeasured; the `PI_EGRESS=0` refusal is `egress-off`; the readiness check probes the helper at an address of its own per probe and once per venue at a time; the re-attach tick compares the grant at each proxy address too; CORRECTED, a render with nothing declared refuses nothing; a failed re-grant takes the proxy off the network; what was measured (the rule order, the Docker re-attach, the Docker slice, one resident's stop) and what was not is named. **AMENDED, LANDED: `DES-CONCURRENCY-3`** (the sweep's timing and its twin exception; the segment's settlement PROPOSED, with spend), **`DES-HOST-BUDGET`** (the reservations reader, `residentReservationsOf`, and who counts: CORRECTED, from passing `residentFits`, never from boot alone, and a same-host `elsewhere`; doctor's budget and quota lines on the lowered budget; the Docker slice measured), **`DES-PRIVATE-ENDPOINT-GRANTS`** (`residentGrantText`, the always-written grant, the helper's `host` answer only beside the marker; CORRECTED, its load not measured before the rule shipped). **UNCHANGED, checked**: `DES-DOCTOR-RESULTS-PUBLISHED` (doctor's resident lines sit in the `capacity` section, so the 33 pinned sections and the console's host page are as they were), `DES-RUN-BUDGET-LEDGER` and `DES-DOLLAR-RESERVE-AND-SETTLE` (their resident paragraphs stay PROPOSED: nothing reserves yet), `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `DES-DISPATCHER-LLM-ENGINE`, `DES-WATCH-DETERMINISTIC-PRODUCER`, `DES-DECISION-MODEL-BEFORE-THE-JOB` (their pointers stand), `DES-SANDBOX-IS-A-FRESH-CONTAINER`. **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (tick, tryStart, stopRun, selfFence, settleOpen, clearOrphan, sweepVenue, sweepName, countFailure, storePause, reservations), residentKillSwitch, makeResidentEntriesReader, heartbeatState, RESIDENT_FENCE_GRACE_S; worker/src/resident-container.mjs -> buildResidentRunArgs, runResidentContainer, makeResidentRunner (check), RESIDENT_CGROUP_PARENT, RESIDENT_DOCKER_LOG_FLAGS; worker/src/resident-egress.mjs -> makeResidentEgress (ready, open, close, reattach), residentProbeAddress; worker/src/endpoint-grants.mjs -> residentGrantText, residentReadBackInput, grantOnAttach; worker/src/host-budget.mjs -> residentReservationsOf, budgetLessReservations; worker/src/egress-cli.mjs -> privateProxyReadiness, runEgress; worker/src/doctor.mjs -> doctorResidents, doctorResidentShare, hostBudgetChecks; worker/src/resident-records.mjs -> makeResidentRecords (discard); worker/src/start.mjs -> the resident wiring. |
 | 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **NEW `DES-RESIDENT-SUPERVISOR`**, PROPOSED: one supervisor per worker for the entries naming it, closed states (`starting`, `running`, `restarting`, `paused` for a person's pause, an exit 2 or the kill switch, `crash-loop` as its own state, `stopped`, `refused`, `elsewhere`); a lease specified fresh (`resident:lease:<name>` holding `<gen>:<host>:<uuid>`, a Lua acquire with `PX 30000`, compare-and-set renew and release every 5 s, a self-fence at 15 s that withdraws the forge credential, stops, removes grants and network and writes nothing else, its segment recorded `crashed` by the next holder; exactly one runner while both workers live, the timing measured in the supervisor's PR, a dead worker's orphan left to `OQ-062`); `resident:paused` (kinds `person`, `exit-2`, `crash-loop`), `resident:status:<name>`, `resident:segments:<name>` and `resident:budget-days:<name>`; the heartbeat file read by mtime only, backoff 5 s to 300 s, crash loop; exit 2 citing `RestartPreventExitStatus=2` in `DES-SERVICE-ENV-SETUP-SEAM` and `DES-TRANSIENT-VERSUS-DETERMINATE-IS-ONE-RULE` (not `DES-CONSUMER-LIVENESS`); the stop paths and their one order (the forge credential withdrawn first, a model key leaving with the container), the kill switch on `pi-jobs` or `pi-jobs@<worker>`, failing closed where the `recovery-queue.mjs` precedent fails open; boot after the reaper and the grant sweep, walking `resident:budget-days:<name>` to floor every held hold, a runner backstop a minute past 00:00 UTC for a dead worker; egress (own network, a host list in the grant file answered by a second external ACL, `pi_resident` on `%>la %DST`, behind static lines in the rendered private include, `egress-not-ready`, re-attach, `jobNetworksOf`); `runResidentContainer`, never `makeProcessor`; segments as container lifetimes with reserve before start, a spent hold restarting keyless, a verified line (signed with the container's key, its code the container's, trusted after the worker's own SIGTERM) and settlement at `max(C, min(R, C + U + I))` over `costChargedMicros` and the new `unansweredBoundMicros` (the children's included) and `inflightBoundMicros`, with a rule for each of the eight `FLOOR_COUNTERS` (`longContext` takes the guard's tier, not pi's base-rate cost) and a per-call rule for model windows; decision models admitted before a start by the question-grouping model's rule, Radius `pi-decision` refused first as unlisted; credentials; what is measured first; and the rejected alternatives. **AMENDED, PROPOSED**: `DES-CONCURRENCY-3` (residents outside the knob and the reaper, names without `pi-`, a resident boot sweep on its own prefix), `DES-HOST-BUDGET` (`residentReservations()` subtracted in `refresh()`, never a ledger entry, `piresident.slice`), `DES-DOLLAR-RESERVE-AND-SETTLE` (segments reserve on the job's path and settle differently in two places, trust after the worker's own SIGTERM and the per-call floor, model windows included; asking Valkey mid-run stays rejected), `DES-RUN-BUDGET-LEDGER` (a key prefix, `resident:budget:<name>:<day>`, one seq per container, and the `resident:budget-days:<name>` set the boot walks), `DES-PRIVATE-ENDPOINT-GRANTS` (a grant for the resident's lifetime, its `resident` marker and `host` lines that no endpoint id can equal, caps of 8 hosts and 4 endpoints for the 16-line read, the `pi_resident` ACL, re-written on re-attach). **Pointers, PROPOSED**: `DES-DISPATCHER-ADMISSION` (the resident lease is specified fresh), `DES-DISPATCHER-DECISION-ENGINE`, `DES-WATCH-DETERMINISTIC-PRODUCER`, `DES-DECISION-MODEL-BEFORE-THE-JOB` (each still rejects a resident decision agent for its own kind), and a note on the #622 entry of Rejected alternatives (whole-project): neither pi-durable nor the device network is proposed. **CORRECTED**: `DES-DISPATCHER-LLM-ENGINE` cited `REQ-JOB-TIMEOUT-30M`, superseded by `REQ-JOB-ACTIVITY-LIMITS` (a job its watch covers has no 30-minute bound, one without a watch or with an expiring credential nothing renews keeps it as a fallback); its own 30-minute ceiling stays, and a dispatcher never becomes a resident. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` (a resident is never `docker exec`ed into, and keeping a job alive stays rejected), `DES-CONSUMER-LIVENESS`, `DES-SERVICE-ENV-SETUP-SEAM`, `DES-TRANSIENT-VERSUS-DETERMINATE-IS-ONE-RULE` (cited, not changed), `DES-FLEET-LEASES-FOR-SHARED-BOUNDS` (a resident's lease is its own key family), `DES-JOB-ACTIVITY-WATCH` (jobs keep the watch; a resident turns it off), `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` and `DES-MODEL-POLICY-AT-THE-PROVIDER-WRAPPER` (the meter and the model guard are what a resident runs under), `DES-DISPATCHER-TRIGGER-PROPOSALS`, `DES-STORE-VERSION-WHEN-NEEDED` (the first `TRIGGERS_BLOCK_VERSIONS` row follows its rule). |
 | 2026-11-29 (#917) | **NEW `DES-QUESTION-RECORD-IS-THE-TRUTH`**: one durable record per item, flow and key is the only truth about a question a skill asked; every console surface reads it, six named writers change it by compare-and-set, the question rides a `question.json` in the per-job session folder whose sha256 `askDigest` is on the signed exit line, and an unreadable store is said, never replaced by the later-run rule; one ask is one waiting run (`asked-again` for an older run once a later ask is open); a retried answering job finds its own answer by a decision key, an answered record its continuation never claims is queued again and ends `unclaimed`, a reply binds against `openedAt`; resume parks never depend on the store; a console answer keeps the #642 trail, quoted on the item; an operator stops an answered question's continuation by withdrawing the question, since a cancel is queued again; rejected: review prose or labels in the console, reusing zero-touch grouping, a forge label for fresh questions, the later-run fallback, binding any comment. **`DES-AWAIT-INPUT-ENDS-THE-JOB` AMENDED**: the Extension (#917) paragraph, two modes on one tool, and why not a second tool, the job's MCP or a transcript beside a secret. UNCHANGED, checked: `DES-SANDBOX-IS-A-FRESH-CONTAINER` (nothing waits in a container), `DES-MCP-OPERATOR-ONLY` (neither tool is on the job's MCP). **Code evidence**: worker/src/question-record.mjs -> makeQuestionStore; worker/src/question-runtime.mjs -> makeQuestionRuntime, readQuestionHandoff; image/runner/src/await-input.mjs -> createAwaitInput, writeQuestionFile; worker/src/run-container.mjs; admin/src/read-model.mjs -> readParkedRuns, readOpenQuestions; worker/src/question-record.mjs -> questionStateForRun; worker/src/processor.mjs -> runJobInner. |
 | 2026-11-28 (#1078) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**, a dated bullet after "What that preview skips", "What that preview names of the jobs in line": `readTriggerSkew` asks the worker's own `makeCheckModelSelectionPolicy` (newly exported as `./model-selection-policy`) before `makeCheckWaitSkew`, in the worker's pickup order (the model selection in `worker/src/index.mjs` before `runJob`, the skew block inside it in `worker/src/processor.mjs`); a pool row is `{ jobId, queue, reason }`, the check's own reason; the allowed-model list is the worker's `config.allowedModels`, read from the deployment's `.env` through the console's one reader (`workerAllowedModelsOf`, `allowedModelsFn`) at each check; a schedule's jobs are read by its id. REJECTED: a copy of the pool comparison, naming a job by both reasons, the console's merged environment, and a guessed list or the skew check's answer where the pool check cannot answer (the line is incomplete). The export matters for source and workspace use only, as `./secret-profiles`' does: the published console inlines the check. **Code evidence**: admin/src/read-model.mjs -> readTriggerSkew, workerAllowedModelsOf, createFleetReader; admin/src/console/cli.mjs -> readHostEnv; worker/src/model-selection-policy.mjs -> makeCheckModelSelectionPolicy; worker/package.json -> exports. |

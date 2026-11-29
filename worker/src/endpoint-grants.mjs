@@ -120,12 +120,31 @@ export function grantText(network, ids) {
 }
 
 /**
+ * A RESIDENT's grant file's text (issue #1136, `DES-PRIVATE-ENDPOINT-GRANTS`): the network line, the `resident <name>`
+ * marker the include's `pi_resident_net` asks about, one `host <name>` line per host its entry lists (what
+ * `pi_resident_host` asks about), then its granted endpoint ids. With the marker the resident is held to those hosts; a
+ * resident with no host and no endpoint reaches nothing, never everything the allowlist admits. The entry's caps (8 hosts,
+ * 4 endpoints) keep the file inside the helper's 16-line read, and a longer one is refused here, never cut.
+ */
+export function residentGrantText(network, { name, hosts = [], ids = [] }) {
+	if (!/^[a-z][a-z0-9-]{0,22}[a-z0-9]$/.test(String(name))) throw new TypeError("residentGrantText: not a resident name");
+	if (!hosts.every((h) => typeof h === "string" && /^[a-z0-9][a-z0-9.-]{0,252}$/.test(h))) throw new TypeError("residentGrantText: a host is a lower-case host name");
+	const text = `network ${network}\nresident ${name}\n${hosts.map((h) => `host ${h}\n`).join("")}${ids.map((id) => `${id}\n`).join("")}`;
+	if (text.split("\n").length - 1 > 16) throw new TypeError("residentGrantText: more lines than the helper reads (16)");
+	return text;
+}
+
+/** The read back's stdin for a resident's grant: its marker, each host and each endpoint id, at every address. */
+export function residentReadBackInput(addresses, { hosts = [], ids = [] }) {
+	return addresses.flatMap(({ address }) => [`${address} 0.0.0.0 resident\n`, ...hosts.map((h) => `${address} ${h} host\n`), ...ids.map((id) => `${address} ${id}\n`)]).join("");
+}
+
+/**
  * Write one grant per address, each BY RENAME (a temp file beside it, made 0644 whatever the umask, synced, renamed),
  * so the helper never reads half a file and squid's own user can read it. Throws on any failure, after removing the
  * temp file; the caller then removes whatever this network's grants are and refuses to start the job.
  */
-export function writeGrant({ dir, network, addresses, ids, fs = GRANT_FS }) {
-	const text = grantText(network, ids);
+export function writeGrant({ dir, network, addresses, ids, fs = GRANT_FS, text = grantText(network, ids) }) {
 	for (const { address } of addresses) {
 		const path = join(dir, address);
 		const tmp = join(dir, `.${address}.tmp-${process.pid}`);
@@ -293,10 +312,14 @@ export function runWithInput(spawnFn = nodeSpawn, bin, args, input, { timeoutMs 
  * network left in this subnet, then, for a job granted private endpoints, write its grant and read it back through the
  * helper. Returns `{ ok: true, addresses }`, or `{ ok: false, why }` with a log-safe reason (no path, no id). Asks the
  * runtime nothing when the job holds no grant and the folder holds nothing to clear.
+ *
+ * `resident` (issue #1136), `{ name, hosts }`, makes it a resident's grant (`residentGrantText`): ALWAYS written, even with
+ * no endpoint and no host, since the marker is what holds a resident's network to its own hosts, and read back through
+ * the helper's resident questions as well as its endpoint ids.
  */
-export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, dir, ids, fs = GRANT_FS, run = runWithInput }) {
+export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, dir, ids, fs = GRANT_FS, run = runWithInput, resident = null }) {
 	let pending = true;
-	if (ids.length === 0) {
+	if (ids.length === 0 && resident === null) {
 		try {
 			pending = fs.readdirSync(dir).length > 0;
 		} catch (err) {
@@ -313,13 +336,17 @@ export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, 
 	} catch {
 		return { ok: false, why: "stale-grant-unremovable" };
 	}
-	if (ids.length === 0) return { ok: true, addresses };
+	if (ids.length === 0 && resident === null) return { ok: true, addresses };
+	let text;
 	try {
-		writeGrant({ dir, network, addresses, ids, fs });
+		text = resident === null ? grantText(network, ids) : residentGrantText(network, { name: resident.name, hosts: resident.hosts ?? [], ids });
+		writeGrant({ dir, network, addresses, ids, fs, text });
 	} catch {
 		return { ok: false, why: "grant-unwritable" };
 	}
-	const answer = await run(spawnFn, bin, readBackArgs(proxy), readBackInput(addresses, ids));
-	if (answer.code !== 0 || !readBackPassed(answer.stdout, addresses.length * ids.length)) return { ok: false, why: "grant-unreadable" };
+	const input = resident === null ? readBackInput(addresses, ids) : residentReadBackInput(addresses, { hosts: resident.hosts ?? [], ids });
+	const asked = input.split("\n").length - 1;
+	const answer = await run(spawnFn, bin, readBackArgs(proxy), input);
+	if (answer.code !== 0 || !readBackPassed(answer.stdout, asked)) return { ok: false, why: "grant-unreadable" };
 	return { ok: true, addresses };
 }

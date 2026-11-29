@@ -2894,6 +2894,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		if (sandboxBoundary?.outcome === "policy") {
 			return recordBeforePickup(job, sandboxBoundary);
 		}
+		// Issue #1136: a resident's folder or exchange directory is never a job's, judged here before any slot and again at
+		// prepare on the resolved folder (`resident-folder-guard.mjs`).
+		const residentBoundary = await deps.checkResidentFolders?.(job.data);
+		if (residentBoundary?.unavailable) throw new InfraRetry("the residents' folders could not be read");
+		if (residentBoundary?.outcome === "policy") {
+			return recordBeforePickup(job, residentBoundary);
+		}
 		if (!hostBudget) {
 			const result = await pickup(job, token, signal, { budgetDeferred: false }, said);
 			if (job.data?.answerDraft && result?.outcome !== "completed") await deps.answerDraftRuntime?.refused(job.data, result).catch(() => {});

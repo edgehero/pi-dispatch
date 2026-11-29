@@ -19,7 +19,7 @@ import { parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profile
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, parseWaitProfiles } from "./wait-for.mjs";
 import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
-import { jobSizeDefaults } from "./job-size.mjs";
+import { jobSizeDefaults, parseCpus, parseMemory } from "./job-size.mjs";
 import { hostBudgetSettings } from "./host-budget.mjs";
 import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, isPrivateEndpointEnvName } from "./reserved-env.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limits.mjs";
@@ -578,6 +578,11 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// Unset or empty is off. ENV ONLY, read on the owner host, like the connection policy it narrows.
 		quotaReservePercent: optionalBoundedInt(env, "PI_QUOTA_RESERVE_PERCENT", 1, 99),
 		jobsDir: jobsDirPath(env),
+		// Issue #1136: the residents' host folders (`PI_RESIDENTS_DIR`), one 0700 folder per resident holding its heartbeat,
+		// its feed copy and a writer's credential drop; and the largest size an entry may ask for. Refused at boot naming the
+		// key (`residentsDirRefusingOverlap`, `residentMaxFrom`).
+		residentsDir: residentsDirRefusingOverlap(env),
+		residentMax: residentMaxFrom(env),
 		// REQ-RESURRECTABLE-SANDBOX. `||` (not `??`) so an empty string falls back, matching logsDir.
 		sandboxDir: env.PI_SANDBOX_DIR || defaultSandboxDir(env),
 		// Hours a finished run's directory stays re-openable. NOTE THE SENTINEL, which is the OPPOSITE of
@@ -1249,6 +1254,91 @@ export function ensureAccountTempRoot(root, { uid = currentUid(), fs = { mkdirSy
 	if (st.isSymbolicLink() || !st.isDirectory()) throw refuse("is not a directory (a symlink or a file there is refused, since any account can create a name under the temp dir)");
 	if (st.uid !== uid) throw refuse(`is owned by uid ${st.uid}, not by this account (uid ${uid})`);
 	if ((st.mode & 0o077) !== 0) fs.chmodSync(root, 0o700);
+}
+
+/**
+ * The residents' host folders' default (issue #1136, `INT-RESIDENT-RUNTIME-CONTRACT`, "Mounts"): `residents` under the
+ * per-account root, beside the jobs dir and never inside it. What a resident's folders there hold (a heartbeat, a copy of
+ * the lifecycle feed, a writer's renewed token) is rebuilt at each start, so a swept temp dir costs nothing; the state a
+ * resident keeps is its own `folder`, never here.
+ */
+export function defaultResidentsDir(env = process.env, uid = currentUid()) {
+	return `${accountTempRoot(env, uid)}/residents`;
+}
+
+/** `PI_RESIDENTS_DIR`, else the default. `||`, so an empty value falls back, as the sandbox dir's does. */
+export function residentsDirPath(env = process.env, uid = currentUid()) {
+	return env.PI_RESIDENTS_DIR || defaultResidentsDir(env, uid);
+}
+
+/**
+ * Why a residents dir cannot sit where it is, or null: it is, contains or lies inside the jobs dir, the session store or
+ * the run history. Each of those has a sweep of its own, and a resident's credential drop must never be a file a job's
+ * inputs, a transcript or a log sits beside. Compared as resolved paths, as `checkpointStoreCollision` compares its two.
+ */
+export function residentsDirCollision(residentsDir, { jobsDir = null, sessionsDir = null, logsDir = null } = {}) {
+	const mine = resolve(residentsDir);
+	const overlaps = (other) => {
+		const theirs = resolve(other);
+		const inside = (child, parent) => {
+			const rel = relative(parent, child);
+			return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+		};
+		return inside(mine, theirs) || inside(theirs, mine);
+	};
+	for (const [key, dir] of [["PI_JOBS_DIR", jobsDir], ["PI_SESSIONS_DIR", sessionsDir], ["PI_LOGS_DIR", logsDir]]) {
+		if (typeof dir === "string" && dir !== "" && overlaps(dir)) return key;
+	}
+	return null;
+}
+
+/**
+ * `residentsDirPath`, refused at load when the operator's `PI_RESIDENTS_DIR` is, contains or lies inside the jobs dir,
+ * the session store or the run history (`residentsDirCollision`). Only a value the operator set is refused: the default
+ * sits under the per-account root beside the jobs dir, and refusing it would stop a worker that runs no resident because
+ * some other folder was pointed above that root.
+ */
+function residentsDirRefusingOverlap(env) {
+	const dir = residentsDirPath(env);
+	if (!env.PI_RESIDENTS_DIR) return dir;
+	const key = residentsDirCollision(dir, { jobsDir: jobsDirPath(env), sessionsDir: env.PI_SESSIONS_DIR || null, logsDir: logsDirPath(env) });
+	if (key) throw configError(`PI_RESIDENTS_DIR (${resolve(dir)}) is, contains or lies inside ${key}: the residents' folders hold a writer's credential drop, so they share no folder with another store and its sweep. Point PI_RESIDENTS_DIR at a folder of its own, or remove the line for the default`);
+	return dir;
+}
+
+/** The largest size a resident's entry may ask for, when unset (`INT-RESIDENTS-BLOCK`). */
+export const RESIDENT_MAX_MEMORY_DEFAULT = "4g";
+export const RESIDENT_MAX_CPUS_DEFAULT = "2";
+
+/**
+ * `PI_RESIDENT_MAX_MEMORY` and `PI_RESIDENT_MAX_CPUS` as `{ memMiB, cpuCenti }` (issue #1136): an entry asking for more is
+ * refused before its start (`size-above-max`). The job size grammar (`parseMemory`, `parseCpus`); unset or empty is the
+ * default; anything else refuses to boot naming the key.
+ */
+export function residentMaxFrom(env = process.env) {
+	const read = (key, fallback, parse) => {
+		const raw = env[key];
+		try {
+			return parse(raw === undefined || raw === "" ? fallback : raw);
+		} catch (error) {
+			throw configError(`${key}: ${error.message}`);
+		}
+	};
+	return { memMiB: read("PI_RESIDENT_MAX_MEMORY", RESIDENT_MAX_MEMORY_DEFAULT, parseMemory), cpuCenti: read("PI_RESIDENT_MAX_CPUS", RESIDENT_MAX_CPUS_DEFAULT, parseCpus) };
+}
+
+/**
+ * The residents dir, made ready, `ensureJobsDir`'s rule (issue #1136): inside the per-account root that root is secured
+ * first; then it is created 0700 where it is new and must be a directory this account owns, since the owner of the
+ * folder holding a resident's credential drop could swap the token a writer is handed. A `configError` on a refusal.
+ */
+export function ensureResidentsDir(residentsDir, { env = process.env, uid = currentUid(), fs = { mkdirSync, lstatSync, statSync, chmodSync } } = {}) {
+	ensureUnderAccountRoot(residentsDir, { env, uid, fs });
+	fs.mkdirSync(residentsDir, { recursive: true, mode: 0o700 });
+	if (!Number.isInteger(uid)) return;
+	const st = fs.statSync(residentsDir);
+	if (!st.isDirectory()) throw configError(`the residents dir ${residentsDir} is not a directory: point PI_RESIDENTS_DIR at a directory this account owns`);
+	if (st.uid !== uid) throw configError(`the residents dir ${residentsDir} is owned by uid ${st.uid}, not by this account (uid ${uid}), and that account could swap a resident's credential drop: point PI_RESIDENTS_DIR at a directory this account owns, or chown ${residentsDir} to this account`);
 }
 
 export function defaultSandboxDir(env = process.env, uid = currentUid()) {

@@ -20,6 +20,8 @@ forbidDefaultCapacityRead();
 // answer passes its own `consoleProbe`.
 export const NO_CONSOLE = async () => ({ state: "not-running", target: "127.0.0.1:4790", reason: "nothing listens there" });
 export const NO_CAPACITY = async () => ({ records: [], coverage: { source: "local", reason: null, localHost: null, localHosts: [], local: null, mirror: null } });
+// Issue #1136: no resident status from a real Valkey; a test of the resident lines passes its own `readResidents`.
+export const NO_RESIDENTS = async () => ({ residents: [], unreadable: null });
 // Issue #761: the dollar window check reads this host's run records and then the counters on the deployment's Valkey,
 // and the older-state lines read the folder's compose file, the account's Quadlet units and the Valkey container's image;
 // without the seams those are the DEVELOPER'S real ones. Here they default to "no records" (so no counter is asked
@@ -56,9 +58,9 @@ const NO_VALKEY = { probeValkey: VALKEY_ANSWERS, readHosts: NO_HOSTS, dollarKeys
 export const NO_HOST_MEMORY = () => null;
 
 export function runDoctor(shellVars, deps = {}) {
-	return realRunDoctor(shellVars, { ...NO_VALKEY, totalMemory: NO_HOST_MEMORY, publishDoctor: NO_PUBLISH, readRunRecords: NO_RECORDS, readCapacity: NO_CAPACITY, consoleProbe: NO_CONSOLE, ...QUIET, ...deps });
+	return realRunDoctor(shellVars, { ...NO_VALKEY, totalMemory: NO_HOST_MEMORY, publishDoctor: NO_PUBLISH, readRunRecords: NO_RECORDS, readCapacity: NO_CAPACITY, readResidents: NO_RESIDENTS, consoleProbe: NO_CONSOLE, ...QUIET, ...deps });
 }
 
 export function collectChecks(shellVars, seams = {}) {
-	return realCollectChecks(shellVars, { ...NO_VALKEY, totalMemory: NO_HOST_MEMORY, readRunRecords: NO_RECORDS, readCapacity: NO_CAPACITY, consoleProbe: NO_CONSOLE, ...QUIET, ...seams });
+	return realCollectChecks(shellVars, { ...NO_VALKEY, totalMemory: NO_HOST_MEMORY, readRunRecords: NO_RECORDS, readCapacity: NO_CAPACITY, readResidents: NO_RESIDENTS, consoleProbe: NO_CONSOLE, ...QUIET, ...seams });
 }

@@ -448,6 +448,27 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: resident services, supervised outside the job slots (#1136)
+
+A worker runs the [residents](residents.md) its triggers file names for it: long-running containers outside the job
+slots, held to their own egress, folder and mounts. This release runs residents that hold no credential; an entry with
+a model key or a forge token is refused before it starts. A deployment that declares none keeps working through a plain
+upgrade with no new step: no resident container, network or Valkey key exists, and the worker lists and reads nothing
+for them. What changes for every deployment is the egress proxy's include, once it is rendered again (by
+`pi-dispatch egress render`, or a fresh `pi-dispatch init`): it ends with the residents' static lines, and the grant
+helper is then asked on every request a job makes. A job's reach is unchanged (measured with the pinned proxy image on Docker 27.5).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | A `residents` block needs version 14. **The order**: every worker first, then every receiver, then the console, and only then add the block. An older worker holds every job while the file is stamped 14 (`newer_release_hold`); an older receiver keeps its last good file on a live reload and refuses to start on a restart; an older console refuses to write the file. Going back: remove the block before you start an older worker, or it holds every job. |
+| Valkey keys | New `resident:paused` (back it up), `resident:lease:<name>` and `resident:gen:<name>` (ephemeral), `resident:status:<name>` and `resident:segments:<name>` (derived), and, for the spend release, `resident:budget-days:<name>` and `resident:budget:<name>:<day>` ([backup](backup.md)). Nothing to migrate. |
+| Logs folder | A new `residents/` folder: each segment's record and log (`<name>.s<n>.json`, `.log`), and `residents/audit/YYYY-MM.jsonl`, pruned on `PI_LOG_RETENTION_DAYS` (each resident's newest record stays). |
+| Residents folder | New `PI_RESIDENTS_DIR` (by default beside the jobs folder), one `0700` folder per resident with its heartbeat folder and its feed copy, made at its first start. |
+| Egress proxy | The private include now ends with the residents' static lines, and the grant helper answers their questions. Before you add a resident, run `pi-dispatch up` (it puts the package's helper back), then `pi-dispatch egress render` and the reload it prints. A render now runs the helper inside the proxy before it writes a changed include even with no private endpoint declared, since the residents' lines ask it on every request; with nothing declared a helper that does not answer leaves the include as it is (said) and refuses nothing. Until then a resident is refused (`egress-not-ready`); jobs are not affected. Between the render and squid's reload the file holds the new lines while squid still runs the old include, and a resident started in that gap has a job's reach until the reload, so reload right after the render. |
+| Settings | New `PI_RESIDENTS_DIR`, `PI_RESIDENT_MAX_MEMORY` (4g) and `PI_RESIDENT_MAX_CPUS` (2). |
+| Release together | The worker, the receiver, the console and the **job image** move together: a resident's image is built from the job image of the same release, which declares the `resident` capability, and the worker refuses an image without it (`image-capability`). |
+| Host budget | Each resident's size comes off the host budget the jobs see from the moment it passes its start's budget check, while it runs and while it waits to restart, until it is refused, paused, stopped as a crash loop or stopped, and while another process on this host holds its lease. On a full host the jobs see less room once a resident runs. Doctor's budget line and its CPU quota line say the same budget. |
+
 ### Unreleased: a job lifecycle feed in the logs folder (#1136)
 
 The worker and the receiver write the job lifecycle feed, one file per UTC day in a new `lifecycle/` folder of the logs
@@ -1287,6 +1308,8 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
   and the [extensions layout](global-pi-overlay.md#extensions-the-sharp-edge--staged-and-loaded-by-default).
 - [job-image.md](job-image.md#pi-150-upgrade-issue-796): pi 1.5.0, and [pi 1.4.0](job-image.md#pi-140-upgrade-issue-693).
 - [replicas.md](replicas.md#upgrading-and-rolling-back): the admin's bundled validator, and rolling back.
+- [residents.md](residents.md#upgrading): every worker, then every receiver, then the console, before the file holds a
+  `residents` block, and the job image with the worker.
 - [secrets.md](secrets.md): workers before the receiver and the console, and the
   [floor for `run.secrets`](secrets.md#six-things-worth-knowing-before-you-wire-one).
 - [scoped-limits.md](scoped-limits.md#job-sizes-version-3) and [sizing.md](sizing.md#2-set-a-size-per-project): every

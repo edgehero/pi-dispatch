@@ -391,6 +391,17 @@ test("the boot reaper detaches what a dead job's network still holds, this worke
 	assert.ok(!calls.some((c) => c.includes("network rm") && c.includes("-f")), "never `network rm -f`");
 });
 
+test("the boot reaper removes nothing of a resident's: a listing holding pi-resident-x and its network is passed over (#1136)", async () => {
+	// The runtime's substring filter cannot return a resident's names (they never hold pi-job-), but the anchored name
+	// rule is what decides, so a listing that held them anyway removes nothing and detaches nothing.
+	const { exec, calls, state } = fakeDockerExec({ containers: ["pi-resident-x", "pi-job-dead"], nets: { "pi-resident-x-net": ["pi-resident-x", "pi-dispatch-egress-proxy"] } });
+	const { log, lines } = reaperLog();
+	assert.deepEqual(await makeReaper({ log, exec })(), { reaped: true });
+	assert.deepEqual(lines, [["reaped_container", { name: "pi-job-dead" }]]);
+	assert.ok(!calls.some((c) => c.includes("pi-resident-x") && !c.startsWith("network ls")), calls.join("; "));
+	assert.deepEqual(state.get("pi-resident-x-net"), ["pi-resident-x", "pi-dispatch-egress-proxy"], "the resident's network keeps its members");
+});
+
 test("a job network a job container is still on is LEFT ALONE, and said (#357)", async () => {
 	// Detaching here would sever a live job's only route out: it keeps running, spends its slot and dies at
 	// its first turn. Worse than the network it would have cleaned up.

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { clearStaleGrants, grantOnAttach, grantText, grantsDirOf, inSubnet, proxyAddressesOn, readBackArgs, readBackInput, readBackPassed, removeGrantsOf, sweepGrants, writeGrant } from "../src/endpoint-grants.mjs";
+import { clearStaleGrants, grantOnAttach, grantText, grantsDirOf, inSubnet, proxyAddressesOn, readBackArgs, readBackInput, readBackPassed, removeGrantsOf, residentGrantText, residentReadBackInput, sweepGrants, writeGrant } from "../src/endpoint-grants.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const tmp = () => tempDir("pi-grants-");
@@ -132,4 +132,32 @@ test("grantOnAttach fails closed, naming why without a path or an id: no address
 	assert.deepEqual(await grantOnAttach({ bin: "docker", proxy: "p", network: "pi-job-a-net", dir, ids: ["x"], fs: noWrite, run: answer({ code: 0, stdout: NETWORKS }) }), { ok: false, why: "grant-unwritable" });
 	mkdirSync(join(dir, "sub"));
 	assert.deepEqual(await grantOnAttach({ bin: "docker", proxy: "p", network: "n", dir, ids: [], fs: { readdirSync: () => { throw Object.assign(new Error("EIO"), { code: "EIO" }); } }, run: answer() }), { ok: false, why: "grant-folder-unreadable" });
+});
+
+// ── issue #1136: a resident's grant ────────────────────────────────────────────────────────────────────────────────
+
+test("a resident's grant: its network line first (what removal and the sweep read), the marker, a host line each, its endpoint ids; refused past the helper's 16 lines (#1136)", () => {
+	assert.equal(residentGrantText("pi-resident-triage-net", { name: "triage", hosts: ["api.github.com"], ids: ["bench-device"] }), "network pi-resident-triage-net\nresident triage\nhost api.github.com\nbench-device\n");
+	assert.equal(residentGrantText("pi-resident-triage-net", { name: "triage" }), "network pi-resident-triage-net\nresident triage\n", "no host, no endpoint: still marked");
+	assert.throws(() => residentGrantText("n", { name: "triage", hosts: Array.from({ length: 14 }, (_, i) => `h${i}.example.com`), ids: ["a"] }), /16/);
+	assert.doesNotThrow(() => residentGrantText("n", { name: "triage", hosts: Array.from({ length: 13 }, (_, i) => `h${i}.example.com`), ids: ["a"] }), "16 lines are read whole");
+	assert.throws(() => residentGrantText("n", { name: "../x" }), /not a resident name/);
+	assert.throws(() => residentGrantText("n", { name: "triage", hosts: ["a b\nresident x"] }), /host/);
+	assert.equal(residentReadBackInput([{ address: "10.0.0.2" }], { hosts: ["a.example.com"], ids: ["lab"] }), "10.0.0.2 0.0.0.0 resident\n10.0.0.2 a.example.com host\n10.0.0.2 lab\n");
+});
+
+test("grantOnAttach for a resident always writes its grant, marker and hosts included, and reads back every question it asks (#1136)", async () => {
+	const dir = tmp();
+	const calls = [];
+	const run = async (_spawn, bin, args, input) => {
+		calls.push([args[0], input]);
+		if (args[0] === "inspect") return { code: 0, stdout: JSON.stringify({ "pi-resident-triage-net": { IPAddress: "192.168.150.2", IPPrefixLen: 24 } }) };
+		return { code: 0, stdout: input.split("\n").filter(Boolean).map(() => "OK").join("\n") + "\n" };
+	};
+	const ok = await grantOnAttach({ bin: "docker", proxy: "p", network: "pi-resident-triage-net", dir, ids: [], run, resident: { name: "triage", hosts: ["api.github.com"] } });
+	assert.equal(ok.ok, true);
+	assert.equal(readFileSync(join(dir, "192.168.150.2"), "utf8"), "network pi-resident-triage-net\nresident triage\nhost api.github.com\n", "written with no endpoint id at all");
+	assert.equal(calls[1][1], "192.168.150.2 0.0.0.0 resident\n192.168.150.2 api.github.com host\n");
+	const short = async (_s, _b, args) => (args[0] === "inspect" ? { code: 0, stdout: JSON.stringify({ "pi-resident-triage-net": { IPAddress: "192.168.150.2", IPPrefixLen: 24 } }) } : { code: 0, stdout: "OK\n" });
+	assert.deepEqual(await grantOnAttach({ bin: "docker", proxy: "p", network: "pi-resident-triage-net", dir, ids: [], run: short, resident: { name: "triage", hosts: ["api.github.com"] } }), { ok: false, why: "grant-unreadable" }, "one answer for two questions is no read back");
 });

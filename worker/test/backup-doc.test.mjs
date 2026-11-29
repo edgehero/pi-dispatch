@@ -183,6 +183,15 @@ const KEY_FAMILIES = new Map([
 	["bull:*", [["worker/src/bullmq-internals.mjs", 'BULL_PREFIX = "bull"']]],
 	["budget:*", [["worker/src/budget.mjs", 'prefix = "budget"'], ["worker/src/budget.mjs", "}:t:"], ["worker/src/dollar-budget.mjs", '"budget:usd"'], ["worker/src/scoped-limits.mjs", "`budget:s:"]]],
 	["run:budget:*", [["worker/src/run-budget-ledger.mjs", '"run:budget:"']]],
+	// Issue #1136: a resident's keys, by what a reset costs: the pause hash and the budget days and ledger backed up, the
+	// lease and its counter ephemeral, the status and segments derived.
+	["resident:paused", [["worker/src/resident-state.mjs", 'RESIDENT_PAUSED_KEY = "resident:paused"']]],
+	["resident:budget-days:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:"']]],
+	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
+	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],
+	["resident:gen:*", [["worker/src/resident-lease.mjs", 'RESIDENT_GEN_PREFIX = "resident:gen:"']]],
+	["resident:status:*", [["worker/src/resident-state.mjs", 'RESIDENT_STATUS_PREFIX = "resident:status:"']]],
+	["resident:segments:*", [["worker/src/resident-state.mjs", 'RESIDENT_SEGMENTS_PREFIX = "resident:segments:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
 	["run:checkpoint:*", [["worker/src/run-checkpoint.mjs", '"run:checkpoint:"']]],

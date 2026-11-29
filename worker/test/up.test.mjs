@@ -2904,6 +2904,30 @@ test("up on docker: a declined coupled refresh writes nothing and leaves the pro
 	assert.match(h.text(), /skipped: deploy\/egress-proxy\.conf and the proxy are left as they are/);
 });
 
+test("up on docker: a stale proxy a resident's network is attached to is never replaced, under no flag, and the refusal names pi-dispatch pause (#1136)", async () => {
+	const PLAN = { "docker rm": 0, "docker network create": 0, "docker run -d --name pi-dispatch-egress-proxy": 0 };
+	for (const [status, argv, answers] of [["running", [], ["y"]], ["running", ["--yes", "--restart-proxy"], ["y"]], ["exited", ["--yes"], []]]) {
+		const state = proxyState(status, { image: "squid:old", networks: ["pi-dispatch-egress-out", "pi-job-local-a1-net", "pi-resident-triage-net"] });
+		const h = harness({ env: EGRESS_ENV, plan: { ...green, [PROXY_INSPECT]: state, ...PLAN }, listening: true, files: PROXY_FILES, argv, answers });
+		await h.run();
+		const text = h.text();
+		assert.match(text, /not replaced: it is attached to pi-resident-triage-net, a resident's network, and a resident never ends by itself, so up does not replace the proxy under it: run `pi-dispatch pause` \(it stops every resident and starts no new job\), run `pi-dispatch up` again once `pi-dispatch resident list` shows none running, then `pi-dispatch resume`/, `${status} ${argv.join(" ")}`);
+		assert.equal(h.promptCalls.length, 0, "a refusal, never a question");
+		assert.doesNotMatch(text, /--yes does not cover replacing a proxy that jobs are using/);
+		assert.deepEqual(dockerMutations(h), [], "nothing removed or started");
+	}
+});
+
+test("up on docker: a coupled refresh under a resident's network writes nothing and replaces nothing, whatever the flags (#1136)", async () => {
+	const busy = proxyState("running", { networks: ["pi-dispatch-egress-out", "pi-resident-labeler-net", "pi-resident-triage-net"] });
+	const h = harness({ env: EGRESS_ENV, plan: { ...green, [PROXY_INSPECT]: busy, ...RUN_OK }, listening: true, files: PROXY_FILES, argv: ["--yes", "--refresh-proxy-rules", "--restart-proxy"], answers: ["y"], packagedConf: INCLUDE_RULES });
+	assert.equal(await h.run(), 0);
+	assert.match(h.text(), /not replaced: the new rules include model-endpoints\.conf, which this proxy does not mount[^\n]*, and it is attached to pi-resident-labeler-net, pi-resident-triage-net, residents' networks, and a resident never ends by itself[^\n]*`pi-dispatch pause`[^\n]*\. deploy\/egress-proxy\.conf and the proxy are left as they are\n/);
+	assert.equal(h.store.get(CONF), "conf\n", "the rules are not written");
+	assert.ok(![...h.store.keys()].some((k) => k.includes(".bak-")), "no backup either");
+	assert.deepEqual(dockerMutations(h), []);
+});
+
 test("up on docker: a coupled replace that fails puts the old rules back from the backup it wrote (#503)", async () => {
 	const h = harness({ env: EGRESS_ENV, plan: { ...green, [PROXY_INSPECT]: proxyState("exited"), "docker network inspect pi-dispatch-egress-out": 0, "docker rm": 0, "docker run -d --name pi-dispatch-egress-proxy": 1 }, listening: true, files: PROXY_FILES, argv: ["--yes"], answers: ["y"], packagedConf: INCLUDE_RULES });
 	assert.equal(await h.run(), 0);

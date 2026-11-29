@@ -1089,6 +1089,26 @@ test("wizard: the first trigger targets ctx.cwd, lists real repo skills, and wri
   }
 });
 
+test("wizard: the first cron trigger, written by the real writer into a file holding a residents block, carries the block and its stamp of 14 (#1136)", async () => {
+  const { writeTriggers } = await import("@edgehero/pi-dispatch/triggers-file");
+  const repo = tempDir("admin-setup-repo-");
+  const dir = emptyDir();
+  plantRuntime(dir, mod.RUNTIME_VERSION);
+  const residents = { triage: { purpose: "Decides what to queue next", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false } };
+  writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: 14, triggers: [], residents }, null, 2)}\n`);
+  const { ui } = wizardUi({
+    select: ["Guided setup", "Skip", "Skip", "A cron trigger for this repo"],
+    input: [dir, "tidy", "", "", ""], // dir, flow (no skills here), id blank, pattern blank, task blank
+    confirm: [false, false, false],
+  });
+  const { deps } = wizardDeps({ writeTriggersFn: (args) => writeTriggers(args) });
+  await mod.runSetupWizard({}, tuiCtx(ui, repo), ui.notify, deps);
+  const after = JSON.parse(readFileSync(join(dir, "triggers.json"), "utf8"));
+  assert.equal(after.triggers.length, 1, "the wizard's trigger was written");
+  assert.equal(JSON.stringify(after.residents), JSON.stringify(residents), "the block, byte for byte");
+  assert.equal(after.version, 14);
+});
+
 test("wizard: an invalid cron id refuses at the dialog and skips the trigger", async () => {
   const repo = tempDir("admin-setup-repo-");
   const dir = emptyDir();

@@ -547,6 +547,45 @@ device once, here.
 
 The measurements, and the designs that were set aside, are in `DES-PRIVATE-ENDPOINT-GRANTS` (specs/design.md).
 
+## Residents
+
+A [resident](residents.md) is held to less than a job. From its own network the proxy admits a CONNECT to port 443 of
+a host its entry's `egress` lists, and the private endpoints its entry names, and nothing else: no plain HTTP, no other
+port, and no other host, even one the allowlist holds for jobs. A job's reach is not changed by this: measured with the
+pinned proxy image on Docker 27.5, a job's network still reached an allowlisted host on 443 and on port 80 beside a
+narrowed resident. What does change for every deployment, once its include is rendered again, is that the grant helper
+is asked on every request a job makes (below).
+
+How: the rendered private include ends with a few static lines, the same in every deployment. They define a second
+external ACL over the grant helper, `pi_resident` (`%>la %DST`), and deny, from a resident's network, a request that is
+not a CONNECT, one not to 443, and one to a host the resident does not list. A resident's grant file carries a
+`resident <name>` line and one `host <name>` line per listed host, beside its endpoint ids, so a changed host list
+rewrites only that file and needs no reload. A job's grant carries no such line, so for a job both questions answer no
+and the lines never match. The allowlist still applies below them: a listed host that is not on the allowlist is
+refused there.
+
+A resident is refused before it starts (`egress-not-ready`) until the running proxy's rules include the private
+include, that include ends with these lines, and the helper inside the proxy answers a resident's question. After an
+upgrade: `pi-dispatch up` (it puts the package's helper back), then `pi-dispatch egress render` and the reload it
+prints. A deployment that declares no resident needs neither step: nothing renders the include on its own, and a
+render with no private endpoint declared refuses nothing (a helper that does not answer leaves the include as it is,
+and says so). Under `PI_EGRESS=0` every resident is refused (`egress-off`). Every 30 seconds the worker checks that the
+proxy is still on each running resident's network and that the grant at each of its addresses there is the resident's
+own, and joins it again or writes the grant again when the proxy was recreated or the grant is not, which the audit
+file records as `egress-reattached`.
+
+The worker checks the include file the proxy mounts, not what squid has loaded: between `pi-dispatch egress render` and
+squid's reload the file already holds the residents' lines while squid still runs the old include, and a resident
+started in that gap has a job's reach (the allowlist's hosts on 443 and on port 80) until the reload. Reload right after
+the render, before you add a resident. A helper that errors or does not answer in time reads as "not a resident", so a
+request then falls to the allowlist a job gets: it fails open to that allowlist, and no further.
+
+Measured (pinned proxy image, Docker 27.5): `squid -k parse` passes on the include with nothing declared and with
+endpoints declared; from a resident's network only a CONNECT to 443 of its own hosts passes; a recreated proxy was
+joined again in 28 seconds, and none of 2,650 port 80 requests across it passed. Not measured yet: the helper's load
+now that it answers a question on every job's request too (a file read with no fork per request), and the re-attach
+after a Quadlet proxy restart on rootless Podman.
+
 ## The shape
 
 | | |

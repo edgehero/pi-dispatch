@@ -1069,6 +1069,13 @@ The refusal happens before a host slot or any paid work, and the local preparer 
 Choose the original repository outside the sandbox retention directory. Symlinks and aliases into that
 retained root are refused too.
 
+### resident-folder
+
+A local job's folder is, contains or lies inside a resident's `folder` or one of its exchange directories, judged on real
+paths, so a link into one counts. A resident keeps its state there, so no job may use it. The refusal happens before a
+host slot or any paid work, and the local preparer checks again on the resolved folder. Run the job on a folder outside
+every resident's folders, or change the resident's entry in the triggers file.
+
 ### local-folder-not-a-repo
 
 A folder job's folder has no `.git` at its root. It may have stopped being a repository after the job was queued, or a
@@ -2328,3 +2335,33 @@ Check the job mounts, ownership and permissions, then rebuild the image if neede
 Refused: the jobs directory overlaps a local workspace, skills source or global pi overlay. Keep PI_JOBS_DIR disjoint from every job-visible source. Nothing was spent.
 
 Move PI_JOBS_DIR or narrow the local folder, skills source or global overlay; neither may contain the other, including through aliases.
+
+## Resident refusal reasons
+
+A [resident](residents.md) that cannot start shows `refused` with one of these words, in `pi-dispatch resident list`,
+in doctor and in its status. Nothing was started and nothing was spent; the worker asks again, after 5 seconds and
+then longer, at most a minute apart.
+
+| Reason | What happened | What to do |
+|---|---|---|
+| `credentials-not-built` | The entry names a model, a key, a day hold or a forge credential, which this release does not run yet. | Remove those fields until a release runs them. |
+| `egress-host-not-allowed` | A host in the entry's `egress` is not on the allowlist. | Add it to `egress-allowlist.conf`, or remove it. |
+| `egress-provider-host` | A writer lists a host where a provider's models are served. | Remove that host: a writer holds no model key. |
+| `private-endpoint-unknown` | The entry names an endpoint `private-endpoints.json` does not declare. | Declare it, or remove it. |
+| `day-hold-above-cap` | The entry's `dayHoldUsd` is above `PI_DAILY_COST_USD`. | Lower the hold. |
+| `size-above-max` | The entry's `memory` or `cpus` is above `PI_RESIDENT_MAX_MEMORY` or `PI_RESIDENT_MAX_CPUS`. | Lower the size, or raise the maximum. |
+| `project-unknown` | The entry's `project` is not in the projects file. | Add the project, or remove it. |
+| `folder-overlap` | Its folder or an exchange directory is, holds or lies inside a deployment folder, a trigger's folder or another resident's. | Move it apart. |
+| `folder-unreadable` | One of those paths could not be read for a reason other than its absence. | Let the worker's account read it. |
+| `host-budget` | One job of the default size would no longer fit beside it on this host. | Free room on this host, or make it smaller. |
+| `egress-not-ready` | The running proxy cannot hold a resident to its hosts yet: its include or its helper is from before residents. | `pi-dispatch up`, then `pi-dispatch egress render` and the reload it prints. |
+| `egress-off` | `PI_EGRESS=0`: residents need the egress policy. | Turn the policy on. |
+| `image-capability` | The image does not declare the `resident` capability, or what it needs. | Build it from this release's job image. |
+| `image-missing` | This host does not hold the image, and the worker never pulls one. | Build or pull it on this host. |
+| `venue-unsupported` | This worker does not run the entry's venue. | Add it to `PI_BACKENDS`. |
+| `runtime-unavailable` | The venue's runtime did not answer, or would not run it as a job would run. | Check the venue with `pi-dispatch doctor`. |
+| `history-unwritable` | Its audit row or its record could not be written, and a start never goes ahead without them. | Let the worker write its logs folder. |
+| `residents-dir-unwritable` | `PI_RESIDENTS_DIR` could not be made or is not this account's. | Point it at a folder this account owns. |
+| `pause-unreadable` | The queues' pause flags or the residents' pauses could not be read, and a start never goes ahead on a guess. | Check Valkey. |
+| `lease-unreadable` | The resident's lease could not be taken because Valkey did not answer. | Check Valkey. |
+| `run-args-refused` | The worker would not build the resident's container on its venue: on Podman a resident runs with its user mapped and the venue gave no user to map, or a path could not be mounted. | Check the venue's job user with `pi-dispatch doctor`, and the entry's paths. |

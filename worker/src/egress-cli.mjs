@@ -213,26 +213,26 @@ function runQuiet(bin, args, { input = "" } = {}) {
  * declares any is written: its rules include the private include, it mounts the private folder and its grant folder,
  * and the grant helper answers there as squid's own user. A helper squid cannot run is respawned in a loop that fills
  * its log, and a request to a private endpoint is what starts it (measured, DES-PRIVATE-ENDPOINT-GRANTS), so a rule
- * that would run it is not written while it does not answer. `{ refusal }` names what is wrong and the step that fixes
- * it; `{ note }` says what could not be checked (no proxy running: \`up\` and doctor check it once it runs); `{}` is
- * ready.
+ * that would run it is not written while it does not answer. `{ refusal, kind }` names what is wrong and the step that
+ * fixes it, `kind` which check refused (`rules`, `mounts` or `helper`); `{ note }` says what could not be checked (no
+ * proxy running: \`up\` and doctor check it once it runs); `{}` is ready.
  */
 export function privateProxyReadiness(venue, { cwd, home, proxy = "pi-dispatch-egress-proxy", exists = existsSync, readRules = (p, enc) => readFileSync(p, enc), run = runQuiet }) {
 	const bin = venue === "podman" ? "podman" : "docker";
 	const fix = venue === "podman" ? "`pi-dispatch service install --force`" : "`pi-dispatch up`, and accept the refresh";
 	const rules = runningRulesPath(venue, { cwd, home });
 	if (exists(rules) && !rulesFileIncludes(rules, { readFileSync: readRules }, rulesIncludePrivate)) {
-		return { refusal: `the ${venue === "podman" ? "podman proxy's rules (~/.config/pi-dispatch/egress-proxy.conf)" : "proxy's rules (deploy/egress-proxy.conf)"} predate #918 and do not include ${PRIVATE_INCLUDE_NAME}, so a private endpoint would stay unreachable: ${fix}, then render again` };
+		return { kind: "rules", refusal: `the ${venue === "podman" ? "podman proxy's rules (~/.config/pi-dispatch/egress-proxy.conf)" : "proxy's rules (deploy/egress-proxy.conf)"} predate #918 and do not include ${PRIVATE_INCLUDE_NAME}, so a private endpoint would stay unreachable: ${fix}, then render again` };
 	}
 	const inspect = run(bin, ["inspect", PROXY_STATE_FORMAT, proxy]);
 	const state = inspect.code === 0 ? parseProxyState(inspect.stdout) : null;
 	if (state?.status !== "running") return { note: `${proxy} is not running under ${bin}, so its grant helper was not checked: \`pi-dispatch up\` and \`pi-dispatch doctor\` check it once it runs` };
 	const missing = [PRIVATE_DIR_TARGET, GRANTS_TARGET].filter((target) => !state.mounts.some((m) => m.type === "bind" && m.destination === target));
-	if (missing.length > 0) return { refusal: `${proxy} mounts nothing at ${missing.join(" or ")}: it was started before #918, so its rules could not run the grant helper. ${fix} replaces it, then render again` };
+	if (missing.length > 0) return { kind: "mounts", refusal: `${proxy} mounts nothing at ${missing.join(" or ")}: it was started before #918, so its rules could not run the grant helper. ${fix} replaces it, then render again` };
 	// A line no grant can match: the helper must read it and answer ERR, which proves it runs as squid's user.
 	const probe = run(bin, ["exec", "-i", "--user", "proxy", proxy, GRANT_HELPER_TARGET], { input: "0.0.0.0 pi-dispatch-render-check\n" });
 	if (probe.code !== 0 || probe.stdout.trim() !== "ERR") {
-		return { refusal: `the grant helper ${GRANT_HELPER_TARGET} does not answer inside ${proxy} as squid's user (exit ${probe.code ?? "none"}), and squid would respawn it in a loop on the first request to a private endpoint: make ${join(cwd, PRIVATE_DIR_NAME, "endpoint-grant")} the package's copy, mode 0755 (\`pi-dispatch init\` writes it when it is missing), then render again` };
+		return { kind: "helper", refusal: `the grant helper ${GRANT_HELPER_TARGET} does not answer inside ${proxy} as squid's user (exit ${probe.code ?? "none"}), and squid would respawn it in a loop on the first request that asks it: make ${join(cwd, PRIVATE_DIR_NAME, "endpoint-grant")} the package's copy, mode 0755 (\`pi-dispatch init\` writes it when it is missing), then render again` };
 	}
 	return {};
 }
@@ -357,22 +357,31 @@ export async function runEgress(argv = [], deps = {}) {
 	const unchanged = current === text;
 	const privateUnchanged = privateCurrent === privateText;
 	// Issue #918: a rule that runs the grant helper is written only where the proxy can run it (`privateProxyReadiness`).
-	// Checked for a CHANGED include that declares anything, on every runtime this deployment uses, before any write.
+	// Checked for a CHANGED include, on every runtime this deployment uses, before any write. Issue #1136: EVERY include
+	// now runs the helper, since the residents' static lines ask it on a job's request too, so a changed include with
+	// nothing declared is checked as well, but it refuses nothing there: a deployment that declares no private endpoint
+	// keeps rendering as it did. Rules that do not include the file, or a proxy that does not mount it, never load it, and
+	// that is said as a note. A helper that does not answer there would be run on every job request by the new include,
+	// so the include is left as it is (`keepPrivate`, said) while the model endpoints' file is still rendered; the
+	// residents are refused to start meanwhile (`egress-not-ready`), which only the supervisor's `ready()` decides.
 	const notes = [];
-	if (!privateUnchanged && declared.length > 0 && armed) {
-		if (venue.error) {
+	let keepPrivate = null;
+	if (!privateUnchanged && armed && !skipPrivate) {
+		if (venue.error && declared.length > 0) {
 			err(`✗ the venue could not be read (${venue.error}), so the proxy that would run the private endpoints' grant helper could not be checked. Fix it, then render again.\nNothing was written.\n`);
 			return 1;
 		}
-		const proxy = egressProxyName(venue.env);
+		const proxy = venue.error ? null : egressProxyName(venue.env);
 		if (proxy === "pi-dispatch-egress-proxy") {
 			const venues = venuesOf(venue.env);
 			for (const v of [...(venues.localUsed ? ["docker"] : []), ...(venues.podmanUsed ? ["podman"] : [])]) {
 				const ready = readiness(v, { cwd, home, proxy, exists, readRules });
-				if (ready.refusal) {
+				if (ready.refusal && declared.length > 0) {
 					err(`✗ ${ready.refusal}\nNothing was written.\n`);
 					return 1;
 				}
+				if (ready.refusal && ready.kind === "helper") keepPrivate ??= ready.refusal;
+				else if (ready.refusal) notes.push(ready.refusal);
 				if (ready.note) notes.push(ready.note);
 			}
 		}
@@ -391,6 +400,8 @@ export async function runEgress(argv = [], deps = {}) {
 	}
 	if (skipPrivate) {
 		out(`⚠ ${join(cwd, PRIVATE_DIR_NAME)}/ is not here, and no private endpoint is declared, so only the model endpoints were rendered. \`pi-dispatch init\` writes it, and the proxy mounts it once \`pi-dispatch up\` refreshes it.\n`);
+	} else if (keepPrivate !== null) {
+		out(`⚠ ${privatePath} was left as it is: ${keepPrivate}. Until it answers, the residents' rules are not written and no resident starts (egress-not-ready); jobs are not changed.\n`);
 	} else if (privateUnchanged) {
 		out(`✓ ${privatePath} already matches the declared private endpoints: nothing written.\n`);
 	} else {
@@ -403,7 +414,7 @@ export async function runEgress(argv = [], deps = {}) {
 		out(`✓ wrote ${privatePath}\n`);
 	}
 	for (const note of notes) out(`⚠ ${note}\n`);
-	const nothingChanged = unchanged && privateUnchanged;
+	const nothingChanged = unchanged && (privateUnchanged || keepPrivate !== null);
 	if (venue.error) {
 		out(`The reload depends on the venue, which could not be read: ${venue.error}\nOn Docker: ${reloadCommand("docker", "pi-dispatch-egress-proxy")}\nOn rootless Podman: ${reloadCommand("podman", "pi-dispatch-egress-proxy")}\n`);
 		return 0;

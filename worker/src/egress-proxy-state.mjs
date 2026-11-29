@@ -37,6 +37,7 @@
  * Only the SHIPPED name is judged current or stale: a container `PI_EGRESS_PROXY` names is the operator's own.
  */
 import { resolve } from "node:path";
+import { RESIDENT_NAME_PREFIX, isResidentNamespace } from "./container-names.mjs";
 
 /** The pinned squid, as `deploy/docker-compose.yml` and `up`'s run argv name it (a test binds the three). */
 export const EGRESS_PROXY_IMAGE = "ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029";
@@ -226,7 +227,20 @@ export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMoun
 	return includeMissing > 0 && drift.length === includeMissing && unknown === null ? { drift, unknown, outOfDate: true } : { drift, unknown };
 }
 
-/** The job and sandbox networks attached to the proxy, which a removal would cut off (issue #453, gate round 2). */
+/**
+ * The job, sandbox and resident networks attached to the proxy, which a removal would cut off (issue #453, gate round 2).
+ * A resident's (`pi-resident-<name>-net`, issue #1136) is among them, so `up` and the console's `setup-egress-start` see
+ * that removing the proxy cuts a running resident off too.
+ */
 export function jobNetworksOf(state) {
-	return state.networks.filter((n) => n.startsWith("pi-job-") || n.startsWith("pi-sandbox-"));
+	return state.networks.filter((n) => n.startsWith("pi-job-") || n.startsWith("pi-sandbox-") || n.startsWith(RESIDENT_NAME_PREFIX));
+}
+
+/**
+ * The resident networks attached to the proxy (issue #1136). A job ends by itself and a person can wait for it, so
+ * `up` offers to replace a proxy that jobs use after a question; a resident never ends by itself, so `up` refuses to
+ * replace one under a resident at all and says how to stop it first (`pi-dispatch pause`, which stops every resident).
+ */
+export function residentNetworksOf(state) {
+	return state.networks.filter(isResidentNamespace);
 }

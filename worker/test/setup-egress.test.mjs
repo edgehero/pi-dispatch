@@ -129,3 +129,10 @@ test("a grant helper squid's user cannot run, or one that is not the package's c
 		assert.equal(calls.some((argv) => ["run", "start", "create"].includes(argv[1])), false, label);
 	}
 });
+
+test("a current proxy a resident's network is attached to refuses the console's start as unsafe-proxy and changes nothing (#1136)", async () => {
+	const { ctx, calls, shape, setState } = fixture();
+	setState(shape("exited", { networks: { "pi-dispatch-egress-out": {}, "pi-resident-triage-net": {} } }));
+	assert.equal((await planSetupEgress(ctx)).refusal, "unsafe-proxy");
+	assert.equal(calls.some((argv) => ["run", "start", "restart", "rm"].includes(argv[1]) || argv[1] === "network" && argv[2] === "create"), false);
+});

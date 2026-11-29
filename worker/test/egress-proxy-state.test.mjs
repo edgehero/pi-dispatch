@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EGRESS_PROXY_CMD, EGRESS_PROXY_ENTRYPOINT, EGRESS_PROXY_IMAGE, jobNetworksOf, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "../src/egress-proxy-state.mjs";
+import { EGRESS_PROXY_CMD, EGRESS_PROXY_ENTRYPOINT, EGRESS_PROXY_IMAGE, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "../src/egress-proxy-state.mjs";
 
 // Issue #453, gate round 2: `PROXY_STATE_FORMAT`'s answer for the shipped proxy on a real Docker Engine (29.8.1,
 // compose 5.5.1, Ubuntu, rootful), copied byte for byte from round-446/pr3/m453/raw-m453-docker-engine.txt. C1 was made
@@ -155,4 +155,11 @@ test("rulesIncludePrivate reads an uncommented include of exactly the private fi
 	assert.equal(rulesIncludePrivate("# include /etc/pi-dispatch/private/private-endpoints.conf\n"), false);
 	assert.equal(rulesIncludePrivate("include /etc/pi-dispatch/model-endpoints.conf\n"), false);
 	assert.equal(rulesIncludeEndpoints("include /etc/pi-dispatch/private/private-endpoints.conf\n"), false, "the two never answer for each other");
+});
+
+test("jobNetworksOf names a resident's network beside the job and sandbox ones, and residentNetworksOf names it alone, anchored (#1136)", () => {
+	const state = { networks: ["pi-dispatch-egress-out", "pi-job-a1-net", "pi-sandbox-b2-net", "pi-resident-triage-net", "my-pi-resident-notes", "bridge"] };
+	assert.deepEqual(jobNetworksOf(state), ["pi-job-a1-net", "pi-sandbox-b2-net", "pi-resident-triage-net"]);
+	assert.deepEqual(residentNetworksOf(state), ["pi-resident-triage-net"], "an operator's own network that only contains the prefix is not a resident's");
+	assert.deepEqual(residentNetworksOf({ networks: ["pi-job-a1-net"] }), []);
 });

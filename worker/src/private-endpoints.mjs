@@ -229,8 +229,51 @@ export const PRIVATE_INCLUDE_HEADER = [
 export const GRANT_ACL_TYPE = `external_acl_type pi_grant ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=64 %>la ${GRANT_HELPER_TARGET}`;
 
 /**
+ * The residents' rules (issue #1136, `DES-RESIDENT-SUPERVISOR` "Egress", `CONST-EGRESS-POLICY-IN-THE-ARGV`): STATIC lines
+ * at the end of every include, so they never change with the `residents` block. A resident's own hosts are data in its
+ * grant file (a `resident <name>` marker and one `host <name>` line each, endpoint-grants.mjs `residentGrantText`), never
+ * a rule, so a new host list rewrites that file and no proxy reload is needed.
+ *
+ *   - `pi_resident` is a second external ACL type over the grant helper, `%>la %DST`: the proxy's own address on the
+ *     network the request came in on, and the host the request names. `pi_resident_net` asks whether the file at that
+ *     address carries the marker (the request came from a resident's network); `pi_resident_host` whether it lists the
+ *     destination. Both answer ERR for every job, whose grant carries no marker.
+ *   - From a resident's network, a request that is not a CONNECT, one not to port 443, and one to a host its entry does
+ *     not list are denied. They follow the endpoints' lines, so an endpoint granted to the resident was allowed above,
+ *     and the include's `include` line sits before `http_access allow CONNECT allowed` in the shipped rules, so a resident
+ *     is held to its own hosts before the allowlist's allow is read. The allowlist still applies below them: a listed
+ *     host off the allowlist is refused there.
+ *   - The cheap ACLs lead each line (squid stops a line at its first ACL that does not match), so a job's CONNECT to 443
+ *     asks the helper once, on the third line, and the helper answers from a file read with no fork.
+ *
+ * The helper's options are `GRANT_ACL_TYPE`'s, for its reasons: no answer is stored, so a grant written or removed holds
+ * for the next request, and no helper starts before one is needed.
+ */
+export const RESIDENT_ACL_TYPE = `external_acl_type pi_resident ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=64 %>la %DST ${GRANT_HELPER_TARGET}`;
+export const RESIDENT_INCLUDE_LINES = Object.freeze([
+	"# Residents (issue #1136): from a resident's own network, a CONNECT to port 443 of a host its entry lists, and nothing else.",
+	RESIDENT_ACL_TYPE,
+	"acl pi_resident_net external pi_resident resident",
+	"acl pi_resident_host external pi_resident host",
+	"acl pi_resident_port port 443",
+	"http_access deny !CONNECT pi_resident_net",
+	"http_access deny !pi_resident_port pi_resident_net",
+	"http_access deny pi_resident_net !pi_resident_host",
+]);
+
+/**
+ * Whether an include's text carries the residents' rules (`RESIDENT_INCLUDE_LINES`), each line exactly and in order at
+ * its end, as `renderPrivateInclude` writes them: what the supervisor asks of the running proxy's include before it
+ * starts a resident (`egress-not-ready` otherwise), so an include rendered before them is never read as holding them.
+ */
+export function includeHasResidentRules(text) {
+	const tail = `\n${RESIDENT_INCLUDE_LINES.join("\n")}\n`;
+	return typeof text === "string" && text.endsWith(tail);
+}
+
+/**
  * The squid include for these endpoints: deterministic, sorted by id, header first, and the external ACL's type only
- * when there is something to ask it about (a deployment with none never starts a helper). Per endpoint:
+ * when there is something to ask it about. Per endpoint:
  *
  *   1. a deny for the declared name when it resolves to this host's loopback, as model endpoints have;
  *   2. the CONNECT allow, which also needs the grant;
@@ -262,5 +305,7 @@ export function renderPrivateInclude(endpoints) {
 			`http_access deny ${n}_host ${n}_port`,
 		);
 	}
+	// The residents' static lines, last (see `RESIDENT_INCLUDE_LINES`): after every endpoint's own lines.
+	lines.push("", ...RESIDENT_INCLUDE_LINES);
 	return `${lines.join("\n")}\n`;
 }

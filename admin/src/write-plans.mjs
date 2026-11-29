@@ -25,7 +25,7 @@
 import * as nodeFs from "node:fs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
-import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPrivateEndpointsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
+import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
@@ -345,6 +345,22 @@ export function wideningFieldRefusal(params, tool) {
   };
   const privateAt = privatePath(params);
   if (privateAt !== null) return `${tool} cannot set run.privateEndpoints (sent as ${privateAt}): which private endpoints a trigger's jobs may reach is set by hand in the reviewed triggers file, never by a tool`;
+  // Issue #1136: the residents block, its own spelling or a near miss the loader refuses (`isResidentsNearMiss`), at any
+  // depth. No console form, tool or worker path writes it; every writer carries it through by value, so the one way a
+  // resident is created or widened is a person's edit of the reviewed file.
+  const residentSeen = new Set();
+  const residentPath = (value, path = "") => {
+    if (!value || typeof value !== "object" || residentSeen.has(value)) return null;
+    residentSeen.add(value);
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "residents" || isResidentsNearMiss(key)) return path + key;
+      const nested = residentPath(entry, path + key + ".");
+      if (nested !== null) return nested;
+    }
+    return null;
+  };
+  const residentAt = residentPath(params);
+  if (residentAt !== null) return `${tool} cannot set residents (sent as ${residentAt}): a resident is created or widened by hand in the reviewed triggers file, never by a tool`;
   // Issue #1008: run.quotaReserve lets a trigger's jobs spend the subscription quota the deployment holds back, so no tool
   // call may carry it either, in its own spelling or one folded the same way (case, `_`, `-`, `.`, a space, a plural, a
   // leading `use`), at any depth. The edit tool spreads the entry's own run object, so a value written by hand survives.

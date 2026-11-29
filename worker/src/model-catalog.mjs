@@ -87,6 +87,39 @@ export function builtinChatModels(provider) {
 	return [...getBuiltinModels(provider)];
 }
 
+let providerHostRules = null;
+
+/**
+ * Whether `host` (a lower-case DNS name) is where a builtin provider's models are served at the pin (issue #1136): the
+ * host of any builtin model's `baseUrl`, chat, image or classifier. A writer-side resident holds a forge credential and
+ * no model key, so its entry may not name such a host in its egress (`INT-RESIDENTS-BLOCK`): a writer that could reach a
+ * provider would be the one container holding both halves the either/or rule keeps apart. A templated host
+ * (`{location}-aiplatform.googleapis.com`) matches any label in place of its template. A provider whose models carry no
+ * `baseUrl` at the pin (Azure's, which the operator configures) has no host here. Built once per process, like the index above.
+ */
+export function isBuiltinProviderHost(host) {
+	if (typeof host !== "string" || host === "") return false;
+	if (providerHostRules === null) {
+		const exact = new Set();
+		const templated = [];
+		for (const provider of getBuiltinProviders()) {
+			for (const model of getAllBuiltinModels(provider)) {
+				let name;
+				try {
+					name = new URL(model?.baseUrl).hostname.toLowerCase();
+				} catch {
+					continue;
+				}
+				if (!name.includes("{")) exact.add(name);
+				else templated.push(new RegExp(`^${name.split(/\{[^}]*\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[a-z0-9-]+")}$`));
+			}
+		}
+		providerHostRules = { exact, templated };
+	}
+	const name = host.toLowerCase();
+	return providerHostRules.exact.has(name) || providerHostRules.templated.some((rule) => rule.test(name));
+}
+
 /** Does the overlay `models.json` (already parsed, or null) declare `provider`/`id`? Own keys only. */
 export function isOverlayModel(overlay, provider, id) {
 	return overlayDeclares(overlay, provider, id) && overlayProviderProblem(overlay.providers[provider], provider) === null;
