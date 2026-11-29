@@ -32,7 +32,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { groupTriggers } from "./trigger-groups.mjs";
-import { configError, githubIngestFrom, githubServedByServe, loadForgeWebhook, loadGitHubAuth, positiveInt } from "@edgehero/pi-dispatch/config";
+import { configError, githubIngestFrom, githubServedByServe, loadForgeWebhook, loadGitHubAuth, nonNegativeInt, positiveInt } from "@edgehero/pi-dispatch/config";
 import { FORGE_KINDS, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { watchSecretsMissing } from "@edgehero/pi-dispatch/watch-contract";
 
@@ -64,6 +64,29 @@ export const RECEIVER_COMMANDS = Object.freeze(["serve", "poll", "watch"]);
  */
 export function identityRetryWindowMs(env = process.env) {
 	return 1000 * Math.max(IDENTITY_RETRY_FLOOR_SECONDS, positiveInt(env, "RECEIVER_IDENTITY_RETRY_SECONDS", IDENTITY_RETRY_DEFAULT_SECONDS));
+}
+
+/** The job lifecycle feed's retention in days when PI_LOG_RETENTION_DAYS is unset, or a value the worker would refuse. */
+export const LIFECYCLE_RETENTION_DEFAULT_DAYS = 30;
+
+/**
+ * How many days the receiver and its poller keep the job lifecycle feed's day files (issue #1136): PI_LOG_RETENTION_DAYS,
+ * the run history's own setting, read LENIENTLY. The worker refuses to boot on a malformed value, and owns the run
+ * history it governs; the receiver only prunes the feed with it and read no such setting before, so a value the worker
+ * would refuse keeps the default and says `lifecycle_retention_invalid` (the setting's name, never its value), never a
+ * refused boot. Each process says it once, as it reads it once.
+ */
+export function lifecycleRetentionDays(env = process.env, { log = () => {} } = {}) {
+	try {
+		return nonNegativeInt(env, "PI_LOG_RETENTION_DAYS", LIFECYCLE_RETENTION_DEFAULT_DAYS);
+	} catch {
+		try {
+			log("lifecycle_retention_invalid", { setting: "PI_LOG_RETENTION_DAYS", days: LIFECYCLE_RETENTION_DEFAULT_DAYS });
+		} catch {
+			// A line about the setting never stops the boot it is read in.
+		}
+		return LIFECYCLE_RETENTION_DEFAULT_DAYS;
+	}
 }
 
 /**

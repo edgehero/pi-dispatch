@@ -148,7 +148,7 @@ const IDLE_PODMAN_SERVICE = async () => ({ read: true, loaded: true, running: fa
 /** A running service's answer for the default test socket, started at `startedAtMs`. */
 const RUNNING_PODMAN_SERVICE = (startedAtMs) => async () => ({ read: true, loaded: true, running: true, startedAtMs, environment: {}, environmentFiles: [], unitPaths: [], modules: [], manager: { read: true, environment: {}, modules: [] }, listen: ["/test.sock"] });
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -315,6 +315,11 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			makeLogSink: logSink,
 			makeRecordWriter: recordWriter,
 			makeLogReaper: logReaper,
+			// Issue #1136: the lifecycle feed writes and reaps files in the logs folder, which here is the account's default
+			// one unless a test names its own: inert unless a test hands its own.
+			makeLifecycleFeed: makeLifecycleFeed ?? (() => ({ write: () => true })),
+			makeLifecycleFeedReaper: makeLifecycleFeedReaper ?? (() => async () => {}),
+			...(startLocalEventReconciler ? { startLocalEventReconciler } : {}),
 			makeSandboxReaper: sandboxReaper,
 			listSandboxes: () => [],
 			makeSandboxNetworkSweeper: sandboxSweeper,
@@ -3123,7 +3128,8 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// same closure in the same place.
 	// Issue #645: the host-lost sweep on every host; the checkpoint store's retention only where there is a store.
 	// Issue #1075: the held index's sweep after it, on the timer alone (boot runs no such pass).
-	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
+	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them.
+	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
 	assert.equal(captured.extraClosers.length, 10 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
@@ -8282,4 +8288,146 @@ test("the artifacts channel's subscription that fails at boot is tried again whi
 	assert.ok(Number.isSafeInteger(lines[1][2]) && lines[1][2] >= 0);
 	assert.deepEqual(out.logsNow().filter((line) => line.event?.startsWith("history_reader_")), [], "the history channel says nothing of the other's failure");
 	assert.deepEqual(closes, ["artifacts-retry-worker"], "the harness's shutdown closed what held, once");
+});
+
+// --- the job lifecycle feed's ended lines (issue #1136) -------------------------------------------------------------------
+
+/** A feed factory that keeps every line and the options the boot built it with. */
+function feedRecorder() {
+	const lines = [];
+	const built = [];
+	return { lines, built, makeLifecycleFeed: (opts) => (built.push(opts), { write: (event, fields) => (lines.push([event, fields]), true) }) };
+}
+
+test("issue #1136: the boot builds one worker feed under its name, and recordRun writes ended for a record that ends the job, never for a retried attempt or a recovery's", { skip }, async () => {
+	const { InfraRetry } = await import("../src/processor.mjs");
+	const feed = feedRecorder();
+	const { recordRun } = await runStartWithRecords({ env: { PI_WORKER_NAME: "mini1", PI_LIFECYCLE_FEED: "1" }, makeLifecycleFeed: feed.makeLifecycleFeed });
+	assert.equal(feed.built.length, 1);
+	assert.deepEqual([feed.built[0].writer, feed.built[0].host, feed.built[0].enabled, typeof feed.built[0].logsDir], ["worker", "mini1", true, "string"]);
+	const data = { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, trigger: { matched: { index: 2, type: "label" }, deliveryId: "d1" }, flow: "fix" };
+	const job = (attemptsMade) => ({ id: "gh-d1", name: "github", data, opts: { attempts: 2 }, attemptsMade });
+	recordRun({ job: job(0), result: { outcome: "completed", reason: null, budgetReserved: true, tokens: { input: 1, output: 1, total: 2, cost: 0.0123 }, dollars: { reservedMicros: 500000, settledMicros: 12300, basis: "metered" } } });
+	recordRun({ job: job(0), error: new InfraRetry("never started", { reason: "container-never-started" }) });
+	recordRun({ job: job(1), error: new InfraRetry("never started", { reason: "container-never-started" }) });
+	recordRun({ job: { id: "gh-d2", name: "github", data, opts: { attempts: 2 }, attemptsMade: 0 }, result: { outcome: "failed", reason: "recovery-enqueued" } });
+	recordRun({ job: { id: "repeat:nightly:1", name: "local", data: { kind: "local", folder: "/srv/app", trigger: { id: "nightly" } }, attemptsMade: 0 }, result: { outcome: "policy", reason: "dollar-cap", budgetReserved: false } });
+	const target = { repo: "github:acme/web", type: "issue", number: 7 };
+	assert.deepEqual(feed.lines, [
+		["ended", { jobId: "gh-d1", outcome: "completed", reason: null, budgetReservedMicros: 500000, costMicros: 12300, settledMicros: 12300, trigger: 2, target, recoveryOf: null }],
+		["ended", { jobId: "gh-d1", outcome: "failed", reason: "container-never-started", budgetReservedMicros: null, costMicros: null, settledMicros: null, trigger: 2, target, recoveryOf: null }],
+		["ended", { jobId: "repeat:nightly:1", outcome: "policy", reason: "dollar-cap", budgetReservedMicros: null, costMicros: null, settledMicros: null, trigger: "nightly", target: { folder: "/srv/app" }, recoveryOf: null }],
+	]);
+});
+
+test("issue #1136: the processor is handed the feed and this worker's default venue, and PI_LIFECYCLE_FEED=0 builds it off", { skip }, async () => {
+	const feed = feedRecorder();
+	const { captured } = await runStart({ env: { PI_LIFECYCLE_FEED: "0" }, makeLifecycleFeed: feed.makeLifecycleFeed });
+	assert.equal(feed.built[0].enabled, false);
+	assert.equal(typeof captured.deps.lifecycleFeed?.write, "function", "the processor's deps carry the one feed");
+	assert.equal(captured.deps.defaultVenue, "local");
+	await assert.rejects(() => runStart({ env: { PI_LIFECYCLE_FEED: "yes" } }), (e) => e.piDispatchConfig === true && /PI_LIFECYCLE_FEED/.test(e.message));
+});
+
+test("issue #1136: a terminal stall failure with no record and no recovery writes its ended line, failed with no reason; a lost lock after completion writes none", { skip }, async () => {
+	const feed = feedRecorder();
+	const logsDir = tempDir("pi-lifecycle-stall-");
+	writeFileSync(join(logsDir, "gh-41.json"), `${JSON.stringify(lostLockRecord("gh-41"))}\n`);
+	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
+	const out = await runStart({ env: { PI_LOGS_DIR: logsDir, PI_ON_FAILURE: "/nope/pi-notify-does-not-exist" }, makeAuth, makeHost: () => fakeHost(), makeLifecycleFeed: feed.makeLifecycleFeed });
+	const stall = await stalledError();
+	out.handlers.failed(lostLockJob("gh-42", { data: { kind: "github", repo: "o/r", target: { type: "issue", number: 7 }, trigger: { matched: { index: 0 } } } }), stall);
+	await settleListeners();
+	out.handlers.failed(lostLockJob("gh-41"), stall);
+	await settleListeners();
+	assert.deepEqual(feed.lines, [["ended", { jobId: "gh-42", outcome: "failed", reason: null, budgetReservedMicros: null, costMicros: null, settledMicros: null, trigger: 0, target: { repo: "github:o/r", type: "issue", number: 7 }, recoveryOf: null }]]);
+});
+
+test("issue #1136: a terminal stall failure whose attempt has its own failed record writes no second ended line; that record's recordRun wrote it", { skip }, async () => {
+	const feed = feedRecorder();
+	const logsDir = tempDir("pi-lifecycle-stall-own-");
+	writeFileSync(join(logsDir, "gh-43.json"), `${JSON.stringify(lostLockRecord("gh-43", { outcome: "failed", reason: "infra" }))}\n`);
+	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
+	const out = await runStart({ env: { PI_LOGS_DIR: logsDir, PI_ON_FAILURE: "/nope/pi-notify-does-not-exist" }, makeAuth, makeHost: () => fakeHost(), makeLifecycleFeed: feed.makeLifecycleFeed });
+	out.handlers.failed(lostLockJob("gh-43"), await stalledError());
+	await settleListeners();
+	assert.ok(out.logsNow().some((l) => l.event === "job_failed" && l.jobId === "gh-43"), "the failure path ran (not vacuous)");
+	assert.deepEqual(feed.lines, []);
+});
+
+test("issue #1136: a job the queue failed for good with no record writes ended from the failed listener, once; a recorded one, a retried attempt and a wake notice write none there", { skip }, async () => {
+	const feed = feedRecorder();
+	const out = await runStartWithRecords({ makeLifecycleFeed: feed.makeLifecycleFeed });
+	const data = { kind: "local", folder: "/srv/app", trigger: { id: "nightly" } };
+	// A throw before any record (an unreadable local event authority): BullMQ fails it for good, with nothing recorded.
+	out.handlers.failed({ id: "local-a", data, attemptsMade: 2, finishedOn: 9, timestamp: 1 }, new Error("local event authority could not be read"));
+	// A retried attempt: no finishedOn, so not the job's end.
+	out.handlers.failed({ id: "local-b", data, attemptsMade: 1, timestamp: 2 }, new Error("retry me"));
+	// A terminal failure whose record ended the job: recordRun wrote the line, the listener writes none.
+	const recorded = { id: "local-c", name: "local", data, opts: { attempts: 1 }, attemptsMade: 0, timestamp: 3 };
+	out.recordRun({ job: recorded, result: { outcome: "failed", reason: "worker-error" } });
+	out.handlers.failed({ ...recorded, attemptsMade: 1, finishedOn: 9 }, new Error("worker error"));
+	// A wake notice is no request: admitted by nobody, it never ends either.
+	out.handlers.failed({ id: "gh-x:wake", data: { kind: "github", deferredStartWake: { v: 1 } }, attemptsMade: 2, finishedOn: 9, timestamp: 4 }, new Error("x"));
+	await settleListeners();
+	assert.deepEqual(feed.lines.map(([event, f]) => [event, f.jobId, f.outcome, f.reason]), [
+		["ended", "local-a", "failed", null],
+		["ended", "local-c", "failed", "worker-error"],
+	]);
+	assert.deepEqual(feed.lines[0][1], { jobId: "local-a", outcome: "failed", reason: null, budgetReservedMicros: null, costMicros: null, settledMicros: null, trigger: "nightly", target: { folder: "/srv/app" }, recoveryOf: null });
+});
+
+test("issue #1136: a job that returned without a record writes ended from the completed listener with its outcome; a recorded one and a lost-lock replay write none there", { skip }, async () => {
+	const feed = feedRecorder();
+	const out = await runStartWithRecords({ makeLifecycleFeed: feed.makeLifecycleFeed });
+	// An answer draft with no runtime returns a policy outcome and writes no record.
+	out.handlers.completed({ id: "draft-1", data: { kind: "answer-draft", answerDraft: { runId: "r", ruleId: "q" } }, timestamp: 1 }, { outcome: "policy", reason: "answer-draft-unavailable", budgetReserved: false });
+	const data = { kind: "local", folder: "/srv/app", trigger: { id: "nightly" } };
+	const recorded = { id: "local-c", name: "local", data, opts: { attempts: 1 }, attemptsMade: 0, timestamp: 3 };
+	out.recordRun({ job: recorded, result: { outcome: "completed", reason: null } });
+	out.handlers.completed(recorded, { outcome: "completed", reason: null });
+	// A lost-lock replay: the processor tells the wiring the record it replays wrote the line.
+	const replayed = { id: "local-r", name: "local", data, timestamp: 5 };
+	out.captured.deps.lifecycleEnded(replayed);
+	out.handlers.completed(replayed, { outcome: "completed", reason: null });
+	await settleListeners();
+	assert.deepEqual(feed.lines.map(([event, f]) => [event, f.jobId, f.outcome, f.reason]), [
+		["ended", "draft-1", "policy", "answer-draft-unavailable"],
+		["ended", "local-c", "completed", null],
+	]);
+});
+
+test("issue #1136: a cancelled local event the reconciler removes ends in this worker's feed: admitted when no worker took it, then ended removed", { skip }, async () => {
+	const feed = feedRecorder();
+	const started = [];
+	await runStart({ env: { PI_WORKER_NAME: "mini3" }, makeLifecycleFeed: feed.makeLifecycleFeed, startLocalEventReconciler: (opts) => (started.push(opts), { close: async () => {} }) });
+	assert.equal(started.length, 1, "a named worker runs the reconciler");
+	assert.equal(started[0].worker, "mini3");
+	const data = { kind: "local", folder: "/srv/app", trigger: { id: "on-close" }, localEvent: { v: 1 } };
+	started[0].onRemoved({ id: "local-event-abc", name: "local", attemptsMade: 0, attemptsStarted: 0, data });
+	started[0].onRemoved({ id: "local-event-def", name: "local", attemptsMade: 0, attemptsStarted: 1, data });
+	assert.deepEqual(feed.lines.map(([event, f]) => [event, f.jobId, f.outcome ?? null]), [
+		["admitted", "local-event-abc", null],
+		["ended", "local-event-abc", "removed"],
+		["ended", "local-event-def", "removed"],
+	]);
+});
+
+test("issue #1136: the feed's reaper runs at boot on the run history's retention, and in the retention sweep beside the allocation files", { skip }, async () => {
+	const built = [];
+	const passes = [];
+	const sweeps = [];
+	await runStart({
+		env: { PI_LOG_RETENTION_DAYS: "9" },
+		makeLifecycleFeedReaper: (opts) => (built.push(opts), async (options) => void passes.push(options ?? null)),
+		makeRetentionSweep: (opts) => (sweeps.push(opts), { start() {}, close: async () => {} }),
+	});
+	assert.equal(built.length, 1);
+	assert.equal(built[0].retentionDays, 9);
+	assert.equal(typeof built[0].now, "function");
+	assert.deepEqual(passes, [null], "one boot pass");
+	const names = sweeps[0].reapers.map((r) => r.name);
+	assert.equal(names[names.indexOf("allocation_log") + 1], "lifecycle_feed");
+	await sweeps[0].reapers.find((r) => r.name === "lifecycle_feed").reap({ stopped: () => false });
+	assert.equal(passes.length, 2, "the sweep's pass is the same reaper");
 });

@@ -3032,6 +3032,9 @@ export async function readHeldJobs({ url, limit = 20, redisFn = makeRedisClient,
  * Writes no run record: `INT-RUN-HISTORY-FILE-CONTRACT` records terminal states of runs, and a held job is in none
  * (one held again on a retry keeps the records its earlier attempts wrote; the result's `attemptsMade` says so, #477). The hold's own keys go with it, so the panel stops showing a row for a job that no longer exists.
  *
+ * `lifecycleFeed` (issue #1136) is the caller's job lifecycle feed (the console's, the panel's), where a removed job's
+ * `ended` line is written; null writes none.
+ *
  * Returns `{ ok: true, jobId, attemptsMade }`, `{ invalid }` (refused, or failed before anything was asked: nothing was
  * changed), or `{ invalid, partial: true }` once the removal was asked for and did not finish (issue #737): the bound
  * fired after that, or the job's removal failed after its hold was cleared (`heldClearedAnswer`, from its state read
@@ -3039,7 +3042,7 @@ export async function readHeldJobs({ url, limit = 20, redisFn = makeRedisClient,
  * own words (`removeHeldJob`'s refusal can be a client's error, or a parse of the job's data) reach the answer only
  * through `boundedText`: this answer is a page's, the audit's and the model's.
  */
-export async function cancelHeldJob({ url, jobId, redisFn = makeRedisClient, queueFn = makeQueue, timeoutMs = 2500, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human" } = {}) {
+export async function cancelHeldJob({ url, jobId, redisFn = makeRedisClient, queueFn = makeQueue, timeoutMs = 2500, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", lifecycleFeed = null } = {}) {
   if (typeof jobId !== "string" || jobId === "") return { invalid: "a job id is required" };
   let redis;
   const queues = [];
@@ -3089,7 +3092,7 @@ export async function cancelHeldJob({ url, jobId, redisFn = makeRedisClient, que
       // worker's cancel-state.mjs since issue #287 gave it a second caller: one body, imported rather than
       // re-implemented, which is this module's own rule for everything it shares with the worker.
       asked = true;
-      const res = await removeHeldJob({ redis, queue, jobId, touchStore, touchOutbox, now, interventionOrigin });
+      const res = await removeHeldJob({ redis, queue, jobId, touchStore, touchOutbox, now, interventionOrigin, feed: lifecycleFeed });
       if (res?.ok) return res;
       if (res?.cleared !== true) return heldRefused(jobId, res?.invalid);
       // The hold is gone and the job stayed (issue #737): never "nothing was changed", and never the error's own words.

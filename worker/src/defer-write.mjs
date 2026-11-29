@@ -37,6 +37,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { DEFER_ID_RE, DEFER_N_RE, DEFER_TIME_MAX_MS, DEFER_WHY_RE, deferHsetArgs, deferKey, deferTtlMs } from "./defer-reasons.mjs";
+import { lifecycleJobFields } from "./lifecycle-feed.mjs";
 
 /** How long a gate waits for its reason's write, and a failed move for its compare-and-delete, before going on. */
 export const DEFER_WRITE_TIMEOUT_MS = 2_000;
@@ -118,8 +119,12 @@ function failureOf(outcome) {
  *
  * The log says `defer_reason_unwritten { why, reason }` on the first failed write and nothing more until a write
  * succeeds again, which says `defer_reason_restored { why }` once: an outage is one episode, not a line per wake.
+ *
+ * `feed` is the job lifecycle feed (`lifecycle-feed.mjs`, issue #1136): every deferral whose move succeeded writes its
+ * `deferred` line there, the job's id, the instant it was moved to, the reason and the job's trigger and target. One
+ * chokepoint, so no gate can defer a job the feed does not hear of. The feed never throws.
  */
-export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostName = "", log = () => {}, nonce = () => randomBytes(8).toString("hex"), timeoutMs = DEFER_WRITE_TIMEOUT_MS } = {}) {
+export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostName = "", log = () => {}, nonce = () => randomBytes(8).toString("hex"), timeoutMs = DEFER_WRITE_TIMEOUT_MS, feed = null } = {}) {
 	if (typeof DelayedError !== "function") throw new TypeError("makeDeferTo needs BullMQ's DelayedError class, the one the processor's catch recognises a deferral by");
 	let failing = false;
 	const said = (why) => (typeof why === "string" && DEFER_WHY_RE.test(why) ? why : null);
@@ -192,6 +197,7 @@ export function makeDeferTo({ redis, DelayedError, now = () => Date.now(), hostN
 		}
 		// A successful move is the evidence for this line, even when its advisory record could not be written.
 		// Logging before the move would describe a hold that a lost queue lock may never have made.
+		feed?.write("deferred", { jobId: job.id, until: untilMs, why, ...lifecycleJobFields(job.data) });
 		if (why === "subscription-auth") say("subscription_auth_hold", {
 			jobId: typeof job.id === "string" && DEFER_ID_RE.test(job.id) ? job.id : null,
 			why,

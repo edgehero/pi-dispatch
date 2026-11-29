@@ -415,6 +415,22 @@ test("the /dispatch command's half-switch and lost-answer lines lead with why th
   }
 });
 
+test("issue #1136: the panel's held cancel hands the removal the panel's lifecycle feed, asked for at the cancel; none without one", async () => {
+  const logsDir = tempDir("pd-1136-panel-");
+  const paths = { valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") };
+  const feed = { write: () => true };
+  const asked = [];
+  const cancelHeldJobFn = async (args) => (asked.push(args), { ok: true, jobId: args.jobId, attemptsMade: 0 });
+  const seams = { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => keyedRedis({}), readOnly: true, cancelHeldJobFn };
+  let built = 0;
+  const deps = createDashboardDeps(paths, { ...seams, lifecycleFeedFn: () => (built++, feed) });
+  assert.equal(built, 0, "nothing is built before a cancel asks");
+  await deps.cancelHeld({ jobId: "gh-h1" });
+  assert.deepEqual([asked[0].url, asked[0].jobId, asked[0].lifecycleFeed === feed, built], ["redis://unused", "gh-h1", true, 1]);
+  await createDashboardDeps(paths, seams).cancelHeld({ jobId: "gh-h2" });
+  assert.equal(asked[1].lifecycleFeed, null);
+});
+
 test("the TUI's p and r over a real fleet reader whose registry does not answer: the note says the list of queues may be short, and so does a second ok row (#964)", async () => {
   const logsDir = tempDir("pd-964-tui-");
   const audit = makeConsoleAudit({ logsDir });

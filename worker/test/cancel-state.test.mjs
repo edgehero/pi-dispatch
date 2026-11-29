@@ -413,6 +413,35 @@ test("removeQueuedJob: a held job goes through removeHeldJob's exact sequence, t
 	]);
 });
 
+test("issue #1136: a removal that succeeded writes the job's lifecycle lines through the caller's feed, right after the remove; a refusal or a race writes none", async () => {
+	const feedOf = (ops) => ({ write: (event, fields) => (ops.push(["feed", event, fields.jobId, fields.outcome ?? null]), true) });
+	const dressed = (world, attemptsStarted) => Object.assign(world.job, { id: "j1", attemptsStarted, data: { kind: "local", folder: "/srv/app", trigger: { id: "nightly" } } });
+	// A waiting job no worker ever picked up, one the worker admits: its admitted line first, then ended, outcome removed.
+	const plain = queuedWorld();
+	dressed(plain, 0);
+	assert.equal((await removeQueuedJob({ redis: plain.redis, queue: plain.queue, job: plain.job, jobId: "j1", feed: feedOf(plain.ops) })).ok, true);
+	assert.deepEqual(plain.ops, [["hgetall", "wait:job:j1"], ["getState"], ["remove"], ["feed", "admitted", "j1", null], ["feed", "ended", "j1", "removed"], ["del", "defer:job:j1"]]);
+	// A held job was picked up once (its hold is a gate's), so it was admitted then: ended alone, right after its remove.
+	const held = queuedWorld({ hash: { since: "1" } });
+	dressed(held, 1);
+	assert.equal((await removeQueuedJob({ redis: held.redis, queue: held.queue, job: held.job, jobId: "j1", feed: feedOf(held.ops) })).ok, true);
+	const at = held.ops.findIndex((op) => op[0] === "remove");
+	assert.deepEqual(held.ops.slice(at, at + 2), [["remove"], ["feed", "ended", "j1", "removed"]]);
+	assert.equal(held.ops.filter((op) => op[0] === "feed").length, 1);
+	// A remove that threw (a worker took the job, or a held job's remove after its hold went): no line, the job may stay.
+	for (const hash of [{}, { since: "1" }]) {
+		const raced = queuedWorld({ hash, removeThrows: true });
+		dressed(raced, 0);
+		await removeQueuedJob({ redis: raced.redis, queue: raced.queue, job: raced.job, jobId: "j1", feed: feedOf(raced.ops) });
+		assert.ok(!raced.ops.some((op) => op[0] === "feed"), JSON.stringify(hash));
+	}
+	// A guard's refusal sends nothing and writes nothing.
+	const refused = queuedWorld();
+	dressed(refused, 0);
+	await removeQueuedJob({ redis: refused.redis, queue: refused.queue, job: refused.job, jobId: "j1", guard: async () => "it ran since", feed: feedOf(refused.ops) });
+	assert.ok(!refused.ops.some((op) => op[0] === "feed"));
+});
+
 test("removeQueuedJob: removeHeldJob's refusal is the answer, its cleared mark carried, and the defer record stays", async () => {
 	for (const [world, want, keys] of [
 		[{ jobMissing: true }, /no longer in the queue/, ["invalid"]],

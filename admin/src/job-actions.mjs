@@ -1422,9 +1422,10 @@ export function boundedText(text) {
  *
  * Returns `{ ok: true, jobId, queue, held }`, `{ invalid }`, `{ invalid, partial: true }` or `{ unreachable }`. Answers
  * within `timeoutMs` for each phase whatever Valkey does: its queues' close is started, never awaited (`releaseOf`).
- * `removeQueuedJobFn` is a seam (the worker's `removeQueuedJob` by default).
+ * `removeQueuedJobFn` is a seam (the worker's `removeQueuedJob` by default). `lifecycleFeed` (issue #1136) is the
+ * caller's job lifecycle feed, where the removed job's lines are written; null writes none.
  */
-export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, removeQueuedJobFn = removeQueuedJob, timeoutMs = 2500, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human" } = {}) {
+export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, removeQueuedJobFn = removeQueuedJob, timeoutMs = 2500, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", lifecycleFeed = null } = {}) {
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { invalid: "a job id is letters, digits and . _ : -, at most 200 characters" };
   const problem = cancelExpectProblem(expect);
   if (problem) return { invalid: problem };
@@ -1470,7 +1471,7 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
     };
     let res;
     try {
-      res = await within(Promise.resolve().then(() => removeQueuedJobFn({ redis, queue: q, job: found.job, jobId, state, guard, touchStore, touchOutbox, now, interventionOrigin })), timeoutMs, () => ({ timedOut: true }));
+      res = await within(Promise.resolve().then(() => removeQueuedJobFn({ redis, queue: q, job: found.job, jobId, state, guard, touchStore, touchOutbox, now, interventionOrigin, feed: lifecycleFeed })), timeoutMs, () => ({ timedOut: true }));
     } catch {
       return removalUnknown(jobId, held, false);
     }

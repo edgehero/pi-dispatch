@@ -317,6 +317,20 @@ test("cancelHeldJob removes the hold FIRST, then the job, and only a lease it ow
 	assert.deepEqual(dels2, ["wait:job:gh-1"], "the sibling's lease survives");
 });
 
+test("issue #1136: cancelHeldJob writes the removed held job's ended line through the surface's feed, after its remove; none when the remove fails", async () => {
+	const { cancelHeldJob } = await import("../src/read-model.mjs");
+	const order = [];
+	const lifecycleFeed = { write: (event, fields) => (order.push(`${event} ${fields.jobId} ${fields.outcome ?? ""}`), true) };
+	const redisFn = () => ({ hgetall: async () => ({ since: "1" }), get: async () => null, del: async () => 1, srem: async () => 1, disconnect() {} });
+	const job = (remove) => ({ id: "gh-1", attemptsMade: 0, attemptsStarted: 1, data: { kind: "github", repo: "o/r", target: { type: "issue", number: 1 } }, getState: async () => "delayed", remove });
+	const res = await cancelHeldJob({ url: "redis://x", jobId: "gh-1", redisFn, lifecycleFeed, queueFn: () => ({ getJob: async () => job(async () => order.push("remove")), getJobState: async () => "delayed", close: async () => {} }) });
+	assert.equal(res.ok, true);
+	assert.deepEqual(order, ["remove", "ended gh-1 removed"], "a held job was picked up once, so admitted then: ended alone");
+	order.length = 0;
+	await cancelHeldJob({ url: "redis://x", jobId: "gh-1", redisFn, lifecycleFeed, queueFn: () => ({ getJob: async () => job(async () => { throw new Error("locked"); }), getJobState: async () => "delayed", close: async () => {} }) });
+	assert.deepEqual(order, [], "a job that may still be queued has not ended");
+});
+
 test("cancelHeldJob: a removal that fails after the hold was cleared is partial, in the console's words and never the error's", async () => {
 	const { cancelHeldJob } = await import("../src/read-model.mjs");
 	const { heldClearedAnswer } = await import("../src/job-actions.mjs");

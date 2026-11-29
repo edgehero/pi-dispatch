@@ -14,6 +14,7 @@ Both exist because getting them wrong is silent.
 | Run history | `~/.pi-dispatch/logs` | `PI_LOGS_DIR` | Every past run: the panel's history, the insights page, `dispatch_costs`, the what-if repricing, and cron's "since last run" |
 | Console audit trail | `<PI_LOGS_DIR>/console-audit/` | `PI_LOGS_DIR` (kept for `PI_CONSOLE_AUDIT_RETENTION_DAYS`) | The hash-chained record of what was done in the console. Restore whole month files: one cut short reads as a broken chain |
 | Allocation audit | `<PI_LOGS_DIR>/allocations/` | `PI_LOGS_DIR` | The record of each priorities plan applied. The plan in force is in Valkey (`alloc:plan`) |
+| Job lifecycle feed | `<PI_LOGS_DIR>/lifecycle/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | History only: one file per UTC day of what happened to each job, for a reader on this host ([lifecycle feed](lifecycle-feed.md)). Nothing needs it to restore: without it the feed starts again at the next line written |
 | Run artifacts | `~/.pi-dispatch/artifacts` | `PI_ARTIFACTS_DIR` (kept for `PI_ARTIFACTS_RETENTION_DAYS`) | The files forge jobs kept in `/artifacts` (screenshots, reports, logs), one folder per run with its `manifest.json`, which the run page lists and serves ([artifacts](artifacts.md)). Agent output: text files are cleaned of the job's secrets, images and other files are kept as written. The run records still say how many each run kept |
 | Touch outbox | `<PI_LOGS_DIR>/touch-outbox/` | `PI_LOGS_DIR` | Interventions (an answer, an approval, a re-run, a steer, a cancel) not yet published to Valkey for the [zero-touch](zero-touch.md) report |
 | Zero touch fix outcomes | `<PI_LOGS_DIR>/zero-touch-outcomes/` | `PI_LOGS_DIR` | How a fix's change ended, kept by the console only while Valkey has not taken its accounting. Without it a settle goes back to the file's bytes for that fix, as before 2026-11-25 ([zero-touch](zero-touch.md#fix-a-recurring-cause)) |
@@ -238,7 +239,7 @@ SET. Stopping first is what buys the group.
    `~/.pi-dispatch/sessions`, which is what `docs/sessions.md` suggests, then copying that whole
    directory takes the transcripts with it. Decide that deliberately.
    ```bash
-   cp -a ~/.pi-dispatch/logs            /backup/run-history     # with console-audit/, allocations/, touch-outbox/ and zero-touch-outcomes/
+   cp -a ~/.pi-dispatch/logs            /backup/run-history     # with console-audit/, allocations/, lifecycle/, touch-outbox/ and zero-touch-outcomes/
    cp -a ~/.pi-dispatch/settings.json   /backup/settings.json
    cp -a ~/.pi-dispatch/subscription-auth /backup/subscription-auth  # secret: keep the backup encrypted
    cp -a /path/to/deployment            /backup/deployment      # includes .env, the *.pem and console-tokens.json

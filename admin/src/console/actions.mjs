@@ -2695,7 +2695,10 @@ function withRules(a) {
   return Object.freeze({ ...wrapped, apply(entry, ctx) {
     const interventionOrigin = ctx.interventionOrigin === "agent" || ctx.session?.role === "agent" ? "agent" : "human";
     const rm = { ...ctx.a.rm };
-    for (const key of ["cancelHeldJob", "cancelQueuedJob", "retryFailedJob", "retryFailedJobs"]) if (typeof rm[key] === "function") rm[key] = (args) => ctx.a.rm[key]({ ...args, interventionOrigin });
+    // Issue #1136: a job the two cancels remove before it ran ends in the job lifecycle feed of the surface that removed it
+    // (`operatorLifecycleFeed`: the console's, or the panel's for a tool), when the surface has one.
+    const feed = ctx.a.lifecycleFeed ? { lifecycleFeed: ctx.a.lifecycleFeed } : {};
+    for (const key of ["cancelHeldJob", "cancelQueuedJob", "retryFailedJob", "retryFailedJobs"]) if (typeof rm[key] === "function") rm[key] = (args) => ctx.a.rm[key]({ ...args, interventionOrigin, ...(key.startsWith("cancel") ? feed : {}) });
     if (typeof rm.enqueueRerun === "function") rm.enqueueRerun = (plan, opts) => ctx.a.rm.enqueueRerun(plan, { ...opts, interventionOrigin });
     const fleet = ctx.a.fleet && { ...ctx.a.fleet, ...(typeof ctx.a.fleet.cancelActive === "function" ? { cancelActive: (args) => ctx.a.fleet.cancelActive({ ...args, interventionOrigin }) } : {}) };
     return wrapped.apply(entry, { ...ctx, interventionOrigin, a: { ...ctx.a, rm, ...(fleet ? { fleet } : {}) } });

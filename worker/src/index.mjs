@@ -36,6 +36,7 @@ import { governedDollars } from "./allocation.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
 import { answerOf, makeWaitState } from "./wait-state.mjs";
 import { makeDeferTo } from "./defer-write.mjs";
+import { lifecycleAdmittedFields, lifecycleJobFields, workerAdmits } from "./lifecycle-feed.mjs";
 import { jobDataNewer } from "./job-data-version.mjs";
 import { releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
@@ -517,11 +518,23 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	// through `deferTo`, which records the gate's reason in `defer:job:<id>` (bounded, fail-open) and then makes the move
 	// and the `DelayedError` throw the gates always made; `noteRetry` records an infrastructure retry's backoff before its
 	// throw. Built once per processor, so its log episode (one line per outage, not per wake) spans every job it defers.
-	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, log: (event, fields) => deps?.log?.(event, fields) });
+	// The job lifecycle feed (issue #1136, `lifecycle-feed.mjs`), when the wiring hands one in: `deferTo` writes every
+	// deferral's line, the pickup below the first-pickup `admitted` and every attempt's `started`. It never throws.
+	const lifecycleFeed = deps?.lifecycleFeed ?? null;
+	const { deferTo, noteRetry } = makeDeferTo({ redis, DelayedError, now, hostName, log: (event, fields) => deps?.log?.(event, fields), feed: lifecycleFeed });
 	// The lost-lock gate's replays (issue #969): the first attempt already ran the refusal net before its completion was
-	// refused, so a replayed refusal must not post its sentence a second time.
+	// refused, so a replayed refusal must not post its sentence a second time. Issue #1136: nor its `ended` line, which
+	// the record it replays wrote; `lifecycleEnded` tells the completed listener so.
 	const settledReplays = new WeakSet();
-	const settledReplay = (result) => { settledReplays.add(result); return result; };
+	const settledReplay = (job, result) => {
+		settledReplays.add(result);
+		try {
+			deps?.lifecycleEnded?.(job);
+		} catch {
+			// The feed's bookkeeping never stops a replay.
+		}
+		return result;
+	};
 	const firstRejection = (key) => {
 		if (rejectedSeen.has(key)) return false;
 		rejectedSeen.add(key);
@@ -562,10 +575,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// it knows and so pages nobody, and the `job_completed` line names the outcome alone.
 				if (!recordReadable(record)) {
 					deps?.log?.("job_lost_lock_after_completion", { jobId: job.id, outcome: record.outcome });
-					return settledReplay({ outcome: record.outcome, reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: null });
+					return settledReplay(job, { outcome: record.outcome, reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: null });
 				}
 				deps?.log?.("job_lost_lock_after_completion", { jobId: job.id, outcome: record.outcome, ...(record.reason ? { reason: record.reason } : {}) });
-				return settledReplay({ outcome: record.outcome, reason: record.reason ?? null, exitCode: record.exitCode ?? null, turns: record.turns ?? null, tokens: record.tokens ?? null, budgetReserved: record.budgetReserved ?? null });
+				return settledReplay(job, { outcome: record.outcome, reason: record.reason ?? null, exitCode: record.exitCode ?? null, turns: record.turns ?? null, tokens: record.tokens ?? null, budgetReserved: record.budgetReserved ?? null });
 			}
 		}
 
@@ -1944,6 +1957,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// This host runs the job from here on (issue #599, phase 2): its entry, at the same instant as `startedAt`, given
 			// back by `releaseAllHolds` on every exit. `add` is total, so this block still cannot throw.
 			runningKey = runningJobs.add({ id: job.id, project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, at: Date.parse(startedAt), holdMicros: 0, holdAt: Date.parse(startedAt) });
+			// Issue #1136: the attempt's `started` line, at the same instant, with the venue the job names or this worker's
+			// default and the record's attempt number (`attemptsMade + 1`). The feed never throws, so this block still cannot.
+			lifecycleFeed?.write("started", { jobId: job.id, venue: job.data?.backend ?? deps?.defaultVenue ?? null, attempt: (Number.isInteger(job.attemptsMade) && job.attemptsMade >= 0 ? job.attemptsMade : 0) + 1, ...lifecycleJobFields(job.data) });
 			// Issue #888: the limits, read once here like the capacity. A malformed queued value counts as unset and is said
 			// by name. Total: `effectiveJobLimits` never throws, so this block still cannot.
 			jobLimitsNow = effectiveJobLimits(job.data, (() => {
@@ -2910,6 +2926,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// that ended before that gate on a later pickup, or whose move to the delayed set was refused. A deferral keeps
 		// every entry: that job is still waiting.
 		let deferred = false;
+		// Issue #1136: the job's `admitted` line, at its first pickup, for every job the receiver did not admit when it
+		// queued it (`workerAdmits` names the rule: attempt 0, the first move to active, never a recovery). Before any gate,
+		// so a job deferred or refused at once has its admission ahead of its other lines.
+		if (lifecycleFeed !== null && workerAdmits(job)) lifecycleFeed.write("admitted", lifecycleAdmittedFields(job));
 		try {
 			// One boundary covers pre-pickup refusals, ordinary results and a cancel that replaced a retry. Waiting for
 			// processJob also waits for pickup's finally and its held resources, so a mere cancel request never frees the

@@ -9017,67 +9017,190 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
 
 ## INT-JOB-LIFECYCLE-FEED
 
-- **Status**: **PROPOSED, spec only** (2026-11-29, issue #1136). Built by the feed's own PR, before any resident
-  depends on it; it is useful on its own to any host reader.
+- **Status**: **LANDED** (2026-11-29, issue #1136): the feed, every writer and reader below, and the console route.
+  Residents have not landed: the last bullet, each resident's filtered copy, stays **PROPOSED** until the supervisor's PR,
+  and no resident reads the feed yet. It is useful on its own to any host reader.
 - **What**: an append-only, id-only JSONL file in the logs folder that says what happened to each job, so a reader
   learns a job's admission, deferral, start, park and end without polling Valkey or reading English forge comments.
   There is no transport and no Valkey key: `REQ-OPERATOR-FAILURE-NOTIFICATION`'s "This project ships NO transport,
   ever" holds, since this is a local file a reader tails and nothing is pushed anywhere.
-- **The module**: `worker/src/lifecycle-feed.mjs`, exported as `@edgehero/pi-dispatch/lifecycle-feed` (so the receiver
-  and the console import it, and the worker's exports map lists it), with `makeLifecycleFeed`,
-  `makeLifecycleFeedReaper`, `readLifecycleFeed`, `parseLifecycleCursor`, `RECEIVER_DROP_REASONS`, `LIFECYCLE_EVENTS`
-  and `LIFECYCLE_LINE_MAX`. The worker, the receiver and its poller, and the console's enqueue paths write through it.
-- **The file**: `<logs>/lifecycle/YYYY-MM-DD.jsonl`, one per UTC day, the folder 0700 and each file 0600, one
-  `appendFileSync(..., { flag: "a" })` per line, as the allocation audit file is written (`worker/src/allocation.mjs`).
-  A line is at most 2048 bytes (`LIFECYCLE_LINE_MAX`), and a line is never cut (the bound is checked below). That
-  appends of lines that short from two processes never interleave is measured on APFS, ext4 and overlayfs before it is
-  relied on. A write never throws into a job path: a feed that cannot be written logs `lifecycle_feed_unwritable` at
-  most once an hour, and the job goes on. `PI_LIFECYCLE_FEED=0` turns the feed off. Files are reaped on
-  `PI_LOG_RETENTION_DAYS`, by both the worker and the receiver.
-- **A line**: `{"v":1,"ts","event","writer","host",...}`: `ts` an ISO UTC time, `writer` one of `worker`,
-  `receiver`, `poller` and `console`, `host` the writing worker's or receiver's name, plus its event's fields, every
-  value an id, a time, a count or a closed code. No title, body, comment, label text, message or path a payload chose.
+- **The module**: `worker/src/lifecycle-feed.mjs`, exported as `@edgehero/pi-dispatch/lifecycle-feed` (`./lifecycle-feed`
+  in the worker's exports map), a leaf that imports only node's fs and path and the vocabulary leaves (`bullmq-internals`,
+  `defer-reasons`, `forges`, `record-reason`, `worker-name`), so the receiver and the console import it without the job
+  path:
+  `makeLifecycleFeed`, `makeLifecycleFeedReaper`, `readLifecycleFeed`, `parseLifecycleCursor`, `lifecycleLineOf`,
+  `lifecycleJobFields`, `lifecycleAdmittedFields`, `lifecycleRemovalLines`, `lifecycleFollows`, `workerAdmits`,
+  `RECEIVER_DROP_REASONS`, `RECEIVER_DROP_OTHER`, `LIFECYCLE_EVENTS`, `LIFECYCLE_FIELDS`, `LIFECYCLE_WRITERS`,
+  `LIFECYCLE_OUTCOMES`, `LIFECYCLE_TRIGGER_ID_RE` and `LIFECYCLE_LINE_MAX`. The worker, the receiver and its poller
+  write through it, and so do `pi-dispatch cancel`, the console and the `/dispatch` panel for a job they remove before
+  it runs. **CORRECTED 2026-11-29 (#1136)**: it said "the console's enqueue paths write through it". The console queues
+  jobs and writes no `admitted` line for them: the worker admits each at its first pickup (below). It writes only the
+  lines of a job it removes before the job ran.
+- **The file**: `<logs>/lifecycle/YYYY-MM-DD.jsonl`, one per UTC day (the day of the line's `ts`), the folder created
+  0700 and each file 0600, one `appendFileSync(path, line, { flag: "a", mode: 0o600 })` per line, as the allocation
+  audit file is written (`worker/src/allocation.mjs`). A line is at most 2048 bytes with its newline
+  (`LIFECYCLE_LINE_MAX`), and a line is never cut (the bound is checked below). **Measured**: processes appending
+  lines of exactly 2048 bytes to one file through the module, on macOS (APFS), never interleave inside a line (4 runs
+  of 2 to 8 processes and 5,000 to 20,000 lines each, 200,000 lines in all, every line whole); ext4 is measured by CI,
+  which runs the same test on Linux (`worker/test/lifecycle-feed.test.mjs`, "two processes appending 2 KiB lines");
+  overlayfs never holds the file of a receiver run as the documented override shows, since that receiver writes through
+  a bind mount of the host's folder (below). A write never throws into a job path: a feed that cannot be written logs
+  `lifecycle_feed_unwritable` with the error's code alone at most once an hour, and the job goes on.
+  `PI_LIFECYCLE_FEED=0` turns the feed off, read by the worker (`config.lifecycleFeed`) and by the receiver and its
+  poller for their own lines, strictly (any value but unset, empty, `1` or `0` refuses to boot); `pi-dispatch cancel`,
+  the console and the panel read it too, and a value the worker would refuse writes nothing there and refuses nothing.
+  Files are reaped on `PI_LOG_RETENTION_DAYS` (0 keeps everything, by mtime, only `YYYY-MM-DD.jsonl` names, through
+  `lstat` so a symbolic link is never followed or removed) by the worker at its boot and on its retention sweep, and by
+  the receiver and its poller (`pi-dispatch-receiver poll`, which may run with neither), each at its start and once a
+  day (`LIFECYCLE_REAP_EVERY_MS`). The
+  receiver and its poller read `PI_LOG_RETENTION_DAYS` leniently (`lifecycleRetentionDays`): they never read it before
+  the feed and only prune the feed with it, so a value the worker would refuse keeps 30 days and logs
+  `lifecycle_retention_invalid` (the setting's name, never its value), never a refused boot.
+- **A line**: `{"v":1,"ts","event","writer","host",...}`: `ts` an ISO UTC time, `writer` one of `worker`, `receiver`,
+  `poller`, `cli`, `console` and `panel` (**AMENDED 2026-11-29 (#1136)**: the last three write only a job they remove
+  before it ran), `host` the writing process's host name as a worker on that host takes it (`workerName`,
+  `WORKER_NAME_RE`, else null), plus its event's fields (`LIFECYCLE_FIELDS`), every value an id, a time, a count or a
+  closed code. No title, body, comment, label text, message or path a payload chose. Every line is built through
+  `lifecycleLineOf`, which holds each field to its closed rule (`RUN_KINDS`, `DEFER_WHYS`, `RECORD_REASON_RE`,
+  `LIFECYCLE_OUTCOMES`, the forges, the item types, `WORKER_NAME_RE`, the run id and venue charsets, the trigger id
+  rule, whole safe integers): a value that fails is written as null, a drop's reason outside the list as `other`, and a
+  key the event does not carry is left out.
 
   | `event` | Written when | Fields |
   |---|---|---|
-  | `admitted` | at enqueue by the receiver or the poller; at first pickup for cron, local, CLI, console, chain and watch jobs | `jobId`, `kind` (a `RUN_KINDS` member), `trigger`, `target` |
-  | `deduplicated` | a delivery folded into a job already queued | `survivingJobId`, `windowEndsAt`, `trigger`, `target` |
-  | `dropped` | a delivery the receiver or the poller did not enqueue | `reason`, a member of the new frozen `RECEIVER_DROP_REASONS`, else `other`; the forge; and `target` only for a delivery whose signature verified, else null |
-  | `deferred` | a job put back to wait | `jobId`, `until`, `why` (a `DEFER_WHYS` code, `INT-DEFER-REASON-KEY`), `trigger`, `target` |
-  | `started` | a container started for an attempt | `jobId`, `host`, `venue`, `attempt`, `trigger`, `target` |
-  | `parked` | a job parked awaiting input | `jobId`, `trigger`, `target` |
-  | `ended` | a job's record reached a terminal state | `jobId`, `outcome`, `reason` (the record's reason code, or null when the record has none), `budgetReservedMicros`, `costMicros`, `trigger`, `target` |
+  | `admitted` | the receiver or the poller queued it, right after that add (they are the only producers that queue from another host's deliveries); else the worker, at the job's first pickup (`workerAdmits`, below); else, for a job removed before any pickup, the process that removed it (`lifecycleRemovalLines`) | `jobId`, `kind` (a `RUN_KINDS` member, null for a watch job, an answer draft or any other kind outside it), `trigger`, `target` |
+  | `deduplicated` | a delivery the receiver or the poller folded into a job already queued on its item and flow (the semantic window), right after that add | `survivingJobId`, `windowEndsAt` (when that window ends, an ISO time, null when the enqueue did not read it), `trigger`, `target` |
+  | `dropped` | a delivery whose signature verified and that the receiver or the poller did not enqueue (each `dropped` log line) | `reason`, a member of the new frozen `RECEIVER_DROP_REASONS`, else `other`; `forge`; `target`, the verified delivery's item read from its subset (`dropTargetOf`), null when the subset names no repository or number |
+  | `deferred` | `deferTo` put a job back on the delayed set and the move succeeded | `jobId`, `recoveryOf`, `until` (an ISO time), `why` (a `DEFER_WHYS` code, `INT-DEFER-REASON-KEY`), `trigger`, `target` |
+  | `started` | an attempt took its slot on this host, at the instant the record's `startedAt` names | `jobId`, `recoveryOf`, `venue` (the job's, else this worker's default), `attempt` (the record's, `attemptsMade + 1`), `trigger`, `target`; the host is the envelope's |
+  | `parked` | a run parked awaiting an answer (the processor's park sequence, `awaiting-input` or `awaiting-approval`) | `jobId`, `recoveryOf`, `trigger`, `target` |
+  | `ended` | the job ended, once: its record ended it (`recordRun`), never an attempt the queue retries or a run a recovery continues; or the queue ended it for good with no record of this process's (the completed or failed listener, `endUnrecorded`, or the stall rule below); or a person or a tool removed it before it ran (`lifecycleRemovalLines`, from `removeQueuedJob`, `removeHeldJob` and the local event reconciler) | `jobId`, `recoveryOf`, `outcome` (`LIFECYCLE_OUTCOMES`: the record's `completed`, `policy` or `failed`, or `removed`), `reason` (the record's reason code, or null when the record has none or there is no record), `budgetReservedMicros` (the record's `dollars.reservedMicros`), `costMicros` (its metered `tokens.cost` in micro-dollars rounded up, `meteredMicros`), `settledMicros` (what the dollar windows were charged at its settle, the record's `dollars.settledMicros`, which a floor can make more than the metered cost), `trigger`, `target` |
 
-  Every job line carries `trigger` (the trigger's id or index) and `target`, both from the job's own data: `target` is
-  `{ repo, number }` for a forge item (the repository forge-qualified, as `reads.repos` names it), `{ folder }` for a
-  local job, or null when the job has neither. So each line can be judged on its own, with no other line and no read
-  of Valkey, which is what lets a resident's copy be filtered line by line. A `deduplicated` line's fields are the
-  surviving job's. A cron job is admitted at its pickup, only at attempt 0 and never on a recovery, since a cron tick
-  has no enqueue a receiver sees.
+  Every job line carries `trigger` and `target`, both from the job's own data, the fields the run record reads for its
+  trigger attribution and target (`lifecycleJobFields`): `trigger` is the matched forge trigger's index
+  (`trigger.matched.index`, the record's `triggerIndex`), a cron schedule's or a local event listener's id
+  (`trigger.id`), or a watch rule's (`watch.ruleId`), held to `LIFECYCLE_TRIGGER_ID_RE`, the scheduler id rule the
+  readers of a cron id share (`SCHEDULER_ID_RE`, `[A-Za-z0-9._-]`, 1 to 200 characters), which every cron id the triggers
+  loader takes passes, a leading `.`, `_` or `-` included, and of which the local event and watch rule id rules are
+  subsets; `target` is `{ repo, type, number }` for a forge item (the
+  repository forge-qualified, `github:acme/web`, as `reads.repos` names it, and `type` the job data's `issue` or
+  `pull_request`, so a GitLab issue and merge request, or an Azure work item and pull request, of one number never look
+  alike, as the run record's separator keeps them apart), `{ folder }` for a local job, or null when the job has
+  neither. A recovery's lines (`<runId>.r<n>`) carry `recoveryOf`, the run it continues (the job id rule), so a reader
+  joins them to that run's; every other job's `recoveryOf` is null. So each line can be judged on its own, with no other
+  line and no read of Valkey, which is what lets a resident's copy be filtered line by line. **CORRECTED 2026-11-29
+  (#1136)**: a `deduplicated` line's `trigger` and `target` are the folded delivery's own; it said they are "the
+  surviving job's". The target is the same item either way (the window is keyed by the item and the flow), while the
+  surviving job's trigger may be another entry with the same flow, which no line could know without a read of Valkey.
+
+  **Who admits a job (AMENDED 2026-11-29, #1136, `workerAdmits`).** The receiver and its poller write `admitted` for
+  every job they create from a delivery, one line per replica, right after that replica's add, so a later replica's
+  throw or a wake notice's failed add leaves exactly the jobs that exist admitted. Every other job is admitted by the
+  worker at its first pickup: cron, local events, `pi-dispatch run`, the console's fires, re-runs and answers, parked
+  answers, forks, chains, watch jobs, a question's or a late message's continuation, and a duplicate notice. The rule,
+  decided from the job's own state and never from a feed read: attempt 0 (`attemptsMade`), the first move to active
+  (`attemptsStarted`, which BullMQ counts on every move to active, deferrals included), never a recovery
+  (`recoveryOf`), never a deferred-start wake notice (no request), and never a job the receiver queued, which is a
+  forge job queued under a semantic window (`deduplicationId`), whose delivery id is not one the console mints
+  (`console-`), and that is not a held reply the worker started (`replyReceivedAt`: the held settle sets it, and so
+  does the console's parked answer, whose `console-` delivery id makes it the worker's already). The worker's line is
+  written at the head of the pickup, before any gate, so a job deferred or refused at once has its admission ahead of
+  its other lines. The `console-` prefix is trusted as the delivery header's own; the header's charset is an older
+  question, and a signed body sent again with such a header gets an `admitted` line from both the receiver and the
+  worker.
+
+  **Every job that is admitted ends, and every job that ends was admitted (AMENDED 2026-11-29, #1136).** A job ends
+  in exactly one `ended` line: its record's (`recordRun`); else, when the queue ended it for good with no record of
+  this process's, the completed listener's (its returned outcome and reason) or the failed listener's (`failed`, no
+  reason), which this process knows by the jobs whose `ended` line `recordRun` wrote (`endedHere`, by id and enqueue
+  time); a lost-lock replay of a settled record writes none, since that record wrote it (`lifecycleEnded`). A terminal
+  stall writes `ended` (`failed`, no reason) only when THIS ATTEMPT HAS NO RECORD OF ITS OWN (`!recovered &&
+  !ownFailure`): an attempt whose own `failed` record is read there had its line written with that record. A job a
+  person or a tool removes while it is queued, delayed or held ends where it was removed: `pi-dispatch cancel` (writer
+  `cli`), the console (`console`) and the `/dispatch` panel and its tools (`panel`), each in its own host's feed through
+  `logsDirPath`, and the worker for a cancelled local event its reconciler removes, all with outcome `removed`, no
+  reason and no money; a job no worker ever picked up that the worker would have admitted gets its `admitted` line from
+  the same process first. The console's or panel's host may not be the host the job was queued for, so a removal's
+  lines can be on another host's feed than the job's other lines. A recovery is never admitted: its lines carry
+  `recoveryOf`, and the last line of a recovered run is the recovery's `ended`. Not covered, and said here: a delivery
+  sent again within the job retention after its job ended collides on its job id (`REQ-DEDUP-BY-DELIVERY-GUID`), so
+  the receiver writes `admitted` again after that job's `ended` and no other line follows (a reader treats `ended` as
+  final and keys on `jobId`); a delivery sent again while its job is still queued writes the same `admitted` line again;
+  a console retry of a failed job (`job.retry`) goes on after its `ended` with a new `started` and `ended` and no second
+  `admitted`; a watch job's `admitted` line names its rule with a null target, and its later lines, after the watch
+  resolves it, the folder it runs in; an attempt whose infrastructure failure the queue would have retried, recorded
+  as retrying, whose retry was then lost to a stall, has its own `failed` record and so no `ended` line; and a host
+  whose worker predates the feed writes none of its lines.
 - **The bound, checked with the largest fields**: the envelope (`v`, a 24-character ISO time, the longest event and
   writer words, a 64-character host by `WORKER_NAME_RE`) and every closed field (a 64-character reason token by
-  `RECORD_REASON_RE`, two amounts of at most 16 digits, the venue, an attempt count) take under 400 bytes, and a job id
-  and a trigger id of ordinary length (under 128 bytes each) leave over 1 KiB for the target. But a folder path, a
-  forge-qualified repository and a trigger id have no cap in the triggers file today, so the bound is held by rule, not
-  by arithmetic: a line that would pass 2048 bytes is written once more with `target: null`, and a line still too long
-  is refused and logged as `lifecycle_line_too_long` at most once an hour; neither is ever cut. A resident whose `reads`
-  names such a folder or repository therefore misses its lines, and the feed's docs say so.
+  `RECORD_REASON_RE`, three amounts of at most 16 digits, the venue, an attempt count) take about 400 bytes (405 at
+  their longest, keys included), and the job id, a recovery's run id and a trigger id are held to 200 characters each,
+  so a line with a null target stays under 1 KiB (1,005 bytes at most). But a folder path and a forge-qualified
+  repository have no cap in the triggers file, so the bound is held by rule, not by arithmetic: a line that would pass
+  2048 bytes is written once more with `target: null`, and a line still too long is refused and logged as
+  `lifecycle_line_too_long` (its event alone) at most once an hour; neither is ever cut. A resident whose `reads` names
+  such a folder or repository therefore misses its lines, and the feed's docs say so.
 - **Per host**: each host's feed holds what its own processes wrote. There is no merge across hosts. The feed is one
-  day file per host, appended by processes of ONE account, since each file is 0600 in a 0700 folder. A receiver run on
-  the host under the worker's account shares the worker's logs folder (`logsDirPath(env)`, `worker/src/config.mjs`).
-  The compose receiver, which today runs as the non-root `receiver` user with only `triggers.json` mounted
-  (`deploy/docker-compose.yml`), writes the feed only when it runs as the host account's uid with the host's
-  `lifecycle/` folder mounted, which the feed's docs show how to set up; otherwise it writes none, logs
-  `lifecycle_feed_unwritable` at most once an hour, and its `admitted`, `deduplicated` and `dropped` lines are lost.
-- **The reader**: `readLifecycleFeed({ after, limit, maxBytes })`, `after` a cursor `YYYY-MM-DD:<byte offset>`
-  (`parseLifecycleCursor`), at most 500 lines and 1 MiB per read; it skips a partial last line, which the next read
-  returns whole, and answers the next cursor. The console route `GET /api/lifecycle-feed?after=<cursor>`
-  (`INT-CONSOLE-STATE-API`) reads it, and is on the agent projection's allowlist.
-- **Residents**: each resident gets its own copy, written by the worker into `<residentsDir>/<name>/feed/`, filtered
-  line by line on the line's own `trigger` and `target`: a line is copied when its trigger is in `reads.triggers`, its
-  target's repository in `reads.repos`, or its target's folder is or lies inside a folder in `reads.folders`; a line
-  that matches none is not. The copy is mounted read-only at `/feed` (`INT-RESIDENT-RUNTIME-CONTRACT`). The host's file
-  is never mounted into any container.
+  day file per host, appended by processes of ONE account, since each file is 0600 in a 0700 folder. A receiver or
+  poller run on the host under the worker's account shares the worker's logs folder (`logsDirPath(env)`,
+  `worker/src/config.mjs`) and names the host as `workerName(env)` does. **AMENDED 2026-11-29 (#1136)**: no deploy file
+  changes. The compose receiver runs as the image's non-root `receiver` user with only `triggers.json` mounted
+  (`deploy/docker-compose.yml`), and writes the host's feed only with the override `docs/lifecycle-feed.md` shows (its
+  `user` set to the host account's uid and gid, `PI_LOGS_DIR` set inside it, and the host's `lifecycle/` folder
+  bind-mounted there). Without it there are two cases. With no `PI_LOGS_DIR` in its `.env`, `logsDirPath` resolves to the
+  user's own home in the container (`/home/receiver/.pi-dispatch/logs`), which it can write: the lines land in the
+  container's own layer, nothing is logged, and they are lost when the container is recreated. With a `PI_LOGS_DIR`
+  that names a host path (as `up` writes it) not mounted writable for that user, the write fails, it logs
+  `lifecycle_feed_unwritable` at most once an hour and serves on. Either way the host's feed has none of its
+  `admitted`, `deduplicated` and `dropped` lines.
+- **No line for an unverified request (CORRECTED 2026-11-29, #1136)**: `dropped` said its target is null for a delivery
+  whose signature did not verify, which implied a line for one. A request whose signature fails is answered before any
+  subset exists and writes no line: an unauthenticated sender must not be able to write to the host's disk at will.
+  Every drop line is the receiver's or the poller's own `dropped` log line, all after verification.
+- **The reader**: `readLifecycleFeed({ logsDir, after, limit, maxBytes, fs, now })`, `after` a cursor
+  `YYYY-MM-DD:<byte offset>` (`parseLifecycleCursor`: a real UTC day, a decimal offset with no leading zero), at most 500
+  lines and 1 MiB per read (a value outside its range read as the nearest bound, `maxBytes` no lower than one line). It
+  starts at the oldest day file when `after` is absent, skips a partial last line, which the next read returns whole,
+  rebuilds every line through `lifecycleLineOf` and passes over one that does not parse, and answers `{ lines, next }`.
+  It goes on into a later day's file only once the cursor's day ended `LIFECYCLE_DAY_GRACE_MS` (a minute) ago, so a
+  line still landing in it is not stepped over, and a day that ended that long ago and ends in a partial line has that
+  tail passed over. A malformed cursor is refused (`{ refused: "cursor-invalid" }`), never read as the start; a
+  well-formed cursor past the end of the feed (an offset past its day's file, a day with no file yet) answers no lines;
+  a folder or file it cannot read answers `{ unreadable: <code> }`. Day files are opened with `O_NOFOLLOW`. The console
+  route `GET /api/lifecycle-feed?after=<cursor>&limit=<n>` (`INT-CONSOLE-STATE-API`) reads the console host's feed with
+  it: a viewer's read, on the agent projection's allowlist (`agentReadProjection` keeps every field of every line but a
+  drop's `forge`, which it withholds from agents always, as it withholds a trigger's forge everywhere, so a drop with a
+  null target names its forge nowhere for an agent; it names a local folder by its last part; the route keeps a
+  recovery's `recoveryOf`), a malformed cursor, a `limit` outside 1 to 500, or any other or repeated parameter a 400, an
+  unreadable folder a 503 that names no path.
+- **Residents** (**PROPOSED**, the supervisor's PR): each resident gets its own copy, written by the worker into
+  `<residentsDir>/<name>/feed/`, filtered line by line on the line's own `trigger` and `target`: a line is copied when its
+  trigger is in `reads.triggers`, its target's repository in `reads.repos` (the item's `type` is not looked at), or its
+  target's folder is or lies inside a folder in `reads.folders`; a line that matches none is not. The copy is mounted
+  read-only at `/feed` (`INT-RESIDENT-RUNTIME-CONTRACT`). The host's file is never mounted into any container.
+- **Code evidence**: worker/src/lifecycle-feed.mjs -> makeLifecycleFeed, makeLifecycleFeedReaper, readLifecycleFeed,
+  parseLifecycleCursor, lifecycleLineOf, lifecycleJobFields, lifecycleAdmittedFields, lifecycleRemovalLines,
+  lifecycleFollows, workerAdmits, RECEIVER_DROP_REASONS, LIFECYCLE_TRIGGER_ID_RE; worker/src/defer-write.mjs ->
+  makeDeferTo (`feed`, the `deferred` line after the move); worker/src/index.mjs -> makeProcessor (`admitted` at the
+  head of `processor`, `started` beside `runningJobs.add`, `settledReplay`'s `lifecycleEnded`); worker/src/processor.mjs
+  -> the park sequence (`parked`); worker/src/start.mjs -> the feed built once (`makeLifecycleFeed`,
+  `deps.lifecycleFeed`, `deps.defaultVenue`, `deps.lifecycleEnded`), `recordRun` (`ended`, `markEnded`), the completed
+  and failed listeners (`endUnrecorded`), the stall branch (`!recovered && !ownFailure`), the local event reconciler's
+  `onRemoved`, the reaper at boot and in the retention sweep; worker/src/cancel-state.mjs -> removeQueuedJob,
+  removeHeldJob (`feed`); worker/src/cancel-cli.mjs -> cancelLifecycleFeed, runCancel; worker/src/local-event-store.mjs
+  -> reconcile, startLocalEventReconciler (`onRemoved`); worker/src/config.mjs -> lifecycleFeedEnabled;
+  worker/src/queue.mjs -> enqueueForgeJob (`windowEndsAt`); receiver/src/receiver.mjs -> fanout (`admitted` and
+  `deduplicated` per add), wakeOnlyOr, the four arms' drop sites, dropTargetOf; receiver/src/poller.mjs -> gate,
+  startPoller (`lifecycleFeed`, `reapLifecycleFeed`); receiver/src/config.mjs -> lifecycleRetentionDays;
+  receiver/src/start.mjs -> startReceiver (the feed and its reaper); admin/src/console/lifecycle-api.mjs ->
+  getLifecycleFeed, parseLifecycleQuery, operatorLifecycleFeed; admin/src/job-actions.mjs -> cancelQueuedJob;
+  admin/src/read-model.mjs -> cancelHeldJob; admin/src/console/actions.mjs -> the cancels' `lifecycleFeed`;
+  admin/src/tool-actions.mjs -> executeToolAction; admin/src/dashboard.ts -> createDashboardDeps (`cancelHeld`);
+  admin/src/agent-read.mjs -> agentReadProjection. Tests: worker/test/lifecycle-feed.test.mjs,
+  lifecycle-feed-worker.test.mjs, start-wiring.test.mjs, cancel-state.test.mjs, cancel-cli.test.mjs, cli.test.mjs,
+  local-event-store.test.mjs ("issue #1136"); receiver/test/lifecycle-feed-receiver.test.mjs, poller.test.mjs,
+  start.test.mjs ("issue #1136"); admin/test/console-lifecycle-feed.test.mjs, console-actions.test.mjs,
+  cancel-queued.test.mjs, held.test.mjs, tool-actions.test.mjs, audited-write.test.mjs ("issue #1136").
 - **Traces to**: `REQ-RESIDENT-SERVICES`, `REQ-OPERATOR-FAILURE-NOTIFICATION`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-DEFER-REASON-KEY`, `INT-CONSOLE-STATE-API`, `DES-RESIDENT-SUPERVISOR`.
 
@@ -14359,15 +14482,26 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-STATE-API
 
-**Residents and the lifecycle feed (AMENDED 2026-11-29, #1136, PROPOSED, spec only).** The state gains a `residents`
+**Residents and the lifecycle feed (AMENDED 2026-11-29, #1136, PROPOSED, spec only, but for the feed's route, LANDED).** The state gains a `residents`
 field: one row per resident a live worker supervises, read from `resident:status:<name>` (name, purpose, host, state
 as its closed word, the current segment's start, the heartbeat's age, restarts, today's spend against its hold, the
 credentials it holds by name, its exchange partner) and its newest segments from `resident:segments:<name>`, on the
 agent projection's allowlist as ids, times, counts and closed words; the entry itself is shown as text with no edit
 control. A resident's feed copy and audit rows are read only by a console on the resident's own host; elsewhere the
-page names that host. `GET /api/lifecycle-feed?after=<cursor>` reads
-the host's feed (`INT-JOB-LIFECYCLE-FEED`), also on the agent projection's allowlist. Pause and resume are the
-actions of `INT-CONSOLE-AUDIT-LOG`'s resident amendment. None of this exists until the feed's and the console's PRs.
+page names that host. `GET /api/lifecycle-feed?after=<cursor>&limit=<n>` reads the console host's job lifecycle feed
+(`INT-JOB-LIFECYCLE-FEED`), also on the agent projection's allowlist: **LANDED 2026-11-29 (#1136)**, a viewer's read
+answering `{ lines, next }` (at most `limit` lines, 1 to 500, 500 when left out), every line rebuilt through the feed's
+own rules; a malformed cursor, a `limit` outside its range, or any other or repeated parameter is a 400, never read as
+the start, a well-formed cursor past the end of the feed answers no lines, and a feed folder the console cannot read is
+a 503 that names no path (`admin/src/console/lifecycle-api.mjs`, `getLifecycleFeed`). The agent projection keeps every
+field of a line (`event`, `ts`, `survivingJobId`, `windowEndsAt` and `until` join its string keys, a trigger id passes
+the feed's own id rule, `LIFECYCLE_TRIGGER_ID_RE`, the drop reasons join its reason tokens, and the route keeps a
+recovery's `recoveryOf`) but a drop's `forge`, which it withholds from agents always, as it withholds a trigger's forge
+everywhere (a drop with a null target names its forge nowhere for an agent), and names a local job's folder by its last
+part, as it does everywhere. The console writes the feed only for a job its cancels remove before it ran
+(`operatorLifecycleFeed`, writer `console`), into the logs folder the route reads. Pause and resume are the actions
+of `INT-CONSOLE-AUDIT-LOG`'s resident amendment. The feed's route has landed; the `residents` field, the resident pages
+and the actions do not exist until the console's PR.
 
 **Local event views (#911).** The existing Runs `trigger` filter also accepts `event:<forge>:<id>`:
 `forge` is one `FORGE_KINDS` member and `id` matches `LOCAL_EVENT_ID_RE`. It selects only local records
@@ -17073,6 +17207,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#1136) | The job lifecycle feed's build. **LANDED**: `INT-JOB-LIFECYCLE-FEED` (residents' filtered copies stay PROPOSED until the supervisor's PR): the leaf module and its exports, the day files 0700 and 0600 with one `O_APPEND` per line of at most 2048 bytes, measured on APFS (4 runs of 2 to 8 processes, 200,000 lines, every line whole) and run on Linux by CI, every field held to its closed rule (a failing value null, a drop's unknown reason `other`), the rewrite with a null target then the hourly `lifecycle_line_too_long` refusal, the hourly `lifecycle_feed_unwritable`, `PI_LIFECYCLE_FEED` read strictly by the worker and the receiver, the reaper of the worker, the receiver and its poller, the cursor reader with its day grace and `O_NOFOLLOW`, `started` at the record's `startedAt` with the job's venue or the worker's default, and exactly one `ended` per job: a record's (never a retried attempt or a run a recovery continues) with `dollars.reservedMicros`, the metered cost and `dollars.settledMicros`, else the completed or failed listener's for a job the queue ended with no record of this process's (`endUnrecorded`, `endedHere`, none after a lost-lock replay), else a terminal stall's only when that attempt has no record of its own, and a removal's (`removed`). **CORRECTED**: the console's queued jobs write no `admitted` line (the worker admits every job but the receiver's and the poller's at its first pickup, by a rule read from the job's own state, `workerAdmits`: attempt 0, the first move to active, never a recovery, never a wake notice, never a forge job queued under a semantic window with a non-console delivery id that is no held reply); a `deduplicated` line's trigger and target are the folded delivery's, not the surviving job's; a request whose signature fails writes no line, so `dropped` is written only after verification with the delivery's item or null. **AMENDED**: `writer` is `worker`, `receiver`, `poller`, `cli`, `console` or `panel`, the last three writing only a job they remove before it ran (`lifecycleRemovalLines`: `ended` with outcome `removed`, after an `admitted` line when no worker ever picked the job up), each in its own host's feed; the receiver and the poller write each add's line right after that add, so a failed later replica or wake notice leaves the jobs that exist admitted; a forge target is `{ repo, type, number }`; a recovery's lines carry `recoveryOf`; a trigger id is any cron id the loader takes (`LIFECYCLE_TRIGGER_ID_RE`); the receiver and the poller read `PI_LOG_RETENTION_DAYS` leniently (`lifecycle_retention_invalid`); no deploy file changes, and the compose receiver's two cases without the documented override (lines in its own container layer, or `lifecycle_feed_unwritable`) are stated; what the rule does not cover is listed (a redelivery after its job ended, a console retry, a watch job's resolved target, an infrastructure retry lost to a stall). **AMENDED**: `INT-CONSOLE-STATE-API` (the lifecycle feed route LANDED: a viewer's read, `limit` 1 to 500, 400 for a malformed cursor or parameter and no lines for a well-formed cursor past the end, 503 naming no path, the agent projection's new string keys, trigger id rule and drop reason tokens, a recovery's `recoveryOf` kept, a drop's `forge` withheld from agents always; the console writes the feed only for a job its cancels remove; the `residents` field and actions still PROPOSED). **UNCHANGED, checked**: `INT-DEFER-REASON-KEY` (the key, its fields and `DEFER_WHYS` are unchanged; `deferTo` also writes the feed's `deferred` line after a move that succeeded), `INT-RUN-HISTORY-FILE-CONTRACT` (no record field changes: the feed reads `reason`, `dollars.reservedMicros`, `dollars.settledMicros`, `tokens.cost` and `recoveryOf`; a removal still writes no record), `INT-WEBHOOK-PAYLOAD-SUBSET` (the drop target reads fields the subsets already carry), `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-CONSOLE-AUDIT-LOG` (the route is a read and audits nothing; a cancel's audit rows are unchanged). **Code evidence**: worker/src/lifecycle-feed.mjs -> makeLifecycleFeed, makeLifecycleFeedReaper, readLifecycleFeed, parseLifecycleCursor, lifecycleLineOf, lifecycleJobFields, lifecycleAdmittedFields, lifecycleRemovalLines, lifecycleFollows, workerAdmits, RECEIVER_DROP_REASONS, LIFECYCLE_TRIGGER_ID_RE; worker/src/defer-write.mjs -> makeDeferTo; worker/src/index.mjs -> makeProcessor, settledReplay; worker/src/processor.mjs -> runJob's park sequence; worker/src/start.mjs -> startWorker, recordRun, endUnrecorded, the stall branch; worker/src/cancel-state.mjs -> removeQueuedJob, removeHeldJob; worker/src/cancel-cli.mjs -> cancelLifecycleFeed, runCancel; worker/src/local-event-store.mjs -> reconcile, startLocalEventReconciler; worker/src/config.mjs -> lifecycleFeedEnabled; worker/src/queue.mjs -> enqueueForgeJob; receiver/src/receiver.mjs -> fanout, wakeOnlyOr, dropTargetOf; receiver/src/poller.mjs -> gate, startPoller; receiver/src/config.mjs -> lifecycleRetentionDays; receiver/src/start.mjs -> startReceiver; admin/src/console/lifecycle-api.mjs -> getLifecycleFeed, operatorLifecycleFeed; admin/src/job-actions.mjs -> cancelQueuedJob; admin/src/read-model.mjs -> cancelHeldJob; admin/src/console/actions.mjs -> withRules; admin/src/tool-actions.mjs -> executeToolAction; admin/src/dashboard.ts -> createDashboardDeps; admin/src/agent-read.mjs -> agentReadProjection. |
 | 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **NEW, PROPOSED**: `INT-RESIDENTS-BLOCK` (the `residents` block keyed by a name matching `^[a-z][a-z0-9-]{0,22}[a-z0-9]$` with no `--` and no `pi-`, strict keys, the model and writer sides, the field table with `venue` required and caps of 8 `egress` hosts and 4 `privateEndpoints` for the grant helper's 16-line read, load refusals of shape only including the either/or rule and every cross-side pairing, pre-start refusals for everything that needs the deployment or the disk (image capabilities, catalog and pricing with Radius `pi-decision` refused first as unlisted, allowlist, day cap, size maxima, overlaps), the first `TRIGGERS_BLOCK_VERSIONS` row `{ residents: 14 }` and its cost and upgrade order, and every triggers writer carrying the block by value); `INT-RESIDENT-RUNTIME-CONTRACT` (the `resident` image capability, which requires `exitAuth` and on the writer side `credentialRefresh`, and its `CAPABILITY_GATES` row, resident mode under `PI_RESIDENT=1`, keyless dispatch with no models, baked-in extensions only, the mounts table, the env, what the operator's code may rely on, the exit codes as the supervisor reads them with a line after the worker's own SIGTERM trusted, a runner backstop past the segment's end, and the Keys table: the lease, generation, pause hash, status, segments, budget days and ledger, each with its shape, writer, lifetime, fencing and backup); `INT-JOB-LIFECYCLE-FEED` (`<logs>/lifecycle/YYYY-MM-DD.jsonl`, 0700 and 0600, one append per line of at most 2048 bytes, never cut, a too-long line retried with a null target and then refused, never throwing, `PI_LIFECYCLE_FEED=0`, the seven events with `trigger` and `target` on every job line, the new `RECEIVER_DROP_REASONS`, cron admitted at pickup, per-host files of one account with no transport and no Valkey key, a compose receiver writing only as the host account's uid with the host's folder mounted, the cursor reader, the console route, residents' copies filtered line by line). **AMENDED, PROPOSED**: `INT-TRIGGERS-FILE-CONTRACT` (version 14 through the block row, after #917's 13, and the near-miss rule), `INT-RUNNER-EXIT-CODE-PROTOCOL` (`unansweredBoundMicros`, the children's included, and `inflightBoundMicros` under the `resident` capability, added to `TOKEN_KEYS`; `resident-hold-spent` and `resident-model-unlisted`; a resident's line trusted after the worker's own SIGTERM; one key per container, never re-keyed), `INT-CREDENTIAL-DROP` (the resident drop folder on a `credentialRefresh` image, the same v1 shape with `subscriptions: []`, armed without an activity channel, withdrawal as `forge: null` at the next `seq` before the stop, and the runner removing the GitHub names on it, which today's runner does not do), `INT-RUN-HISTORY-FILE-CONTRACT` (one record per segment, `<logs>/residents/<name>.s<n>.json`, whose reasons hold no `lease-lost`, a lost lease's segment recorded `crashed` by the next holder, and the resident audit file), `INT-RUN-BUDGET-LEDGER` (the `resident:budget:<name>:<YYYY-MM-DD>` family through a key prefix, and the `resident:budget-days:<name>` set), `INT-CONSOLE-STATE-API` (the `residents` field and the lifecycle feed route, both on the agent projection's allowlist), `INT-CONSOLE-AUDIT-LOG` (`resident-pause` unattended and `resident-resume` confirm, `write` rows of those kinds registered by the console's PR in `admin/src/action-policy.mjs` and `REQ-OPERATOR-CONSOLE-ACTIONS`; the kill switch covers residents). **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` and `INT-CONTAINER-RUNTIME-CONTRACT` (no job mount, env or flag changes; a resident has its own contract), `INT-EGRESS-POLICY-CONTRACT` and `INT-PRIVATE-ENDPOINTS-FILE-CONTRACT` (to be AMENDED by the supervisor's PR for the static resident lines and the `pi_resident` ACL in the rendered include, not claimed unchanged in that future scope), `INT-DEFER-REASON-KEY` (the feed names its codes; its tables are unchanged), `INT-SANDBOX-CONTRACT`, `INT-LIVE-PROBE-CONTRACT`, `INT-SESSION-STORE-CONTRACT`, `INT-STEER-INBOX-CONTRACT` (a resident gets no steering), `INT-HOST-REGISTRY-CONTRACT`; `CONSOLE_AUDIT_ACTIONS` gains nothing. |
 | 2026-11-29 (#917) | **NEW `INT-QUESTION-STATE-CONTRACT`**: the question contract leaf (keys, cues and their fixed words, options, bounds, the file), the record store's six key families (the decision key a retried answering job finds its record by), the record's fields (`openedAt`, `answer.claimBy`) and states (`expired` by `unclaimed`), a run's view of its record (`questionStateForRun`, `asked-again`), an operator's withdraw of an answered record, its transitions by compare-and-set and their caps, the signed handoff, job data 15 (`questionAnswer`, `questionContinuation`) and the fixed comments. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: a Questions bullet, the tool's `key`, `cue`, `options` and `question`, `withdraw_question`, both names reserved, `question.json` and its signed `askDigest` at an exit `0` only; and the `loaded` paragraph's measured `full` size, 4,289 to 4,309 characters, `withdraw_question` being a job tool. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a Questions bullet, `PI_AWAIT_INPUT=fresh`, the session folder staged for every fresh-mode job, and event.json's `question`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: fresh mode's pairings and version 13. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional `question` and `questionsWithdrawn` keys, six new tokens in the `reason` enum, and the record's measured worst `loaded`, 21,322 to 21,342 bytes. UNCHANGED, checked: `INT-APPROVAL-STATE-CONTRACT`, `INT-SESSION-STORE-CONTRACT` (resume mode's transcript, its `question-ref.json` now written in resume mode only). **Code evidence**: worker/src/question-contract.mjs; worker/src/question-record.mjs -> makeQuestionStore, questionKeys, questionStateForRun; worker/src/question-runtime.mjs -> readQuestionHandoff, continuationFields, ITEM_GONE_STATUSES; worker/src/run-history.mjs -> parseExitAskDigest, questionRecordOf, questionsWithdrawnOf, buildRecord; worker/src/run-container.mjs; worker/src/env-allowlist.mjs; worker/src/triggers.mjs -> TRIGGER_VALUE_VERSIONS, isFreshAskRun; worker/src/job-data-version.mjs; worker/src/queue.mjs -> forgeJobOf; image/runner/src/await-input.mjs; image/runner/src/config.mjs; image/runner/run-job.mjs; image/runner/src/loaded.mjs; worker/src/loaded-record.mjs. |
 | 2026-11-28 (#1078) | UNCHANGED, checked: `INT-MODEL-SELECTION-STATE`. A pool's canonical policy digest stays order-free and without weights, so a reorder or a weight-only edit refuses no queued run, and adding or removing a candidate refuses it; the console's trigger edit preview now says so of each job in line by asking the worker's own check (`makeCheckModelSelectionPolicy`, exported as `./model-selection-policy`), whose rule and reason are unchanged. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (no field, version or job data change). **Code evidence**: worker/src/model-selection-policy.mjs -> makeCheckModelSelectionPolicy, samePool; worker/package.json -> exports; admin/src/read-model.mjs -> readTriggerSkew. |

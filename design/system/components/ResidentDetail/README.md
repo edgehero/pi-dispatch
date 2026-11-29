@@ -1,6 +1,6 @@
 One resident in full, here triage. The page answers what it is doing, what it has spent and why, and what it may reach and hold; its entry is shown as text that only a person changes.
 
-**Needs a decision (#1136), specs only.** Nothing here is built. It draws `DES-RESIDENT-SUPERVISOR`'s segments and settlement, `INT-RESIDENT-RUNTIME-CONTRACT`'s mounts and environment, and `INT-JOB-LIFECYCLE-FEED`'s per-resident copy, all proposed in issue #1136.
+**Planned (#1136).** Only the job lifecycle feed it reads is built; nothing on this card is. It draws `DES-RESIDENT-SUPERVISOR`'s segments and settlement, `INT-RESIDENT-RUNTIME-CONTRACT`'s mounts and environment, and `INT-JOB-LIFECYCLE-FEED`'s per-resident copy, all proposed in issue #1136 (the feed itself is built; each resident's copy is not).
 
 **How a person uses it.**
 - **The title bar** gives its name, its purpose in one sentence, its state, and *Pause*.

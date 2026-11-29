@@ -11,6 +11,7 @@ import { switchAnsweredSentence, switchShortCauseSentence } from "./words.mjs";
 import { authorizeTransition } from "./action-policy.mjs";
 import { agentActor, panelAudit, auditedWrite, AUDIT_REFUSAL } from "./audited-write.mjs";
 import { readJobsData } from "./console/job-data.mjs";
+import { operatorLifecycleFeed } from "./console/lifecycle-api.mjs";
 import { allocRedis, allocNow, envelopeProblem } from "./insights-assembly.mjs";
 import { gateDialogs } from "./dialog-gate.mjs";
 import { builtinModel } from "@edgehero/pi-dispatch/model-catalog";
@@ -185,7 +186,7 @@ export function switchPartialRefusal(paused, short, sent, errored = false, cause
 }
 
 /** The grant is captured at extension registration, never reconstructed from deployment configuration. */
-export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [] } = {}) {
+export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed } = {}) {
   if (["priorities-set", "allocation-revert", "envelope-set"].includes(TOOL_ACTIONS[name]) && now === Date.now) now = () => allocNow().getTime();
   const allocationModel = { ...readModel };
   // `readAllocations` with them (issue #987): the envelope preview reads the expected digest, on the client its write uses.
@@ -224,7 +225,9 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     if (!action) throw publicToolRefusal("this tool has no declared console action");
     const toolPlans = { ...writePlans };
     for (const fn of ["planTriggerEdit", "planTriggerDelete", "planPauseWindowEdit", "planPauseWindowDelete", "planLimitEdit", "planLimitDelete"]) toolPlans[fn] = (args) => writePlans[fn]({ ...args, surface: "tool", ...(fn === "planLimitEdit" && interactive && typeof sizingNoteFn === "function" ? { sizingNoteFn } : {}) });
-    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }) }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, log: () => {} };
+    // Issue #1136: a job a tool's cancel removes before it ran ends in this host's job lifecycle feed, as the panel's.
+    const lifecycleFeed = injectedFeed !== undefined ? injectedFeed : operatorLifecycleFeed({ logsDir: paths.logsDir, env, writer: "panel", now });
+    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, log: () => {} };
     // Tool-proof fields remain refused even when a person would confirm a tool call. The console's add
     // planner uses its own caller label, so validate the model's request through the tool planner first.
     if (name === "dispatch_trigger_add" || name === "dispatch_trigger_edit") {

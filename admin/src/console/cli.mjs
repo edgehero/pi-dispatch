@@ -49,6 +49,7 @@ import { shellWord } from "./link.mjs";
 import { makeAnswererService } from "../answerer-data.mjs";
 import { readAgentWritesToday } from "../agent-write-count.mjs";
 import { readSandboxGateways } from "../sandbox-gateways.mjs";
+import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
@@ -1102,6 +1103,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     plans: m.writePlans ?? null,
     paths: side.paths,
     env: side.env,
+    // Issue #1136: where a job this console removes before it ran writes its job lifecycle feed lines (`writer` console):
+    // this host's logs folder, the one `/api/lifecycle-feed` reads.
+    lifecycleFeed: operatorLifecycleFeed({ logsDir: config.logsDir, env: side.env, writer: "console", now }),
     grantsEnv: shellEnv,
     fleet,
     killSwitchPlanFn,

@@ -115,7 +115,7 @@ OTHER_RUNS = {
 
 PARKED_QUESTION = "Should the export rate limit apply per API key or per account? The issue mentions both."
 
-# Residents (#1136, needs a decision): long-running services an operator reviewed, supervised by their worker outside
+# Residents (#1136, planned): long-running services an operator reviewed, supervised by their worker outside
 # the job slots. Only gen_residents.py reads this: no built card draws a resident, because none is built. Both run on
 # mini2, venue local, and share one exchange: triage writes actions that labeler reads, and labeler writes receipts
 # that triage reads. triage is the model side (a decision model and a chat model, under a day hold it spent at 14:52);

@@ -32,7 +32,7 @@ Start with **Start here**: the concept map shows how the pieces connect, the glo
 | Configuration | Configuration, Secrets, Connections, Project detail, what a project's runs load by host (#800), Updates |
 | Access and audit | Sign-in, Access states (one-time link, operator, viewer, read-only), Audit, Error |
 | Phone | Overview, Runs, Parked, Spend, Run live, Fleet, Triggers, Parked with a draft, Zero touch |
-| Planned and proposed | Dispatchers (#776, specs only): durable services with fresh Jev decision containers or bounded ordinary LLM jobs, only starting listed local read-only jobs and proposing triggers for a person; a resident decision container for dispatchers and forge starts are rejected, long LLM runs deferred. Residents (#1136, needs a decision, specs only): Residents as a tab of Fleet, Resident detail, Residents as a viewer and on a phone; an operator's own reviewed code in one long-running container, supervised outside the job slots, with one kind of credential and spend in segments |
+| Planned and proposed | Dispatchers (#776, specs only): durable services with fresh Jev decision containers or bounded ordinary LLM jobs, only starting listed local read-only jobs and proposing triggers for a person; a resident decision container for dispatchers and forge starts are rejected, long LLM runs deferred. Residents (#1136, planned; its job lifecycle feed is built): Residents as a tab of Fleet, Resident detail, Residents as a viewer and on a phone; an operator's own reviewed code in one long-running container, supervised outside the job slots, with one kind of credential and spend in segments |
 | Components | Shell, Status, Actions and confirm, Cards and banners, Data table, Facts and levels, Timeline and waitlists, Transcript, Fields, diff and command, Confirm states, Live states |
 
 Each screen is built only from `components/bundle.css`, the page kit's helpers and a small page style. Its README says how a person uses it, which panels it has, what the server provides, what a viewer sees, and which data is sample.
@@ -53,7 +53,7 @@ Each screen is built only from `components/bundle.css`, the page kit's helpers a
 | Look inside a run's workspace | What opens, where, and until when it is kept | **Open in Terminal** (or copy the command) |
 | Make a project zero touch | Its touch rate against the goal, the causes, the questions it keeps asking | **Add to the trigger's instructions** or **Save as a standing answer** |
 | Use a drafted answer | The draft on the run page, the sources it cites, why it may draft | **Preview answer**, then Confirm, as for any answer |
-| Keep a resident healthy (#1136, needs a decision) | Its state, its heartbeat's age, its restarts in the window, and its spend against its day hold | **Pause**, or **Resume** with Confirm (paid: it admits from the entry as it reads now) |
+| Keep a resident healthy (#1136, planned) | Its state, its heartbeat's age, its restarts in the window, and its spend against its day hold | **Pause**, or **Resume** with Confirm (paid: it admits from the entry as it reads now) |
 
 ## Coverage of the console in the repo
 
@@ -99,7 +99,7 @@ Every page, panel, state and write of the console has a place here.
 | HTML error pages: 404, 421 | Error |
 | Every write: preview, reserve sentences, ticket expiry, refusals, bulk results, audit row, undo | Actions and confirm, Confirm states |
 | Live updates: the live pill, panels kept still while in use, read failures, stale data, the transcript stream, stream limits | Live states |
-| Residents (#1136, needs a decision): not in the console yet. Each resident's state, segment, heartbeat, restarts, spend or credential and partner; its segments and how each settled; its lifecycle feed copy; its entry as read-only text; pause and resume | Residents, Resident detail, Residents as a viewer, Residents on a phone |
+| Residents (#1136, planned): not in the console yet. Each resident's state, segment, heartbeat, restarts, spend or credential and partner; its segments and how each settled; its lifecycle feed copy; its entry as read-only text; pause and resume | Residents, Resident detail, Residents as a viewer, Residents on a phone |
 
 What this design asks the repo for, because the repo cannot do it yet:
 - why a session ended on `/login` (#711);
@@ -115,8 +115,8 @@ What this design asks the repo for, because the repo cannot do it yet:
 - Triggers as a page of its own, with Watch as its second tab;
 - delivery health for webhooks, which the receiver does not publish;
 - what a trigger's jobs get, resolved per host, and a person-only edit of it from the trigger page, with `run.excludeExtensions` and `run.excludeExtensionTools` (#800);
-- residents (#1136, needs a decision): an operator's reviewed service in one long-running container, which its worker starts, bounds, meters, renews credentials for, stops and shows outside the job slots, with a `resident:status` key the console reads and `resident-pause` and `resident-resume` actions;
-- a job lifecycle feed (#1136): each host's admitted, deduplicated, dropped, deferred, started, parked and ended lines as ids and codes, every job line naming its trigger and target, read by `GET /api/lifecycle-feed`;
+- residents (#1136, planned; the job lifecycle feed they read is built): an operator's reviewed service in one long-running container, which its worker starts, bounds, meters, renews credentials for, stops and shows outside the job slots, with a `resident:status` key the console reads and `resident-pause` and `resident-resume` actions;
+- a job lifecycle feed (#1136, built): each host's admitted, deduplicated, dropped, deferred, started, parked and ended lines as ids and codes, every job line naming its trigger and target, read by `GET /api/lifecycle-feed`;
 - the changes residents make to Built cards, once they are built: a crash-looping resident in Overview's needs you, the resident reservation on Host detail and Fleet, the kill switch covering residents, and residents' share of memory on Spend capacity. Those cards stay as they are until then, because a Built card draws only what is in main;
 
 The original #753 proposals are implemented by #770 (Zero touch), #771 (native sandbox handoff and preparation) and #772 (cited answer drafts a person sends). Their integration counts a confirmed draft, including an edited one, once on its source workload run in the selected covered interval. Unsent drafts and helper runs add none.

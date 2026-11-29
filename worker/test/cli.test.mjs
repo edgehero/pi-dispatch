@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -142,7 +142,8 @@ test("runQueuedLine says a deduplicated run queued nothing, with the first job's
 
 test("run twice in one minute: the second says an identical run was queued and queued nothing (#524)", { skip: process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL" }, async () => {
 	const dir = gitRepo({ dirty: false });
-	const env2 = { VALKEY_URL: process.env.VALKEY_TEST_URL };
+	// The cleanup cancel below writes the removed job's lifecycle lines (issue #1136) into a logs folder of the test's own.
+	const env2 = { VALKEY_URL: process.env.VALKEY_TEST_URL, PI_LOGS_DIR: tempDir("cli-logs-") };
 	const now = () => new Date("2026-10-02T10:15:20Z"); // both runs inside one minute, by construction
 	let out = "";
 	const write = (chunk) => ((out += chunk), true);
@@ -319,7 +320,8 @@ test("cancel removes a queued job against a real Valkey (VALKEY_TEST_URL) -- the
 	// Enqueue a real local job (no worker is draining, so it sits waiting), then cancel it by id and
 	// verify the second cancel finds nothing: the first one really removed it, neighbours untouched.
 	const dir = gitRepo({ dirty: false });
-	const env2 = { VALKEY_URL: process.env.VALKEY_TEST_URL };
+	const logsDir = tempDir("cli-logs-");
+	const env2 = { VALKEY_URL: process.env.VALKEY_TEST_URL, PI_LOGS_DIR: logsDir, PI_WORKER_NAME: "cli-host" };
 	let out = "";
 	const write = (chunk) => ((out += chunk), true);
 	assert.equal(await main(["run", dir, "--task", "sit there", "--force"], env2, { write }), 0);
@@ -329,6 +331,11 @@ test("cancel removes a queued job against a real Valkey (VALKEY_TEST_URL) -- the
 	assert.equal(await main(["cancel", jobId], env2, { write }), 0, "a waiting job cancels clean");
 	assert.match(out, /never ran; no record written/);
 	assert.equal(await main(["cancel", jobId], env2, { write }), 1, "the job is really gone; a second cancel refuses");
+	// Issue #1136: the job never reached a worker, so the cancel that removed it wrote both of its lifecycle lines, as the
+	// cli, under this host's name: admitted, then ended removed. The refused second cancel wrote none.
+	const lines = readdirSync(join(logsDir, "lifecycle")).flatMap((f) => readFileSync(join(logsDir, "lifecycle", f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
+	assert.deepEqual(lines.map((l) => [l.event, l.writer, l.host, l.jobId, l.kind ?? l.outcome]), [["admitted", "cli", "cli-host", jobId, "local"], ["ended", "cli", "cli-host", jobId, "removed"]]);
+	assert.deepEqual(lines[1].target, { folder: dir });
 });
 
 test("run fails FAST (does not hang) when Valkey is unreachable", { skip: needsDeps }, async () => {

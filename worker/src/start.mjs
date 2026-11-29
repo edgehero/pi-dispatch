@@ -18,6 +18,8 @@ import { makeQuestionGroupRuntime } from "./question-group-runtime.mjs";
 import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
+import { meteredMicros } from "./dollar-budget.mjs";
+import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob } from "./queue.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
@@ -229,6 +231,9 @@ const WORKER_VERSION = (() => {
 // `makeWatchCloser` lives in its own module since issue #301 (the receiver's triggers watch registers
 // the same handle); re-exported here so every existing importer keeps its address.
 export { makeWatchCloser } from "./watch-closer.mjs";
+
+/** How many jobs whose `ended` line `recordRun` wrote are remembered until their queue move (issue #1136, `endedHere`). */
+const ENDED_HERE_MAX = 4096;
 
 /** The bound on `recordRun`'s final status edit for an attempt that registered no commenter, as the commenter's own. */
 const STATUS_UNREGISTERED_EDIT_MS = 4_000;
@@ -962,6 +967,12 @@ export async function startWorker(
 		extraBackends = [],
 		makeLogSink: makeLogSinkFn = makeLogSink,
 		makeRecordWriter: makeRecordWriterFn = makeRecordWriter,
+		// Issue #1136: the job lifecycle feed's writer and the reaper of its day files, seams so a wiring test writes and
+		// removes nothing in a logs folder.
+		makeLifecycleFeed: makeLifecycleFeedFn = makeLifecycleFeed,
+		makeLifecycleFeedReaper: makeLifecycleFeedReaperFn = makeLifecycleFeedReaper,
+		// The local event reconciler's loop, a seam so a wiring test sees the removal hook it is started with.
+		startLocalEventReconciler: startLocalEventReconcilerFn = startLocalEventReconciler,
 		makeRunMirror: makeRunMirrorFn = makeRunMirror,
 		// Issue #761: the portfolio snapshot's factory, a seam so a wiring test sees the run index cap it is handed.
 		makePortfolioSnapshot: makePortfolioSnapshotFn = makePortfolioSnapshot,
@@ -1740,6 +1751,10 @@ export async function startWorker(
 	// reaper above never reaches (it reaps the top-level `.log` and `.json` only). Never throws, so no double wrap.
 	const reapAllocationLogs = makeAllocationLogReaper({ logsDir: config.logsDir, retentionDays: config.logRetentionDays, log });
 	await reapAllocationLogs();
+	// Issue #1136: the job lifecycle feed's day files (`lifecycle/YYYY-MM-DD.jsonl`), on the same retention, which the log
+	// reaper never reaches either. The receiver reaps them too, for a host that runs it without a worker. Never throws.
+	const reapLifecycleFeed = makeLifecycleFeedReaperFn({ logsDir: config.logsDir, retentionDays: config.logRetentionDays, now, log });
+	await reapLifecycleFeed();
 	// Issue #640: the operator console's audit files (`console-audit/YYYY-MM.jsonl`). The worker runs it, not the console,
 	// because the worker always runs and the console may never; it never reaps the newest file (the chain's head). Never
 	// throws. Issue #761: on its OWN retention (`PI_CONSOLE_AUDIT_RETENTION_DAYS`, which inherits the run history's when
@@ -2015,6 +2030,26 @@ export async function startWorker(
 	// container env allowlist (no-broad-env-into-container).
 	const openJobLog = makeLogSinkFn({ logsDir: config.logsDir, enabled: config.captureJobLogs, log });
 	const writeRecord = makeRecordWriterFn({ logsDir: config.logsDir, log });
+	// Issue #1136 (`INT-JOB-LIFECYCLE-FEED`): this worker's lines of the job lifecycle feed, `<logs>/lifecycle/<day>.jsonl`,
+	// written under its own name. One writer for the process, handed to the processor through `deps` (admitted, deferred,
+	// started, parked) and used here for every terminal record (`recordRun`). Off at PI_LIFECYCLE_FEED=0; never throws.
+	const lifecycleFeed = makeLifecycleFeedFn({ logsDir: config.logsDir, writer: "worker", host: config.workerName, enabled: config.lifecycleFeed, now, log });
+	// EXACTLY ONE `ended` LINE PER JOB (issue #1136). `recordRun` writes it for a record that ends the job and marks the
+	// job here, by its id and its enqueue time (`timestamp`, so a reused id is another job); the completed and failed
+	// listeners write it, for a job that ended for good, only when no record of this process did (a throw before any
+	// record, a return that wrote none). An entry is read back within a few turns of its record, at the queue's move, so
+	// past the bound the oldest goes: a record whose move was lost (a lost lock) leaves one behind, which the stall rule
+	// below never reads.
+	const endedHere = new Set();
+	const endedKey = (job) => `${job?.id}\n${job?.timestamp}`;
+	const markEnded = (job) => {
+		endedHere.add(endedKey(job));
+		if (endedHere.size > ENDED_HERE_MAX) endedHere.delete(endedHere.values().next().value);
+	};
+	const endUnrecorded = (job, { outcome, reason }) => {
+		if (endedHere.delete(endedKey(job)) || !lifecycleFollows(job?.data)) return;
+		lifecycleFeed.write("ended", { jobId: job?.id, outcome, reason, budgetReservedMicros: null, costMicros: null, settledMicros: null, ...lifecycleJobFields(job?.data) });
+	};
 	// REQ-RESUMABLE-SESSION. Wires into prepareWorkspace and the processor's completed branch only --
 	// never into the container env allowlist, exactly as logsDir does not. The one difference from logsDir
 	// is that a PER-JOB COPY of one key's transcript IS mounted; the store itself never is.
@@ -2198,6 +2233,14 @@ export async function startWorker(
 			// recovery picks the same comment up (it is the run's) and ends it with its own outcome.
 			const retrying = (!result && error instanceof InfraRetry && record.attempt < attempts) || record.reason === "recovery-enqueued";
 			const outcome = retrying ? STATUS_RETRYING : record.outcome;
+			// Issue #1136: a record that ends the job writes its `ended` line, never one the queue retries or a recovery
+			// continues (that run's last record writes it). The dollar hold it reserved, its metered cost in micro-dollars
+			// rounded up as the dollar windows settle it (`meteredMicros`), and what the windows were charged at its settle
+			// (`dollars.settledMicros`, which a floor can make more than the metered cost), each null when the record has none.
+			if (!retrying) {
+				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
+				markEnded(job);
+			}
 			// The commenters are registered by the RUN id (the opener is handed it), so a `.rN` record settles its run's.
 			const runId = runIdOf(job);
 			if (statusComments.has(runId)) void statusComments.settle(runId, outcome);
@@ -3250,7 +3293,8 @@ export async function startWorker(
 	});
 
 	const localEventStore = makeLocalEventStore({ redis });
-	if (hostQueue) extraClosers.push(startLocalEventReconciler({ store: localEventStore, worker: config.workerName, queueFor: () => cronQueue, log }));
+	// Issue #1136: a cancelled local event whose queue job the reconciler removes ends there, in this worker's feed.
+	if (hostQueue) extraClosers.push(startLocalEventReconcilerFn({ store: localEventStore, worker: config.workerName, queueFor: () => cronQueue, log, onRemoved: (job) => lifecycleRemovalLines(lifecycleFeed, job) }));
 	// Issue #920 (REQ-FORGE-JOB-ARTIFACTS): what a forge job leaves in /artifacts, kept in PI_ARTIFACTS_DIR within the
 	// operator's limits. Off (`on` false: nothing staged, mounted or kept) when PI_ARTIFACTS_MAX_FILES is 0.
 	const artifactsRuntime = makeArtifactsRuntime({
@@ -3418,6 +3462,12 @@ export async function startWorker(
 			settleHeld: heldSettle,
 			// The take inside the park sequence (processor.mjs), which starts the held answer before the parked comment.
 			takeHeld: heldSettle.take,
+			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
+			lifecycleFeed,
+			defaultVenue: config.defaultBackend,
+			// A lost-lock replay of a settled record: that record wrote the job's `ended` line, so the completed listener writes
+			// none.
+			lifecycleEnded: (job) => markEnded(job),
 			localEventRuntime,
 			// Issue #920: a forge job's /artifacts folder, staged before its container and kept after it (index.mjs).
 			artifacts: artifactsRuntime,
@@ -3847,6 +3897,9 @@ export async function startWorker(
 		for (const w of allWorkers) w.on("completed", (job, result) => {
 			finishAttempt(w, job);
 			log("job_completed", { jobId: job?.id, outcome: result?.outcome, ...(result?.reason ? { reason: result.reason } : {}) });
+			// Issue #1136: a job that returned without a record of its own (an answer draft with no runtime) ends here, with
+			// its returned outcome; one whose record ended it already has its line.
+			endUnrecorded(job, { outcome: result?.outcome ?? null, reason: result?.reason ?? null });
 			// A zero-artifact run needs the same scheduling evidence as one that kept files. Only this event proves the
 			// queue accepted completion; recordRun is earlier and cannot attest it. Posting is best-effort, never retried.
 			// Issue #971: a label job that RETURNED a refusal or a stop gets the ended receipt instead, after the comment that
@@ -3994,7 +4047,13 @@ export async function startWorker(
 			// `finishedOn` is the queue's word that no retry follows (`onFailed` reads it the same way), so the expiry is set
 			// here, before any path below returns: the terminal failure, the stall and the lost-lock checks alike.
 			if (job?.finishedOn) finishAttempt(w, job);
-			if (!(job?.finishedOn && err?.message === STALLED_FAILED_REASON)) return onFailed(job, err);
+			if (!(job?.finishedOn && err?.message === STALLED_FAILED_REASON)) {
+				// Issue #1136: a job the queue failed for good with no record of its own (a throw before its pickup wrote any,
+				// such as an unreadable local event authority or sandbox boundary, or the wait gate's rethrow) ends here, a
+				// failure with no reason; one whose record ended it already has its line.
+				if (job?.finishedOn) endUnrecorded(job, { outcome: "failed", reason: null });
+				return onFailed(job, err);
+			}
 			void (async () => {
 				// `attemptsMade` is read AFTER BullMQ's moveToFailed added one, so it equals the attempt number the
 				// record carries (`buildRecord`'s `attemptsMade + 1`, written while the job was processing).
@@ -4042,6 +4101,12 @@ export async function startWorker(
 					} catch (e) {
 						log("job_recovery_enqueue_failed", { jobId: job.id, code: typeof e?.code === "string" ? e.code : "error" });
 					}
+					// Issue #1136: the `ended` line of a job that ends here only when THIS ATTEMPT HAS NO RECORD OF ITS OWN
+					// (`ownFailure` false: its worker died running it), so the record path never wrote one: a failure with no reason,
+					// since there is no record to name one. An attempt whose own `failed` record is read here (a failure recorded, then
+					// its queue move lost to a lost lock) had its line written by `recordRun` with that record. A recovery continues
+					// the run, and its own last record writes the line.
+					if (!recovered && !ownFailure) lifecycleFeed.write("ended", { jobId: job.id, outcome: "failed", reason: null, budgetReservedMicros: null, costMicros: null, settledMicros: null, ...lifecycleJobFields(job.data) });
 					if (recovered) return;
 					return onFailed(job, err);
 				}
@@ -4199,6 +4264,8 @@ export async function startWorker(
 					{ name: "log", reap: reapLogs },
 					// Issue #504 part B: where boot runs it, right after the run history it sits beside.
 					{ name: "allocation_log", reap: reapAllocationLogs },
+					// Issue #1136: where boot runs it, right after the allocation files.
+					{ name: "lifecycle_feed", reap: (options) => reapLifecycleFeed(options) },
 					{ name: "console_audit", reap: reapConsoleAudit },
 					{ name: "touch_outbox", reap: () => touchOutbox.repair() },
 					{ name: "zero_touch_outcomes", reap: (options) => reapZeroTouchOutcomes(options) },

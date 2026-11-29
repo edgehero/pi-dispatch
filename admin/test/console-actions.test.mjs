@@ -1669,6 +1669,31 @@ test("cancel-all-held keeps each row's partial mark: its line says it did not fi
   assert.deepEqual(c.audit.rows.filter((r) => r.kind === "held-cancel-all" && r.outcome === "failed").map((r) => [r.target, r.reason]), [["gh-h2", unanswered], ["gh-h3", "job gh-h3 is not waiting on a condition"]]);
 });
 
+// Issue #1136: a job the console's two cancels remove before it ran ends in the console's own job lifecycle feed, which
+// the surface hands its actions; the other job writes never get it, and a surface with none passes none.
+test("issue #1136: cancel-held, cancel-all-held and cancel-queued hand the removal the surface's lifecycle feed; nothing else does", async () => {
+  const { paths } = deployment();
+  const lifecycleFeed = { write: () => true };
+  const asked = [];
+  const rm = {
+    ...RM,
+    cancelHeldJob: async (args) => (asked.push(["held", args]), { ok: true, jobId: args.jobId, attemptsMade: 0 }),
+    planCancelQueued: async () => queuedPlan("gh-q1"),
+    cancelQueuedJob: async (args) => (asked.push(["queued", args]), { ok: true, jobId: "gh-q1", queue: "pi-jobs@build3", held: false }),
+  };
+  const fleet = { snapshot: async () => ({ held: { rows: [{ jobId: "gh-h1", label: "jira" }] } }) };
+  const c = await start({ paths, a: { rm, lifecycleFeed, fleet } });
+  assert.equal((await c.both("cancel-held", { jobId: "gh-h1" })).confirm.status, 200);
+  assert.equal((await c.both("cancel-all-held", {})).confirm.status, 200);
+  assert.equal((await c.both("cancel-queued", { jobId: "gh-q1" })).confirm.status, 200);
+  assert.deepEqual(asked.map(([what, args]) => [what, args.lifecycleFeed === lifecycleFeed]), [["held", true], ["held", true], ["queued", true]]);
+  // A surface with no feed hands none: the args are exactly as before.
+  const bare = [];
+  const plain = await start({ paths, a: { fleet, rm: { ...rm, cancelHeldJob: async (args) => (bare.push(args), { ok: true, jobId: args.jobId, attemptsMade: 0 }) } } });
+  assert.equal((await plain.both("cancel-held", { jobId: "gh-h1" })).confirm.status, 200);
+  assert.ok(!("lifecycleFeed" in bare[0]));
+});
+
 // A preview that throws says so, once, with the console's log as where the reason is.
 test("a preview that throws answers 500 with its own sentence and nothing was changed said once", async () => {
   const { paths } = deployment();

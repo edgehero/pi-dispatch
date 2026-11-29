@@ -1079,3 +1079,54 @@ test("a boot that did NOT lose the race stays silent and reloads nothing (issue 
 	assert.doesNotMatch(text, /triggers_reread_after_arming/, "an unchanged file says nothing");
 	assert.doesNotMatch(text, /triggers_reloaded/, "and reloads nothing");
 });
+
+// ---- the job lifecycle feed (issue #1136) --------------------------------------------------------------------------------
+
+test("issue #1136: a PI_LIFECYCLE_FEED the switch refuses stops the boot as a configuration error before any queue is built", async () => {
+	let queues = 0;
+	const { createServer } = capturingServer();
+	await assert.rejects(
+		startReceiverClosed(baseEnv({ PI_LIFECYCLE_FEED: "yes" }), { makeAuth: okAuth, makeQueueFn: () => (queues++, stubQueue()), createServer }),
+		(e) => e.piDispatchConfig === true && /PI_LIFECYCLE_FEED/.test(e.message),
+	);
+	assert.equal(queues, 0);
+});
+
+test("issue #1136: an injected feed reaches the wired handler, an injected reaper runs at boot, and its timer closes with the receiver", async () => {
+	const lines = [];
+	const lifecycleFeed = { write: (event, fields) => (lines.push([event, fields]), true) };
+	let passes = 0;
+	const reapLifecycleFeed = async () => void (passes += 1);
+	const { captured, createServer } = capturingServer();
+	const closers = [];
+	await startReceiver(baseEnv(), { makeAuth: okAuth, makeQueueFn: stubQueue, createServer, closers, lifecycleFeed, reapLifecycleFeed, write: () => true });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(passes, 1, "one boot pass");
+	const raw = JSON.stringify({ action: "labeled", sender: { id: 1 }, repository: { full_name: "octo/repo" }, issue: { number: 42, title: "T", body: "B", labels: [{ name: "unrelated" }] } });
+	const res = mockRes();
+	await drive(captured.handler, mockReq({ headers: headersFor("issues", "d-feed", raw) }), res, raw);
+	assert.equal(res.statusCode, 204);
+	assert.deepEqual(lines, [["dropped", { reason: "no-allowlisted-label", forge: "github", target: { repo: "github:octo/repo", type: "issue", number: 42 } }]]);
+	assert.ok(closers.length >= 2, "the watch and the reaper's timer");
+	for (const c of closers) c.close?.();
+});
+
+test("issue #1136: a PI_LOG_RETENTION_DAYS the worker would refuse keeps the feed's default retention and says so by name, never refusing the boot", async () => {
+	const { lifecycleRetentionDays, LIFECYCLE_RETENTION_DEFAULT_DAYS } = await import("../src/config.mjs");
+	const said = [];
+	assert.equal(lifecycleRetentionDays({ PI_LOG_RETENTION_DAYS: "thirty" }, { log: (event, fields) => said.push([event, fields]) }), LIFECYCLE_RETENTION_DEFAULT_DAYS);
+	assert.deepEqual(said, [["lifecycle_retention_invalid", { setting: "PI_LOG_RETENTION_DAYS", days: 30 }]]);
+	assert.equal(lifecycleRetentionDays({ PI_LOG_RETENTION_DAYS: "7" }), 7);
+	assert.equal(lifecycleRetentionDays({ PI_LOG_RETENTION_DAYS: "0" }), 0, "0 keeps everything, as the worker reads it");
+	assert.equal(lifecycleRetentionDays({}), 30);
+	assert.equal(lifecycleRetentionDays({ PI_LOG_RETENTION_DAYS: "-1" }, { log: () => { throw new Error("log"); } }), 30, "a logger that throws stops nothing");
+	// Through the boot: the receiver starts and serves, and its log names the setting, never the value.
+	const out = [];
+	const { createServer } = capturingServer();
+	const closers = [];
+	await startReceiver(baseEnv({ PI_LOG_RETENTION_DAYS: "thirty" }), { makeAuth: okAuth, makeQueueFn: stubQueue, createServer, closers, lifecycleFeed: { write: () => true }, reapLifecycleFeed: async () => {}, write: (chunk) => (out.push(String(chunk)), true) });
+	const text = out.join("");
+	assert.match(text, /"event":"lifecycle_retention_invalid","setting":"PI_LOG_RETENTION_DAYS","days":30/);
+	assert.doesNotMatch(text, /thirty/);
+	for (const c of closers) c.close?.();
+});

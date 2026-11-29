@@ -1,4 +1,4 @@
-"""Residents (#1136, needs a decision): long-running services an operator reviewed, supervised by their worker outside
+"""Residents (#1136, planned): long-running services an operator reviewed, supervised by their worker outside
 the job slots. Four cards: ResidentsScreen (a tab of Fleet), ResidentDetail (one resident's segments, feed, egress,
 entry and audit), ResidentsViewer and ResidentsPhone. Pulse kit. It reads fixture.RESIDENTS, which no built card reads,
 and it never imports gen_fleet or gen_fleet2 (they write their cards when imported)."""
@@ -424,7 +424,7 @@ DETAIL_CSS = """
 }
 """
 
-STATUS_LINE = "**Needs a decision (#1136), specs only.** Nothing here is built."
+STATUS_LINE = "**Planned (#1136).** Only the job lifecycle feed it reads is built; nothing on this card is."
 
 WHY = """**Why it works this way.**
 - **Outside the slots.** A resident is never a queue job: no slot, no folder lock, no processor. Its memory and cores are reserved from its host's budget before jobs are admitted, and a resident starts only when one default job still fits beside it. A job whose folder overlaps a resident's folder or exchange is refused before it spends.
@@ -468,7 +468,7 @@ Residents as a tab of Fleet. A resident is a long-running service an operator re
 
 {WHY}
 
-**Fixture note.** This is a screen that needs a decision, and all of it is sample, from `RESIDENTS` in `tools/fixture.py`: triage (model side: drex max for decisions and gpt-5 for chat, a $4.00 day hold spent at 14:52 UTC, 1 GiB and 0.5 cores) and labeler (writer: the profile acme-labeler-app on github.com, 0.5 GiB and 0.25 cores), both on mini2, venue local, project api, with one exchange between them. The states' sentences, times and codes are examples.
+**Fixture note.** This is a planned screen, and all of it is sample, from `RESIDENTS` in `tools/fixture.py`: triage (model side: drex max for decisions and gpt-5 for chat, a $4.00 day hold spent at 14:52 UTC, 1 GiB and 0.5 cores) and labeler (writer: the profile acme-labeler-app on github.com, 0.5 GiB and 0.25 cores), both on mini2, venue local, project api, with one exchange between them. The states' sentences, times and codes are examples.
 """)
 
     write("ResidentDetail", card_marker("Planned and proposed", 2850, 1440, "One resident in full: its segments and how each settled, the lifecycle lines it reads, what it holds and may reach, its entry as read-only text, and its audit rows"),
@@ -476,7 +476,7 @@ Residents as a tab of Fleet. A resident is a long-running service an operator re
     readme("ResidentDetail", f"""
 One resident in full, here triage. The page answers what it is doing, what it has spent and why, and what it may reach and hold; its entry is shown as text that only a person changes.
 
-{STATUS_LINE} It draws `DES-RESIDENT-SUPERVISOR`'s segments and settlement, `INT-RESIDENT-RUNTIME-CONTRACT`'s mounts and environment, and `INT-JOB-LIFECYCLE-FEED`'s per-resident copy, all proposed in issue #1136.
+{STATUS_LINE} It draws `DES-RESIDENT-SUPERVISOR`'s segments and settlement, `INT-RESIDENT-RUNTIME-CONTRACT`'s mounts and environment, and `INT-JOB-LIFECYCLE-FEED`'s per-resident copy, all proposed in issue #1136 (the feed itself is built; each resident's copy is not).
 
 **How a person uses it.**
 - **The title bar** gives its name, its purpose in one sentence, its state, and *Pause*.

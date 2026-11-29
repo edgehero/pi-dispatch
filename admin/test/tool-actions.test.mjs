@@ -463,6 +463,21 @@ test("dispatch_cancel through the tool's own adapter looks the job up by its id:
   assert.deepEqual([nowhere.refused, nowhere.cancelled], ["whether this job is running is not known: no queue that was read says, and the queue of host hostw was not asked, since Valkey answers host:h:hostw with WRONGTYPE. Remove or repair that key first; nothing was changed", []]);
 });
 
+// Issue #1136: a held job a tool's cancel removes ends in this host's job lifecycle feed, as the panel's.
+test("issue #1136: dispatch_cancel of a held job hands its removal the panel's lifecycle feed, writing into the deployment's logs folder", async () => {
+  const rm = await import("../src/read-model.mjs");
+  const f = fixture();
+  const asked = [];
+  const fleet = { snapshot: async () => ({ active: [], held: { rows: [{ jobId: "gh-h1", label: "jira" }] } }), dispose: async () => {} };
+  const readModel = { ...rm, cancelHeldJob: async (args) => (asked.push(args), { ok: true, jobId: args.jobId, attemptsMade: 0 }) };
+  const out = await executeToolAction("dispatch_cancel", { jobId: "gh-h1" }, { hasUI: true, ui: { confirm: async () => true } }, { ...f.options, env: { PI_WORKER_NAME: "mini2" }, fleet, readModel });
+  assert.equal(out.applied, true, JSON.stringify(out));
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].lifecycleFeed.write("ended", { jobId: "gh-h1", outcome: "removed" }), true);
+  const line = JSON.parse(readFileSync(join(f.paths.logsDir, "lifecycle", `${new Date(NOW).toISOString().slice(0, 10)}.jsonl`), "utf8"));
+  assert.deepEqual([line.writer, line.host, line.jobId], ["panel", "mini2", "gh-h1"]);
+});
+
 test("bulk and cancellation selectors refuse ambiguous or ignored arguments", async () => {
   for (const [name, params] of [["dispatch_cancel", { allHeld: true, jobId: "j1" }], ["dispatch_cancel", {}], ["dispatch_remove_failed", { all: true, jobId: "j1" }], ["dispatch_retry_failed", { jobId: "j1", repo: "acme/web" }]]) {
     await assert.rejects(toolActionRequest(name, params), /send either/);

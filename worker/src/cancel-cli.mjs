@@ -106,11 +106,35 @@ function answeredWithin(promise, ms) {
 	}).finally(() => clearTimeout(timer));
 }
 
+/** What `cancelLifecycleFeed` reads of the deployment: where the feed is, the name its lines carry, and the switch. */
+export const CANCEL_FEED_ENV_KEYS = Object.freeze(["PI_LOGS_DIR", "PI_WORKER_NAME", "PI_LIFECYCLE_FEED"]);
+
+/**
+ * The job lifecycle feed this command writes a removed job's lines into (issue #1136, `INT-JOB-LIFECYCLE-FEED`): this
+ * host's logs folder and the name a worker here takes, read from the deployment as `capacity` reads it
+ * (`deploymentEnv`, cli.mjs `cliDeploymentEnv`), with the `cli` writer. Null, so no line is written and the cancel goes
+ * on, when the deployment file cannot be told, the name or the switch is one the worker would refuse, or the feed is off.
+ */
+export async function cancelLifecycleFeed(env, { deploymentEnv = (e) => ({ env: e }), now = Date.now } = {}) {
+	try {
+		const read = deploymentEnv(env, CANCEL_FEED_ENV_KEYS);
+		if (!read?.env) return null;
+		const { lifecycleFeedEnabled, logsDirPath, workerName } = await import("./config.mjs");
+		const { makeLifecycleFeed } = await import("./lifecycle-feed.mjs");
+		if (!lifecycleFeedEnabled(read.env)) return null;
+		return makeLifecycleFeed({ logsDir: logsDirPath(read.env), writer: "cli", host: workerName(read.env), now });
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Run the cancel. Returns the process exit code. Every collaborator is a seam with the production default,
  * so tests drive states and races without a queue; `write` is the stdout seam cli.mjs already injects.
+ * `lifecycleFeed` (issue #1136, `cancelLifecycleFeed`) is where a job removed before it ran writes its lines; null writes
+ * none.
  */
-export async function runCancel(jobId, url, { write = (chunk) => process.stdout.write(chunk), errWrite = (chunk) => process.stderr.write(chunk), redisFn, queueFn, parseConnectionFn, readLiveHostsFn, discoverHostQueuesFn, fleetQueueNamesFn, unionQueueNamesFn, ackTimeoutMs = 10_000, pollMs = 250, sleep, refusalFn, touchStore, touchOutbox = null, now = Date.now, commandTimeoutMs = null, closeTimeoutMs = 1000 } = {}) {
+export async function runCancel(jobId, url, { write = (chunk) => process.stdout.write(chunk), errWrite = (chunk) => process.stderr.write(chunk), redisFn, queueFn, parseConnectionFn, readLiveHostsFn, discoverHostQueuesFn, fleetQueueNamesFn, unionQueueNamesFn, ackTimeoutMs = 10_000, pollMs = 250, sleep, refusalFn, touchStore, touchOutbox = null, now = Date.now, commandTimeoutMs = null, closeTimeoutMs = 1000, lifecycleFeed = null } = {}) {
 	const fail = (message) => {
 		errWrite(`error: ${message}\n`);
 		return 1;
@@ -208,7 +232,7 @@ export async function runCancel(jobId, url, { write = (chunk) => process.stdout.
 		// console's cancel-queued runs too. It judges the hold by the `wait:job` hash's `since`, the clock that makes it a
 		// real hold rather than a counter key, and deletes the removed job's defer record. This verb's reach is its own:
 		// it removes a job waiting to retry as well, which the console refuses.
-		const queued = await removeQueuedJob({ redis: probe, queue: owner, job, jobId, touchStore, touchOutbox, now });
+		const queued = await removeQueuedJob({ redis: probe, queue: owner, job, jobId, touchStore, touchOutbox, now, feed: lifecycleFeed });
 		if (queued.localSignalChanged) return fail(`local event cancellation ${queued.localSignalChanged === "yes" ? "was stored" : "may have been stored"}, but removal of ${jobId} was not confirmed. Run \`pi-dispatch cancel ${jobId}\` again to remove or stop it; later matching events remain eligible.`);
 		if (queued.ok && queued.touchWarning) errWrite("warning: the job was removed; touch tracking is incomplete. Do not repeat the cancellation.\n");
 		if (queued.ok && queued.held) {

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { test } from "node:test";
-import { boundedText, runCancel } from "../src/cancel-cli.mjs";
+import { join } from "node:path";
+import { CANCEL_FEED_ENV_KEYS, boundedText, cancelLifecycleFeed, runCancel } from "../src/cancel-cli.mjs";
 import { ranBefore } from "../src/cancel-state.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // runCancel lazily imports connection/queue/host-registry even when every seam is injected (the pause
 // verb's shape), so these skip below the node floor exactly as cli-control's queue tests do; CI runs them
@@ -219,6 +221,38 @@ test("a plain delayed job is removed: it never ran, no record, exit 0", { skip: 
 	assert.equal(out.join(""), "removed j2 (delayed): it never ran; no record written\n");
 	assert.ok(ops.some((op) => op[0] === "remove"));
 	assert.ok(!ops.some((op) => op[0] === "del" && String(op[1]).startsWith("wait:")), "an unheld job has no hold keys to touch");
+});
+
+test("issue #1136: a job this cancel removes before it ran writes its lifecycle lines through the cli's feed; an active one's cancel writes none here", { skip: needsDeps }, async () => {
+	const lines = [];
+	const lifecycleFeed = { write: (event, fields) => (lines.push([event, fields.jobId, fields.outcome ?? null]), true) };
+	const { seams } = world({ hash: {}, state: "delayed" });
+	assert.equal(await runCancel("j2", "redis://x", { ...seams, lifecycleFeed }), 0);
+	// The world's job carries no id or data of its own: the line names what the job holds, here nothing but its count.
+	assert.deepEqual(lines.map(([event, , outcome]) => [event, outcome]), [["admitted", null], ["ended", "removed"]], "never picked up: admitted, then ended");
+	lines.length = 0;
+	const active = world({ hash: {}, state: "active", ack: "mini1" });
+	assert.equal(await runCancel("j3", "redis://x", { ...active.seams, lifecycleFeed, ackTimeoutMs: 0 }), 0);
+	assert.deepEqual(lines, [], "a running job ends in its worker's record, which writes its line there");
+});
+
+test("issue #1136: cancelLifecycleFeed writes as the cli, into the deployment's logs folder, under its worker's name; one it cannot tell writes nothing", async () => {
+	assert.deepEqual(CANCEL_FEED_ENV_KEYS, ["PI_LOGS_DIR", "PI_WORKER_NAME", "PI_LIFECYCLE_FEED"]);
+	const logsDir = tempDir("pi-cancel-feed-");
+	const T0 = Date.UTC(2026, 10, 29, 12);
+	const asked = [];
+	const feed = await cancelLifecycleFeed({ PI_LOGS_DIR: logsDir, PI_WORKER_NAME: "edge-1" }, { deploymentEnv: (env, keys) => (asked.push(keys), { env }), now: () => T0 });
+	assert.deepEqual(asked, [CANCEL_FEED_ENV_KEYS], "the deployment is read for exactly these");
+	assert.equal(feed.write("ended", { jobId: "local-1", outcome: "removed" }), true);
+	const line = JSON.parse(readFileSync(join(logsDir, "lifecycle", "2026-11-29.jsonl"), "utf8"));
+	assert.deepEqual([line.writer, line.host, line.jobId, line.outcome], ["cli", "edge-1", "local-1", "removed"]);
+	for (const [env, read] of [
+		[{ PI_LOGS_DIR: logsDir, PI_LIFECYCLE_FEED: "0" }, (e) => ({ env: e })],
+		[{ PI_LOGS_DIR: logsDir, PI_LIFECYCLE_FEED: "yes" }, (e) => ({ env: e })],
+		[{ PI_LOGS_DIR: logsDir, PI_WORKER_NAME: "bad name" }, (e) => ({ env: e })],
+		[{ PI_LOGS_DIR: logsDir }, () => ({ problem: "the .env and this shell disagree" })],
+		[{ PI_LOGS_DIR: logsDir }, () => { throw new Error("unreadable"); }],
+	]) assert.equal(await cancelLifecycleFeed(env, { deploymentEnv: read }), null, JSON.stringify(env));
 });
 
 test("a delayed job waiting to retry after a failed attempt is said to have run, with its record kept (#477)", { skip: needsDeps }, async () => {
