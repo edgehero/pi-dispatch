@@ -1,6 +1,6 @@
 Residents as a viewer sees them: what runs, where, for how long, whether it beats, and what it has spent. Nothing on it acts.
 
-**Needs a decision (#1136), specs only.** Nothing here is built. The viewer's version of ResidentsScreen, proposed in issue #1136.
+**Planned (#1136).** Only the job lifecycle feed it reads is built; nothing on this card is. The viewer's version of ResidentsScreen, proposed in issue #1136.
 
 **How a person uses it.**
 - **The numbers**, **Needs a look** and **one card per resident**, read as on the operator's page, with *Open* to a resident's page.

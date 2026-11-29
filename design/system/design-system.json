@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-11-29T12:06:03Z",
-    "note": "#1136, needs a decision, specs only: Residents as a tab of Fleet, Resident detail, Residents as a viewer and on a phone. Long-running services an operator reviewed, supervised outside the job slots, with one kind of credential and spend in segments. The concept map and glossary gain residents, segments and the lifecycle feed; the dispatcher cards narrow their rejection to a resident decision container for dispatchers. Shared tokens, styles and built cards are unchanged."
+    "at": "2026-11-29T14:15:35Z",
+    "note": "#1136: the job lifecycle feed is built, so the four resident cards move from Needs a decision to Planned, and the concept map and glossary draw the feed as in pi-dispatch today with residents and segments planned. Shared tokens, styles and built cards are unchanged."
   }
 }

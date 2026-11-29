@@ -427,8 +427,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		if (picked.positionals.length > 1) return fail(`pi-dispatch cancel takes one job id (got ${picked.positionals.map((p) => JSON.stringify(p)).join(" ")})`);
 		const jobId = picked.positionals[0];
 		if (picked.urls.length > 1) return fail(`${picked.disagreement}: a job lives in one of them. Say which: pi-dispatch cancel ${jobId ?? "<jobId>"} --valkey-url <url>`);
-		const { runCancel } = await import("./cancel-cli.mjs");
-		return runCancel(jobId, picked.urls[0], { write });
+		const { cancelLifecycleFeed, runCancel } = await import("./cancel-cli.mjs");
+		// Issue #1136: a job removed before it ran ends in this host's job lifecycle feed, read from the deployment as
+		// `capacity` reads it; one that cannot be told writes no line and never stops the cancel.
+		const lifecycleFeed = await cancelLifecycleFeed(env, { deploymentEnv: cliDeploymentEnv });
+		return runCancel(jobId, picked.urls[0], { write, lifecycleFeed });
 	}
 
 	if (cmd === "steer") {

@@ -202,6 +202,7 @@
     "./watch-closer": "./src/watch-closer.mjs",
     "./defer-reasons": "./src/defer-reasons.mjs",
     "./bullmq-internals": "./src/bullmq-internals.mjs",
+    "./lifecycle-feed": "./src/lifecycle-feed.mjs",
     "./store-version": "./src/store-version.mjs",
     "./job-data-version": "./src/job-data-version.mjs",
     "./retention": "./src/retention.mjs",

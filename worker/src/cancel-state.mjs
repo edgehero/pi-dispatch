@@ -54,6 +54,7 @@ import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
 import { HELD_SET, jobKey, leaseKey } from "./wait-state.mjs";
+import { lifecycleRemovalLines } from "./lifecycle-feed.mjs";
 
 /** How long an unanswered request may sit before redis reaps it (the requester deletes it sooner). */
 export const CANCEL_REQ_TTL_MS = 60_000;
@@ -204,8 +205,11 @@ const noAnswerOf = (err) => (noAnswer(err) ? { noAnswer: err?.message ?? String(
  * key goes too (`dropModelAttempt`, issue #812: bounded by `timeoutMs`, best-effort), since no retry is left to read it.
  * `dropDefer` (removeQueuedJob's) deletes the job's defer record beside it, both sent before either is waited for, so the
  * two cost a caller one bound, as they do for a waiting job, rather than two in a row.
+ * `feed` (issue #1136) is the caller's job lifecycle feed: a removal that succeeded writes the job's `ended` line there
+ * (`lifecycleRemovalLines`), in the feed of the process that removed it. A held job was picked up once, so it was
+ * admitted then.
  */
-export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dropDefer = false, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human" }) {
+export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dropDefer = false, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", feed = null }) {
 	// Set as the first hold key's delete is sent, before it is answered: a delete lost in transit may still have landed.
 	let cleared = false;
 	// The write in flight, for `unanswered`: the hold's first delete, then the job's removal; null between them, where a
@@ -262,6 +266,7 @@ export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dr
 		};
 		const removal = interventionOrigin === "agent" ? await remove() : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: remove, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 		step = null;
+		lifecycleRemovalLines(feed, job);
 		await Promise.all([dropDefer ? dropDeferRecord(redis, jobId, timeoutMs) : null, dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
 		// Issue #477: what the job had done, for the caller's sentence (`ranBefore`); read off the job just removed.
 		return { ok: true, jobId, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
@@ -323,8 +328,12 @@ export const QUEUED_STATES = Object.freeze(["delayed", "waiting", "prioritized",
  *                                                            An `error` with `valkeyMayStillRun` was sent and not answered,
  *                                                            so the remove may yet run (issue #867).
  * `attemptsMade` is the job's own count for the caller's sentence (`ranBefore`), 0 when it is not a positive whole number.
+ *
+ * `feed` (issue #1136) is the caller's job lifecycle feed (`pi-dispatch cancel`'s, the console's, the panel's): a job
+ * removed here, held or waiting, ends in it once its removal succeeded (`lifecycleRemovalLines`: its `ended` line, and
+ * its `admitted` line first when it never reached a worker that would have written one). Never on a refusal or a race.
  */
-export async function removeQueuedJob({ redis, queue, job, jobId, state = null, timeoutMs = 2_000, guard = null, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human" }) {
+export async function removeQueuedJob({ redis, queue, job, jobId, state = null, timeoutMs = 2_000, guard = null, touchStore = undefined, touchOutbox = null, now = Date.now, interventionOrigin = "human", feed = null }) {
 	let holdUnread = null;
 	const hash = typeof redis?.hgetall !== "function" ? null : await Promise.resolve()
 		.then(() => redis.hgetall(jobKey(jobId)))
@@ -336,7 +345,7 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 	if (hash?.since) {
 		const stop = await guarded(guard, job);
 		if (stop !== null) return stop;
-		const res = await removeHeldJob({ redis, queue, jobId, timeoutMs, dropDefer: true, touchStore, touchOutbox, now, interventionOrigin });
+		const res = await removeHeldJob({ redis, queue, jobId, timeoutMs, dropDefer: true, touchStore, touchOutbox, now, interventionOrigin, feed });
 		if (!res.ok) return res.cleared === true ? { invalid: res.invalid, cleared: true, ...(res.unanswered ? { unanswered: res.unanswered } : {}) } : { invalid: res.invalid, ...(res.noAnswer !== undefined ? { noAnswer: res.noAnswer } : {}) };
 		return { ok: true, held: true, jobId: res.jobId, attemptsMade: res.attemptsMade, ...(res.touchWarning ? { touchWarning: res.touchWarning } : {}) };
 	}
@@ -358,6 +367,7 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 	} catch (error) {
 		return { raced: true, state: await stateOf(job), error, ...(localSignalChanged && { localSignalChanged }) };
 	}
+	lifecycleRemovalLines(feed, job);
 	await Promise.all([dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
 	return { ok: true, held: false, jobId, state: current, attemptsMade: Number.isInteger(job.attemptsMade) && job.attemptsMade > 0 ? job.attemptsMade : 0, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
 }

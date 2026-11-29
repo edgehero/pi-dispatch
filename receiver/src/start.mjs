@@ -30,11 +30,12 @@
  */
 
 import http from "node:http";
-import { workerName } from "@edgehero/pi-dispatch/config";
+import { lifecycleFeedEnabled, logsDirPath, workerName } from "@edgehero/pi-dispatch/config";
+import { LIFECYCLE_REAP_EVERY_MS, makeLifecycleFeed, makeLifecycleFeedReaper } from "@edgehero/pi-dispatch/lifecycle-feed";
 import { RECEIVER_READS, makeReceiverPublisher, receiverBind } from "@edgehero/pi-dispatch/receiver-status";
 import { readFileSync, watch } from "node:fs";
 import { dirname, basename } from "node:path";
-import { loadReceiverConfig, servedForges, triggersFilePath, reloadTriggers } from "./config.mjs";
+import { lifecycleRetentionDays, loadReceiverConfig, servedForges, triggersFilePath, reloadTriggers } from "./config.mjs";
 import { makeReceiver } from "./receiver.mjs";
 import { entryExitCode } from "./cli.mjs";
 import { installRejectionPrinter } from "@edgehero/pi-dispatch/exit-code";
@@ -92,6 +93,11 @@ export async function startReceiver(
 		// by the rule every client of this project applies (`judgeValkeyAtStart`). A seam: the real one probes this
 		// host's addresses and reads /proc.
 		judgeValkey = (url, opts) => judgeValkeyAtStart(url, valkeyClientContext({ env: opts.env }), { now: opts.now, ...(opts.sleep ? { sleep: opts.sleep } : {}) }),
+		// Issue #1136: the job lifecycle feed's writer (`{ write(event, fields) }`) and the reaper of its day files. Left out
+		// on a boot whose server is injected (a test's), neither is built, as no signal handler is below: a test that wires
+		// fakes writes and removes nothing in a logs folder.
+		lifecycleFeed,
+		reapLifecycleFeed,
 	} = {},
 ) {
 	// Single-object log line: `makeReceiver` calls `log?.({ event, ... })`, so the sink takes ONE object.
@@ -119,6 +125,24 @@ export async function startReceiver(
 		// start and, for watch secrets, on a live reload (issues #994, #1006). `poll` and `watch` name themselves.
 		command: "serve",
 	});
+
+	// Issue #1136 (`INT-JOB-LIFECYCLE-FEED`): the receiver's lines of the job lifecycle feed (`admitted` for each job it
+	// queues, `deduplicated`, `dropped`), in this host's logs folder, under the name a worker here takes. A receiver under
+	// the worker's account shares the worker's folder; one whose PI_LOGS_DIR names a folder it cannot write says
+	// `lifecycle_feed_unwritable` at most hourly and serves on. The switch is judged here, before any client is built, so
+	// a value it refuses stops the boot and leaves nothing open; the retention is read leniently
+	// (`lifecycleRetentionDays`), since the receiver never read it before and only prunes the feed with it.
+	const feedOn = lifecycleFeedEnabled(env);
+	const realEntry = createServer === http.createServer;
+	const retentionDays = lifecycleRetentionDays(env, { log: (event, fields) => log({ event, ...fields }) });
+	let feedHost = null;
+	try {
+		feedHost = workerName(env);
+	} catch {
+		// A name the worker would refuse: the lines name no host.
+	}
+	const feed = lifecycleFeed ?? (realEntry ? makeLifecycleFeed({ logsDir: logsDirPath(env), writer: "receiver", host: feedHost, enabled: feedOn, now, log: (event, fields) => log({ event, ...fields }) }) : null);
+	const reapFeed = reapLifecycleFeed ?? (realEntry ? makeLifecycleFeedReaper({ logsDir: logsDirPath(env), retentionDays, now, log: (event, fields) => log({ event, ...fields }) }) : null);
 
 	// One options bag for the four identity arms below (issue #318): the SAME window, clock and sleep for
 	// every forge, so the bound the operator configured is the bound every arm obeys.
@@ -247,7 +271,7 @@ export async function startReceiver(
 			};
 		}
 
-		const handler = makeReceiver({ queue, router, selfId, cfg, log, gitlab, forgejo, azure, resolveAuthority, watchEnv: env, now });
+		const handler = makeReceiver({ queue, router, selfId, cfg, log, gitlab, forgejo, azure, resolveAuthority, watchEnv: env, now, lifecycleFeed: feed });
 		const server = createServer(handler);
 		let receiverPublisher = null;
 		server.listen(cfg.port, cfg.bind, () => {
@@ -276,6 +300,16 @@ export async function startReceiver(
 		// drain it. The worker states the same invariant where its watchers arm. A step added BELOW that can
 		// throw reopens issue #301 on the refusal path; the HARD-FAIL test pins the refusals that exist today.
 		closers.push(watchTriggers(env, cfg, log, triggersAtBoot));
+
+		// Issue #1136: the feed's day files on PI_LOG_RETENTION_DAYS, at boot and then daily, since a receiver has no retention
+		// sweep of its own and may run on a host with no worker. Neither step can throw (the reaper never does), so the watch
+		// above stays the last fallible step; the timer is unref'd and closed with the receiver.
+		if (reapFeed !== null) {
+			void Promise.resolve().then(() => reapFeed()).catch(() => {});
+			const reapTimer = setInterval(() => void Promise.resolve().then(() => reapFeed()).catch(() => {}), LIFECYCLE_REAP_EVERY_MS);
+			reapTimer.unref?.();
+			closers.push({ close: () => clearInterval(reapTimer) });
+		}
 
 		// Graceful shutdown only on the real entry (default createServer). Under test injection the fakes are
 		// per-test, so a process-wide SIGNAL HANDLER would still leak across tests -- and unlike the watch it

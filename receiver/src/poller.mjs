@@ -156,7 +156,7 @@
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readFile as fsReadFile } from "node:fs/promises";
-import { configError, workerName } from "@edgehero/pi-dispatch/config";
+import { configError, lifecycleFeedEnabled, logsDirPath, workerName } from "@edgehero/pi-dispatch/config";
 import { judgeValkeyAtStart, makeRedisClient, parseConnection, valkeyClientContext } from "@edgehero/pi-dispatch/connection";
 import { makeGitHubAuth } from "@edgehero/pi-dispatch/get-token";
 import { enqueueDeferredStartWake, enqueueGitHubJob, makeQueue } from "@edgehero/pi-dispatch/queue";
@@ -167,9 +167,10 @@ import { trySteer } from "./steer.mjs";
 import { holdAfterDedup, holdBeforeLabel } from "./held.mjs";
 import { filter, hasCloseTriggers, wantsCloserAuthority } from "./filter.mjs";
 import { makeResolveGitHubAuthority } from "./github-members.mjs";
-import { parseSubset } from "./receiver.mjs";
+import { dropTargetOf, parseSubset } from "./receiver.mjs";
+import { LIFECYCLE_REAP_EVERY_MS, lifecycleJobFields, makeLifecycleFeed, makeLifecycleFeedReaper } from "@edgehero/pi-dispatch/lifecycle-feed";
 import { loadPollerConfig } from "./poller-config.mjs";
-import { makeTriggersFollower, triggersFilePath } from "./config.mjs";
+import { lifecycleRetentionDays, makeTriggersFollower, triggersFilePath } from "./config.mjs";
 import { retryIdentity } from "./boot-retry.mjs";
 import { hasLocalCloseListeners, localEventsWantCloserAuthority, makeLocalEventAdmission } from "./local-event-listeners.mjs";
 import { RECEIVER_VERSION } from "./version.mjs";
@@ -257,6 +258,11 @@ export async function startPoller(env = process.env, deps = {}) {
 		judgeValkey = (url, opts) => judgeValkeyAtStart(url, valkeyClientContext({ env: opts.env }), { now: opts.now, ...(opts.sleep ? { sleep: opts.sleep } : {}) }),
 		// Issue #970: the heartbeat's writer, `{ beat(fields), remove() }`, injected as start.mjs injects the receiver's publisher.
 		makePollerStatusFn = makePollerBeat,
+		// Issue #1136: the job lifecycle feed's writer, `{ write(event, fields) }`, and the reaper of its day files. Left out
+		// beside an injected `queueFn`, neither is built, as for a wake: a test that wires only the job seam writes and
+		// removes no file in a logs folder.
+		lifecycleFeed,
+		reapLifecycleFeed,
 	} = deps;
 
 	// THE BOOT LOAD'S OWN READ is the follower's baseline (issue #947, through the read seam as serve records its own for
@@ -277,6 +283,9 @@ export async function startPoller(env = process.env, deps = {}) {
 	// Judged under the boot load's own environment and not as `serve` (the poller's cfg carries no `command`), so a file
 	// the boot took is taken again and no watch source's secret is asked for (issues #994, #1006).
 	const triggersFollower = makeTriggersFollower(env, cfg, { readFile: fsDeps.readFile, fileExists: fsDeps.fileExists, baseline: triggersAtBoot, log: out, now });
+	// Issue #1136: PI_LIFECYCLE_FEED is judged with the rest of the configuration, before any client is built, so a value
+	// the switch refuses stops the poller as a configuration error and leaves nothing open.
+	const feedOn = lifecycleFeedEnabled(env);
 
 	// HARD-FAIL identity resolution, exactly start.mjs's boot gate and for the same reason: selfId is
 	// the bot-loop guard's sole input, and a poller running without it would read the harness's own
@@ -359,9 +368,23 @@ export async function startPoller(env = process.env, deps = {}) {
 		// makePollerBeat logs poller_status_unavailable for the missing name.
 	}
 	const pollerStatus = makePollerStatusFn({ client: redisClient, name: pollerName, version: RECEIVER_VERSION, now, log: (event, fields) => out({ event, ...fields }) });
+	// Issue #1136 (`INT-JOB-LIFECYCLE-FEED`): the poller's lines of the job lifecycle feed, in this host's logs folder under
+	// the name a worker here takes, the receiver's own writer with the `poller` word.
+	const realFeed = queueFn === undefined || queueFn === null;
+	const feed = lifecycleFeed ?? (realFeed ? makeLifecycleFeed({ logsDir: logsDirPath(env), writer: "poller", host: pollerName, enabled: feedOn, now, log: (event, fields) => out({ event, ...fields }) }) : null);
+	// The feed's day files on PI_LOG_RETENTION_DAYS (read leniently, as the receiver reads it), at the start and then daily,
+	// so a host that runs this poller with no receiver and no worker still prunes them. The reaper never throws; its timer
+	// is unref'd and cleared once the loop below ends.
+	const reapFeed = reapLifecycleFeed ?? (realFeed ? makeLifecycleFeedReaper({ logsDir: logsDirPath(env), retentionDays: lifecycleRetentionDays(env, { log: (event, fields) => out({ event, ...fields }) }), now, log: (event, fields) => out({ event, ...fields }) }) : null);
+	let reapTimer = null;
+	if (reapFeed !== null) {
+		void Promise.resolve().then(() => reapFeed()).catch(() => {});
+		reapTimer = setInterval(() => void Promise.resolve().then(() => reapFeed()).catch(() => {}), LIFECYCLE_REAP_EVERY_MS);
+		reapTimer.unref?.();
+	}
 
 	const admitLocal = makeLocalEventAdmission({ client: () => redisClient, store: localEventStore, log: out });
-	const ctx = { cfg, selfId, fetchFn, redis: redisClient, enqueue, enqueueWake, admitLocal, out, now, random, resolveCloserAuthority, followTriggers: triggersFollower.follow };
+	const ctx = { cfg, selfId, fetchFn, redis: redisClient, enqueue, enqueueWake, admitLocal, out, now, random, resolveCloserAuthority, followTriggers: triggersFollower.follow, feed };
 
 	// The repo set: explicit POLL_REPOS, or the App installation's list (cfg.repos === null only when
 	// the source is app -- poller-config enforces it). An empty discovery is a config error, not an
@@ -570,6 +593,7 @@ export async function startPoller(env = process.env, deps = {}) {
 		// connection it is deleted on closes (issue #970), so a stopped poller reads as none at once, not after its TTL.
 		await pollerStatus.remove();
 		await closeOwned();
+		if (reapTimer !== null) clearInterval(reapTimer);
 	})();
 
 	// Signal handlers only on a real run (`signals`, defaulting from the sleep seam) -- start.mjs's
@@ -1372,7 +1396,10 @@ async function gate(ctx, eventName, payload, deliveryId, stats) {
 		}
 		// A run just parked on the target (held.mjs): the reply is the parked reply it would have been, enqueued below.
 		if (rescued?.enqueue !== true) {
-			if (local.length === 0) ctx.out({ event: "dropped", delivery: deliveryId, reason: result.reason });
+			if (local.length === 0) {
+				ctx.out({ event: "dropped", delivery: deliveryId, reason: result.reason });
+				ctx.feed?.write("dropped", { reason: result.reason, forge: "github", target: dropTargetOf("github", subset) });
+			}
 			return;
 		}
 	}
@@ -1396,15 +1423,21 @@ async function gate(ctx, eventName, payload, deliveryId, stats) {
 	let created = 0;
 	const deduplicated = [];
 	for (let i = 1; i <= replicas; i++) {
-		const r = await ctx.enqueue(replicas > 1 ? { ...job, replica: i } : job);
+		const queued = replicas > 1 ? { ...job, replica: i } : job;
+		const r = await ctx.enqueue(queued);
 		// Issue #289, the receiver arms' honesty rule at the poller's own seam: a semantic-window swallow
 		// gets its own line with the surviving id, `enqueued` counts only what was CREATED, and a bare-id
 		// return from an enqueue seam predating the shape counts as created -- the old behaviour exactly.
 		if (r && typeof r === "object" && r.deduplicated === true) {
 			ctx.out({ event: "deduplicated", delivery: deliveryId, repo: job.repo, target: `${job.target.type}#${job.target.number}`, flow: job.flow, jobId: r.jobId, survivingJobId: r.survivingJobId, ...(r.survivor === "ended" || r.survivor === "live" ? { survivor: r.survivor } : {}), ...(typeof r.notice === "string" ? { notice: r.notice } : {}), ...(r.noticeFailed === true ? { noticeFailed: true } : {}) });
 			deduplicated.push({ jobId: r.jobId, survivingJobId: r.survivingJobId });
+			// Issue #1136: the swallow's line in the lifecycle feed, ids and codes only, as the receiver's arms write it.
+			ctx.feed?.write("deduplicated", { survivingJobId: r.survivingJobId, windowEndsAt: Number.isSafeInteger(r.windowEndsAt) ? r.windowEndsAt : null, ...lifecycleJobFields({ ...job, kind: "github" }) });
 		} else {
 			created += 1;
+			// Issue #1136: the job's `admitted` line, written by the producer that queued it (the worker admits no job the
+			// poller queued: `workerAdmits`).
+			ctx.feed?.write("admitted", { jobId: typeof r === "string" ? r : r?.jobId, kind: "github", ...lifecycleJobFields({ ...queued, kind: "github" }) });
 		}
 	}
 	// Issue #638: a resume comment the window swallowed against an awaitInput run still going is held for that run's

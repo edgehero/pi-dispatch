@@ -255,6 +255,23 @@ test("the confirm re-finds the job: another queue or other counts is changed, co
   }
 });
 
+test("issue #1136: a job the console removes before any pickup ends in the console's lifecycle feed: admitted, then ended removed", live, async () => {
+  const v = await setup();
+  try {
+    const jobId = v.id("feed");
+    await v.queue.add("github", forgeData(9), { jobId, delay: 60_000 });
+    const lines = [];
+    const lifecycleFeed = { write: (event, fields) => (lines.push([event, fields.jobId, fields.kind ?? fields.outcome]), true) };
+    const res = await cancelQueuedJob({ url: URL_, jobId, expect: { queue: v.name, attemptsMade: 0, stalledCounter: 0 }, lifecycleFeed });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    // Queued with no semantic window, as a console fire is: the worker would have admitted it, and it never reached one.
+    assert.deepEqual(lines, [["admitted", jobId, "github"], ["ended", jobId, "removed"]]);
+    assert.equal(await v.queue.getJob(jobId), undefined, "gone from its queue");
+  } finally {
+    await v.done();
+  }
+});
+
 test("each removeQueuedJob answer in the console's words: a lock is started, another throw is named, a removal that does not answer may have landed", live, async () => {
   const v = await setup();
   try {

@@ -247,7 +247,7 @@ function fakeRedis({ ttlFailures = 0, clock = { ms: NOW } } = {}) {
  * a part of it to stop the poller in the middle of it, more than it for a host that slept. `tokenFn`
  * overrides the mint, and `selfIdFn` the boot's identity lookup (issue #947 edits the file while it runs).
  */
-async function runPoller({ env = { POLL_REPOS: "o/r" }, cycles = 1, routes = [], clock = { ms: NOW }, redis = fakeRedis({ clock }), selfId = SELF, selfIdFn = async () => selfId, fsDeps = FS, queueFn: queueFnOver, localEventStore, nap = (ms) => ms, tokenFn = async () => "poll-token" } = {}) {
+async function runPoller({ env = { POLL_REPOS: "o/r" }, cycles = 1, routes = [], clock = { ms: NOW }, redis = fakeRedis({ clock }), selfId = SELF, selfIdFn = async () => selfId, fsDeps = FS, queueFn: queueFnOver, localEventStore, nap = (ms) => ms, tokenFn = async () => "poll-token", lifecycleFeed, reapLifecycleFeed } = {}) {
 	const queued = [];
 	// Issue #1126: the wake notices the poller adds, through its own seam.
 	const woken = [];
@@ -276,6 +276,8 @@ async function runPoller({ env = { POLL_REPOS: "o/r" }, cycles = 1, routes = [],
 		tokenFn,
 		fsDeps,
 		localEventStore,
+		...(lifecycleFeed ? { lifecycleFeed } : {}),
+		...(reapLifecycleFeed ? { reapLifecycleFeed } : {}),
 		sleep: async (ms) => {
 			sleeps.push(ms);
 			clock.ms += nap(ms, sleeps.length);
@@ -1911,6 +1913,82 @@ test("poller: a semantic-window swallow is its own out-line with the survivor, a
 	const dedup = out.filter((l) => l.event === "deduplicated");
 	assert.equal(dedup.length, queued.length, "one line per swallow");
 	assert.ok(dedup.every((l) => l.survivingJobId === "the-survivor" && typeof l.jobId === "string"));
+});
+
+test("poller: each job it queues writes its admitted line, each swallow its deduplicated line, in the job lifecycle feed (issue #1136)", async () => {
+	const lines = [];
+	const lifecycleFeed = { write: (event, fields) => (lines.push([event, fields]), true) };
+	const windowEndsAt = NOW + 600_000;
+	let n = 0;
+	const { out } = await runPoller({
+		cycles: 3,
+		routes: scenarioRoutes(),
+		lifecycleFeed,
+		// Every other enqueue is a swallow, so both lines come out of one scenario.
+		queueFn: async (job) => {
+			n += 1;
+			return n % 2 === 0 ? { jobId: `swallowed-${n}`, deduplicated: true, survivingJobId: "the-survivor", windowEndsAt } : { jobId: `created-${n}`, deduplicated: false };
+		},
+	});
+	assertNoRepoFailure(out);
+	const admitted = lines.filter(([event]) => event === "admitted");
+	const deduplicated = lines.filter(([event]) => event === "deduplicated");
+	assert.ok(admitted.length > 0 && deduplicated.length > 0, "the scenario both created and swallowed (vacuous otherwise)");
+	assert.equal(admitted.length + deduplicated.length, n, "one line per enqueue");
+	for (const [, fields] of admitted) {
+		assert.match(fields.jobId, /^created-\d+$/);
+		assert.equal(fields.kind, "github");
+		assert.deepEqual(fields.target, { repo: "github:o/r", type: fields.target.type, number: fields.target.number });
+		assert.ok(["issue", "pull_request"].includes(fields.target.type), "the item's type, issue or pull request");
+		assert.ok(Number.isSafeInteger(fields.trigger), "the matched trigger's index");
+	}
+	for (const [, fields] of deduplicated) assert.deepEqual([fields.survivingJobId, fields.windowEndsAt, fields.target.repo], ["the-survivor", windowEndsAt, "github:o/r"]);
+	assert.equal(out.filter((l) => l.event === "enqueued").reduce((sum, l) => sum + l.replicas, 0), admitted.length, "the feed's admitted lines are the log's created jobs");
+});
+
+test("poller: a delivery the filter drops writes its dropped line with the reason and the item (issue #1136)", async () => {
+	const lines = [];
+	const lifecycleFeed = { write: (event, fields) => (lines.push([event, fields]), true) };
+	const selfComment = { ...C301, id: 400, user: { id: SELF } };
+	const routes = [
+		{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, [])] },
+		{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, [selfComment])] },
+		{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, [])] },
+		{ path: "/repos/o/r/issues/7", replies: [ghResponse(200, ISSUE7)] },
+	];
+	const { queued, out } = await runPoller({ cycles: 2, routes, lifecycleFeed });
+	assert.equal(queued.length, 0);
+	assert.ok(out.some((o) => o.event === "dropped" && o.reason === "self"));
+	assert.deepEqual(lines, [["dropped", { reason: "self", forge: "github", target: { repo: "github:o/r", type: "issue", number: 7 } }]]);
+});
+
+test("poller: the job lifecycle feed's reaper runs at the start, then daily on an unref'd timer the stop clears (issue #1136)", async () => {
+	let passes = 0;
+	const intervals = [];
+	const realSet = globalThis.setInterval;
+	const realClear = globalThis.clearInterval;
+	const cleared = [];
+	// The poller's own timers, seen through the globals for this run only.
+	globalThis.setInterval = (fn, ms) => {
+		const t = realSet(fn, ms);
+		intervals.push({ ms, t });
+		return t;
+	};
+	globalThis.clearInterval = (t) => {
+		cleared.push(t);
+		return realClear(t);
+	};
+	try {
+		await runPoller({ cycles: 1, routes: scenarioRoutes(), reapLifecycleFeed: async () => void (passes += 1) });
+	} finally {
+		globalThis.setInterval = realSet;
+		globalThis.clearInterval = realClear;
+	}
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(passes, 1, "one pass at the start");
+	const daily = intervals.filter((i) => i.ms === 24 * 3_600_000);
+	assert.equal(daily.length, 1, "one daily timer");
+	assert.ok(cleared.includes(daily[0].t), "the stop cleared it");
 });
 
 test("poller: a swallow's line says whether its owner ended and names the notice, or that adding it failed (issue #932)", async () => {

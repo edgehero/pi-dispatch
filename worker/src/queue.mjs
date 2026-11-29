@@ -745,8 +745,9 @@ export async function enqueueForgeJob(queue, kind, fields, { dataVersions, notic
 	// the receiver used to log as `enqueued` and answer as success. A defensive undefined (a fake queue
 	// predating the comparison) reads as not-deduplicated, today's behaviour exactly.
 	// Issue #932: `survivor` says whether the job that kept the window has ended, when it was read; `notice` is the
-	// notice job's id, or `noticeFailed` that adding it threw.
-	if (added?.id && added.id !== jobId) return { jobId, deduplicated: true, survivingJobId: added.id, ...(owner !== null ? { survivor: owner.ended ? "ended" : "live" } : {}), ...(notice ?? {}), ...(routed ? { queue: routedName } : {}) };
+	// notice job's id, or `noticeFailed` that adding it threw. Issue #1136: `windowEndsAt`, when the window it was
+	// swallowed by ends (epoch ms on this producer's clock), when that read gave the window's time to live.
+	if (added?.id && added.id !== jobId) return { jobId, deduplicated: true, survivingJobId: added.id, ...(owner !== null ? { survivor: owner.ended ? "ended" : "live" } : {}), ...(owner !== null && Number.isSafeInteger(owner.pttlMs) && owner.pttlMs >= 0 ? { windowEndsAt: now() + owner.pttlMs } : {}), ...(notice ?? {}), ...(routed ? { queue: routedName } : {}) };
 	return { jobId, deduplicated: false, ...(routed ? { queue: routedName } : {}) };
 }
 

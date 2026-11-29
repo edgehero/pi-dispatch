@@ -448,6 +448,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a job lifecycle feed in the logs folder (#1136)
+
+The worker and the receiver write the job lifecycle feed, one file per UTC day in a new `lifecycle/` folder of the logs
+folder, and the console reads it at `GET /api/lifecycle-feed` ([lifecycle feed](lifecycle-feed.md)). `pi-dispatch
+cancel`, the console and the `/dispatch` panel write into it too, for a job they remove before it ran. It is on by
+default; `PI_LIFECYCLE_FEED=0` turns it off. Nothing else stored changes.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Logs folder | A new `lifecycle/` folder (`0700`) of day files (`0600`), pruned on `PI_LOG_RETENTION_DAYS`. Nothing to migrate. The compose receiver writes into it only with the override the feed's page shows. Without it the receiver serves on, and its lines never reach the host's feed: with no `PI_LOGS_DIR` in its `.env` they land in its own container's home, said nowhere and lost when the container is recreated; with a `PI_LOGS_DIR` naming a host path it cannot write it says `lifecycle_feed_unwritable` once an hour. The receiver now reads `PI_LOG_RETENTION_DAYS` to prune the feed; a value the worker would refuse keeps 30 days there and says `lifecycle_retention_invalid`, and never stops the receiver. |
+| Job data, triggers file, Valkey keys | Nothing changes: the feed is a file, with no Valkey key and no new job field. `enqueueForgeJob` adds `windowEndsAt` to its answer for a swallowed delivery. |
+| Mixed versions | The receiver imports `@edgehero/pi-dispatch/lifecycle-feed`, which this release of the worker package adds. The release that ships the feed raises the receiver's dependency floor to it, and ships the worker, the receiver and the console together. An older worker or receiver writes no lines, so a host running one has a feed without that process's lines; an older console has no route. |
+
 ### Unreleased: the trigger edit preview names the jobs in line a pool edit refuses (#1078)
 
 A console from this release names, in a trigger's edit preview and under Before you change it on its page, each job in line
@@ -1295,6 +1308,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
   [Updates](console.md#updates).
 - [zero-touch.md](zero-touch.md#what-the-numbers-can-prove): tracking starts with the release that records it.
 - [notifications.md](notifications.md): what changes with nothing configured.
+- [lifecycle-feed.md](lifecycle-feed.md#upgrading): the worker, the receiver and the console together.
 
 ## For maintainers
 

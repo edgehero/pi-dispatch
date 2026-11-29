@@ -47,6 +47,7 @@ import { githubFailureFields } from "./octokit-log.mjs";
 // without the job path. Re-exported below under the names they always had here.
 import { QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
 import { askModeOf, isAnswerCandidate, readQuestionHandoff } from "./question-runtime.mjs";
+import { lifecycleJobFields } from "./lifecycle-feed.mjs";
 import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 
 /**
@@ -3385,6 +3386,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// `taken` "other": a reply that got in between the release and the take already is the resumed job, so the
 				// comment says the run continues there too, never "Reply here" (review round 2).
 				if (parked) await comment(job, approvalParked ? APPROVAL_COMMENTS["awaiting-approval"] : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target));
+				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
+				// job's id (this `job` is its data). The feed never throws.
+				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });
 				return {
 					outcome: "completed",
 					...(parked ? { reason: approvalParked ? "awaiting-approval" : "awaiting-input" } : {}),

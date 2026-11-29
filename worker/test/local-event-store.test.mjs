@@ -272,6 +272,39 @@ test("cancellation during a queue publish is reclaimed without consuming a subse
 	assert.deepEqual(await h.store.claim(old, "old-attempt"), { stale: true }, "an already-sent publish can leave only a superseded queue entry");
 });
 
+test("issue #1136: a cancelled local event whose queue job the reconciler removes is told to onRemoved once, after the removal", live, async (t) => {
+	const h = await harness(t, { debounceSeconds: 0 });
+	await h.signal("first"); await h.reconcile();
+	const meta = await h.meta();
+	const id = localEventJobId(meta.generation);
+	assert.equal(h.jobs.has(id), true, "published");
+	await h.store.cancel(meta);
+	const removed = [];
+	const onRemoved = (job) => removed.push([job.id, h.jobs.has(job.id)]);
+	await h.store.reconcile({ worker: h.worker, queueFor: async () => h.queue, onRemoved });
+	assert.deepEqual(removed, [[id, false]], "told once the job is gone from its queue");
+	await h.store.reconcile({ worker: h.worker, queueFor: async () => h.queue, onRemoved });
+	assert.equal(removed.length, 1, "a settled intent is never removed, or told of, again");
+	// A hook that throws stops neither the removal nor the settle after it.
+	await h.signal("second"); await h.reconcile();
+	const next = await h.meta();
+	await h.store.cancel(next);
+	await h.store.reconcile({ worker: h.worker, queueFor: async () => h.queue, onRemoved: () => { throw new Error("x"); } });
+	assert.equal(h.jobs.has(localEventJobId(next.generation)), false);
+	assert.equal(await h.read(), null, "the cancelled intent settled");
+});
+
+test("issue #1136: the reconciler's loop hands each scan the onRemoved hook it was started with", async () => {
+	const { startLocalEventReconciler } = await import("../src/local-event-store.mjs");
+	const seen = [];
+	const onRemoved = () => {};
+	const loop = startLocalEventReconciler({ store: { reconcile: async (args) => (seen.push(args), { published: 0 }) }, worker: "w1", queueFor: async () => null, onRemoved, intervalMs: 3_600_000 });
+	await loop.close();
+	assert.equal(seen.length, 1, "the first scan runs at the start");
+	assert.equal(seen[0].onRemoved, onRemoved);
+	assert.equal(seen[0].worker, "w1");
+});
+
 test("signals during retry stay in one successor until the original job reaches a terminal state", live, async (t) => {
 	const h = await harness(t, { debounceSeconds: 0 });
 	await h.signal("first"); await h.reconcile();

@@ -2837,6 +2837,17 @@ only its ids, kind, outcome, times, host, project and attempt (every other field
 own that names the fields it gives and says the others are left out. Every role, the agent included, gets both times,
 `startedAt` and `finishedAt`, for every run.
 
+`GET /api/lifecycle-feed?after=<cursor>&limit=<n>` returns this host's [job lifecycle feed](lifecycle-feed.md) after a
+cursor, as `{lines, next}`: at most `limit` lines (1 to 500, 500 when left out), each an id-only line of what happened to
+a job (admitted, deduplicated, dropped, deferred, started, parked, ended), and the cursor to ask with next. Leave `after`
+out to start at the oldest day file this host keeps. A malformed cursor, a `limit` outside 1 to 500, or any other
+parameter is a `400`, never read as the start; a well-formed cursor past the end of the feed answers no lines; a feed
+folder the console cannot read is a `503`. Both roles and an agent token may read it: every line is ids, times, counts
+and closed codes, and an agent's copy names a local job's folder by its last part and always leaves out a drop's
+`forge`. It reads the files of the host the console runs on (`PI_LOGS_DIR`), never another host's. The console writes
+into the same files only for a job its cancels remove before the job ran (writer `console`), whichever host the job was
+queued for.
+
 Without a session, `/api/state` answers 401 with a JSON error, never a redirect to the sign-in page:
 `{"error": "sign in first", "ended": "idle"}`, where `ended` says why the session behind your cookie ended (one of the
 reasons in [Sessions](#sessions), or null), so a script can tell an expired session from a revoked token. The 401
@@ -2876,7 +2887,7 @@ policy. No forwarded header establishes that authority.
 Without enrollment, the existing `http://<Host>` rule remains. See the [gateway reference](sandbox-gateway.md).
 
 The console also reads, from the same deployment, `VALKEY_URL` (the queues, hosts and run mirror), `PI_LOGS_DIR`
-(this host's run records and the audit log), `PI_PAUSE_WINDOWS_FILE`, the files the configuration page shows and
+(this host's run records, the audit log and the lifecycle feed), `PI_PAUSE_WINDOWS_FILE`, the files the configuration page shows and
 edits (the triggers, settings, scoped limits, projects and envelope), `PI_SESSIONS_DIR` when it is on this host (the
 parked runs' resume counts) and `GITLAB_URL`, `FORGEJO_URL` and `AZURE_ORG_URL` (the forge links). The live
 transcripts and the run progress come from Valkey; whether a worker publishes them is that worker's

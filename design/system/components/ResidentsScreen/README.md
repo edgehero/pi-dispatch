@@ -1,6 +1,6 @@
 Residents as a tab of Fleet. A resident is a long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. The page leads with what needs a look, then shows each resident as one supervised thing.
 
-**Needs a decision (#1136), specs only.** Nothing here is built. It draws what the specs for issue #1136 propose (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`), which amend the constitution's container shapes. The console has no residents yet.
+**Planned (#1136).** Only the job lifecycle feed it reads is built; nothing on this card is. It draws what the specs for issue #1136 propose (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`), which amend the constitution's container shapes. The console has no residents yet.
 
 **How a person uses it.**
 - **The tabs.** Fleet and Residents; Residents is current, and the console's Fleet stays the active nav item.
@@ -34,4 +34,4 @@ Residents as a tab of Fleet. A resident is a long-running service an operator re
 - **The entry is read-only here.** Only a person widens a resident, by editing triggers.json. No console form, tool or worker path writes the block; the console's own writes carry it through untouched. The one unattended act is a pause.
 - **The meter's stated limits.** Model calls go through the runner's meter and cost guard inside the container, so code in that container could call the provider with its key outside the meter, or write an exit line that under-reports. The bounds are the provider account's own limits, the segment's cap, and settlement at the reservation whenever the line does not verify (`OQ-062`).
 
-**Fixture note.** This is a screen that needs a decision, and all of it is sample, from `RESIDENTS` in `tools/fixture.py`: triage (model side: drex max for decisions and gpt-5 for chat, a $4.00 day hold spent at 14:52 UTC, 1 GiB and 0.5 cores) and labeler (writer: the profile acme-labeler-app on github.com, 0.5 GiB and 0.25 cores), both on mini2, venue local, project api, with one exchange between them. The states' sentences, times and codes are examples.
+**Fixture note.** This is a planned screen, and all of it is sample, from `RESIDENTS` in `tools/fixture.py`: triage (model side: drex max for decisions and gpt-5 for chat, a $4.00 day hold spent at 14:52 UTC, 1 GiB and 0.5 cores) and labeler (writer: the profile acme-labeler-app on github.com, 0.5 GiB and 0.25 cores), both on mini2, venue local, project api, with one exchange between them. The states' sentences, times and codes are examples.

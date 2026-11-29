@@ -131,8 +131,11 @@ export function makeLocalEventStore({ redis, now = null, nonce = randomUUID }) {
 		claim(meta, owner) { return evalState("claim", meta, [meta.generation, owner]); },
 		finish(meta, { owner = "", discard = false } = {}) { return evalState("finish", meta, [meta.generation, owner, discard ? "discard" : ""]); },
 		cancel(meta) { return evalState("cancel", meta, [meta.generation]); },
-		/** A bounded scan also finds intents whose trigger was deleted or whose publisher crashed. */
-		async reconcile({ worker, queueFor }) {
+		/**
+		 * A bounded scan also finds intents whose trigger was deleted or whose publisher crashed. `onRemoved(job)` is told
+		 * of each cancelled job this scan removed from its queue, after the removal (issue #1136: its lifecycle feed lines).
+		 */
+		async reconcile({ worker, queueFor, onRemoved = null }) {
 			const scan = await redis.zscan(LOCAL_EVENT_INDEX_KEY, cursor, "COUNT", 100);
 			cursor = scan[0];
 			let published = 0;
@@ -157,6 +160,11 @@ export function makeLocalEventStore({ redis, now = null, nonce = randomUUID }) {
 						await store.finish(meta, { discard: meta.once === true });
 					} else if (current.cancelled && status !== "active") {
 						await job.remove();
+						try {
+							onRemoved?.(job);
+						} catch {
+							// A line about the removal never stops the settle below.
+						}
 						await store.finish(meta);
 					}
 					continue;
@@ -182,14 +190,14 @@ export function makeLocalEventStore({ redis, now = null, nonce = randomUUID }) {
 }
 
 /** No overlapping sweeps and no silent background rejection. The durable intent survives every failed sweep. */
-export function startLocalEventReconciler({ store, worker, queueFor, log = () => {}, intervalMs = LOCAL_EVENT_RECONCILE_MS }) {
+export function startLocalEventReconciler({ store, worker, queueFor, log = () => {}, intervalMs = LOCAL_EVENT_RECONCILE_MS, onRemoved = null }) {
 	let closed = false;
 	let running = null;
 	let failed = false;
 	let blocked = false;
 	const tick = () => {
 		if (closed || running) return running;
-		running = store.reconcile({ worker, queueFor }).then((result) => {
+		running = store.reconcile({ worker, queueFor, onRemoved }).then((result) => {
 			failed = false;
 			if (result.blocked > 0 && !blocked) log("local_event_queue_job_missing", { worker, count: result.blocked });
 			blocked = result.blocked > 0;

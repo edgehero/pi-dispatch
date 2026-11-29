@@ -244,8 +244,11 @@ export function createDashboardDeps(paths: any, seams: any = {}) {
     // whether an attempt's run continues as a recovery job (`readRunProgress`). The ACTIVE row's phase name and the
     // RUN_DETAIL "continues" line read it.
     progressOfRun: (jobId: string, record: any = null) => reader.progressOfRun(jobId, record),
+    // Issue #1136: a held job this panel removes ends in this host's job lifecycle feed (`seams.lifecycleFeedFn`, the
+    // panel's), read when the cancel is asked, so the deployment's current env names the folder and the host.
+    // `seams.cancelHeldJobFn` is a test's stand-in for the read model's one-shot.
     async cancelHeld({ jobId }: any) {
-      return cancelHeldJob({ url: paths.valkeyUrl, jobId });
+      return (seams.cancelHeldJobFn ?? cancelHeldJob)({ url: paths.valkeyUrl, jobId, lifecycleFeed: seams.lifecycleFeedFn?.() ?? null });
     },
     // The ACTIVE row's `t`/`T` (issue #646): a message into the running, steer-armed job, the console's two steps. The
     // PLAN is free and unaudited (the console's preview: every refusal said before anything is written); the push is the

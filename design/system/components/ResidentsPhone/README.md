@@ -1,6 +1,6 @@
 Residents on a phone. The question on a phone is "is each one running, and has anything stopped or spent its hold", so the counts and what needs a look come first.
 
-**Needs a decision (#1136), specs only.** Nothing here is built. The phone version of ResidentsScreen, proposed in issue #1136.
+**Planned (#1136).** Only the job lifecycle feed it reads is built; nothing on this card is. The phone version of ResidentsScreen, proposed in issue #1136.
 
 **How a person uses it.**
 - **The tabs** scroll inside themselves.

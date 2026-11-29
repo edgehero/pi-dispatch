@@ -1,4 +1,5 @@
 import { getTimeline } from "./history-api.mjs";
+import { getLifecycleFeed } from "./lifecycle-api.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "./timeline-assets.generated.mjs";
 /**
  * The console's HTTP server: the route table and the one dispatcher every request goes through (issue #640,
@@ -1215,6 +1216,9 @@ export const ROUTES = Object.freeze([
     return sendJson(ctx.res, 200, result.config, { "content-disposition": 'attachment; filename="sandbox-hosts.json"' });
   } },
   { method: "GET", path: "/api/timeline", auth: "viewer", write: false, handler: getTimeline },
+  // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,
+  // times, counts and closed codes, and an agent's through the agent projection.
+  { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },
   { method: "GET", path: "/api/state", auth: "viewer", write: false, handler: getState },
   { method: "POST", path: "/api/trigger-check", auth: "viewer", write: false, readJson: true, handler: postTriggerCheck },
   // Issue #647: one run and the chat it can have (`run-api.mjs`); a viewer's, since the answer carries no text at all.

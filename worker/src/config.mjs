@@ -476,6 +476,18 @@ export function runProgressEnabled(env) {
 }
 
 /**
+ * Does this process write the job lifecycle feed (issue #1136, `INT-JOB-LIFECYCLE-FEED`)? The worker and the receiver
+ * each read it for their own lines, so a host turns the feed off by setting it for both. ON by default. Strict, for
+ * `runProgressEnabled`'s reason: any value but unset, empty, "1" or "0" refuses to boot.
+ */
+export function lifecycleFeedEnabled(env) {
+	const raw = env.PI_LIFECYCLE_FEED;
+	if (raw === undefined || raw === "" || raw === "1") return true;
+	if (raw === "0") return false;
+	throw configError(`invalid PI_LIFECYCLE_FEED: ${JSON.stringify(raw)} (want "0" to stop writing the job lifecycle feed, or leave it unset to write it)`);
+}
+
+/**
  * Parse the worker's config from `env` (default process.env). Every MONEY default is conservative:
  * spend controls (`PI_DAILY_CAP`, `PI_MAX_TURNS`) exist to bound money, so they default low, and a
  * cap of 0 would fail closed (budget.mjs refuses every job) rather than mean "unlimited". The optional
@@ -601,6 +613,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		captureJobLogs: env.PI_CAPTURE_JOB_LOGS === "1", // no-pii-in-logs: raw job-log capture is opt-in; anything but "1" is off
 		liveTranscripts: liveTranscriptsEnabled(env), // issue #643: the live transcript stream, ON unless PI_LIVE_TRANSCRIPTS=0
 		runProgress: runProgressEnabled(env), // issue #644: run progress (key, record field, status comment), ON unless PI_RUN_PROGRESS=0
+		lifecycleFeed: lifecycleFeedEnabled(env), // issue #1136: the job lifecycle feed in the logs folder, ON unless PI_LIFECYCLE_FEED=0
 		logRetentionDays,
 		// Issue #761: the console audit trail's own retention (`console-audit/` month files), so that shortening the run
 		// history for privacy does not shorten the security trail with it. Unset or empty INHERITS `logRetentionDays`,

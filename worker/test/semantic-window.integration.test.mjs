@@ -77,8 +77,12 @@ test("successful, continuing and unknown results retain their window", { skip },
 			const { add, finish } = await world(t);
 			const original = await add("original");
 			await finish(result);
-			// Issue #932: the swallow says its owner has ended; no notice, since this producer did not ask for one.
-			assert.deepEqual(await add("next"), { jobId: "gh-next", deduplicated: true, survivingJobId: original.jobId, survivor: "ended" });
+			// Issue #932: the swallow says its owner has ended; no notice, since this producer did not ask for one. Issue #1136:
+			// and when the window that swallowed it ends, read off the window's own time to live.
+			const before = Date.now();
+			const { windowEndsAt, ...swallowed } = await add("next");
+			assert.deepEqual(swallowed, { jobId: "gh-next", deduplicated: true, survivingJobId: original.jobId, survivor: "ended" });
+			assert.ok(windowEndsAt > before && windowEndsAt <= Date.now() + 10 * 60 * 1000, "the window's own end");
 		});
 	}
 });
@@ -285,15 +289,21 @@ test("a request dropped against an ended job leaves exactly one notice, with no 
 			const instant = Date.now();
 			const ask = () => enqueueForgeJob(q, "github", fields("next"), { noticeOnDrop: true, now: () => instant });
 			const dropped = await ask();
-			assert.deepEqual(dropped, { jobId: "gh-next", deduplicated: true, survivingJobId: original.jobId, survivor: "ended", notice: "gh-next-dup" });
 			const notice = await q.getJob("gh-next-dup");
 			const { windowEndsAt } = notice.data;
 			assert.ok(windowEndsAt > instant && windowEndsAt <= instant + 10 * 60 * 1000, "the window's own end, from its key");
+			// Issue #1136: the answer names the same end the notice carries, for the receiver's `deduplicated` line.
+			assert.deepEqual(dropped, { jobId: "gh-next", deduplicated: true, survivingJobId: original.jobId, survivor: "ended", windowEndsAt, notice: "gh-next-dup" });
 			assert.deepEqual(notice.data, { ...duplicateNoticeData({ kind: "github", ...fields("next") }, { survivingJobId: original.jobId, windowEndsAt }), [JOB_DATA_VERSION_FIELD]: 10 }, "stamped 10, so an older worker holds it instead of running it");
 			assert.equal(JSON.stringify(notice.data).includes("private"), false, "no title or body from the item");
 			assert.equal(notice.deduplicationId, undefined, "a notice holds no window");
-			// A replay of the same delivery is swallowed again and finds the notice it already left.
-			assert.deepEqual(await ask(), dropped);
+			// A replay of the same delivery is swallowed again and finds the notice it already left; the window it reads then
+			// has less time to live, so its end is the same or earlier, never later.
+			const { windowEndsAt: replayEnds, ...replay } = await ask();
+			const first = { ...dropped };
+			delete first.windowEndsAt;
+			assert.deepEqual(replay, first);
+			assert.ok(replayEnds <= windowEndsAt && replayEnds > instant);
 			assert.equal((await q.getJobCounts("waiting")).waiting, 1, "one notice for one delivery");
 			// And the notice can never free the window that dropped it.
 			const key = semanticWindowKeyOf(q, (await q.getJob(original.jobId)).deduplicationId);
@@ -306,9 +316,10 @@ test("a request dropped against an ended job leaves exactly one notice, with no 
 test("a request joined to a live job leaves no notice, and neither does a producer that did not ask (#932)", { skip }, async (t) => {
 	const { q, add, finish } = await world(t);
 	const original = await add("original");
-	assert.deepEqual(await enqueueForgeJob(q, "github", fields("live"), { noticeOnDrop: true }), { jobId: "gh-live", deduplicated: true, survivingJobId: original.jobId, survivor: "live" });
+	const withoutEnd = ({ windowEndsAt, ...rest }) => (assert.ok(Number.isSafeInteger(windowEndsAt), "the window's end, issue #1136"), rest);
+	assert.deepEqual(withoutEnd(await enqueueForgeJob(q, "github", fields("live"), { noticeOnDrop: true })), { jobId: "gh-live", deduplicated: true, survivingJobId: original.jobId, survivor: "live" });
 	await finish({ outcome: "completed" });
-	assert.deepEqual(await add("console"), { jobId: "gh-console", deduplicated: true, survivingJobId: original.jobId, survivor: "ended" });
+	assert.deepEqual(withoutEnd(await add("console")), { jobId: "gh-console", deduplicated: true, survivingJobId: original.jobId, survivor: "ended" });
 	assert.equal(await q.getJob("gh-live-dup"), undefined);
 	assert.equal(await q.getJob("gh-console-dup"), undefined);
 	assert.equal((await q.getJobCounts("waiting")).waiting, 0);

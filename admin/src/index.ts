@@ -224,6 +224,7 @@ import { panelWrite } from "./audited-write.mjs";
 import { modelToolRefusal, modelToolReadFailure, publicToolRefusal } from "./tool-refusals.mjs";
 import { actionAgentPolicy } from "./action-policy.mjs";
 import { TOOL_ACTIONS, executeToolAction } from "./tool-actions.mjs";
+import { operatorLifecycleFeed } from "./console/lifecycle-api.mjs";
 import { readOperationalTool, heldForAgent, runForAgent, readHeldForAgent } from "./tool-reads.mjs";
 export { setToolReadDepsForTest } from "./tool-reads.mjs";
 import { readModelsTool } from "./models-tools.mjs";
@@ -1972,7 +1973,7 @@ async function openDashboard(paths: any, ctx: any, notify: Notify, { initialTail
         // writes (pause, resume, both cancels) go through the console's audit chain as the panel (issue #642).
         // The kill switch's plan (issue #642) is the CLI's and the tools' (`killSwitchPlan`): both Valkeys on a pause when this
         // process's and the deployment's disagree, and a resume refused then, so the TUI cannot resume one and strand the other.
-        ...withAuditedWrites(createDashboardDeps(paths, { dollarEnvFn: deploymentEnv, killSwitchPlanFn: ({ paused }: any) => killSwitchPlan({ paused }), ownQueueNamesFn: panelOwnQueues }), (opts: any, fn: () => any) => panelWrite(auditDir(), opts, fn)),
+        ...withAuditedWrites(createDashboardDeps(paths, { dollarEnvFn: deploymentEnv, killSwitchPlanFn: ({ paused }: any) => killSwitchPlan({ paused }), ownQueueNamesFn: panelOwnQueues, lifecycleFeedFn: () => operatorLifecycleFeed({ logsDir: paths.logsDir, env: deploymentEnv(), writer: "panel" }) }), (opts: any, fn: () => any) => panelWrite(auditDir(), opts, fn)),
         // log read stays here; overlay-only, returns readLogTail's result verbatim. The live transcript (issue #643) comes
         // through `createDashboardDeps` above, off the fleet reader's held client; this is the fallback for a run with no
         // stream. `host` (the registry's host for the job) and `self` (this host's worker name, as the worker resolves it:

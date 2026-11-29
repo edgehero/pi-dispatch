@@ -38,6 +38,7 @@ import { makeWatchHandler } from "./watch.mjs";
 import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { enqueueWatchJob } from "@edgehero/pi-dispatch/queue";
 import { localEventsWantCloserAuthority, makeLocalEventAdmission } from "./local-event-listeners.mjs";
+import { lifecycleJobFields } from "@edgehero/pi-dispatch/lifecycle-feed";
 
 /** Write a small JSON body with an explicit status; a 204 carries no body. verify's `respond` is private. */
 const responseResults = new WeakMap();
@@ -157,7 +158,7 @@ export function parseSubset(payload) {
  * undefined, i.e. never drops the harness's own comments. Absent property therefore means no route; the
  * failure of a forgotten property is a 404 an operator sees, never a paid recursion they get billed for.
  */
-export function makeReceiver({ queue, selfId, cfg, log, gitlab = null, forgejo = null, azure = null, resolveAuthority, router = null, steerRedis, now = Date.now, watchEnv = process.env, watchStore = null, localEventStore, enqueueWatch = enqueueWatchJob, observations = makeReceiverObservations({ now }) }) {
+export function makeReceiver({ queue, selfId, cfg, log, gitlab = null, forgejo = null, azure = null, resolveAuthority, router = null, steerRedis, now = Date.now, watchEnv = process.env, watchStore = null, localEventStore, enqueueWatch = enqueueWatchJob, observations = makeReceiverObservations({ now }), lifecycleFeed = null }) {
 	const watch = makeWatchHandler({ cfg, env: watchEnv, now, log: (event, fields) => log?.({ event, ...fields }), store: watchStore ?? Object.fromEntries(["ingest", "appendTrace", "recordVerdict", "noteIssueActivity"].map(method => [method, async (...args) => makeWatchStore(await queue.client, { now })[method](...args)])), enqueue: fields => enqueueWatch(queue, fields, { now }) });
 	// The Valkey client comment steering (issue #646) reads the live runs with and pushes into: by default the shared
 	// queue's own connection (`queue.client`, BullMQ's promise of its ioredis client), so steering opens no second
@@ -178,7 +179,7 @@ export function makeReceiver({ queue, selfId, cfg, log, gitlab = null, forgejo =
 	// `resolveAuthority` is the GITHUB closer resolver (issue #231), riding top-level beside `selfId`
 	// because github's dependencies always have -- the other forges bundle theirs in per-forge objects.
 	// Optional, because only a close delivery an armed close rule matches ever consults it.
-	const github = cfg.servesGithub ? makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority, steer, admitLocal }) : null;
+	const github = cfg.servesGithub ? makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority, steer, admitLocal, feed: lifecycleFeed }) : null;
 
 	// A TABLE, built once, rather than one `if` per forge. Two forges made that a single branch; four make
 	// it a chain, and a chain is where one arm quietly ends up checked after the fallthrough. A path present
@@ -186,9 +187,9 @@ export function makeReceiver({ queue, selfId, cfg, log, gitlab = null, forgejo =
 	// falls through to GitHub, which is what keeps `/` working -- and a configured-off GitHub answers the
 	// same 404 from the fallthrough itself, below.
 	const routes = {
-		"/gitlab": gitlab ? makeGitLabHandler({ queue, routeTo, cfg, log, ...gitlab, steer, admitLocal }) : null,
-		"/forgejo": forgejo ? makeForgejoHandler({ queue, routeTo, cfg, log, ...forgejo, steer, admitLocal }) : null,
-		"/azure": azure ? makeAzureHandler({ queue, routeTo, cfg, log, ...azure, steer, admitLocal }) : null,
+		"/gitlab": gitlab ? makeGitLabHandler({ queue, routeTo, cfg, log, ...gitlab, steer, admitLocal, feed: lifecycleFeed }) : null,
+		"/forgejo": forgejo ? makeForgejoHandler({ queue, routeTo, cfg, log, ...forgejo, steer, admitLocal, feed: lifecycleFeed }) : null,
+		"/azure": azure ? makeAzureHandler({ queue, routeTo, cfg, log, ...azure, steer, admitLocal, feed: lifecycleFeed }) : null,
 	};
 
 	const route = async (req, res) => {
@@ -263,26 +264,37 @@ function pathOf(url) {
  * `enqueue` is a callback because the four arms spell their enqueue differently (a named github/gitlab
  * wrapper, or `enqueueForgeJob` with an explicit kind); the fanout itself is forge-blind.
  *
+ * `feed` and `kind` (issue #1136): each add's line in the job lifecycle feed is written RIGHT AFTER THAT ADD, the job's
+ * `admitted` line or the swallow's `deduplicated` line, from the job as it was queued. So a later replica's throw, or a
+ * wake notice's add that fails after the fanout, leaves exactly the jobs that exist admitted: the worker admits no job
+ * the receiver queued (`workerAdmits`), so a line held back for the answer would be no one's.
+ *
  * @returns {Promise<{replicas: number, created: number, deduplicated: Array<{jobId, survivingJobId}>}>}
  *   what actually happened, per replica (issue #289): `created` counts jobs that now EXIST because of
  *   this delivery, and `deduplicated` carries each swallow the semantic window made, with the id that
  *   survived. A bare-id return from an enqueue that predates the shape counts as created -- the old
  *   behaviour exactly.
  */
-async function fanout(job, enqueue) {
+async function fanout(job, enqueue, { feed = null, kind = null } = {}) {
 	const replicas = job.replicas ?? 1;
 	let created = 0;
 	const deduplicated = [];
 	for (let i = 1; i <= replicas; i++) {
+		const queued = replicas > 1 ? { ...job, replica: i } : job;
 		let r;
 		try {
-			r = await enqueue(replicas > 1 ? { ...job, replica: i } : job);
+			r = await enqueue(queued);
 		} catch (err) {
 			if (replicas === 1) throw err;
 			throw Object.assign(new Error(err?.message, { cause: err }), { queued: i - 1, replicas });
 		}
-		if (r && typeof r === "object" && r.deduplicated === true) deduplicated.push({ jobId: r.jobId, survivingJobId: r.survivingJobId, ...dropFacts(r) });
-		else created += 1;
+		if (r && typeof r === "object" && r.deduplicated === true) {
+			deduplicated.push({ jobId: r.jobId, survivingJobId: r.survivingJobId, ...dropFacts(r) });
+			feed?.write("deduplicated", { survivingJobId: r.survivingJobId, windowEndsAt: Number.isSafeInteger(r.windowEndsAt) ? r.windowEndsAt : null, ...lifecycleJobFields({ ...queued, kind }) });
+		} else {
+			created += 1;
+			feed?.write("admitted", { jobId: typeof r === "string" ? r : r?.jobId, kind, ...lifecycleJobFields({ ...queued, kind }) });
+		}
 	}
 	return { replicas, created, deduplicated };
 }
@@ -346,7 +358,7 @@ async function addWakes({ routeTo, kind, log, delivery, wakes, targetOf }) {
  * A filter drop that carried only wake notices (issue #1126): added, then answered `202 {status:"accepted"}`, the word a
  * delivery that was taken but queued no job gets. Null when the drop carried none, and the arm answers it as before.
  */
-async function wakeOnlyOr({ routeTo, kind, log, res, delivery, result, targetOf }) {
+async function wakeOnlyOr({ routeTo, kind, log, res, delivery, result, targetOf, feed = null, dropTarget = null }) {
 	if (result.enqueue || !Array.isArray(result.wakes) || result.wakes.length === 0 || result.heldCandidate !== undefined) return null;
 	try {
 		await addWakes({ routeTo, kind, log, delivery, wakes: result.wakes, targetOf });
@@ -354,6 +366,7 @@ async function wakeOnlyOr({ routeTo, kind, log, res, delivery, result, targetOf 
 		return answerEnqueueFailed({ log, res, delivery, err });
 	}
 	log?.({ event: "dropped", delivery, reason: result.reason });
+	feed?.write("dropped", { reason: result.reason, forge: kind, target: dropTarget });
 	return respond(res, 202, { status: "accepted" });
 }
 
@@ -455,6 +468,29 @@ async function answerEnqueueOutcome({ steer, kind, log, res, delivery, job, targ
 	return respondEnqueueOutcome({ log, res, delivery, repo: job.repo, target, flow: job.flow, outcome, held });
 }
 
+/**
+ * The item a verified delivery the filter dropped is about, for its `dropped` line in the lifecycle feed (issue #1136):
+ * the repository, forge-qualified as the job it would have made names it, the item's type (`issue` or `pull_request`,
+ * the word the job's `target.type` would carry, as each arm's filter decides it) and its number, read from the subset
+ * each arm parsed after the signature verified; null when the subset names no repository or no number (an Azure work
+ * item, whose repository only a tag rule decides). Only a verified delivery is ever asked: a request whose signature
+ * fails is answered before any subset exists, and writes no line.
+ */
+export function dropTargetOf(kind, subset) {
+	const s = subset ?? {};
+	const pick = ({ repo, type, number }) => (typeof repo === "string" && repo !== "" && Number.isSafeInteger(number) && number > 0 ? { repo: `${kind}:${repo}`, type, number } : null);
+	// A comment on a pull request arrives as an issue event: GitHub marks it `issue.pull_request`, Forgejo `isPull`.
+	if (kind === "github" || kind === "forgejo") {
+		const pull = s.pull_request?.number !== undefined || (kind === "github" ? s.issue?.pull_request === true : s.isPull === true);
+		return pick({ repo: s.repository?.full_name, type: pull ? "pull_request" : "issue", number: s.pull_request?.number ?? s.issue?.number });
+	}
+	// GitLab names a merge request by its object kind, or by the noteable of a comment on one.
+	if (kind === "gitlab") return pick({ repo: s.project?.path, type: s.objectKind === "merge_request" || (s.objectKind === "note" && s.noteableType === "MergeRequest") ? "pull_request" : "issue", number: s.target?.iid });
+	// An Azure subset with a repository is a pull request's: a work item's names none.
+	if (kind === "azure") return pick({ repo: typeof s.project?.name === "string" && typeof s.repository?.name === "string" ? `${s.project.name}/${s.repository.name}` : null, type: "pull_request", number: s.target?.number });
+	return null;
+}
+
 /** The two target grammars the arms log in: `type#n` (github, forgejo) and `repo#n` / `repo!n` (gitlab, azure). */
 const hashTarget = (j) => `${j?.target?.type}#${j?.target?.number}`;
 const sepTarget = (j) => `${j?.repo}${j?.target?.type === "pull_request" ? "!" : "#"}${j?.target?.number}`;
@@ -499,7 +535,7 @@ async function admitLocalOrFail({ admitLocal, res, log, kind, event, subset, cfg
  * uses, so a lookup is never spent on a delivery the gate then ignores -- every label, comment, PR and
  * review delivery, and every close nothing wants, stays payload-only and byte-identical to before.
  */
-function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority, steer, admitLocal }) {
+function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority, steer, admitLocal, feed = null }) {
 	return makeVerifiedHandler({ secret: cfg.webhookSecret }, async ({ rawBody, event, delivery }, res) => {
 		let subset;
 		try {
@@ -536,7 +572,7 @@ function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority,
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "github", event, subset, cfg, selfId, authorized: closerAuthorized, delivery })) return;
 
 		let result = filter(event, subset, cfg, selfId, delivery, closerAuthorized);
-		if (await wakeOnlyOr({ routeTo, kind: "github", log, res, delivery, result, targetOf: hashTarget }) !== null) return;
+		if (await wakeOnlyOr({ routeTo, kind: "github", log, res, delivery, result, targetOf: hashTarget, feed, dropTarget: dropTargetOf("github", subset) }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -545,7 +581,10 @@ function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority,
 			if (rescued === "enqueue") {
 				result = { enqueue: true, job: result.heldCandidate };
 			} else {
-				if (!localResponseSummaries.has(res)) log?.({ event: "dropped", delivery, reason: result.reason });
+				if (!localResponseSummaries.has(res)) {
+					log?.({ event: "dropped", delivery, reason: result.reason });
+					feed?.write("dropped", { reason: result.reason, forge: "github", target: dropTargetOf("github", subset) });
+				}
 				return respond(res, 204);
 			}
 		}
@@ -558,7 +597,7 @@ function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority,
 		// Fanout (REQ-REPLICA-RUNS) lives in `fanout` above; the 202/503 decision stays here, where it always was.
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueGitHubJob(await routeTo("github", j), j, dropNotice(steer)));
+			outcome = await fanout(job, async (j) => await enqueueGitHubJob(await routeTo("github", j), j, dropNotice(steer)), { feed, kind: "github" });
 			if (result.wakes) await addWakes({ routeTo, kind: "github", log, delivery, wakes: result.wakes, targetOf: hashTarget });
 		} catch (err) {
 			// Lost unless redelivered by hand within 3 days; the redelivery keeps the GUID (WHAT A 503 MEANS).
@@ -584,7 +623,7 @@ function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority,
  * The lookup runs only for events that could still fire -- after verification, and after the payload has
  * been projected -- so an unauthenticated flood cannot make this project call GitLab at all.
  */
-function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, resolveAuthority, now, steer, admitLocal }) {
+function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, resolveAuthority, now, steer, admitLocal, feed = null }) {
 	return makeGitLabVerifiedHandler({ mode, secret, ...(now ? { now } : {}) }, async ({ rawBody, delivery }, res) => {
 		let subset;
 		try {
@@ -605,7 +644,7 @@ function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, res
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "gitlab", subset, cfg, selfId, authorized: resolved.authorized, delivery })) return;
 
 		let result = filterGitLab(subset, cfg.triggers?.gitlab, cfg.triggers?.knownFlows, selfId, resolved.authorized, delivery);
-		if (await wakeOnlyOr({ routeTo, kind: "gitlab", log, res, delivery, result, targetOf: sepTarget }) !== null) return;
+		if (await wakeOnlyOr({ routeTo, kind: "gitlab", log, res, delivery, result, targetOf: sepTarget, feed, dropTarget: dropTargetOf("gitlab", subset) }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -614,7 +653,10 @@ function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, res
 			if (rescued === "enqueue") {
 				result = { enqueue: true, job: result.heldCandidate };
 			} else {
-				if (!localResponseSummaries.has(res)) log?.({ event: "dropped", delivery, reason: result.reason });
+				if (!localResponseSummaries.has(res)) {
+					log?.({ event: "dropped", delivery, reason: result.reason });
+					feed?.write("dropped", { reason: result.reason, forge: "gitlab", target: dropTargetOf("gitlab", subset) });
+				}
 				return respond(res, 204);
 			}
 		}
@@ -629,7 +671,7 @@ function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, res
 
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueGitLabJob(await routeTo("gitlab", j), j, dropNotice(steer)));
+			outcome = await fanout(job, async (j) => await enqueueGitLabJob(await routeTo("gitlab", j), j, dropNotice(steer)), { feed, kind: "gitlab" });
 			if (result.wakes) await addWakes({ routeTo, kind: "gitlab", log, delivery, wakes: result.wakes, targetOf: sepTarget });
 		} catch (err) {
 			// Lost unless resent by hand within 2 days; the resend keeps the webhook-id (WHAT A 503 MEANS).
@@ -654,7 +696,7 @@ function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, res
  * per construction, and serving two sources from one would mean either sharing a secret between forges or
  * letting the request choose which one it was checked against.
  */
-function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveAuthority, steer, admitLocal }) {
+function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveAuthority, steer, admitLocal, feed = null }) {
 	return makeVerifiedHandler({ secret }, async ({ rawBody, event, delivery }, res) => {
 		let subset;
 		try {
@@ -675,7 +717,7 @@ function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveA
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "forgejo", event, subset, cfg, selfId, authorized: resolved.authorized, delivery })) return;
 
 		let result = filterForgejo(event, subset, cfg.triggers?.forgejo, cfg.triggers?.knownFlows, selfId, resolved.authorized, delivery);
-		if (await wakeOnlyOr({ routeTo, kind: "forgejo", log, res, delivery, result, targetOf: hashTarget }) !== null) return;
+		if (await wakeOnlyOr({ routeTo, kind: "forgejo", log, res, delivery, result, targetOf: hashTarget, feed, dropTarget: dropTargetOf("forgejo", subset) }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -684,7 +726,10 @@ function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveA
 			if (rescued === "enqueue") {
 				result = { enqueue: true, job: result.heldCandidate };
 			} else {
-				if (!localResponseSummaries.has(res)) log?.({ event: "dropped", delivery, reason: result.reason });
+				if (!localResponseSummaries.has(res)) {
+					log?.({ event: "dropped", delivery, reason: result.reason });
+					feed?.write("dropped", { reason: result.reason, forge: "forgejo", target: dropTargetOf("forgejo", subset) });
+				}
 				return respond(res, 204);
 			}
 		}
@@ -696,7 +741,7 @@ function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveA
 
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("forgejo", j), "forgejo", j, dropNotice(steer)));
+			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("forgejo", j), "forgejo", j, dropNotice(steer)), { feed, kind: "forgejo" });
 			if (result.wakes) await addWakes({ routeTo, kind: "forgejo", log, delivery, wakes: result.wakes, targetOf: hashTarget });
 		} catch (err) {
 			// Lost unless replayed by hand, and a replay is a new GUID: only the semantic window coalesces it.
@@ -721,7 +766,7 @@ function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveA
  * `"Display Name <email>"`. Both the resolver and the bot-loop guard handle both forms -- see
  * filter-azure.mjs, where the ordering constraint is stated in full.
  */
-function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, selfId, resolveAuthority, steer, admitLocal }) {
+function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, selfId, resolveAuthority, steer, admitLocal, feed = null }) {
 	return makeAzureVerifiedHandler({ mode, secret, headerName }, async ({ rawBody }, res) => {
 		let subset;
 		try {
@@ -751,7 +796,7 @@ function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, 
 		if (!await admitLocalOrFail({ admitLocal, res, log, kind: "azure", subset, cfg, selfId, authorized: resolved.authorized, delivery })) return;
 
 		let result = filterAzure(subset, cfg.triggers?.azure, cfg.triggers?.knownFlows, selfId, resolved.authorized, delivery);
-		if (await wakeOnlyOr({ routeTo, kind: "azure", log, res, delivery, result, targetOf: sepTarget }) !== null) return;
+		if (await wakeOnlyOr({ routeTo, kind: "azure", log, res, delivery, result, targetOf: sepTarget, feed, dropTarget: dropTargetOf("azure", subset) }) !== null) return;
 		if (!result.enqueue) {
 			// Issue #638: a phrase-free reply that missed only the parked marker is held for a run parking on its target, or
 			// enqueued as a parked reply when a run just parked there; otherwise this is today's drop, byte for byte.
@@ -760,7 +805,10 @@ function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, 
 			if (rescued === "enqueue") {
 				result = { enqueue: true, job: result.heldCandidate };
 			} else {
-				if (!localResponseSummaries.has(res)) log?.({ event: "dropped", delivery, reason: result.reason });
+				if (!localResponseSummaries.has(res)) {
+					log?.({ event: "dropped", delivery, reason: result.reason });
+					feed?.write("dropped", { reason: result.reason, forge: "azure", target: dropTargetOf("azure", subset) });
+				}
 				return respond(res, 204);
 			}
 		}
@@ -775,7 +823,7 @@ function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, 
 
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("azure", j), "azure", j, dropNotice(steer)));
+			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("azure", j), "azure", j, dropNotice(steer)), { feed, kind: "azure" });
 			if (result.wakes) await addWakes({ routeTo, kind: "azure", log, delivery, wakes: result.wakes, targetOf: sepTarget });
 		} catch (err) {
 			// Azure resends the same notification, so the same `id`, for about 3 minutes, then on probation

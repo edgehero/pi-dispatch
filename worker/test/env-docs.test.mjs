@@ -609,7 +609,8 @@ test("no assignment in .env.example carries an inline comment, live or commented
 	// PI_CONSOLE_PUBLIC_URL adds the console's address for the artifacts comment's link (#920, part 3).
 	// PI_QUOTA_RESERVE_PERCENT adds the Claude subscription quota reserve (#1008).
 	// PI_DEFERRED_START_MAX_MS adds the dated request's horizon (#1126).
-	assert.equal(scanned, 152, "the scan must actually reach every assignment in the file");
+	// PI_LIFECYCLE_FEED adds the job lifecycle feed's switch (#1136).
+	assert.equal(scanned, 153, "the scan must actually reach every assignment in the file");
 	assert.match("  PI_X=1 # c", /^\s*(# )?([A-Z_][A-Z0-9_]*)=(.*)$/, "and the shape it scans for is the shape the file uses, indented or not");
 
 	// systemd drops an `export` line entirely (measured: "Ignoring invalid environment assignment"), and a BOM
