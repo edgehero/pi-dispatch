@@ -389,6 +389,12 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # ignore it: the agent is never offered the tool, guesses or gives up, and the key is never marked parked. The worker
 # refuses that pairing pre-spend (its `awaitInput` capability row, reason job-image-await-input-unsupported).
 # verify-image.sh checks the baked runner reads the variable.
+# `questions` (issue #917, REQ-QUESTION-LIFECYCLE) tells the worker this runner reads PI_AWAIT_INPUT=fresh, offers the
+# await_human_input tool with its key, cue, options and question arguments and the withdraw_question tool, and at a
+# completed exit writes question.json beside the session file with its digest (askDigest) on the signed exit line. An
+# older runner handed `fresh` refuses the job as a config error after the reservation; the worker refuses that pairing
+# pre-spend instead (its `questions` capability row, reason job-image-questions-unsupported), and asks for `exitAuth`
+# beside it, since the digest is only trusted on a signed line. verify-image.sh checks the baked runner carries both.
 # `reportProgress` (issue #644) tells the worker this runner reads PI_REPORT_PROGRESS and offers the job the
 # report_progress tool. An older runner handed the variable would ignore it: the job runs without the tool and the
 # trigger's phases never appear. The worker refuses that pairing pre-spend (its `reportProgress` capability row,
@@ -481,7 +487,7 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # notional. NOT a gate: an image without it refuses such a child's calls as before, and nothing is spent on them.
 # verify-image.sh starts a real pi child through the baked preload on an OpenAI subscription offline
 # (image/runner/test/fixtures/subscription-child-smoke.mjs).
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren"
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

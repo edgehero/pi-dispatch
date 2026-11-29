@@ -8,42 +8,105 @@
  * and the next run on this key resumes from it with the human's reply. Nothing waits in the container
  * (DES-SANDBOX-IS-A-FRESH-CONTAINER, DES-AWAIT-INPUT-ENDS-THE-JOB).
  *
- * The question never rides the exit line. It is model text, and the exit line feeds the PII-free run record,
- * so the agent posts it and the worker posts only a fixed sentence of its own.
+ * TWO MODES (issue #917, REQ-QUESTION-LIFECYCLE). `resume` is the above. `fresh` keeps no transcript: the run ends
+ * completed and the person's answer starts a new job of the same trigger, with the question and the answer in its
+ * event file. That is the mode a flow holding a credential asks in, since `run.resume` is refused beside a secret.
+ * The call names its question (`key`), picks the words the console shows (`cue`, a closed list), says how it may be
+ * answered (`options`) and hands over a private copy of the question (`question`, required in fresh mode, the only
+ * thing the next run will know of it). `withdraw_question` says an earlier question of this item and flow is no
+ * longer needed; it does not end the run.
+ *
+ * The question never rides the exit line. It is model text, and the exit line feeds the PII-free run record. At a
+ * completed exit the runner writes the ask and the withdrawals to `question.json` beside the session file (the
+ * per-job folder every venue brings back), and only that file's digest, `askDigest`, rides the SIGNED exit line, so
+ * the worker reads the file only when the runner it started wrote it (a file the agent planted has no signed digest).
+ * The worker scrubs the copy with the job's secret redactor and keeps it privately; the console shows fixed words.
  *
  * An inline extension, like the job's MCP (mcp.mjs), so it reaches the session through the loader's
- * `extensionFactories` and no new createAgentSession option (INT-SDK-SESSION-OPTIONS stays exact). Its name
- * is reserved: another extension that registers a tool of the same name would answer the call the job ends
- * on, so run-job refuses that before the prompt (awaitInputShadow) and the tool_call hook blocks it after.
+ * `extensionFactories` and no new createAgentSession option (INT-SDK-SESSION-OPTIONS stays exact). Both names are
+ * reserved: another extension that registers a tool of either name would answer the call the job ends on (or the
+ * withdrawal the worker reads), so run-job refuses that before the prompt (awaitInputShadow) and the tool_call hook
+ * blocks it after. Neither is on the job's MCP (DES-MCP-OPERATOR-ONLY): the reserved name, `terminate` and the signed
+ * exit line are what make an ask the worker can trust.
  */
 
 import { dirname, join } from "node:path";
-import { writeFileSync } from "node:fs";
+import { unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { registerExact } from "./exact-arguments.mjs";
+import { askDigestOf, normalizeAsk, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
+export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
 export const AWAIT_INPUT_FACTORY = "job-await-input";
 // The exit reason of a parked run lives in outcome.mjs (AWAITING_INPUT), one spelling, beside the other reasons.
 
 const OURS = `<inline:${AWAIT_INPUT_FACTORY}>`;
+const RESERVED = Object.freeze([AWAIT_INPUT_TOOL, WITHDRAW_QUESTION_TOOL]);
+const COMMENT_ID = "^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$";
 
-const DESCRIPTION = [
-	"End this run and wait for a person's answer. Use it only when you cannot go on without a decision or",
-	"information that only a person can give. First post your question as a comment on the issue or pull request",
-	"you are working on, with the forge CLI this job uses, so the person sees it. Then call this tool on its own,",
-	"as the only tool call in your message. The run ends after it; your work so far is kept, and the next run",
-	"continues from here with the person's reply.",
+const SHARED = [
+	"Name the question with key (lower case letters, digits and dashes): asking again under the same key updates the",
+	"question already open rather than adding another. Pick the words the console shows with cue: input, decision,",
+	"owner-decision or information. Say how it may be answered with options: free-text, or approve-decline when only",
+	"/approve or /decline [reason] answers it.",
 	"If your forge returned the posted comment's id, supply questionCommentId so an answer rule can verify that exact question. Never supply a URL or a guessed id.",
 ].join(" ");
+
+/** The tool's description per mode. Exported so a test pins what each mode tells the model, word for word. */
+export const AWAIT_INPUT_DESCRIPTIONS = Object.freeze({
+	resume: [
+		"End this run and wait for a person's answer. Use it only when you cannot go on without a decision or",
+		"information that only a person can give. First post your question as a comment on the issue or pull request",
+		"you are working on, with the forge CLI this job uses, so the person sees it. Then call this tool on its own,",
+		"as the only tool call in your message. The run ends after it; your work so far is kept, and the next run",
+		"continues from here with the person's reply. You may pass a private copy of the question in question.",
+		SHARED,
+	].join(" "),
+	fresh: [
+		"End this run and wait for a person's answer. Use it only when you cannot go on without a decision or",
+		"information that only a person can give. First post your question as a comment on the issue or pull request",
+		"you are working on, with the forge CLI this job uses, so the person sees it. Then call this tool on its own,",
+		"as the only tool call in your message, with the question in question. The run ends after it and nothing of",
+		"this conversation is kept: when the person answers, a new run of this same flow starts from the beginning,",
+		"with your question and the answer in /job/event.json under question. So write the question so it can be read",
+		"on its own.",
+		SHARED,
+	].join(" "),
+});
+
+export const WITHDRAW_QUESTION_DESCRIPTION = [
+	"Say that this issue or pull request no longer needs a question an earlier run asked with await_human_input under",
+	"key (for example the change it asked about was fixed). It does not end the run, and it takes effect only when",
+	"this run ends normally. Withdraw only a question this flow asked; asking again under the same key needs no",
+	"withdrawal.",
+].join(" ");
+
+function parametersFor(mode) {
+	return {
+		type: "object",
+		properties: {
+			questionCommentId: { type: "string", pattern: COMMENT_ID },
+			key: { type: "string", pattern: QUESTION_KEY_RE.source },
+			cue: { type: "string", enum: [...QUESTION_CUES] },
+			options: { type: "string", enum: [...QUESTION_OPTIONS] },
+			question: { type: "string", minLength: 1, maxLength: QUESTION_TEXT_MAX },
+		},
+		...(mode === "fresh" ? { required: ["question"] } : {}),
+		additionalProperties: false,
+	};
+}
+
+const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isError: true });
 
 /**
  * The factory to hand the loader, and the flag run-job reads at exit. `state.called` says the tool ran; whether
  * the run actually ENDED on it is the terminal's to say (parkedTerminal), because a call batched with a tool
- * that does not terminate leaves pi's loop running.
+ * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
+ * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, writeFile = writeFileSync } = {}) {
-	const state = { called: false, questionRefDigest: null };
+export function createAwaitInput({ sessionFile = null, mode = "resume", writeFile = writeFileSync } = {}) {
+	const state = { called: false, questionRefDigest: null, ask: null, withdraw: [] };
 	const factories = [
 		{
 			name: AWAIT_INPUT_FACTORY,
@@ -51,31 +114,53 @@ export function createAwaitInput({ sessionFile = null, writeFile = writeFileSync
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: DESCRIPTION,
+					description: AWAIT_INPUT_DESCRIPTIONS[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume,
 					promptSnippet: "end the run and wait for a person's answer to a question you posted",
-					parameters: { type: "object", properties: { questionCommentId: { type: "string", pattern: "^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$" } }, additionalProperties: false },
+					parameters: parametersFor(mode),
 					async execute(_id, args = {}) {
-						if (Object.keys(args).some(k => k !== "questionCommentId") || args.questionCommentId !== undefined && !/^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$/.test(args.questionCommentId)) return { content: [{ type: "text", text: "The question comment id is invalid; post the question first and supply its actual forge id." }], details: {}, isError: true };
+						const ask = normalizeAsk(args ?? {}, { requireQuestion: mode === "fresh" });
+						if (ask === null) {
+							if (args?.questionCommentId !== undefined && !new RegExp(COMMENT_ID).test(String(args.questionCommentId))) return refusal("The question comment id is invalid; post the question first and supply its actual forge id.");
+							if (mode === "fresh" && (args?.question === undefined || args.question === null)) return refusal("This run keeps no conversation, so pass the question in question: the next run knows only what it says.");
+							return refusal(`The arguments are invalid: key is lower case letters, digits and dashes (48 at most), cue is one of ${QUESTION_CUES.join(", ")}, options is one of ${QUESTION_OPTIONS.join(", ")}, and question is 1 to ${QUESTION_TEXT_MAX} characters.`);
+						}
 						state.questionRefDigest = null;
-						if (args.questionCommentId !== undefined && sessionFile) {
-							const ref = JSON.stringify({ version: 1, commentId: args.questionCommentId });
+						// The answer rule's receipt (issue #625) belongs to a saved conversation, so only resume mode writes it.
+						if (ask.questionCommentId !== undefined && sessionFile && mode === "resume") {
+							const ref = JSON.stringify({ version: 1, commentId: ask.questionCommentId });
 							writeFile(join(dirname(sessionFile), "question-ref.json"), ref, { mode: 0o600 });
 							state.questionRefDigest = createHash("sha256").update(ref).digest("hex");
 						}
+						state.ask = ask;
 						state.called = true;
 						return {
-							content: [{ type: "text", text: "The run ends here. The next run continues from this point with the reply." }],
+							content: [{ type: "text", text: mode === "fresh" ? "The run ends here. A new run of this flow starts with the question and the person's answer." : "The run ends here. The next run continues from this point with the reply." }],
 							details: {},
 							terminate: true,
 						};
 					},
 				});
-				// Held at every call, not only at the pre-prompt check: an extension that registers the name later (from a
-				// timer, say) is refused its call rather than ending the job in our name.
+				registerExact(api, {
+					name: WITHDRAW_QUESTION_TOOL,
+					label: "withdraw question",
+					description: WITHDRAW_QUESTION_DESCRIPTION,
+					promptSnippet: "say an earlier question of this issue or pull request is no longer needed",
+					parameters: { type: "object", properties: { key: { type: "string", pattern: QUESTION_KEY_RE.source } }, required: ["key"], additionalProperties: false },
+					async execute(_id, args = {}) {
+						if (args === null || typeof args !== "object" || Object.keys(args).some((k) => k !== "key") || typeof args.key !== "string" || !QUESTION_KEY_RE.test(args.key)) return refusal("The key is invalid: lower case letters, digits and dashes, 48 at most.");
+						if (!state.withdraw.includes(args.key)) {
+							if (state.withdraw.length >= QUESTION_WITHDRAW_MAX) return refusal(`One run withdraws at most ${QUESTION_WITHDRAW_MAX} questions.`);
+							state.withdraw.push(args.key);
+						}
+						return { content: [{ type: "text", text: `Noted. The question under ${args.key} is withdrawn when this run ends normally.` }], details: {} };
+					},
+				});
+				// Held at every call, not only at the pre-prompt check: an extension that registers either name later (from a
+				// timer, say) is refused its call rather than ending the job, or withdrawing a question, in our name.
 				api.on("tool_call", (event) => {
-					if (event.toolName !== AWAIT_INPUT_TOOL) return undefined;
-					const tool = api.getAllTools().find((candidate) => candidate.name === AWAIT_INPUT_TOOL);
-					if (tool && tool.sourceInfo?.path !== OURS) return { block: true, reason: `${AWAIT_INPUT_TOOL} is the job's own tool, and another extension registered it` };
+					if (!RESERVED.includes(event.toolName)) return undefined;
+					const tool = api.getAllTools().find((candidate) => candidate.name === event.toolName);
+					if (tool && tool.sourceInfo?.path !== OURS) return { block: true, reason: `${event.toolName} is the job's own tool, and another extension registered it` };
 					return undefined;
 				});
 			},
@@ -84,13 +169,35 @@ export function createAwaitInput({ sessionFile = null, writeFile = writeFileSync
 	return { factories, state };
 }
 
-/** The reserved name, when an extension other than ours registered it, else null. mcpShadow's shape. */
+/** A reserved name, when an extension other than ours registered it, else null. mcpShadow's shape. */
 export function awaitInputShadow(tools) {
-	for (const tool of tools) if (tool.name === AWAIT_INPUT_TOOL && tool.sourceInfo?.path !== OURS) return tool.name;
+	for (const tool of tools) if (RESERVED.includes(tool.name) && tool.sourceInfo?.path !== OURS) return tool.name;
 	return null;
 }
 
 /** Whether the run ended on this tool's own successful result: the only shape that parks. */
 export function parkedTerminal(terminal) {
 	return terminal?.role === "toolResult" && terminal.toolName === AWAIT_INPUT_TOOL && terminal.isError !== true;
+}
+
+/**
+ * At a COMPLETED exit only: write `question.json` beside the session file and answer its digest for the signed exit
+ * line, or null when there is nothing to hand over (no park and no withdrawal) or the file could not be written. The
+ * ask rides only when the run ended on the tool (`parked`): a call batched with a tool that kept the loop going asked
+ * nothing. Any file already at the path is removed first and the new one created exclusively (`wx`), so a link the
+ * agent planted there is never written through. A failure is the caller's to log; the run's exit is unchanged.
+ */
+export function writeQuestionFile({ sessionFile, state, parked, writeFile = writeFileSync, unlink = unlinkSync } = {}) {
+	if (!sessionFile || !state) return null;
+	const ask = parked && state.ask ? state.ask : null;
+	if (ask === null && state.withdraw.length === 0) return null;
+	const path = join(dirname(sessionFile), QUESTION_FILE);
+	const text = questionFileText({ ask, withdraw: state.withdraw });
+	try {
+		unlink(path);
+	} catch (error) {
+		if (error?.code !== "ENOENT") throw error;
+	}
+	writeFile(path, text, { mode: 0o600, flag: "wx" });
+	return askDigestOf(text);
 }

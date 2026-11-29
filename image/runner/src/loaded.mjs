@@ -62,6 +62,7 @@ export const LOADED_TOOL_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,47}$/;
 export const LOADED_JOB_TOOLS = Object.freeze([
 	"report_progress",
 	"await_human_input",
+	"withdraw_question",
 	"request_approval",
 	"subagent",
 	"codemode",

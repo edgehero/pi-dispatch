@@ -3,6 +3,7 @@ import { parseApprovalEnv } from "./request-approval.mjs";
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { LAYOUT, LAYOUT_ENV, layoutName } from "./layout.mjs";
+import { AWAIT_INPUT_ENV_VALUES, QUESTION_MODES } from "./question-contract.mjs";
 import { configError } from "./outcome.mjs";
 
 /**
@@ -81,8 +82,10 @@ export function parseRunnerEnv(env, { steerFrames = false } = {}) {
 		excludeToolsStrict: parseExcludeToolsStrict(env, "PI_EXCLUDE_TOOLS_STRICT"),
 		// INT-CONTAINER-JOB-INPUTS (issue #625): the trigger's run.awaitInput -- whether the job is offered the
 		// await_human_input tool and may end as `awaiting-input`. `false` (the overwhelmingly common state) is
-		// byte-identical to every job before the feature.
-		awaitInput: parseAwaitInput(env, "PI_AWAIT_INPUT"),
+		// byte-identical to every job before the feature. Issue #917: `askMode` says which of the two modes armed it,
+		// `resume` (a saved conversation the next run continues) or `fresh` (a new job of the same trigger answers it).
+		awaitInput: parseAskMode(env, "PI_AWAIT_INPUT") !== null,
+		askMode: parseAskMode(env, "PI_AWAIT_INPUT"),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -229,18 +232,19 @@ function parseAllowGlobalExtensions(env, name) {
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "0" to disable the overlay's extensions, or leave it unset to load them)`);
 }
 
-// env-internal PI_AWAIT_INPUT: the worker's own per-job input (INT-CONTAINER-JOB-INPUTS), "1" or absent.
+// env-internal PI_AWAIT_INPUT: the worker's own per-job input (INT-CONTAINER-JOB-INPUTS), "1", "fresh" or absent.
 // Strict for parseAllowGlobalExtensions' reason: a third value is a hand-run container or a worker regression,
-// and guessing either way lies about whether the job can park.
-function parseAwaitInput(env, name) {
+// and guessing either way lies about whether the job can park. "1" is the resume mode (issue #625) and "fresh" the
+// fresh one (issue #917), each by the contract's own table, so the two sides cannot spell a mode two ways.
+function parseAskMode(env, name) {
 	const raw = env[name];
-	if (raw === undefined || raw === "") return false;
-	if (raw === "1") return true;
-	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer await_human_input, or leave it unset)`);
+	if (raw === undefined || raw === "") return null;
+	for (const mode of QUESTION_MODES) if (raw === AWAIT_INPUT_ENV_VALUES[mode]) return mode;
+	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer await_human_input in resume mode, "fresh" in fresh mode, or leave it unset)`);
 }
 
 // env-internal PI_REPORT_PROGRESS: the worker's own per-job input (issue #644), "1" or absent. Strict for
-// parseAwaitInput's reason: a third value is a hand-run container or a worker regression.
+// parseAskMode's reason: a third value is a hand-run container or a worker regression.
 function parseReportProgress(env, name) {
 	const raw = env[name];
 	if (raw === undefined || raw === "") return false;
@@ -265,7 +269,7 @@ function parseSteerForLayout(steer, layout, steerFrames = false) {
 	return steer;
 }
 
-// env-internal PI_STEER: the worker's own per-job input (issue #646), "1" or absent. Strict for parseAwaitInput's
+// env-internal PI_STEER: the worker's own per-job input (issue #646), "1" or absent. Strict for parseAskMode's
 // reason: a third value is a hand-run container or a worker regression, and guessing "off" would drop every message an
 // operator believes the run is reading.
 function parseSteer(env, name) {
@@ -276,7 +280,7 @@ function parseSteer(env, name) {
 }
 
 // env-internal PI_RECOVER, PI_RECOVERING: the worker's own per-job inputs (issue #645), "1" or absent. Strict for
-// parseAwaitInput's reason. PI_RECOVERING is set only on a recovery attempt, beside PI_RECOVER and a staged checkpoint.
+// parseAskMode's reason. PI_RECOVERING is set only on a recovery attempt, beside PI_RECOVER and a staged checkpoint.
 function parseRecoverFlag(env, name, meaning) {
 	const raw = env[name];
 	if (raw === undefined || raw === "") return false;
@@ -313,9 +317,16 @@ function parseRecover(env) {
  * arms PI_AWAIT_INPUT beside run.resume, and refuses run.resume with no session store before any spend, so a
  * job here without PI_SESSION_FILE is a worker regression or a hand-run container. Refused, never run: a parked
  * run with no transcript is a question nobody can resume, ending as a clean exit 0.
+ *
+ * Issue #917: a fresh-mode job keeps no transcript, but it still needs the folder: the question file it hands the
+ * worker is written beside PI_SESSION_FILE (the per-job session folder, which every venue brings back), and the worker
+ * stages that folder for every fresh-mode job. Without it the question would be asked into nothing.
  */
-export function assertAwaitInputHasSession({ awaitInput, sessionFile }) {
-	if (awaitInput && !sessionFile) throw configError("PI_AWAIT_INPUT is set but PI_SESSION_FILE is not: a parked run would keep no transcript to resume", "await-input-without-session");
+export function assertAwaitInputHasSession({ awaitInput, askMode = null, sessionFile }) {
+	if (awaitInput && !sessionFile) {
+		if (askMode === "fresh") throw configError("PI_AWAIT_INPUT is fresh but PI_SESSION_FILE is not: the question file would have no folder to go in", "await-input-without-session");
+		throw configError("PI_AWAIT_INPUT is set but PI_SESSION_FILE is not: a parked run would keep no transcript to resume", "await-input-without-session");
+	}
 }
 
 /**
