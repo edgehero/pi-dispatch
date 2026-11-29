@@ -198,7 +198,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.command
 				? `/${job.command}`
-				: managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true })),
+				: managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}) })),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the
@@ -231,6 +231,10 @@ export async function prepareGithubWorkspace(
 			...(job.trigger?.review ? { review: { id: job.trigger.review.id, body: job.trigger.review.body, state: job.trigger.review.state, author_association: job.trigger.review.author_association } } : {}),
 			sender: { id: job.trigger?.sender?.id },
 			...(job.trigger?.matched ? { matched: job.trigger.matched } : {}),
+			// Issue #917: a continuation's question, `{ key, cue, options, text, decision?, askedRunId }`, set at pickup from the
+			// question record (never from the queue). Written as an explicit literal like `comment` above, and conditional,
+			// so every other job's event.json is byte-identical. The answer is `comment.body` above.
+			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 

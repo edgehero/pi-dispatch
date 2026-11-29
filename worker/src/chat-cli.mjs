@@ -152,7 +152,10 @@ export async function runChat(argv, { env = process.env, out = (l) => process.st
 		if (!info) return 1;
 		if (values["fork-as-job"]) return managedFork({ client, info, who, values, deps, out, err });
 		for (let round = 0; round < 8; round += 1) {
-			const mode = values.fork ? "fork" : info.mode;
+			// Issue #917: a run that asked an open fresh-mode question is answered on its question record, whatever chat the
+			// run itself has (it completed): the reply view, sending the console's `question-answer`.
+			const freshQuestion = info.question?.mode === "fresh" && info.question.state === "open" && /^[a-f0-9]{64}$/.test(info.question.id ?? "") && Number.isSafeInteger(info.question.generation);
+			const mode = values.fork ? "fork" : freshQuestion ? "reply" : info.mode;
 			if (mode === "fork") {
 				const id = typeof info.run?.jobId === "string" ? info.run.jobId : null;
 				const local = id ? await readLocalRecord(id, { deployment, deps }) : { record: null };
@@ -186,6 +189,10 @@ export async function runChat(argv, { env = process.env, out = (l) => process.st
 					return 0;
 				}
 				const jobs = Array.isArray(got.result?.jobIds) ? got.result.jobIds.map(String) : [];
+				if (freshQuestion) {
+					out(`answered: the worker takes the answer${jobs.length > 0 ? ` as ${await safe(jobs.join(", "))}` : ""} and starts a new run of the flow that asked; its run page says which`);
+					return 0;
+				}
 				out(`answered: the run resumes${jobs.length > 0 ? ` as ${await safe(jobs.join(", "))}` : ""}; follow it with pi-dispatch chat ${await safe(jobs[0] ?? info.run?.jobId ?? "<run-id>")}`);
 				return 0;
 			}

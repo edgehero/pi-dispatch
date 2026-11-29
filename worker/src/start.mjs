@@ -30,6 +30,8 @@ import { makeApprovalSessionCheck } from "./approval-session.mjs";
 import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "./approval-state.mjs";
 import { makeApprovalRuntime, approvalExpiryJobId } from "./approval-runtime.mjs";
 import { makeCheckApprovalPolicy } from "./approval-policy.mjs";
+import { makeQuestionStore } from "./question-record.mjs";
+import { continuationFields, makeCheckQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
 import { APPROVAL_LABEL } from "./parked.mjs";
 import { createForkStore } from "./fork-store.mjs";
 import { makeCheckForkPolicy } from "./fork-policy.mjs";
@@ -120,7 +122,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueWatchJob, discoverHostQueuesReporting, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, discoverHostQueuesReporting, QUEUE } from "./queue.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
@@ -3130,6 +3132,54 @@ export async function startWorker(
 		return result;
 	};
 
+	// Issue #917 (REQ-QUESTION-LIFECYCLE): the question record and its runtime, beside the approval runtime. The policy
+	// check reads the live triggers file through the loader, so the rule is the loader's one; a continuation goes to the
+	// queue the asking job came from (`queueNamed`: the shared queue or a host's), under the record's own id; the item
+	// read is the dated request's (#1126): the forge host's `readItem` through the same auth and token mint a status comment
+	// uses. That mint is bounded by the sweep: at most QUESTION_CHECKS_PER_TICK reads a tick, each open question at most
+	// once per QUESTION_CHECK_INTERVAL_MS across the fleet (`claimChecks`), so a fleet with N open questions mints at most
+	// N tokens per interval for them, and none while there are none.
+	const questionStore = makeQuestionStore({ redis, now });
+	const questionRuntime = makeQuestionRuntime({
+		store: questionStore,
+		checkPolicy: makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers }),
+		now,
+		host: durableHost,
+		enqueueContinuation: async (record) => enqueueLateForgeJob(queueNamed(record.queue), record.kind, continuationFields(record)),
+		readItem: async (item) => {
+			const ready = await statusAuth(item);
+			if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
+			const token = await ready.auth.mintToken(item);
+			return await ready.forge.host.readItem(item, item.target, token);
+		},
+		comment,
+		log,
+	});
+	// Every minute once there is a question to sweep, approval's lazy rule: armed by this worker's first publish, or at boot
+	// when the store already holds an open question (any worker's: expiry and the item reads are fleet-wide, and any
+	// worker may hold the claim). A host whose flows ask nothing constructs no timer. A tick with nothing due is two reads.
+	let questionSweep = null;
+	const startQuestionSweep = () => {
+		if (questionSweep) return;
+		questionSweep = makeRetentionSweepFn({
+			reapers: [{ name: "question", reap: async () => {
+				const result = await questionRuntime.sweep();
+				if (result.failures > 0) log("question_sweep_unavailable", { failures: result.failures });
+			} }], intervalMs: 60_000, log,
+		});
+		questionSweep.start();
+		extraClosers.push(questionSweep);
+	};
+	const publishQuestion = questionRuntime.afterRun;
+	questionRuntime.afterRun = async (options) => {
+		const out = await publishQuestion(options);
+		if (out?.question) startQuestionSweep();
+		return out;
+	};
+	void questionStore.openIds(1).then((open) => {
+		if (open?.ok && open.total > 0) startQuestionSweep();
+	}, () => {});
+
 	// The operator's failure hook (issue #288, INT-ON-FAILURE-HOOK-CONTRACT). Constructed ONLY when the
 	// knob is set: an unset PI_ON_FAILURE builds nothing, spawns nothing, and logs nothing -- the
 	// byte-identical guarantee. Fired from the two terminal listeners below, never from the processor:
@@ -3554,6 +3604,8 @@ export async function startWorker(
 			},
 			approvalRuntime,
 			approvalSessionCheck,
+			// Issue #917: questions a skill asks (question-runtime.mjs).
+			questionRuntime,
 			parkedLabel,
 			// The same value the store above was built from, passed explicitly so the processor's fail-closed
 			// `run.resume` gate answers from THIS config rather than from its own env default. Identical on the

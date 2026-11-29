@@ -2154,6 +2154,15 @@ test("without a key the sink reads the whole tail exactly as before: the last li
 	assert.equal(out.tokens.total, 0, "today's rule, kept for an image that does not sign (the #542 trust rule still applies downstream)");
 });
 
+test("issue #917: the question file's digest is read off a signed line under a key alone; a printed or unkeyed line hands over none", async () => {
+	const digest = "b".repeat(64);
+	const line = { ...GENUINE, reason: "awaiting-input", askDigest: digest };
+	assert.equal((await readKeyed(`${signLine(line)}\n`, { exitKey: EXIT_KEY })).askDigest, digest, "the runner's signed word");
+	assert.equal((await readKeyed(`${signLine(line)}\n${JSON.stringify({ ...line, askDigest: "c".repeat(64) })}\n`, { exitKey: EXIT_KEY })).askDigest, digest, "a printed line after it changes nothing");
+	assert.equal(Object.hasOwn(await readKeyed(`${JSON.stringify(line)}\n`, { exitKey: EXIT_KEY }), "askDigest"), false, "a job's own printout under a key");
+	assert.equal(Object.hasOwn(await readKeyed(`${JSON.stringify(line)}\n`), "askDigest"), false, "no key issued: a tail any tool could write hands over no question file");
+});
+
 test("authenticExitLines keeps every signed line in order and drops the auth key", () => {
 	const second = { ...GENUINE, code: 143, reason: "terminated" };
 	const text = `${signLine(GENUINE)}\nnoise\n${signLine(second)}\n`;

@@ -278,3 +278,19 @@ test("managed fork refuses viewers and conflicts with host-fork options", async 
 		assert.equal(w.seen.clients, 0);
 	}
 });
+
+test("issue #917: a run that asked an open fresh-mode question opens the reply view whatever its own chat is, and says what the answer starts", async () => {
+	const question = { id: "a".repeat(64), role: "ask", mode: "fresh", cue: "owner-decision", options: "approve-decline", state: "open", generation: 2, askCount: 2 };
+	const w = world({ runs: [{ status: 200, json: { run: { jobId: "j1" }, mode: "fork", question } }], reply: { answered: true, result: { jobIds: ["gh-console-0123456789abcdef"] } } });
+	assert.equal(await w.run(["j1"]), 0);
+	assert.equal(w.seen.replies, 1, "the reply view, not the fork");
+	assert.equal(w.seen.forks.length, 0);
+	assert.match(w.seen.out.at(-1), /^answered: the worker takes the answer as gh-console-0123456789abcdef and starts a new run of the flow that asked/);
+	// A question no longer open, one asked again by a later run since (the run API's `asked-again`: that later run is the
+	// one to answer), or one asked in resume mode, leaves the run's own chat to decide.
+	for (const other of [{ ...question, state: "claimed" }, { ...question, state: "asked-again" }, { ...question, mode: "resume" }]) {
+		const v = world({ runs: [{ status: 200, json: { run: { jobId: "j1" }, mode: "fork", question: other } }] });
+		await v.run(["j1"]);
+		assert.equal(v.seen.replies, 0, JSON.stringify(other));
+	}
+});

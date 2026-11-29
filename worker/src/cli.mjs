@@ -650,10 +650,12 @@ async function targetStatus(item, url, { env, write, label, urlShown, valkeyRefu
 	try {
 		for (const name of names) queues.push(spent ? unansweredQueue(name) : (controlClients.makeQueue ?? makeQueue)({ ...parseConnection(url, { failFast: true }), disconnectTimeout: 0 }, { name }));
 		const read = await readTargetStatus(queues, item, { now: () => Number(now()), timeoutMs: deadline.within(TARGET_STATUS_TIMEOUT_MS) });
+		// Issue #917: the item's open questions, from the question store's own index (no text, no key), after the queues.
+		const questions = spent ? { questionsUnavailable: "deadline" } : await targetQuestions(item, url, controlClients, deadline.within(TARGET_STATUS_TIMEOUT_MS));
 		const degraded = blind !== null || registryShort !== null || incomplete;
 		// `queuesMayBeShort` and the sentence as plain `status` has them (issue #1043): `complete` is false for a cut read
 		// too, so it alone does not say that a queue may be missing from the list.
-		write(`${JSON.stringify({ ...(label ? { valkey: urlShown(url) } : {}), ...read, ...(degraded ? { complete: false, discoveryIncomplete: true, queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(hostErrors) })}\n`);
+		write(`${JSON.stringify({ ...(label ? { valkey: urlShown(url) } : {}), ...read, ...questions, ...(degraded ? { complete: false, discoveryIncomplete: true, queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(hostErrors) })}\n`);
 		if (degraded) process.stderr.write(`warning: ${label}${statusShortNote(true, shortCause)}\n`);
 	} catch (error) {
 		return fail(error?.valkeyRefused ? error.message : `could not reach Valkey at ${urlShown(url)}: ${(await import("./valkey-auth.mjs")).valkeyDownHint(url)}\n  ${error.message}`);
@@ -663,6 +665,35 @@ async function targetStatus(item, url, { env, write, label, urlShown, valkeyRefu
 		await Promise.all(queues.map((q) => closeWithin(q, deadline.within(KILL_SWITCH_CLOSE_TIMEOUT_MS))));
 	}
 	return 0;
+}
+
+/**
+ * Issue #917: the open questions on one item for `status --target`, as `{ questions: [...] }`, or `{ questionsUnavailable:
+ * <code> }` when the store did not answer in time (never an empty list that reads as none). Read off the console's index
+ * with its own client, dropped with a disconnect timeout of 0 as the discovery probe is.
+ */
+async function targetQuestions(item, url, controlClients, timeoutMs) {
+	const { makeRedisClient } = await import("./connection.mjs");
+	const { makeQuestionStore } = await import("./question-record.mjs");
+	const { semanticItemOf } = await import("./forges.mjs");
+	const client = (controlClients.makeRedisClient ?? makeRedisClient)(url, { disconnectTimeoutMs: 0 });
+	client.on?.("error", () => {});
+	let timer;
+	try {
+		let store;
+		try {
+			store = makeQuestionStore({ redis: client });
+		} catch {
+			return { questionsUnavailable: "no-reader" };
+		}
+		const read = store.openForItemName(item, { itemName: (record) => semanticItemOf(record.kind, record.repo, record.target) });
+		const out = await Promise.race([read, new Promise((resolve) => { timer = setTimeout(() => resolve({ error: "timeout" }), timeoutMs); })]);
+		if (!out?.ok) return { questionsUnavailable: out?.error ?? out?.refused ?? "unavailable" };
+		return { questions: out.questions, ...(out.complete ? {} : { questionsMayBeShort: true }) };
+	} finally {
+		clearTimeout(timer);
+		client.disconnect?.();
+	}
 }
 
 /**

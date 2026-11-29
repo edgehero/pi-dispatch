@@ -45,6 +45,8 @@ import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
+import { QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
+import { askModeOf, isAnswerCandidate, readQuestionHandoff } from "./question-runtime.mjs";
 import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 
 /**
@@ -416,6 +418,46 @@ async function runJobInner(job, deps) {
 	// Queue fields never confer approval authority. Resolve the host-owned decision before the mint or any reserve.
 	job = { ...job };
 	delete job.approvalDecision;
+	// Issue #917: the question an earlier run asked carries into a continuation only from the record, at pickup, never from
+	// the queue: a queued `questionInput` is dropped like a queued decision.
+	delete job.questionInput;
+	// Issue #917 (REQ-QUESTION-LIFECYCLE): a reply that answers a fresh-mode question, a console answer, or the continuation
+	// an answer started. Before the approval read, the mint and every reserve (CONST-BUDGET-BEFORE-TOKENS): an answer ends
+	// here with no container and no spend, a refusal is RETURNED (CONST-RETRY-INFRA-ONLY), and only a store that did not
+	// answer throws, so the queue retries it. A forge comment that answers nothing runs exactly as it would have.
+	const questionJob = job.questionAnswer !== undefined || job.questionContinuation !== undefined;
+	if (questionJob || (deps.questionRuntime && isAnswerCandidate(job))) {
+		const id = deps.queueJobId ?? forgeDeliveryJobId(job.kind, job.trigger?.deliveryId, job.replica);
+		const fact = (record, role) => (record?.id ? { question: { id: record.id, generation: record.generation, role, mode: record.mode, cue: record.cue } } : {});
+		if (!deps.questionRuntime) {
+			await deps.comment?.(job, QUESTION_COMMENTS["question-state-unavailable"]);
+			return { outcome: "policy", reason: "question-state-unavailable", budgetReserved: false, exitCode: null, turns: null, tokens: null };
+		}
+		const asked = await deps.questionRuntime.before({ ...job, id }, { queuedAt: Number.isSafeInteger(deps.queuedAt) ? deps.queuedAt : null });
+		if (asked.error) throw new InfraRetry("question state could not be read", { reason: "container-never-started", budgetReserved: false });
+		if (asked.newer === true) throw new NewerReleaseHold("a question record or the triggers file");
+		if (asked.refused) {
+			await deps.comment?.(job, QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS["question-state-unavailable"]);
+			return { outcome: "policy", reason: asked.refused, ...fact(asked.record, job.questionContinuation !== undefined ? "continue" : "answer"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
+		}
+		if (asked.answered) {
+			const record = asked.answered.record;
+			// The zero-touch touch the answer is (`question-answer`), on the run that asked, at the moment it was answered.
+			const at = record.answer?.at ?? Date.now();
+			await deps.recordTouch?.({ runId: record.askedRunId, cause: "question-answer", at, receivedAt: at, answerSource: job.console?.by === "panel" ? "panel" : job.console ? "console" : "forge", parkedAt: Math.min(record.askedAt, at), scopeId: touchScopeOf(job, deps.hostName ?? null), nonce: id });
+			// A console answer leaves its trail on the forge, as a resume-mode one does (once per job, `claimConsoleTrail`).
+			const by = job.console !== undefined ? consoleAnswerBy(job.console) : null;
+			if (by !== null && deps.redis && (await claimConsoleTrail(deps.redis, job, deps.log ?? (() => {})))) await deps.comment?.(job, answerTrailComment(by, job.trigger?.comment?.body));
+			await deps.comment?.(job, QUESTION_COMMENTS["question-answered"]);
+			return { outcome: "completed", reason: "question-answered", ...fact(record, "answer"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
+		}
+		if (asked.continuation) {
+			// The answer, as the comment this run answers, and the question, for event.json and the prompt's data region
+			// (each fenced as data by the four prompt builders, CONST-ISSUE-TEXT-IS-DATA). Then every normal gate.
+			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
+			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question };
+		}
+	}
 	let approval = null;
 	if (job.gates !== undefined || job.approvalRequestId !== undefined || job.resume === true && deps.approvalRuntime) {
 		const id = deps.queueJobId ?? forgeDeliveryJobId(job.kind, job.trigger?.deliveryId, job.replica);
@@ -460,6 +502,8 @@ async function runJobInner(job, deps) {
 	try {
 		result = await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts);
 		if (approval?.audit && !result?.approval) result = { ...result, approval: approval.audit };
+		// Issue #917: a continuation names the question it continued, unless it asked one of its own, which is the newer fact.
+		if (deps.questionFact && result && typeof result === "object" && !result.question) result = { ...result, question: deps.questionFact };
 		if (approval?.request && result?.outcome === "policy") {
 			const closed = await deps.approvalRuntime.finish({ requestId: approval.request.requestId, jobId: deps.approvalJobId });
 			if (!closed.ok) result = { ...result, reason: "approval-finish-unavailable" };
@@ -467,6 +511,7 @@ async function runJobInner(job, deps) {
 	} catch (e) {
 		try { if (archiveFacts.value && e && typeof e === "object") e.forkSource = archiveFacts.value; } catch {}
 		if (approval?.audit && e && typeof e === "object") e.approval = approval.audit;
+		if (deps.questionFact && e && typeof e === "object" && e.question === undefined) e.question = deps.questionFact;
 		tagDurable(e, durable);
 		tagBundle(e, bundleFacts);
 		tagPrivateEndpoints(e, privateFacts);
@@ -1941,6 +1986,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				return { outcome: "policy", reason: "secret-bundle-trigger-changed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			} else if (bundleFound.optedOut === true) bundleFacts.bundleSkipped = "opted-out";
 			else {
+				// Keyed on `resume` alone: a fresh-mode question (issue #917, `run.awaitInput` without `run.resume`) keeps no
+				// transcript on host disk, so it holds a bundle like any other job.
 				if (job.resume === true) {
 					await comment(job, BUNDLE_COMMENTS["secret-bundle-resume"]);
 					log("refused_secret_bundle_resume", { kind: job.kind ?? null, bundle: bundleFound.id });
@@ -2935,7 +2982,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// device (`unenforced`), and the record says so rather than imply a binding nobody enforced.
 		if (privateGrant.length > 0) privateFacts.value = { ids: privateGrant.map((e) => e.id), basis: egress?.proxy ? "proxy" : "unenforced" };
 		if (notional.size > 0) notionalFacts.value = [...notional].sort();
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		const answeredPark = prepared.session?.parkedSource;
 		// A phrase-prefixed comment uses ordinary routing, but resuming this exact parked transcript still
 		// answers its question. A held receipt also identifies an answer whose legacy source cannot be proved.
@@ -2946,6 +2993,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			} else {
 				deps.recordTouchGap();
 				log("touch_lineage_unavailable", { reason: "source-unavailable" });
+			}
+		}
+		// Issue #917, writer 2 of REQ-QUESTION-LIFECYCLE: the run that resumed the asking run's own transcript closes that
+		// run's question record, whatever way this run then ends (the answer was taken the moment the transcript resumed).
+		// Nothing else here can: an unrelated run on the item resumes no such transcript.
+		if (session?.resumed === true && answeredPark && deps.questionRuntime && sourceRunId) {
+			try {
+				await deps.questionRuntime.resumed({ job, askedRunId: answeredPark.runId, runId: sourceRunId });
+			} catch {
+				log("question_resume_close_unavailable", {});
 			}
 		}
 
@@ -3236,7 +3293,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// between retry classes. Only a job armed with run.awaitInput may park: a line that says so on any other
 				// job is ignored, since that runner was never offered the tool.
 				const approvalParked = exitReason === "awaiting-approval" && Array.isArray(job.gates) && job.gates.includes(approvalMetadata?.action);
-				const parked = (exitReason === "awaiting-input" || approvalParked) && job.awaitInput === true;
+				// Issue #917: the mode the trigger armed. Every piece of the park below (the promotion's mark, the forge label,
+				// held replies, the answer draft and the question capture) belongs to RESUME mode, where a saved conversation
+				// waits; a fresh-mode ask keeps no transcript and is the question record's alone (`freshAsked`).
+				const askMode = job.awaitInput === true ? askModeOf(job) : null;
+				const parked = (exitReason === "awaiting-input" || approvalParked) && job.awaitInput === true && askMode === "resume";
+				const freshAsked = exitReason === "awaiting-input" && askMode === "fresh";
 				const promoted = prepared.session ? promoteSession(prepared.session, { piVersion, context, parked, ...(job.modelSelection ? { modelSelectionRef: `${job.provider}/${job.model}`, modelSelectionBilling: job.modelSelectionBilling ?? null, modelSelectionBinding: job.modelSelectionBinding ?? null } : {}), ...(sourceRunId ? { parkedSource: { runId: sourceRunId } } : {}) }) : null;
 				if (parked && !approvalParked && promoted?.promoted === true && deps.questionCaptureEnabled?.() === true && deps.questionGroupStore && sourceRunId) {
 					try {
@@ -3270,6 +3332,35 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					}
 					approvalFacts = published.audit;
 				}
+				// Issue #917: the question record. The run's verified question file (its ask and the questions it withdrew), read
+				// now that a copying venue has brought the session folder back, only off a signed digest. Resume mode writes the
+				// record beside the park once the transcript is saved; fresh mode writes it instead of one. A FRESH question that
+				// cannot be saved after a paid run is said, never dropped: the run is recorded as `question-state-unavailable`. A
+				// RESUME park never depends on this store (it worked before #917): a record that cannot be written (a store fault, or
+				// a newer release's record) is logged, the park completes as it always did, and the run record names no question,
+				// so every surface judges the park by the later-run rule.
+				let questionFacts = null;
+				if (job.awaitInput === true && deps.questionRuntime) {
+					const handoff = typeof askDigest === "string" ? readQuestionHandoff({ dir: prepared.session?.hostDir ?? prepared.live?.hostDir ?? join(prepared.jobDir, "session"), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined }) : null;
+					if (handoff?.refused && handoff.refused !== "question-file-missing") log("question_file_refused", { reason: handoff.refused });
+					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
+					questionFacts = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
+					if (questionFacts.failed && askMode === "resume") {
+						log("question_record_unsaved", { mode: "resume" });
+						questionFacts = { ...questionFacts, question: null, failed: null };
+					}
+					if (questionFacts.failed) {
+						await comment(job, QUESTION_COMMENTS["question-state-unavailable"]);
+						return { outcome: "policy", reason: "question-state-unavailable", exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted), ...(questionFacts.withdrawn.length ? { questionsWithdrawn: questionFacts.withdrawn } : {}) };
+					}
+				}
+				const questionFields = questionFacts ? { ...(questionFacts.question ? { question: questionFacts.question } : {}), ...(questionFacts.withdrawn.length ? { questionsWithdrawn: questionFacts.withdrawn } : {}) } : {};
+				// Fresh mode: the window is released (as a park releases it), and the fixed comment saying how to answer is
+				// posted only when the record OPENED, never on a re-ask of an open one. No forge label: the record is the truth.
+				if (freshAsked && questionFacts?.question) {
+					await Promise.resolve().then(releaseParkedWindow).catch(() => {});
+					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options));
+				}
 				// THE PARK SEQUENCE (issue #638 reordered it): promote, marker ON, release the window, take the held replies,
 				// then the comment. Every step closes a gap the one before it leaves open:
 				//   - the marker AFTER the promotion (a reply it routes must find the `parked` mark and the transcript) and
@@ -3285,7 +3376,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// marker: set on a park, cleared when a run on a key that could park ends without parking; it decides nothing,
 				// the sidecar the promotion just wrote does.
 				if (parked) await parkedLabel(job, true, approvalParked);
-				else if (job.awaitInput === true || job.parkedReply === true) await parkedLabel(job, false);
+				else if (askMode === "resume" || job.parkedReply === true) await parkedLabel(job, false);
 				if (parked) await Promise.resolve().then(releaseParkedWindow).catch(() => {});
 				const taken = parked ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
 				if (parked && !approvalParked && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
@@ -3298,6 +3389,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					outcome: "completed",
 					...(parked ? { reason: approvalParked ? "awaiting-approval" : "awaiting-input" } : {}),
 					...(approvalFacts ? { approval: approvalFacts } : {}),
+					...questionFields,
 					exitCode: code,
 					turns,
 					tokens,

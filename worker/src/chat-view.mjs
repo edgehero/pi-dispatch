@@ -682,6 +682,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 		resolveView(value);
 	};
 	const jobId = typeof info?.run?.jobId === "string" ? info.run.jobId : null;
+	const fresh = info?.question?.mode === "fresh" && info.question.state === "open" ? info.question : null;
 	const screen = makeChatScreen({ pi, terminal, theme, proc, onDetach: () => finish({ detached: true }), onSubmit: (text) => void submit(text) });
 	onScreen(screen);
 
@@ -692,7 +693,17 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 		const lines = [];
 		let got;
 		try {
-			got = await client.act("parked-answer", { jobId, text }, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
+			// Issue #917: an open fresh-mode question is answered on its record (the console's `question-answer`), with
+			// `/approve` and `/decline [reason]` read as its decision where it takes one.
+			if (fresh) {
+				const said = String(text).trim();
+				const decision = fresh.options === "approve-decline" ? (/^\/approve$/.test(said) ? "approve" : /^\/decline(?:\s|$)/.test(said) ? "decline" : null) : null;
+				if (fresh.options === "approve-decline" && decision === null) {
+					keep();
+					return screen.setNotice("This question takes /approve, or /decline followed by an optional reason.", "bad");
+				}
+				got = await client.act("question-answer", { questionId: fresh.id, generation: fresh.generation, ...(decision ? { decision, text: decision === "decline" ? said.replace(/^\/decline\s*/, "") : "" } : { text }) }, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
+			} else got = await client.act("parked-answer", { jobId, text }, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
 		} catch (e) {
 			keep();
 			return screen.setNotice(e?.message ?? "the console could not be asked", "bad");
@@ -714,7 +725,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
 	else screen.addBlock("the run asked", question?.pointer ?? "The question could not be read.");
 	screen.setEditor(editorAvailability({ mode: "reply", who, info }));
-	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
+	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
 	screen.start();
 	return result;
 }
