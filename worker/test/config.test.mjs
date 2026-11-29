@@ -1275,3 +1275,45 @@ test("openshell-bind shares the two settings (#686 part 3): judged when either m
 	assert.deepEqual(loadConfig({ PI_BACKENDS: "openshell", PI_OPENSHELL_ENGINE: "podman" }).openshell, { engine: "podman", gateway: null });
 	assert.throws(() => loadConfig({ PI_BACKENDS: "openshell-bind", PI_EGRESS: "0" }), (e) => e.piDispatchConfig === true && /^PI_EGRESS=0 cannot run openshell-bind/.test(e.message));
 });
+
+test("PI_RESIDENTS_DIR: the default under the account's root beside the jobs dir, a value of its own, and one that shares a store's folder refused (#1136)", async () => {
+	const { accountTempRoot, defaultResidentsDir, residentsDirCollision, residentsDirPath } = await import("../src/config.mjs");
+	const env = { TMPDIR: "/scratch/tmp" };
+	assert.equal(defaultResidentsDir(env, 501), `${accountTempRoot(env, 501)}/residents`);
+	assert.equal(residentsDirPath({ ...env, PI_RESIDENTS_DIR: "" }, 501), `${accountTempRoot(env, 501)}/residents`, "empty falls back");
+	assert.equal(loadConfig({ PI_RESIDENTS_DIR: "/srv/pi-residents" }).residentsDir, "/srv/pi-residents");
+	assert.ok(loadConfig({}).residentsDir.endsWith("/residents"));
+	assert.notEqual(loadConfig({}).residentsDir, loadConfig({}).jobsDir);
+	for (const [extra, key] of [[{ PI_JOBS_DIR: "/srv/jobs", PI_RESIDENTS_DIR: "/srv/jobs/residents" }, "PI_JOBS_DIR"], [{ PI_JOBS_DIR: "/srv/jobs/x", PI_RESIDENTS_DIR: "/srv/jobs" }, "PI_JOBS_DIR"], [{ PI_SESSIONS_DIR: "/srv/sessions", PI_RESIDENTS_DIR: "/srv/sessions" }, "PI_SESSIONS_DIR"], [{ PI_LOGS_DIR: "/srv/logs", PI_RESIDENTS_DIR: "/srv/logs/r" }, "PI_LOGS_DIR"]]) {
+		assert.throws(() => loadConfig(extra), (error) => error.piDispatchConfig === true && error.message.includes(`is, contains or lies inside ${key}`), JSON.stringify(extra));
+	}
+	assert.equal(loadConfig({ PI_JOBS_DIR: "/srv/jobs", PI_RESIDENTS_DIR: "/srv/jobs-residents" }).residentsDir, "/srv/jobs-residents", "a sibling whose name starts the same is not inside");
+	assert.equal(residentsDirCollision("/a/residents", { jobsDir: "/a/jobs", sessionsDir: null, logsDir: "/home/x/.pi-dispatch/logs" }), null);
+	// The default is not refused at boot, even under a store someone pointed above the account's root.
+	assert.ok(loadConfig({ PI_SESSIONS_DIR: "/" }).residentsDir.endsWith("/residents"));
+});
+
+test("PI_RESIDENT_MAX_MEMORY and PI_RESIDENT_MAX_CPUS: 4g and 2 by default, the job size grammar, a bad value refused naming the key (#1136)", async () => {
+	const { RESIDENT_MAX_CPUS_DEFAULT, RESIDENT_MAX_MEMORY_DEFAULT, residentMaxFrom } = await import("../src/config.mjs");
+	assert.deepEqual([RESIDENT_MAX_MEMORY_DEFAULT, RESIDENT_MAX_CPUS_DEFAULT], ["4g", "2"]);
+	assert.deepEqual(loadConfig({}).residentMax, { memMiB: 4096, cpuCenti: 200 });
+	assert.deepEqual(residentMaxFrom({ PI_RESIDENT_MAX_MEMORY: "6g", PI_RESIDENT_MAX_CPUS: "1.5" }), { memMiB: 6144, cpuCenti: 150 });
+	assert.deepEqual(residentMaxFrom({ PI_RESIDENT_MAX_MEMORY: "", PI_RESIDENT_MAX_CPUS: "" }), { memMiB: 4096, cpuCenti: 200 });
+	assert.throws(() => loadConfig({ PI_RESIDENT_MAX_MEMORY: "4GB" }), /^Error: PI_RESIDENT_MAX_MEMORY: a memory size is a whole number/);
+	assert.throws(() => loadConfig({ PI_RESIDENT_MAX_CPUS: "0.1" }), /PI_RESIDENT_MAX_CPUS: a CPU size must be at least 0\.25/);
+});
+
+test("ensureResidentsDir: created 0700 where new, and refused when another account owns it or it is not a directory (#1136)", async () => {
+	const { ensureResidentsDir } = await import("../src/config.mjs");
+	const { tempDir } = await import("./helpers/temp-dir.mjs");
+	const nodeFs = await import("node:fs");
+	const dir = `${tempDir("residents-dir-")}/residents`;
+	const uid = typeof process.geteuid === "function" ? process.geteuid() : null;
+	ensureResidentsDir(dir, { env: {}, uid });
+	assert.equal(nodeFs.statSync(dir).isDirectory(), true);
+	if (uid !== null) assert.equal(nodeFs.statSync(dir).mode & 0o777, 0o700);
+	const foreign = { ...nodeFs, mkdirSync: () => {}, statSync: () => ({ isDirectory: () => true, uid: 4242 }) };
+	assert.throws(() => ensureResidentsDir("/srv/r", { env: {}, uid: 501, fs: foreign }), /is owned by uid 4242, not by this account \(uid 501\)/);
+	const file = { ...nodeFs, mkdirSync: () => {}, statSync: () => ({ isDirectory: () => false, uid: 501 }) };
+	assert.throws(() => ensureResidentsDir("/srv/r", { env: {}, uid: 501, fs: file }), /is not a directory/);
+});

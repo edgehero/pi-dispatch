@@ -136,9 +136,11 @@ export function runInit(cwd = process.cwd(), deps = {}) {
 		// (measured), so the include exists from the first init even with nothing declared.
 		scaffold(fs, results, join(cwd, MODEL_ENDPOINTS_FILE_NAME), EMPTY_MODEL_ENDPOINTS, "empty model endpoints list (local or LAN model servers a job may reach through the proxy)");
 		scaffold(fs, results, join(cwd, MODEL_ENDPOINTS_INCLUDE_NAME), renderEndpointsInclude([]), "the proxy's rules for those endpoints, none yet (generated: do not edit)");
-		// Issue #918: the declared private endpoints, empty; the folder the proxy mounts read-only with their rules (the
-		// header-only render, which squid starts on) and the shipped grant helper those rules run; and one grant folder per
-		// container runtime, which the worker writes and that runtime's proxy reads. Folders, not files, so the include can
+		// Issue #918: the declared private endpoints, empty; the folder the proxy mounts read-only with their rules and the
+		// shipped grant helper those rules run; and one grant folder per container runtime, which the worker writes and that
+		// runtime's proxy reads. With nothing declared the render is its header and, since issue #1136, the residents'
+		// static lines: an external ACL over that same helper, asked on every request from a job's network too, which is
+		// why the helper is written in the same step (`squid -k parse` passes on both renders with the pinned proxy image). Folders, not files, so the include can
 		// be written by rename and a grant appears in the proxy the moment it is written (DES-PRIVATE-ENDPOINT-GRANTS).
 		// Mode 0755 (0644 for the include), set explicitly rather than left to the umask: squid reads them as its own
 		// `proxy` user, and a umask of 077 would leave it a helper it cannot run, which it then respawns in a loop.

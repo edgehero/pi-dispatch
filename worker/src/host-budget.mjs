@@ -392,6 +392,44 @@ export function pessimisticSize(limits, jobDefault, budget = {}) {
 	return { memMiB: cap(memMiB, budget?.memMiB), cpuCenti: cap(cpuCenti, budget?.cpuCenti) };
 }
 
+/** No resident reserves anything: the default for a wiring with no supervisor. */
+const NO_RESERVATIONS = Object.freeze({ memMiB: 0, cpuCenti: 0, count: 0 });
+
+/**
+ * A budget less what the residents reserve (issue #1136): unknown stays unknown and `off` stays off, since neither has a
+ * number to subtract from; a known budget never reads below 0. Left unclamped below a default job: `residentFits` is what
+ * keeps a resident from starting into that, and a budget that shrinks under running residents shows as jobs that never fit.
+ */
+function lessReserved(value, reservedPart) {
+	if (value === null || value === Infinity) return value;
+	return Math.max(0, value - reservedPart);
+}
+
+/**
+ * What the residents of `entries` (a validated `residents` block) assigned to `workerName` reserve on its host (issue
+ * #1136, `DES-HOST-BUDGET`): the sizes of those whose `counts(name)` says yes, summed, as `{ memMiB, cpuCenti, count,
+ * names }`. The ONE rule both readers use: the supervisor counts a resident from the moment it passes `residentFits`
+ * until it is refused, paused, stopped as a crash loop, stopped, or held on another host; doctor, which sees no slot,
+ * counts every assigned entry not stored as paused.
+ */
+export function residentReservationsOf({ entries, workerName, counts = () => true }) {
+	let memMiB = 0;
+	let cpuCenti = 0;
+	const names = [];
+	for (const [name, entry] of Object.entries(entries ?? {})) {
+		if (entry?.worker !== workerName || !counts(name)) continue;
+		memMiB += entry.memMiB;
+		cpuCenti += entry.cpuCenti;
+		names.push(name);
+	}
+	return { memMiB, cpuCenti, count: names.length, names };
+}
+
+/** A budget `{ memMiB, cpuCenti }` less a reservation, by the rule `refresh()` applies (unknown and off stay as they are). */
+export function budgetLessReservations(budget, reserved) {
+	return { memMiB: lessReserved(budget?.memMiB ?? null, reserved?.memMiB ?? 0), cpuCenti: lessReserved(budget?.cpuCenti ?? null, reserved?.cpuCenti ?? 0) };
+}
+
 /**
  * `promise`'s answer, or a rejection once `ms` have passed; the timer is cleared when the answer comes. NOT unref'd: the
  * wait it bounds is the tick's own, and an unref'd timer beside a read that never settles leaves the event loop with
@@ -427,7 +465,17 @@ function bounded(promise, ms) {
  *   defaultVenue  the venue a job that names none runs on (`config.defaultBackend`), for the per-venue seed
  *   onRefresh     (budget, facts) => anything, after every refresh, NOT awaited and never allowed to throw into it: the
  *                 CPU reserve (`cpu-reserve.mjs`) keeps the jobs' parent cgroup's quota at the budget from here, so a
- *                 slow `systemctl` or helper container delays no refresh, no gate and no pickup
+ *                 slow `systemctl` or helper container delays no refresh, no gate and no pickup. It is handed the budget
+ *                 the residents leave (below), so the jobs' parent slice shrinks with their reservations
+ *   residentReservations  () => `{ memMiB, cpuCenti, count }`, what the residents assigned to this worker reserve (issue
+ *                 #1136, `DES-HOST-BUDGET`, `residentReservationsOf`): a resident from the moment it passes `residentFits`
+ *                 until it is refused, paused, stopped as a crash loop or stopped, whether its container is up or in a
+ *                 restart's backoff, so a restart never hands its room to a job for a moment. Subtracted in
+ *                 `refresh()` from the budget `computeHostBudget` gave, so `gate`, `neverFits`, `snapshot` and
+ *                 `onRefresh` all see what is left. A resident is NEVER a ledger entry: every entry counts against
+ *                 `PI_CONCURRENCY` and is given back at a job's exit, which a resident does not have. An answer that
+ *                 is not three counts keeps the last good one (zeros until there is one), said once as
+ *                 `host_budget_reservations_unread`. The supervisor calls `refresh()` after it changes what reserves
  *
  * ONE PICKUP, ONE TICKET (gate round 1 of phase 2). The same job id can reach the gate twice on one host: a
  * scheduled job whose lock lapsed while its first attempt still runs is moved back to wait by BullMQ's stall check and
@@ -455,9 +503,31 @@ function bounded(promise, ms) {
  * then created a container the sweep took for the survivor and removed. The gate now defers `running-here` any job
  * whose container name an orphan carries, and the sweep never asks about a name a live entry carries.
  */
-export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti: 200 }, readFacts = async () => ({}), scopedLimits = () => [], countLimit, containerGone = async () => null, survivors = null, defaultVenue = null, onRefresh = () => {}, now = () => Date.now(), log = () => {}, stateReadBoundMs = HOLD_STATE_READ_BOUND_MS }) {
+export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti: 200 }, readFacts = async () => ({}), scopedLimits = () => [], countLimit, containerGone = async () => null, survivors = null, defaultVenue = null, onRefresh = () => {}, residentReservations = () => NO_RESERVATIONS, now = () => Date.now(), log = () => {}, stateReadBoundMs = HOLD_STATE_READ_BOUND_MS }) {
 	if (typeof countLimit !== "function") throw new TypeError("makeHostBudget: countLimit is required (the live PI_CONCURRENCY, the budget's third dimension)");
 	let budget = { memMiB: null, cpuCenti: null };
+	// What `computeHostBudget` gave before the residents' reservations came off, for `residentFits`.
+	let hostBudget = { memMiB: null, cpuCenti: null };
+	let reserved = NO_RESERVATIONS;
+	let reservationsSaid = false;
+	let residentUnknownSaid = "";
+	/** The residents' reservations now, or the last good answer (see `residentReservations` above). */
+	const readReservations = () => {
+		let answer;
+		try {
+			answer = residentReservations();
+		} catch {
+			answer = null;
+		}
+		if (answer && [answer.memMiB, answer.cpuCenti, answer.count].every((v) => Number.isSafeInteger(v) && v >= 0)) {
+			reserved = { memMiB: answer.memMiB, cpuCenti: answer.cpuCenti, count: answer.count };
+			reservationsSaid = false;
+		} else if (!reservationsSaid) {
+			reservationsSaid = true;
+			log("host_budget_reservations_unread", { reason: "the residents' reservations were not three counts, so the last good ones stand" });
+		}
+		return reserved;
+	};
 	let detail = null;
 	let unknownSaid = "";
 	/** jobId (or `container:<name>` for a seeded survivor) -> { id, project, memMiB, cpuCenti, at, ticket, name, workspaceKey?, orphan: null | { name, venue, since, killedClient? } } */
@@ -519,7 +589,8 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 			facts = {};
 		}
 		const next = computeHostBudget(settings, facts, jobDefault);
-		budget = { memMiB: next.memMiB, cpuCenti: next.cpuCenti };
+		hostBudget = { memMiB: next.memMiB, cpuCenti: next.cpuCenti };
+		budget = budgetLessReservations(next, readReservations());
 		hostCpus = Number.isSafeInteger(facts.hostCpus) && facts.hostCpus >= 1 ? facts.hostCpus : null;
 		detail = next.detail;
 		for (const entry of ledger.values()) {
@@ -664,6 +735,27 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 		detail: () => detail,
 		/** null when `size` can start here some day, else `host` or `share` (`neverFits`). */
 		neverFits: (size, project, limits = scopedLimits()) => neverFits(size, budget, project ? rulesOf(limits).shareOf(project) : null),
+		/**
+		 * Whether a resident may start (issue #1136, `DES-HOST-BUDGET`): the host's budget less EVERY resident's reservation,
+		 * read now, still fits one job of the deployment's default size (`jobDefault`, `hostBudgetSettings`' floor). `extra`
+		 * is the size of a resident `residentReservations()` does not count yet (one refused before, asked again); a
+		 * resident already counted passes nothing. `{ fits: true }`, or `{ fits: false, why: "memory" | "cpu" }`, the start
+		 * refusal `host-budget`. A dimension the runtime gave no fact for is unknown and fails OPEN, `{ fits: true,
+		 * unknown: [...] }`, said once per change as `host_budget_resident_unknown`, the posture the gate takes.
+		 */
+		residentFits(extra = null) {
+			const held = readReservations();
+			const add = { memMiB: Number.isSafeInteger(extra?.memMiB) ? extra.memMiB : 0, cpuCenti: Number.isSafeInteger(extra?.cpuCenti) ? extra.cpuCenti : 0 };
+			const left = { memMiB: lessReserved(hostBudget.memMiB, held.memMiB + add.memMiB), cpuCenti: lessReserved(hostBudget.cpuCenti, held.cpuCenti + add.cpuCenti) };
+			const unknown = [left.memMiB === null ? "memory" : null, left.cpuCenti === null ? "cpus" : null].filter(Boolean);
+			if (unknown.join(",") !== residentUnknownSaid) {
+				residentUnknownSaid = unknown.join(",");
+				if (unknown.length > 0) log("host_budget_resident_unknown", { unknown: residentUnknownSaid, reason: "the runtime gave no memory or CPU count, so no resident is held back on it" });
+			}
+			if (!fits(jobDefault.memMiB, left.memMiB)) return { fits: false, why: "memory" };
+			if (!fits(jobDefault.cpuCenti, left.cpuCenti)) return { fits: false, why: "cpu" };
+			return unknown.length > 0 ? { fits: true, unknown } : { fits: true };
+		},
 		/** The project's `hostShare` in the given snapshot, for a refusal's record. */
 		shareOf: (project, limits = scopedLimits()) => (project ? rulesOf(limits).shareOf(project) : null),
 		/** Marks a job as inside one of this host's processors (`enter`, which hands the pickup its TICKET) or no longer (`leave`). */
@@ -771,6 +863,8 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 				waiters: waiters.size,
 				seeded: unseeded.size === 0,
 				unseeded: [...unseeded].sort(),
+				// Issue #1136: what the residents reserve, already off `memMiB` and `cpuCenti` above, and how many reserve it.
+				residents: { ...reserved },
 			};
 		},
 		/** Test and doctor seams: copies, never the live maps. */

@@ -47,7 +47,7 @@ export function resolveJobImage(job, defaultImage) {
  *                            excludeToolsUnsupported, loadExclusionsUnsupported, modelPolicyUnsupported, costCapUnsupported, mcpUnsupported,
  *                            forgeMcpUnsupported, awaitInputUnsupported, progressUnsupported, recoverUnsupported,
  *                            steerUnsupported, subscriptionAllowanceUnsupported, subscriptionRolesUnsupported,
- *                            questionsUnsupported)
+ *                            questionsUnsupported, residentUnsupported)
  *                            => POLICY
  *
  * A non-zero `docker image inspect` is AMBIGUOUS -- an absent image and an unreachable daemon both exit 1 --
@@ -113,7 +113,7 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 			// the job actually carries the feature it guards. The gates, their order and why each exists are
 			// the CAPABILITY_GATES table; the first one this job needs and the image lacks refuses.
 			for (const gate of CAPABILITY_GATES) {
-				if (gate.needed(job, { copies, brokered, subscriptionAuthRequired }) && ![gate.token, ...(gate.also ?? [])].every((token) => (capabilities ?? []).includes(token))) {
+				if (gate.needed(job, { copies, brokered, subscriptionAuthRequired }) && ![gate.token, ...(gate.also ?? []), ...(gate.alsoFor?.(job) ?? [])].every((token) => (capabilities ?? []).includes(token))) {
 					return { [gate.result]: wanted, declared: capabilities ?? [] };
 				}
 			}
@@ -138,6 +138,8 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
  *
  *   token    the capability the image must declare
  *   also     optional: further capabilities the row needs beside `token` (issue #917's `questions` needs `exitAuth`)
+ *   alsoFor  optional: further capabilities this job needs beside those, given the job (issue #1136's writer resident
+ *            needs `credentialRefresh`, a resident with no forge credential does not)
  *   needed   whether this job carries the feature (a job that does not pays nothing for the row), given the job and
  *            the venue's `{ copies }` (issue #683: the one row a venue rather than a trigger arms)
  *   result   the key the preflight result names the image under, which the processor branches on
@@ -390,6 +392,23 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		reason: "job-image-questions-unsupported",
 		event: "refused_image_questions_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare questions a fresh job answers, which take both \`questions\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask the question \`run.awaitInput\` arms without \`run.resume\`. Rebuild the image from a version that has this feature. Not run.`,
+	}),
+	// Issue #1136 (INT-RESIDENT-RUNTIME-CONTRACT): a resident's image, judged before its container starts and never for a
+	// job (`job.resident` is the resident's entry, which only the supervisor hands over). A runner that predates resident
+	// mode reads no PI_RESIDENT: it refuses a keyless resident's environment for its missing model, or runs the command
+	// as a job's, under the job's limits and with no backstop past the segment's end, so a container whose worker died
+	// would run on. `also`: `exitAuth`, since a segment settles per call only on a line signed with its container's own
+	// key. `alsoFor`: a writer's `credentialRefresh`, since its token is renewed through the credential drop that only such
+	// a runner reads. The reason is the resident's own status code (`refused`, `image-capability`), not a job record's.
+	Object.freeze({
+		token: "resident",
+		also: Object.freeze(["exitAuth"]),
+		alsoFor: (job) => (job?.resident?.forge ? ["credentialRefresh"] : []),
+		needed: (job) => job?.resident !== undefined,
+		result: "residentUnsupported",
+		reason: "image-capability",
+		event: "refused_image_resident_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, and \`credentialRefresh\` for a resident that holds a forge credential (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 

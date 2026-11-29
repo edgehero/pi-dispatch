@@ -2897,9 +2897,12 @@ adversarial passes did.
 
 ## OQ-062: Resident services: residuals
 
-- **Status**: **PROPOSED, OPEN, spec only** (2026-11-29, issue #1136). Nothing here is built; each row is a residual
-  the resident design (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`) accepts or leaves open, written down before
-  the builds so none of them is discovered later.
+- **Status**: **OPEN** (2026-11-29, issue #1136). The supervisor's build (residents that hold no credential: the
+  supervisor, its lease and boot sweep, the container, the feed copy, the residents' egress rules, the host budget's
+  reservations and doctor's lines) is LANDED, so the rows on the lease, the sweep, the proxy and the stop are now about
+  built code, and each says what was measured (where, and what) or that it is unmeasured. The rows on the key, the
+  forged line, a writer's token and subscriptions wait for the spend and credentials build. Each row is a residual the
+  resident design (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`) accepts or leaves open.
 - **Question**: which of these does a later decision close, and which does the deployment accept?
   - **Residue within one population.** A resident keeps state in `/state` across restarts and days, so what one issue
     author's text left there is the next author's starting condition, inside the one population its entry's `reads`
@@ -2911,10 +2914,16 @@ adversarial passes did.
     account's own limits, the segment's cap inside the process, and the settlement at the reservation whenever no
     verified line arrives. The host-side model hop that would close it was rejected for its own failure modes
     (`DES-RESIDENT-SUPERVISOR`, Rejected).
-  - **A crashed worker.** Its next boot's resident sweep stops whatever it left and settles the open segment at its
-    reservation, so no resident is left running unsupervised past that boot, but that segment pays its whole hold. A
-    worker that dies and does not come back leaves its container running until the runner's own backstop ends it a
-    minute past the next 00:00:00 UTC, within its cap; a writer's token, no longer renewed, expires within 65 minutes.
+  - **A crashed worker.** Its next boot's resident sweep lists every resident container and network on its runtime,
+    before any lease and whether or not an entry still names it, and stops each one whose lease is not held by another
+    process on the same host, recording its open segment `crashed` (with spend, that segment will settle at its
+    reservation and pay its whole hold). One whose lease another process on this host holds is left until that lease
+    is gone or another host's (the twin exception, below), and a container of a resident's name still there right after
+    its lease is taken is stopped before the resident starts. So no resident is left running unsupervised past that boot
+    once its listing succeeds; a listing that fails is asked again every tick, and nothing starts on that venue
+    meanwhile. A worker that dies and does not come back leaves its container running until the runner's own backstop
+    ends it a minute past the next 00:00:00 UTC, within its cap; a writer's token, no longer renewed, expires within 65
+    minutes.
     If a second worker carries the same name, it may take the lease 30 seconds after the dead one stopped renewing and
     start a second copy while the orphan still runs, until that backstop. Unique worker names are the operator's
     obligation here, as `DES-CONCURRENCY-3`'s one worker per daemon already is.
@@ -2940,6 +2949,42 @@ adversarial passes did.
     (`CONST-MERGE-NEVER-AUTOMATIC`).
   - **Subscriptions are refused** for residents: a subscription's quota admission, lease and renewal are per job
     (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`), and a day-long holder of one is not designed.
+  - **The lease against the stop.** Bounded by arithmetic: the self-fence starts at most 15 s plus one 5-second tick
+    after the last successful renew and stops the container with a 5-second grace, so it is gone 25 s after that renew,
+    inside the lease's 30 s (pinned by a test). Measured once (Docker 27.5 in a dind, a resident that ignores SIGTERM,
+    its holder cut off from Valkey): the fence fired 16 s after the last renew, under the 30-second grace it then had.
+    Not measured with the 5-second grace, nor with a runtime slower to stop than its grace.
+  - **The grant helper's load.** Unmeasured. The residents' static lines make the helper answer on every request of
+    every job too, not only a private endpoint's: one more question per request, answered from a file read with no
+    fork (`ttl=0`, `children-max=8`). What that costs a busy proxy is not known.
+  - **The rule order and squid's syntax.** Measured (the pinned proxy image, Docker 27.5 in a dind): `squid -k parse`
+    exits 0 on the include with nothing declared and with endpoints declared; from a resident's network only a CONNECT
+    to 443 of its own hosts passes, in any letter case; a CONNECT to another allowlisted host or an unlisted one, a
+    CONNECT on port 80 and every plain port 80 request are refused; and a job's network on the same proxy still reaches
+    an allowlisted host on 443 and on port 80, unchanged.
+  - **Podman's log options and slice.** Unmeasured: a Podman resident keeps the account's default log driver, and
+    `piresident.slice` under user Podman is not measured. Docker's `piresident.slice` is measured, with the log flags
+    the builder sets (`cpu.max 50000 100000` for a resident of 0.5 CPUs).
+  - **The proxy re-attach.** Measured on Docker 27.5: a recreated proxy was joined to the resident's network again in
+    28 s, and none of 2,650 port 80 requests across it passed. The re-attach after a Podman Quadlet proxy restart is
+    unmeasured. Each tick also compares the grant at each proxy address with the resident's own, so a proxy restarted
+    at another address is granted again there.
+  - **The worker's stop against several residents.** One resident's stop at a worker stop measured 0.4 s on Docker 27.5;
+    several residents' stops (10-second grace each, side by side) against the unit's `TimeoutStopSec=30` are
+    unmeasured.
+  - **A helper error or timeout reads as "not a resident".** The residents' lines deny only when the helper says the
+    request came from a resident's network; a helper that errors, is overloaded or does not answer in time answers no,
+    so a resident's request then falls to the allowlist a job gets (any allowlisted host on 443, and plain port 80).
+    It fails open to the job allowlist and is bounded by it.
+  - **The reload gap.** The worker reads the include file the proxy mounts, not what squid has loaded: between
+    `pi-dispatch egress render` and squid's reload the file holds the residents' lines while squid still runs the old
+    include, and a resident started in that gap has a job's reach until the reload. The docs say to reload right after
+    the render, before adding a resident.
+  - **The twin exception of the boot sweep.** A container lives on one host's runtime, so the sweep leaves a name whose
+    lease another process on the same host holds: a second worker carrying the same name there, or this host's own
+    dead process whose lease lapses within 30 s. A live twin that keeps renewing is never touched, so its container
+    runs on beside this worker for as long as it does; unique worker names are the operator's obligation, as
+    `DES-CONCURRENCY-3`'s one worker per daemon already is.
 - **What closes each**: a measured accounting channel the code in the runner's process cannot write (the key and the
   forged line); a cross-host feed with its own trust story (feeds per host); measurements on each venue (unmeasured
   venues); a subscription design for long holders (subscriptions); and, for the rest, a decision that the stated bound
@@ -3113,3 +3158,4 @@ adversarial passes did.
 | 2026-11-29 (#917) | **NEW `OQ-059`** (ACCEPTED RISK): anyone the comment trigger's author gate admits may answer an owner question; no per-trigger answerer list. **NEW `OQ-060`** (OPEN): an Azure work item's close or merge is not read by the question sweep, so its question waits for an answer, a withdraw or expiry. **NEW `OQ-061`** (ACCEPTED RISK): model-chosen question keys are bounded only by the cap (three per item and flow, eight per item), and a key never reaches a run record, a log or the console. UNCHANGED, checked: `OQ-029` (who may supply a moment). **Code evidence**: worker/src/question-runtime.mjs -> makeQuestionRuntime, isAnswerCandidate; worker/src/question-record.mjs -> QUESTION_CAP_PER_FLOW, QUESTION_CAP_PER_ITEM; worker/src/azure-host.mjs -> readItem. |
 | 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **NEW `OQ-062`** (PROPOSED, OPEN, spec only): resident services' residuals, numbered after #917's `OQ-059` to `OQ-061`: residue within one population; the key in the container and `OQ-003`'s adversarial half for a day per container; a crashed worker (the boot sweep, the segment paying its reservation, the runner's backstop past 00:00 UTC, and a second same-named worker starting a copy beside an orphan); the either/or rule judged on declarations; a writer's token scope; feeds per host (a compose receiver writes only as the host account's uid, and a line too long for its target carries none); OpenShell refused and OrbStack and Docker Desktop unmeasured; the exchange directory as a channel to operator code; delegated labels; subscriptions refused. **CORRECTED**: `OQ-020`, its "bots do not apply trigger labels" is not enforced by the code (the label arm refuses only a missing sender id and our own identity), another installed App's label is delegated approval under `CONST-TRIGGER-AUTHOR-GATE`'s clarification, and a bot account with write access passes the comment gate; status UNCHANGED. **CORRECTED and pointer**: `OQ-056`, its stale citations (`REQ-JOB-TIMEOUT-30M` is superseded by `REQ-JOB-ACTIVITY-LIMITS`: a job its activity watch covers has no 30-minute bound, one no watch covers or holding an expiring credential nothing renews keeps the wall clock as a fallback, and ordinary jobs renew credentials since #888; the dispatchers' own 30-minute bound stays), and a pointer: it has no resident part, `REQ-RESIDENT-SERVICES` answers its closing list for residents only, and a dispatcher never becomes a resident; still OPEN for dispatchers. **Pointer**: `OQ-053` still rejects a resident decision agent for watches and dispatchers; a resident's decision models are admitted before each start by the classifier rule. **UNCHANGED, checked**: `OQ-003` (its adversarial half is restated for residents in `OQ-062`, the entry itself unchanged), `OQ-057` (a dispatcher's authority is untouched; a resident's label is approval its App's installer delegated, not a new door), `OQ-041` (jobs and residents stay on `pi-coding-agent`), `OQ-037` (OrbStack stays unmeasured), `OQ-055`, `OQ-012` (a resident image is an operator-built image), `OQ-059`, `OQ-060`, `OQ-061`. |
 | 2026-11-29 (#1136) | The job lifecycle feed's build. **`OQ-062` CORRECTED**, the feeds-per-host bullet, status unchanged: a compose receiver without the documented override writes none of its lines to the host's feed, since they land in its own container's home when its `.env` names no `PI_LOGS_DIR` and fail with `lifecycle_feed_unwritable` when it names a host path the container cannot write (it said such a receiver "writes no lines"); a job removed from a console on another host has its removal's lines on that host's feed. **UNCHANGED, checked**: `OQ-056` (no resident reads the feed yet), `OQ-003`. **Code evidence**: receiver/src/start.mjs -> startReceiver; worker/src/config.mjs -> logsDirPath; admin/src/console/lifecycle-api.mjs -> operatorLifecycleFeed. |
+| 2026-11-29 (#1136) | The resident supervisor's build. **`OQ-062` AMENDED**, status OPEN: its Status says what the supervisor's build landed (residents that hold no credential) and what waits for the spend and credentials build. CORRECTED, the crashed-worker row: the boot sweep lists every resident container and network before any lease, whether or not an entry still names the worker, leaves a name whose lease another process on the same host holds, and stops every other one, recording its segment crashed (its settlement waits for spend), where it said the sweep left nothing unsupervised and settled at the reservation. NEW rows, each measured (where, and what) or unmeasured: the lease against the stop (bounded by the 5-second fence grace, measured once at 16 s); the grant helper's load (unmeasured; it now answers every job request); the rule order and squid's syntax (measured on Docker 27.5); Podman's log options and slice (unmeasured; Docker's slice measured); the proxy re-attach (measured on Docker, the Quadlet restart unmeasured); the worker's stop against several residents (one measured at 0.4 s); a helper error or timeout reading as not a resident (fails open to the job allowlist, bounded by it); the reload gap between a render and squid's reload; the twin exception of the boot sweep. The other rows UNCHANGED, checked. **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (sweepVenue, sweepName, clearOrphan, selfFence), RESIDENT_FENCE_GRACE_S; worker/src/resident-egress.mjs -> makeResidentEgress (ready, reattach), residentProbeAddress; worker/src/private-endpoints.mjs -> RESIDENT_INCLUDE_LINES; worker/src/resident-lease.mjs -> RESIDENT_SELF_FENCE_MS, RESIDENT_LEASE_TTL_MS. |

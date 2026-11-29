@@ -62,7 +62,7 @@ import { resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service
 import { operatorCount, readTokensFile } from "./console-tokens.mjs";
 import { consoleTokensPathFor, installedConsoleUnitPath } from "./service.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, judgeProxyConfCopy, packageCopyName, readPackagedGrantHelper, readPackagedProxyConf, replaceProxyConfCopy } from "./egress-conf-copy.mjs";
-import { EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "./egress-proxy-state.mjs";
+import { EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "./egress-proxy-state.mjs";
 import { endpointsDeclaredIn, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { DEFAULT_VALKEY_PORT, PROXY_RULES_PATH, proxyConfCopyPath, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, QUADLET_FILES, STACK_KEYS, applyStack, decideValkey, describeRollBack, passwdNameFrom, readSubuidRanges, rollBackWrites, valkeySharedOn, VALKEY_SHARED_KEY, readValkeyKeys, valkeyTarget, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, describeAction, foreignContainerRefusal, foreignContainers, lingerNote, planStack, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal } from "./podman-stack.mjs";
@@ -1135,15 +1135,20 @@ export async function runUp(argv = [], deps = {}) {
 			// Issue #503 (gate): a proxy of THIS folder made before #503 is said as what it is, out of date, not a stranger.
 			out(judged.outOfDate ? `\n✗ ${DEFAULT_EGRESS_PROXY} exists (${state.status}) and is this deployment's proxy but out of date: ${drift.join("; ")}\n` : `\n✗ ${DEFAULT_EGRESS_PROXY} exists (${state.status}) but is not this deployment's proxy: ${drift.join("; ")}\n`);
 			const attached = jobNetworksOf(state);
+			// Issue #1136: a resident's network attached is a refusal, never a question (`residentReplaceRefusal`).
+			const residents = residentNetworksOf(state);
 			// Never removed on its mounts while one of its two own mounts is unknown (round-cap re-review): the other findings
 			// are said. Its image, entrypoint or command is ground enough (`configStale` above).
-			if (yes && attached.length > 0 && state.status === "running" && !unjudged && !missingFile) out("--yes does not cover replacing a proxy that jobs are using: answer below, or stop the worker and re-run\n");
+			if (yes && attached.length > 0 && residents.length === 0 && state.status === "running" && !unjudged && !missingFile) out("--yes does not cover replacing a proxy that jobs are using: answer below, or stop the worker and re-run\n");
 			if (unjudged) {
 				out(`not replaced: one of its own mounts could not be compared on this host (above), so up leaves it as it is; \`docker ${EGRESS_RM_ARGS.join(" ")}\` and \`pi-dispatch up\` replace it if you have checked it\n`);
 				summary.push(["egress", "stale proxy left as it is: one of its mounts could not be compared on this host"]);
 			} else if (missingFile) {
 				out(`✗ ${missingSaid}, so up cannot recreate it from this folder; ${initFixes(folderProblem) ? "run `pi-dispatch init` here (or `up` from the deployment folder)" : `fix ${folderProblem.name} as said`}, then \`up\` again\n`);
 				summary.push(["egress", `stale proxy left as it is: ${noFile} to recreate it from; its policy is not this deployment's`]);
+			} else if (residents.length > 0) {
+				out(`not replaced: ${residentReplaceRefusal(residents)}\n`);
+				summary.push(["egress", "stale proxy left as it is: a resident's network is attached (`pi-dispatch pause` stops every resident first)"]);
 			} else if (
 				await consent(
 					`up would replace it (or pass --restart-proxy) with the shipped proxy (the same semantics as deploy/docker-compose.yml --profile egress)${attached.length > 0 ? `. It is attached to ${attached.join(", ")}: removing it cuts those jobs off from their egress mid-run, so stop the worker first (and let running jobs finish)` : ""}:`,
@@ -2167,6 +2172,17 @@ function grantHelperRefreshStep({ fs, cwd, out, summary, now, platform, readPack
 }
 
 /**
+ * Why `up` does not replace a proxy a resident's network is attached to (issue #1136), as a clause. A job ends by itself,
+ * so a replace under jobs is a question a person may answer; a resident never ends by itself, and removing the proxy
+ * cuts it off from every host its entry grants until something attaches it again. So no flag covers it: the residents
+ * are stopped first, by the fleet pause, which stops every resident (`DES-RESIDENT-SUPERVISOR`, "Stop paths") and starts
+ * no new job, and their networks go with them.
+ */
+function residentReplaceRefusal(residents) {
+	return `it is attached to ${residents.join(", ")}, ${residents.length === 1 ? "a resident's network" : "residents' networks"}, and a resident never ends by itself, so up does not replace the proxy under it: run \`pi-dispatch pause\` (it stops every resident and starts no new job), run \`pi-dispatch up\` again once \`pi-dispatch resident list\` shows none running, then \`pi-dispatch resume\``;
+}
+
+/**
  * Issue #503: the rules refresh and the replacement of a proxy that lacks the model endpoints' mount, as ONE step. The
  * new rules include a file that proxy does not mount, so on their own they would make its next start exit (measured:
  * `docker start` of such a proxy exited 1 on squid's missing-include FATAL). Asked once, never under `--yes` (the
@@ -2185,6 +2201,13 @@ async function coupledRefreshStep({ fs, path, rel, judged, state, coupled, out, 
 	if (blocked) {
 		out(`not replaced: ${why}, and up cannot replace the proxy here: ${blocked}. ${rel} and the proxy are left as they are. To take the new rules, remove the proxy with \`docker ${EGRESS_RM_ARGS.join(" ")}\` (fix a missing file first with \`pi-dispatch init\`), then run \`pi-dispatch up\` again, which starts the shipped proxy on them\n`);
 		summary.push(["egress rules", `${rel} left as it is: ${blocked}`]);
+		return false;
+	}
+	// Issue #1136: never under a resident, whatever the flags say (`residentReplaceRefusal`).
+	const residents = residentNetworksOf(state);
+	if (residents.length > 0) {
+		out(`not replaced: ${why}, and ${residentReplaceRefusal(residents)}. ${rel} and the proxy are left as they are\n`);
+		summary.push(["egress rules", `${rel} left as it is: a resident's network is attached to the proxy (\`pi-dispatch pause\` stops every resident first)`]);
 		return false;
 	}
 	const attached = jobNetworksOf(state);

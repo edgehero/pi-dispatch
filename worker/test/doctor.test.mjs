@@ -6956,6 +6956,32 @@ test("issue #978: doctor reads the CPU reserve under doctor's own helper name of
 	assert.ok(!remote.checks.some((c) => /CPU-reserve helper/.test(c.label ?? "")));
 });
 
+test("issue #1136: doctor's budget line and the jobs' slice quota are the budget less the residents this host's worker serves, the paused ones left out once their pauses are read, and the line names the residents' share", async () => {
+	const facts = { ...JSON.parse(ROOTFUL_INFO), NCPU: 4, MemTotal: 8_323_072_000, CgroupDriver: "cgroupfs", CgroupVersion: "2" };
+	const triggers = join(tempDir("pi-residents-doctor-"), "triggers.json");
+	const IMAGE = `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`;
+	writeFileSync(triggers, JSON.stringify({ version: 14, triggers: [], residents: { triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "box-1", venue: "local" }, other: { purpose: "p", image: IMAGE, command: "/other", folder: "/srv/other", worker: "box-2", venue: "local" } } }));
+	// The worker keeps the jobs' parent at the jobs' budget: 3 CPUs here, less the resident's 0.5.
+	const collect = async (quota, residents) => {
+		const plan = { ...infoPlan(JSON.stringify(facts)), "docker ps -a --filter name=pi-dispatch-cpu-reserve-doctor-": { code: 0, output: "" }, "docker rm": 0, "docker run --rm --name pi-dispatch-cpu-reserve-doctor-": { code: 0, output: `${quota} 100000\n` }, ...green };
+		return collectChecks(imgEnv({ PI_WORKER_NAME: "box-1", PI_TRIGGERS_FILE: triggers }), collectSeams(plan, { spawn: fakeSpawn(plan), pid: 4242, isAlive: () => false, readResidents: async () => residents, residentEgressReady: async () => ({ ok: true }) }));
+	};
+	const running = { residents: [{ name: "triage", paused: null, status: null }], unreadable: null };
+	const checks = await collect(250000, running);
+	const budget = checks.find((c) => /^Host budget:/.test(c.label ?? ""));
+	assert.match(budget.label, /CPUs 2\.5 \(auto: 4 here, 1 kept for the host\), after 1g and 0\.5 CPUs set aside for the resident this host's worker serves; a job starts only/);
+	assert.ok(checks.some((c) => c.ok === true && /^local: every job runs under pidispatch\.slice, whose quota is 2\.5 CPUs/.test(c.label ?? "")), "the quota the worker set is the jobs' budget, not a stale one");
+	assert.ok(!checks.some((c) => /not the CPU budget of/.test(c.label ?? "")), "no restart of the worker is asked for");
+	// Paused, it sets nothing aside: both lines are said again in place, in the sizing section.
+	const paused = await collect(300000, { residents: [{ name: "triage", paused: { by: "cli@box-1", at: "2026-11-29T12:00:00.000Z", kind: "person" }, status: null }], unreadable: null });
+	assert.match(paused.find((c) => /^Host budget:/.test(c.label ?? "")).label, /CPUs 3 \(auto: 4 here, 1 kept for the host\), with nothing set aside for the resident this host's worker serves: it is paused;/);
+	assert.ok(paused.some((c) => c.ok === true && /^local: every job runs under pidispatch\.slice, whose quota is 3 CPUs/.test(c.label ?? "")));
+	assert.equal(paused.filter((c) => /^Host budget:/.test(c.label ?? "")).length, 1, "said once, in place");
+	// The pauses unreadable: every assigned resident counted, and the line says why.
+	const unread = await collect(250000, null);
+	assert.match(unread.find((c) => /^Host budget:/.test(c.label ?? "")).label, /after 1g and 0\.5 CPUs set aside for the resident this host's worker serves, every one counted since their pauses could not be read;/);
+});
+
 test("issue #1040: browser setup's read-only doctor on Docker's cgroupfs driver lists, removes and starts no CPU-reserve helper, and says the quota was not read (#774)", async () => {
 	const facts = { ...JSON.parse(ROOTFUL_INFO), NCPU: 4, MemTotal: 8_323_072_000, CgroupDriver: "cgroupfs", CgroupVersion: "2" };
 	const plan = { ...infoPlan(JSON.stringify(facts)), "docker ps -a --filter name=pi-dispatch-cpu-reserve-doctor-": { code: 0, output: "pi-dispatch-cpu-reserve-doctor-96fb257c-301\tcreated\n" }, "docker rm": 0, "docker run --rm --name pi-dispatch-cpu-reserve-doctor-": { code: 0, output: "300000 100000\n" }, ...green };
@@ -13734,6 +13760,8 @@ test("BY SHAPE: every function of doctor.mjs that opens a Valkey client is the d
 		defaultReadCapacity: "readCapacity",
 		defaultReadDollarCounters: "readDollarCounters",
 		defaultReadSubscriptionQuota: "readSubscriptionQuota",
+		// Issue #1136: the residents' status read.
+		defaultReadResidents: "readResidents",
 	};
 	// Each call of what makes a client or dials the Valkey's address, by the top-level function it is written in.
 	const opens = new Set();

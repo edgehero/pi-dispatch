@@ -1,0 +1,354 @@
+/**
+ * A resident's records on its host (issue #1136, `INT-RUN-HISTORY-FILE-CONTRACT`, "Resident segments"): one record per
+ * segment, one container lifetime, and the resident audit file. A resident writes no job record and no
+ * `logs/<jobId>.log`.
+ *
+ *   `<logs>/residents/<name>.s<n>.json`  the segment's record, written when the segment opens and rewritten once when it
+ *                                        ends, by tmp file and rename, 0600 in a 0700 folder. `n` counts the resident's
+ *                                        segments on this host from 1 and never repeats: the next number above the
+ *                                        highest record in the folder, taken by an exclusive link so two writers can
+ *                                        never both take it, and the reaper keeps each resident's newest record so the
+ *                                        count survives the retention.
+ *   `<logs>/residents/<name>.s<n>.log`   the segment's stdout, beside its record (the container runner writes it,
+ *                                        size-capped; `residentLogPath` is where).
+ *   `<logs>/residents/audit/YYYY-MM.jsonl`  one line per start, stop, pause, resume, `egress-reattached`, renewal and
+ *                                        withdrawal (UTC month), appended with the `a` flag at 0600 as the allocation
+ *                                        audit is (`makeAllocationAudit`).
+ *
+ * Fields are ids, times, counts and closed words only: a record and an audit row never hold a path, a value or text a
+ * resident wrote. Both are reaped on `PI_LOG_RETENTION_DAYS` (`makeResidentRecordsReaper`, `makeResidentAuditReaper`).
+ */
+
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { residentNameProblem } from "./container-names.mjs";
+import { WORKER_NAME_RE } from "./worker-name.mjs";
+
+/** The run history's subfolder for residents, and the audit's inside it. */
+export const RESIDENTS_LOGS_SUBDIR = "residents";
+export const RESIDENT_AUDIT_SUBDIR = "audit";
+
+/**
+ * Why the supervisor ended a segment: the record's `reason`. `crashed` is the boot sweep's or the next lease holder's,
+ * for a segment whose holder wrote no end (a lost lease's among them: a holder that lost its lease writes no record).
+ */
+export const RESIDENT_SEGMENT_REASONS = Object.freeze(["segment-end", "hold-spent", "restart", "missed-heartbeat", "crash-loop", "exit-2", "paused", "kill-switch", "entry-changed", "entry-removed", "worker-stop", "crashed"]);
+/** What the exit line said of itself: signed with the container's key and read (`verified`), or not. */
+export const RESIDENT_EXIT_AUTH = Object.freeze(["verified", "unverified"]);
+/** A hold's settlement basis: each call with a verified line, else the whole reservation. */
+export const RESIDENT_HOLD_BASES = Object.freeze(["per-call", "reservation"]);
+/** A hold's ledger state (`DES-RUN-BUDGET-LEDGER`). */
+export const RESIDENT_HOLD_STATES = Object.freeze(["held", "settled", "released", "settled-crashed"]);
+/** The audit file's events. */
+export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "egress-reattached", "renewal", "withdrawal"]);
+/** The most credential names one record lists (a provider's variables, or the forge profile's name). */
+const CREDENTIALS_MAX = 16;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DIGEST_IMAGE = /^[^\s"\\\x00-\x1f\x7f]{1,512}@sha256:[0-9a-f]{64}$/;
+const CREDENTIAL_NAME = /^[A-Za-z0-9._-]{1,64}$/;
+const WORD = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const RECORD_RE = /^([a-z][a-z0-9-]{0,22}[a-z0-9])\.s([1-9][0-9]{0,15})\.(json|log)$/;
+const MONTH_FILE = /^\d{4}-\d{2}\.jsonl$/;
+const DAY_MS = 86_400_000;
+
+const counted = (v) => Number.isSafeInteger(v) && v >= 0;
+const micros = (v) => v === null || counted(v);
+const iso = (ms) => new Date(ms).toISOString();
+
+/** `<logs>/residents`. */
+export function residentRecordsDir(logsDir) {
+	return join(logsDir, RESIDENTS_LOGS_SUBDIR);
+}
+
+/** `<logs>/residents/audit`. */
+export function residentAuditDir(logsDir) {
+	return join(logsDir, RESIDENTS_LOGS_SUBDIR, RESIDENT_AUDIT_SUBDIR);
+}
+
+function checked(name, segment) {
+	if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
+	if (!Number.isSafeInteger(segment) || segment < 1) throw new TypeError("a segment is a whole number from 1");
+}
+
+/** `<logs>/residents/<name>.s<n>.json`. */
+export function residentRecordPath(logsDir, name, segment) {
+	checked(name, segment);
+	return join(residentRecordsDir(logsDir), `${name}.s${segment}.json`);
+}
+
+/**
+ * `<logs>/residents/<name>.s<n>.log`: where segment `n`'s stdout goes, beside its record. The container runner writes
+ * it (size-capped, never into memory, never into the `PI_CAPTURE_JOB_LOGS` file) and `pi-dispatch resident logs` reads
+ * the current one (`currentResidentSegment`).
+ */
+export function residentLogPath(logsDir, name, segment) {
+	checked(name, segment);
+	return join(residentRecordsDir(logsDir), `${name}.s${segment}.log`);
+}
+
+/** The segment numbers of `name`'s records on this host, ascending. A folder not there yet holds none; any other read failure throws. */
+export function listResidentSegments(logsDir, name, { fs = nodeFs } = {}) {
+	if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
+	let entries;
+	try {
+		entries = fs.readdirSync(residentRecordsDir(logsDir));
+	} catch (error) {
+		if (error?.code === "ENOENT") return [];
+		throw error;
+	}
+	const out = [];
+	for (const entry of entries) {
+		const m = RECORD_RE.exec(entry);
+		if (m && m[1] === name && m[3] === "json") out.push(Number(m[2]));
+	}
+	return out.sort((a, b) => a - b);
+}
+
+/** The newest segment number of `name` on this host, or null when it has none. */
+export function currentResidentSegment(logsDir, name, { fs = nodeFs } = {}) {
+	return listResidentSegments(logsDir, name, { fs }).at(-1) ?? null;
+}
+
+/** The hold a record carries, checked, or null. */
+function holdOf(hold) {
+	if (hold === null || hold === undefined) return null;
+	if (typeof hold !== "object" || !DAY.test(hold.day ?? "") || !Number.isSafeInteger(hold.seq) || hold.seq < 1 || !counted(hold.reservedMicros) || !micros(hold.settledMicros ?? null) || !(hold.basis === null || hold.basis === undefined || RESIDENT_HOLD_BASES.includes(hold.basis)) || !RESIDENT_HOLD_STATES.includes(hold.state)) {
+		throw new TypeError("a segment's hold is { day, seq, reservedMicros, settledMicros, basis, state }");
+	}
+	return { day: hold.day, seq: hold.seq, reservedMicros: hold.reservedMicros, settledMicros: hold.settledMicros ?? null, basis: hold.basis ?? null, state: hold.state };
+}
+
+/**
+ * A segment record from its fields, every one checked (a TypeError names the field; a caller passing one is a defect,
+ * never a resident's input). Absent end fields are null: a record of an open segment.
+ */
+export function residentSegmentRecord({ name, segment, host, venue, image, startedAt, stoppedAt = null, reason = null, restarts = 0, exitAuth = null, hold = null, credentials = [] }) {
+	checked(name, segment);
+	if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) throw new TypeError("host must be a worker name");
+	if (venue !== "local" && venue !== "podman") throw new TypeError("venue must be local or podman");
+	if (typeof image !== "string" || !DIGEST_IMAGE.test(image)) throw new TypeError("image must be pinned by digest");
+	if (typeof startedAt !== "string" || !ISO.test(startedAt)) throw new TypeError("startedAt must be an ISO UTC time");
+	if (stoppedAt !== null && (typeof stoppedAt !== "string" || !ISO.test(stoppedAt))) throw new TypeError("stoppedAt must be an ISO UTC time or null");
+	if (reason !== null && !RESIDENT_SEGMENT_REASONS.includes(reason)) throw new TypeError("reason must be one of RESIDENT_SEGMENT_REASONS or null");
+	if ((stoppedAt === null) !== (reason === null)) throw new TypeError("stoppedAt and reason come together");
+	if (!counted(restarts)) throw new TypeError("restarts must be a count");
+	if (exitAuth !== null && !RESIDENT_EXIT_AUTH.includes(exitAuth)) throw new TypeError("exitAuth must be verified, unverified or null");
+	if (!Array.isArray(credentials) || credentials.length > CREDENTIALS_MAX || credentials.some((c) => typeof c !== "string" || !CREDENTIAL_NAME.test(c))) throw new TypeError("credentials must be names only");
+	return { v: 1, name, segment, host, venue, image, startedAt, stoppedAt, reason, restarts, exitAuth, hold: holdOf(hold), credentials: [...credentials] };
+}
+
+/** A record read back, held to the same rules, or null for anything that is not one. */
+export function parseResidentSegmentRecord(text) {
+	try {
+		const raw = typeof text === "string" ? JSON.parse(text) : text;
+		if (raw?.v !== 1) return null;
+		return residentSegmentRecord(raw);
+	} catch {
+		return null;
+	}
+}
+
+let tmpSeq = 0;
+
+/**
+ * This host's segment records. `logsDir` the run history, `host` this worker's name, `fs` and `now` seams.
+ *
+ *   open(fields)  takes the next segment number of `fields.name` (one above the highest record here) and writes its
+ *                 record, open (no end), exclusively: a number another writer took first is skipped, never shared.
+ *                 Returns `{ segment, path, record }`. Throws on a failure of the disk; nothing is left half written.
+ *   close(name, segment, end)  rewrites that record once with its end (`stoppedAt` defaults to now, `reason`,
+ *                 `exitAuth`, `hold`, `restarts`), by rename. Returns the record, or null when this host has no such record
+ *                 (a crashed segment on another host is recorded in Valkey only, `resident:segments:<name>`).
+ *   read(name, segment)  the record, or null.
+ *   discard(name, segment)  removes a record this host opened that is still open: a start given up before its container
+ *                 ran (its lease lapsed, the worker began to stop, its audit row could not be written), which leaves no
+ *                 record, as it started nothing. The number is free again, and no container ever carried it. Answers
+ *                 whether one was removed; a closed record, or another host's, is never removed.
+ */
+export function makeResidentRecords({ logsDir, host, fs = nodeFs, now = () => Date.now() }) {
+	const dir = residentRecordsDir(logsDir);
+	const ensure = () => {
+		fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+	};
+	const tmpFor = (path) => `${path}.${process.pid}.${tmpSeq++}.tmp`;
+	const writeTmp = (path, record) => {
+		const tmp = tmpFor(path);
+		fs.writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
+		return tmp;
+	};
+	const read = (name, segment) => {
+		let text;
+		try {
+			text = fs.readFileSync(residentRecordPath(logsDir, name, segment), "utf8");
+		} catch (error) {
+			if (error?.code === "ENOENT") return null;
+			throw error;
+		}
+		return parseResidentSegmentRecord(text);
+	};
+	return {
+		dir,
+		read,
+		open(fields) {
+			ensure();
+			let segment = (currentResidentSegment(logsDir, fields.name, { fs }) ?? 0) + 1;
+			for (let tries = 0; tries < 16; tries++, segment++) {
+				const record = residentSegmentRecord({ ...fields, host, segment, startedAt: fields.startedAt ?? iso(now()), stoppedAt: null, reason: null, exitAuth: null });
+				const path = residentRecordPath(logsDir, fields.name, segment);
+				const tmp = writeTmp(path, record);
+				try {
+					// A hard link appears whole or not at all, and refuses a name that exists: the number is this writer's alone.
+					fs.linkSync(tmp, path);
+					return { segment, path, record };
+				} catch (error) {
+					if (error?.code !== "EEXIST") throw error;
+				} finally {
+					try {
+						fs.unlinkSync(tmp);
+					} catch {
+						// already gone
+					}
+				}
+			}
+			throw Object.assign(new Error("no free segment number after 16 tries"), { code: "EEXIST" });
+		},
+		discard(name, segment) {
+			const opened = read(name, segment);
+			if (opened === null || opened.stoppedAt !== null || opened.host !== host) return false;
+			try {
+				fs.unlinkSync(residentRecordPath(logsDir, name, segment));
+			} catch (error) {
+				if (error?.code === "ENOENT") return false;
+				throw error;
+			}
+			return true;
+		},
+		close(name, segment, { stoppedAt = iso(now()), reason, exitAuth = null, hold, restarts } = {}) {
+			const opened = read(name, segment);
+			if (opened === null) return null;
+			const record = residentSegmentRecord({ ...opened, stoppedAt, reason, exitAuth, hold: hold === undefined ? opened.hold : hold, restarts: restarts ?? opened.restarts });
+			const path = residentRecordPath(logsDir, name, segment);
+			const tmp = writeTmp(path, record);
+			try {
+				fs.renameSync(tmp, path);
+			} catch (error) {
+				try {
+					fs.unlinkSync(tmp);
+				} catch {
+					// already gone
+				}
+				throw error;
+			}
+			return record;
+		},
+	};
+}
+
+/**
+ * The resident audit file's writer (`<logs>/residents/audit/YYYY-MM.jsonl`, the UTC month of the row), `makeAllocationAudit`'s
+ * shape: the `a` flag, which is O_APPEND, so one row is one write and rows from two processes on one host never
+ * interleave inside a line; created 0700 and 0600. `append` THROWS on a failure: the supervisor refuses a start whose
+ * row cannot be written, and never a stop.
+ *
+ * A row is `{ at, host, event, name }` plus, where they apply, `by` (who: a worker name, `cli@<host>`, a console actor's
+ * name), `kind` (a pause's kind), `segment`, `reason` (a closed word) and `generation` (the lease's). Any other field, or
+ * a value outside its rule, is a TypeError: the file holds ids and closed words only.
+ */
+export function makeResidentAudit({ logsDir, host, fs = nodeFs, now = () => Date.now() }) {
+	if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) throw new TypeError("makeResidentAudit: host must be a worker name");
+	const dir = residentAuditDir(logsDir);
+	return {
+		dir,
+		append({ event, name, by, kind, segment, reason, generation, ...rest }) {
+			if (Object.keys(rest).length > 0) throw new TypeError(`an audit row holds no ${Object.keys(rest).join(", ")}`);
+			if (!RESIDENT_AUDIT_EVENTS.includes(event)) throw new TypeError("event must be one of RESIDENT_AUDIT_EVENTS");
+			if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
+			if (by !== undefined && (typeof by !== "string" || by === "" || by.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(by))) throw new TypeError("by must be a short name");
+			for (const [field, value] of [["kind", kind], ["reason", reason]]) if (value !== undefined && (typeof value !== "string" || value.length > 64 || !WORD.test(value))) throw new TypeError(`${field} must be a closed word`);
+			for (const [field, value] of [["segment", segment], ["generation", generation]]) if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) throw new TypeError(`${field} must be a whole number from 1`);
+			const at = iso(now());
+			const row = { at, host, event, name, ...(by !== undefined ? { by } : {}), ...(kind !== undefined ? { kind } : {}), ...(segment !== undefined ? { segment } : {}), ...(reason !== undefined ? { reason } : {}), ...(generation !== undefined ? { generation } : {}) };
+			fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			fs.appendFileSync(join(dir, `${at.slice(0, 7)}.jsonl`), `${JSON.stringify(row)}\n`, { flag: "a", mode: 0o600 });
+			return row;
+		},
+	};
+}
+
+/**
+ * The reaper of the segment records and logs (`residents/<name>.s<n>.json` and `.log`), on `PI_LOG_RETENTION_DAYS` like
+ * the run history: a file whose last write (mtime) is older than the retention goes, except each resident's NEWEST
+ * record and its log, which stay, so the next segment's number is still one above it. 0 keeps everything. Only names of
+ * the record shape are touched, never the audit folder or anything an operator put there. Never throws.
+ */
+export function makeResidentRecordsReaper({ logsDir, retentionDays, fs = nodeFs, log = () => {}, now = () => Date.now() }) {
+	const dir = residentRecordsDir(logsDir);
+	return async function reapResidentRecords({ stopped = () => false } = {}) {
+		if (retentionDays === 0) return;
+		let names;
+		try {
+			names = fs.readdirSync(dir);
+		} catch (error) {
+			if (error?.code === "ENOENT") return;
+			log("resident_records_reaper_skipped", { reason: typeof error?.code === "string" ? error.code : "error" });
+			return;
+		}
+		const newest = new Map();
+		for (const name of names) {
+			const m = RECORD_RE.exec(name);
+			if (m && m[3] === "json") newest.set(m[1], Math.max(newest.get(m[1]) ?? 0, Number(m[2])));
+		}
+		const cutoff = now() - retentionDays * DAY_MS;
+		for (const name of names) {
+			await new Promise((resolve) => setImmediate(resolve));
+			if (stopped()) return;
+			const m = RECORD_RE.exec(name);
+			if (!m || newest.get(m[1]) === Number(m[2])) continue;
+			try {
+				const st = fs.lstatSync(join(dir, name));
+				if (st.isFile() && st.mtimeMs < cutoff) {
+					fs.unlinkSync(join(dir, name));
+					log("reaped_resident_record", { file: name });
+				}
+			} catch (error) {
+				log("resident_records_reaper_skipped", { file: name, reason: typeof error?.code === "string" ? error.code : "error" });
+			}
+		}
+	};
+}
+
+/**
+ * The reaper of the resident audit files (`residents/audit/YYYY-MM.jsonl`), `makeAllocationLogReaper`'s rule: a file
+ * whose last write is older than the retention goes; 0 keeps everything; only names of the month shape are touched.
+ * Never throws.
+ */
+export function makeResidentAuditReaper({ logsDir, retentionDays, fs = nodeFs, log = () => {}, now = () => Date.now() }) {
+	const dir = residentAuditDir(logsDir);
+	return async function reapResidentAudit({ stopped = () => false } = {}) {
+		if (retentionDays === 0) return;
+		let names;
+		try {
+			names = fs.readdirSync(dir);
+		} catch (error) {
+			if (error?.code === "ENOENT") return;
+			log("resident_audit_reaper_skipped", { reason: typeof error?.code === "string" ? error.code : "error" });
+			return;
+		}
+		const cutoff = now() - retentionDays * DAY_MS;
+		for (const name of names) {
+			await new Promise((resolve) => setImmediate(resolve));
+			if (stopped()) return;
+			if (!MONTH_FILE.test(name)) continue;
+			try {
+				const st = fs.lstatSync(join(dir, name));
+				if (st.isFile() && st.mtimeMs < cutoff) {
+					fs.unlinkSync(join(dir, name));
+					log("reaped_resident_audit", { file: name });
+				}
+			} catch (error) {
+				log("resident_audit_reaper_skipped", { file: name, reason: typeof error?.code === "string" ? error.code : "error" });
+			}
+		}
+	};
+}

@@ -266,9 +266,20 @@ test("egress render refuses, writing NEITHER include, when the proxy cannot run 
 	const noted = await render(dir, { readiness: () => ({ note: "pi-dispatch-egress-proxy is not running under docker" }) });
 	assert.equal(noted.code, 0, noted.err);
 	assert.match(noted.out, /^⚠ pi-dispatch-egress-proxy is not running under docker$/m, "what could not be checked is said");
-	// None declared: nothing would run the helper, so nothing is asked.
+	// None declared (issue #1136): the residents' static lines run the helper on every request, so a changed include is
+	// checked all the same, and refuses nothing: a deployment with no private endpoint keeps rendering. A helper that does
+	// not answer keeps the include as it was (the new one would run it on every job request), said, and the model
+	// endpoints' file is still written; rules or a proxy that never load the include are said.
 	const none = deployment({ privateEndpoints: { version: 1, endpoints: [] }, privateInclude: "# old\n" });
-	assert.equal((await render(none, { readiness: () => assert.fail("no private endpoint, no question") })).code, 0);
+	const keptNone = await render(none, { readiness: () => ({ kind: "helper", refusal: "the grant helper does not answer" }) });
+	assert.equal(keptNone.code, 0, keptNone.err);
+	assert.match(keptNone.out, /private-endpoints\.conf was left as it is: the grant helper does not answer\. Until it answers, the residents' rules are not written and no resident starts \(egress-not-ready\); jobs are not changed\.$/m);
+	assert.equal(readFileSync(join(none, "egress-private", "private-endpoints.conf"), "utf8"), "# old\n", "the include no job's request runs the helper through is kept");
+	assert.match(keptNone.out, /model-endpoints\.conf/, "the model endpoints' render goes on");
+	const notedNone = await render(none, { readiness: () => ({ kind: "rules", refusal: "the proxy's rules (deploy/egress-proxy.conf) predate #918" }) });
+	assert.equal(notedNone.code, 0, notedNone.err);
+	assert.match(notedNone.out, /^⚠ the proxy's rules \(deploy\/egress-proxy\.conf\) predate #918$/m);
+	assert.equal(readFileSync(join(none, "egress-private", "private-endpoints.conf"), "utf8"), renderPrivateInclude([]), "written: nothing loads it yet");
 	// Egress off: no proxy reads it now, so nothing is asked either.
 	const off = deployment({ privateEndpoints: BENCH, envText: "PI_EGRESS=0\n" });
 	assert.equal((await render(off, { readiness: () => assert.fail("egress off, no question") })).code, 0);
@@ -328,4 +339,8 @@ test("privateProxyReadiness: the rules, the running proxy's mounts, then the hel
 	assert.deepEqual(calls.at(-1), ["docker", "exec", "-i", "--user", "proxy", "pi-dispatch-egress-proxy", "/etc/pi-dispatch/private/endpoint-grant", "0.0.0.0 pi-dispatch-render-check\n"], "run as squid's own user, with a line no grant can match");
 	assert.deepEqual(privateProxyReadiness("docker", { ...base, readRules: () => rulesWith, run: run({ inspect: state(both), exec: { code: 0, stdout: "ERR\n" } }) }), {});
 	assert.ok(privateProxyReadiness("docker", { ...base, readRules: () => rulesWith, run: run({ inspect: state(both), exec: { code: 0, stdout: "OK\n" } }) }).refusal, "a helper that grants the impossible line is no helper this render trusts");
+	// Issue #1136: each refusal names which check it is, which the render reads when nothing is declared.
+	assert.equal(privateProxyReadiness("docker", { ...base, readRules: () => "http_port 3128\n", run: () => assert.fail("not asked") }).kind, "rules");
+	assert.equal(privateProxyReadiness("docker", { ...base, readRules: () => rulesWith, run: run({ inspect: state(["/etc/pi-dispatch/private"]) }) }).kind, "mounts");
+	assert.equal(privateProxyReadiness("docker", { ...base, readRules: () => rulesWith, run: run({ inspect: state(both), exec: { code: 126, stdout: "" } }) }).kind, "helper");
 });

@@ -284,6 +284,7 @@ const ROWS = [
 	["branch-protection-unreadable", REFUSAL_COMMENTS["branch-protection-unreadable"], "Check that the deployment's GitHub token can read this repository's contents, then run the job again."],
 	["sha-gone", "Refused: the commit this job was resolved to is no longer on the forge (the default branch moved past it), so it could not be fetched. Not run.", "Run the job again: it resolves the default branch afresh."],
 	["local-folder-is-sandbox", "Refused: this folder is a kept sandbox workspace for a person, so it cannot become an agent job workspace. Not run.", "Choose the original repository outside the sandbox retention directory."],
+	["resident-folder", "Refused: this folder is, contains or lies inside a resident's folder or exchange directory, which only that resident may use. Not run.", "Run the job on a folder outside every resident's folder and exchange directories, or change the resident's entry in the triggers file."],
 	["local-folder-changed", "The local folder changed identity before preparation. Nothing was spent.", "Check the folder and its links, then submit a new event."],
 	["local-event-invalid", "The queued local event metadata does not match its reviewed command. Nothing was spent.", "Check that every producer and worker runs the same release."],
 	["local-event-unavailable", "This worker has no local event admission service. Nothing was spent.", "Upgrade and restart the named worker."],

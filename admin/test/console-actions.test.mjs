@@ -826,6 +826,31 @@ for (const [name, body, field, holds] of FILE_CASES) {
   });
 }
 
+test("the console's trigger add, edit and delete, and each one's Undo, carry the residents block by value and keep the stamp of 14 (#1136)", async () => {
+  const { paths } = deployment();
+  const residents = { triage: { purpose: "Decides what to queue next", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", egress: ["api.github.com"], forge: { profile: "acme-labeler-app", host: "github.com" } } };
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 14, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } }], residents }, null, 2)}\n`);
+  const c = await start({ paths });
+  const carried = (label) => {
+    const after = JSON.parse(read(paths.triggersPath));
+    assert.equal(JSON.stringify(after.residents), JSON.stringify(residents), `${label}: the block, byte for byte`);
+    assert.equal(after.version, 14, `${label}: the stamp`);
+    return after;
+  };
+  for (const [name, body] of [["trigger-add", { trigger: { kind: "comment", phrase: "@pi", flow: "fix" } }], ["trigger-edit", { index: 0, flow: "review" }], ["trigger-delete", { index: 0 }]]) {
+    const p = await c.act(name, body);
+    assert.equal(p.status, 200, p.text);
+    const res = await c.confirm(name, p.json().ticket);
+    assert.equal(res.status, 200, res.text);
+    carried(name);
+    const { change } = res.json();
+    if (change.inverse === null) continue;
+    const back = await c.both(change.inverse.action, change.inverse.body);
+    assert.equal(back.confirm.status, 200, `${name} undo: ${back.confirm.text}`);
+    carried(`${name} undo`);
+  }
+});
+
 test("secret-profile-remove and the whole-list pause-windows write go through the same pipeline", async () => {
   const { paths } = deployment();
   writeFileSync(paths.settingsFile, `${JSON.stringify({ secretProfiles: { prod: "/opt/r" } }, null, 2)}\n`);

@@ -122,7 +122,7 @@ import { CAPACITY_WINDOWS, computeCapacity } from "./capacity.mjs";
 import { JOBS_ONLY, durationText, milliText, notSharedWhy, percentText, shareText } from "./capacity-cli.mjs";
 import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey } from "./host-registry.mjs";
 import { CGROUP_PARENT, DOCTOR_HELPER_NAME_RE, DOCTOR_HELPER_PREFIX, HELPER_LABEL_KEY, RESERVE_STEP_TIMEOUT_MS, cgroupParentFor, guardHelperRun, helperName as cpuReserveHelperName, operatorQuotaCommand, readQuota, reservePlan, stepFailure, userQuotaCommand } from "./cpu-reserve.mjs";
-import { HOST_BUDGET_KEYS, computeHostBudget, hostBudgetSettings, largestFit, neverFits, projectBudgetRow, publishedBudget, readUserServiceLimits } from "./host-budget.mjs";
+import { HOST_BUDGET_KEYS, budgetLessReservations, computeHostBudget, hostBudgetSettings, largestFit, neverFits, projectBudgetRow, publishedBudget, readUserServiceLimits, residentReservationsOf } from "./host-budget.mjs";
 import { makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
 import { watchSecretsMissing } from "./watch-contract.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, JOB_USER_FIX, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
@@ -132,6 +132,9 @@ import { mergeSecretProfiles, parseSecretProfiles, servableSecretProfiles } from
 import { apiKeyVariable, isOAuthTokenValue, nonApiKeyKind } from "./provider-key.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./triggers.mjs";
+import { residentDoctorChecks } from "./resident-doctor.mjs";
+import { makeResidentEgress } from "./resident-egress.mjs";
+import { readResidents } from "./resident-state.mjs";
 import { jobDataVersionFor } from "./job-data-version.mjs";
 import { secretBundleChecks, secretFileChecks } from "./doctor-bundles.mjs";
 import { doctorModelProposalChecks } from "./doctor-model-proposals.mjs";
@@ -289,6 +292,8 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		// Issue #599, phase 2: the capacity line's read of the run history (the run mirror and the logs directory).
 		// Undefined means the default, which reads the deployment's real Valkey and files.
 		readCapacity,
+		// Issue #1136: the residents' status read, a seam the test helper stands in for, as it does for the capacity read.
+		readResidents,
 		// Issue #761: the dollar window check's two reads, this host's records and then the counters (`doctorDollarWindows`),
 		// and the stores an older release left behind (`olderStateFindings`, older-state.mjs). Undefined means the defaults,
 		// which read the deployment's real files, Valkey and Docker.
@@ -497,7 +502,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 						return { ...(await valkeyAuthState(url, { context, withoutPassword })), passwordSet: Boolean(sent.password), from: sent.from };
 					}
 				: null;
-	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
+	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
 	// Issue #471: every other service key, resolved ONCE for the whole run (the fix pass's re-collect and `--live` judge the
 	// same resolution). THE RULE (PR #474's round cap, after three rounds of trust patches): no program doctor starts is
 	// handed anything from `.env`. Every child gets this shell's own environment, the one it had before #471; a `.env`
@@ -2166,7 +2171,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, modelRuns, privateRuns, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, modelRuns, privateRuns, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2655,8 +2660,17 @@ export async function collectChecks(shellVars, seams) {
 	const concurrencyHere = /^[1-9][0-9]{0,5}$/.test(String(env.PI_CONCURRENCY ?? "").trim()) ? Number(String(env.PI_CONCURRENCY).trim()) : 3;
 	// Said again once the registry is read (below), in this place, when a worker that declares no fleet has peers.
 	const budgetChecksArgs = { concurrency: concurrencyHere, limits: scopedLimitFacts.parseError === null ? scopedLimitFacts.limits : [], env };
+	// Issue #1136: the budget the jobs get is the host's less what the residents this host's worker serves set aside, as
+	// the worker's own budget is (`residentReservationsOf`): every assigned resident until their stored pauses are read
+	// (below, once the Valkey this command may talk to is known), when the budget line and the quota line are said again
+	// in place without the paused ones.
+	const residentHost = workerNameOf(declaredWorkerName);
+	let residentShare = doctorResidentShare(triggerResidents, residentHost, null);
+	const jobsBudgetOf = () => (budgetView.error || residentShare.assigned === 0 ? budgetView : { ...budgetView, ...budgetLessReservations(budgetView, residentShare), residents: residentShare });
+	let budgetJobs = jobsBudgetOf();
+	let budgetPeers = false;
 	const budgetChecksAt = checks.length;
-	const budgetChecksHere = hostBudgetChecks(budgetView, budgetChecksArgs);
+	let budgetChecksHere = hostBudgetChecks(budgetJobs, budgetChecksArgs);
 	checks.push(...budgetChecksHere);
 	// Issue #1113: the local venue's daemon in a VM that may take most of this host's memory, which makes the host swap
 	// and the daemon slow. Printed right after the host budget lines. The local venue only: off Linux, where every daemon
@@ -2695,6 +2709,9 @@ export async function collectChecks(shellVars, seams) {
 	// Issue #1113: kept on the seams for the end of the run (`finishDoctorCpuReserve`), replaced on every collection, so
 	// a `--fix` re-collect's helper is the one judged there.
 	seams.cpuReserveHelpers = null;
+	// Where the quota lines sit, so the residents' pauses can say them again in place (above).
+	let cpuReserveAt = -1;
+	let cpuReserveHere = [];
 	if (!budgetView.error) {
 		const reserveRun = (bin, args, { timeoutMs }) => dockerRunVia(spawn, timeoutMs, { bin })(args);
 		const reserveReads = await doctorCpuReserve({
@@ -2711,7 +2728,10 @@ export async function collectChecks(shellVars, seams) {
 			readOnly: seams.setupReadOnly === true,
 		});
 		seams.cpuReserveHelpers = { reads: reserveReads, run: reserveRun };
-		checks.push(...cpuReserveChecks(reserveReads, budgetView.cpuCenti));
+		// The quota the worker keeps on the jobs' parent is the jobs' CPU budget, the residents' share off (issue #1136).
+		cpuReserveAt = checks.length;
+		cpuReserveHere = cpuReserveChecks(reserveReads, budgetJobs.cpuCenti);
+		checks.push(...cpuReserveHere);
 	}
 	section("job-user");
 	checks.push(...jobUser.checks);
@@ -2738,7 +2758,7 @@ export async function collectChecks(shellVars, seams) {
 	}
 	if (facts) facts.jobUser = jobUser.forLive;
 	// Issue #596, phase 2: the CPU budget the parent's quota is read back against by `--live`.
-	if (facts) facts.cpuBudgetCenti = budgetView.cpuCenti ?? null;
+	if (facts) facts.cpuBudgetCenti = budgetJobs.cpuCenti ?? null;
 	// Issue #355: the same answer, kept for `--live`, which decides from it whether its probes' own mounts carry `:Z`.
 	if (facts) facts.daemon = jobUser.daemon;
 	// Issue #354: which read-backs `--live` runs, and the podman venue's facts for its own.
@@ -3451,9 +3471,12 @@ export async function collectChecks(shellVars, seams) {
 	const peers = (fleet.hosts ?? []).map((h) => ({ ...h, name: printable(h.name), tz: h.tz ? printable(h.tz) : h.tz })).filter((h) => h.name !== workerNameOf(declaredWorkerName));
 	if (!env.PI_WORKER_NAME && peers.length > 0) {
 		// The budget lines are re-said for a fleet IN PLACE, so they keep the section they were first said in (issue #712).
-		const again = hostBudgetChecks(budgetView, { ...budgetChecksArgs, peers: true });
+		const again = hostBudgetChecks(budgetJobs, { ...budgetChecksArgs, peers: true });
 		tagSection(again, "sizing");
 		checks.splice(budgetChecksAt, budgetChecksHere.length, ...again);
+		if (cpuReserveAt >= 0) cpuReserveAt += again.length - budgetChecksHere.length;
+		budgetChecksHere = again;
+		budgetPeers = true;
 	}
 	// Issue #596, phase 2: this host's own row, when its worker runs and publishes one. Its host budget ledger is held
 	// against the size labels of the job containers each venue's runtime lists, read only when the row carries the ledger.
@@ -3696,6 +3719,29 @@ export async function collectChecks(shellVars, seams) {
 	// the same Valkey the fleet was, with the registry rows just read (their running jobs count up to now), every Valkey
 	// call bounded and the whole read under `CAPACITY_DOCTOR_TIMEOUT_MS`, so a slow mirror costs this line, not the run.
 	checks.push(...(await doctorCapacity({ seams, env, home, url: valkeyUsable ? valkeyTalkUrl : null, hosts: fleet.hosts ?? [], localHost: workerNameOf(declaredWorkerName) })));
+	// Issue #1136: one line per resident this host's worker serves, from the status its supervisor last wrote, and one on
+	// the running proxy's residents' rules. Nothing on a host that serves no resident. In the capacity section, beside the
+	// room a resident sets aside, rather than a section of their own: the published sections are what the console's host
+	// page lists, and residents reach the console in its own build.
+	const residentRead = await readResidentsForDoctor({ seams, url: valkeyUsable ? valkeyTalkUrl : null, names: Object.values(triggerResidents ?? {}).filter((entry) => entry?.worker === residentHost).map((entry) => entry.name) });
+	// The residents' stored pauses read: the budget line and the quota line again, in place, without the paused ones.
+	if (residentRead !== null && residentShare.assigned > 0 && !budgetView.error) {
+		residentShare = doctorResidentShare(triggerResidents, residentHost, residentRead);
+		budgetJobs = jobsBudgetOf();
+		if (cpuReserveAt >= 0 && seams.cpuReserveHelpers?.reads) {
+			const quota = cpuReserveChecks(seams.cpuReserveHelpers.reads, budgetJobs.cpuCenti);
+			tagSection(quota, "sizing");
+			checks.splice(cpuReserveAt, cpuReserveHere.length, ...quota);
+			cpuReserveHere = quota;
+		}
+		const lines = hostBudgetChecks(budgetJobs, { ...budgetChecksArgs, peers: budgetPeers });
+		tagSection(lines, "sizing");
+		checks.splice(budgetChecksAt, budgetChecksHere.length, ...lines);
+		if (cpuReserveAt >= 0) cpuReserveAt += lines.length - budgetChecksHere.length;
+		budgetChecksHere = lines;
+		if (facts) facts.cpuBudgetCenti = budgetJobs.cpuCenti ?? null;
+	}
+	checks.push(...(await doctorResidents({ seams, env, url: valkeyUsable ? valkeyTalkUrl : null, residents: triggerResidents, localHost: residentHost, read: residentRead })));
 	// Issue #504 part B: the APPLIED split names the envelope it was made for, and every host
 	// whose envelope differs refuses its governed jobs. Read whenever this command may talk to the Valkey (above), from
 	// the same Valkey the fleet was read from; with no split there, or no answer, nothing is said.
@@ -7744,7 +7790,7 @@ function triggerLabel(t, index) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], watchSources: {}, watchRules: 0, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], modelRuns: [], triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], watchSources: {}, watchRules: 0, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -7756,7 +7802,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 		if (!statSync(path).isFile()) return { ...none, parseError: `triggers file is not a regular file: ${path}`, path };
 		const text = readFileSync(path, "utf8");
 		// The document parser, so the file's `secretBundles` (issue #704) is judged by the loaders' one rule too.
-		const { triggers, secretBundles, modelRoles, watchSources, answerRules, zeroTouch } = parseTriggersDocument(text, path, versionTables.triggers);
+		const { triggers, secretBundles, modelRoles, watchSources, answerRules, zeroTouch, residents } = parseTriggersDocument(text, path, versionTables.triggers);
 		// Issue #1013: each answer rule and the zeroTouch block that declares its models' provider keys, for the secret lines:
 		// its label, its main and role model (the zeroTouch block's main model is the deployment default, the grouping job's,
 		// so null here), the names, and the profile the worker resolves them through.
@@ -7792,6 +7838,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// `run`, which is what the builders copy into job data (schedules.mjs, the receiver). A raw run key the loader
 			// drops (a hand-written `run.packageCanary`, which only the Updates page's canary job carries) reaches no job,
 			// so it needs no version, and a line claiming one would send an operator to upgrade for nothing.
+			// Issue #1136: the residents block, for the resident lines (one per resident this host's worker serves).
+			residents: residents ?? {},
 			triggersVersionNeed: Math.max(Number.isSafeInteger(rawDocument?.version) ? rawDocument.version : 1, triggersFileVersionFor(rawDocument, versionTables.triggers)),
 			jobDataVersionNeed: triggers.reduce((need, t) => Math.max(need, jobDataVersionFor({ ...t?.run, ...(t?.run?.kind === "local" && sourceForgeOf(t) ? { localEvent: {} } : {}) }, versionTables.jobData)), 1),
 			watchSources,
@@ -10872,6 +10920,20 @@ export function cpuReserveChecks(reads, cpuCenti) {
 	return checks;
 }
 
+/**
+ * The residents' share in the budget line (issue #1136): what the residents this host's worker serves set aside, already
+ * off the numbers before it, and whether their pauses were read (`doctorResidentShare`). Empty with no resident.
+ */
+function residentShareSaid(share) {
+	if (!share || share.assigned === 0) return "";
+	const n = share.assigned;
+	const whose = `the ${n === 1 ? "resident" : `${n} residents`} this host's worker serves`;
+	if (share.count === 0) return `, with nothing set aside for ${whose}: ${n === 1 ? "it is" : "each is"} paused`;
+	const counted = share.count === n ? "" : ` (${share.count} of ${n}, the rest paused)`;
+	const basis = share.basis === "assigned" ? `, every one counted since their pauses could not be read` : "";
+	return `, after ${formatMemory(share.memMiB)} and ${formatCpus(share.cpuCenti)} CPUs set aside for ${whose}${counted}${basis}`;
+}
+
 /** A memory budget or size for a line: `28g`, `7936m`, `off`, or `unknown`. */
 function budgetMemShown(memMiB) {
 	return memMiB === Infinity ? "off" : Number.isSafeInteger(memMiB) ? formatMemory(memMiB) : "unknown";
@@ -10919,7 +10981,7 @@ export function hostBudgetChecks(view, { concurrency = 3, limits = [], env = {},
 	const nameFix = peers ? ", or set PI_WORKER_NAME on this worker so a job of it on the shared queue waits for a peer it fits on" : "";
 	const memWhy = settings.memory.mode === "off" ? "off: PI_HOST_MEMORY_BUDGET" : settings.memory.mode === "value" ? "PI_HOST_MEMORY_BUDGET" : detail.memTotalMiB === null ? "auto" : `auto: ${formatMemory(detail.memTotalMiB)} here, ${formatMemory(detail.memReserveMiB)} kept for the host${detail.memFloored ? ", raised to one job of the default size" : ""}`;
 	const cpuWhy = settings.cpus.mode === "off" ? "off: PI_HOST_CPU_BUDGET" : settings.cpus.mode === "value" ? "PI_HOST_CPU_BUDGET" : detail.cpuTotalCenti === null ? "auto" : `auto: ${formatCpus(detail.cpuTotalCenti)} here, ${formatCpus(detail.cpuReserveCenti)} kept for the host${detail.cpuFloored ? ", raised to one job of the default size" : ""}`;
-	const checks = [{ ok: true, label: `Host budget: memory ${budgetMemShown(memMiB)} (${memWhy}), CPUs ${budgetCpuShown(cpuCenti)} (${cpuWhy}); a job starts only when its size fits beside what already runs on this host` }];
+	const checks = [{ ok: true, label: `Host budget: memory ${budgetMemShown(memMiB)} (${memWhy}), CPUs ${budgetCpuShown(cpuCenti)} (${cpuWhy})${residentShareSaid(view.residents)}; a job starts only when its size fits beside what already runs on this host` }];
 	// the CPU half is a reservation in the budget's arithmetic and a weight at the runtime, and an operator
 	// sizing a project by "it only needs the cores when it is busy" must know the budget does not see it that way.
 	if (cpuCenti !== Infinity) checks.push({ ok: true, label: "The budget counts each job's cpus as CPU reserved for it, although the runtime uses them as a weight (a busy job may use idle cores beyond them): so a job's cpus must fit the CPU budget beside what runs, even on an idle host" });
@@ -10998,6 +11060,93 @@ export function vmMemoryChecks({ local = false, memTotalMiB = null, platform = p
 			fix: `lower the VM's memory limit below ${formatMemory(below)}, so the host keeps more than a quarter of its memory: OrbStack's memory_mib, or the memory limit in the runtime's settings; then re-run doctor`,
 		},
 	];
+}
+
+/** The most the residents' status read may take in doctor. */
+export const RESIDENTS_DOCTOR_TIMEOUT_MS = 5_000;
+
+/**
+ * The statuses and stored pauses of the residents this host's worker serves (`names`), read by `seams.readResidents`
+ * (default: `readResidents` through a fail-fast client), bounded: `{ residents, unreadable }`, or null when there is no
+ * Valkey to ask or it did not answer in time.
+ */
+export async function readResidentsForDoctor({ seams, url, names }) {
+	if (!url || names.length === 0) return null;
+	let timer;
+	return Promise.race([
+		Promise.resolve()
+			.then(() => (seams.readResidents ?? defaultReadResidents)({ url, names }))
+			.catch((err) => {
+				if (err?.[FORBIDDEN_READ]) throw err;
+				return null;
+			})
+			.finally(() => clearTimeout(timer)),
+		new Promise((resolve) => {
+			timer = setTimeout(() => resolve(null), seams.residentsTimeoutMs ?? RESIDENTS_DOCTOR_TIMEOUT_MS);
+		}),
+	]);
+}
+
+/**
+ * The resident lines (issue #1136, `resident-doctor.mjs`): the statuses of the residents this host's worker serves
+ * (`read`, `readResidentsForDoctor`'s answer, read here when not given), and the running proxy's residents' rules, read
+ * inside it by `seams.residentEgressReady` (default: `makeResidentEgress`'s `ready` through `seams.spawn`, with each
+ * venue's grant folder in the deployment folder, `grantsDirOf`, where its probe grant is written and removed) for each
+ * venue an assigned resident names. Browser setup writes nothing, so it asks no proxy and prints no proxy line. Never
+ * throws; nothing at all without an assigned resident.
+ */
+export async function doctorResidents({ seams, env, url, residents, localHost, read: given }) {
+	const assigned = Object.values(residents ?? {}).filter((entry) => entry?.worker === localHost);
+	if (assigned.length === 0) return [];
+	const read = given !== undefined ? given : await readResidentsForDoctor({ seams, url, names: assigned.map((entry) => entry.name) });
+	let egress = null;
+	if (!seams.setupReadOnly || seams.residentEgressReady) {
+		try {
+			const armed = egressArmed(env) === true;
+			const venues = [...new Set(assigned.map((entry) => entry.venue))];
+			const cwd = seams.cwd || process.cwd();
+			const ready = seams.residentEgressReady ?? ((venue) => makeResidentEgress({ armed, proxy: egressProxyName(env), venues: { local: { bin: "docker", spawnFn: seams.spawn, grantsDir: grantsDirOf(cwd, "docker") }, podman: { bin: "podman", spawnFn: seams.spawn, grantsDir: grantsDirOf(cwd, "podman") } } }).ready(venue));
+			for (const venue of venues) {
+				egress = await ready(venue, { armed });
+				if (!egress.ok) break;
+			}
+		} catch {
+			egress = { ok: false, reason: "egress-not-ready", why: "unread" };
+		}
+	}
+	return residentDoctorChecks({ entries: residents, workerName: localHost, read, egress });
+}
+
+/**
+ * What the residents this host's worker serves set aside of its host budget, as doctor judges it (issue #1136): every
+ * entry the triggers file assigns to it whose name `read` (`readResidentsForDoctor`'s answer) does not show as paused,
+ * by the supervisor's own sum (`residentReservationsOf`). `read` null (no Valkey, or no answer) counts every assigned
+ * one, the larger share, and `basis` says so (`assigned`); `read` given is `stored`.
+ */
+export function doctorResidentShare(residents, localHost, read) {
+	const paused = new Set((read?.residents ?? []).filter((row) => row?.paused).map((row) => row.name));
+	const share = residentReservationsOf({ entries: residents, workerName: localHost, counts: (name) => !paused.has(name) });
+	const assigned = residentReservationsOf({ entries: residents, workerName: localHost }).count;
+	return { ...share, assigned, basis: read ? "stored" : "assigned" };
+}
+
+/** The default status read: a fail-fast client, connected within the capacity read's bound, dropped once. */
+async function defaultReadResidents({ url, names }) {
+	if (defaultCapacityReadForbidden) throw Object.assign(new Error("doctor reached its real residents read in a test: pass readResidents"), { [FORBIDDEN_READ]: true });
+	const { makeRedisClient } = await import("./connection.mjs");
+	const client = makeRedisClient(url, { failFast: true, lazyConnect: true, disconnectTimeoutMs: 0 });
+	client.on("error", () => {});
+	try {
+		await connectWithin(client, CAPACITY_CONNECT_TIMEOUT_MS);
+		return await readResidents(client, names);
+	} finally {
+		try {
+			client.disconnect();
+			client.stream?.destroy?.();
+		} catch {
+			// a release that failed has stopped mattering
+		}
+	}
 }
 
 /** The most the capacity read may take in doctor, all of it: a full mirror reads in well under a second. */

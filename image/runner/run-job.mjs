@@ -37,6 +37,7 @@ import {
 } from "./src/config.mjs";
 import { promptAdditionsOf } from "./src/prompt-additions.mjs";
 import { buildLoadedResourceLoader, buildRoleChildResourceLoader, GLOBAL_PI_DIR, JOB_PI_DIR, TRIGGER_SKILLS_DIR, WORKSPACE } from "./src/loader.mjs";
+import { assertOutsideResidentMounts, createResidentBackstop, readResidentMode, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
 import {
 	capExitMessage,
@@ -186,6 +187,15 @@ let frameChannel = null;
 // The job's MCP servers' close (REQ-MCP-OPERATOR-SERVERS), for the catch path: a throw after they connected (a refused
 // command, a shadowed tool) skips the prompt's finally, and a live stdio server's pipes would keep this process up.
 let stopMcp = async () => {};
+/**
+ * Issue #1136: whether this runner hosts a resident (src/resident.mjs), and its backstop's stop, both set in main once
+ * the mode is read. A resident's line is followed by an explicit exit: its extension is expected to hold timers (a
+ * heartbeat), so waiting for the event loop to drain, as a job does, would leave a container that already wrote its line
+ * running and beating. The stop comes first on the paths that write the decided and the caught line, so the backstop
+ * cannot put its own verdict on the one line while the run's is still being made (the caught path awaits the MCP close).
+ */
+let residentMode = false;
+let stopResidentBackstop = () => {};
 
 async function main() {
 	// Issue #800: what this job loaded, noted through the #796 route, so whichever path ends the run carries the latest.
@@ -196,9 +206,33 @@ async function main() {
 	// A worker that asked for a signed exit line and did not deliver a usable key: the run goes on with an unsigned
 	// line, which that worker reads as no line at all (the floor, tokens unknown). Said here, by kind only.
 	if (exitKey.problem !== null) log("exit_key_unread", { problem: exitKey.problem });
+	// Issue #1136: a resident (src/resident.mjs), read first, so every refusal of a job input it may not carry comes before
+	// that input is read. Its backstop is armed at once, before anything loads, so even a load that hangs ends a minute
+	// past the segment's end: with the line a SIGTERM would have written, but code 0 and its own reason.
+	const resident = readResidentMode(process.env);
+	if (resident !== null) {
+		residentMode = true;
+		const backstop = createResidentBackstop({
+			segmentEndMs: resident.segmentEndMs,
+			// The SIGTERM handler's own body (exitWriter.terminate), with the backstop's code and reason in place of 143 and
+			// `terminated`: the line written if none was yet, then the exit, with that line's code if one already was.
+			onFire: () => {
+				log("resident_segment_backstop", { segmentEndMs: resident.segmentEndMs });
+				try {
+					finishMeter();
+				} catch {
+					// the line is written whatever the teardown did
+				}
+				exitWriter.terminate({ ...liveExitFields(), ...meteredExitFields(), code: 0, reason: RESIDENT_SEGMENT_BACKSTOP });
+			},
+		});
+		backstop.start();
+		stopResidentBackstop = () => backstop.stop();
+		log("resident_mode", { name: resident.name, backstopAt: backstop.deadline });
+	}
 	// Issue #686: whether the key came as frame 1 of the stdin frame channel, the one fact that admits PI_STEER on the
 	// sandbox layout (PI_EXIT_AUTH itself has already left the environment).
-	const cfg = parseRunnerEnv(process.env, { steerFrames: exitKey.frames === true });
+	const cfg = parseRunnerEnv(process.env, { steerFrames: exitKey.frames === true, resident: resident !== null });
 	// Issue #888: the idle and stall limits the worker asked for, read and taken out of the environment here, before any
 	// extension or tool exists to inherit them. A broken value is refused now, free (exit 2).
 	const activityLimits = readActivityLimits(process.env);
@@ -291,10 +325,15 @@ async function main() {
 	// as the human record of what ran (INT-CONTAINER-JOB-INPUTS).
 	const prompt = cfg.command ? `/${cfg.command}` : readPrompt(PROMPT_PATH);
 
-	// Advisory only (issue #341): the reason a later write fails, logged before pi or any tool tries one.
-	for (const [event, fields] of mountAdvisories()) log(event, fields);
+	// Advisory only (issue #341): the reason a later write fails, logged before pi or any tool tries one. Not for a
+	// resident, whose root is read-only by design and which has no workspace or outbox to write.
+	if (!resident) for (const [event, fields] of mountAdvisories()) log(event, fields);
 
 	const agentDir = getAgentDir();
+	// Issue #1136: pi reads a resident's extensions, models and credentials from this folder, so it must be the image's
+	// and never under one of the resident's own mounts (HOME is the worker's to set, and a wrong one would make /state
+	// configuration). Before the runtime below reads auth.json and models.json from it.
+	if (resident) assertOutsideResidentMounts([agentDir]);
 
 	// ModelRuntime, the 0.99.1 model and credential layer (issue #509, OQ-005's migration, which shipped between
 	// 0.80.7 and this pin: AuthStorage is no longer exported and ModelRegistry is a facade over a runtime).
@@ -327,10 +366,16 @@ async function main() {
 	// -- nondeterministic across images, and it silently changes cost per job. hasConfiguredAuth takes the
 	// PROVIDER id at 0.99.1 (it took the model at 0.80.7) and answers from the availability snapshot create()
 	// awaited, so both refusals stay pre-spend config errors (exit 2) exactly as before.
-	const model = modelRuntime.getModel(cfg.provider, cfg.model);
-	if (!model) throw configError(`unknown model: ${cfg.provider}/${cfg.model}`);
-	if (!modelRuntime.hasConfiguredAuth(model.provider)) throw configError(`no configured auth for ${cfg.provider}`);
-	assertThinkingLevel(model, cfg.thinkingLevel);
+	// Issue #1136: a resident that lists no models (provider null, src/config.mjs) pins none and needs no auth, so a
+	// resident that holds no credential dispatches its command. With no provider auth in the container pi gives the
+	// session its placeholder model and refuses any turn the command asks for before anything is sent (src/resident.mjs
+	// says what was measured); a call made any other way still meets the cost guard below, under the resident's cap.
+	const model = cfg.provider === null ? undefined : modelRuntime.getModel(cfg.provider, cfg.model);
+	if (cfg.provider !== null) {
+		if (!model) throw configError(`unknown model: ${cfg.provider}/${cfg.model}`);
+		if (!modelRuntime.hasConfiguredAuth(model.provider)) throw configError(`no configured auth for ${cfg.provider}`);
+		assertThinkingLevel(model, cfg.thinkingLevel);
+	}
 
 	// Retry pinned, cache warming off: every key and why, in src/config.mjs jobSettings.
 	const settingsManager = SettingsManager.inMemory(jobSettings(cfg.retry));
@@ -578,6 +623,9 @@ async function main() {
 		excludeExtensions: cfg.excludeExtensions,
 		log: loadTee.log,
 		...(extensionFactories.length > 0 && { extensionFactories }),
+		// Issue #1136: a resident loads only what its image baked in, from this agent dir (src/loader.mjs
+		// buildResidentResourceLoader), and none of the job's tiers above.
+		...(resident !== null && { resident: true, agentDir }),
 	});
 
 	// Read ONCE, unconditionally: the flow check below needs the loaded set whether or not packages
@@ -1159,9 +1207,13 @@ if (!nestedRunner) {
 	// pay to retry a job that can never succeed.
 	main()
 		.then((code) => {
+			stopResidentBackstop();
 			process.exitCode = code;
+			// Issue #1136: the decided line is out (written synchronously), and a resident's timers are not waited for.
+			if (residentMode) process.exit(code);
 		})
 		.catch(async (error) => {
+			stopResidentBackstop();
 			// The meter's fields ride here too once it installed (issue #543); before that there is nothing to report.
 			const thrown = classifyThrow(error);
 			// The final fold first, so a stop it makes ranks this exit and its counts are on the line.
@@ -1181,5 +1233,6 @@ if (!nestedRunner) {
 			const capped = capExitMessage(outcome);
 			exitWriter.writeExit({ code: capped.code, reason: capped.reason, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), message: capped.message, ...meteredExitFields(), ...activityExitFields() });
 			process.exitCode = outcome.code ?? EXIT_INFRA;
+			if (residentMode) process.exit(process.exitCode);
 		});
 }

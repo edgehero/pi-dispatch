@@ -25,14 +25,22 @@ import { configError } from "./outcome.mjs";
 // `steerFrames` (issue #686) is not read from `env`: PI_EXIT_AUTH has left the environment by the time this runs
 // (run-job.mjs deletes it once the key is read), so the runner passes what the key read found, true when frame 1 came
 // over the stdin frame channel (`stdin-frames`). It is what lets PI_STEER through on the sandbox layout.
-export function parseRunnerEnv(env, { steerFrames = false } = {}) {
+// `resident` (issue #1136) is what src/resident.mjs `readResidentMode` found, read before this: a resident that lists no
+// models pins none, so PI_PROVIDER and PI_MODEL are both absent (provider and model null) or both present, and its
+// command and its cost cap are required, since a resident is its command and runs under a cap even when that cap is 0.
+export function parseRunnerEnv(env, { steerFrames = false, resident = false } = {}) {
 	// First, before any other read: every path this runner uses comes from the layout (issue #683), and a value the
 	// table does not hold must not leave the job reading the default tree's files.
 	const layout = parseLayout(env);
-	const provider = requireEnv(env, "PI_PROVIDER");
-	const model = requireEnv(env, "PI_MODEL");
+	const provider = resident ? optionalEnv(env, "PI_PROVIDER") : requireEnv(env, "PI_PROVIDER");
+	const model = resident ? optionalEnv(env, "PI_MODEL") : requireEnv(env, "PI_MODEL");
+	if ((provider === null) !== (model === null)) throw configError("a resident names both PI_PROVIDER and PI_MODEL, or neither");
 	const maxTurns = parsePositiveInt(env, "PI_MAX_TURNS");
 	const maxTokens = parseOptionalPositiveInt(env, "PI_MAX_TOKENS");
+	const command = parseCommand(env, "PI_COMMAND");
+	if (resident && command === null) throw configError("missing required env for a resident: PI_COMMAND");
+	const maxCostMicros = parseCostMicros(env, "PI_MAX_COST_MICROS");
+	if (resident && maxCostMicros === null) throw configError("missing required env for a resident: PI_MAX_COST_MICROS");
 
 	return {
 		...parseForkEnv(env),
@@ -41,7 +49,7 @@ export function parseRunnerEnv(env, { steerFrames = false } = {}) {
 		maxTurns,
 		maxTokens,
 		// Issue #501: the per-job dollar cap in integer micro-dollars, or null (no cap, today's behaviour).
-		maxCostMicros: parseCostMicros(env, "PI_MAX_COST_MICROS"),
+		maxCostMicros,
 		// Issue #1008: the list-price allowance for subscription calls in integer micro-dollars, or null (no allowance).
 		// Parsed by the cap's own rule: the worker writes it only for a job whose trigger set run.maxSubscriptionUsd.
 		// env-internal PI_SUBSCRIPTION_ALLOWANCE_MICROS: the worker's own per-job input (INT-CONTAINER-RUNTIME-CONTRACT), from the trigger's run.maxSubscriptionUsd; the container env is BUILT, never inherited, and `run.secrets` cannot bind it.
@@ -68,7 +76,7 @@ export function parseRunnerEnv(env, { steerFrames = false } = {}) {
 		// INT-CONTAINER-JOB-INPUTS (issue #189): the trigger's run.command -- the registered extension
 		// command this job dispatches instead of a prompt. `null` (the overwhelmingly common state)
 		// means a prompt job, byte-identical to every job before the feature.
-		command: parseCommand(env, "PI_COMMAND"),
+		command,
 		// INT-CONTAINER-JOB-INPUTS (issue #291): the trigger's run.excludeTools -- the pi tool names to
 		// withhold from createAgentSession. `[]` (the overwhelmingly common state) means the full pinned
 		// default set, byte-identical to every job before the feature.
@@ -113,6 +121,12 @@ function requireEnv(env, name) {
 	const value = env[name];
 	if (!value) throw configError(`missing required env: ${name}`);
 	return value;
+}
+
+/** requireEnv's reading for a value that may be absent: unset or empty is null. */
+function optionalEnv(env, name) {
+	const value = env[name];
+	return value ? value : null;
 }
 
 function parsePositiveInt(env, name, fallback) {

@@ -111,6 +111,17 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            judge a triggers file before you move it over the one the services run, by the rules
                            the worker, the receiver, the poller and the watch collector load it by ([file], else
                            PI_TRIGGERS_FILE, else ./triggers.json here); exit 1 names each that refuses and why
+  pi-dispatch resident list [--json]
+                           every resident of the triggers file's residents block: what its worker last said,
+                           who holds its lease, and its stored pause
+  pi-dispatch resident pause <name>
+                           stop one resident: its worker withdraws its credential and stops it, and it stays
+                           stopped until resumed
+  pi-dispatch resident resume <name> [--yes]
+                           clear that pause after you confirm (or --yes): it starts again from the current
+                           configuration and may spend again
+  pi-dispatch resident logs <name> [--lines <n>]
+                           the end of its current segment's log on this host, or which host runs it
   pi-dispatch pause        stop taking new jobs (durable; survives worker restart)
   pi-dispatch resume       resume taking jobs
   pi-dispatch status       show paused state + job counts
@@ -238,6 +249,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	if (cmd === "sandbox") {
 		const { runSandbox } = await import("./sandbox-cli.mjs");
 		return runSandbox(argv.slice(1), { env });
+	}
+	if (cmd === "resident") {
+		// Issue #1136: the kill switch's footing (`killSwitchValkeyUrls`, never loadConfig), so a resident can be paused on
+		// a deployment whose forge auth is broken.
+		const { runResident } = await import("./resident-cli.mjs");
+		return runResident(argv.slice(1), { env, cwd, write, writeErr, valkeyRefusal, now: () => Number(now()), deploymentEnv: cliDeploymentEnv });
 	}
 	if (cmd === "opener") {
 		const { runOpener } = await import("./opener-cli.mjs");

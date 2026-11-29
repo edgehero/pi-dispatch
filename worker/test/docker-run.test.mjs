@@ -194,9 +194,14 @@ test("nothing in worker/src but the builder spells a docker --user flag", () => 
 	// `cpu.max` on Docker Desktop, which needs uid 0 even with every capability dropped (measured). It runs no job code and
 	// mounts nothing but that one cgroup directory; its exact argv is pinned in cpu-reserve.test.mjs, and here it may
 	// spell uid 0 in exactly one place and no other user at all.
-	assert.deepEqual(hits, ["cpu-reserve.mjs"]);
+	// And the resident builder (issue #1136), the second container builder: it spells the job user in one place, the value
+	// held by the job builder's own `assertJobUser` first, so it can name no root and no other shape.
+	assert.deepEqual(hits, ["cpu-reserve.mjs", "resident-container.mjs"]);
 	const helper = readFileSync(new URL("cpu-reserve.mjs", dir), "utf8");
 	assert.deepEqual(helper.match(/--user=[^"`\s]*/g), ["--user=0:0"]);
+	const resident = readFileSync(new URL("resident-container.mjs", dir), "utf8");
+	assert.deepEqual(resident.match(/--user=[^"`\s]*/g), ["--user=${user}"]);
+	assert.ok(resident.indexOf("assertJobUser(user);") > 0 && resident.indexOf("assertJobUser(user);") < resident.indexOf("--user=${user}"), "validated before it is spelled");
 });
 
 test("refuses to build without image / name / workspace", () => {
@@ -723,7 +728,12 @@ test("issue #596, phase 2: --cgroup-parent is refused in dockerExtra in both spe
 test("issue #596, phase 2: only the job builder and the reserve's helper spell --cgroup-parent; the egress proxy, Valkey and the deploy units never carry it", async () => {
 	const dir = new URL("../src/", import.meta.url);
 	const hits = readdirSync(dir).filter((f) => f.endsWith(".mjs")).filter((f) => readFileSync(new URL(f, dir), "utf8").includes("--cgroup-parent="));
-	assert.deepEqual(hits.sort(), ["cpu-reserve.mjs", "docker-run.mjs"]);
+	// The resident builder (issue #1136) spells its own parent, `piresident.slice`, and only that one: a resident never runs
+	// under the jobs' parent, whose quota is the jobs' budget.
+	assert.deepEqual(hits.sort(), ["cpu-reserve.mjs", "docker-run.mjs", "resident-container.mjs"]);
+	const resident = readFileSync(new URL("resident-container.mjs", dir), "utf8");
+	assert.deepEqual(resident.match(/--cgroup-parent=[^"`\s]*/g), ["--cgroup-parent=${cgroupParent}"]);
+	assert.match(resident, /if \(cgroupParent !== RESIDENT_CGROUP_PARENT && cgroupParent !== null\) throw/);
 	const { valkeyDockerRunArgs, valkeyOwnerCheckArgs } = await import("../src/valkey-auth.mjs");
 	for (const args of [valkeyDockerRunArgs({}), valkeyOwnerCheckArgs("/srv/d")]) assert.equal(args.some((a) => String(a).includes("cgroup")), false);
 	const deploy = new URL("../../deploy/", import.meta.url);

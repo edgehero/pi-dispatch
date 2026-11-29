@@ -1128,6 +1128,81 @@ WATCHDECIDE
 				[ "$watch_gate_code" = 2 ] && [ -n "$watch_mac" ] && [ "$watch_mac" = "$watch_want" ] && echo "$watch_gate_exit" | grep -q '"reason":"cost-cap"' && echo "$watch_gate_exit" | grep -Eq '"costRefused":1[,}]' && echo "$watch_decision" | grep -q '"stopReason":"aborted"' \
 					|| fail "the image declares watch but its deterministic classifier bypassed the cost guard or failed to write its bounded result"
 				;;
+			resident)
+				# Issue #1136 (INT-RESIDENT-RUNTIME-CONTRACT). The claim is that the runner hosts a resident on PI_RESIDENT=1.
+				# Proved by running one offline, the way the worker starts it: the real entrypoint and supervisor under --init, the
+				# job's hardening, a read-only root with a tmpfs /tmp, a key on stdin, and no model, no provider key and no auth
+				# anywhere. A test command is mounted where an image derived from this one bakes its resident's extension
+				# (~/.pi/agent/extensions): `/resident-check` writes the beat file with the name it was handed, then waits for ever.
+				# Three claims, each judged here:
+				#   - keyless dispatch: the command ran and saw its name (the beat file says so), which a runner that pinned a model
+				#     or wanted provider auth would have refused first;
+				#   - SIGTERM: a stop sent to the supervisor, which is where `docker stop` lands through the init process, ends the
+				#     run on a line signed with the handed key, `terminated`, exit 143, the runner's own line and not the
+				#     supervisor's;
+				#   - the backstop: the same resident, told its segment ended long ago, ends by itself with nobody stopping it,
+				#     exit 0, on a signed line whose reason is resident-segment-backstop.
+				# The stop comes from a shell inside, started in the entrypoint's place: it runs the real entrypoint with the key on
+				# its stdin (an asynchronous command's stdin is /dev/null unless handed over, so fd 3 carries it), waits for the beat
+				# and sends the supervisor SIGTERM. On the backstop's run it sends nothing and only waits, a minute at most.
+				rs_dir=$(mktemp -d)
+				mkdir -p "$rs_dir/extensions" "$rs_dir/beat-stop" "$rs_dir/beat-backstop"
+				cat >"$rs_dir/extensions/resident-check.js" <<'RSCHECK'
+import { writeFileSync } from "node:fs";
+export default function (pi) {
+	pi.registerCommand("resident-check", { description: "beats, then waits for ever", handler: async () => {
+		writeFileSync(process.env.PI_RESIDENT_HEARTBEAT, `resident-check ${process.env.PI_RESIDENT_NAME}\n`);
+		await new Promise(() => setInterval(() => {}, 1000));
+	} });
+}
+RSCHECK
+				chmod -R a+rX "$rs_dir/extensions"
+				chmod 0777 "$rs_dir/beat-stop" "$rs_dir/beat-backstop"
+				rs_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+				# $1 the segment's end in epoch milliseconds, $2 the heartbeat folder this run beats in, $3 `stop` to stop it on
+				# its first beat, else `wait`.
+				rs_run() {
+					printf '%s\n' "$rs_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+						--read-only --tmpfs /tmp -e HOME=/home/pi \
+						-v "$rs_dir/extensions:/home/pi/.pi/agent/extensions:ro" -v "$rs_dir/$2:/run/pi-dispatch/heartbeat" \
+						-e PI_RESIDENT=1 -e PI_RESIDENT_NAME=check -e PI_RESIDENT_HEARTBEAT=/run/pi-dispatch/heartbeat/beat \
+						-e PI_RESIDENT_SEGMENT_END_MS="$1" -e PI_COMMAND=resident-check -e PI_MAX_TURNS=1 -e PI_MAX_COST_MICROS=0 \
+						-e PI_EXIT_AUTH=stdin -e PI_JOB_ID=pi-resident-check \
+						--entrypoint /bin/sh "$IMAGE_REF" -c 'exec 3<&0
+/entrypoint.sh <&3 3<&- &
+sup=$!
+exec 3<&-
+if [ "$1" = stop ]; then
+	i=0
+	while [ ! -s /run/pi-dispatch/heartbeat/beat ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
+	kill -TERM "$sup" 2>/dev/null
+else
+	(sleep 60; kill -TERM "$sup" 2>/dev/null) &
+fi
+wait "$sup"
+echo "resident-check-exit $?"' sh "$3" 2>&1
+				}
+				# The segment ends an hour from now: only the stop can end this one.
+				rs_out=$(rs_run "$(($(date +%s) * 1000 + 3600000))" beat-stop stop) || true
+				rs_exit=$(echo "$rs_out" | grep '"event":"exit"' | tail -1)
+				rs_code=$(echo "$rs_out" | sed -n 's/^resident-check-exit \([0-9]*\)$/\1/p' | tail -1)
+				rs_mac=$(echo "$rs_exit" | sed -nE 's/.*,"auth":"([0-9a-f]{64})"\}$/\1/p')
+				rs_want=$(printf '%s' "$(echo "$rs_exit" | sed -E 's/,"auth":"[0-9a-f]{64}"\}$/}/')" | openssl dgst -sha256 -hmac "$rs_key" | awk '{print $NF}')
+				rs_beat=$(cat "$rs_dir/beat-stop/beat" 2>/dev/null || true)
+				# A segment that ended at the epoch's first millisecond: the backstop's minute is long gone.
+				bs_out=$(rs_run 1 beat-backstop wait) || true
+				bs_exit=$(echo "$bs_out" | grep '"event":"exit"' | tail -1)
+				bs_code=$(echo "$bs_out" | sed -n 's/^resident-check-exit \([0-9]*\)$/\1/p' | tail -1)
+				bs_mac=$(echo "$bs_exit" | sed -nE 's/.*,"auth":"([0-9a-f]{64})"\}$/\1/p')
+				bs_want=$(printf '%s' "$(echo "$bs_exit" | sed -E 's/,"auth":"[0-9a-f]{64}"\}$/}/')" | openssl dgst -sha256 -hmac "$rs_key" | awk '{print $NF}')
+				rm -rf "$rs_dir"
+				[ "$rs_beat" = "resident-check check" ] \
+					|| fail "the image declares 'resident' but a resident with no model, no key and no provider auth did not dispatch its command (beat: ${rs_beat:-none}; $rs_exit)"
+				[ "$rs_code" = 143 ] && [ -n "$rs_mac" ] && [ "$rs_mac" = "$rs_want" ] && echo "$rs_exit" | grep -q '"reason":"terminated"' && ! echo "$rs_exit" | grep -q '"by":"supervisor"' \
+					|| fail "the image declares 'resident' but a stopped resident did not end on its own line, signed with the handed key, terminated, exit 143 (exit ${rs_code:-none}: $rs_exit)"
+				[ "$bs_code" = 0 ] && [ -n "$bs_mac" ] && [ "$bs_mac" = "$bs_want" ] && echo "$bs_exit" | grep -q '"reason":"resident-segment-backstop"' \
+					|| fail "the image declares 'resident' but a resident whose segment ended long ago did not end by itself, exit 0, on a signed resident-segment-backstop line (exit ${bs_code:-none}: $bs_exit)"
+				;;
 			display)
 				# The worker's own builder and doctor probe, not another hand-written set of isolation flags.
 				node "$(dirname "$0")/../.github/scripts/display-smoke.mjs" "$IMAGE_REF" \

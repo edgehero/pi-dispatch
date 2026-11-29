@@ -238,11 +238,88 @@ test("projectBudgetRow reads a project row's hostShare and minJobs from a parsed
 // ---------------------------------------------------------------------------------------------------------------------
 // The stateful budget.
 
-function budgetWith({ facts = { memTotalMiB: 36864, hostCpus: 9 }, limits = [], clock = { t: 1_000_000 }, gone = async () => null, settings = settingsOf({ PI_HOST_RESERVE_MEMORY: "0", PI_HOST_RESERVE_CPUS: "1" }), count = null } = {}) {
+function budgetWith({ facts = { memTotalMiB: 36864, hostCpus: 9 }, limits = [], clock = { t: 1_000_000 }, gone = async () => null, settings = settingsOf({ PI_HOST_RESERVE_MEMORY: "0", PI_HOST_RESERVE_CPUS: "1" }), count = null, ...more } = {}) {
 	const logs = [];
-	const b = makeHostBudget({ settings, jobDefault: { memMiB: 512, cpuCenti: 25 }, readFacts: async () => facts, scopedLimits: () => limits, countLimit: () => count, containerGone: gone, now: () => clock.t, log: (event, fields) => logs.push({ event, fields }) });
+	const b = makeHostBudget({ settings, jobDefault: { memMiB: 512, cpuCenti: 25 }, readFacts: async () => facts, scopedLimits: () => limits, countLimit: () => count, containerGone: gone, now: () => clock.t, log: (event, fields) => logs.push({ event, fields }), ...more });
 	return { b, logs, clock };
 }
+
+// Issue #1136 (DES-HOST-BUDGET): the residents' reservations come off the budget in refresh(), so every door sees what
+// is left; a resident is never a ledger entry and never counts against PI_CONCURRENCY.
+test("the residents' reservations come off the budget in refresh: gate, neverFits, snapshot and onRefresh all see what is left (#1136)", async () => {
+	let reserved = { memMiB: 0, cpuCenti: 0, count: 0 };
+	const refreshed = [];
+	const { b } = budgetWith({ residentReservations: () => reserved, onRefresh: (budget) => refreshed.push(budget) });
+	await b.ready;
+	assert.deepEqual(b.current(), { memMiB: 36864, cpuCenti: 800 });
+	reserved = { memMiB: 4096, cpuCenti: 150, count: 3 };
+	await b.refresh();
+	assert.deepEqual(b.current(), { memMiB: 32768, cpuCenti: 650 }, "36g less 4g, 8 CPUs less 1.5");
+	assert.deepEqual(refreshed.at(-1), { memMiB: 32768, cpuCenti: 650 }, "onRefresh, and so the jobs' parent slice, gets the lowered budget");
+	assert.equal(b.neverFits({ memMiB: 34816, cpuCenti: 100 }, null), "host", "a job that fit the whole host no longer fits beside the residents");
+	assert.equal(b.neverFits({ memMiB: 32768, cpuCenti: 650 }, null), null);
+	assert.deepEqual(b.gate({ id: "big", size: { memMiB: 32769, cpuCenti: 100 } }), { admitted: false, why: "memory", rank: 0 });
+	b.forget("big"); // its hold would keep the room for it
+	assert.deepEqual(b.gate({ id: "fits", size: { memMiB: 32768, cpuCenti: 650 } }), { admitted: true });
+	const snap = b.snapshot();
+	assert.deepEqual([snap.memMiB, snap.cpuCenti, snap.running, snap.usedMemMiB], [32768, 650, 1, 32768]);
+	assert.deepEqual(snap.residents, { memMiB: 4096, cpuCenti: 150, count: 3 });
+	assert.deepEqual(b.entries().map((e) => e.id), ["fits"], "a resident is never a ledger entry");
+	// An off budget stays off, an unknown one unknown: there is no number to subtract from.
+	const off = budgetWith({ settings: settingsOf({ PI_HOST_MEMORY_BUDGET: "off", PI_HOST_CPU_BUDGET: "off" }), residentReservations: () => reserved });
+	await off.b.ready;
+	assert.deepEqual(off.b.current(), { memMiB: Infinity, cpuCenti: Infinity });
+	const unknown = budgetWith({ facts: {}, residentReservations: () => reserved });
+	await unknown.b.ready;
+	assert.deepEqual(unknown.b.current(), { memMiB: null, cpuCenti: null });
+	// More reserved than the host has reads 0, never a negative budget.
+	reserved = { memMiB: 40000, cpuCenti: 900, count: 9 };
+	await b.refresh();
+	assert.deepEqual(b.current(), { memMiB: 0, cpuCenti: 0 });
+});
+
+test("a resident never counts against PI_CONCURRENCY: three reserving residents leave every job slot (#1136)", async () => {
+	const { b } = budgetWith({ count: 2, residentReservations: () => ({ memMiB: 3072, cpuCenti: 150, count: 3 }) });
+	await b.ready;
+	assert.deepEqual(b.gate({ id: "j1", size: { memMiB: 512, cpuCenti: 25 } }), { admitted: true });
+	assert.deepEqual(b.gate({ id: "j2", size: { memMiB: 512, cpuCenti: 25 } }), { admitted: true }, "both slots are the jobs'");
+	assert.equal(b.gate({ id: "j3", size: { memMiB: 512, cpuCenti: 25 } }).why, "count", "and the third job waits on the count alone");
+});
+
+test("residentFits: the host less every reservation, read now, must still fit one default job; unknown fails open, said once (#1136)", async () => {
+	let reserved = { memMiB: 0, cpuCenti: 0, count: 0 };
+	const { b, logs } = budgetWith({ facts: { memTotalMiB: 4096, hostCpus: 2 }, residentReservations: () => reserved, settings: settingsOf({ PI_HOST_RESERVE_MEMORY: "0", PI_HOST_RESERVE_CPUS: "0" }) });
+	await b.ready;
+	// 4g and 2 CPUs; the default job here is 512m and 0.25.
+	assert.deepEqual(b.residentFits({ memMiB: 1024, cpuCenti: 50 }), { fits: true }, "a first resident, not counted yet");
+	reserved = { memMiB: 3584, cpuCenti: 50, count: 2 };
+	assert.deepEqual(b.residentFits(), { fits: true }, "counted residents pass nothing: 512m and 1.5 CPUs left, one default job");
+	assert.deepEqual(b.residentFits({ memMiB: 1, cpuCenti: 0 }), { fits: false, why: "memory" }, "one MiB more and no default job fits");
+	reserved = { memMiB: 1024, cpuCenti: 180, count: 2 };
+	assert.deepEqual(b.residentFits(), { fits: false, why: "cpu" }, "read now, without waiting for a refresh");
+	const unknown = budgetWith({ facts: {}, residentReservations: () => ({ memMiB: 99999, cpuCenti: 9999, count: 1 }) });
+	await unknown.b.ready;
+	assert.deepEqual(unknown.b.residentFits(), { fits: true, unknown: ["memory", "cpus"] });
+	unknown.b.residentFits();
+	assert.equal(unknown.logs.filter((l) => l.event === "host_budget_resident_unknown").length, 1, "said once per change");
+	assert.equal(logs.filter((l) => l.event === "host_budget_resident_unknown").length, 0);
+});
+
+test("an answer that is not three counts keeps the last good reservations, said once (#1136)", async () => {
+	let answer = { memMiB: 1024, cpuCenti: 50, count: 1 };
+	const { b, logs } = budgetWith({ residentReservations: () => (typeof answer === "function" ? answer() : answer) });
+	await b.ready;
+	assert.deepEqual(b.current(), { memMiB: 35840, cpuCenti: 750 });
+	for (const bad of [{ memMiB: -1, cpuCenti: 0, count: 0 }, null, () => { throw new Error("defect"); }, { memMiB: 1.5, cpuCenti: 0, count: 1 }]) {
+		answer = bad;
+		await b.refresh();
+		assert.deepEqual(b.current(), { memMiB: 35840, cpuCenti: 750 }, JSON.stringify(bad));
+	}
+	assert.equal(logs.filter((l) => l.event === "host_budget_reservations_unread").length, 1);
+	answer = { memMiB: 0, cpuCenti: 0, count: 0 };
+	await b.refresh();
+	assert.deepEqual(b.current(), { memMiB: 36864, cpuCenti: 800 });
+});
 
 test("the gate: a hold is taken synchronously, release is idempotent, and a job that does not fit becomes a waiter", async () => {
 	const { b } = budgetWith();
@@ -257,7 +334,7 @@ test("the gate: a hold is taken synchronously, release is idempotent, and a job 
 	assert.equal(b.release("never"), false);
 	assert.deepEqual(b.gate({ id: "b", project: "p", size: { memMiB: 8192, cpuCenti: 100 } }), { admitted: true });
 	assert.equal(b.waiting().length, 0, "admitted: no longer a waiter");
-	assert.deepEqual(b.snapshot(), { memMiB: 36864, cpuCenti: 800, usedMemMiB: 8192, usedCpuCenti: 100, heldMemMiB: 0, heldCpuCenti: 0, running: 1, orphans: 0, holds: 0, waiters: 0, seeded: true, unseeded: [] });
+	assert.deepEqual(b.snapshot(), { memMiB: 36864, cpuCenti: 800, usedMemMiB: 8192, usedCpuCenti: 100, heldMemMiB: 0, heldCpuCenti: 0, running: 1, orphans: 0, holds: 0, waiters: 0, seeded: true, unseeded: [], residents: { memMiB: 0, cpuCenti: 0, count: 0 } });
 	// A job its own project's share stops is a waiter that HOLDS NOTHING: the budget is not its obstacle.
 	const limits = parseScopedLimits(JSON.stringify({ version: 3, limits: [{ scope: "project:q", memory: "1g", cpus: 1, hostShare: 10 }] }), "sl.json");
 	b.gate({ id: "q1", project: "q", size: { memMiB: 1024, cpuCenti: 50 }, limits });
@@ -1042,4 +1119,15 @@ test("issue #1104: the sweep never asks to remove a killed client's container wh
 	await b.sweep();
 	assert.deepEqual(asked, [["pi-job-n", { force: true }]], "asked once the live entry is gone");
 	assert.equal(b.entries().length, 0);
+});
+
+test("issue #1136: residentReservationsOf sums the sizes of the residents assigned to the worker that count, and budgetLessReservations takes them off a budget by refresh's rule", async () => {
+	const { budgetLessReservations, residentReservationsOf } = await import("../src/host-budget.mjs");
+	const entries = { triage: { worker: "mini2", memMiB: 1024, cpuCenti: 50 }, labeler: { worker: "mini2", memMiB: 512, cpuCenti: 25 }, other: { worker: "mini3", memMiB: 4096, cpuCenti: 200 } };
+	assert.deepEqual(residentReservationsOf({ entries, workerName: "mini2" }), { memMiB: 1536, cpuCenti: 75, count: 2, names: ["triage", "labeler"] });
+	assert.deepEqual(residentReservationsOf({ entries, workerName: "mini2", counts: (name) => name !== "labeler" }), { memMiB: 1024, cpuCenti: 50, count: 1, names: ["triage"] });
+	assert.deepEqual(residentReservationsOf({ entries: null, workerName: "mini2" }), { memMiB: 0, cpuCenti: 0, count: 0, names: [] });
+	assert.deepEqual(budgetLessReservations({ memMiB: 8192, cpuCenti: 400 }, { memMiB: 1024, cpuCenti: 50 }), { memMiB: 7168, cpuCenti: 350 });
+	assert.deepEqual(budgetLessReservations({ memMiB: null, cpuCenti: Infinity }, { memMiB: 1024, cpuCenti: 50 }), { memMiB: null, cpuCenti: Infinity }, "unknown stays unknown, off stays off");
+	assert.deepEqual(budgetLessReservations({ memMiB: 512, cpuCenti: 25 }, { memMiB: 1024, cpuCenti: 50 }), { memMiB: 0, cpuCenti: 0 }, "never below 0");
 });

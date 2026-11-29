@@ -940,6 +940,39 @@ test("disarmTrigger keeps every other top-level key, byte-identical in content (
 	assert.equal(fs.files[T_PATH], docFile(expected), "the disarm adds one key inside the array and touches nothing beside it");
 });
 
+// ── issue #1136: the residents block, carried by value through both writers, the stamp kept at 14 ──────────
+
+const RESIDENTS = {
+	triage: { purpose: "Decides what to queue next", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage --since 1h", folder: "/srv/triage", worker: "mini2", venue: "local", egress: ["api.github.com"], heartbeat: { missedAfterSeconds: 60 }, models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4.00", secrets: { OPENROUTER_API_KEY: "op://ci/openrouter" } },
+	labeler: { purpose: "Labels what triage decides", image: `ghcr.io/acme/labeler@sha256:${"b".repeat(64)}`, command: "/label", folder: "/srv/labeler", worker: "mini2", venue: "podman", memory: "512m", forge: { profile: "acme-labeler-app", host: "github.com" } },
+};
+const residentsDoc = (triggers) => ({ version: 14, triggers, residents: RESIDENTS });
+
+test("writeTriggers carries the residents block by value and keeps the stamp at 14; dropping the block lowers the stamp it needs (#1136)", () => {
+	const fs = triggerFs({ [T_PATH]: docFile(residentsDoc([cronTrigger()])) });
+	assert.deepEqual(writeTriggers({ triggersPath: T_PATH, fs, mutate: (list) => [...list, labelTrigger()] }), { ok: true });
+	assert.equal(fs.files[T_PATH], docFile(residentsDoc([cronTrigger(), labelTrigger()])), "the block and the stamp come back byte-identical around the new array");
+	assert.deepEqual(writeTriggers({ triggersPath: T_PATH, fs, mutate: (list) => list.filter((_, i) => i !== 0) }), { ok: true });
+	assert.equal(fs.files[T_PATH], docFile(residentsDoc([labelTrigger()])));
+	// A file stamped below what the block needs is refused by the loader, so the writer writes the stamp it needs.
+	const low = triggerFs({ [T_PATH]: docFile({ triggers: [cronTrigger()], residents: {} }) });
+	assert.deepEqual(writeTriggers({ triggersPath: T_PATH, fs: low, mutate: (list) => list }), { ok: true });
+	assert.deepEqual(JSON.parse(low.files[T_PATH]), { version: 14, triggers: [cronTrigger()], residents: {} });
+	// A malformed block refuses the write, file untouched.
+	const bad = docFile({ version: 14, triggers: [cronTrigger()], residents: { "pi-x": RESIDENTS.triage } });
+	const badFs = triggerFs({ [T_PATH]: bad });
+	assert.match(writeTriggers({ triggersPath: T_PATH, fs: badFs, mutate: (list) => list }).invalid, /resident name "pi-x"/);
+	assert.equal(badFs.files[T_PATH], bad);
+});
+
+test("disarmTrigger carries the residents block and the stamp untouched (#1136)", async () => {
+	const fs = triggerFs({ [T_PATH]: docFile(residentsDoc([cronTrigger(), onceTrigger(40)])) });
+	assert.deepEqual(await disarmTrigger({ triggersPath: T_PATH, index: 1, number: 40, jobId: "job-abc", at: AT, fs }), { ok: true });
+	const expected = residentsDoc([cronTrigger(), onceTrigger(40)]);
+	expected.triggers[1].on.disarmed = { at: AT, jobId: "job-abc" };
+	assert.equal(fs.files[T_PATH], docFile(expected));
+});
+
 test("a file a newer release wrote is told to upgrade, whatever shape its triggers have, and keeps every byte", () => {
 	const dir = tempDir("pd-triggers-newer-");
 	const path = join(dir, "triggers.json");

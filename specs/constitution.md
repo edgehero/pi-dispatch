@@ -60,15 +60,16 @@ passing, on the record — issue #80.)
 
 ## CONST-ISOLATION-CONTAINER-PER-JOB
 
-- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only**: a FOURTH container shape, the resident service
+- **AMENDED 2026-11-29 (#1136), LANDED in part 2026-11-29 (#1136)**: a FOURTH container shape, the resident service
   (`REQ-RESIDENT-SERVICES`), is admitted by one sentence in the Statement, argued below in its own Why paragraph and
   asserted in its own Acceptance clause. It fails all four of the carve-out's tests, so it is an amendment of the
   Statement, not a carve-out. Its terms: one trust population (what its entry's `reads` lists), one kind of credential
   (a model key, a forge write credential, or neither, never both), mounts that are all per resident and none host-wide,
   its own `--internal` network with the proxy, CONNECT to port 443 of its own hosts plus the private endpoints its entry
   grants, nothing to steer it, and the job's isolation flags. Every restart is a fresh container, and no job ever runs
-  in one. Nothing ships with this amendment: no resident can be declared or started until the PRs that build
-  `DES-RESIDENT-SUPERVISOR` land, and they mark it LANDED.
+  in one. The supervisor's build lands the shape for a resident that holds no credential (`worker/src/resident-supervisor.mjs`,
+  `worker/src/resident-container.mjs`); one declaring a model key or a forge write credential is refused before it
+  starts (`credentials-not-built`) until the spend and credentials build lands those terms.
 
 - **AMENDED 2026-11-18 (#919)**: A trigger may explicitly grant file secrets, adding one read-only per-attempt
   mount at `/run/secrets` on binding venues, or a read-only private copy at `/sandbox/secrets` on OpenShell.
@@ -92,7 +93,7 @@ passing, on the record — issue #80.)
   out of scope: the harness does not invoke it and grants it no job credentials. Its bounded tools and prompt-injection
   residual are described in `DES-ADMIN-VIA-PI-EXTENSION` and `SECURITY.md`. The constraint governs harness-invoked agents
   against untrusted input.
-  **The one exception to single use (AMENDED 2026-11-29, #1136, PROPOSED, spec only)**: a resident service, a reviewed,
+  **The one exception to single use (AMENDED 2026-11-29, #1136, LANDED in part for residents without credentials)**: a resident service, a reviewed,
   digest-pinned image that the worker starts, bounds and stops outside the job slots and that serves one trust
   population, keeps running between restarts instead of ending with one invocation (`REQ-RESIDENT-SERVICES`,
   `INT-RESIDENT-RUNTIME-CONTRACT`); every restart of it is a fresh container, and no job ever runs in one.
@@ -249,7 +250,8 @@ passing, on the record — issue #80.)
   live job the sandbox paragraph above already refused); probing at worker boot or per job (a container start
   for every boot or job to re-read what the table states and an operator can read on request).
 
-  **A FOURTH CONTAINER SHAPE, the resident service (issue #1136, PROPOSED, spec only), meets NONE of the four tests,
+  **A FOURTH CONTAINER SHAPE, the resident service (issue #1136, LANDED in part 2026-11-29 for residents that hold no
+  credential; its credential and spend terms PROPOSED), meets NONE of the four tests,
   and that is why the Statement is amended rather than read around.** A resident is an operator-reviewed container that
   the worker named in its entry starts outside the job slots, keeps inside the host budget and stops
   (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`). It is the runner hosting the operator's own pi extension command
@@ -414,7 +416,8 @@ passing, on the record — issue #80.)
   are fixture directories under the jobs directory, no name contains `pi-job-`, no trigger, chain request or model
   tool can start one, and every container and network is removed when the read ends (or, if that run was
   interrupted, by the next).
-  **Given a resident** (`INT-RESIDENT-RUNTIME-CONTRACT`, AMENDED 2026-11-29, #1136, PROPOSED, spec only), which is not a
+  **Given a resident** (`INT-RESIDENT-RUNTIME-CONTRACT`, AMENDED 2026-11-29, #1136, asserted 2026-11-29 for a resident
+  that holds no credential by `worker/test/resident-container.test.mjs` and `resident-supervisor.test.mjs`), which is not a
   job and is asserted separately: its argv carries every member of `ISOLATION_FLAGS`, `--read-only` and a tmpfs `/tmp`,
   and no `-p`, `-t` or `--privileged`; its mounts are exactly the per-resident list above, each its own (its entry's
   `folder`, or a directory under `<residentsDir>/<name>/`) or an exchange directory that both partner entries declare,
@@ -480,7 +483,7 @@ passing, on the record — issue #80.)
   the same way the argv is: the worker writes it from a decision it can name, it is tied to one job's network, and
   the worker reads it back before it relies on it. The squid rules themselves stay one file for every job, written
   by `egress render`.
-  **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: the grant file carries a second thing, a resident's host list.**
+  **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): the grant file carries a second thing, a resident's host list.**
   A resident (`REQ-RESIDENT-SERVICES`) reaches a CONNECT tunnel to port 443 of the hosts its own entry lists, plus the
   private endpoints its entry grants, and nothing else, which is narrower than any job. Its grant file, at the proxy's
   address on the resident's own network, is written and read back by the worker as a job's is, and also carries a
@@ -492,9 +495,13 @@ passing, on the record — issue #80.)
   `http_access allow CONNECT allowed`. Because those lines never change, a change to the `residents` block rewrites
   only the grant file, never the include. The grant file stays the worker's for the reason the #918 carrier is: it is
   written from a reviewed entry the worker can name, tied to one network and read back before the container starts,
-  and a resident whose running proxy configuration lacks the static lines is refused before it starts
-  (`egress-not-ready`, `DES-RESIDENT-SUPERVISOR`). The ACL, its rule order and the helper's load are measured in the
-  supervisor's PR.
+  and a resident whose running proxy configuration lacks the static lines, or whose proxy runs a helper that does not
+  answer a resident's question (asked through a probe grant), is refused before it starts
+  (`egress-not-ready`, `DES-RESIDENT-SUPERVISOR`). CORRECTED 2026-11-29 (#1136): the ACL's rule order is measured (the
+  pinned proxy image on Docker 27.5: `squid -k parse` passes on both renders, only a CONNECT to 443 of the resident's
+  own hosts passes from its network, and a job's network is unchanged); the helper's load is not, and stays a residual
+  (`OQ-062`), as does a helper that errors or times out, which reads as "not a resident" and so falls to the job
+  allowlist, bounded by it.
 - **Why**: Two failure classes, both measured rather than reasoned about, and both silent.
   **The first is what a policy the worker cannot see produces.** For a year the answer to "how do I bound
   egress" was a `DOCKER-USER` recipe applied around the container. The recipe works; what it cannot do is
@@ -590,7 +597,7 @@ passing, on the record — issue #80.)
   the grant folders refuses a granted job with `outcome: "policy"` before spend. Given `PI_EGRESS=0`, a job that names
   no private endpoint is byte-identical as above; a granted job writes no grant and its env gains only its
   `PI_DISPATCH_ENDPOINT_*` pairs.
-  **AMENDED 2026-11-29 (#1136), PROPOSED, spec only**: given a resident on `local` or `podman`, its grant file names its
+  **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136)**: given a resident on `local` or `podman`, its grant file names its
   granted private endpoints, its marker line and the hosts its entry lists, and reads back before its container
   starts; the proxy admits from its network only a CONNECT to port 443 of a listed host or a granted endpoint; only its
   entry in the reviewed triggers file produces the list; and given `PI_EGRESS=0`, or a running proxy configuration
@@ -1797,6 +1804,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#1136) | The resident supervisor's build, for residents that hold no credential. **AMENDED: `CONST-ISOLATION-CONTAINER-PER-JOB`**: the dated bullet, the Statement sentence, the Why paragraph and the "Given a resident" Acceptance clause are LANDED in part: the fourth container shape runs for an entry that holds no credential, and one declaring a model key or a forge write credential is refused before its start (`credentials-not-built`) until the spend and credentials build. **AMENDED: `CONST-EGRESS-POLICY-IN-THE-ARGV`**: the resident's grant file (marker and host lines), the `pi_resident` external ACL and the static lines are LANDED; the readiness check also asks the helper inside the proxy a resident's question through a probe grant, so a helper from before residents refuses the start; CORRECTED: the ACL's rule order is measured once on Docker 27.5; the helper's load, and a helper that errors or times out reading as "not a resident" (bounded by the job allowlist), stay residuals. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` and `CONST-TOKEN-SCOPED-PER-JOB` (their resident terms stay PROPOSED for the spend and credentials build; nothing here reserves, holds a key or a token), `CONST-MERGE-NEVER-AUTOMATIC` (no resident path merges or approves), `CONST-RETRY-INFRA-ONLY` (a restart is supervision of one container, never a retry of a paid call), `CONST-VENUE-EGRESS-LAYER` (the OpenShell venues are refused for residents at load), `CONST-TRIGGER-AUTHOR-GATE`. **Code evidence**: worker/src/resident-container.mjs -> buildResidentRunArgs, residentEnv, runResidentContainer, makeResidentRunner; worker/src/resident-supervisor.mjs -> makeResidentSupervisor; worker/src/resident-egress.mjs -> makeResidentEgress; worker/src/endpoint-grants.mjs -> residentGrantText, grantOnAttach; worker/src/private-endpoints.mjs -> RESIDENT_INCLUDE_LINES, includeHasResidentRules, renderPrivateInclude; deploy/egress-endpoint-grant. |
 | 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **AMENDED, PROPOSED: `CONST-ISOLATION-CONTAINER-PER-JOB`**, a dated bullet, one Statement sentence (the resident service is the one exception to single use: a reviewed, digest-pinned image, started, bounded and stopped by the worker outside the job slots, serving one trust population; every restart a fresh container, no job ever in one), a Why paragraph for the FOURTH CONTAINER SHAPE, which meets none of the four tests and is admitted on its own terms (one trust population, one kind of credential, mounts all per resident and none host-wide, its own `--internal` network with CONNECT to 443 of its own hosts plus the private endpoints its entry grants, nothing to steer it, the job's flags), what still holds (no job or resident container is ever `docker exec`ed into), the runner meter's stated failure modes and the rejected alternatives, and a separate "Given a resident" Acceptance clause. The rejection of keeping a job alive for `docker exec` stays as it was. **AMENDED, PROPOSED: `CONST-BUDGET-BEFORE-TOKENS`**, a Statement sentence, a Why paragraph and an Acceptance sentence: a resident's run is a segment (one container lifetime, ending at 00:00:00 UTC at the latest), reserved before the container starts as its cost cap, settled with a verified line at the guard's charge plus each unanswered or in-flight call's pre-call bound, capped at the reservation, and without one at the reservation; the per-call floor is for residents only; verified means signed with the container's own key (`exitAuth`) with the container's exit code, and a line written after the worker's own SIGTERM counts, the second place a segment differs from a job. **AMENDED, PROPOSED: `CONST-TOKEN-SCOPED-PER-JOB`**, a Statement paragraph, a Why sentence and Acceptance (c): the either/or rule, the writer's token from the operator's own App through a renewable profile (expiry at most 65 minutes away, renewed through the drop, `forge: null` then revocation on withdrawal, audited, scope an operator obligation, `github.com` only), a model key leaving with its container, and the provider-key exception extended to a model-side resident under its day hold. **AMENDED, PROPOSED: `CONST-EGRESS-POLICY-IN-THE-ARGV`**, a dated paragraph, an Acceptance sentence and two traces: the #918 grant file gains a second use, a resident's marker line and host list, answered by a second external ACL over the same helper family (`pi_resident`, format `%>la %DST`) behind static lines in the rendered private include placed before `http_access allow CONNECT allowed`, so a change to the block rewrites only the grant file; a running configuration without those lines refuses the resident (`egress-not-ready`). **CORRECTED: `CONST-TRIGGER-AUTHOR-GATE`**, a delegated-label clarification true today: the label arm refuses only a missing sender id and our own identity (receiver/src/filter.mjs, `filter` steps (0) and (1), `routeIssueLabel`), so another installed App's label is approval delegated by its installer and passes every existing gate; pi-dispatch's own App is never a delegate. Statement UNCHANGED, checked. Residuals in the new `OQ-062`. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (no resident path merges or approves), `CONST-VENUE-EGRESS-LAYER` (OpenShell venues are refused for residents), `CONST-ISSUE-TEXT-IS-DATA` (what a resident reads is its operator code's input; pi-dispatch hands it no prompt), `CONST-RETRY-INFRA-ONLY` (restart and crash-loop are supervision of one container, never a retry of a paid call), `CONST-PI-VERSION-PINNED` (a resident image is an operator-built image, as `run.image` is, `OQ-012`), `CONST-HMAC-OVER-RAW-BODY`, `CONST-NO-CONTEXT-FILES-MANDATORY`, `CONST-PERSONA-IN-CACHED-PREFIX`. |
 | 2026-11-29 (#917) | AMENDED: `CONST-ISSUE-TEXT-IS-DATA`, a Questions clause: a question an earlier run asked and the answer a person gave are data, the answer the comment the data region quotes and the question a fenced section below it in each of the four prompt builders, and event.json's `question`. `CONST-TRIGGER-AUTHOR-GATE`, a Question answers clause: an answer is an ordinary comment-trigger job through the gate unchanged, and its continuation a job of the asking trigger. `CONST-RETRY-INFRA-ONLY`, a Questions clause: a fresh-mode ask is a success, a withdrawal counts only on a completed exit, and every question refusal at pickup is returned before spend. UNCHANGED, checked: `CONST-BUDGET-BEFORE-TOKENS` (answers and continuations are judged before the mint and every reserve), `CONST-MERGE-NEVER-AUTOMATIC`. **Code evidence**: worker/src/prompt-fence.mjs -> withQuestion; worker/src/github-prompt.mjs, gitlab-prompt.mjs, forgejo-prompt.mjs, azure-prompt.mjs; worker/src/prepare-github.mjs; worker/src/processor.mjs -> runJobInner; worker/src/question-runtime.mjs -> isAnswerCandidate. |
 | 2026-11-28 (#1126) | `CONST-TRIGGER-AUTHOR-GATE` AMENDED: the held-start clause gains a dated start. The requester may supply the moment (a `pi:after:` label, `after <instant>` in a phrase comment, the console's Run after), each through the gate that already admits that actor; no model-callable tool supplies one (the fire and re-run tools refuse `after`, a dated console start is person-only); the drift is bounded by `PI_DEFERRED_START_MAX_MS` and narrowed by one read of the item at the date. The clause still widens when, never who. UNCHANGED, checked: `CONST-HMAC-OVER-RAW-BODY`, `CONST-ISSUE-TEXT-IS-DATA` (the fresh title and body stay data, carried as the receiver carries them), `CONST-BUDGET-BEFORE-TOKENS` (every dated refusal and hold is before any reservation; the read at the date mints a token only once the free checks passed), `CONST-RETRY-INFRA-ONLY` (every end returns a policy outcome; a failed read re-defers), `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-PI-VERSION-PINNED` and `CONST-MERGE-NEVER-AUTOMATIC`. **Code evidence**: worker/src/deferred-start.mjs -> datedStartOf, commentDeferredStart; worker/src/deferred-gate.mjs -> deferredStartGate; admin/src/action-policy.mjs -> evaluateAgentAction; admin/src/tool-actions.mjs -> toolActionRequest. |

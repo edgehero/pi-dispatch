@@ -487,7 +487,18 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # notional. NOT a gate: an image without it refuses such a child's calls as before, and nothing is spent on them.
 # verify-image.sh starts a real pi child through the baked preload on an OpenAI subscription offline
 # (image/runner/test/fixtures/subscription-child-smoke.mjs).
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions"
+# `resident` (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT) tells the worker this runner reads PI_RESIDENT=1 and hosts a
+# resident: it dispatches the entry's command with no model pinned and no provider auth when the entry lists no models,
+# loads only the extensions baked into the image (~/.pi/agent/extensions, pi's own user tier, which is where an image
+# derived from this one puts its resident's extension), takes no job input and arms no activity watch, keeps the signed
+# line on SIGTERM, and ends the segment itself a minute past PI_RESIDENT_SEGMENT_END_MS if no SIGTERM came. An older
+# runner handed a resident's environment refuses it for the missing model, or runs the command as a job's with no
+# backstop, so a resident whose worker died would run on. The worker refuses such an image before the resident's
+# container starts (its `resident` capability row, reason image-capability), and asks for `exitAuth` beside it, and for
+# `credentialRefresh` too when the resident holds a forge credential. verify-image.sh runs a keyless resident offline
+# through the real entrypoint, read-only, with a key on stdin: its command dispatches and beats, a SIGTERM to the
+# supervisor ends it on a line signed with that key, and a segment that ended long ago is closed by the backstop.
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

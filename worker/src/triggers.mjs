@@ -4,6 +4,10 @@ import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-na
 import { MODEL_ENDPOINT_ID_RE } from "./model-endpoints.mjs";
 import { validateAnswerRules, validateStandingAnswers } from "./answerer.mjs";
 import { validateZeroTouchConfig } from "./question-groups.mjs";
+// Issue #1136: the residents block's own shape, from its module; the keys it declares are judged here, by `run.secrets`' code.
+import { isResidentsNearMiss, validateResidents } from "./residents.mjs";
+// Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
+export { isResidentsNearMiss };
 /**
  * Shared trigger-file schema + validator (issue #20). One `triggers.json` of `{ on, run }` entries is
  * the single reviewed source of standing triggers for BOTH services: the worker owns `on.type:"cron"`
@@ -362,7 +366,7 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 13;
+export const TRIGGERS_FILE_VERSION = 14;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -387,8 +391,16 @@ export const TRIGGERS_FILE_VERSION = 13;
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 
-/** Each top-level block (beside `triggers`) whose absence an older build would misread, as above. Empty until one does. */
-export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({});
+/**
+ * Each top-level block (beside `triggers`) whose absence an older build would misread, as above.
+ *
+ * `residents` (issue #1136, `INT-RESIDENTS-BLOCK`), at 14, the first row: an older worker IGNORES an unknown top-level
+ * block, so after a rollback it would admit jobs beside `pi-resident-*` containers its reaper never matches, with
+ * nothing supervising them and their memory in no budget. Stamped, every older worker holds every job instead
+ * (`newer_release_hold`), an older receiver keeps its last good file, and an older console writes nothing. A file that
+ * holds the block, even an empty one, is stamped; a file without it keeps the version it has.
+ */
+export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({ residents: 14 });
 
 /**
  * Each EXISTING field of a trigger entry whose range a later release widens, as `field -> (value) => version` (the
@@ -561,6 +573,10 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		if (key !== "secretBundles" && isSecretBundleNearMiss(key)) {
 			throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "secretBundles"? A bundle block the loader ignores grants nothing while the file reads as granting it, so a near miss is refused rather than dropped: ${path}`);
 		}
+		// Issue #1136: a misspelt residents block the loader ignored would run nothing while the file reads as declaring one.
+		if (key !== "residents" && isResidentsNearMiss(key)) {
+			throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "residents"? A residents block the loader ignores runs nothing while the file reads as declaring a resident, so a near miss is refused rather than dropped: ${path}`);
+		}
 	}
 	for (const key of Object.keys(parsed)) {
 		const shape = key.toLowerCase().replace(/[_ .-]/g, "");
@@ -577,6 +593,15 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	try { zeroTouch = validateZeroTouchConfig(parsed.zeroTouch); } catch (error) { throw configError(error.message); }
 	// Issue #1013: the block's declared provider keys, the same way, on the file's own value (the normalized copy keeps them).
 	if (zeroTouch !== null) validateDeclaredKeys(parsed.zeroTouch, "zeroTouch", path);
+	// Issue #1136: the residents block, its shape in its own module, then each entry's declared provider keys and file
+	// secrets by the code that judges `run.secrets` and `run.secretFiles`, an answer rule's precedent: one rule for a
+	// declared key wherever the file declares one. The shape check has already refused a key on the wrong side.
+	const residents = validateResidents(parsed.residents, path);
+	for (const name of Object.keys(residents ?? {})) {
+		const entry = parsed.residents[name];
+		if (entry.secrets !== undefined || entry.secretsProfile !== undefined) validateDeclaredKeys(entry, `resident ${JSON.stringify(name)}`, path);
+		if (entry.secretFiles !== undefined) validateSecretFiles(entry, `resident ${JSON.stringify(name)}`, path, "");
+	}
 	// Issue #761: a block, a `run` key or a value that needs a higher version than the file declares, after every other
 	// check so a broken file names its first broken entry as it always did. Such a file was hand-edited or written by a
 	// writer that dropped the stamp, and an older loader would read it without the key, or refuse the value as broken
@@ -598,7 +623,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		const shortRun = valueUnderDeclared(entry.run, runValueTable, parsed.version);
 		if (shortRun) throw configError(`trigger at index ${index}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
 	});
-	return { triggers, secretBundles, modelRoles, ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}) };
+	return { triggers, secretBundles, modelRoles, ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}) };
 }
 
 function normalizeTrigger(entry, index, path, state) {
@@ -1715,7 +1740,7 @@ function validateSecrets(run, at, path, field = "secrets", prefix = "run.") {
 		if (reference !== reference.trim()) {
 			throw configError(`${at}: ${prefix}${field}.${name} must not have leading or trailing whitespace -- the file is the reviewed artifact and silently trimming it would make the file disagree with what the resolver is asked for: ${path}`);
 		}
-		if (field === "secretFiles" && reference.includes("\0")) throw configError(`${at}: run.secretFiles.${name} reference must not contain a NUL: ${path}`);
+		if (field === "secretFiles" && reference.includes("\0")) throw configError(`${at}: ${prefix}secretFiles.${name} reference must not contain a NUL: ${path}`);
 		if (reference.startsWith("-")) {
 			throw configError(`${at}: ${prefix}${field}.${name} must not start with "-" -- it is passed as the resolver's first argument, where a leading dash parses as a flag: ${path}`);
 		}
@@ -1740,18 +1765,21 @@ export function isSecretFilesNearMiss(key) {
 	});
 }
 
-/** File names become host filesystem entries, so reject aliases on case-insensitive staging volumes too. */
-function validateSecretFiles(run, at, path) {
+/**
+ * File names become host filesystem entries, so reject aliases on case-insensitive staging volumes too. `prefix` as
+ * `validateSecrets`' (issue #1136): empty for a resident's own `secretFiles`, which has no `run`.
+ */
+function validateSecretFiles(run, at, path, prefix = "run.") {
 	for (const key of Object.keys(run)) {
 		if (key !== "secretFiles" && isSecretFilesNearMiss(key)) {
-			throw configError(`${at}: run.${key} is not a field -- did you mean run.secretFiles?: ${path}`);
+			throw configError(`${at}: ${prefix}${key} is not a field -- did you mean ${prefix}secretFiles?: ${path}`);
 		}
 	}
-	const files = validateSecrets(run, at, path, "secretFiles");
+	const files = validateSecrets(run, at, path, "secretFiles", prefix);
 	if (files === undefined) return undefined;
 	const names = Object.keys(files);
-	if (names.some((name) => !secretFileNameAllowed(name))) throw configError(`${at}: run.secretFiles names must be at most 128 characters and portable file names (not Windows device names): ${path}`);
-	if (!secretFileNamesDistinct(names)) throw configError(`${at}: run.secretFiles names must be distinct ignoring case: ${path}`);
+	if (names.some((name) => !secretFileNameAllowed(name))) throw configError(`${at}: ${prefix}secretFiles names must be at most 128 characters and portable file names (not Windows device names): ${path}`);
+	if (!secretFileNamesDistinct(names)) throw configError(`${at}: ${prefix}secretFiles names must be distinct ignoring case: ${path}`);
 	const env = run.secrets && typeof run.secrets === "object" && !Array.isArray(run.secrets) ? Object.keys(run.secrets) : [];
 	if (names.some((name) => env.includes(name))) throw configError(`${at}: run.secrets and run.secretFiles must not name the same variable: ${path}`);
 	if (names.length + env.length > SECRETS_MAX) throw configError(`${at}: run.secrets and run.secretFiles together exceed the ${SECRETS_MAX} variable cap: ${path}`);

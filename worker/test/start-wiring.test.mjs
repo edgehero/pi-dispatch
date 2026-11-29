@@ -148,7 +148,7 @@ const IDLE_PODMAN_SERVICE = async () => ({ read: true, loaded: true, running: fa
 /** A running service's answer for the default test socket, started at `startedAtMs`. */
 const RUNNING_PODMAN_SERVICE = (startedAtMs) => async () => ({ read: true, loaded: true, running: true, startedAtMs, environment: {}, environmentFiles: [], unitPaths: [], modules: [], manager: { read: true, environment: {}, modules: [] }, listen: ["/test.sock"] });
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, makeCpuReserve, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -319,6 +319,12 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			// one unless a test names its own: inert unless a test hands its own.
 			makeLifecycleFeed: makeLifecycleFeed ?? (() => ({ write: () => true })),
 			makeLifecycleFeedReaper: makeLifecycleFeedReaper ?? (() => async () => {}),
+			// Issue #1136: the residents' reapers walk the logs and residents folders; inert unless a test hands its own.
+			makeResidentReapers: makeResidentReapers ?? (() => ({ records: async () => {}, audit: async () => {}, feeds: async () => {} })),
+			...(makeResidentSupervisor ? { makeResidentSupervisor } : {}),
+			// Issue #1136: the supervisor's boot sweep lists each blessed venue's resident containers and networks; a wiring
+			// test's runner lists none and runs nothing, so no runtime CLI is spawned for a resident.
+			makeResidentRunner: makeResidentRunner ?? (({ venue, bin, options }) => ({ venue, bin, options, check() {}, run: () => assert.fail("a wiring test runs no resident"), stop: async () => ({ stopped: true }), listContainers: async () => [], listNetworks: async () => [] })),
 			...(startLocalEventReconciler ? { startLocalEventReconciler } : {}),
 			makeSandboxReaper: sandboxReaper,
 			listSandboxes: () => [],
@@ -2650,7 +2656,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 14 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs");
+		assert.equal(captured.extraClosers.length, 15 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3104,7 +3110,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 9 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 10 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3128,9 +3134,10 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// same closure in the same place.
 	// Issue #645: the host-lost sweep on every host; the checkpoint store's retention only where there is a store.
 	// Issue #1075: the held index's sweep after it, on the timer alone (boot runs no such pass).
-	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them.
-	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 10 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs (no watch files in this env)");
+	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
+	// residents' records, audit files and feed copies.
+	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
+	assert.equal(captured.extraClosers.length, 11 + await sandboxControlClosers(captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3310,7 +3317,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const off = [];
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0 the factory is never called: no timer, no closer, no child");
-	assert.equal(second.captured.extraClosers.length, 9 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep");
+	assert.equal(second.captured.extraClosers.length, 10 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + history reader + artifacts channel + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 });
 
@@ -8430,4 +8437,61 @@ test("issue #1136: the feed's reaper runs at boot on the run history's retention
 	assert.equal(names[names.indexOf("allocation_log") + 1], "lifecycle_feed");
 	await sweeps[0].reapers.find((r) => r.name === "lifecycle_feed").reap({ stopped: () => false });
 	assert.equal(passes.length, 2, "the sweep's pass is the same reaper");
+});
+
+test("issue #1136: the resident supervisor is built from the worker's own triggers file and name, feeds the host budget its reservations, boots after the worker exists and joins the closers", { skip }, async () => {
+	const dir = tempDir("pi-residents-wiring-");
+	const triggersPath = join(dir, "triggers.json");
+	// Its folder apart from the triggers file's: a folder inside it would be refused as an overlap.
+	const state = process.getBuiltinModule("node:fs").realpathSync.native(tempDir("pi-residents-state-"));
+	writeFileSync(triggersPath, JSON.stringify({ version: 14, triggers: [], residents: { triage: { purpose: "triage", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage", folder: state, worker: "mini3", venue: "local" } } }));
+	const handed = [];
+	const booted = [];
+	const fake = { reservations: () => ({ memMiB: 1024, cpuCenti: 50, count: 1 }), boot: async () => void booted.push("boot"), close: async () => {} };
+	const reaped = [];
+	const sweeps = [];
+	const { captured } = await runStart({
+		env: { PI_TRIGGERS_FILE: triggersPath, PI_WORKER_NAME: "mini3", PI_RESIDENTS_DIR: join(dir, "residents") },
+		makeResidentSupervisor: (args) => (handed.push(args), fake),
+		makeResidentReapers: (opts) => (reaped.push(opts), { records: async () => void reaped.push("records"), audit: async () => void reaped.push("audit"), feeds: async () => void reaped.push("feeds") }),
+		makeRetentionSweep: (opts) => (sweeps.push(opts), { start() {}, close: async () => {} }),
+	});
+	assert.equal(handed.length, 1);
+	const args = handed[0];
+	assert.equal(args.workerName, "mini3");
+	assert.equal(args.residentsDir, join(dir, "residents"));
+	assert.equal(args.entries().triage.worker, "mini3", "the block of the worker's own triggers file, read through the loader");
+	assert.deepEqual(Object.keys(args.venues), ["local"], "one runner per blessed venue");
+	assert.equal(typeof args.isPaused, "function");
+	assert.equal(typeof args.preStart, "function");
+	assert.deepEqual(await args.preStart(args.entries().triage), null, "nothing in this entry or its folder refuses it");
+	assert.deepEqual(captured.hostBudget.residentReservations(), { memMiB: 1024, cpuCenti: 50, count: 1 }, "the host budget reads the supervisor's reservations");
+	assert.deepEqual(booted, ["boot"]);
+	assert.ok(captured.extraClosers.includes(fake), "its stop joins the closers");
+	assert.deepEqual(reaped.slice(1), ["records", "audit", "feeds"], "one boot pass of each reaper");
+	const names = sweeps[0].reapers.map((r) => r.name);
+	assert.deepEqual(names.slice(names.indexOf("lifecycle_feed") + 1, names.indexOf("lifecycle_feed") + 4), ["resident_records", "resident_audit", "resident_feed"]);
+	// A credential field is refused before anything else, until credentials and spend are built.
+	const withModels = { ...args.entries().triage, models: ["openai/gpt-5.5"], dayHoldMicros: 1_000_000, dayHoldUsd: "1.00" };
+	assert.deepEqual(await args.preStart(withModels), { reason: "credentials-not-built", field: "models" });
+	assert.equal(typeof args.readLease, "function", "the boot sweep reads who holds a lease");
+});
+
+test("issue #1136: a resident's folder is refused inside the stores a local job's folder is (the kept sandboxes), and inside a trigger's skills, through the worker's own wiring", { skip }, async () => {
+	const dir = tempDir("pi-residents-stores-");
+	const triggersPath = join(dir, "triggers.json");
+	const real = process.getBuiltinModule("node:fs").realpathSync.native;
+	const sandboxes = real(tempDir("pi-residents-sandboxes-"));
+	const skills = real(tempDir("pi-residents-skills-"));
+	const IMAGE = `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`;
+	const entry = (folder) => ({ purpose: "triage", image: IMAGE, command: "/triage", folder, worker: "mini3", venue: "local" });
+	writeFileSync(triggersPath, JSON.stringify({ version: 14, triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: real(tempDir("pi-residents-site-")), flow: "fix", task: "t", skillsDir: skills } }], residents: { kept: entry(join(sandboxes, "state")), skill: entry(join(skills, "state")) } }));
+	const handed = [];
+	await runStart({
+		env: { PI_TRIGGERS_FILE: triggersPath, PI_WORKER_NAME: "mini3", PI_RESIDENTS_DIR: join(dir, "residents"), PI_SANDBOX_DIR: sandboxes },
+		makeResidentSupervisor: (args) => (handed.push(args), { reservations: () => ({ memMiB: 0, cpuCenti: 0, count: 0 }), boot: async () => {}, close: async () => {} }),
+	});
+	const args = handed[0];
+	assert.deepEqual(await args.preStart(args.entries().kept), { reason: "folder-overlap", field: "folder", with: "sandboxes" });
+	assert.deepEqual(await args.preStart(args.entries().skill), { reason: "folder-overlap", field: "folder", with: "skills" });
 });

@@ -8,6 +8,7 @@ import { extensionEntryName, isUnderAnyRoot, owningRoot, partitionAdminExtension
 import { guardrailsForMerge } from "./merge-policy.mjs";
 import { configError } from "./outcome.mjs";
 import { readPromptAdditions, rememberPromptAdditions } from "./prompt-additions.mjs";
+import { assertOutsideResidentMounts } from "./resident.mjs";
 
 /** Where the image bakes the guardrails. Outside agentDir, on purpose -- see buildResourceLoader. */
 export const GUARDRAILS_PATH = "/opt/pi-dispatch/HARD_RULES.md";
@@ -867,7 +868,49 @@ export async function buildRoleChildResourceLoader({
  *
  * reload() has no early return: it re-runs the entire load every call. Call it once.
  */
+/** A resident's loader reads no append file: no overlay is mounted and there is no repository (`readPromptAdditions`'s shape). */
+const NO_PROMPT_ADDITIONS = Object.freeze({ overlay: undefined, repository: undefined, hashes: Object.freeze({ overlay: null, repository: null }) });
+
+/**
+ * A resident's loader (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT): only the extensions baked into its image load.
+ *
+ * The image's own tier is the agent dir's `extensions/` (`~/.pi/agent/extensions`, pi's user tier), where a derived image
+ * puts an extension; docs/exclude-tools.md already says a job loads it from there too. Its entries are found by pi's own
+ * rule for that folder (discoverExtensionEntries) and handed over as paths, with `noExtensions` on, so pi discovers
+ * nothing else: no repository tier (`/workspace/.pi/extensions`, and there is no workspace), no settings packages and no
+ * built-in extension. There is no overlay and no staged package either, nor any skill, prompt template, theme or context
+ * file: a resident's command is the operator's code, not an agent's procedure. The agent dir and every entry must
+ * resolve outside the resident's own mounts (resident.mjs `assertOutsideResidentMounts`), so nothing under /state is
+ * read as configuration, whatever HOME says or a link in the image points at. The guardrails stay the system prompt's
+ * floor, for any turn the command asks for. The recursion guard and the load-failure report run as for a job.
+ */
+export async function buildResidentResourceLoader({ agentDir = getAgentDir(), cwd = WORKSPACE, guardrailsPath = GUARDRAILS_PATH, settingsManager, extensionFactories = [], log = defaultLog, fs = nodeFs, realpath } = {}) {
+	const dir = join(agentDir, "extensions");
+	const skipped = [];
+	const entries = discoverExtensionEntries(dir, { fs, skipped });
+	assertOutsideResidentMounts([agentDir, ...entries], realpath ? { realpath } : {});
+	const guardrails = guardrailsForMerge(readFileSync(guardrailsPath, "utf8"), false);
+	const loader = rememberPromptAdditions(new DefaultResourceLoader({
+		cwd,
+		agentDir,
+		settingsManager,
+		...(extensionFactories.length > 0 && { extensionFactories }),
+		noContextFiles: true,
+		noExtensions: true,
+		noSkills: true,
+		noPromptTemplates: true,
+		noThemes: true,
+		additionalExtensionPaths: entries,
+		extensionsOverride: (loaded) => dropAdminExtensions(reportExtensionLoadErrors(loaded, { roots: [dir], log, skipped }), { roots: [dir], log }),
+		appendSystemPromptOverride: () => [guardrails],
+	}), NO_PROMPT_ADDITIONS);
+	await loader.reload();
+	return loader;
+}
+
 export async function buildLoadedResourceLoader(options = {}) {
+	// Issue #1136: a resident's runner asks for its own loader here, so the runner builds one loader on one path.
+	if (options.resident === true) return buildResidentResourceLoader(options);
 	// The protected prompt set must exist before the loader does: promptsOverride is a synchronous
 	// seam, and a loader cannot reload() a second loader from inside its own reload. Null on the
 	// package-less path, so the common job builds exactly one loader as before.

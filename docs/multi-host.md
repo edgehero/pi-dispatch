@@ -429,6 +429,30 @@ Multi-host means one worker per machine. Two workers sharing one docker daemon r
 still refused when installing a service unit: the boot reaper would treat the other's containers as
 strays and kill a running job.
 
+## Residents
+
+A [resident](residents.md) runs on the one worker its entry names (`worker`), never on another, whatever the triggers
+file of each host says. That worker holds a lease in Valkey while it runs it (`resident:lease:<name>`, 30 seconds,
+renewed every 5): two workers that carry the same name by mistake both try, one runs it and the other shows
+`elsewhere`. A worker that cannot renew for 15 seconds stops its container, with a 5-second grace so it is gone before
+the lease can lapse, and writes nothing more, since the other may hold the lease by then. A next holder on the same
+host records that segment as crashed from the record there; a holder on another host has no such record and records
+nothing for it, until a release adds residents' spend.
+
+What a lease cannot do: a worker that died leaves its container running (the client that held it is gone, not the
+container), so a second worker carrying the same name on another host may start a copy beside it. The runner ends the
+orphan's segment by itself a minute after the next 00:00 UTC. When the dead worker starts again, before it takes any
+lease, it lists every resident container and network on its own runtime, whether or not its triggers file still names
+it for one: a name whose lease another process on this host holds is left alone (a live twin of the same name here,
+or its own old lease, which lapses within 30 seconds and is then swept), and every other one is stopped with its
+network and grant, since a lease another host holds means that host's container runs on that host's runtime. Right
+after a worker takes a lease, a container of that name still on its runtime is stopped the same way before the
+resident starts. Give each host its own `PI_WORKER_NAME` and none of this arises.
+
+A resident's records, its log and its feed copy stay on its host. Its status and its newest segments are in Valkey, so
+`pi-dispatch resident list` on any host shows them and names the host that holds the rest. The feed it reads is its
+own host's: a job that ran on another host is not in it.
+
 ## What the panel and doctor show you
 
 `pi-dispatch doctor` names the fleet, warns when peers exist and nobody declared a name, reports a job

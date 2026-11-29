@@ -14,6 +14,7 @@ Both exist because getting them wrong is silent.
 | Run history | `~/.pi-dispatch/logs` | `PI_LOGS_DIR` | Every past run: the panel's history, the insights page, `dispatch_costs`, the what-if repricing, and cron's "since last run" |
 | Console audit trail | `<PI_LOGS_DIR>/console-audit/` | `PI_LOGS_DIR` (kept for `PI_CONSOLE_AUDIT_RETENTION_DAYS`) | The hash-chained record of what was done in the console. Restore whole month files: one cut short reads as a broken chain |
 | Allocation audit | `<PI_LOGS_DIR>/allocations/` | `PI_LOGS_DIR` | The record of each priorities plan applied. The plan in force is in Valkey (`alloc:plan`) |
+| Resident records | `<PI_LOGS_DIR>/residents/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | One record and one log per resident segment (`<name>.s<n>.json` and `.log`), and the resident audit file in `residents/audit/` (each start, stop, pause, resume and proxy re-attach, by UTC month). History only: a resident runs again without them, and the newest record of each resident is never pruned, so its segments keep counting up |
 | Job lifecycle feed | `<PI_LOGS_DIR>/lifecycle/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | History only: one file per UTC day of what happened to each job, for a reader on this host ([lifecycle feed](lifecycle-feed.md)). Nothing needs it to restore: without it the feed starts again at the next line written |
 | Run artifacts | `~/.pi-dispatch/artifacts` | `PI_ARTIFACTS_DIR` (kept for `PI_ARTIFACTS_RETENTION_DAYS`) | The files forge jobs kept in `/artifacts` (screenshots, reports, logs), one folder per run with its `manifest.json`, which the run page lists and serves ([artifacts](artifacts.md)). Agent output: text files are cleaned of the job's secrets, images and other files are kept as written. The run records still say how many each run kept |
 | Touch outbox | `<PI_LOGS_DIR>/touch-outbox/` | `PI_LOGS_DIR` | Interventions (an answer, an approval, a re-run, a steer, a cancel) not yet published to Valkey for the [zero-touch](zero-touch.md) report |
@@ -21,7 +22,7 @@ Both exist because getting them wrong is silent.
 | Settings overlay | `~/.pi-dispatch/settings.json` | `PI_SETTINGS_FILE` | Every cap you tuned from the panel. **Losing it does not stop jobs, it widens them.** See below |
 | Subscription credentials | `subscription-auth/` beside the settings file | `PI_AUTH_STORE_DIR` | The subscription logins this host holds. Secret: back it up encrypted, like `.env` |
 | Auth connections | (none: set it) | `PI_AUTH_CONNECTIONS_FILE` | Which subscription connections exist |
-| Triggers | `./triggers.json` | `PI_TRIGGERS_FILE` | The trigger set, **and the one-shot disarm marks** (`on.disarmed`), and the file's other blocks: `secretBundles`, `modelRoles`, `answerRules`, `standingAnswers`, `zeroTouch` and `watchSources`. Two kinds of process write this file: the panel or the console, and the worker |
+| Triggers | `./triggers.json` | `PI_TRIGGERS_FILE` | The trigger set, **and the one-shot disarm marks** (`on.disarmed`), and the file's other blocks: `secretBundles`, `modelRoles`, `answerRules`, `standingAnswers`, `zeroTouch`, `watchSources` and `residents`. Two kinds of process write this file: the panel or the console, and the worker |
 | Pause windows | `./pause-windows.json` | `PI_PAUSE_WINDOWS_FILE` | Quiet hours |
 | Scoped limits | `./scoped-limits.json` | `PI_SCOPED_LIMITS_FILE` | Per repo and per folder caps, and per scope concurrency |
 | Projects | `./projects.json` | `PI_PROJECTS_FILE` | Which repos and folders form a project. Run records keep the project id either way |
@@ -71,6 +72,10 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `bull:*` | BullMQ's queue: every waiting, delayed and finished job (a forge job's data holds issue text for 31 days), the cron schedulers, the pause flag, and a delivery's job id, which is what refuses a redelivery |
 | `budget:*` | The spend counters: jobs per day, week and month (`budget:<day>`, `budget:w:`, `budget:m:`, and `budget:s:` per scoped-limits row), tokens per day (`budget:t:`), and dollars (`budget:usd:`, with `budget:usd:s:` for a repo, folder or project row and `budget:usd:mdl:` for a model row) |
 | `run:budget:*` | Each durable run's dollar holds, so a recovery never reserves, settles or gives back one twice |
+| `resident:paused` | Each resident stopped by a stored pause: a person's, an exit 2's or a crash loop's. **Back it up**: a lost one restarts a resident a person paused |
+| `resident:budget-days:*`, `resident:budget:*` | Each resident's UTC days that still hold a dollar hold, and those days' holds (the run budget ledger's shape). Not used until a release adds residents' spend: this one writes neither. Then **back them up**, as `run:budget:*` |
+| `resident:lease:*`, `resident:gen:*` | Which worker runs each resident, for 30 seconds at a time, and the counter that numbers its holders. Ephemeral: a lost lease is taken again within a tick, and a lost counter starts again, since the lease's random part still tells holders apart |
+| `resident:status:*`, `resident:segments:*` | What each resident's worker last said (a day), and its newest 20 segments (35 days). Derived: the next tick writes the status again, and the records on the resident's host keep the segments |
 | `run:approval:*` | Approval requests and their decisions |
 | `run:question:*` | The questions skills asked (issue #917): one record per item, flow and key with its state, its private copy of the question and any answer, the open ids of each item, the decision keys (`run:question:decision:<sha>`, the record each answering job answered, so a retried answer finds it), and the console's, expiry's and item checks' indexes. A terminal record expires a day past a job's 31 days; an answered one and its decision key at most 30 days past the answer plus that; an open one never. A lost volume drops every open question, and a run that asked shows its question's state as unknown |
 | `run:checkpoint:*`, `run:recover:*` | Where each durable run's latest checkpoint is, and the recoveries queued or claimed |
@@ -166,6 +171,9 @@ These are all regenerated or bounded, and copying them buys nothing:
 
 - `PI_JOBS_DIR` (default `<OS temp dir>/pi-dispatch-<uid>/jobs`, one per account): the read only `/job`
   inputs, rebuilt from scratch for every job.
+- `PI_RESIDENTS_DIR` (default `<OS temp dir>/pi-dispatch-<uid>/residents`): each resident's heartbeat, its copy of the
+  lifecycle feed and a writer's credential drop, all made again when its container starts. What a resident keeps is its
+  own `folder`, which is yours to back up like any folder a job works in.
 - `PI_SANDBOX_DIR` (default `<PI_JOBS_DIR>/sandboxes`): a finished run's workspace, kept for
   `PI_SANDBOX_RETENTION_HOURS` (24 by default) so you can re-open it, and disposable by design.
 - `<deployment>/logs/worker.out.log` and `worker.err.log`: your service manager's capture of the
@@ -239,7 +247,7 @@ SET. Stopping first is what buys the group.
    `~/.pi-dispatch/sessions`, which is what `docs/sessions.md` suggests, then copying that whole
    directory takes the transcripts with it. Decide that deliberately.
    ```bash
-   cp -a ~/.pi-dispatch/logs            /backup/run-history     # with console-audit/, allocations/, lifecycle/, touch-outbox/ and zero-touch-outcomes/
+   cp -a ~/.pi-dispatch/logs            /backup/run-history     # with console-audit/, allocations/, lifecycle/, residents/, touch-outbox/ and zero-touch-outcomes/
    cp -a ~/.pi-dispatch/settings.json   /backup/settings.json
    cp -a ~/.pi-dispatch/subscription-auth /backup/subscription-auth  # secret: keep the backup encrypted
    cp -a /path/to/deployment            /backup/deployment      # includes .env, the *.pem and console-tokens.json
