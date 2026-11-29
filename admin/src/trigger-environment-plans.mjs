@@ -41,10 +41,11 @@ import { RADIUS_COST_CAP_FIX, RADIUS_COST_CAP_LABEL } from "@edgehero/pi-dispatc
 import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { effectiveCostCapMicros, formatMicros, optionalUsdMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { outputCapView, outputUnboundable } from "@edgehero/pi-dispatch/output-cap";
+import { entryQuestionDigest } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
-import { DEFAULT_ON_TOOL_NAMES, EXCLUDABLE_TOOL_NAMES, parseTriggers, parseTriggersDocument, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
+import { DEFAULT_ON_TOOL_NAMES, EXCLUDABLE_TOOL_NAMES, isFreshAskRun, parseTriggers, parseTriggersDocument, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
 import { notionalBoundProviders } from "./subscription-auth-view.mjs";
@@ -55,7 +56,7 @@ import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { erroredReadWords, writeInputs } from "./read-model.mjs";
 import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, planTriggerEditCore, rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
-import { fieldNamed, listed } from "./words.mjs";
+import { PICKUP_REFUSAL_WHY, fieldNamed, listed } from "./words.mjs";
 
 const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -464,7 +465,7 @@ function modelFacts({ paths, readHostEnv, fs }) {
   return { deployment, deploymentCap, ceiling, envList, note, capOf: (value) => effectiveCostCapMicros(value, deployment.maxCostUsd) };
 }
 
-export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, builtinModel = catalogModel, builtinChatModels = catalogChatModels, readHosts = async () => ({ unreachable: "the live hosts are not wired" }), readHostLoads = async () => ({ hosts: [] }), readSkew = async () => ({ rows: [], incomplete: true }), readRunRecords = async () => null, versionTables = {}, jobsReadMs = JOBS_READ_MS, deploymentDir = ".", readHostEnv = () => ({ env, unread: [] }), readEndpoints = () => [], readSubscriptionStatus = async () => null } = {}) {
+export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, builtinModel = catalogModel, builtinChatModels = catalogChatModels, readHosts = async () => ({ unreachable: "the live hosts are not wired" }), readHostLoads = async () => ({ hosts: [] }), readSkew = async () => ({ rows: [], incomplete: true }), readQuestionsAsked = async () => ({ unreachable: true }), readRunRecords = async () => null, versionTables = {}, jobsReadMs = JOBS_READ_MS, deploymentDir = ".", readHostEnv = () => ({ env, unread: [] }), readEndpoints = () => [], readSubscriptionStatus = async () => null } = {}) {
   const triggersTables = versionTables.triggers ?? {};
   const jobDataTables = versionTables.jobData ?? {};
 
@@ -1115,6 +1116,50 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     }
   }
 
+  /**
+   * The open questions this trigger asked that the change withdraws (issue #1140): the question check withdraws an open
+   * question, with a comment on its item, once the trigger's question digest (`entryQuestionDigest`, of the entry as the
+   * loader keeps it: event type, forge, flow and ask mode) is no longer the one it was asked under. Only one the file as it
+   * stands keeps is this change's to withdraw; one it already refuses is withdrawn whatever this change says. Null where
+   * the change moves no digest, `{ count, complete }` from `readQuestionsAsked`, or `{ unreachable: true }` where the file
+   * or the store could not say. A slow read costs the sentence, never the preview.
+   */
+  async function questionsWithdrawn(judged) {
+    const digestOf = (text) => entryQuestionDigest(parseTriggers(text, paths.triggersPath, triggersTables)[judged.body.index]);
+    let live;
+    let next;
+    try {
+      live = digestOf(judged.beforeText);
+      next = digestOf(judged.afterText);
+    } catch {
+      return judged.wasRun?.awaitInput === true ? { unreachable: true } : null;
+    }
+    if (live === null || live === next) return null;
+    let timer;
+    try {
+      const late = new Promise((resolve) => {
+        timer = setTimeout(resolve, jobsReadMs, { unreachable: true });
+      });
+      const read = await Promise.race([Promise.resolve().then(() => readQuestionsAsked(judged.body.index, live)), late]);
+      return Number.isSafeInteger(read?.count) && read.count >= 0 ? { count: read.count, complete: read.complete === true } : { unreachable: true };
+    } catch {
+      return { unreachable: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The sentence for `questionsWithdrawn`: none where nothing is withdrawn, a count (a floor where the read was cut), or
+   * that it is not known. Never a count of none for a read that did not finish.
+   */
+  function questionLines(read) {
+    if (read === null || (read.complete && read.count === 0)) return [];
+    if (read.unreachable) return ["The open questions could not be read, so whether this change withdraws any that this trigger asked is not known: any it does is withdrawn at its next check, with a comment on its item."];
+    if (read.count === 0) return ["Not every open question could be read, so this change may withdraw some that this trigger asked: any it does is withdrawn at its next check, with a comment on its item."];
+    return [`This change withdraws ${read.complete ? "" : "at least "}${read.count} open question${read.count === 1 ? "" : "s"} this trigger asked, ${read.count === 1 ? "at its next check" : "each at its next check"}; each item gets a comment saying so.`];
+  }
+
   /** The tool names this trigger's runs show, or null where that cannot be said. A slow read costs the confirmation, never the preview. */
   async function runTools(index) {
     let timer;
@@ -1132,20 +1177,23 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
 
   /**
    * The jobs in line this file refuses, in one sentence whichever check refuses each (`readTriggerSkew`): a row with a `reason`
-   * is the pool check's (issue #1078), named by the worker's own reason. `skews` and `pools` say which refusals a job of this
-   * trigger can meet, for the sentence over a line not read whole: a schedule's jobs carry no index the skew check compares, and
-   * only a trigger with a pool before or after the change has jobs the pool check reads.
+   * is the pool check's (issue #1078) or the question check's (issue #1140), named by the worker's own reason and why
+   * (`PICKUP_REFUSAL_WHY`). `skews`, `pools` and `questions` say which refusals a job of this trigger can meet, for the
+   * sentence over a line not read whole: a schedule's jobs carry no index the skew check compares, only a trigger with a
+   * pool before or after the change has jobs the pool check reads, and only one that asks in fresh mode before or after the
+   * change has continuations the question check refuses.
    */
-  function skewLines({ rows = [], incomplete = false }, { skews = true, pools = false } = {}) {
+  function skewLines({ rows = [], incomplete = false }, { skews = true, pools = false, questions = false } = {}) {
     const lines = [];
     if (rows.length > 0) {
-      const said = rows.slice(0, SKEW_NAMED_MAX).map((row) => (typeof row.reason === "string" ? `${row.jobId} as ${row.reason} (its model pool)` : row.conditions ? `${row.jobId} as wait-skew (its wait conditions)` : `${row.jobId} as trigger-skew (run.${row.field})`));
+      const said = rows.slice(0, SKEW_NAMED_MAX).map((row) => (typeof row.reason === "string" ? `${row.jobId} as ${row.reason}${Object.hasOwn(PICKUP_REFUSAL_WHY, row.reason) ? ` (${PICKUP_REFUSAL_WHY[row.reason]})` : ""}` : row.conditions ? `${row.jobId} as wait-skew (its wait conditions)` : `${row.jobId} as trigger-skew (run.${row.field})`));
       const more = rows.length - said.length;
       // Names, and no way out: a job a `/command` queued is not re-run from the console, so no instruction here holds of them all.
       lines.push(`With this change, a host reading this file refuses ${rows.length} of this trigger's jobs in line, before ${rows.length === 1 ? "it spends" : "they spend"}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`);
     }
-    const reasons = [...(skews ? ["trigger-skew"] : []), ...(pools ? ["model-selection-policy-changed"] : [])];
-    if (incomplete && reasons.length > 0) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${reasons.join(" or ")}.`);
+    const reasons = [...(skews ? ["trigger-skew"] : []), ...(pools ? ["model-selection-policy-changed"] : []), ...(questions ? ["question-policy-changed"] : [])];
+    const either = reasons.length < 2 ? reasons.join("") : `${reasons.slice(0, -1).join(", ")} or ${reasons.at(-1)}`;
+    if (incomplete && reasons.length > 0) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${either}.`);
     return lines;
   }
 
@@ -1229,6 +1277,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const skews = judged.type !== "cron" && judged.type !== "watch";
     const noSkew = !skews && !(judged.type === "cron" && pools);
     const skew = noSkew ? { rows: [], incomplete: false } : await jobsRefused(judged.body.index, judged.dry);
+    // Issue #1140: only a question asked in fresh mode queues a continuation, the job the question check refuses for the file.
+    const questions = isFreshAskRun(judged.wasRun) || isFreshAskRun(judged.nextRun);
+    const withdrawn = await questionsWithdrawn(judged);
     const lines = [
       ...said.flatMap((change) => [change.line, ...(change.takes ? [change.takes] : []), ...(change.widening ? [change.widening] : [])]),
       ...(judged.keepsLayout ? [] : ["This file is not in the writer's layout, so this write also rewrites all of it: spacing and line breaks move in lines this change does not touch, and what each key says does not. Undo puts the values back, not that layout."]),
@@ -1242,7 +1293,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(judged.wasRun?.modelSelection || judged.nextRun?.modelSelection ? ["Random jobs recheck this trigger's current pool and allowed-model list before starting. A changed pool or a candidate no longer allowed refuses the old queued policy."] : []),
       "A host with its own copy of this file keeps what it has until that copy changes.",
       ...(judged.type === "cron" ? ["While hosts' copies differ on a schedule, no host installs a change to one, so this one moves when they agree."] : []),
-      ...skewLines(skew, { skews, pools }),
+      ...skewLines(skew, { skews, pools, questions }),
+      ...questionLines(withdrawn),
       ...(judged.need.triggersVersion > judged.fileVersion ? [`Stamps the file version ${judged.need.triggersVersion}: a host from before 5.0.0 ignores that and runs this trigger's jobs wider, and a later host that reads less waits on every trigger's jobs.`] : []),
       ...(judged.need.triggersVersion < judged.fileVersion ? [`The file no longer needs version ${judged.fileVersion}, so this write takes the stamp off.`] : []),
       // The one stamp no line above speaks of: a `"version": 1`, or one the loader cannot read, which a file needing no more than version 1 is written without.

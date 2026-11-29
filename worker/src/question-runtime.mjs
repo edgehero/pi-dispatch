@@ -163,6 +163,101 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, fs =
 	return { ask, withdraw: parsed.withdraw };
 }
 
+/** The live-file policy check's answer for one record: a throw or no answer is `{ unavailable: true }`, retried. */
+async function policyOf(checkPolicy, record) {
+	try {
+		return (await checkPolicy({ triggerIndex: record.triggerIndex, configDigest: record.configDigest })) ?? { unavailable: true };
+	} catch {
+		return { unavailable: true };
+	}
+}
+
+/**
+ * What the pickup does with a question job, READ ONLY (issue #1140): the reads of `before` (the store's `read`,
+ * `answeredBy` and `openOnItem`, and `checkPolicy`) and the answer they lead to, with no write.
+ * `makeQuestionRuntime().before` performs it; the trigger edit preview (`pickup-file-gates.mjs`) asks it with a store that
+ * holds only those three reads, so a write there is a TypeError and never a change. One of:
+ *
+ *   - `{ pass: true }`: the job answers nothing and runs as it would have;
+ *   - `{ bind: record, answer: { jobId, text, decision, actor } }`: the job answers `record`, the first answer by
+ *     compare-and-set, which then queues the continuation;
+ *   - `{ rebind: record }`: a retry of the job that already answered `record`;
+ *   - `{ withdraw: record, refused: "question-policy-changed" }`: a continuation whose asker the live file changed, which
+ *     withdraws the record and is refused;
+ *   - `{ claim: record, generation }`: a continuation that claims its record and then meets every later gate;
+ *   - `{ refused, record? }`, `{ newer: true }` or `{ error }`, as `before` answers them.
+ */
+export async function decideQuestionPickup(job, { queuedAt = null, store, checkPolicy, now = () => Date.now(), log = () => {} } = {}) {
+	if (job?.questionContinuation !== undefined) {
+		const { id, generation } = job.questionContinuation ?? {};
+		const got = await store.read(id);
+		if (got.error) return { error: got.error };
+		if (got.newer) return { newer: true };
+		if (!got.ok || !got.record) return { refused: "question-state-unavailable" };
+		const record = got.record;
+		const mine = typeof job.id === "string" && record.answer?.continuation === job.id;
+		if (record.generation !== generation || !mine) return { refused: "question-superseded", record };
+		if (record.state === "withdrawn" && record.closed?.cause === "policy") return { refused: "question-policy-changed", record };
+		if (record.state !== "answered" && record.state !== "claimed") return { refused: "question-superseded", record };
+		// The live trigger, again, before anything is spent: the answer cannot keep a question whose asker the operator
+		// changed or removed. A changed policy withdraws the record (its one comment), an unreadable file retries.
+		const policy = await policyOf(checkPolicy, record);
+		if (policy.newer) return { newer: true };
+		if (policy.unavailable) return { error: "question-policy-unavailable" };
+		if (!policy.ok) return { withdraw: record, refused: "question-policy-changed" };
+		return { claim: record, generation };
+	}
+	if (job?.questionAnswer !== undefined) {
+		const { id, generation } = job.questionAnswer ?? {};
+		const got = await store.read(id);
+		if (got.error) return { error: got.error };
+		if (got.newer) return { newer: true };
+		if (!got.ok || !got.record) return { refused: "question-state-unavailable" };
+		const record = got.record;
+		if ((record.state === "answered" || record.state === "claimed") && typeof job.id === "string" && record.answer?.decisionId === job.id) return { rebind: record };
+		if (record.state === "answered" || record.state === "claimed") return { refused: "question-already-answered", record };
+		if (record.state !== "open" || record.generation !== generation || record.mode !== "fresh") return { refused: "question-superseded", record };
+		const reply = readReply(job.trigger?.comment?.body);
+		const decision = record.options === "approve-decline" ? reply.decision : null;
+		if (record.options === "approve-decline" && decision === null) return { refused: "question-superseded", record };
+		const actor = approvalActor(job);
+		if (!actor || reply.text.trim() === "" || Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) return { refused: "question-state-unavailable", record };
+		return { bind: record, answer: { jobId: job.id, text: reply.text, decision, actor } };
+	}
+	if (!isAnswerCandidate(job)) return { pass: true };
+	if (typeof job.id === "string") {
+		const mine = await store.answeredBy(job.id);
+		if (mine.error) return { error: mine.error };
+		if (mine.refused === "question-newer") return { newer: true };
+		if (mine.ok && mine.record && (mine.record.state === "answered" || mine.record.state === "claimed")) return { rebind: mine.record };
+	}
+	const open = await store.openOnItem(job);
+	if (open.error) return { error: open.error };
+	if (!open.ok) return { pass: true };
+	const before = Number.isSafeInteger(queuedAt) ? queuedAt : now();
+	// Bound by when the question last OPENED, never its latest ask: a reply written while it was open still answers it
+	// after a re-ask (a push that runs the review again) lands before the reply's pickup.
+	const candidates = open.records.filter((record) => record.mode === "fresh" && (Number.isSafeInteger(record.openedAt) ? record.openedAt : record.askedAt) < before);
+	if (candidates.length === 0) return { pass: true };
+	const reply = readReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase });
+	const actor = approvalActor(job);
+	if (!actor) {
+		log("question_answer_skipped", { reason: "no-actor" });
+		return { pass: true };
+	}
+	for (const record of candidates) {
+		// With approve-decline, only a decision binds: any other request on the item runs as it would have.
+		if (record.options === "approve-decline" && reply.decision === null) continue;
+		if (reply.text.trim() === "") continue;
+		if (Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) {
+			log("question_answer_skipped", { reason: "too-long" });
+			return { pass: true };
+		}
+		return { bind: record, answer: { jobId: job.id, text: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, actor } };
+	}
+	return { pass: true };
+}
+
 /**
  * `store` is makeQuestionStore's; `checkPolicy` is makeCheckQuestionPolicy's; `enqueueContinuation(record)` queues
  * `continuationFields(record)` on the record's queue and returns `{ jobId }` (or throws: infrastructure); `readItem(record)`
@@ -171,13 +266,6 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, fs =
  */
 export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now(), host = null, enqueueContinuation, readItem = null, comment = async () => {}, log = () => {} } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
-	const policyOf = async (record) => {
-		try {
-			return (await checkPolicy({ triggerIndex: record.triggerIndex, configDigest: record.configDigest })) ?? { unavailable: true };
-		} catch {
-			return { unavailable: true };
-		}
-	};
 	const itemJob = (record) => ({ kind: record.kind, repo: record.repo, target: { ...record.target }, ...(record.projectId !== undefined ? { projectId: record.projectId } : {}), ...(record.azure !== undefined ? { azure: record.azure } : {}) });
 
 	/** Bind an answer to one open fresh record. `{ answered }`, `{ refused }`, `{ newer }` or `{ error }`. */
@@ -207,33 +295,6 @@ export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now()
 		return { answered: { record, continuation: questionContinuationJobId(record), retried: true } };
 	};
 
-	const continuation = async (job) => {
-		const { id, generation } = job.questionContinuation ?? {};
-		const got = await store.read(id);
-		if (got.error) return { error: got.error };
-		if (got.newer) return { newer: true };
-		if (!got.ok || !got.record) return { refused: "question-state-unavailable" };
-		const record = got.record;
-		const mine = typeof job.id === "string" && record.answer?.continuation === job.id;
-		if (record.generation !== generation || !mine) return { refused: "question-superseded", record };
-		if (record.state === "withdrawn" && record.closed?.cause === "policy") return { refused: "question-policy-changed", record };
-		if (record.state !== "answered" && record.state !== "claimed") return { refused: "question-superseded", record };
-		// The live trigger, again, before anything is spent: the answer cannot keep a question whose asker the operator
-		// changed or removed. A changed policy withdraws the record (its one comment), an unreadable file retries.
-		const policy = await policyOf(record);
-		if (policy.newer) return { newer: true };
-		if (policy.unavailable) return { error: "question-policy-unavailable" };
-		if (!policy.ok) {
-			const withdrawn = await store.withdraw({ id: record.id, cause: "policy" });
-			if (withdrawn.error) return { error: withdrawn.error };
-			return { refused: "question-policy-changed", record: withdrawn.record ?? record };
-		}
-		const claimed = await store.claim({ id: record.id, generation, jobId: job.id });
-		if (claimed.error) return { error: claimed.error };
-		if (!claimed.ok) return claimed.refused === "question-newer" ? { newer: true } : { refused: "question-superseded", record };
-		return { continuation: { record: claimed.record, question: questionEventBlock(claimed.record), commentBody: claimed.record.answer?.text ?? "" } };
-	};
-
 	return {
 		store,
 		/**
@@ -242,56 +303,24 @@ export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now()
 		 * questions a forge comment can answer: one asked after it was written was not what it answered.
 		 */
 		async before(job, { queuedAt = null } = {}) {
-			if (job?.questionContinuation !== undefined) return continuation(job);
-			if (job?.questionAnswer !== undefined) {
-				const { id, generation } = job.questionAnswer ?? {};
-				const got = await store.read(id);
-				if (got.error) return { error: got.error };
-				if (got.newer) return { newer: true };
-				if (!got.ok || !got.record) return { refused: "question-state-unavailable" };
-				const record = got.record;
-				if ((record.state === "answered" || record.state === "claimed") && typeof job.id === "string" && record.answer?.decisionId === job.id) return rebind(record);
-				if (record.state === "answered" || record.state === "claimed") return { refused: "question-already-answered", record };
-				if (record.state !== "open" || record.generation !== generation || record.mode !== "fresh") return { refused: "question-superseded", record };
-				const reply = readReply(job.trigger?.comment?.body);
-				const decision = record.options === "approve-decline" ? reply.decision : null;
-				if (record.options === "approve-decline" && decision === null) return { refused: "question-superseded", record };
-				const actor = approvalActor(job);
-				if (!actor || reply.text.trim() === "" || Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) return { refused: "question-state-unavailable", record };
-				return bind(record, { jobId: job.id, text: reply.text, decision, actor });
+			// The reads and the answer are `decideQuestionPickup`'s (issue #1140), shared with the trigger edit preview; the
+			// writes they lead to are made here, and only here.
+			const decided = await decideQuestionPickup(job, { queuedAt, store, checkPolicy, now, log });
+			if (decided.bind) return bind(decided.bind, decided.answer);
+			if (decided.rebind) return rebind(decided.rebind);
+			if (decided.withdraw) {
+				const withdrawn = await store.withdraw({ id: decided.withdraw.id, cause: "policy" });
+				if (withdrawn.error) return { error: withdrawn.error };
+				return { refused: "question-policy-changed", record: withdrawn.record ?? decided.withdraw };
 			}
-			if (!isAnswerCandidate(job)) return { pass: true };
-			if (typeof job.id === "string") {
-				const mine = await store.answeredBy(job.id);
-				if (mine.error) return { error: mine.error };
-				if (mine.refused === "question-newer") return { newer: true };
-				if (mine.ok && mine.record && (mine.record.state === "answered" || mine.record.state === "claimed")) return rebind(mine.record);
+			if (decided.claim) {
+				const record = decided.claim;
+				const claimed = await store.claim({ id: record.id, generation: decided.generation, jobId: job.id });
+				if (claimed.error) return { error: claimed.error };
+				if (!claimed.ok) return claimed.refused === "question-newer" ? { newer: true } : { refused: "question-superseded", record };
+				return { continuation: { record: claimed.record, question: questionEventBlock(claimed.record), commentBody: claimed.record.answer?.text ?? "" } };
 			}
-			const open = await store.openOnItem(job);
-			if (open.error) return { error: open.error };
-			if (!open.ok) return { pass: true };
-			const before = Number.isSafeInteger(queuedAt) ? queuedAt : now();
-			// Bound by when the question last OPENED, never its latest ask: a reply written while it was open still answers it
-			// after a re-ask (a push that runs the review again) lands before the reply's pickup.
-			const candidates = open.records.filter((record) => record.mode === "fresh" && (Number.isSafeInteger(record.openedAt) ? record.openedAt : record.askedAt) < before);
-			if (candidates.length === 0) return { pass: true };
-			const reply = readReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase });
-			const actor = approvalActor(job);
-			if (!actor) {
-				log("question_answer_skipped", { reason: "no-actor" });
-				return { pass: true };
-			}
-			for (const record of candidates) {
-				// With approve-decline, only a decision binds: any other request on the item runs as it would have.
-				if (record.options === "approve-decline" && reply.decision === null) continue;
-				if (reply.text.trim() === "") continue;
-				if (Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) {
-					log("question_answer_skipped", { reason: "too-long" });
-					return { pass: true };
-				}
-				return bind(record, { jobId: job.id, text: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, actor });
-			}
-			return { pass: true };
+			return decided;
 		},
 
 		/**
@@ -397,7 +426,7 @@ export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now()
 				}
 				if (!got.ok || !got.record || got.record.state !== "open") continue;
 				const record = got.record;
-				const policy = await policyOf(record);
+				const policy = await policyOf(checkPolicy, record);
 				if (policy.refused === "question-policy-changed") {
 					const withdrawn = await store.withdraw({ id, cause: "policy" });
 					if (withdrawn.ok) {

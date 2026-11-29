@@ -4,7 +4,7 @@ import { triggerWhoMayFire } from "../../trigger-policy.mjs";
 import { TRIGGER_GETS_WORDS } from "../../trigger-gets-view.mjs";
 import { CARD_FIELDS } from "../../trigger-edit-core.mjs";
 import { triggerGetsDrawn, triggerGetsHolds } from "./trigger-gets.mjs";
-import { outcomeWord, reasonWords, recordReason, refusalLine } from "../../words.mjs";
+import { PICKUP_REFUSAL_WHY, outcomeWord, reasonWords, recordReason, refusalLine } from "../../words.mjs";
 import { planTriggerAdd } from "../../write-plans.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
@@ -454,13 +454,20 @@ function skewText(d) {
   return n === 0 ? SKEW_UNKNOWN_TEXT : `At least ${jobs} The queue check was incomplete.`;
 }
 /**
- * One refused job's row: the field it lacks, its count of wait conditions, or, from the pool check (issue #1078), the
- * worker's own reason, said as the edit preview says it. A row with none of them reads "trigger changed".
+ * One refused job's row: the field it lacks, its count of wait conditions, or, from the pool check (issue #1078) or the
+ * question check (issue #1140), the worker's own reason, said as the edit preview says it (`PICKUP_REFUSAL_WHY`). A row
+ * with none of them reads "trigger changed".
  */
 function skewRowText(job) {
-  if (typeof job.reason === "string") return `${job.reason} (its model pool)`;
+  if (typeof job.reason === "string") return Object.hasOwn(PICKUP_REFUSAL_WHY, job.reason) ? `${job.reason} (${PICKUP_REFUSAL_WHY[job.reason]})` : job.reason;
   return job.field ?? job.conditions ?? "trigger changed";
 }
+/**
+ * What a change does to the questions a trigger that asks in fresh mode asked (issue #1140): the question check holds each
+ * to the trigger's event type, forge, flow and ask mode (`entryQuestionDigest`), at its next check for an open one and at
+ * the pickup of the run an answer queued.
+ */
+export const QUESTION_RECHECK_TEXT = "A question this trigger asked is withdrawn at its next check, and the run its answer queued is refused, once this trigger's event, forge, flow or ask mode changes.";
 export function triggerChange(v) {
   const t = trigger(v);
   return card(
@@ -470,7 +477,7 @@ export function triggerChange(v) {
         change here, unless this trigger has gained a narrowing field the job
         lacks, such as a list of models, a cap or a server: then it is refused.`}
         Random jobs recheck this trigger's current pool and allowed-model list before starting.
-        A changed pool or a candidate no longer allowed refuses the old queued policy.
+        A changed pool or a candidate no longer allowed refuses the old queued policy.${t?.awaitInput === true && t?.resume !== true ? ` ${QUESTION_RECHECK_TEXT}` : ""}
         Adding or deleting a row renumbers the rows after it.
       </p>
       <p>

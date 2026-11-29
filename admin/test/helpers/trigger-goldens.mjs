@@ -114,6 +114,11 @@ export const TRIGGER_DRAW = {
     trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], models: ["google/gemini-2.5-flash"], modelSelection: { strategy: "random", candidates: ["google/gemini-2.5-flash"] } },
     skew: { rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "model-selection-policy-changed" }, { jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }], queued: [{ jobId: "gh-4f21", queue: "pi-jobs" }, { jobId: "gh-c9e1", queue: "pi-jobs" }], incomplete: false },
   }),
+  // Issue #1140: a continuation in line the file refuses now, by the question check's reason, beside one a field refuses.
+  "trigger-question-refused.operator": () => triggerGolden({
+    trigger: { type: "comment", index: 0, forge: "github", flow: "fix", phrase: "@pi", awaitInput: true },
+    skew: { rows: [{ jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }, { jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs", reason: "question-policy-changed" }], queued: [{ jobId: "gh-c9e1", queue: "pi-jobs" }, { jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs" }], incomplete: false },
+  }),
   // Issue #918: a trigger whose jobs may reach a device: the By hand row, at the end, and nothing else moves.
   "trigger-private-endpoints.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["hil"], privateEndpoints: ["bench-device"] } }),
   "trigger-spent.operator": () =>

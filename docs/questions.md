@@ -122,6 +122,21 @@ Where a question shows ([console.md](console.md)):
 
 `pi-dispatch status --target owner/repo#12` lists the item's open questions beside its jobs.
 
+## A trigger that changes
+
+A question belongs to the trigger that asked it, as that trigger was then: its event, its forge, its flow and how it asks
+(fresh or resume mode). Change any of them, or remove the trigger, and the question is withdrawn as
+`question-policy-changed`, with the fixed comment on its item:
+
+- an open question at its next check (the worker looks at each open question about every half hour);
+- an answered one when its new run is picked up: that run is refused before it spends anything.
+
+A change to anything else, such as a model, a cap, a secret or a limit, keeps the question, and the new run runs under the
+trigger as it is then. In the console, the preview of a flow edit on a trigger's card says how many of its open questions
+the change withdraws and names each new run in line it refuses ([the edit preview](console.md#what-a-triggers-jobs-get)).
+A reply on a trigger with a random pool meets the pool check first, so after a pool edit it is refused as
+`model-selection-policy-changed` and answers nothing.
+
 ## Lifecycle at a glance
 
 | State | Means | Shown |

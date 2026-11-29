@@ -56,6 +56,21 @@ test("a job in line its pool no longer allows reads as the pool check's reason, 
  assert.match(change,/\/run\?id=gh-1[^]*?: mcp<\/p>/);
  assert.doesNotMatch(change,/trigger changed/);
 });
+test("a continuation in line its asker no longer matches reads as the question check's reason, beside a pool row and a skew row (issue #1140)",async()=>{
+ const { QUESTION_RECHECK_TEXT, triggerChange } = await import("../src/console/panels/trigger.mjs");
+ const trigger={type:"pull_request",index:0,forge:"github",flow:"review",action:["opened"],awaitInput:true};
+ const view={query:{index:0},role:"viewer",data:{snapshot:{triggers:{triggers:[trigger]}},triggerDetail:{trigger,skewed:[{jobId:"gh-1",queue:"pi-jobs",field:"mcp"},{jobId:"gh-2",queue:"pi-jobs",reason:"model-selection-policy-changed"},{jobId:"gh-question-cccccccccccc-1",queue:"pi-jobs",reason:"question-policy-changed"}],skewIncomplete:false}}};
+ const change=String(triggerChange(view));
+ assert.match(change,/3 jobs in view would be refused now\./);
+ assert.match(change,/\/run\?id=gh-question-cccccccccccc-1[^]*?: question-policy-changed \(the trigger that asked its question\)<\/p>/);
+ assert.match(change,/\/run\?id=gh-2[^]*?: model-selection-policy-changed \(its model pool\)<\/p>/);
+ assert.match(change,/\/run\?id=gh-1[^]*?: mcp<\/p>/);
+ assert.doesNotMatch(change,/trigger changed/);
+ const recheck=QUESTION_RECHECK_TEXT.replaceAll("'","&#39;");
+ assert.ok(change.includes(recheck),"a trigger that asks in fresh mode says what a change does to its questions");
+ // Resume mode's answer resumes the asking run, and a trigger that asks nothing has no question: neither says it.
+ for(const other of [{...trigger,resume:true},{...trigger,awaitInput:false}]) assert.ok(!String(triggerChange({...view,data:{...view.data,snapshot:{triggers:{triggers:[other]}},triggerDetail:{...view.data.triggerDetail,trigger:other}}})).includes(recheck),JSON.stringify(other));
+});
 test("unloaded trigger files show the newest named doctor result and never fabricate empty queue or skew facts",async()=>{
  const { triggerGolden } = await import("./helpers/trigger-goldens.mjs");
  const page=String(await triggerGolden({invalid:true}));
