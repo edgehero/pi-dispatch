@@ -27,6 +27,7 @@ import { recordReasonOf } from "./record-reason.mjs";
 import { recordedArtifacts } from "./artifacts-record.mjs";
 import { WATCH_ID_RE } from "./watch-contract.mjs";
 import { recordedWatchDecision } from "./watch-record.mjs";
+import { QUESTION_CUES, QUESTION_MODES, QUESTION_WITHDRAW_MAX } from "./question-contract.mjs";
 // pi's provider key variables, the generated data-only table (issue #998: the one names a `run-secret` source may carry).
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 
@@ -163,6 +164,15 @@ export function parseExitQuestionRefDigest(text) {
 }
 
 /**
+ * Issue #917: the digest of the question file a completed run wrote (`question.json`, its ask and its withdrawals), or
+ * null. Only the log sink's authenticated branch may hand it on; the worker reads the file only when this matches it.
+ */
+export function parseExitAskDigest(text) {
+	const line = decisiveExitLine(text);
+	return line?.code === 0 && /^[a-f0-9]{64}$/.test(line?.askDigest ?? "") ? line.askDigest : null;
+}
+
+/**
  * Recover the agent's turn count from buffered container stdout, or `null` if it is not reported.
  *
  * The stream interleaves docker/agent noise and other JSON events (`pi_auto_retry`) with the runner's
@@ -289,6 +299,24 @@ export function parseExitApproval(text) {
 }
 
 /** The audit contains host-validated identifiers only; rebuild it so tool arguments cannot add text. */
+/**
+ * Issue #917 (INT-RUN-HISTORY-FILE-CONTRACT): the question a run asked, answered or continued, as the record carries it,
+ * REBUILT here: the record's id (a 64-hex digest of the item, flow and key, never the key itself, which a model chose),
+ * its generation, the run's role, the mode and the cue, each a closed word or an integer, so the record stays PII-free by
+ * construction. Null for anything else. The console reads the question's state from the store by this id, never from
+ * the run's outcome.
+ */
+export function questionRecordOf(value) {
+	if (!value || typeof value !== "object" || !/^[0-9a-f]{64}$/.test(value.id ?? "") || !Number.isSafeInteger(value.generation) || value.generation < 1 || !["ask", "answer", "continue"].includes(value.role) || !QUESTION_MODES.includes(value.mode) || !QUESTION_CUES.includes(value.cue)) return null;
+	return { id: value.id, generation: value.generation, role: value.role, mode: value.mode, cue: value.cue };
+}
+
+/** Issue #917: the ids of the questions a completed run withdrew, distinct 64-hex digests, at most eight; null for none. */
+export function questionsWithdrawnOf(value) {
+	if (!Array.isArray(value) || value.length === 0 || value.length > QUESTION_WITHDRAW_MAX || value.some((id) => typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id)) || new Set(value).size !== value.length) return null;
+	return [...value];
+}
+
 export function approvalRecordOf(value) {
 	if (!value || !/^[0-9a-f]{64}$/.test(value.requestId ?? "") || typeof value.action !== "string" || !/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/.test(value.action) || value.action.length > 80) return null;
 	if (value.decision !== undefined && (!["approved", "declined", "question"].includes(value.decision) || !["forge", "operator", "panel", "system"].includes(value.actorKind) || !/^(?:[0-9a-f]{64}|expiry|revocation)$/.test(value.actorId ?? "") || !Number.isSafeInteger(value.decidedAt) || value.decidedAt < 0)) return null;
@@ -1388,6 +1416,10 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		dollars: dollarsOf(source.dollars),
 		...(recordedWatchDecision(data.watch?.decision ?? source.decision) ? { decision: recordedWatchDecision(data.watch?.decision ?? source.decision) } : {}),
 		...(approvalRecordOf(source.approval) ? { approval: approvalRecordOf(source.approval) } : {}),
+		// Issue #917: the question this run asked, answered or continued, and the ones it withdrew. Conditional, approval's
+		// rule: a run that touched no question keeps exactly the record it had.
+		...(questionRecordOf(source.question) ? { question: questionRecordOf(source.question) } : {}),
+		...(questionsWithdrawnOf(source.questionsWithdrawn) ? { questionsWithdrawn: questionsWithdrawnOf(source.questionsWithdrawn) } : {}),
 		// The refusal's detail (PR #558, the end-of-round check of #501 and #502): which rule of the reason refused the job, the same fixed token
 		// the worker's log line carries, e.g. `overlay-link` under `model-unknown`, so the drill-in can tell the
 		// deployment's file from the job's model. Additive, nullable, an explicit literal, TAIL position after `dollars`
@@ -1914,6 +1946,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			const approval = parseExitApproval(exitText);
 			const answerDraftDigest = keyed && exitAuth === "verified" ? parseExitAnswerDraftDigest(exitText) : null;
 			const questionRefDigest = keyed && exitAuth === "verified" ? parseExitQuestionRefDigest(exitText) : null;
+			const askDigest = keyed && exitAuth === "verified" ? parseExitAskDigest(exitText) : null;
 			const exitLineCode = parseExitCode(exitText);
 			const exitWhy = parseExitWhy(exitText);
 			const exitCostRefusal = parseExitCostRefusal(exitText);
@@ -1968,7 +2001,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 			// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 			// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(keyed ? { exitAuth } : {}) };
+			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(keyed ? { exitAuth } : {}) };
 		}
 
 		return { write, close };

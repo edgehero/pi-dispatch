@@ -41,7 +41,7 @@ import { releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 import { isFinalOutcome, settleInbox } from "./inbox-settle.mjs";
-import { makeAwaitKeeper } from "./held-settle.mjs";
+import { holdsReplies, makeAwaitKeeper } from "./held-settle.mjs";
 import { effectiveJobLimits, malformedJobLimits, WALL_CLOCK_FALLBACK_MS } from "./job-limits.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { LocalEventWait } from "./local-event-runtime.mjs";
@@ -660,7 +660,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Whether the take ran at all: the backstop settle then only drops (a take whose close failed already answered).
 		let heldTakeRan = false;
 		const takeHeldReplies = async () => {
-			if (job.data?.awaitInput !== true || typeof deps?.takeHeld !== "function") return null;
+			if (!holdsReplies(job.data) || typeof deps?.takeHeld !== "function") return null;
 			heldTakeRan = true;
 			await awaitKeeper?.stop();
 			heldTaken = await deps.takeHeld({ job });
@@ -2098,7 +2098,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// so a reply posted between the agent's question and the park is held instead of being deduplicated against this
 		// run or dropped for the missing marker. Only with a wired settle (unwired, a held reply would never be answered)
 		// and a Valkey client that can hold one. Never throws.
-		if (job.data?.awaitInput === true && typeof deps?.settleHeld === "function" && typeof redis?.multi === "function" && typeof redis?.eval === "function") {
+		if (holdsReplies(job.data) && typeof deps?.settleHeld === "function" && typeof redis?.multi === "function" && typeof redis?.eval === "function") {
 			awaitKeeper = makeAwaitKeeper({ redis, job, host: hostName || "worker", now, log: deps?.log ?? (() => {}) });
 			await awaitKeeper.start().catch(() => {});
 		}
@@ -2169,6 +2169,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 
 			const result = await runJob(effectiveJob, {
 				queueJobId: String(job.id),
+				// Issue #917: when the job was queued (the bound on which questions a forge comment can answer) and the queue it
+				// came from (where a fresh-mode question's continuation goes). Deps, never job fields.
+				...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}),
+				...(typeof job.queueName === "string" ? { queueName: job.queueName } : {}),
 				// Issue #888: the job's limits and the three hooks its activity watch needs. A dep, never a field of the job:
 				// the job's data is what a recovery re-enqueues, and a worker-computed value must not ride into the queue.
 				activityLimits: jobLimitsNow,

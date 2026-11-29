@@ -378,6 +378,21 @@ export function makeRunContainer({
 			}
 		}
 		if (steerAsked && steerSkipped === null && transcriptDir === null) steerSkipped = "no-transcript";
+		// Issue #917: a fresh-mode question (`run.awaitInput` without `run.resume`) hands the worker its file beside the session
+		// file, in the per-job session folder, the one writable folder every venue brings back (a bind on docker, podman and
+		// openshell-bind; an in-out transfer on openshell, which downloads it after the exec). Staged here with the module's own
+		// `stageLiveFile` when no live file was, never the venue's `stageLive` seam: a copying venue nulls that seam because no
+		// host tail can read the file while the job runs, and nothing tails this one; it is read after the run. A folder that
+		// cannot be staged leaves the job unarmed, said in the log, rather than armed into the runner's refusal.
+		const freshAsk = job.awaitInput === true && job.resume !== true && !job.answerDraft;
+		if (freshAsk && transcriptDir === null) {
+			try {
+				transcriptDir = stageLiveFile(prepared.jobDir)?.hostDir ?? null;
+			} catch {
+				transcriptDir = null;
+			}
+			if (transcriptDir === null) log("question_folder_unstaged", { container: name });
+		}
 		// Issue #888: which channel the counters come back on, or null, and why not. Without one the watch is not asked for
 		// at all: the job keeps the processor's 30-minute wall clock (index.mjs), and the record says why (`limits.why`).
 		const activityChannel = !activityWanted ? null : stdioArmed ? "stdio" : activityByFile && transcriptDir ? "file" : null;
@@ -604,7 +619,9 @@ export function makeRunContainer({
 			// Issue #625: whether the runner offers the tool a parked run ends on. Only beside a staged transcript: the
 			// runner refuses the flag without one (await-input-without-session), so a job whose resume degraded to no
 			// mount is not armed into that refusal.
-			awaitInput: job.awaitInput === true && prepared.session ? true : undefined,
+			// Issue #917: a trigger without run.resume asks in fresh mode, which needs only the session folder its question file
+			// goes in (staged above for every such job), never a transcript.
+			awaitInput: job.awaitInput === true && prepared.session ? true : freshAsk && transcriptDir ? "fresh" : undefined,
 			approvalGates: job.gates ?? null,
 			approvalDecision: job.approvalDecision ?? null,
 			// Issue #644: whether the runner offers `report_progress`, off `job` like awaitInput (env-allowlist.mjs maps it to
@@ -1370,6 +1387,8 @@ export function makeRunContainer({
 				let approval = null;
 				let answerDraftDigest = null;
 				let questionRefDigest = null;
+				// Issue #917: the question file's digest, off a signed completed line only; the processor reads the file with it.
+				let askDigest = null;
 				// Issue #501 (PR #542's review, round 3): the decisive exit line's own `code` (decisiveExitLine), which the
 				// dollar settlement compares with the container's real exit code before it trusts that line's cost.
 				let exitLineCode = null;
@@ -1403,7 +1422,7 @@ export function makeRunContainer({
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null } = await sink.close());
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null } = await sink.close());
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1412,6 +1431,7 @@ export function makeRunContainer({
 					context = null;
 					exitReason = null;
 					approval = null;
+					askDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
 					exitCostRefusal = null;
@@ -1439,6 +1459,7 @@ export function makeRunContainer({
 					context = null;
 					exitReason = null;
 					approval = null;
+					askDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
 					exitCostRefusal = null;
@@ -1458,6 +1479,10 @@ export function makeRunContainer({
 				const auth = exitKey !== null ? { exitAuth: exitAuthResult } : {};
 				if (job.answerDraft && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(answerDraftDigest ?? "")) Object.defineProperty(prepared, "answerDraftDigest", { value: answerDraftDigest, configurable: true });
 				if (job.awaitInput && code === 0 && exitReason === "awaiting-input" && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(questionRefDigest ?? "")) Object.defineProperty(prepared, "questionRefDigest", { value: questionRefDigest, configurable: true });
+				// Issue #917: the question file's digest rides the result only off a verified completed line of a job armed to ask,
+				// so a line from a runner the worker did not arm, or an unsigned one, hands over nothing. The file is read by the
+				// processor once a copying venue has brought the session folder back (question-runtime.mjs readQuestionHandoff).
+				const asked = job.awaitInput === true && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(askDigest ?? "") ? { askDigest } : {};
 				// `exitWhy` only when the line named one, so every other run resolves the object it always did, and its numbers
 				// (`exitCostRefusal`, issue #985) the same.
 				// Issue #1106: the provider's message only off a verified line, with every secret this attempt held taken out by its
@@ -1494,7 +1519,7 @@ export function makeRunContainer({
 				// resolves the object it always did, and the processor's image-only value stands.
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
 			});
 		});
 

@@ -375,6 +375,37 @@ test("run.awaitInput reaches the container as PI_AWAIT_INPUT=1 only beside a sta
 	assert.ok(!(await withSession(JOB, { ...PREPARED, session })).some((a) => String(a).startsWith("PI_AWAIT_INPUT")));
 });
 
+test("issue #917: a fresh-mode ask stages the per-job session folder and arms PI_AWAIT_INPUT=fresh, even where the venue copies", { skip }, async () => {
+	const jobDir = tempDir("pi-rc-fresh-");
+	const rec = {};
+	// `stageLive: null`, a copying venue's seam: the fresh ask stages its own folder, never through the live tail.
+	const runContainer = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, packagePaths: STAGED, spawnFn: fakeSpawn(rec), stageLive: null });
+	await runContainer({ job: { ...JOB, kind: "github", awaitInput: true }, prepared: { ...PREPARED, jobDir }, name: "j1", signal: new AbortController().signal });
+	const env = containerEnvOf(rec.args, rec.opts);
+	assert.equal(env.PI_AWAIT_INPUT, "fresh", "fresh mode, not the resume value");
+	assert.equal(typeof env.PI_SESSION_FILE, "string", "the question file's folder is named to the runner");
+	assert.ok(existsSync(join(jobDir, "session")), "the per-job session folder exists on the host");
+	assert.ok(rec.args.map(String).some((a) => a.includes(join(jobDir, "session"))), "and it is the folder the container writes into");
+	// Resume mode beside a staged transcript is the old value; a job that cannot ask is not armed.
+	const rec2 = {};
+	await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, packagePaths: STAGED, spawnFn: fakeSpawn(rec2), stageLive: null })({ job: { ...JOB, kind: "github", awaitInput: true, resume: true }, prepared: { ...PREPARED, jobDir, session: { key: "k", hostDir: join(jobDir, "session"), resume: true, reason: "resumed" } }, name: "j2", signal: new AbortController().signal });
+	assert.equal(containerEnvOf(rec2.args, rec2.opts).PI_AWAIT_INPUT, "1");
+	const rec3 = {};
+	await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, packagePaths: STAGED, spawnFn: fakeSpawn(rec3), stageLive: null })({ job: { ...JOB, kind: "github" }, prepared: { ...PREPARED, jobDir }, name: "j3", signal: new AbortController().signal });
+	assert.equal(containerEnvOf(rec3.args, rec3.opts).PI_AWAIT_INPUT, undefined);
+});
+
+test("issue #917: the question file's digest reaches the result only off a verified completed line of a job armed to ask", { skip }, async () => {
+	const digest = "d".repeat(64);
+	const signed = { turns: null, tokens: null, session: null, usage: null, context: null, exitReason: "awaiting-input", exitLineCode: 0, askDigest: digest, exitAuth: "verified" };
+	const run = async (sink, job = { ...JOB, awaitInput: true }) => await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawnStdin({}, 0), mintExitKey: () => MINTED, stageLive: null, openJobLog: () => ({ write() {}, close: async () => sink }) })({ job, prepared: PREPARED, name: "j1", signal: new AbortController().signal, exitAuth: true });
+	assert.equal((await run(signed)).askDigest, digest);
+	assert.equal(Object.hasOwn(await run({ ...signed, exitAuth: "unverified" }), "askDigest"), false, "an unsigned line hands over no question file");
+	assert.equal(Object.hasOwn(await run(signed, JOB), "askDigest"), false, "a job the worker did not arm to ask hands over none");
+	const unkeyed = await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawnStdin({}, 0), stageLive: null, openJobLog: () => ({ write() {}, close: async () => ({ ...signed, exitAuth: undefined }) }) })({ job: { ...JOB, awaitInput: true }, prepared: PREPARED, name: "j1", signal: new AbortController().signal });
+	assert.equal(Object.hasOwn(unkeyed, "askDigest"), false, "no key issued: no signed line, no question file");
+});
+
 test("the recover and recovering call options reach the container as PI_RECOVER=1 and PI_RECOVERING=1 only when true (issue #645)", { skip }, async () => {
 	const argv = async (job, opts) => {
 		const rec = {};

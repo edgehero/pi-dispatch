@@ -4,6 +4,17 @@ import { runIdOf } from "./recovery-queue.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 import * as heldModule from "./held-replies.mjs";
 
+
+/**
+ * Whether a job's replies are held while it runs and taken by its park (issue #638): a RESUME-mode ask only (issue #917).
+ * A fresh-mode question (`run.awaitInput` without `run.resume`) keeps no conversation to continue, so a reply to it is an
+ * ordinary comment, bound as its answer at pickup (question-runtime.mjs): no keeper registers it and no park takes it.
+ * The settle's backstop close stays on every job armed to ask (`settleHeld`), since closing a list holds nothing.
+ */
+export function holdsReplies(data) {
+	return data?.awaitInput === true && data?.resume === true;
+}
+
 /**
  * The worker's side of held replies (issue #638, DES-AWAIT-INPUT-ENDS-THE-JOB; the keys and the scripts are
  * held-replies.mjs's): a keeper that keeps an awaitInput run reachable while it runs, the take inside the park that
@@ -228,6 +239,8 @@ export function makeHeldSettle({ redis, queues, comment = async () => {}, log = 
 	// job anyway and contradict it (review round 2): after a take, the backstop only ever drops.
 	async function settleHeld({ job, runId = runIdOf(job), result = null, error = null, queueName = null, afterTake = false } = {}) {
 		try {
+			// Every job armed to ask, either mode: the backstop only closes a list and drops what it held, so it stays for a
+			// fresh-mode job too, where no keeper registers one (`holdsReplies`) and a list left by an earlier payload is shut.
 			if (job?.data?.awaitInput !== true) return null;
 			if (!isFinalOutcome({ job, result, error })) return null;
 			if (runId === null || runId === undefined || runId === "") return null;
@@ -245,7 +258,7 @@ export function makeHeldSettle({ redis, queues, comment = async () => {}, log = 
 
 	settleHeld.take = async function takeHeld({ job, runId = runIdOf(job), queueName = null } = {}) {
 		try {
-			if (job?.data?.awaitInput !== true) return null;
+			if (!holdsReplies(job?.data)) return null;
 			if (runId === null || runId === undefined || runId === "") return null;
 			// `parked`: the close also raises the target's parked marker (held-replies.mjs), so a reply delivered after the run
 			// left its target is routed as a parked reply rather than dropped for the label it raced.

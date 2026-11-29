@@ -73,7 +73,7 @@ test("a local command run can be none of the things that need a kept directory l
 		["resume", true, /combining run\.command and run\.resume is not yet covered/],
 		["recover", true, /run\.recover is only available on a forge trigger/],
 		["steer", true, /run\.steer cannot be set beside run\.command/],
-		["awaitInput", true, /run\.awaitInput needs run\.resume: true beside it/],
+		["awaitInput", true, /run\.awaitInput needs an issue or pull request to ask its question on, and a local run \(a cron trigger or a local event\) has none/],
 		["gates", ["deploy"], /run\.gates requires a resumable forge flow/],
 	];
 	for (const [key, value, sentence] of refusals) {

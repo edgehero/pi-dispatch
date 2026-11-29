@@ -24,7 +24,7 @@ import {
 	resetClosedHeld,
 	unregisterAwaitLive,
 } from "../src/held-replies.mjs";
-import { AWAIT_KEEPER_POLL_MS, HELD_EXTRA_REPLY, HELD_LOOKBACK_MS, HELD_RESUME_FAILED_REPLY, isParkedOutcome, makeAwaitKeeper, makeHeldSettle } from "../src/held-settle.mjs";
+import { AWAIT_KEEPER_POLL_MS, HELD_EXTRA_REPLY, HELD_LOOKBACK_MS, HELD_RESUME_FAILED_REPLY, holdsReplies, isParkedOutcome, makeAwaitKeeper, makeHeldSettle } from "../src/held-settle.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { forgeMessageId, steerTargetKey } from "../src/steer-inbox.mjs";
 
@@ -491,4 +491,12 @@ test("live, end to end (H1): a reply held before the park is the ONE resumed job
 		await q.obliterate({ force: true }).catch(() => {});
 		await q.close();
 	}
+});
+
+test("issue #917: only a resume-mode job holds replies; a fresh-mode ask keeps no transcript for one to resume, so a reply runs as it would have", () => {
+	assert.equal(holdsReplies({ awaitInput: true, resume: true }), true);
+	assert.equal(holdsReplies({ awaitInput: true }), false, "fresh mode: no keeper, no take");
+	assert.equal(holdsReplies({ awaitInput: true, resume: false }), false);
+	assert.equal(holdsReplies({ resume: true }), false, "a job that cannot ask holds nothing");
+	assert.equal(holdsReplies(null), false);
 });

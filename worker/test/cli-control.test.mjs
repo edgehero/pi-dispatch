@@ -804,18 +804,19 @@ test("status --target against a Valkey that answers nothing ends at the same dea
 	const left = silent.asked[0]?.deadlineAt - silent.asked[0]?.calledAt;
 	assert.ok(left > 0 && left <= 300, "the refusal check's PING is held to the deadline");
 	assert.equal(silent.code, 0, "complete false already says the line may be short");
-	assert.deepEqual(silent.status, { item: "owner/repo#12", jobs: [], windows: [], complete: false, unavailableQueues: ["pi-jobs"], discoveryIncomplete: true, queuesMayBeShort: true, fleet: "registry timeout" });
+	// Issue #917: past the deadline the item's questions are not read either, and the line says so rather than list none.
+	assert.deepEqual(silent.status, { item: "owner/repo#12", jobs: [], windows: [], complete: false, unavailableQueues: ["pi-jobs"], questionsUnavailable: "deadline", discoveryIncomplete: true, queuesMayBeShort: true, fleet: "registry timeout" });
 	assert.equal(silent.err, `warning: ${statusShortNote(true)}\n`, "the sentence under the line, as plain status says it (issue #1043)");
 	assert.deepEqual(silent.closed, []);
-	// The discovery answers and the queue does not: the read ends at the deadline, and the probe and the queue drop
-	// their sockets at once.
+	// The discovery answers and the queue does not: the read ends at the deadline, and the probe, the queue and the
+	// question read's client (issue #917) drop their sockets at once.
 	const quiet = await silentStatus({ argv: ["status", "--target", "owner/repo#12"], probeAnswers: true });
 	assert.ok(quiet.ms < 1500, `took ${Math.round(quiet.ms)} ms`);
 	assert.equal(quiet.code, 0);
 	assert.equal(quiet.status.complete, false);
 	assert.deepEqual(quiet.status.unavailableQueues, ["pi-jobs"]);
 	assert.deepEqual(quiet.closed, ["pi-jobs"]);
-	assert.deepEqual(quiet.dropAfter, [0, 0]);
+	assert.deepEqual(quiet.dropAfter, [0, 0, 0]);
 });
 
 test("status --target drops a queue whose Valkey stops answering after it is ready instead of waiting on its QUIT (issue #1003, VALKEY_TEST_URL)", { skip: process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL", timeout: 20_000 }, async () => {
