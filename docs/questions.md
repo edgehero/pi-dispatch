@@ -1,0 +1,195 @@
+# Questions a skill can ask
+
+A skill can stop and ask a person a question from inside a job, and the job continues once the question is answered.
+The question shows in the console, purple, with fixed words ("Awaiting owner decision"), until someone answers it,
+the flow withdraws it, the item closes or merges, it expires after 30 days, or the trigger that asked changes.
+
+This page is the whole feature: the two modes, how to arm them, what the agent calls, how a person answers on each
+forge and in the console, and a worked example for a review skill.
+
+## Two modes
+
+A trigger arms questions with `run.awaitInput: true`. What happens after the question depends on `run.resume`:
+
+| | Resume mode | Fresh mode |
+|---|---|---|
+| Armed by | `run.awaitInput: true` and `run.resume: true` | `run.awaitInput: true` without `run.resume` |
+| The run that asked | ends `completed` / `awaiting-input`, its conversation saved | ends `completed` with no reason: a green run |
+| The answer | resumes the saved conversation ([sessions.md](sessions.md)) | starts a new job of the same trigger, with the question and the answer as its input |
+| Beside a secret | refused, as `run.resume` is ([secrets.md](secrets.md)) | allowed: `run.secrets`, `run.secretFiles` and a project bundle |
+| Refused | where `run.resume` is | on cron, beside `run.command` and beside `run.replicas` |
+| Job image needs | `awaitInput` | `awaitInput`, `questions` and `exitAuth` ([job-image.md](job-image.md)) |
+
+Fresh mode exists for flows that hold a credential. A saved conversation holds whatever a command printed, so
+`run.resume` is refused beside a secret; fresh mode keeps no conversation, so the new job starts from the beginning and
+knows only what the question says.
+
+A file with a fresh-mode trigger is written as triggers file version 13. Older workers wait for an upgrade rather than
+run it ([upgrading.md](upgrading.md)).
+
+## What the agent calls
+
+The agent first posts its question on the issue or pull request with the forge CLI it already uses, so the person sees
+it. Then it calls `await_human_input` on its own, as the only tool call in its message:
+
+| Argument | What it is |
+|---|---|
+| `key` | The question's name: lower case letters, digits and dashes, 48 at most, `default` when left out. Asking again under the same key updates the open question rather than adding another. |
+| `cue` | The words the console shows: `input` (Awaiting input), `decision` (Awaiting decision), `owner-decision` (Awaiting owner decision) or `information` (Awaiting information). |
+| `options` | `free-text`, or `approve-decline` when only `/approve` or `/decline [reason]` answers it. |
+| `question` | A private copy of the question, at most 4,000 characters. Required in fresh mode: the next run knows only what it says. |
+| `questionCommentId` | The posted comment's id, when the forge returned one (see below). |
+
+The console never shows model text: it shows the cue's fixed words. The private copy is kept in the worker's store,
+cleaned of the job's secrets, and shown escaped to an operator on the run page of the run that asked.
+
+`withdraw_question({ key })` says the item no longer needs a question this flow asked in an earlier run, for example
+because the change it asked about was fixed. It does not end the run, and it counts only when the run ends normally: a
+run stopped by a limit or a failure withdraws nothing.
+
+`questionCommentId` names an issue or merge request COMMENT, the id `gh issue comment`, `gh pr comment`, `glab`, `tea`
+or `az` return for one. A pull request review is not a comment: a skill that asked in a review leaves
+`questionCommentId` out. In fresh mode nothing reads it; in resume mode an answer rule reads the comment it names
+([answer-rules.md](answer-rules.md)), and a park without one is passed to it as source unavailable.
+
+## Asking again, and the caps
+
+One question exists per item, flow and key. A review that asks on every push updates the same question: a new
+generation, one more ask, and no new comment. The fixed comment that says how to answer is posted only when a question
+opens. An item holds at most three open questions per flow (a fourth key replaces the oldest) and eight in all.
+
+Only these can change a question: an answer; in resume mode the run that resumed the asking run's own conversation;
+`withdraw_question` from a later run of the same flow on the same item; an operator's withdraw on the console; the
+worker's sweep (expiry, the item merged, closed or gone, a changed trigger); and the cap. An unrelated run on the item,
+a label run or a push without an ask, never clears a question.
+
+## Answering on the forge
+
+An answer is an ordinary comment that starts the item's comment trigger, so it passes that trigger's author rules
+([triggers.md](triggers.md)), and the worker takes it as the answer before it spends anything:
+
+- **Free text**: the next comment that starts the comment trigger, written while the question was open, is the answer
+  (a question asked again keeps the time it opened, so a reply written before a push asked again still answers it).
+  Its text without the phrase becomes the new run's input.
+- **Approve or decline**: only `<phrase> /approve` or `<phrase> /decline [reason]` answers it. Any other request on the
+  item runs as it would have.
+
+The first answer wins. Once a question is answered it is no longer open, so a later reply on the item answers nothing:
+it runs as the ordinary comment job it is, like any other request. Only a true race gets the fixed comment
+`question-already-answered` and starts nothing: two answers taken at the same moment, or a console answer from a page
+drawn before the question was answered. The answer's own run ends `completed` / `question-answered` with no container
+and no spend, and queues the new run once; if that run is retried (the queue could not be reached, or the worker
+restarted), the retry queues the same new run again and ends the same way, never as a paid run. The new run checks the
+trigger again first: one that changed or is gone withdraws the question (`question-policy-changed`).
+
+An answered question waits for its new run at most 30 days. Until the new run takes the answer, the worker queues it
+again every half hour under the same job id, which the queue keeps once; after 30 days the question ends `expired`, and
+the flow may ask again under the same key. So cancelling the queued new run does not hold: the worker queues it again
+until the question is withdrawn or 30 days pass. To stop it, withdraw the question (the Question card of the run page
+offers it to an operator while the new run has not started); a new run still queued is then refused when it is picked
+up, and spends nothing.
+
+The same holds on every forge: [GitHub](github.md), [GitLab](gitlab.md), [Forgejo](forgejo.md) and
+[Azure DevOps](azure-devops.md). An Azure work item's close is not detected yet, so its question waits for an answer, a
+withdraw or its expiry.
+
+## Answering in the console and the terminal
+
+The Parked page lists every open question with its cue, how often it was asked, the run that asked and the item. An
+operator answers it there (an answer box, or Preview approval and Preview decline) or withdraws it, each through a
+preview and a Confirm, recorded in the audit log. The preview shows the cap of the run the answer starts. A viewer sees
+the questions and cannot answer. No agent tool can answer or withdraw a question.
+
+A console answer is also posted on the item, quoted under the operator's token name, as a reply on the forge would be
+and as a resume-mode console answer already is: the item's thread holds every answer, whoever gave it. The preview says
+so before Confirm. Leave anything private out of a console answer, as you would on the forge.
+
+The console reads the newest 200 open questions. Past that, the Parked page and Needs you say how many more are open and
+not shown, and count them.
+
+`pi-dispatch chat <run-id>` on the run that asked opens the reply view for an open fresh question; type the answer, or
+`/approve` or `/decline [reason]`, and Enter previews it ([chat.md](chat.md)).
+
+Where a question shows ([console.md](console.md)):
+
+- **Runs by project**: the run that asked keeps its green completed pill, and the question is the purple parked item
+  beside it, under its cue's words.
+- **Needs you**: a purple row with the cue's words and the item, counted in the headline.
+- **The Parked page**: as above.
+- **The run page**: a Question card says what the question's record says now (open; answered and continued as a run;
+  replaced by a newer one; withdrawn and by whom; closed because the item merged or closed; expired), and the private
+  copy for an operator.
+
+`pi-dispatch status --target owner/repo#12` lists the item's open questions beside its jobs.
+
+## Lifecycle at a glance
+
+| State | Means | Shown |
+|---|---|---|
+| open | waiting for an answer | purple |
+| answered | answered; the new run is queued (queued again every half hour until it takes the answer) | not purple |
+| claimed | answered, and the new run started (or, in resume mode, the conversation resumed) | not purple |
+| withdrawn | by the flow, an operator, or because the trigger changed | not purple |
+| closed | the item merged, closed or is gone | not purple |
+| expired | unanswered 30 days after its latest ask, or answered and never taken by the new run within 30 days | not purple |
+| superseded | replaced by a newer question on the same item and flow (the cap) | not purple |
+
+A question that ends is kept a day past a job's 31 days, so a run page can still say what became of it.
+
+## Worked example: a review that needs the owner
+
+A review skill holds `REVIEW_TOKEN`, so it cannot use `run.resume`. When its verdict is "owner" (the change edits an
+owner-only path), it asks the owner, and the owner's decision starts a new review run that acts on it.
+
+The triggers file, with the comment trigger the answers come through:
+
+```json
+{
+  "version": 13,
+  "triggers": [
+    {
+      "on": { "type": "pull_request", "action": ["opened", "synchronize"] },
+      "run": {
+        "kind": "github",
+        "flow": "review",
+        "secrets": { "REVIEW_TOKEN": "op://ci/review-token" },
+        "awaitInput": true
+      }
+    },
+    { "on": { "type": "comment", "phrase": "@pi" }, "run": { "kind": "github", "flow": "fix" } }
+  ]
+}
+```
+
+`awaitInput` without `resume` is a fresh-mode question, which needs triggers file version 13: a file written by hand
+that holds one declares `"version": 13`, or the loader refuses it. The console and the trigger tools write the version
+for you ([triggers.md](triggers.md#the-files-version)).
+
+In the skill:
+
+1. Review the change as usual.
+2. If the verdict is **owner**: post the review on the pull request (with the reason the owner is needed), then call
+   ```
+   await_human_input({
+     key: "owner-decision",
+     cue: "owner-decision",
+     options: "approve-decline",
+     question: "PR #1360 edits deploy/prod.yaml, an owner-only path. The review found nothing else. Approve the change as it is, or decline with what should change?"
+   })
+   ```
+   The review was posted as a pull request review, not a comment, so `questionCommentId` is left out.
+3. **Otherwise**: if an earlier run asked the owner and the change no longer needs them, call
+   `withdraw_question({ key: "owner-decision" })`, and finish the review as usual.
+4. **On a continuation** (the job's `/job/event.json` has a `question` block): read `question.decision`
+   (`approved` or `declined`) and the owner's words in `comment.body`, then act on them, for example by setting the
+   review's own check to passing on `approved`, or by asking for the change the owner described on `declined`. Ask again
+   only if a new question comes up.
+
+A push while the owner thinks re-runs the review: it asks again under the same key, which updates the one question
+and posts no comment. A merge closes the question within half an hour: the worker reads each open question's item at
+most that often.
+
+## Reasons
+
+`question-answered`, `question-already-answered`, `question-superseded`, `question-policy-changed`,
+`question-state-unavailable` and `job-image-questions-unsupported` are explained in [reasons.md](reasons.md).

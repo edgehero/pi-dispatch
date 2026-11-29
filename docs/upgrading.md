@@ -448,6 +448,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: questions a skill can ask, shown until answered (#917)
+
+`await_human_input` takes a dedup key, a fixed cue, answer options and a private question copy, and `run.awaitInput`
+without `run.resume` is a new fresh mode in which the answer starts a new job of the asking trigger, allowed beside
+secrets ([questions](questions.md)). One question record per item, flow and key is what every console surface shows.
+The job image, the worker and the console change together. The receiver and the poller have no change of their own.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job image | A new capability, `questions`. A fresh-mode trigger needs it and `exitAuth`, or its job is refused before spend (`job-image-questions-unsupported`). Rebuild the image first: an older runner refuses `PI_AWAIT_INPUT=fresh`, and a runner of this release reports `withdraw_question` among its tools on every job armed to ask, which an older worker's record drops as an unknown tool (the run's `loaded` field). |
+| Triggers file | Version 13 when it holds a fresh-mode trigger (`run.awaitInput: true` without `run.resume`); every other file keeps its version. An older worker or console defers a version 13 file, and an older receiver keeps the rules it had. |
+| Job data | Two new fields, `questionAnswer` (a console answer) and `questionContinuation` (the job an answer started), and job data version 15 for both. An older worker defers such a job as `newer-release`. |
+| Valkey keys | A new family, `run:question:*`: `run:question:q:<id>` (each question's record), `run:question:item:<sha>` (an item's open questions), `run:question:decision:<sha>` (the record a job answered, by the sha256 of that job's id, so a retried answer finds it), and the indexes `run:question:open`, `run:question:due` and `run:question:check`. Terminal records expire a day past a job's 31 days; an answered one, and its decision key, are kept at most 30 days past the answer plus that; open ones never expire. Nothing to move: no older build reads them ([backup](backup.md)). |
+| Run records | Two conditional keys, `question` and `questionsWithdrawn`, and six reasons (`question-answered`, `question-already-answered`, `question-superseded`, `question-policy-changed`, `question-state-unavailable`, `job-image-questions-unsupported`). An older console shows a fresh-mode ask as a plain completed run and a new reason as a token it has no sentence for. |
+| Mixed versions | Upgrade in this order: the job image, then every worker, then the console, then reinstall the receiver and the poller. The receiver and the poller have no code change and no floor change: their `^5.4.4` range takes this release's worker package when they are reinstalled, and one that is not reinstalled keeps the rules it had on a version 13 file, so it stops taking every edit of the triggers file, not only the fresh-mode trigger. Add a fresh-mode trigger only after the image, every worker and the console run this release and the receiver and the poller were reinstalled. A resume-mode park from an older runner still opens a record (with the default key, cue and options) once its worker runs this release. |
+
 ### Unreleased: dated requests, `pi:after:<date>` (#1126)
 
 A `pi:after:2026-12-01` label beside a job label, `<phrase> after 2026-12-01` in a comment, `pi-dispatch run --trigger

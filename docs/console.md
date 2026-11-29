@@ -2207,6 +2207,7 @@ is refused here with the same words, and every action lands in the [audit log](#
 | Fleet | Pause, Resume | The whole fleet, as `p` and `r` do in the panel, or one queue. A fleet resume is refused while the console's environment and the deployment's `.env` name different Valkeys, as in the panel and the tools. A queue's preview waits for the fleet at most 10 seconds, then says it did not answer and that nothing was changed; a fleet resume's preview then leaves out how many jobs wait to start, and says whether the fleet did not answer in time or could not be read. A preview reads at most 200 of the fleet's queues and names at most 20 in a line, then says how many more; when it could not read them all it says so, its counts are "at least", and its Undo is by hand. A queue whose read Valkey answers with an error (its meta key holding a string, say) is named rather than failing the preview for the whole fleet: that queue's own preview refuses with its name and Valkey's error code ("pi-jobs@hostb could not be read: Valkey answered its read with an error (WRONGTYPE), ..."), another queue's goes on, and the fleet's pause and resume list it as "Not read, so not in these counts", the resume's count then "at least" and its Undo by hand. The pause and resume themselves still reach every queue. When some of the host registry's rows were not read in time, the console says the registry was read in part, adds the hosts it did read (and their queues) to those it last read, so a fleet pause or resume reaches them, and that pause or resume says the list of queues may be short. |
 | Fleet | Retry all, Remove all, Cancel all held | The bulk actions (below). |
 | Parked | Answer | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
+| Parked | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)). An answer costs money: it starts the asking flow's new run. |
 | Run | Re-run | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
 | After a re-run | Cancel a queued job | Takes the job the re-run queued out of its queue before it starts ([below](#cancelling-a-queued-job)). |
 | Run | Steer, Follow-up, Withdraw | Sends a message to a running, steer-armed job, or takes one back ([below](#steering-a-running-job)). Spends from the run's own reservation. |
@@ -2243,6 +2244,24 @@ skipped and reported, and the others go ahead. The answer lists what happened to
 held job whose cancel may have partly landed, never "not done"), and the audit log has one line per job. A bulk retry
 can start up to 100 paid jobs from one confirm, each still held to every cap. The preview of cancel all held waits for
 the fleet at most 10 seconds, as a held job's cancel does, then says the fleet did not answer: nothing was changed.
+
+### Answering a question a skill asked
+
+A question a skill asked ([questions.md](questions.md)) is purple on Runs by project, in Needs you and on the Parked page,
+under its cue's fixed words ("Awaiting owner decision"), never the question itself. Each surface reads the question's
+record: a later run on the item does not clear it, and a record the console could not read says so. On the Parked page
+an operator answers a fresh-mode question there (an answer box, or Preview approval and Preview decline for one that
+takes a decision), through a preview that shows the cap of the run the answer starts, and can withdraw any open
+question; both are recorded in the audit log, and no agent tool can do either. A question asked again since the page was
+drawn refuses the answer, so reload and answer it as it stands. The run page of the run that asked keeps its own outcome
+and shows a Question card: the record's state, how often it was asked, the item, and for an operator the private copy of
+the question the skill handed over.
+
+**Stopping the run an answer started.** Once a fresh-mode question is answered, its new run is queued. Cancelling that
+queued run does not hold: until the new run takes the answer, the worker queues it again every half hour, for up to 30
+days. To stop it, withdraw the question: the Question card of an answered question offers Withdraw to an operator (the
+Parked page lists only open questions). The new run then never starts (a queued one is refused when it is picked up, and
+spends nothing), and it is not queued again. A question whose new run already started cannot be withdrawn.
 
 ### Answering a parked run
 
@@ -2364,8 +2383,10 @@ After a re-run is queued, the banner's **Undo** offers to cancel the new run bef
 
 The console can take a job out of its queue before it starts: waiting, delayed, waiting by priority or in a paused
 queue, held on a [`run.waitFor`](wait-for.md) condition or not. The ways to it are Cancel on a job in the overview's
-[Waitlists](#waitlists), which shows it only for a job this would take, and the Undo on a re-run's banner. It takes
-only a job that has never started, and refuses, with nothing changed:
+[Waitlists](#waitlists), which shows it only for a job this would take, and the Undo on a re-run's banner. A
+cancelled `question-` job (the new run an answered question started) is queued again by the worker; withdraw the
+question instead ([Answering a question a skill asked](#answering-a-question-a-skill-asked)). It takes only a job that
+has never started, and refuses, with nothing changed:
 
 - a job that has made an attempt and waits to retry: a retry keeps its run's steer and held replies open for the next
   attempt, so the console leaves it alone; once it runs, Cancel on its run page stops it (`pi-dispatch cancel` at a

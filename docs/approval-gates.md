@@ -33,6 +33,10 @@ parked inbox or run chat, and terminal `/dispatch chat` accepts the same command
 container. It cannot exceed the live deployment cap or bypass deployment, repository, project or model spending
 windows. Decline, question and expiry grant no increase. Each container reserves and settles its own spending.
 
+A gate needs `run.resume`, so a flow that holds a credential cannot use one. Such a flow asks a person with
+[questions](questions.md) in fresh mode instead: `await_human_input({ options: "approve-decline", ... })` takes only
+`/approve` or `/decline`, and the answer starts a new job of the same trigger rather than resuming this one.
+
 Other accepted action names are advisory instructions to the flow or skill. They do not remove shell commands,
 credentials or deployment access from the container. Push, default-branch push and PR-opening built-ins are refused;
 the current credential modes cannot enforce those gates. Branch protection remains required. Per-gate stricter author

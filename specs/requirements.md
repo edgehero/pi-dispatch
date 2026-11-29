@@ -1743,6 +1743,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-11-29 (#917), clause (l)**: the Parked page shows no question text for a question a skill asked either:
+  its cue's fixed words alone. The private copy the skill handed the worker (scrubbed with the job's secret redactor) is
+  shown only on the run page, to an operator, escaped, and is read into an operator's page load alone; `/api/state` and
+  every agent read carry a question's id, state, mode, cue, ask count and ages, never its text or an answer.
+
 - **AMENDED 2026-11-25 (#942), another host's artifacts**: a file a forge job kept on another host shall be served by
   any console of the deployment with every guarantee a file of this host's has (an operator or a viewer, never an agent
   token, refused before anything is read or asked; the name looked up in a manifest and never joined from the request;
@@ -2331,6 +2336,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/helpers/script-dom.mjs`. This supersedes the older run-markup exception in clause (l).
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
+
+- **AMENDED 2026-11-29 (#917), questions a skill asked** (`REQ-QUESTION-LIFECYCLE`): an open question is purple (the
+  existing `parked` styling, no new colour) with its cue's fixed words on Runs by project (the asking run keeps its
+  green completed pill and the question is the parked item beside it; an archive page draws the completed run alone),
+  in Needs you (a row with the cue's words, the item linked out, Answer to the Parked page or Open to the run, and the
+  headline counting it), on the Parked page (cue, ask count, the run and the item, the answer or decision forms and
+  Withdraw) and on the run page (a Question card under the outcome, which stays the run's own). Each reads the question
+  RECORD; a store that cannot be read makes the parked list unknown, never empty.
 
 - **AMENDED 2026-11-25 (#998), (c), the run page's Model usage card: where the credential came from.** A run whose
   record carries `mainCredential` (`INT-RUN-HISTORY-FILE-CONTRACT`) shows a Credential row on its Model usage card, on an
@@ -4280,6 +4293,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `.github/scripts/console-width-check.mjs --require`.
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
+
+- **AMENDED 2026-11-29 (#917)**: two person-only actions on a question record, each audited by the action funnel:
+  `question-answer` (paid: it starts the asking trigger's new run, whose cap the preview shows; the question named by
+  its record's id and the generation the page drew, so a question asked again since refuses) and `question-withdraw`
+  (free, no undo but the flow asking again). No agent tool reaches either (`ACTION_AGENT_POLICIES`).
 
 - **ADOPTED AND IMPLEMENTED 2026-11-02 (#754)**: sandbox browser launch and step-up are person-only
   actions under `REQ-SANDBOX-BROWSER-GATEWAY`. They cannot enable a gateway, start a container or bypass fresh
@@ -7540,6 +7558,14 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
+**Extension (#917):** `run.awaitInput: true` WITHOUT `run.resume` arms **fresh mode** (`REQ-QUESTION-LIFECYCLE`): the
+asking run ends completed with no reason and no transcript, and the answer starts a new job of the asking trigger.
+Everything below describes RESUME mode, which is unchanged but for three things: the tool takes the closed `key`,
+`cue`, `options` and a private `question` copy, a park also opens a question record, and only that record (closed by the
+run that resumed the asking run's own transcript, an operator's withdraw, expiry, the item closing or merging, or a
+trigger change) decides whether the console shows the park as waiting. A later run on the item no longer answers a park
+whose record names a question; a legacy park (no question id) keeps the later-run rule.
+
 - **Statement**: A forge trigger may set `run.awaitInput: true` beside `run.resume: true`. Its jobs are then offered
   one tool, `await_human_input`, with which the agent, after posting a question on the issue or pull request itself,
   ends the run to wait for a person's answer. Such a run shall end as a **completed** run with the reason
@@ -7548,7 +7574,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   comment trigger, resumes from that transcript with the reply as data. Nothing waits in a container while the
   person decides, and nothing is billed.
 - **Scope**: The four forges. Cron, the CLI, `/dispatch` and an outbox child cannot park: they cannot arm
-  `run.resume` (`REQ-RESUMABLE-SESSION`), so `run.awaitInput` is refused at load wherever `run.resume` is. On an issue
+  `run.resume` (`REQ-RESUMABLE-SESSION`). Since issue #917 `run.awaitInput` without `run.resume` is fresh mode, refused
+  at load on cron and beside `run.command` and `run.replicas` (`REQ-QUESTION-LIFECYCLE`). On an issue
   (an Azure work item) ANY reply from an author the comment trigger admits resumes it, with or without the phrase. On
   a pull request the reply must carry the phrase: its session key needs the head branch, which costs a minted token to
   read, so the free check below cannot answer for it before the spend line.
@@ -7596,7 +7623,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `INT-TRIGGERS-FILE-CONTRACT`, `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-SESSION-STORE-CONTRACT`,
   `REQ-OPERATOR-CONSOLE-ACTIONS`, `DES-OPERATOR-CONSOLE`.
 - **Acceptance**: Given a trigger without `run.awaitInput`, the job data, the container env and the session store are
-  byte-identical to before. Given `run.awaitInput: true` without `run.resume: true`, the file is refused at load. Given
+  byte-identical to before. Given `run.awaitInput: true` without `run.resume: true` on cron or beside `run.command` or
+  `run.replicas`, the file is refused at load; anywhere else it arms fresh mode (issue #917). Given
   an armed job whose agent calls the tool on its own and the tool ends the run, the runner exits `0` /
   `awaiting-input`, the record says `completed` / `awaiting-input`, the key holds a `parked` mark and the fixed
   comment is posted once. Given the tool called beside a tool that keeps the loop going, the run does not park.
@@ -7623,7 +7651,85 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   posted just before the container starts, and given it is refused by any gate (`not-parked`, a missing session
   store, a cap), none (`worker/test/processor-console-answer.test.mjs`).
 
+## REQ-QUESTION-LIFECYCLE
+
+- **Status**: **IMPLEMENTED** (2026-11-29, issue #917).
+- **Statement**: A skill may ask a person a question from inside a job, and the job continues once it is answered.
+  The agent posts the question on the item with the forge CLI it already uses, then calls `await_human_input` with a
+  `key` (the dedup key, `^[a-z][a-z0-9-]{0,47}$`, default `default`), a `cue` from a closed list (`input`, `decision`,
+  `owner-decision`, `information`), `options` (`free-text`, or `approve-decline` when only `/approve` or
+  `/decline [reason]` answers it) and a private `question` copy (at most 4,000 characters, required in fresh mode). A
+  later run may call `withdraw_question({ key })`, which does not end the run, to say the item no longer needs that
+  question. The worker keeps ONE durable record per item, flow and key (`INT-QUESTION-STATE-CONTRACT`), and that record
+  is the only truth every console surface reads.
+- **Two modes, by `run.resume`**: RESUME mode (`run.awaitInput` beside `run.resume`) is `REQ-AWAIT-INPUT`'s park, plus
+  the record. FRESH mode (no `run.resume`) keeps no transcript, so it is allowed beside `run.secrets`,
+  `run.secretFiles` and a project bundle, and refused on cron and beside `run.command` and `run.replicas`. The asking
+  run ends `completed` with no reason (its review is still green); the window is released, and one fixed comment says
+  how to answer, posted only when the record OPENS. The answer starts a fresh job of the ASKING trigger, with the
+  answer as its comment and the question as an event.json `question` block, both fenced as data.
+- **Asking again never piles up**: a re-ask of an open record updates it (a new generation, one more ask, the newest run
+  and text) and posts no comment. A re-ask of an answered record whose continuation has not started keeps the answer; a
+  re-ask of a terminal record opens it again. Caps: three open per item and flow (a fourth key supersedes the oldest)
+  and eight per item.
+- **An answered record has a bounded life**: until its continuation claims it, the sweep queues the continuation again
+  under the record's own job id on the item-check schedule (a no-op while that job exists, so it still runs at most
+  once), and a fixed 30 days (`QUESTION_EXPIRY_MS`) after the answer the record ends `expired` (cause `unclaimed`) with
+  the finished TTL; a later ask under its key opens a new question.
+- **Who may change a record, the complete list**: (1) a bound answer; (2) in resume mode, the run that resumed the asking
+  run's own transcript; (3) `withdraw_question` from a completed run of the same item and flow that started after the
+  ask; (4) an operator's withdraw, person-only and audited, of an open question or of an answered one its continuation has not claimed (how an operator stops that continuation, since a cancelled one is queued again; its queued continuation then refuses at pickup, `question-superseded`, with no spend); (5) the sweep: expiry a fixed 30 days after the latest ask,
+  the item merged, closed or gone (read at most once per 30 minutes per question and 20 reads a tick, claimed across the
+  fleet; Azure work items are not read, `OQ-060`), and a trigger change; (6) the cap. No other run can clear a question.
+- **One question, one waiting run**: a run waits on its question only while the record is open AND the record's
+  current ask is that run's (its generation). A resume chain that asks again under the same key, or a re-ask, leaves the
+  older run answered on every surface (the Parked rows, Needs you, the run API, the parked answer planner, the run
+  page's card, the agent's reads and the terminal chat), so one question is one row.
+- **Answers**: on the forge, an ordinary comment-trigger job that the comment trigger's author gate admitted binds, at
+  pickup and before any mint or reserve, to the newest open fresh question on its item that OPENED before the comment
+  was queued (a re-ask keeps the time it opened): with `approve-decline` only a decision binds, and any other request
+  runs as it would have. The first answer wins by compare-and-set. Once answered the question is no longer open, so a
+  later forge reply runs as the ordinary comment job it is; only a true race (two answers taken at once) or a console
+  answer from a stale page gets `question-already-answered`, a fixed comment and no spend. The answer job ends
+  `completed` / `question-answered` with no container, records a zero-touch touch, and queues the continuation under a
+  BullMQ id of the record and its generation, so it exists once. A retry of that job (its id is the record's
+  `answer.decisionId`, found by its decision key on the forge path) queues the same continuation again and ends the
+  same way, never as a paid run. From the console, the Parked page's answer form and
+  approve or decline forms (person-only, `question-answer`), and `pi-dispatch chat` through the run API's `question`
+  fact; no agent tool can answer or withdraw.
+- **The continuation**: at its pickup the worker checks the record's state, generation and continuation id, checks the
+  live trigger (the same entry, flow, type, forge and mode, else `question-policy-changed`, the record withdrawn and one
+  fixed comment), claims the record, and only then passes every normal gate.
+- **Console**: purple (the existing `parked` styling) with the cue's fixed words ("Awaiting owner decision") on Runs by
+  project (the asking run keeps its green completed pill; the question is the parked item beside it), Needs you (with
+  the item linked and the headline counting it), the Parked page (cue, ask count, the run and the item, the answer or
+  decision forms and Withdraw, no question text) and the run page's Question card (the record's state, and the private
+  copy for an operator only, escaped). A store that cannot be read is said, never replaced by the later-run rule. Past
+  the console's read bound (the newest 200 open questions) Parked and Needs you count and say how many more are open.
+- **Resume parks never depend on the store**: in resume mode a record that cannot be written (a store fault, or a newer
+  release's record) is logged, the park completes as it did before (label, window, held replies, comment), and the run
+  record names no question, so the later-run rule judges it.
+- **Traces to**: `REQ-AWAIT-INPUT`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`,
+  `INT-QUESTION-STATE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`,
+  `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`,
+  `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `OQ-059`, `OQ-060`, `OQ-061`.
+- **Acceptance**: a fresh ask is a completed run with no reason, no forge label, the window released and one comment;
+  three re-asks leave one record and one comment; an unrelated label, push or other-flow run leaves it open; a resume
+  ask keeps `awaiting-input`; a withdrawal on a policy or infrastructure exit is ignored; an unsigned exit line
+  publishes nothing (`worker/test/processor-question.test.mjs`); the store's transitions, caps, TTL and newer records
+  (`worker/test/question-record.test.mjs`); binding, exactly-once continuation, a changed trigger and the sweep with
+  per-forge item reads and its fleet claim (`worker/test/question-runtime.test.mjs`); the runner's arguments, file and
+  digest (`image/runner/test/await-input.test.mjs`); the console's store-first rule and surfaces
+  (`admin/test/console-questions.test.mjs`, `admin/test/console-parked.test.mjs`, the panel goldens); a retried answer
+  job queues its continuation again on both paths, an answered record that is never claimed is queued again and ends
+  `unclaimed`, a reply written before a re-ask still binds, a resume chain that asks again leaves one waiting row, a
+  resume park whose record cannot be written completes as before, and the open questions past the read bound are said
+  (`worker/test/question-retry.test.mjs`, `admin/test/console-questions.test.mjs`).
+
 ## REQ-PARKED-ANSWERER
+
+- **Extension (#917)**: answer drafts follow resume-mode parks only. A fresh-mode question starts no draft job in this
+  version: it keeps no transcript to classify, and its answer starts a new run rather than resuming one.
 
 - **Bounds and evidence (#772)**: A park captures the exact authenticated question comment reference, not a transcript tail; a legacy or unavailable reference passes loudly without buying a draft. Approvals never enqueue one. Rules require explicit generation and decision models, a flow, cap, project scope, closed categories and confidence above 0.5. Category probabilities must be normalized; a separate source-answerability classification must pass before submission. Product, security, money, scope, approval and uncovered choices never draft. Standing answers additionally match a forge-qualified repository; repository citations name the prepared default-branch SHA; earlier reply citations are admitted-author, pre-park and digest-bound. Output without a real read citation or authenticated result digest is refused. Config, project membership, source identity and draft digest are checked again before offering/sending. All private inputs, drafts and indexes have bounded retention, at most 90 days; oversized inputs fail explicitly. Draft helper runs do not answer/supersede a workload in pending, parked or same-target folds and are excluded from zero-touch denominators. No model/provider knowledge is itself a citation.
 
@@ -8628,6 +8734,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   compensates: removing `1..k-1` needs the Valkey that just failed, and one of them may already be running.
 
 ## REQ-TRIGGER-SECRETS
+
+- **AMENDED 2026-11-29 (#917)**: `run.secrets` and `run.secretFiles` still refuse `run.resume`, and they now stand beside
+  `run.awaitInput` without it (fresh mode, `REQ-QUESTION-LIFECYCLE`): a fresh-mode question keeps no transcript on host
+  disk, so a credential flow may ask a person and continue in a new job.
 
 - **Statement**: A trigger MAY carry `run.secrets`, a map of environment variable name to an opaque
   reference, and `run.secretsProfile`, the name of an operator-declared resolver profile. Before the job
@@ -10237,6 +10347,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#917) | **NEW `REQ-QUESTION-LIFECYCLE`**: a question a skill can ask, shown until answered. `await_human_input` takes a dedup `key`, a closed `cue`, `options` and a private `question`, and `withdraw_question` withdraws an earlier one; `run.awaitInput` without `run.resume` is fresh mode (allowed beside secrets and bundles, refused on cron and beside `run.command` and `run.replicas`), whose answer starts a fresh job of the asking trigger with the question and the answer as data; one durable record per item, flow and key is the only truth, changed by the six named writers alone, capped at three per item and flow and eight per item, expiring after 30 days; a run waits only while the open ask is its own (one question, one row), a retried answering job queues the same continuation and ends answered, an answered record its continuation never claims is queued again and ends `unclaimed` after 30 days, a reply binds against when the question last opened, a resume park whose record cannot be written completes as before, the open questions past the console's read bound are counted aloud, and an operator's withdraw also ends an answered question whose continuation has not claimed it (a cancel does not hold). **`REQ-AWAIT-INPUT` AMENDED**: the Extension (#917) line, the Scope and the Acceptance sentence on `run.awaitInput` without `run.resume` (fresh mode, refused only on cron and beside a command or replicas); a park also opens a record, and a later run no longer answers a park whose record names a question. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: purple with the cue's words on Runs by project, Needs you, the Parked page and the run page's Question card, each from the record. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `question-answer` and `question-withdraw`, person-only and audited. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): no question text on the Parked page or any public read; the private copy on the run page for an operator only. **`REQ-TRIGGER-SECRETS` AMENDED**: secrets stand beside fresh mode. **`REQ-PARKED-ANSWERER` AMENDED**: no drafts for fresh questions in this version. UNCHANGED, checked: `REQ-RESUMABLE-SESSION` (resume mode's transcript rules), `REQ-APPROVAL-GATES` (gates still need `run.resume`). **Code evidence**: worker/src/question-contract.mjs, question-record.mjs -> makeQuestionStore, question-runtime.mjs -> makeQuestionRuntime, readQuestionHandoff, triggers.mjs -> validateAwaitInputFlag, isFreshAskRun, processor.mjs -> runJobInner, image-preflight.mjs -> CAPABILITY_GATES; image/runner/src/await-input.mjs; admin/src/read-model.mjs -> readOpenQuestions, readParkedRuns; admin/src/job-actions.mjs -> planQuestionAnswer, planQuestionWithdraw; admin/src/console/panels/parked.mjs, run.mjs -> runQuestion; question-record.mjs -> questionStateForRun, answeredBy; question-runtime.mjs -> sweep; admin/src/console/run-api.mjs -> chatFactsOf; admin/src/console/panels/overview.mjs -> questionsNotShownText. |
 | 2026-11-28 (#1126) | **NEW `REQ-DEFERRED-START`**: dated requests. A `pi:after:<date>` label beside a job label, `<phrase> [<flow>] after <instant>` in a comment, `pi-dispatch run --trigger <id> --after <date>` and the console's Run after hold the request's job until that date, one per item, flow, trigger and replica; at the date the job reads the item once and starts against it as it is then, ends silently when its labels no longer match the rule that fired it (the rule's selectors ride on the job as `requires`) or its date label is gone, and holds again when the date moved; an undated label job queued before a hold ended because its labels went ends pending too; a polling cycle that carries or changes a date label ends as its webhooks would have (any other item routes as before); a comment's `after` asks for a date only before a digit; a host whose clock lags reads once, at its date; a removed label wakes the hold early through a notice job; a near miss or an impossible date is refused with a comment, never ignored; the horizon is `PI_DEFERRED_START_MAX_MS` (60 days). **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a dated request's semantic key gains `:after:<ms>` (or `:after:x`) before any replica part, so it never joins an undated window and a moved date passes it; the GUID layer is unchanged. **`REQ-WAIT-FOR` UNCHANGED, checked**: a trigger's own `after` stays as written, held to `PI_WAIT_AFTER_MAX_MS`, and a dated job holds until the later of the two. **`REQ-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: every gate runs before the date is read. **Code evidence**: worker/src/deferred-start.mjs -> datedStartOf, commentDeferredStart, deferredStartKeyPart; worker/src/deferred-gate.mjs -> deferredStartGate, pendingDatedHolds, answerDeferredStartWake; worker/src/queue.mjs -> forgeJobOf, enqueueDeferredStartWake; receiver/src/filter.mjs -> routeUnlabeled, staleDateLabel. |
 | 2026-11-28 (#1068) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**, the Provider keys acceptance: a slot is shadowed in pi's order, by a variable pi reads before it (in the `.env` or the console's own environment) or by its own variable in that environment; one pi reads after it is a fallback that shadows nothing (the Qwen Token Plan region variable both plans shared, since pi 1.6.0), and a row on it alone reads configured by it (source and reason `fallback-key`, `fallbackKey` naming it, never a value), with Add offered and both variables named; the host writer plans that Add and leaves the fallback's line. Anthropic's outcomes unchanged. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (g6), whose provider rows already name the first variable set in pi's order. **Code evidence**: admin/src/provider-inventory.mjs -> providerKeyOrder, providerKeyReasonParts, readProviderInventory, providerInventoryView; admin/src/console/panels/provider-keys.mjs -> row; worker/src/setup-host.mjs -> providerPlan. |
 | 2026-11-28 (#1113) | **`REQ-HOST-BUDGET` AMENDED**, its acceptance: doctor on darwin or win32 warns, right after the host budget lines, when the local Docker venue's daemon on this host (Docker Desktop, OrbStack, or a Podman machine serving the Docker API) runs in a VM with 75% or more of the host's memory, with both sizes, the percentage and the VM memory limit to lower, and says nothing at 74.9%, on Linux, for a remote daemon or with either size unknown. UNCHANGED, checked: the reason enum (no token added). **Code evidence**: worker/src/doctor.mjs -> vmMemoryChecks, VM_MEMORY_WARN_PERCENT, collectChecks. |

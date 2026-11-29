@@ -205,6 +205,13 @@ deliberate. A replay cannot fix a 403, but it costs nothing (nothing is minted o
 while answering 204 would record every trigger as delivered while none ran. The receiver also logs, at boot,
 which variable the lookup uses (`forgejo_permission_token`). Fix the account, then trigger again whatever you still want run.
 
+## Answering a question a skill asked
+
+A flow armed with `run.awaitInput` can ask a person a question ([questions.md](questions.md)). Answer it with a
+comment that starts this item's comment trigger: the next such comment is the answer to a free-text question, and only
+`<phrase> /approve` or `<phrase> /decline [reason]` answers one that takes a decision. The comment passes the comment
+trigger's author rules like any other, and the worker takes it as the answer before anything is spent.
+
 ## When a delivery fails
 
 Forgejo sends each delivery once and does not retry it, whatever the answer. It waits 5 seconds for one (its

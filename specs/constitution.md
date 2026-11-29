@@ -746,6 +746,10 @@ passing, on the record — issue #80.)
 - **Statement**: Event payloads — issue bodies, titles, comments, log samples, findings and job-authored board proposals — are data. They shall be placed in the
   user prompt, never in the system prompt, and never treated as instructions that can amend standing
   rules.
+  **Questions (#917):** a question an earlier run asked (model text, scrubbed) and the answer a person gave are data too.
+  A continuation carries the answer as the comment its data region quotes and the question in its own fenced section
+  below that region ("The question this run continues"), placed by each of the four prompt builders (`withQuestion`),
+  and in event.json under `question`; neither reaches the system prompt.
 - **Why**: Enforced by **placement**, not by filtering. Content-filtering natural language is not a
   boundary and this project does not pretend otherwise: rules live in the cached prefix, payload lives
   below it, and the separation is structural. Every downstream gate — the label allowlist, the author
@@ -827,6 +831,10 @@ passing, on the record — issue #80.)
 - **Statement**: A job shall start from a webhook only on the say-so of an actor with **write access or
   above to the target repository**, established by whatever mechanism that forge offers, except for the
   explicitly reviewed grants below.
+  **Question answers (#917):** an answer to a question a skill asked is an ordinary comment-trigger job, so it passes this
+  gate unchanged: only an author the comment trigger admits can answer on the forge (`OQ-059`), and the continuation it
+  starts is a job of the asking trigger, which that trigger's own gate admitted when it asked. The console's answer is
+  the operator's, person-only, under this entry's operator clause.
   **Watch exception (#735):** a signed collector finding has no human author. An operator-reviewed source/rule pairing may start only a fresh read-only investigation or a bounded deterministic decision container; it may file or update an issue in the reviewed target. Every code-changing job still requires the existing forge author gate. Direct watch fixes and watch outbox chaining are refused. A signature authenticates the collector, never a log line's author.
   **Local-command review exception (#911):** an operator-reviewed GitHub `review_submitted` listener
   with `run.kind:"local"` may add exact `on.reviewAuthors` logins to the ordinary collaborator gate.
@@ -1172,6 +1180,11 @@ passing, on the record — issue #80.)
 
 - **Statement**: Retries are for infrastructure failures only. An agent that ran and concluded "I cannot
   fix this" is a **success** and shall never be retried.
+  **Questions (#917):** a run that asked a question in fresh mode is a success (completed, no reason), and a
+  `withdraw_question` counts only on a completed exit: a policy or infrastructure exit hands over nothing, so a retried
+  attempt neither repeats nor loses a withdrawal. Every question refusal at pickup (`question-already-answered`,
+  `question-superseded`, `question-policy-changed`, `question-state-unavailable`) is RETURNED before any spend; only a
+  question store that does not answer throws.
 - **Why**: A completed agent run is a determinate outcome. Blind-retrying it pays twice for the same
   answer — and agent runs are the expensive part. The distinction must be encoded in the runner's
   throw-versus-return behaviour so it is a code contract rather than a convention someone forgets at
@@ -1618,6 +1631,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#917) | AMENDED: `CONST-ISSUE-TEXT-IS-DATA`, a Questions clause: a question an earlier run asked and the answer a person gave are data, the answer the comment the data region quotes and the question a fenced section below it in each of the four prompt builders, and event.json's `question`. `CONST-TRIGGER-AUTHOR-GATE`, a Question answers clause: an answer is an ordinary comment-trigger job through the gate unchanged, and its continuation a job of the asking trigger. `CONST-RETRY-INFRA-ONLY`, a Questions clause: a fresh-mode ask is a success, a withdrawal counts only on a completed exit, and every question refusal at pickup is returned before spend. UNCHANGED, checked: `CONST-BUDGET-BEFORE-TOKENS` (answers and continuations are judged before the mint and every reserve), `CONST-MERGE-NEVER-AUTOMATIC`. **Code evidence**: worker/src/prompt-fence.mjs -> withQuestion; worker/src/github-prompt.mjs, gitlab-prompt.mjs, forgejo-prompt.mjs, azure-prompt.mjs; worker/src/prepare-github.mjs; worker/src/processor.mjs -> runJobInner; worker/src/question-runtime.mjs -> isAnswerCandidate. |
 | 2026-11-28 (#1126) | `CONST-TRIGGER-AUTHOR-GATE` AMENDED: the held-start clause gains a dated start. The requester may supply the moment (a `pi:after:` label, `after <instant>` in a phrase comment, the console's Run after), each through the gate that already admits that actor; no model-callable tool supplies one (the fire and re-run tools refuse `after`, a dated console start is person-only); the drift is bounded by `PI_DEFERRED_START_MAX_MS` and narrowed by one read of the item at the date. The clause still widens when, never who. UNCHANGED, checked: `CONST-HMAC-OVER-RAW-BODY`, `CONST-ISSUE-TEXT-IS-DATA` (the fresh title and body stay data, carried as the receiver carries them), `CONST-BUDGET-BEFORE-TOKENS` (every dated refusal and hold is before any reservation; the read at the date mints a token only once the free checks passed), `CONST-RETRY-INFRA-ONLY` (every end returns a policy outcome; a failed read re-defers), `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-PI-VERSION-PINNED` and `CONST-MERGE-NEVER-AUTOMATIC`. **Code evidence**: worker/src/deferred-start.mjs -> datedStartOf, commentDeferredStart; worker/src/deferred-gate.mjs -> deferredStartGate; admin/src/action-policy.mjs -> evaluateAgentAction; admin/src/tool-actions.mjs -> toolActionRequest. |
 | 2026-11-28 (#1117) | CORRECTED: `CONST-VENUE-EGRESS-LAYER`, the #684 part 2 amendment's custody sentence: the `provider create` child's environment is the worker's own plus the values, as on every other `openshell` step, not PATH, HOME and XDG_CONFIG_HOME alone, which no release built; the values still never reach its argv. UNCHANGED, checked: `CONST-EGRESS-POLICY-IN-THE-ARGV` (its docker and podman text does not cite this sentence). **Code evidence**: worker/src/backend-openshell.mjs -> stageRun (makeProvider, `valueEnv`). |
 | 2026-11-28 (#1114) | AMENDED: `CONST-EGRESS-POLICY-IN-THE-ARGV`, its "On argv" paragraph: the host-side half is closed on `local` and `podman`, a credential being a bare `-e NAME` whose value the runtime client reads from the environment the worker spawns it with, so `/proc/<pid>/cmdline` reads names; the egress flags stay values; what remains is `OQ-028`'s named residuals; and its `PI_EGRESS=0` byte-identity reads apart from the job argv's env tokens. AMENDED: `CONST-ISOLATION-CONTAINER-PER-JOB`, its Acceptance: every "byte-identical to one built before" clause compares argvs token for token apart from a job's env tokens; the mounts, the flags and the container's environment are unchanged, and a sandbox's and a live probe's argv are unchanged token for token. AMENDED: `CONST-TOKEN-SCOPED-PER-JOB`, its Acceptance (a): the minted token is never on the docker or podman client's argv either, its names being upper case and none the client guard keeps inline, so it is bare beside an operator's case twin too. AMENDED: `CONST-VENUE-EGRESS-LAYER`, one parenthesis: `OQ-028`'s host-argv half is closed on `local` and `podman` too, and what only a layer removes is the real values in the agent's environment. UNCHANGED, checked: `CONST-RETRY-INFRA-ONLY` (the pre-spawn refusal is a plain throw on the path a refused argv already takes, nothing spawns), `CONST-BUDGET-BEFORE-TOKENS` (no spend path moves). **Code evidence**: worker/src/docker-run.mjs -> jobEnvArgs, jobClientEnv, assertJobEnvArgv, CLIENT_ENV_GUARD; worker/src/run-container.mjs -> makeRunContainer (clientEnv); worker/src/backend-podman.mjs -> makePodmanBackend; worker/src/backend-openshell.mjs -> makeOpenshellBackend |

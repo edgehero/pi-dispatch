@@ -497,7 +497,8 @@ as broken). `run.excludeExtensions` or `run.excludeExtensionTools` needs version
 `run.worker` need version 5; `modelSelection` needs version 6; `privateEndpoints` needs version 7;
 `secretFiles` and file bundles need version 8; `auxiliaryModels` needs version 9; local `on.closeActors`
 needs version 10; `maxSubscriptionUsd` needs version 11; `weights` in a `modelSelection` pool, and `secrets`
-or `secretsProfile` on an answer rule or on the `zeroTouch` section, need version 12. A file without a field or value
+or `secretsProfile` on an answer rule or on the `zeroTouch` section, need version 12; `"awaitInput": true` without
+`"resume": true` (a fresh-mode question) needs version 13. A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
 
@@ -643,6 +644,11 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   ([`docs/wait-for.md`](wait-for.md)).
 
 - `"resume": true` continues the session that opened the PR ([`docs/sessions.md`](sessions.md)).
+
+- `"awaitInput": true` lets the agent stop and ask a person ([`docs/questions.md`](questions.md)). Beside `"resume": true`
+  the answer resumes the saved conversation; without it (fresh mode, allowed beside `secrets`, `secretFiles` and a
+  project bundle) the answer starts a new job of this trigger with the question and the answer as data. Fresh mode is
+  refused on cron and beside `command` and `replicas`, and needs an image that declares `questions` and `exitAuth`.
 
 - `"github": true` on a local trigger gets the same per-job GitHub token the webhook path gets. A
   scheduled flow or local event command can use `gh` with this explicit credential setting.

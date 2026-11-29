@@ -5,7 +5,9 @@ question, then proposes an answer from sources it read. A person alone sends it 
 preview and Confirm. Approvals never start a draft job. Draft jobs post no comments and never change the source
 run’s transcript. After posting a question, the source flow should pass the forge’s returned comment ID as
 `await_human_input({questionCommentId: "123"})`. The signed park binds that exact reference. A missing or tampered
-reference passes as source-unavailable rather than guessing from a transcript or buying a draft.
+reference passes as source-unavailable rather than guessing from a transcript or buying a draft. The id is a comment's:
+a skill that asked in a pull request review has no comment id to pass, and leaves it out. Answer rules follow
+resume-mode parks only; a question asked in fresh mode ([questions](questions.md)) starts no draft job.
 
 Write rules by hand in the deployment’s `triggers.json`. The console shows them read only at `/parked/rules`.
 No model tool accepts either `answerRules` or `standingAnswers`, including nested or alternate spellings.

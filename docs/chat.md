@@ -139,6 +139,11 @@ comment trigger that would route the reply, an answer already queued or running 
 could not fully read to tell) is shown as the console sent it, and your answer stays in the box.
 Ctrl+C leaves without answering. After an answer, `chat` prints the new job and the command that follows it.
 
+A run that asked an open question without a saved conversation ([questions.md](questions.md)) opens this same reply view,
+whatever its own state: the answer goes to the question's record through the console's question answer, and for a
+question that takes a decision only `/approve` or `/decline [reason]` is sent. The new run of the flow that asked is on
+the question's run page once it starts.
+
 ## Fork: continue a finished run in your own pi
 
 A finished run's conversation is in the deployment's session store (`PI_SESSIONS_DIR`, see

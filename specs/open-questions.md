@@ -2834,6 +2834,43 @@ adversarial passes did.
 - **Traces**: `REQ-CONSOLE-SECURITY`, `DES-OPERATOR-CONSOLE` ("Remembered devices"), `INT-CONSOLE-SETUP-HOST`,
   `INT-CONSOLE-DEVICES-STORE`.
 
+## OQ-059: Who may answer an owner question
+
+- **Status**: **ACCEPTED RISK** (issue #917).
+- **Question**: a question a skill asks with the cue `owner-decision` is meant for the repository's owner. Should only the
+  owner, or a named list of people, be able to answer it on the forge?
+- **Current decision**: anyone the comment trigger's author gate admits may answer (`CONST-TRIGGER-AUTHOR-GATE`), as
+  anyone it admits may start that trigger's work today. No per-trigger answerer list: the answer starts a new run of the
+  asking trigger, which that same author could start, and with `approve-decline` only `/approve` or `/decline` binds.
+  The console's answer is person-only and audited.
+- **What closes it**: a per-trigger answerer list (forge ids, or a role the forge reports), checked at binding before any
+  spend, or a decision that the author gate is the right bound.
+- **Traces**: `REQ-QUESTION-LIFECYCLE`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-QUESTION-STATE-CONTRACT`.
+
+## OQ-060: An Azure work item's close is not seen by the question sweep
+
+- **Status**: **OPEN** (issue #917).
+- **Question**: the sweep closes a question whose item merged, closed or is gone, by one read of the item. On Azure
+  DevOps a pull request says `completed` or `abandoned`, but a work item's closed states are its process template's own
+  words (Done, Closed, Removed, or a custom one), which the host cannot know.
+- **Current decision**: a work item's question is not read (`readItem` answers `state: null` for one) and waits for an
+  answer, a withdraw or its 30-day expiry. A 404 is not read either, since no read is made.
+- **What closes it**: reading the work item type's state categories (`Completed`, `Removed`) from the project's process
+  and mapping a state to them, with one more read per check, or a decision that expiry is enough.
+- **Traces**: `REQ-QUESTION-LIFECYCLE`, `INT-QUESTION-STATE-CONTRACT`.
+
+## OQ-061: Model-chosen question keys are bounded only by the cap
+
+- **Status**: **ACCEPTED RISK** (issue #917).
+- **Question**: a question's key is chosen by the model, within a grammar (`^[a-z][a-z0-9-]{0,47}$`). A skill that names
+  a new key on every run would open a new record each time.
+- **Current decision**: the cap bounds it: three open questions per item and flow (a fourth key supersedes the oldest)
+  and eight per item, every terminal record expiring a day past a forge job's retention. The key never reaches a run
+  record, a log or a console (only the record's id, a digest), so a model cannot write words onto a surface through it.
+- **What closes it**: keys declared by the trigger (`run.questionKeys`), refused at the runner when outside the list, or a
+  decision that the cap is enough.
+- **Traces**: `REQ-QUESTION-LIFECYCLE`, `INT-QUESTION-STATE-CONTRACT`.
+
 ## Revision History
 
 | Date | Change |
@@ -2995,3 +3032,4 @@ adversarial passes did.
 | 2026-11-28 (#1113) | **`OQ-007` AMENDED**, one bullet, status stays RESOLVED: the CPU-reserve leftover pass runs after every read that holds, at the reserve's ten-minute re-check, for the life of the process, where it stopped after its first complete pass with nothing young and nothing refused; `cpu_reserve_leftovers_removed` keeps its fields and its said-once rule, so a re-check where nothing looks like a helper costs one bounded listing and says nothing, and a `created` look-alike that is no fingerprint costs one container inspect and one image inspect per re-check while it stays; still no timer of its own. **Code evidence**: worker/src/cpu-reserve.mjs -> makeCpuReserve (leftovers), removeLegacyHelpers. |
 | 2026-11-28 (#1114) | **`OQ-028` CLOSED on Docker and Podman**, by the `OQ-014` ratification convention: the date is in its Status and its close condition becomes **What would REOPEN it** (a credential value on the argv under a name sent bare, a CLI acting on a variable outside the client guard, a CLI that stops filling a bare name, a venue that builds the argv without the client env). A credential is a bare `-e NAME` whose value the runtime client reads from the environment the worker spawns it with, built from this process's environment minus every key a bare name folds to, plus the job's values; a name the client acts on, an egress variable, `TERM`, `TMOUT`, an empty value, a name no shell spells and a case twin other than its group's upper-case spelling stay inline, so the worker's own credential names (upper case) are always bare. Residuals named: the client's `/proc/<pid>/environ` (the worker's uid and root), Docker Desktop's backend log, `docker inspect` and `podman inspect`, an operator's name the rule keeps inline (the guard's, one no shell spells, a case twin such as `github_token`; logged by name and said by doctor), a forwarded proxy URL with `PI_EGRESS=0`; a remote Podman service is refused, so the remote residual is `credentialTransit`'s window between observation and spawn. **`OQ-047` CORRECTED**, one clause of its #683 measurement: the exec's `--env` was visible as `-e` was on docker's until issue #1114. UNCHANGED, checked: `OQ-011` (the agent still holds the real values on `local` and `podman`; only a layer moves them). **Code evidence**: worker/src/docker-run.mjs -> jobEnvArgs, jobClientEnv, assertJobEnvArgv, CLIENT_ENV_GUARD; worker/src/run-container.mjs -> makeRunContainer (clientEnv, the pre-spawn check, `secret_env_on_argv`); worker/src/doctor.mjs -> argvCredentialChecks. |
 | 2026-11-28 (#1126) | **`OQ-029` AMENDED**, one bullet, status stays ACCEPTED RISK: a dated request lets the requester supply the moment (a `pi:after:` label, a phrase comment's `after`, the console's Run after), only through the gate that already admits that actor and never through a model-callable tool; its bound is `PI_DEFERRED_START_MAX_MS` (60 days by default); and the one read of the item at the date narrows the label part, since a label request ends when its job or date label is gone and the job starts against the item as it is then. The pinned-SHA closure is unchanged. **`OQ-030` UNCHANGED, checked**: a dated hold runs no check. **`OQ-008` UNCHANGED, checked**: the dated lease and the per-item index describe delayed jobs, each key carries a TTL sized to the hold, and every reader asks the job itself before acting on an index entry. **Code evidence**: worker/src/deferred-gate.mjs -> deferredStartGate; worker/src/wait-state.mjs -> claimDated, indexItem, itemHolds; admin/src/tool-actions.mjs -> toolActionRequest. |
+| 2026-11-29 (#917) | **NEW `OQ-059`** (ACCEPTED RISK): anyone the comment trigger's author gate admits may answer an owner question; no per-trigger answerer list. **NEW `OQ-060`** (OPEN): an Azure work item's close or merge is not read by the question sweep, so its question waits for an answer, a withdraw or expiry. **NEW `OQ-061`** (ACCEPTED RISK): model-chosen question keys are bounded only by the cap (three per item and flow, eight per item), and a key never reaches a run record, a log or the console. UNCHANGED, checked: `OQ-029` (who may supply a moment). **Code evidence**: worker/src/question-runtime.mjs -> makeQuestionRuntime, isAnswerCandidate; worker/src/question-record.mjs -> QUESTION_CAP_PER_FLOW, QUESTION_CAP_PER_ITEM; worker/src/azure-host.mjs -> readItem. |
