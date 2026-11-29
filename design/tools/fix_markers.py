@@ -17,7 +17,7 @@ GROUPS = {
     "Access and audit": ["SignIn", "AccessStates", "AuditScreen", "ErrorPage"],
     "Phone": ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
               "ParkedDraftPhone", "ZeroTouchPhone"],
-    "Planned and proposed": ["DispatchersScreen", "DispatcherScreen"],
+    "Planned and proposed": ["DispatchersScreen", "DispatcherScreen", "ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"],
     "Components": ["Shell", "Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists",
                    "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -53,8 +53,10 @@ STATUS = {
     "ApprovalRequest": (BUILT, "Built by #649: budget raises are worker-enforced; external gates are advisory. Model text stays in the transcript."), "ForkRun": (BUILT, "Built by #648, managed fork controls on the run page; the short link beside the id added by #882."),
     "ModelsScreen": (BUILT, "#780. Scoped roles, fallbacks, cooldowns and retained canaries (#773)."),
     "WatchScreen": (BUILT, "Built by #735: compact retained source, rule and finding view."), "WatchBoard": (BUILT, "Built by #743: retained trace, classifier totals and operator-adopted inert board; live projections remain future work."),
-    "DispatchersScreen": (PROPOSED, "#776, specs only. Resident model containers and forge starts are rejected; long LLM runs are deferred."),
+    "DispatchersScreen": (PROPOSED, "#776, specs only. A resident decision container for dispatchers and forge starts are rejected; long LLM runs are deferred. Residents for operator code are a separate kind (#1136)."),
     "DispatcherScreen": (PROPOSED, "#776, specs only. Fresh decision containers and local read-only starts; adopting proposals always needs a person."),
+    # The first use of DECIDE: residents amend the constitution's container shapes, so they wait for #1136's decision.
+    **{n: (DECIDE, "#1136, specs only. A resident service outside the job slots amends the constitution's container shapes; nothing is built.") for n in ["ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"]},
     "SandboxesScreen": (BUILT, "Built by #771. Separate gateway attachment added by #754, off by default."),
     "SandboxWorkbench": (BUILT, "Built by #754, #792 and #793. Maintained-library tabs, splits and read-only watches."),
     "SandboxTerminal": (BUILT, "Built by #754, on its own gateway hostname. Attaches to an existing shell only."),

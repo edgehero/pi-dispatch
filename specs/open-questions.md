@@ -1346,6 +1346,15 @@ adversarial passes did.
   on every push and the armed flow pushes, the two form a recursion **neither guard can see**, because each
   only knows itself. No comparable vector exists on the other triggers: bots do not apply trigger labels
   and do not type `@pi`.
+  **CORRECTED 2026-11-29 (#1136)**: "bots do not apply trigger labels" is not something the code enforces. The label
+  arm refuses only a delivery without a numeric sender id and one from our own identity (`receiver/src/filter.mjs`,
+  `filter` steps (0) and (1); `routeIssueLabel` reads only the labels), so a label another installed App applies starts
+  the job. That is admitted, not a hole: it is approval delegated by whoever installed that App
+  (`CONST-TRIGGER-AUTHOR-GATE`, the delegated-label clarification), and it passes every gate a label passes. The
+  recursion this entry describes can therefore also run between an armed flow and another App that labels, bounded by
+  the same caps, dedup and opt-in. Likewise a bot ACCOUNT holding write access passes the comment gate as any
+  collaborator does, while an App's comment passes only with an association the gate admits, which GitHub can report
+  as `NONE` for an App. Status UNCHANGED.
 - **Why it is accepted rather than closed**: the obvious fix, refusing any sender GitHub marks as a bot,
   needs `sender.type` in `INT-WEBHOOK-PAYLOAD-SUBSET` and a new clause in `CONST-TRIGGER-AUTHOR-GATE`, and
   it would refuse a legitimate arrangement — an operator whose own review bot is *meant* to start jobs. It
@@ -2728,6 +2737,7 @@ adversarial passes did.
 - **Board:** Agent outputs are proposals only. A person adopts structure, notes remain attached to their run, and only adopted configuration reaches the next job. Board versions/proposals are capped at twenty and retained with seven-day TTL; deletion of a watch rule does not confer authority on an orphaned board.
 - **Residuals:** A classifier probability is not a proof of correctness. Operator-listed structured values are still attacker data. Failed or uncertain calls use the reviewed issue fallback; provider failures can retain a conservative full hold. Private traces are bounded and can expire or be unavailable, which surfaces explicitly. Direct fix mode remains refused. New pull adapters must preserve bounded deterministic collection and keep collector credentials on the host.
 - **Traces:** `DES-DECISION-MODEL-BEFORE-THE-JOB`, `INT-WATCH-TRACE-STREAM`, `INT-WATCH-BOARD-FILE`, `CONST-BUDGET-BEFORE-TOKENS`.
+- **Pointer (2026-11-29, #1136, PROPOSED, spec only):** the decision above still rejects a host model client and a resident decision agent for watches and dispatchers. A resident service (`REQ-RESIDENT-SERVICES`) is a separate kind for operator code: it may call a decision model inside its own supervised container, admitted before each start by the classifier rule a watch decision also meets (a listed classifier on a priced api, input only) and metered by the runner's guard, and its residuals are `OQ-062`, not this entry's.
 
 ## OQ-054: A GitHub App created from the console
 
@@ -2775,9 +2785,22 @@ adversarial passes did.
 
 ## OQ-056: Long-lived LLM dispatchers, reservations and credential lifetime
 
+- **CORRECTED 2026-11-29 (#1136), stale citations**: the question below asked about living beyond `REQ-JOB-TIMEOUT-30M`,
+  which is SUPERSEDED by `REQ-JOB-ACTIVITY-LIMITS` (issue #888): a job its activity watch covers has no 30-minute bound,
+  while one no watch covers, or one holding an expiring credential nothing renews, keeps the 30-minute wall clock as a
+  fallback (`WALL_CLOCK_FALLBACK_MS` in `worker/src/job-limit-rules.mjs`, `keepWallClock`); and on a venue that binds
+  its folders, with an image declaring `credentialRefresh`, a job renews its GitHub App token and subscription snapshots
+  while it runs (`INT-CREDENTIAL-DROP`). So "no rolling in-container credential refresh is admitted" below is true of
+  dispatchers, by their own choice, and no longer of jobs; the dispatchers' 30-minute bound on their LLM helper jobs
+  stays, deliberately (`DES-DISPATCHER-LLM-ENGINE`). The question is otherwise unchanged and still OPEN for dispatchers.
+- **Pointer (2026-11-29, #1136, PROPOSED, spec only)**: this entry has no resident part. Resident services
+  (`REQ-RESIDENT-SERVICES`) are a separate kind, for operator code, and answer this entry's closing list for residents
+  only, item by item, in that entry's table; their residuals are `OQ-062`. A dispatcher never becomes a resident, and
+  "The resident Jev model container is rejected" below stands.
 - **Status**: **PROPOSED, OPEN, spec only** (2026-11-02, issue #776). Deciding long LLM runs is a separate issue.
-- **Question**: should an LLM dispatcher ever remain alive beyond `REQ-JOB-TIMEOUT-30M`, and if so how are
-  isolation, paid exposure, cancellation, resource fairness and credentials bounded throughout its life?
+- **Question**: should an LLM dispatcher ever remain alive beyond its helper jobs' 30-minute bound (CORRECTED
+  2026-11-29, #1136: it cited `REQ-JOB-TIMEOUT-30M`, superseded), and if so how are isolation, paid exposure,
+  cancellation, resource fairness and credentials bounded throughout its life?
 - **Current decision**: `DES-DISPATCHER-LLM-ENGINE` uses ordinary fresh read-only jobs of at most thirty minutes.
   Waiting for a later event happens in deterministic host collection, not inside a paid container. No hourly
   hold, rolling in-container credential refresh or reusable model session is admitted. The resident Jev model
@@ -2790,8 +2813,9 @@ adversarial passes did.
   hostile-input, cancellation and restart counterexamples. Merely naming a timeout per trigger, one hour's
   budget or refreshing tokens does not establish those properties. Until then the contrary card details are
   blocked proposals, not implementation requirements of #776.
-- **Traces**: `REQ-DISPATCHERS`, `DES-DISPATCHER-LLM-ENGINE`, `REQ-JOB-TIMEOUT-30M`,
-  `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TOKEN-SCOPED-PER-JOB`.
+- **Traces**: `REQ-DISPATCHERS`, `DES-DISPATCHER-LLM-ENGINE`, `REQ-JOB-ACTIVITY-LIMITS`,
+  `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TOKEN-SCOPED-PER-JOB`,
+  `REQ-RESIDENT-SERVICES`, `OQ-062`.
 
 ## OQ-057: Dispatcher authority beyond read-only local jobs and person adoption
 
@@ -2870,6 +2894,59 @@ adversarial passes did.
 - **What closes it**: keys declared by the trigger (`run.questionKeys`), refused at the runner when outside the list, or a
   decision that the cap is enough.
 - **Traces**: `REQ-QUESTION-LIFECYCLE`, `INT-QUESTION-STATE-CONTRACT`.
+
+## OQ-062: Resident services: residuals
+
+- **Status**: **PROPOSED, OPEN, spec only** (2026-11-29, issue #1136). Nothing here is built; each row is a residual
+  the resident design (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`) accepts or leaves open, written down before
+  the builds so none of them is discovered later.
+- **Question**: which of these does a later decision close, and which does the deployment accept?
+  - **Residue within one population.** A resident keeps state in `/state` across restarts and days, so what one issue
+    author's text left there is the next author's starting condition, inside the one population its entry's `reads`
+    names (`CONST-ISOLATION-CONTAINER-PER-JOB`, the fourth shape). That is the concession, bounded by the operator's
+    choice of `reads`; pi-dispatch cannot tell what in the folder came from whom.
+  - **The key in the container, and `OQ-003`'s adversarial half for days.** A model-side resident's provider key is in
+    its container's environment, and its code runs inside the runner's process, so it can call the provider outside
+    the meter with that key, or forge an exit line that under-reports what it spent. The bounds are the provider
+    account's own limits, the segment's cap inside the process, and the settlement at the reservation whenever no
+    verified line arrives. The host-side model hop that would close it was rejected for its own failure modes
+    (`DES-RESIDENT-SUPERVISOR`, Rejected).
+  - **A crashed worker.** Its next boot's resident sweep stops whatever it left and settles the open segment at its
+    reservation, so no resident is left running unsupervised past that boot, but that segment pays its whole hold. A
+    worker that dies and does not come back leaves its container running until the runner's own backstop ends it a
+    minute past the next 00:00:00 UTC, within its cap; a writer's token, no longer renewed, expires within 65 minutes.
+    If a second worker carries the same name, it may take the lease 30 seconds after the dead one stopped renewing and
+    start a second copy while the orphan still runs, until that backstop. Unique worker names are the operator's
+    obligation here, as `DES-CONCURRENCY-3`'s one worker per daemon already is.
+  - **The either/or rule is judged on declarations.** The loader refuses an entry that DECLARES a model credential and
+    a forge credential. It cannot see what a resolver returns: a writer's profile or file secret that holds a provider
+    key, or a model side's secret that holds a forge token, is the operator's to prevent.
+  - **A writer's token scope.** It is the operator's own App installation's, which pi-dispatch can check for expiry and
+    host but cannot narrow to the entry's `reads` (`CONST-TOKEN-SCOPED-PER-JOB`, Acceptance (b) and (c)).
+  - **Feeds are per host.** A resident reads only its own host's lifecycle feed, so a job that ran on another host is
+    invisible to it unless that host's lines reach it some other way, which pi-dispatch does not provide. A compose
+    receiver that does not run as the host account's uid with the host's `lifecycle/` folder mounted writes no lines,
+    and a line whose target is too long to fit carries none, so a resident filtering on it misses that line
+    (`INT-JOB-LIFECYCLE-FEED`).
+  - **Unmeasured venues.** OpenShell is refused; OrbStack (`OQ-037`) and Docker Desktop are unmeasured for residents
+    (`piresident.slice`, a day-long attached client, `/state` ownership).
+  - **The exchange directory is a channel.** It carries what a model-influenced resident wrote to the operator code of
+    its partner, which may hold a forge write token. pi-dispatch mounts it and reads nothing in it; whether a line in it
+    is acted on is the partner's code's decision, and that code is where the injection boundary sits.
+  - **Delegated labels.** A label the operator's own App applies is approval delegated by its installer
+    (`CONST-TRIGGER-AUTHOR-GATE`), so a writer resident that labels issues starts jobs with that authority, behind every
+    existing gate. A resident misled into labelling spends inside the caps; it cannot merge
+    (`CONST-MERGE-NEVER-AUTOMATIC`).
+  - **Subscriptions are refused** for residents: a subscription's quota admission, lease and renewal are per job
+    (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`), and a day-long holder of one is not designed.
+- **What closes each**: a measured accounting channel the code in the runner's process cannot write (the key and the
+  forged line); a cross-host feed with its own trust story (feeds per host); measurements on each venue (unmeasured
+  venues); a subscription design for long holders (subscriptions); and, for the rest, a decision that the stated bound
+  is enough. A row that is closed or accepted changes `REQ-RESIDENT-SERVICES` and `DES-RESIDENT-SUPERVISOR` in the
+  same PR.
+- **Traces**: `REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`, `CONST-ISOLATION-CONTAINER-PER-JOB`,
+  `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-JOB-LIFECYCLE-FEED`,
+  `OQ-003`, `OQ-037`, `OQ-056`.
 
 ## Revision History
 
@@ -3033,3 +3110,4 @@ adversarial passes did.
 | 2026-11-28 (#1114) | **`OQ-028` CLOSED on Docker and Podman**, by the `OQ-014` ratification convention: the date is in its Status and its close condition becomes **What would REOPEN it** (a credential value on the argv under a name sent bare, a CLI acting on a variable outside the client guard, a CLI that stops filling a bare name, a venue that builds the argv without the client env). A credential is a bare `-e NAME` whose value the runtime client reads from the environment the worker spawns it with, built from this process's environment minus every key a bare name folds to, plus the job's values; a name the client acts on, an egress variable, `TERM`, `TMOUT`, an empty value, a name no shell spells and a case twin other than its group's upper-case spelling stay inline, so the worker's own credential names (upper case) are always bare. Residuals named: the client's `/proc/<pid>/environ` (the worker's uid and root), Docker Desktop's backend log, `docker inspect` and `podman inspect`, an operator's name the rule keeps inline (the guard's, one no shell spells, a case twin such as `github_token`; logged by name and said by doctor), a forwarded proxy URL with `PI_EGRESS=0`; a remote Podman service is refused, so the remote residual is `credentialTransit`'s window between observation and spawn. **`OQ-047` CORRECTED**, one clause of its #683 measurement: the exec's `--env` was visible as `-e` was on docker's until issue #1114. UNCHANGED, checked: `OQ-011` (the agent still holds the real values on `local` and `podman`; only a layer moves them). **Code evidence**: worker/src/docker-run.mjs -> jobEnvArgs, jobClientEnv, assertJobEnvArgv, CLIENT_ENV_GUARD; worker/src/run-container.mjs -> makeRunContainer (clientEnv, the pre-spawn check, `secret_env_on_argv`); worker/src/doctor.mjs -> argvCredentialChecks. |
 | 2026-11-28 (#1126) | **`OQ-029` AMENDED**, one bullet, status stays ACCEPTED RISK: a dated request lets the requester supply the moment (a `pi:after:` label, a phrase comment's `after`, the console's Run after), only through the gate that already admits that actor and never through a model-callable tool; its bound is `PI_DEFERRED_START_MAX_MS` (60 days by default); and the one read of the item at the date narrows the label part, since a label request ends when its job or date label is gone and the job starts against the item as it is then. The pinned-SHA closure is unchanged. **`OQ-030` UNCHANGED, checked**: a dated hold runs no check. **`OQ-008` UNCHANGED, checked**: the dated lease and the per-item index describe delayed jobs, each key carries a TTL sized to the hold, and every reader asks the job itself before acting on an index entry. **Code evidence**: worker/src/deferred-gate.mjs -> deferredStartGate; worker/src/wait-state.mjs -> claimDated, indexItem, itemHolds; admin/src/tool-actions.mjs -> toolActionRequest. |
 | 2026-11-29 (#917) | **NEW `OQ-059`** (ACCEPTED RISK): anyone the comment trigger's author gate admits may answer an owner question; no per-trigger answerer list. **NEW `OQ-060`** (OPEN): an Azure work item's close or merge is not read by the question sweep, so its question waits for an answer, a withdraw or expiry. **NEW `OQ-061`** (ACCEPTED RISK): model-chosen question keys are bounded only by the cap (three per item and flow, eight per item), and a key never reaches a run record, a log or the console. UNCHANGED, checked: `OQ-029` (who may supply a moment). **Code evidence**: worker/src/question-runtime.mjs -> makeQuestionRuntime, isAnswerCandidate; worker/src/question-record.mjs -> QUESTION_CAP_PER_FLOW, QUESTION_CAP_PER_ITEM; worker/src/azure-host.mjs -> readItem. |
+| 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **NEW `OQ-062`** (PROPOSED, OPEN, spec only): resident services' residuals, numbered after #917's `OQ-059` to `OQ-061`: residue within one population; the key in the container and `OQ-003`'s adversarial half for a day per container; a crashed worker (the boot sweep, the segment paying its reservation, the runner's backstop past 00:00 UTC, and a second same-named worker starting a copy beside an orphan); the either/or rule judged on declarations; a writer's token scope; feeds per host (a compose receiver writes only as the host account's uid, and a line too long for its target carries none); OpenShell refused and OrbStack and Docker Desktop unmeasured; the exchange directory as a channel to operator code; delegated labels; subscriptions refused. **CORRECTED**: `OQ-020`, its "bots do not apply trigger labels" is not enforced by the code (the label arm refuses only a missing sender id and our own identity), another installed App's label is delegated approval under `CONST-TRIGGER-AUTHOR-GATE`'s clarification, and a bot account with write access passes the comment gate; status UNCHANGED. **CORRECTED and pointer**: `OQ-056`, its stale citations (`REQ-JOB-TIMEOUT-30M` is superseded by `REQ-JOB-ACTIVITY-LIMITS`: a job its activity watch covers has no 30-minute bound, one no watch covers or holding an expiring credential nothing renews keeps the wall clock as a fallback, and ordinary jobs renew credentials since #888; the dispatchers' own 30-minute bound stays), and a pointer: it has no resident part, `REQ-RESIDENT-SERVICES` answers its closing list for residents only, and a dispatcher never becomes a resident; still OPEN for dispatchers. **Pointer**: `OQ-053` still rejects a resident decision agent for watches and dispatchers; a resident's decision models are admitted before each start by the classifier rule. **UNCHANGED, checked**: `OQ-003` (its adversarial half is restated for residents in `OQ-062`, the entry itself unchanged), `OQ-057` (a dispatcher's authority is untouched; a resident's label is approval its App's installer delegated, not a new door), `OQ-041` (jobs and residents stay on `pi-coding-agent`), `OQ-037` (OrbStack stays unmeasured), `OQ-055`, `OQ-012` (a resident image is an operator-built image), `OQ-059`, `OQ-060`, `OQ-061`. |

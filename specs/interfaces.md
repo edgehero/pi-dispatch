@@ -607,6 +607,21 @@ Evidence convention as in `constitution.md`.
 
 ## INT-RUNNER-EXIT-CODE-PROTOCOL
 
+- **Residents (AMENDED 2026-11-29, #1136, PROPOSED, spec only)**: under the image capability `resident` and
+  `PI_RESIDENT=1` (`INT-RESIDENT-RUNTIME-CONTRACT`), the exit line gains two integer fields in micro-dollars, carried
+  only there, so every job's line is byte-identical to today's: `unansweredBoundMicros`, for each call the cost guard
+  counted `costUnanswered`, the runner's own and its children's, its pre-call bound less what `costChargedMicros`
+  already charged it (`ticket.bound` is known at both of the guard's no-answer sites, the never-started failure in its
+  settle and the dispatch that returned no answer in `bind`; a child's ledger carries the same field, folded in as the
+  children's `costUnanswered` is by `guardFields`); and `inflightBoundMicros`, the bounds the guard held in flight when
+  the line was written, its own and its children's. Both join the worker's `TOKEN_KEYS` (`worker/src/run-history.mjs`),
+  without which the worker drops them, and both must fit the line's own limit (`EXIT_LINE_MAX_BYTES`). Two closed
+  reasons are added for a resident: a cost-cap refusal ends the segment as `resident-hold-spent`, a planned end the
+  supervisor never stops as exit 2, and a call on a model the entry does not list is refused before it is sent and ends
+  it as `resident-model-unlisted`, a code-2 stop. SIGTERM keeps today's path (the signed line, then 143), and the worker
+  trusts a resident's line written after its own SIGTERM, which it does not for a job's (`DES-RESIDENT-SUPERVISOR`,
+  "Settlement"). One key per container, written to stdin once, as today: a segment is one container, so nothing is
+  re-keyed.
 - **Questions (#917)**: `await_human_input` also takes `key` (`^[a-z][a-z0-9-]{0,47}$`, default `default`), `cue`
   (`input`, `decision`, `owner-decision`, `information`), `options` (`free-text`, `approve-decline`) and `question` (1 to
   4,000 characters, required under `PI_AWAIT_INPUT=fresh`), each held to `question-contract.mjs` (the runner's copy, held
@@ -1637,6 +1652,21 @@ refactor apart.
 
 ## INT-CREDENTIAL-DROP
 
+- **Residents (AMENDED 2026-11-29, #1136, PROPOSED, spec only)**: a writer-side resident's forge token is renewed
+  through this drop with the same version-1 shape and `subscriptions: []`, on an image that declares both `resident`
+  and `credentialRefresh`. Its folder is
+  `<residentsDir>/<name>/credentials/` (`current.json` in it, the same atomic rename of a 0444 file), made 0700 by the
+  worker and mounted read-only at the same `/run/pi-dispatch/credentials`. It is armed for the resident's lifetime
+  without an activity channel: a job's drop is armed only beside its activity watch (`worker/src/run-container.mjs`),
+  and a resident runs none. The token comes from the operator's renewable profile (`{token, expiresAt}`, refused when
+  `expiresAt` is more than 65 minutes away) on `makeCredentialRefresher`'s cadence. **Withdrawal** writes
+  `{"v":1,"seq":N+1,"forge":null,"subscriptions":[]}` before the container is stopped, then revokes the token, best
+  effort, and audits both. Today's runner does nothing with `forge: null` (it applies a forge token only when one is
+  present), so under the image capability `resident` the runner removes `GH_TOKEN` and `GITHUB_TOKEN` from its
+  environment on a drop whose `forge` is null, and tools started afterwards get none; a process started earlier keeps
+  the token it had until the revocation, which is why both steps run. The runner applies a renewed token only under the
+  GitHub names, so writers are `github.com` only, and the resident's code must read the token from `process.env` at
+  each call (the runner polls every 15 s, `CREDENTIAL_POLL_MS`). A model-side resident has no drop.
 - **Concurrent subscription rotation (2026-11-20)**: the host watches the connection's atomically replaced
   file and reads its current access snapshot under the ordinary lock. A strictly newer generation of the
   same provider, connection, binding, adapter and account may be delivered immediately with the existing
@@ -2160,6 +2190,80 @@ refactor apart.
   line (the key is unreadable), this residual `OQ-047`. The worker refuses an image without the capability before
   spend (`job-image-observable-runner-unsupported`). RELEASE OBLIGATION: a job image release carrying `observableRunner`
   is owed before any OpenShell job runs (beside #695's).
+
+## INT-RESIDENT-RUNTIME-CONTRACT
+
+- **Status**: **PROPOSED, spec only** (2026-11-29, issue #1136). The contract between the worker and a resident's
+  container (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`), and the Valkey keys the worker keeps for it. Nothing
+  here is built; the runner's resident mode ships with the supervisor, its spend fields with the segments.
+- **The image**: an operator-built image derived from the job image, pinned by digest in the entry
+  (`INT-RESIDENTS-BLOCK`), declaring the new capability `resident` in `dev.pi-dispatch.capabilities`. `resident`
+  requires `exitAuth`, since a segment settles per call only on a line signed with its container's own key, and a
+  writer's image also needs `credentialRefresh`, since its token is renewed through the drop. A `CAPABILITY_GATES` row
+  (`worker/src/image-preflight.mjs`) refuses an image without them before its container starts (`refused`,
+  `image-capability`), and `image/verify-image.sh` gains a case that proves resident mode in the image this
+  repository builds. Only extensions baked into the image load: no repository tier (there is no workspace), no overlay
+  tier and no staged package, and nothing under `/state` is ever read as configuration, by the worker or the runner.
+  How a derived image ships its extension is measured before the supervisor relies on it.
+- **Resident mode** (`PI_RESIDENT=1`): the runner dispatches the entry's `command`, a pi extension slash command
+  (`/name args`), through today's command path, which refuses an unregistered command before anything is spent
+  (`command-unregistered`), and expects it to run until SIGTERM. A return (`command-completed`) or a thrown handler
+  (`command-error`) counts as a restart; exit 2 stops it. **Keyless**: today the runner pins the job's model and refuses
+  `no configured auth` before a command dispatches (`image/runner/run-job.mjs`, `getModel` and `hasConfiguredAuth`); in
+  resident mode with no models listed it skips both, so a resident with no credential dispatches. That pi 1.7.0
+  dispatches a command with no model pinned is measured first. With models listed, the runner restricts the runtime to
+  them (`resident-model-unlisted`). The activity watch is off (no `PI_JOB_IDLE_MS`, `PI_JOB_STALL_MS` or
+  `PI_JOB_MAX_MS`); the heartbeat stands in for it. **Backstop**: the runner is told its segment's end and, if no
+  SIGTERM came, writes its signed line and exits a minute after it, so a container whose worker died ends by then.
+- **Mounts**, all per resident and none host-wide (`CONST-ISOLATION-CONTAINER-PER-JOB`). `<residentsDir>` is
+  `PI_RESIDENTS_DIR`, a host folder the worker owns, with one 0700 folder per resident, in which the resident itself
+  can write only its heartbeat folder:
+
+  | Path | Mode | What |
+  |---|---|---|
+  | `/state` | read-write | the entry's `folder`; the only thing that survives a restart |
+  | `/run/pi-dispatch/heartbeat` | read-write | `<residentsDir>/<name>/heartbeat/`, the folder of the beat file |
+  | `/feed` | read-only | `<residentsDir>/<name>/feed/`, its copy of the job lifecycle feed, filtered by `reads` |
+  | `/exchange/out` | read-write | its exchange directory to write, only with a declared exchange |
+  | `/exchange/in` | read-only | its partner's exchange directory to read, only with a declared exchange |
+  | `/run/pi-dispatch/credentials` | read-only | writer side only: the credential drop (`INT-CREDENTIAL-DROP`) |
+  | `/run/secrets` | read-only | writer side only: its granted file secrets (issue #919's per-container directory) |
+
+  Plus a tmpfs `/tmp` on a read-only root. No workspace, `/job`, `/session`, `/outbox`, overlay, run-record, jobs,
+  sessions or logs directory.
+- **Environment**: `PI_RESIDENT=1`; `PI_RESIDENT_NAME` (the entry's name); `PI_RESIDENT_HEARTBEAT` (the beat file's
+  path inside the container); the segment's end for the backstop; `PI_MAX_COST_MICROS`, the segment's cap (0 with no
+  model key); on the model side the provider keys, each a bare `-e NAME` on the client's argv (issue #1114); on the
+  writer side `GH_TOKEN` and `GITHUB_TOKEN` and `PI_CREDENTIAL_REFRESH=1`; and the proxy variables a job on an egress
+  network gets. Never both a provider key and a forge token.
+- **What the resident's code may rely on**: `/state` persists across restarts and nothing else does; `/feed` grows by
+  appended lines and the code keeps its own cursor in `/state`; touching the beat file at least every
+  `missedAfterSeconds` keeps it from being restarted; a writer's token is in `process.env` and is renewed within 15 s of
+  the worker's drop, so it must be read at each call, never cached; and every model call it makes through the runner's
+  `ModelRuntime` (`complete`, `stream`, `classify`) is metered and bounded before it is sent. A call made any other
+  way is outside the meter and is the residual `OQ-062` records.
+- **Exit codes, as the supervisor reads them**: 143 after the worker's own SIGTERM, with the signed line, the end the
+  worker chose (a planned end, or a missed beat's restart), and that line is trusted; 2 with a verified
+  `resident-hold-spent` line, a planned end; any other 2 (a determinate refusal such as
+  `command-unregistered`, or the code's own `process.exit(2)`), stop as `exit-2`; 0, 1 and anything else, a restart.
+  The exit line's resident fields are `INT-RUNNER-EXIT-CODE-PROTOCOL`'s.
+- **Keys**: written by the supervisor of the worker the entry names, read by it and by the console. "Fenced" means
+  written only by a script that first compares the lease's exact value, so a holder that lost its lease writes nothing.
+
+  | Key | Shape | Written by | Lifetime | Fenced | Backed up |
+  |---|---|---|---|---|---|
+  | `resident:lease:<name>` | a string, `<gen>:<host>:<uuid>` | the holder: a Lua acquire, then compare-and-set renew and release | `PX 30000`, renewed every 5 s | it is the fence | no, ephemeral |
+  | `resident:gen:<name>` | an integer, raised by `INCR` | the acquire script | none | no | no, safe to lose: the lease's random part still fences |
+  | `resident:paused` | a hash: name to `{by, at, kind}`, `kind` one of `person`, `exit-2`, `crash-loop` | a person's pause (the CLI, the console's `resident-pause`) for `person`; the supervisor for `exit-2` and `crash-loop`; Resume clears one field | none | the supervisor's writes are; a person's pause and resume are not | yes: losing it restarts a resident a person paused |
+  | `resident:status:<name>` | JSON: the state as its closed word and reason code, the segment's start, the heartbeat's age, restarts, today's spend against the hold, the credentials held by name, the exchange partner | the supervisor, every tick | 1 day | yes | no: the next tick writes it again |
+  | `resident:segments:<name>` | a list of the newest 20 segment summaries: number, start, end, reason, reservation, settlement and its basis | the supervisor when a segment closes, the next holder for a crashed one | 35 days | yes | no: the records on the resident's host keep the same facts |
+  | `resident:budget-days:<name>` | a set of UTC days (`YYYY-MM-DD`) whose ledger hash still holds a `held` hold | added at a segment's reserve, removed once that day holds none | 35 days | ordered by the lease and the ledger's own compare-and-set | yes: the boot settlement walks it |
+  | `resident:budget:<name>:<YYYY-MM-DD>` | the run budget ledger's hash (`INT-RUN-BUDGET-LEDGER`) | the supervisor through `makeRunBudgetLedger` | 35 days | the ledger's compare-and-set on each hold | yes, as `run:budget:*` is |
+
+  docs/backup.md names these key families when the supervisor's PR ships them.
+- **Traces to**: `REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`, `CONST-ISOLATION-CONTAINER-PER-JOB`,
+  `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CREDENTIAL-DROP`, `INT-JOB-LIFECYCLE-FEED`, `INT-CONTAINER-RUNTIME-CONTRACT`,
+  `INT-RUN-BUDGET-LEDGER`.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 
@@ -5332,6 +5436,15 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 
 ## INT-TRIGGERS-FILE-CONTRACT
 
+**Residents (AMENDED 2026-11-29, #1136, PROPOSED, spec only).** A new top-level `residents` block
+(`INT-RESIDENTS-BLOCK`) is the first row of `TRIGGERS_BLOCK_VERSIONS`, which is empty today: `{ residents: 14 }`, the
+next file version after #917's 13, so a file holding the block, even an empty one, is stamped 14 and
+`TRIGGERS_FILE_VERSION` becomes 14 with it. The loader also refuses a near miss of the block's name at the top level
+(`resident`, `Residents`, `residentServices`, ...), as it refuses one of `secretBundles`, since a misspelt block the
+loader ignored would run nothing while the file reads as declaring a resident. Every writer of this file carries the
+block through by value and never writes it. A file without the block keeps the version it has, so no existing file
+moves.
+
 **Questions (#917).** `run.awaitInput: true` without `run.resume: true` is fresh mode on the four forge types: allowed
 beside `run.secrets`, `run.secretFiles` and a project bundle, refused on cron (and a local event) and beside `run.command`
 and `run.replicas`. A file with such an entry needs version 13 (`TRIGGER_VALUE_VERSIONS.run`, read off the whole `run`,
@@ -7140,6 +7253,89 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `pull_request` or `issue` entry on any forge, or `run.portfolio: true` beside `run.command`, when the config
   loads, then every loader throws, naming the field.
 
+## INT-RESIDENTS-BLOCK
+
+- **Status**: **PROPOSED, spec only** (2026-11-29, issue #1136). The `residents` block of `triggers.json`
+  (`REQ-RESIDENT-SERVICES`). No loader reads it yet: the supervisor's PR validates the WHOLE schema below, credentials
+  included, so the spend PR needs no further file version; until that PR lands too, the supervisor refuses an entry
+  declaring `models` or `forge` as `credentials-not-built`.
+- **Shape**: `"residents": { "<name>": { ...entry } }`, an object keyed by name, strict (an unknown key in the block
+  or an entry refuses the file). The name matches `^[a-z][a-z0-9-]{0,22}[a-z0-9]$`, holds no `--`, and is refused if it
+  contains `pi-` anywhere, so its container `pi-resident-<name>` and network `pi-resident-<name>-net` can never match a
+  substring filter for another pi-dispatch prefix (`DES-CONCURRENCY-3`).
+- **Sides**: the MODEL side has `models` (with `secrets` or `secretsProfile` for their keys) and `dayHoldUsd`; the
+  WRITER side has `forge`, and optionally `secretFiles`; an entry with neither holds no credential. No entry is both
+  (`CONST-TOKEN-SCOPED-PER-JOB`).
+- **Fields**: the rules below are the shape the loader judges; what needs the deployment or the disk is judged before
+  a start, as the lists after the table say.
+
+  | Field | Rule |
+  |---|---|
+  | `purpose` | Required, a string of at most 200 characters, shown in the console |
+  | `image` | Required, `<ref>@sha256:<64 hex>`; the image must declare the capability `resident`, which requires `exitAuth` (and `credentialRefresh` on the writer side), judged before a start (`INT-RESIDENT-RUNTIME-CONTRACT`) |
+  | `command` | Required, the resident's pi extension slash command, `/name args`, held to `validateCommand`'s charset |
+  | `folder` | Required, an absolute path, mounted as `/state` |
+  | `worker` | Required, `validateWorker`'s rule (`WORKER_NAME_RE` from `worker/src/worker-name.mjs`, never ending `.json` or `.log`) |
+  | `venue` | Required, `local` or `podman`, with no fallback to the worker's default venue; `openshell` and `openshell-bind` are refused by name |
+  | `memory`, `cpus` | Optional, a size and a CPU count in the job size grammar (`worker/src/job-size.mjs`), default `1g` and `0.5`; the maxima, `PI_RESIDENT_MAX_MEMORY` (default `4g`) and `PI_RESIDENT_MAX_CPUS` (default 2), are judged before a start |
+  | `egress` | Optional, at most 8 host names the resident may reach by CONNECT to 443 |
+  | `privateEndpoints` | Optional, at most 4 endpoint ids (`MODEL_ENDPOINT_ID_RE`), as `run.privateEndpoints` names them |
+  | `reads` | Optional, `{triggers, repos, folders}`: the trigger ids, forge-qualified repositories and local folders whose lifecycle lines its feed copy holds; absent, its copy is empty |
+  | `heartbeat` | Optional, `{missedAfterSeconds}` from 15 to 3600 (default 120), or `false` for none |
+  | `restart` | Optional, `{maxRestarts, withinMinutes}`, 1 to 20 (default 5) and 1 to 1440 (default 10) |
+  | `exchange` | Optional, `{with, out?, in?}`: `with` names one other resident on the same worker, whose entry names this one back with `out` and `in` swapped; `out` and `in` are absolute directories |
+  | `models` | Model side: 1 to 4 `provider/id` references, chat or classifier models, on at most 2 providers |
+  | `secrets`, `secretsProfile` | Model side: the models' provider keys, validated as `run.secrets` and `run.secretsProfile` are and as an answer rule's are (issue #1013) |
+  | `dayHoldUsd` | Model side, required with `models`, the exact dollar grammar |
+  | `forge` | Writer side: `{profile, host}`, a renewable operator secret profile and `"github.com"` |
+  | `secretFiles` | Writer side only, as `run.secretFiles` |
+  | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
+
+  The caps on `egress` and `privateEndpoints` keep a resident's grant file inside the grant helper's 16-line read
+  (`DES-PRIVATE-ENDPOINT-GRANTS`).
+- **Refused at load** (the pure loader, naming the entry and the field; it judges shape only and reads no deployment
+  file, setting or disk): every field outside its rule above, a missing `venue` among them; `models` beside `forge`
+  (the either/or rule); `models` beside `secretFiles`; `forge` beside `secrets` or `secretsProfile`; `secrets` or
+  `secretsProfile` without `models`; `secretFiles` without `forge`; `dayHoldUsd` without `models`, or `models` without
+  `dayHoldUsd`; an exchange that is not symmetric, names itself, names an entry on another worker or names no entry;
+  and a writer whose `egress` names a host of a built-in provider.
+- **Refused before a start** (the worker, with the filesystem and the deployment in hand; shown as `refused` with the
+  reason): an image without the capabilities above (`image-capability`); a model the built-in catalog or the operator's
+  overlay does not know (`checkModelsKnown`); a classifier outside the question-grouping model's rule
+  (`worker/src/question-group-runtime.mjs`: filed as a classifier, an api the runner's bound prices, `runnerPricesApi`,
+  a finite input rate, output 0 and a known context window), so Radius's `pi-decision` models are refused, first because
+  the built-in catalog does not list them and also because their api is unpriced, as a watch rule's `decide` refuses
+  them at load; a chat model the runner's bound cannot price (`failoverModelStatus`); an `egress` host off the
+  deployment's allowlist, or, for a writer, a host the operator's overlay names for a provider; a private endpoint
+  `private-endpoints.json` does not declare; `dayHoldUsd` above the deployment's day cap; `memory` or `cpus` above
+  `PI_RESIDENT_MAX_MEMORY` or `PI_RESIDENT_MAX_CPUS`; a `project` the projects file does not list; and a `folder` or
+  exchange directory that is, contains or lies inside the deployment folder, the triggers file's folder, the logs, jobs,
+  sessions or residents directory, the global overlay, any trigger's folder, or another resident's folder or exchange
+  (its own partner's shared directories excepted), judged on real paths and their descendants (`canonicalFuturePath` and
+  `insideDirectory` in `worker/src/private-store-boundary.mjs`). A reference the catalog files as both a classifier and
+  a chat model (`openai/gpt-6-luna`) is held to both rules.
+- **The version, and what it costs.** The block is the first row of `TRIGGERS_BLOCK_VERSIONS`, `{ residents: 14 }`
+  (`INT-TRIGGERS-FILE-CONTRACT`). **Why**: an older worker IGNORES an unknown top-level block; after a rollback it
+  would admit jobs beside `pi-resident-*` containers its reaper never matches, with nothing supervising them and their
+  memory counted in no budget. **The cost**, which docs/upgrading.md states when the block ships: every older worker
+  holds every job while the file is stamped 14 (`newer_release_hold`, `worker/src/index.mjs`); an older receiver keeps
+  its last good file on a live reload but refuses to boot on a restart (`receiver/src/config.mjs`,
+  `parseTriggersDocument`); and an older console's writers refuse and write nothing (`worker/src/triggers-file.mjs`,
+  `newer: true`). **The order**: every worker first, then every receiver, then the console, and only then does a person
+  add the block.
+- **Who may change it**: only a person widens an entry, by editing the reviewed file. No console form, model-callable
+  tool or worker path writes the block, and every path that rewrites the file carries it through by value: both
+  writers in `worker/src/triggers-file.mjs` (`writeTriggers`, and `disarmTrigger`, the worker's one-shot disarm) and
+  each of their callers (among them the extension's tools in `admin/src/index.ts`, its panel and setup wizard,
+  `admin/src/console/actions.mjs`, `admin/src/model-role-plans.mjs`, `admin/src/trigger-environment-plans.mjs`,
+  `admin/src/zero-touch-actions.mjs` and `admin/src/answerer-actions.mjs`), keeping the stamp of 14 through the block
+  row; a test drives each path.
+  A tool call that carries the block, or a near miss of its name, at any depth, is refused. The only unattended act is
+  pause, which writes Valkey state (`resident:paused`), never this file. A changed entry (its `residentEntryDigest`)
+  restarts the resident from the current configuration.
+- **Traces to**: `REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`, `INT-TRIGGERS-FILE-CONTRACT`,
+  `INT-RESIDENT-RUNTIME-CONTRACT`, `DES-STORE-VERSION-WHEN-NEEDED`, `CONST-TOKEN-SCOPED-PER-JOB`.
+
 ## INT-PI-PACKAGES-FILE-CONTRACT
 
 **operator → stager → worker + runner.** The operator declares which third-party pi packages exist; the
@@ -7360,6 +7556,23 @@ validator rather than a second copy of it.
   none on a copying one), `worker/test/sandbox-store.test.mjs` (no second copy in a kept sandbox).
 
 ## INT-RUN-HISTORY-FILE-CONTRACT
+
+**Resident segments (AMENDED 2026-11-29, #1136, PROPOSED, spec only).** A resident (`REQ-RESIDENT-SERVICES`) writes no
+job record and no `logs/<jobId>.log`. Each segment, one container lifetime, writes one record of its own,
+`<logs>/residents/<name>.s<n>.json` (`n` counts that resident's segments on this host from 1 and is never reused: the
+next number above the highest record in the folder), after the #645 pattern of one record per recovery container:
+written when the segment opens and rewritten once when it ends, by atomic rename, 0600 in a 0700 folder. Its fields are
+ids, times, counts and closed words only: `v` 1, `name`, `segment`, `host`, `venue`, the image digest, `startedAt`,
+`stoppedAt`, `reason` (the closed set the supervisor ends a segment for: `segment-end`, `hold-spent`, `restart`,
+`missed-heartbeat`, `crash-loop`, `exit-2`, `paused`, `kill-switch`, `entry-changed`, `entry-removed`, `worker-stop` and
+`crashed`, the last for a segment the boot sweep or the next lease holder settled, a lost lease's among them, since the
+holder that lost it writes no record), `restarts`, the exit line's verdict (`exitAuth`), `hold` (the ledger's UTC `day`
+and `seq`, `reservedMicros`, `settledMicros`, `basis`: `per-call` with a verified line, else `reservation`, and the
+ledger state it ended in) and `credentials`, the names of what it held (a provider's variable names, or the forge
+profile's name), never a value. The resident audit file, `<logs>/residents/audit/YYYY-MM.jsonl` (UTC month), takes one
+line per start, stop, renewal, withdrawal, pause, resume and `egress-reattached`, appended with the `a` flag at 0600 as
+the allocation audit file is (`worker/src/allocation.mjs`). Both are reaped on `PI_LOG_RETENTION_DAYS`. A segment's
+stdout goes to a size-capped log beside its record, never to memory and never to the `PI_CAPTURE_JOB_LOGS` file.
 
 **Questions (#917).** Two conditional keys, after `approval`, and absent on every run that touched no question:
 `question: { id, generation, role, mode, cue }` (the record's 64-hex id, never its model-chosen key; `role` `ask`,
@@ -8802,6 +9015,72 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
   `worker/test/start-wiring.test.mjs`. `INT-RUN-PROGRESS-KEY` is UNCHANGED, checked: no `maxTurns` field is added to
   the progress key, because older readers refuse undeclared fields.
 
+## INT-JOB-LIFECYCLE-FEED
+
+- **Status**: **PROPOSED, spec only** (2026-11-29, issue #1136). Built by the feed's own PR, before any resident
+  depends on it; it is useful on its own to any host reader.
+- **What**: an append-only, id-only JSONL file in the logs folder that says what happened to each job, so a reader
+  learns a job's admission, deferral, start, park and end without polling Valkey or reading English forge comments.
+  There is no transport and no Valkey key: `REQ-OPERATOR-FAILURE-NOTIFICATION`'s "This project ships NO transport,
+  ever" holds, since this is a local file a reader tails and nothing is pushed anywhere.
+- **The module**: `worker/src/lifecycle-feed.mjs`, exported as `@edgehero/pi-dispatch/lifecycle-feed` (so the receiver
+  and the console import it, and the worker's exports map lists it), with `makeLifecycleFeed`,
+  `makeLifecycleFeedReaper`, `readLifecycleFeed`, `parseLifecycleCursor`, `RECEIVER_DROP_REASONS`, `LIFECYCLE_EVENTS`
+  and `LIFECYCLE_LINE_MAX`. The worker, the receiver and its poller, and the console's enqueue paths write through it.
+- **The file**: `<logs>/lifecycle/YYYY-MM-DD.jsonl`, one per UTC day, the folder 0700 and each file 0600, one
+  `appendFileSync(..., { flag: "a" })` per line, as the allocation audit file is written (`worker/src/allocation.mjs`).
+  A line is at most 2048 bytes (`LIFECYCLE_LINE_MAX`), and a line is never cut (the bound is checked below). That
+  appends of lines that short from two processes never interleave is measured on APFS, ext4 and overlayfs before it is
+  relied on. A write never throws into a job path: a feed that cannot be written logs `lifecycle_feed_unwritable` at
+  most once an hour, and the job goes on. `PI_LIFECYCLE_FEED=0` turns the feed off. Files are reaped on
+  `PI_LOG_RETENTION_DAYS`, by both the worker and the receiver.
+- **A line**: `{"v":1,"ts","event","writer","host",...}`: `ts` an ISO UTC time, `writer` one of `worker`,
+  `receiver`, `poller` and `console`, `host` the writing worker's or receiver's name, plus its event's fields, every
+  value an id, a time, a count or a closed code. No title, body, comment, label text, message or path a payload chose.
+
+  | `event` | Written when | Fields |
+  |---|---|---|
+  | `admitted` | at enqueue by the receiver or the poller; at first pickup for cron, local, CLI, console, chain and watch jobs | `jobId`, `kind` (a `RUN_KINDS` member), `trigger`, `target` |
+  | `deduplicated` | a delivery folded into a job already queued | `survivingJobId`, `windowEndsAt`, `trigger`, `target` |
+  | `dropped` | a delivery the receiver or the poller did not enqueue | `reason`, a member of the new frozen `RECEIVER_DROP_REASONS`, else `other`; the forge; and `target` only for a delivery whose signature verified, else null |
+  | `deferred` | a job put back to wait | `jobId`, `until`, `why` (a `DEFER_WHYS` code, `INT-DEFER-REASON-KEY`), `trigger`, `target` |
+  | `started` | a container started for an attempt | `jobId`, `host`, `venue`, `attempt`, `trigger`, `target` |
+  | `parked` | a job parked awaiting input | `jobId`, `trigger`, `target` |
+  | `ended` | a job's record reached a terminal state | `jobId`, `outcome`, `reason` (the record's reason code, or null when the record has none), `budgetReservedMicros`, `costMicros`, `trigger`, `target` |
+
+  Every job line carries `trigger` (the trigger's id or index) and `target`, both from the job's own data: `target` is
+  `{ repo, number }` for a forge item (the repository forge-qualified, as `reads.repos` names it), `{ folder }` for a
+  local job, or null when the job has neither. So each line can be judged on its own, with no other line and no read
+  of Valkey, which is what lets a resident's copy be filtered line by line. A `deduplicated` line's fields are the
+  surviving job's. A cron job is admitted at its pickup, only at attempt 0 and never on a recovery, since a cron tick
+  has no enqueue a receiver sees.
+- **The bound, checked with the largest fields**: the envelope (`v`, a 24-character ISO time, the longest event and
+  writer words, a 64-character host by `WORKER_NAME_RE`) and every closed field (a 64-character reason token by
+  `RECORD_REASON_RE`, two amounts of at most 16 digits, the venue, an attempt count) take under 400 bytes, and a job id
+  and a trigger id of ordinary length (under 128 bytes each) leave over 1 KiB for the target. But a folder path, a
+  forge-qualified repository and a trigger id have no cap in the triggers file today, so the bound is held by rule, not
+  by arithmetic: a line that would pass 2048 bytes is written once more with `target: null`, and a line still too long
+  is refused and logged as `lifecycle_line_too_long` at most once an hour; neither is ever cut. A resident whose `reads`
+  names such a folder or repository therefore misses its lines, and the feed's docs say so.
+- **Per host**: each host's feed holds what its own processes wrote. There is no merge across hosts. The feed is one
+  day file per host, appended by processes of ONE account, since each file is 0600 in a 0700 folder. A receiver run on
+  the host under the worker's account shares the worker's logs folder (`logsDirPath(env)`, `worker/src/config.mjs`).
+  The compose receiver, which today runs as the non-root `receiver` user with only `triggers.json` mounted
+  (`deploy/docker-compose.yml`), writes the feed only when it runs as the host account's uid with the host's
+  `lifecycle/` folder mounted, which the feed's docs show how to set up; otherwise it writes none, logs
+  `lifecycle_feed_unwritable` at most once an hour, and its `admitted`, `deduplicated` and `dropped` lines are lost.
+- **The reader**: `readLifecycleFeed({ after, limit, maxBytes })`, `after` a cursor `YYYY-MM-DD:<byte offset>`
+  (`parseLifecycleCursor`), at most 500 lines and 1 MiB per read; it skips a partial last line, which the next read
+  returns whole, and answers the next cursor. The console route `GET /api/lifecycle-feed?after=<cursor>`
+  (`INT-CONSOLE-STATE-API`) reads it, and is on the agent projection's allowlist.
+- **Residents**: each resident gets its own copy, written by the worker into `<residentsDir>/<name>/feed/`, filtered
+  line by line on the line's own `trigger` and `target`: a line is copied when its trigger is in `reads.triggers`, its
+  target's repository in `reads.repos`, or its target's folder is or lies inside a folder in `reads.folders`; a line
+  that matches none is not. The copy is mounted read-only at `/feed` (`INT-RESIDENT-RUNTIME-CONTRACT`). The host's file
+  is never mounted into any container.
+- **Traces to**: `REQ-RESIDENT-SERVICES`, `REQ-OPERATOR-FAILURE-NOTIFICATION`, `INT-RUN-HISTORY-FILE-CONTRACT`,
+  `INT-DEFER-REASON-KEY`, `INT-CONSOLE-STATE-API`, `DES-RESIDENT-SUPERVISOR`.
+
 ## INT-REASON-CATALOG
 
 **worker → operator console and `/dispatch` panel (issue #710).**
@@ -10033,6 +10312,14 @@ pattern the salvage and the boot sweep also judge a name by).
 `RUN_BUDGET_MAX_KEYS`, `RUN_BUDGET_STATES`, `runBudgetKeyFor`, `validHold`). A job that never armed `run.recover`
 never touches it.
 
+- **Residents (AMENDED 2026-11-29, #1136, PROPOSED, spec only)**: a second key family with the same fields, states and
+  scripts, `resident:budget:<name>:<YYYY-MM-DD>`, one hash per resident per UTC day, through an optional key prefix on
+  `makeRunBudgetLedger`; each segment's container is one `seq` with its `h<seq>` and `s<seq>`, and `slot` is never set
+  (`DES-RUN-BUDGET-LEDGER`). The same 35-day TTL. It never shares a key with a run: a resident's name cannot be spelled
+  as `run:budget:<sanitized run id>`. Beside it, `resident:budget-days:<name>`, a set of the UTC days whose hash still
+  holds a `held` hold (added at a reserve, removed once that day holds none, the same TTL), which the boot settlement
+  walks so a hold left in an earlier day is found (`INT-RESIDENT-RUNTIME-CONTRACT`, "Keys"). New key families, so
+  docs/backup.md names both when they ship.
 - **Key**: `run:budget:<sanitized run id>`, one hash per run.
 - **Fields**:
   ```
@@ -13649,6 +13936,17 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
+- **Residents (AMENDED 2026-11-29, #1136, PROPOSED, spec only)**: the console's PR registers two action names for
+  residents, `resident-pause` (unattended in `admin/src/action-policy.mjs`, as `fleet-pause` is: a pause prevents starts
+  and spends nothing) and `resident-resume` (confirm, as `fleet-resume` is: resuming starts spending again), each
+  through `auditedWrite`, so a pause or resume that cannot be audited does not happen. Each is a `write` row whose
+  `kind` names it, as a fleet pause's row is (`CONSOLE_AUDIT_KIND_RE`); `CONSOLE_AUDIT_ACTIONS`, the closed list of row
+  actions (`write`, `write-applied`, `login`, ...), is UNCHANGED, checked. The closed list the two names join is the
+  console's action table in `admin/src/action-policy.mjs` and `REQ-OPERATOR-CONSOLE-ACTIONS`, in that PR and not before;
+  no name is added by this amendment. The resident's own starts, stops, renewals and withdrawals are audited in the
+  resident audit file (`INT-RUN-HISTORY-FILE-CONTRACT`), not here, since the worker writes them. The fleet kill switch
+  covers residents: `fleet-pause` pauses every queue, `pi-jobs` among them, which stops every resident too, and a
+  `queue-pause` of a host's `pi-jobs@<worker>` stops that host's residents (`DES-RESIDENT-SUPERVISOR`, "Stop paths").
 - **AMENDED AND IMPLEMENTED 2026-11-02 (#792)**: Fixed sandbox-watch-opening/start/end kinds use
   actor=watcher plus a strict optional driver actor object (safe operator name/role/session digest), required
   on watch rows. Old rows without it remain verifiable. Writer, chain verification, mirrors and readers/rendering
@@ -14060,6 +14358,16 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   expected-input writer, session isolation, lifecycle limits, counterexamples and meaningful end-to-end effects.
 
 ## INT-CONSOLE-STATE-API
+
+**Residents and the lifecycle feed (AMENDED 2026-11-29, #1136, PROPOSED, spec only).** The state gains a `residents`
+field: one row per resident a live worker supervises, read from `resident:status:<name>` (name, purpose, host, state
+as its closed word, the current segment's start, the heartbeat's age, restarts, today's spend against its hold, the
+credentials it holds by name, its exchange partner) and its newest segments from `resident:segments:<name>`, on the
+agent projection's allowlist as ids, times, counts and closed words; the entry itself is shown as text with no edit
+control. A resident's feed copy and audit rows are read only by a console on the resident's own host; elsewhere the
+page names that host. `GET /api/lifecycle-feed?after=<cursor>` reads
+the host's feed (`INT-JOB-LIFECYCLE-FEED`), also on the agent projection's allowlist. Pause and resume are the
+actions of `INT-CONSOLE-AUDIT-LOG`'s resident amendment. None of this exists until the feed's and the console's PRs.
 
 **Local event views (#911).** The existing Runs `trigger` filter also accepts `event:<forge>:<id>`:
 `forge` is one `FORGE_KINDS` member and `id` matches `LOCAL_EVENT_ID_RE`. It selects only local records
@@ -16765,6 +17073,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **NEW, PROPOSED**: `INT-RESIDENTS-BLOCK` (the `residents` block keyed by a name matching `^[a-z][a-z0-9-]{0,22}[a-z0-9]$` with no `--` and no `pi-`, strict keys, the model and writer sides, the field table with `venue` required and caps of 8 `egress` hosts and 4 `privateEndpoints` for the grant helper's 16-line read, load refusals of shape only including the either/or rule and every cross-side pairing, pre-start refusals for everything that needs the deployment or the disk (image capabilities, catalog and pricing with Radius `pi-decision` refused first as unlisted, allowlist, day cap, size maxima, overlaps), the first `TRIGGERS_BLOCK_VERSIONS` row `{ residents: 14 }` and its cost and upgrade order, and every triggers writer carrying the block by value); `INT-RESIDENT-RUNTIME-CONTRACT` (the `resident` image capability, which requires `exitAuth` and on the writer side `credentialRefresh`, and its `CAPABILITY_GATES` row, resident mode under `PI_RESIDENT=1`, keyless dispatch with no models, baked-in extensions only, the mounts table, the env, what the operator's code may rely on, the exit codes as the supervisor reads them with a line after the worker's own SIGTERM trusted, a runner backstop past the segment's end, and the Keys table: the lease, generation, pause hash, status, segments, budget days and ledger, each with its shape, writer, lifetime, fencing and backup); `INT-JOB-LIFECYCLE-FEED` (`<logs>/lifecycle/YYYY-MM-DD.jsonl`, 0700 and 0600, one append per line of at most 2048 bytes, never cut, a too-long line retried with a null target and then refused, never throwing, `PI_LIFECYCLE_FEED=0`, the seven events with `trigger` and `target` on every job line, the new `RECEIVER_DROP_REASONS`, cron admitted at pickup, per-host files of one account with no transport and no Valkey key, a compose receiver writing only as the host account's uid with the host's folder mounted, the cursor reader, the console route, residents' copies filtered line by line). **AMENDED, PROPOSED**: `INT-TRIGGERS-FILE-CONTRACT` (version 14 through the block row, after #917's 13, and the near-miss rule), `INT-RUNNER-EXIT-CODE-PROTOCOL` (`unansweredBoundMicros`, the children's included, and `inflightBoundMicros` under the `resident` capability, added to `TOKEN_KEYS`; `resident-hold-spent` and `resident-model-unlisted`; a resident's line trusted after the worker's own SIGTERM; one key per container, never re-keyed), `INT-CREDENTIAL-DROP` (the resident drop folder on a `credentialRefresh` image, the same v1 shape with `subscriptions: []`, armed without an activity channel, withdrawal as `forge: null` at the next `seq` before the stop, and the runner removing the GitHub names on it, which today's runner does not do), `INT-RUN-HISTORY-FILE-CONTRACT` (one record per segment, `<logs>/residents/<name>.s<n>.json`, whose reasons hold no `lease-lost`, a lost lease's segment recorded `crashed` by the next holder, and the resident audit file), `INT-RUN-BUDGET-LEDGER` (the `resident:budget:<name>:<YYYY-MM-DD>` family through a key prefix, and the `resident:budget-days:<name>` set), `INT-CONSOLE-STATE-API` (the `residents` field and the lifecycle feed route, both on the agent projection's allowlist), `INT-CONSOLE-AUDIT-LOG` (`resident-pause` unattended and `resident-resume` confirm, `write` rows of those kinds registered by the console's PR in `admin/src/action-policy.mjs` and `REQ-OPERATOR-CONSOLE-ACTIONS`; the kill switch covers residents). **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` and `INT-CONTAINER-RUNTIME-CONTRACT` (no job mount, env or flag changes; a resident has its own contract), `INT-EGRESS-POLICY-CONTRACT` and `INT-PRIVATE-ENDPOINTS-FILE-CONTRACT` (to be AMENDED by the supervisor's PR for the static resident lines and the `pi_resident` ACL in the rendered include, not claimed unchanged in that future scope), `INT-DEFER-REASON-KEY` (the feed names its codes; its tables are unchanged), `INT-SANDBOX-CONTRACT`, `INT-LIVE-PROBE-CONTRACT`, `INT-SESSION-STORE-CONTRACT`, `INT-STEER-INBOX-CONTRACT` (a resident gets no steering), `INT-HOST-REGISTRY-CONTRACT`; `CONSOLE_AUDIT_ACTIONS` gains nothing. |
 | 2026-11-29 (#917) | **NEW `INT-QUESTION-STATE-CONTRACT`**: the question contract leaf (keys, cues and their fixed words, options, bounds, the file), the record store's six key families (the decision key a retried answering job finds its record by), the record's fields (`openedAt`, `answer.claimBy`) and states (`expired` by `unclaimed`), a run's view of its record (`questionStateForRun`, `asked-again`), an operator's withdraw of an answered record, its transitions by compare-and-set and their caps, the signed handoff, job data 15 (`questionAnswer`, `questionContinuation`) and the fixed comments. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: a Questions bullet, the tool's `key`, `cue`, `options` and `question`, `withdraw_question`, both names reserved, `question.json` and its signed `askDigest` at an exit `0` only; and the `loaded` paragraph's measured `full` size, 4,289 to 4,309 characters, `withdraw_question` being a job tool. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a Questions bullet, `PI_AWAIT_INPUT=fresh`, the session folder staged for every fresh-mode job, and event.json's `question`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: fresh mode's pairings and version 13. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional `question` and `questionsWithdrawn` keys, six new tokens in the `reason` enum, and the record's measured worst `loaded`, 21,322 to 21,342 bytes. UNCHANGED, checked: `INT-APPROVAL-STATE-CONTRACT`, `INT-SESSION-STORE-CONTRACT` (resume mode's transcript, its `question-ref.json` now written in resume mode only). **Code evidence**: worker/src/question-contract.mjs; worker/src/question-record.mjs -> makeQuestionStore, questionKeys, questionStateForRun; worker/src/question-runtime.mjs -> readQuestionHandoff, continuationFields, ITEM_GONE_STATUSES; worker/src/run-history.mjs -> parseExitAskDigest, questionRecordOf, questionsWithdrawnOf, buildRecord; worker/src/run-container.mjs; worker/src/env-allowlist.mjs; worker/src/triggers.mjs -> TRIGGER_VALUE_VERSIONS, isFreshAskRun; worker/src/job-data-version.mjs; worker/src/queue.mjs -> forgeJobOf; image/runner/src/await-input.mjs; image/runner/src/config.mjs; image/runner/run-job.mjs; image/runner/src/loaded.mjs; worker/src/loaded-record.mjs. |
 | 2026-11-28 (#1078) | UNCHANGED, checked: `INT-MODEL-SELECTION-STATE`. A pool's canonical policy digest stays order-free and without weights, so a reorder or a weight-only edit refuses no queued run, and adding or removing a candidate refuses it; the console's trigger edit preview now says so of each job in line by asking the worker's own check (`makeCheckModelSelectionPolicy`, exported as `./model-selection-policy`), whose rule and reason are unchanged. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (no field, version or job data change). **Code evidence**: worker/src/model-selection-policy.mjs -> makeCheckModelSelectionPolicy, samePool; worker/package.json -> exports; admin/src/read-model.mjs -> readTriggerSkew. |
 | 2026-11-28 (#1125) | **`INT-CONSOLE-SETUP-HOST` AMENDED**, its private key state: a key plan beside a fallback pi reads after the key has `source` `fallback-key` and names the first one set as `fallbackKey` (a name, never a value), bound by the plan digest; the result contract accepts `fallbackKey` only with that source and never the key itself; the console refuses a `fallbackKey` its copy of pi's order does not put after the key and previews which key future jobs use and that the fallback stays for the other providers that read it. **Code evidence**: worker/src/setup-host.mjs -> providerPlan; worker/src/setup-contract.mjs -> validSetupResult; admin/src/setup-actions.mjs -> preview, fallbackLine. |

@@ -598,6 +598,14 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   (`PI_JOB_STALL_MINUTES=0`): activity alone keeps a regular job alive, even without a step for twelve hours or longer.
   An operator may enable a stall limit to bound endless activity for a particular workload. Explicit stall and maximum
   limits, Watch jobs' separate 30-minute ceiling, credential failure stops and legacy-image fallbacks stay effective.
+- **A job that never ends is not a service** (issue #1136): with an activity watch and no ceiling, a job that keeps
+  working runs as long as it works, and that can look like a way to keep something resident. It is not one, for five
+  reasons this entry keeps on purpose: it holds one of `PI_CONCURRENCY`'s slots the whole time, and a local job also
+  holds its folder's lock (`REQ-SCOPED-LIMITS`); its operator secrets are resolved once, before its container starts
+  (`REQ-TRIGGER-SECRETS`), so a rotation never reaches it; its dollar hold is reserved and settled once, so a long run
+  pays all its doubt at one floor; and a worker restart's boot reaper removes its container (`DES-CONCURRENCY-3`).
+  Something meant to live for days is a resident service (`REQ-RESIDENT-SERVICES`, PROPOSED, spec only), which takes no
+  slot and no folder lock, resolves its keys at each container start and spends in UTC-day segments.
 - **The warning before the ceiling** (issue #1055): a job with a wall-clock ceiling is told once, at a turn's end once
   70% of the ceiling has passed (counted from the pickup, as the ceiling is), in a fixed sentence, to write its report
   now and, if its flow pushes, to commit and push, by the cost cap warning's hook (`DES-DOLLAR-RESERVE-AND-SETTLE`); the
@@ -1185,6 +1193,15 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 ## REQ-DURABLE-RUN-HISTORY
 
+- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: one record per resident segment.** A resident
+  (`REQ-RESIDENT-SERVICES`) is not a job and gets no job record. Each of its segments (one container lifetime) gets
+  one durable, PII-free record, `<logs>/residents/<name>.s<n>.json`, written when the segment opens and rewritten when
+  it ends, after the #645 pattern of one record per recovery container (`<runId>.r<n>`): when it started and stopped,
+  the closed reason it ended for, its restart count, its hold and how it settled, and the credentials it held, by name
+  only. Every start, stop, renewal, withdrawal, pause and resume also appends one row to the resident audit file,
+  `<logs>/residents/audit/YYYY-MM.jsonl` (UTC month). Both are reaped on `PI_LOG_RETENTION_DAYS` like the run history,
+  and the shape is `INT-RUN-HISTORY-FILE-CONTRACT`'s resident section. A resident's stdout goes to a size-capped
+  segment log, never into memory and never into the `PI_CAPTURE_JOB_LOGS` file.
 - **Statement**: For each job reaching a terminal state — completed, policy refusal, or infra failure —
   the worker shall persist a durable, PII-free status record retrievable by job id, and — when raw
   capture is explicitly enabled (`PI_CAPTURE_JOB_LOGS`) — capture the container's output to
@@ -5454,6 +5471,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-SCOPED-LIMITS
 
+- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: a resident's folder is no job's.** A local job whose resolved
+  folder is, contains or lies inside a resident's `folder` or one of its exchange directories (realpath plus
+  descendants, the boundary rule of `worker/src/private-store-boundary.mjs`) is refused before anything is spent, as
+  `resident-folder`, a reason the supervisor's PR adds to the reason catalog (`INT-REASON-CATALOG`). Residents never
+  take the one-job-per-folder mutex and never wait on it: their folders are disjoint from every job's by that refusal
+  and from each other's by the worker's check before a start (`INT-RESIDENTS-BLOCK`), so the mutex has nothing to order
+  between a resident and a job. The mutex for jobs is UNCHANGED.
 - **Statement**: The worker shall enforce limits that attach to a **scope** — the resolved folder for a
   local job, the repo for a forge one — beside the deployment-global controls: per-scope day/week/month
   run caps refused **pre-spend** under the fixed reason `scope-cap` (the blocking window named in the
@@ -5549,6 +5573,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-HOST-BUDGET
 
+- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: residents come off the budget first.** Each resident a worker
+  runs (`REQ-RESIDENT-SERVICES`) reserves its entry's `memory` and `cpus` from that host's budget before any job is
+  admitted against it, so the jobs see a budget lowered by every resident's reservation, whether its container is up,
+  starting or restarting. A resident is never an entry of the job ledger and never counts against `PI_CONCURRENCY`, so
+  it holds no job slot. A resident starts only when the budget left after every reservation, its own included, still
+  fits one job of the deployment's default size (the floor `auto` already keeps); otherwise it is refused as
+  `host-budget` and shown, and no job loses room to it. Residents are reserved from configuration at boot, before the
+  first job is admitted, so a worker restart never admits jobs into room its residents are about to take back.
 - **Statement**: Each worker shall keep the jobs it runs inside a **host budget** of memory and CPU (issue #596, phase
   2): a job starts only when its size fits beside the sizes of the jobs already running on that host, in both memory
   and CPU, and its project stays within its `hostShare` of the budget. The budget is `PI_HOST_MEMORY_BUDGET` and
@@ -7062,6 +7094,15 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-EGRESS-ALLOWLIST
 
+- **AMENDED 2026-11-29 (#1136), PROPOSED, spec only: residents are narrower than jobs on purpose.** A resident
+  (`REQ-RESIDENT-SERVICES`) runs on its own `--internal` network, `pi-resident-<name>-net`, whose only other member is
+  the allowlist proxy, for as long as it lives. It reaches only a CONNECT tunnel to port 443 of the hosts its own entry
+  lists in `egress` (each one also on the deployment's allowlist), plus the private endpoints its entry grants. It gets
+  no plain port-80 request, which jobs keep since issue #508, and no other listed host, which jobs reach today: a job's
+  provider host comes from the global allowlist, so "only its own hosts" is new and is a resident's alone. A
+  deployment with `PI_EGRESS=0` refuses every resident rather than run one unproxied, and so does a proxy whose running
+  configuration lacks the static resident lines of the rendered private include (`egress-not-ready`,
+  `CONST-EGRESS-POLICY-IN-THE-ARGV`, `DES-RESIDENT-SUPERVISOR`).
 - **Statement**: What a job container reaches on the network shall be bounded **by default**, with a
   control pi-dispatch itself applies. Every job runs on its own `--internal` Docker network whose only other
   member is an allowlist proxy, reaching listed hosts by name and nothing else beyond this host, and a listed
@@ -9908,6 +9949,17 @@ instead of drifting.
   host makes differently, and no job path gains a Valkey round trip.
 - **Nothing here may be able to refuse a job or block a boot.** The registry is telemetry plus, later, a
   source of refusals that are loud by design; a fault in it costs a panel row and never a run.
+- **A resident is pinned to one host (AMENDED 2026-11-29, #1136, PROPOSED, spec only).** A resident
+  (`REQ-RESIDENT-SERVICES`) is pinned to the worker its entry names (`worker`, the `run.worker` rule), and only that
+  worker tries to start it. Being named is not enough, because two workers can carry one name by mistake: the worker
+  also takes a fenced lease in Valkey (`resident:lease:<name>` holding a generation, its host and a random value), and
+  a holder that cannot renew it for 15 seconds withdraws the resident's forge credential, stops its container and
+  writes nothing else (`DES-RESIDENT-SUPERVISOR`). So while both workers are alive, exactly one of them runs the
+  resident. A dead worker's container left running beside a second worker of the same name is `OQ-062`'s residual,
+  not something the lease prevents. The timing (the 15-second self-fence plus the container's stop grace, against the
+  lease's 30 seconds) is measured in the supervisor's PR before it is relied on. The lease is specified fresh: the
+  fenced cursor lease `DES-DISPATCHER-ADMISSION` proposes is unbuilt and fences input cursors, not host placement. A
+  worker that no resident names takes no lease, so a single-host deployment without residents is unchanged.
 
 **Acceptance**
 
@@ -10232,6 +10284,18 @@ instead of drifting.
 
 ## REQ-DISPATCHERS
 
+- **CORRECTED 2026-11-29 (#1136), stale citations**: this entry cited `REQ-JOB-TIMEOUT-30M` as the bound on every job
+  and called refreshed in-container credentials unadmitted. Both stopped being true of ordinary jobs with issue
+  #888: `REQ-JOB-TIMEOUT-30M` is SUPERSEDED by `REQ-JOB-ACTIVITY-LIMITS` (a job its activity watch covers stops on idle,
+  an explicit stall limit or an operator's ceiling, and has no 30-minute bound; a job no watch covers, or one holding
+  an expiring credential nothing renews, keeps the 30-minute wall clock as a fallback, `WALL_CLOCK_FALLBACK_MS` in
+  `worker/src/job-limit-rules.mjs` and `keepWallClock`), and a job on a venue that binds its folders, with an image
+  declaring `credentialRefresh`, renews its GitHub App token and subscription snapshots while it runs
+  (`INT-CREDENTIAL-DROP`). What stays is the dispatchers' own choice: the LLM engine's jobs keep a deliberate 30-minute
+  bound, as watch jobs keep theirs (`WATCH_MAX_MINUTES`), and a dispatcher asks for no renewal. **Pointer**: a resident
+  service (`REQ-RESIDENT-SERVICES`, PROPOSED, spec only) is a separate kind, for operator code, and answers `OQ-056`'s
+  closing list for residents only. A dispatcher never becomes a resident: the decision and LLM engines keep fresh
+  containers, and the resident decision agent stays rejected. Resident residuals are `OQ-062`.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776). Nothing of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
   The cards are `design/system/components/DispatchersScreen` and `DispatcherScreen`, both Proposed. The
@@ -10266,9 +10330,10 @@ instead of drifting.
 - **Two bounded engines**: A deterministic producer lives in the background. For the decision engine it starts
   one fresh classifier container per admitted event, with the existing guarded classifier API, no chat agent and
   no resident model client. For the LLM engine it schedules or requests an ordinary fresh, read-only flow job,
-  limited to 30 minutes. Correlation uses bounded host-stored event facts and a fresh job's data, not a reused
-  container, resumed transcript or automatically adopted model hypothesis. A days-long model container, hourly
-  budget renewals and refreshed in-container credentials are not admitted (`OQ-056`).
+  limited to 30 minutes by its own choice (the CORRECTED bullet above). Correlation uses bounded host-stored event
+  facts and a fresh job's data, not a reused container, resumed transcript or automatically adopted model hypothesis.
+  For a dispatcher, a days-long model container, hourly budget renewals and refreshed in-container credentials are not
+  admitted (`OQ-056`); ordinary jobs renew credentials since #888, and residents are `REQ-RESIDENT-SERVICES`.
 - **Every paid start is bounded**: Both engines and requested children pass current configuration validation,
   pause, allowlist, credential, target and resource checks before any paid operation. Flow opt-in remains
   `ai-trigger: allow` at a pre-agent SHA. Children are local read-only jobs on listed targets, with explicit
@@ -10348,13 +10413,129 @@ instead of drifting.
     remains a separate action.
 - **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-ISSUE-TEXT-IS-DATA`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-MERGE-NEVER-AUTOMATIC`,
-  `REQ-AI-TRIGGERED-RUNS`, `REQ-JOB-TIMEOUT-30M`, `REQ-WATCH-TRIGGER`, `REQ-WATCH-DECISION-STEP`,
-  `INT-WATCH-TRACE-STREAM`, `OQ-055`, `OQ-056`, `OQ-057`.
+  `REQ-AI-TRIGGERED-RUNS`, `REQ-JOB-ACTIVITY-LIMITS`, `REQ-WATCH-TRIGGER`, `REQ-WATCH-DECISION-STEP`,
+  `INT-WATCH-TRACE-STREAM`, `OQ-055`, `OQ-056`, `OQ-057`, `REQ-RESIDENT-SERVICES`.
+
+## REQ-RESIDENT-SERVICES
+
+- **Status**: **PROPOSED, spec only** (2026-11-29, issue #1136). Nothing of this entry ships. It specifies what later
+  builds must make true: a job lifecycle feed (`INT-JOB-LIFECYCLE-FEED`), the supervisor without credentials, then
+  credentials and spend in segments (`DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`),
+  then the console. The constitutional amendments are in `CONST-ISOLATION-CONTAINER-PER-JOB` (the fourth container
+  shape), `CONST-BUDGET-BEFORE-TOKENS` (segments and the per-call floor), `CONST-TOKEN-SCOPED-PER-JOB` (one kind of
+  credential) and `CONST-EGRESS-POLICY-IN-THE-ARGV` (a resident's host list in its grant file). The cards are
+  `design/system/components/ResidentsScreen`, `ResidentDetail`, `ResidentsViewer` and `ResidentsPhone`, each marked
+  Needs a decision. Residuals are `OQ-062`.
+- **Purpose**: let an operator run a **resident service**: a long-running container they reviewed, which pi-dispatch
+  starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. What runs inside is the
+  operator's own code; pi-dispatch's part is operational. The case it is for is a controller that watches forge events
+  and job outcomes and decides what to queue next. Measured on one host from 19 to 29 November 2026, from 3,842 run
+  records, such a controller ran as short local jobs: about 320 a day from crons every 10 to 15 minutes plus local
+  event wakes (`REQ-LOCAL-EVENT-COMMANDS`), about 12 slot hours a day, half the slot time in use; 61% of that slot time
+  went to runs that wrote nothing; each run reserved 4 GiB and used about 0.25 GiB (p95 0.35); one run held its slot for
+  30 hours and 14 ran until the idle limit. Its state lived in labels, comments and a JSON file rewritten on every run,
+  it saw a job's end only on its next cron, and it read `deduplicated` and `dropped` out of English forge comments. As a
+  resident it would keep durable state in its own folder, react to a job's end within seconds by tailing the lifecycle
+  feed, hold no job slot, and show in the console as one supervised thing instead of 320 runs a day.
+- **Why a job that never ends is not a service**: it holds a slot and its folder's lock, its operator secrets resolve
+  once, its hold settles once, and the boot reaper ends it (`REQ-JOB-ACTIVITY-LIMITS`, "A job that never ends is not a
+  service"). Lifting any one of those for jobs would weaken every job; a separate kind changes none of them.
+- **The line against issue #789's continuation**: a continuation (a run suspends, then continues in a fresh budgeted
+  job) suits a workflow woken rarely, roughly under 24 wakes a day, with small state between wakes: each wake pays one
+  container start and one admission, and that is cheap at that rate. A resident suits a workflow woken by most forge
+  events or by every job end, where hundreds of starts and admissions a day are the cost, and where state that grows
+  between wakes would otherwise be rewritten through a JSON file per run. Where a continuation serves, it is the
+  smaller answer and is preferred.
+- **What a resident is**: one entry of the reviewed `residents` block of `triggers.json` (`INT-RESIDENTS-BLOCK`),
+  keyed by a name that never contains `pi-`; its container is `pi-resident-<name>` and its network
+  `pi-resident-<name>-net`. "Service" already means the host units (`pi-dispatch service install`), so the code name is
+  resident: the block `residents`, the CLI `pi-dispatch resident <list|pause|resume|logs> <name>`, and the prefix
+  `pi-resident-`. It is the job runner, in a pi-job-derived image that declares the image capability `resident`,
+  hosting one pi extension command baked into that image (`INT-RESIDENT-RUNTIME-CONTRACT`). Model calls go through the
+  runner's `ModelRuntime` meter and cost guard, chat and decision models alike, so a decision model such as
+  `openrouter/nace-ai/drex-max` (pinned pi 1.7.0: a classifier on `typesafe-system-one`, input priced, output 0) runs
+  metered under the segment's cap. It runs on the `local` and `podman` venues only. Only a person creates or widens an
+  entry; the console shows it and never writes it, and the one unattended act is pause.
+- **How `OQ-056`'s closing list is answered, for residents only** (`OQ-056` keeps asking it for dispatchers):
+
+  | `OQ-056` asks for | For a resident | Where |
+  |---|---|---|
+  | The wall-clock limit and stop path | A segment ends at 00:00:00 UTC at the latest; pause, the kill switch, a worker stop and a changed or removed entry each stop it in one order: withdraw the forge credential, stop, grants, network, record, release the lease. A lost lease stops it the same way as far as the network and writes nothing else; the next holder records that segment `crashed`. A spent hold ends it with the runner's own line | `DES-RESIDENT-SUPERVISOR`, "Stop paths" and "Segments" |
+  | A per-phase spend bound and atomic hold renewal | Each segment reserves its own hold before its container starts, as that container's cost cap; a running hold is never renewed, a new container opens a new hold | `CONST-BUDGET-BEFORE-TOKENS`, `DES-RESIDENT-SUPERVISOR`, `DES-RUN-BUDGET-LEDGER` |
+  | Accounting across UTC windows and crashes | Each hold settles into the window keys captured at its reserve; a segment without a verified line settles at its reservation (`settled-crashed`), and the next lease holder settles any segment still held | `DES-RESIDENT-SUPERVISOR`, "Settlement"; `DES-DOLLAR-RESERVE-AND-SETTLE` |
+  | Fair worker and scoped resource use | Reservations leave the host budget before jobs are admitted; no job slot and no folder lock; an overlapping job folder is refused; a hard `--cpus` per resident | `REQ-HOST-BUDGET`, `DES-HOST-BUDGET`, `REQ-SCOPED-LIMITS` |
+  | Credential expiry, rotation, revocation and custody on every venue | One kind of credential; provider keys resolved at each container start; a writer's token from the operator's own App, at most 65 minutes ahead, renewed through the drop, withdrawn (`forge: null`) and revoked before the stop; `local` and `podman` only, OpenShell refused | `CONST-TOKEN-SCOPED-PER-JOB`, `INT-CREDENTIAL-DROP`, `INT-RESIDENTS-BLOCK` |
+  | Event and intent replay semantics | pi-dispatch replays nothing: the feed is a file read after a cursor the resident keeps in its own folder, a restart re-sends no call, and what a re-read line means is the operator's code's to decide | `INT-JOB-LIFECYCLE-FEED`, `INT-RESIDENT-RUNTIME-CONTRACT` |
+  | What may cross trust populations | Nothing beyond one population: the feed copy is filtered to the entry's `reads`, residue crosses authors only inside it, and an exchange directory joins exactly two declared residents | `CONST-ISOLATION-CONTAINER-PER-JOB`, `INT-JOB-LIFECYCLE-FEED`, `OQ-062` |
+
+- **Acceptance for the builds**: behavioural obligations for later tests, not claims of coverage in this spec-only
+  issue.
+  - Given a `residents` entry, its worker runs one container outside the slots; its reservation lowers the budget jobs
+    are admitted against; it never holds a folder lock, and a local job whose folder overlaps its folder or exchange is
+    refused before spend as `resident-folder`.
+  - Given a worker restart, the job boot reaper does not remove the resident; the resident boot sweep, which lists only
+    `pi-resident-*`, stops the old container and settles its open segment, and the resident is started again from
+    current configuration, never left running unsupervised.
+  - Given `maxRestarts` crashes within `withinMinutes`, the resident is stopped as `crash-loop` and shown as something
+    to recover.
+  - Given a spent day hold, the runner refuses the next paid call before it is sent and ends the segment
+    (`resident-hold-spent`); the next container that UTC day carries no model key; the next UTC day opens a new
+    segment with a new hold.
+  - Given a segment that ends without a verified exit line, it settles at its reservation; with one, at what the guard
+    charged plus the bound of each unanswered or in-flight call, never above the reservation through those bounds.
+  - Given pause or the fleet kill switch (`pi-jobs` or the resident's host queue `pi-jobs@<worker>` paused), its forge
+    credential, if it holds one, is withdrawn (the drop's `forge` becomes null, then the token is revoked) before its
+    container stops; a model key leaves with the container. Resume needs Confirm and admits from current
+    configuration, so a narrowed entry never comes back wide.
+  - Given an entry that grants both a model credential and a forge write credential, the loader refuses it.
+  - Given two live workers that both name the resident, exactly one runs it (a dead worker's orphan beside a second
+    worker of the same name is `OQ-062`'s residual).
+  - Given hostile text read by the resident, it reaches only a CONNECT tunnel to port 443 of its entry's hosts and the
+    private endpoints its entry grants, its folder and its declared mounts.
+  - Given any job, its `admitted`, `started` and `ended` lines appear in the lifecycle feed, and so do `deduplicated`
+    or `dropped` when they apply, with ids and closed codes only and no English text to parse.
+  - Given a resident name that contains `pi-`, the loader refuses it; given a resident on an OpenShell venue, the
+    loader refuses it by name.
+  - Given a decision model such as `openrouter/nace-ai/drex-max`, its `classify` calls are bounded on input only and
+    metered under the segment's cap; given a Radius `pi-decision` model, the entry is refused before a start, as a
+    watch rule's `decide` naming one is refused at load.
+  - The design cards build and pass `check.py` and `check_fixture.py`.
+- **Counterexamples** (`OQ-056`'s four, under the owner's decisions):
+  - **The paid boundary.** The resident dies after a provider call was sent and before it was answered: no verified
+    exit line, so the segment settles at its reservation (`settled-crashed`) and nothing is refunded automatically. If
+    the runner survives a cut stream, that call is charged at its own pre-call bound.
+  - **Hostile input.** Forge text tells the resident to reach a new host, read another folder or ask for a credential.
+    It reaches only its entry's egress hosts and the private endpoints its entry grants, its folder and its declared
+    mounts, and holds no credential its entry did not grant: a model-side resident holds no forge write credential, a
+    writer no model key.
+  - **Cancellation.** Pause during a paid call: the forge credential, if any, is withdrawn first (the drop's `forge`
+    becomes null, then the token is revoked); on SIGTERM the runner writes its signed line at once, with the call
+    still in flight and its bound on the line, and exits; the container stops, and a model key leaves with it. Resume
+    needs Confirm and admits from current configuration.
+  - **Restart.** A worker upgrade while a segment runs closes it, and the next start opens a new one; a hold never
+    spans two windows. Two hosts racing to start one resident: the fenced lease lets exactly one win, and the loser
+    starts nothing.
+  - **A resident trying to widen itself.** Its writable folder cannot change its entry, its credentials or its egress:
+    pi-dispatch never reads that folder as configuration, and the entry lives in the reviewed triggers file.
+  - **A process calling the provider outside the meter** with the key from its environment (the owner's metering
+    choice): not prevented, since the meter and the cost guard are in the process. Stated as `OQ-062`'s residual, as
+    `OQ-003` states it for jobs; bounded by the provider account's own limits, and by the segment's settlement at its
+    reservation when the exit line is missing.
+- **Not part of this issue**: dispatchers starting forge or code-changing jobs without a person (`OQ-057`); changing
+  the dispatchers' own engines (#776, #1097); jobs running on pi-durable (`OQ-041`); an inbound port, steering or a
+  chat into a resident; merging (`CONST-MERGE-NEVER-AUTOMATIC`); remote venues and MicroVMs; the OpenShell venues;
+  subscription credentials for a resident.
+- **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TOKEN-SCOPED-PER-JOB`,
+  `CONST-TRIGGER-AUTHOR-GATE`, `CONST-EGRESS-POLICY-IN-THE-ARGV`, `REQ-JOB-ACTIVITY-LIMITS`, `REQ-HOST-BUDGET`,
+  `REQ-SCOPED-LIMITS`, `REQ-EGRESS-ALLOWLIST`, `REQ-MULTI-HOST-COORDINATION`, `REQ-DURABLE-RUN-HISTORY`,
+  `REQ-DISPATCHERS`, `DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`,
+  `INT-JOB-LIFECYCLE-FEED`, `OQ-056`, `OQ-062`.
 
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **NEW `REQ-RESIDENT-SERVICES`**, PROPOSED: a supervised, operator-reviewed container outside the job slots for the controller case (about 320 jobs a day, 61% of slot time writing nothing), why a job that never ends is not a service, the line against issue #789's continuation (roughly under 24 wakes a day with small state), what a resident is (the `residents` block, names without `pi-`, the runner hosting one baked-in extension command under its meter, decision models such as `openrouter/nace-ai/drex-max`, `local` and `podman` only), a table answering each item of `OQ-056`'s closing list for residents (a lost lease writes nothing and its segment is recorded `crashed` by the next holder), acceptance for the builds (the issue's eleven criteria under the runner meter, segment equals container lifetime and the per-call floor, a forge credential withdrawn before the stop while a model key leaves with the container, exactly one runner while both workers live, egress to its own hosts plus its granted private endpoints, plus names without `pi-`, OpenShell refused, drex max metered under the segment cap, a Radius `pi-decision` model refused before a start), the counterexamples (on SIGTERM the runner writes its signed line at once with the in-flight bound) and what is out of scope. **AMENDED, PROPOSED**: `REQ-JOB-ACTIVITY-LIMITS` (a job that never ends is not a service: slot and folder lock, secrets once, hold once, the boot reaper); `REQ-HOST-BUDGET` (reservations leave the budget before jobs, never a ledger entry or a job slot, refused `host-budget` unless one default job still fits, reserved at boot); `REQ-SCOPED-LIMITS` (an overlapping job folder refused `resident-folder`, a reason the supervisor's PR adds to the reason catalog; residents never take the folder mutex); `REQ-EGRESS-ALLOWLIST` (own network, CONNECT 443 to its own hosts plus its granted private endpoints, deliberately narrower than a job's 443 or 80, `PI_EGRESS=0` and `egress-not-ready` for a proxy without the static resident lines refuse); `REQ-MULTI-HOST-COORDINATION` (pinned to its named worker plus a fenced lease, a self-fence at 15 s that withdraws the forge credential and stops; exactly one runs it while both workers live, a dead worker's orphan beside a same-named worker is `OQ-062`'s, and the timing is measured in the supervisor's PR); `REQ-DURABLE-RUN-HISTORY` (one record per segment, `<logs>/residents/<name>.s<n>.json`, and the resident audit file). **CORRECTED**: `REQ-DISPATCHERS`, stale citations: `REQ-JOB-TIMEOUT-30M` is superseded by `REQ-JOB-ACTIVITY-LIMITS` (a job its activity watch covers has no 30-minute bound, one no watch covers or holding an expiring credential nothing renews keeps the wall clock as a fallback) and ordinary jobs renew credentials since #888; the dispatchers' own 30-minute bound stays by choice; a pointer says a dispatcher never becomes a resident. **UNCHANGED, checked**: `REQ-OPERATOR-FAILURE-NOTIFICATION` (the feed is a local file a reader tails; still no transport), `REQ-LOCAL-EVENT-COMMANDS` (local wakes stay jobs), `REQ-JOB-TIMEOUT-30M` (still SUPERSEDED, kept as an address), `REQ-TRIGGER-AUTHOR-GATE` (the delegated-label clarification is the constitution's, true today), `REQ-SPEND-CAPS-MULTI-WINDOW` (segments charge the same windows), `REQ-TRIGGER-SECRETS` (jobs still resolve once), `REQ-RUN-RECOVERY`, `REQ-WATCH-TRIGGER`, `REQ-WATCH-DECISION-STEP`. To be AMENDED by the console's PR, not claimed unchanged in its future scope: `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-OPERATOR-CONSOLE-SCREENS` (`resident-pause`, `resident-resume`, the Residents tab). |
 | 2026-11-29 (#917) | **NEW `REQ-QUESTION-LIFECYCLE`**: a question a skill can ask, shown until answered. `await_human_input` takes a dedup `key`, a closed `cue`, `options` and a private `question`, and `withdraw_question` withdraws an earlier one; `run.awaitInput` without `run.resume` is fresh mode (allowed beside secrets and bundles, refused on cron and beside `run.command` and `run.replicas`), whose answer starts a fresh job of the asking trigger with the question and the answer as data; one durable record per item, flow and key is the only truth, changed by the six named writers alone, capped at three per item and flow and eight per item, expiring after 30 days; a run waits only while the open ask is its own (one question, one row), a retried answering job queues the same continuation and ends answered, an answered record its continuation never claims is queued again and ends `unclaimed` after 30 days, a reply binds against when the question last opened, a resume park whose record cannot be written completes as before, the open questions past the console's read bound are counted aloud, and an operator's withdraw also ends an answered question whose continuation has not claimed it (a cancel does not hold). **`REQ-AWAIT-INPUT` AMENDED**: the Extension (#917) line, the Scope and the Acceptance sentence on `run.awaitInput` without `run.resume` (fresh mode, refused only on cron and beside a command or replicas); a park also opens a record, and a later run no longer answers a park whose record names a question. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: purple with the cue's words on Runs by project, Needs you, the Parked page and the run page's Question card, each from the record. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `question-answer` and `question-withdraw`, person-only and audited. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): no question text on the Parked page or any public read; the private copy on the run page for an operator only. **`REQ-TRIGGER-SECRETS` AMENDED**: secrets stand beside fresh mode. **`REQ-PARKED-ANSWERER` AMENDED**: no drafts for fresh questions in this version. UNCHANGED, checked: `REQ-RESUMABLE-SESSION` (resume mode's transcript rules), `REQ-APPROVAL-GATES` (gates still need `run.resume`). **Code evidence**: worker/src/question-contract.mjs, question-record.mjs -> makeQuestionStore, question-runtime.mjs -> makeQuestionRuntime, readQuestionHandoff, triggers.mjs -> validateAwaitInputFlag, isFreshAskRun, processor.mjs -> runJobInner, image-preflight.mjs -> CAPABILITY_GATES; image/runner/src/await-input.mjs; admin/src/read-model.mjs -> readOpenQuestions, readParkedRuns; admin/src/job-actions.mjs -> planQuestionAnswer, planQuestionWithdraw; admin/src/console/panels/parked.mjs, run.mjs -> runQuestion; question-record.mjs -> questionStateForRun, answeredBy; question-runtime.mjs -> sweep; admin/src/console/run-api.mjs -> chatFactsOf; admin/src/console/panels/overview.mjs -> questionsNotShownText. |
 | 2026-11-28 (#1078) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet after "What a trigger's jobs get (#800)", which says a job in line is named as refused only for a field it lacks and never on a schedule, now true of the skew check alone: the edit preview also asks the worker's own pool check of each job in line on the proposed file, with the deployment's allowed-model list as the worker reads it (the `.env`, never the console's shell) and the queue job's id, and names a job it refuses as `model-selection-policy-changed (its model pool)` beside the skew rows; a reorder or a weight-only edit refuses none; a job both checks refuse is named once, by the pool check, which the worker asks first; a schedule with a pool reads its jobs in line by its id; a check that throws, a newer file or a list not read names no job and makes the line incomplete, and the incomplete sentence names the pool refusal where the trigger has a pool. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (g1): Before you change it names the same pool refusals against the file as it stands, where a row with no field read "trigger changed". UNCHANGED, checked: the model-callable tool enumeration (no tool or model read carries these rows) and `REQ-MODEL-POLICY` (the worker refuses what it refused before). **Code evidence**: admin/src/read-model.mjs -> readTriggerSkew, workerAllowedModelsOf, createFleetReader; admin/src/trigger-environment-plans.mjs -> skewLines, preview; admin/src/console/panels/trigger.mjs -> skewRowText, triggerChange; admin/src/console/cli.mjs -> readHostEnv; worker/package.json -> exports. |
 | 2026-11-28 (#1125) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**, the Provider keys acceptance: the preview of an Add beside a fallback pi reads after the slot names that fallback, says the provider's future jobs use the new key instead and that the fallback stays for the other providers that read it. **Code evidence**: worker/src/setup-host.mjs -> providerPlan; admin/src/setup-actions.mjs -> fallbackLine. |
