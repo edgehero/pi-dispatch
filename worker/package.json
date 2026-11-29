@@ -91,6 +91,7 @@
     "./model-selection-record": "./src/model-selection-record.mjs",
     "./model-selection-state": "./src/model-selection-state.mjs",
     "./model-selection-policy": "./src/model-selection-policy.mjs",
+    "./pickup-file-gates": "./src/pickup-file-gates.mjs",
     "./schedules": "./src/schedules.mjs",
     "./env-file": "./src/env-file.mjs",
     "./service-env": "./src/service-env.mjs",

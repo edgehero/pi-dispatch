@@ -17,6 +17,7 @@ import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
 import { makeCheckWaitSkew } from "@edgehero/pi-dispatch/triggers-file";
 import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
+import { entryQuestionDigest, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { FIRST_CALL_SHORT_TASK_BYTES, builtinModel, checkModelsKnown, firstCallFloorMicros } from "@edgehero/pi-dispatch/model-catalog";
 import { modelOnList } from "@edgehero/pi-dispatch/model-ref";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
@@ -2441,6 +2442,93 @@ test("a pool taken off names the jobs in line queued under it, on a forge trigge
     const said = await g.service.preview(ask(g, { modelSelection: null }, index), operator);
     assert.ok(said.plan, JSON.stringify(said));
     assert.ok(said.summary.includes(sentence), said.summary.join("\n"));
+  }
+});
+
+// ---- the question check (issue #1140) ---------------------------------------------------------------------------------
+
+const asker = (run = {}) => ({ on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review", awaitInput: true, ...run } });
+const askerDoc = (run = {}) => ({ version: TRIGGERS_FILE_VERSION, triggers: [cron, comment(), asker(run)] });
+const QID = "c".repeat(64);
+const CONTINUATION = "gh-question-cccccccccccc-1";
+/** A question store's three reads: the record `QID`, answered with the continuation `CONTINUATION`, and an item's open questions. */
+const questionStore = ({ digest = entryQuestionDigest(asker()), open = [] } = {}) => ({
+  read: async (id) => ({ ok: true, record: id === QID ? { id: QID, state: "answered", mode: "fresh", options: "approve-decline", generation: 1, askedAt: NOW, openedAt: NOW, triggerIndex: 2, configDigest: digest, answer: { decisionId: "gh-c-answer", continuation: CONTINUATION } } : null }),
+  answeredBy: async () => ({ ok: true, record: null }),
+  openOnItem: async () => ({ ok: true, records: open }),
+});
+const continued = { id: CONTINUATION, timestamp: NOW, data: { kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, flow: "review", awaitInput: true, trigger: { deliveryId: "question-cccccccccccc-1", matched: { index: 2, type: "pull_request" } }, questionContinuation: { id: QID, generation: 1 } } };
+/** The real read on whatever file the planner hands it, over the question store, and the open questions the edit withdraws. */
+function questionFixture(jobs, { doc = askerDoc(), store = questionStore(), asked = async () => ({ count: 0, complete: true }), deps = {} } = {}) {
+  const calls = [];
+  const waiting = { rows: jobs.map((job) => ({ jobId: job.id, queue: "pi-jobs" })) };
+  const f = fixture({ doc, deps: { readHosts: async () => ({ hosts: [] }), readSkew: (index, dry) => readTriggerSkew({ index, waiting, triggersPath: f.paths.triggersPath, fs: dry, allowedModels: null, questionStore: store, lookupJob: async (_q, id) => jobs.find((job) => job.id === id) }), readQuestionsAsked: async (...args) => { calls.push(args); return asked(...args); }, ...deps } });
+  return { f, calls };
+}
+const WITHDRAWS_TWO = "This change withdraws 2 open questions this trigger asked, each at its next check; each item gets a comment saying so.";
+
+test("a flow edit on a trigger that asks names its continuation in line by the question check's reason, and the open questions it withdraws", async () => {
+  const { f, calls } = questionFixture([continued], { asked: async () => ({ count: 2, complete: true }) });
+  const out = await f.service.preview(ask(f, { flow: "triage" }, 2), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.skew, { rows: [{ jobId: CONTINUATION, queue: "pi-jobs", reason: "question-policy-changed" }], incomplete: false });
+  assert.ok(out.summary.includes(`With this change, a host reading this file refuses 1 of this trigger's jobs in line, before it spends: ${CONTINUATION} as question-policy-changed (the trigger that asked its question).`), out.summary.join("\n"));
+  assert.ok(out.summary.includes(WITHDRAWS_TWO), out.summary.join("\n"));
+  // Asked of the trigger and the digest its questions hold now, which the edit moves.
+  assert.deepEqual(calls, [[2, entryQuestionDigest(asker())]]);
+  // The worker's own gates on the file the Confirm writes say the same.
+  assert.deepEqual(await f.service.apply(out, operator), { ok: true });
+  assert.deepEqual(await makePickupFileGates({ triggersPath: f.paths.triggersPath, allowedModels: null, questionStore: questionStore(), now: () => NOW })(continued.data, { queueJobId: CONTINUATION, queuedAt: NOW }), { refused: "question-policy-changed", gate: "question" });
+});
+
+test("an answer the question check binds is no row, where the skew check alone would have named it for a field the edit adds", async () => {
+  const open = [{ id: QID, state: "open", mode: "fresh", options: "approve-decline", generation: 1, askedAt: NOW - 60_000, openedAt: NOW - 60_000 }];
+  const answer = { id: "gh-c-1", timestamp: NOW, data: { kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, flow: "fix", trigger: { event: "issue_comment", deliveryId: "c-1", sender: { id: 42 }, matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } } } };
+  const { f } = questionFixture([answer], { store: questionStore({ open }) });
+  const out = await f.service.preview(ask(f, { maxCostUsd: "2" }), operator);
+  assert.ok(out.plan, JSON.stringify(out));
+  assert.deepEqual(out.plan.skew, { rows: [], incomplete: false });
+  assert.ok(!out.summary.some((line) => line.includes("a host reading this file refuses")), out.summary.join("\n"));
+  // The control: with no open question on the item the same comment is an ordinary job, which the skew check names.
+  const plain = questionFixture([answer]);
+  const plainOut = await plain.f.service.preview(ask(plain.f, { maxCostUsd: "2" }), operator);
+  assert.deepEqual(plainOut.plan.skew.rows, [{ jobId: "gh-c-1", queue: "pi-jobs", field: "maxCostUsd" }]);
+});
+
+test("the open questions an edit withdraws are a count, a floor, or not known, and nothing where the edit moves no question's digest", async () => {
+  const said = async (asked, change = { flow: "triage" }, index = 2) => {
+    const { f, calls } = questionFixture([], { asked, deps: { jobsReadMs: 5 } });
+    const out = await f.service.preview(ask(f, change, index), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    return { lines: out.summary.filter((line) => /open question/.test(line)), calls };
+  };
+  assert.deepEqual((await said(async () => ({ count: 1, complete: true }))).lines, ["This change withdraws 1 open question this trigger asked, at its next check; each item gets a comment saying so."]);
+  assert.deepEqual((await said(async () => ({ count: 0, complete: true }))).lines, []);
+  assert.deepEqual((await said(async () => ({ count: 3, complete: false }))).lines, ["This change withdraws at least 3 open questions this trigger asked, each at its next check; each item gets a comment saying so."]);
+  assert.deepEqual((await said(async () => ({ count: 0, complete: false }))).lines, ["Not every open question could be read, so this change may withdraw some that this trigger asked: any it does is withdrawn at its next check, with a comment on its item."]);
+  const unknown = "The open questions could not be read, so whether this change withdraws any that this trigger asked is not known: any it does is withdrawn at its next check, with a comment on its item.";
+  for (const asked of [async () => ({ unreachable: true }), async () => { throw new Error("down"); }, async () => null, () => new Promise(() => {}), async () => ({ count: -1, complete: true })]) assert.deepEqual((await said(asked)).lines, [unknown]);
+  // A cap moves no question's digest, and a flow edit of a trigger that asks nothing has no question to withdraw: nothing is read.
+  for (const [change, index] of [[{ maxCostUsd: "2" }, 2], [{ flow: "triage" }, 1]]) {
+    const { lines, calls } = await said(async () => ({ count: 2, complete: true }), change, index);
+    assert.deepEqual([lines, calls], [[], []], JSON.stringify(change));
+  }
+});
+
+test("a line not read whole names the question refusal where the trigger asks in fresh mode before or after the change", async () => {
+  const read = async () => ({ rows: [], incomplete: true });
+  const cut = (reasons) => `The jobs in line could not all be read, so any of them may also be refused as ${reasons}.`;
+  for (const [doc, change, index, reasons] of [
+    [askerDoc(), { packages: false }, 2, "trigger-skew or question-policy-changed"],
+    [askerDoc({ models: [...POOL_LIST], modelSelection: POOL }), { packages: false }, 2, "trigger-skew, model-selection-policy-changed or question-policy-changed"],
+    // Resume mode asks too, but its answer resumes the asking run: no continuation is queued for the question check.
+    [askerDoc({ resume: true }), { packages: false }, 2, "trigger-skew"],
+    [{ version: TRIGGERS_FILE_VERSION, triggers: [cron, comment()] }, { packages: false }, 1, "trigger-skew"],
+  ]) {
+    const f = fixture({ doc, deps: { readHosts: async () => ({ hosts: [] }), readSkew: read } });
+    const out = await f.service.preview(ask(f, change, index), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    assert.ok(out.summary.includes(cut(reasons)), out.summary.join("\n"));
   }
 });
 

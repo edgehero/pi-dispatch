@@ -2949,6 +2949,32 @@ test("createFleetReader: a job's lookup on a host that left the registry goes to
   assert.equal(built.some((q) => q.name === "pi-jobs@never-held"), false, "a lookup replaces what the pool holds, and builds nothing for a name a row carries");
 });
 
+test("createFleetReader: a trigger's skew read asks the question check over the reader's own client, and counts the open questions a digest covers (issue #1140)", async () => {
+  const { entryQuestionDigest } = await import("@edgehero/pi-dispatch/pickup-file-gates");
+  const { questionKeys } = await import("@edgehero/pi-dispatch/question-record");
+  const AT = 1_800_000_000_000;
+  const asker = { on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review", awaitInput: true } };
+  const logsDir = tempDir("pd-1140-question-");
+  const triggersPath = join(logsDir, "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ version: 13, triggers: [{ ...asker, run: { ...asker.run, flow: "triage" } }] }));
+  const id = "c".repeat(64);
+  const continuation = "gh-question-cccccccccccc-1";
+  const record = (over = {}) => ({ version: 1, id, state: "answered", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: AT, openedAt: AT, expiresAt: AT + 1, runs: [], text: "Q?", triggerIndex: 0, configDigest: entryQuestionDigest(asker), answer: { decisionId: "gh-c-answer", continuation, at: AT, text: "/approve", actor: { kind: "forge", id: "x" } }, continueJobJson: "{}", ...over });
+  const writes = [];
+  const keys = questionKeys();
+  const redis = { ...readyRedis(), get: async (key) => (key === keys.record(id) ? JSON.stringify(record()) : null), zrevrange: async () => [id], zcard: async () => 1, mget: async () => [JSON.stringify(record({ state: "open", answer: undefined }))], eval: async () => { writes.push("eval"); throw new Error("no write"); } };
+  const data = { kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, flow: "review", awaitInput: true, trigger: { deliveryId: "question-cccccccccccc-1", matched: { index: 0, type: "pull_request" } }, questionContinuation: { id, generation: 1 } };
+  const { mk } = endingQueues();
+  const reader = createFleetReader(
+    { valkeyUrl: "redis://unused", logsDir, triggersPath },
+    { makeQueueFn: (conn, opts) => Object.assign(mk(conn, opts), { getJob: async () => ({ data, timestamp: AT + 1 }) }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, readOnly: true, allowedModelsFn: () => null },
+  );
+  assert.deepEqual((await reader.triggerSkew(0, { rows: [{ queue: "pi-jobs", jobId: continuation }] })).rows, [{ jobId: continuation, queue: "pi-jobs", reason: "question-policy-changed" }]);
+  assert.deepEqual(await reader.openQuestionsOf(0, entryQuestionDigest(asker)), { count: 1, complete: true });
+  assert.deepEqual(writes, []);
+  await reader.dispose?.();
+});
+
 test("createFleetReader: a trigger's skew read asks allowedModelsFn at each check, the pool's ceiling where the trigger has no run.models (issue #1078)", async () => {
   const candidates = ["google/gemini-2.5-flash", "openai/gpt-5.4"];
   const logsDir = tempDir("pd-1078-pool-");

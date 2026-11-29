@@ -2953,8 +2953,11 @@ Secret values and resolver references never appear.
 Open a trigger to see what starts it, who may fire it, its last 24 hours and last five runs, jobs in line,
 [what its jobs get](#what-a-triggers-jobs-get), the other run fields and their defaults, sandbox capabilities and the
 effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, by the field it
-lacks, its count of wait conditions, or as `model-selection-policy-changed (its model pool)` where the file no longer holds or
-allows the random pool it was queued with. A viewer sees these facts but no write controls or private task/instruction text.
+lacks, its count of wait conditions, as `model-selection-policy-changed (its model pool)` where the file no longer holds or
+allows the random pool it was queued with, or as `question-policy-changed (the trigger that asked its question)` for the run
+an answer queued, whose question this trigger no longer asks as it did. A trigger that asks in fresh mode also says that a
+change of its event, forge, flow or ask mode withdraws its questions. A viewer sees these facts but no write controls or
+private task/instruction text.
 Instructions are escaped for operators.
 Runs are matched by what the row says, so where the triggers file could not be read, or has no such row, the page says nothing of
 its runs or its jobs in line. Where the file gives the row but does not load, it says it could not match runs to this row.
@@ -3053,8 +3056,19 @@ holds, and the bar and the Edit form both say so. With no script the page reads 
   put in another order, or a change to its weights alone, refuses none. A job both would refuse is named once, by the pool check,
   which the worker asks first. That check reads `PI_ALLOWED_MODELS` from the deployment's `.env`, as the worker does, never from
   the console's own environment, and where it cannot read it a job with a pool is not judged. A schedule with a pool reads its
-  jobs in line for this too. Where the line could not all be read, the preview says so, and that any of them may also be
-  refused as `trigger-skew` (not said on a schedule), or as `model-selection-policy-changed` where the trigger has a pool;
+  jobs in line for this too. The worker settles a question job before its skew check, so the preview asks that check in
+  between, as the worker does: the run an answer queued for a question this trigger asked in fresh mode is named
+  `question-policy-changed (the trigger that asked its question)` where the change moves the trigger's event, forge, flow
+  or ask mode (a flow edit, on this card), or where its question was already withdrawn for that; a comment that answers an
+  open question ends there and is never named, also where the change adds a field the job lacks. The pool check still
+  comes first, so after a pool edit an answer on a pooled trigger is named `model-selection-policy-changed`. Where the line
+  could not all be read, the preview says so, and that any of them may also be refused as `trigger-skew` (not said on a
+  schedule), as `model-selection-policy-changed` where the trigger has a pool, or as `question-policy-changed` where it asks
+  in fresh mode;
+- the open questions this trigger asked that the change withdraws, where it moves the trigger's event, forge, flow or ask
+  mode: "This change withdraws 2 open questions this trigger asked, each at its next check; each item gets a comment
+  saying so." A store whose list of open questions was cut says "at least", and one that could not be read says so, never
+  none ([questions](questions.md#a-trigger-that-changes));
 - what it warns of, below, and which hosts have a server it adds, or that what the hosts published could not be read;
 - where it is written and how it is audited (`trigger-edit`, by you), then the file's lines as they would change, the Undo and
   one Confirm.

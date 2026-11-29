@@ -97,8 +97,7 @@ import { QUEUE, makeQueue, enqueueLocalJobReporting, swallowedRunSentence, fleet
 import { RUNS_INDEX, RUNS_INDEX_MAX, UNREAD_RECORD, hostsIn, mergeRuns, readMirroredPage, readMirroredRecord, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
-import { makeCheckWaitSkew } from "@edgehero/pi-dispatch/triggers-file";
-import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
+import { makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -3806,17 +3805,21 @@ export function workerAllowedModelsOf(readHostEnv) {
 }
 
 /**
- * Read at most 200 in-line jobs through the worker's exact checks: the skew checker, and the random pool's (issue #1078,
- * `makeCheckModelSelectionPolicy`, which refuses a job whose pool the file no longer holds or no longer allows as
- * `model-selection-policy-changed`). Only ids, the missing field and the pool check's reason leave this function; job data
- * can contain forge text. A short queue read is a floor, never evidence that no other job is refused.
+ * Read at most 200 in-line jobs through the worker's exact checks, the ones at pickup that read the triggers file, in the
+ * worker's order (`makePickupFileGates`, issue #1140): the random pool's (issue #1078, `makeCheckModelSelectionPolicy`,
+ * `model-selection-policy-changed`), the question check's (issue #917, `decideQuestionPickup`, `question-policy-changed`
+ * for a continuation whose asker the file changed) and the skew checker. Only ids, the missing field and a check's reason
+ * leave this function; job data can contain forge text. A short queue read is a floor, never evidence that no other job
+ * is refused.
  *
  * `allowedModels` is the deployment's list as the worker's pickup reads it (`config.allowedModels`: the list, or null
  * where PI_ALLOWED_MODELS is unset), the pool's ceiling where the trigger has no `run.models`; undefined where it could
  * not be read (`workerAllowedModelsOf`). A job that carries a pool is then not judged at all, and the read is incomplete:
- * guessing the list could name a job the worker runs, or run one it refuses.
+ * guessing the list could name a job the worker runs, or run one it refuses. `questionStore` is the question store
+ * (`makeQuestionStore`) over the reader's client, read and never written: without one a question job is not judged, and
+ * the read is incomplete.
  */
-export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob, allowedModels, fs = nodeFs, timeoutMs = 2500 } = {}) {
+export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob, allowedModels, questionStore = null, fs = nodeFs, timeoutMs = 2500 } = {}) {
   if (!Array.isArray(waiting?.rows) || typeof lookupJob !== "function") return { rows: [], incomplete: true };
   let entries;
   try {
@@ -3826,8 +3829,10 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
   // A schedule's jobs carry its id and no matched index (`localRunData` beside `trigger: { id }` in the worker's
   // schedules), which is how the pool check finds their entry; the skew check answers `ok` for every one of them.
   const cronId = entries[index]?.on?.type === "cron" && typeof entries[index].on.id === "string" ? entries[index].on.id : null;
-  const check = makeCheckWaitSkew({ triggersPath, fs });
-  const checkPool = allowedModels === undefined ? null : makeCheckModelSelectionPolicy({ triggersPath, allowedModels, fs });
+  const judge = makePickupFileGates({ triggersPath, fs, allowedModels, parseTriggers, questionStore });
+  // One end for the whole read, a job's lookup and its judging alike (a question job's are Valkey reads), so the read ends
+  // inside the caller's time and says for itself that it was incomplete.
+  const endsAt = Date.now() + timeoutMs;
   // A floor too where the set of queues behind the rows may be short (`queuesShort`, issue #1037: the registry was
   // not read, or the look for queues was not whole): a job of this trigger may wait in a queue nobody asked. A list
   // that was not read (`listsUnread`) makes the read `truncated` itself.
@@ -3840,24 +3845,20 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
       if (!job?.data) { incomplete = true; return; }
       const matched = job.data.trigger?.matched;
       // A CLI job and an outbox child carry neither, so they are no trigger's: the pool check answers `ok` for them too.
+      // So is a console answer, which names its question and no trigger.
       const ours = matched !== undefined ? matched?.index === index : cronId !== null && job.data.kind === "local" && job.data.trigger?.id === cronId;
       if (!ours) return;
       queued.push(Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])));
-      // In the order the worker asks them at pickup: the pool check in the model selection (worker/src/index.mjs, its
-      // `checkModelSelectionPolicy` call), whose refusal is recorded before `runJob` is called; then the skew check,
-      // inside `runJob` (worker/src/processor.mjs, its `checkWaitSkew` block). So a job both refuse is named once, by the
-      // pool check. One that check cannot answer for (a read that failed, which it throws, or a file a newer release
-      // wrote, `{ newer: true }`) is retried or held there and never reaches the skew check: the read is incomplete,
-      // and the job is not named by either. The queue job's id lets a one-shot's own retry keep its authority, as the
-      // worker passes it.
-      if (checkPool === null && job.data.modelSelection !== undefined) { incomplete = true; return; }
-      const pool = checkPool === null ? { ok: true } : await checkPool(job.data, { queueJobId: row.jobId });
-      if (pool?.newer === true) { incomplete = true; return; }
-      if (typeof pool?.refused === "string") { rows.push({ jobId: row.jobId, queue: row.queue, reason: pool.refused }); return; }
-      const result = await check(job.data);
-      // A file a newer release wrote may author a narrowing field this build has no row for: not an answer either way.
-      if (result.newer === true) { incomplete = true; return; }
-      if (result.skewed) rows.push({ jobId: row.jobId, queue: row.queue, ...(result.field ? { field: result.field } : {}), ...(result.conditions ? { conditions: result.conditions } : {}) });
+      // The worker's gates in its order: a job two of them refuse is named once, by the earlier. One a gate settles (an
+      // answer the question check binds) ends there and is no row; one a gate cannot answer for (a read that failed, a file
+      // or record a newer release wrote) is retried or held there: the read is incomplete, and the job is not named. The
+      // queue job's id and its queue timestamp are what the worker passes: the id lets a one-shot's own retry keep its
+      // authority and names a continuation, and the timestamp bounds which questions a forge comment can answer.
+      const said = await withTimeout(judge(job.data, { queueJobId: row.jobId, queuedAt: Number.isSafeInteger(job.timestamp) ? job.timestamp : undefined }), Math.max(0, endsAt - Date.now()), { unknown: true });
+      if (said?.unknown || said?.newer) { incomplete = true; return; }
+      if (typeof said?.refused !== "string") return;
+      if (said.gate === "skew") rows.push({ jobId: row.jobId, queue: row.queue, ...(said.field ? { field: said.field } : {}), ...(said.conditions ? { conditions: said.conditions } : {}) });
+      else rows.push({ jobId: row.jobId, queue: row.queue, reason: said.refused });
     } catch { incomplete = true; }
   }));
   rows.sort((a, b) => a.jobId.localeCompare(b.jobId));
@@ -6082,15 +6083,24 @@ export function createFleetReader(
       const triggers = readTriggers({ triggersPath: paths.triggersPath, fs });
       return waitingOf(queues, Array.isArray(projects?.projects) ? projects.projects : null, Array.isArray(triggers?.triggers) ? triggers.triggers : null, false, view.degraded !== null);
     },
+    // Issue #1140: the open questions trigger `index` asked under `configDigest`, for the edit preview's count of those a
+    // change withdraws (`countOpenQuestions`), bounded like every fleet read: a read that does not answer is unreachable.
+    async openQuestionsOf(index, configDigest) {
+      return withTimeout(countOpenQuestions({ redis, index, configDigest }), FLEET_READ_TIMEOUT_MS, { unreachable: true });
+    },
     // `viaFs` (issue #800): a preview asks what the PROPOSED file would refuse, by handing in the dry run's file system.
-    // `timeoutMs` (issue #988): the bound of each job's lookup where a caller names one (a page hands it what is left
-    // of its deadline), `TRIGGER_SKEW_READ_MS` otherwise. The check then ends inside the caller's time and says for
-    // itself that it was incomplete, where a caller that stopped waiting could only say nothing was checked.
+    // `timeoutMs` (issue #988): the bound of the read, every job's lookup and judging, where a caller names one (a page
+    // hands it what is left of its deadline), `TRIGGER_SKEW_READ_MS` otherwise. The check then ends inside the caller's
+    // time and says for itself that it was incomplete, where a caller that stopped waiting could only say nothing was
+    // checked.
     // `allowedModelsFn` (issue #1078) is read once per check: the pool check's ceiling where a trigger has no `run.models`.
+    // The question store (issue #1140) is this reader's client, read by the question check's own reads and never written.
     async triggerSkew(index, waiting, { fs: viaFs = fs, timeoutMs = TRIGGER_SKEW_READ_MS } = {}) {
       let allowedModels;
       try { allowedModels = allowedModelsFn(); } catch { allowedModels = undefined; }
-      return readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, fs: viaFs, allowedModels, lookupJob: async (name, id) => {
+      let questionStore = null;
+      try { questionStore = makeQuestionStore({ redis }); } catch { /* No client: a question job is not judged, and the read says so. */ }
+      return readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, fs: viaFs, allowedModels, questionStore, lookupJob: async (name, id) => {
         const queues = await fleetQueues();
         const q = queues.find((q) => q.name === name) ?? (pool.has(name) ? queueNamed(name) : null);
         return q ? q.getJob(id) : null;
@@ -8734,6 +8744,34 @@ export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTION
     return { unreachable: null, records, open, more: Math.max(0, (index.total ?? 0) - seen.size) };
   } catch {
     return none("the question store could not be read");
+  }
+}
+
+/**
+ * Issue #1140: how many open questions trigger `index` asked under the digest `configDigest` (`entryQuestionDigest` of the
+ * entry as the file holds it now), which a change of that digest withdraws at the question check. `{ count, complete }`,
+ * read off the same index and bound as `readOpenQuestions` (at most `limit` ids, newest first, then their records by id);
+ * `complete` is false where the index holds more than the read took, or a record a newer release wrote was skipped, so
+ * `count` is then a floor. A store that does not answer, or a record this build cannot read, is `{ unreachable: true }`:
+ * never a count of none. Reads only.
+ */
+export async function countOpenQuestions({ redis, index, configDigest, limit = OPEN_QUESTIONS_MAX, prefix } = {}) {
+  if (!Number.isSafeInteger(index) || typeof configDigest !== "string") return { unreachable: true };
+  try {
+    const store = makeQuestionStore({ redis, ...(typeof prefix === "string" ? { prefix } : {}) });
+    const listed = await store.openIds(limit);
+    if (!listed.ok) return { unreachable: true };
+    const got = await store.readMany(listed.ids);
+    if (!got.ok) return { unreachable: true };
+    let count = 0;
+    let skipped = 0;
+    for (const record of got.records.values()) {
+      if (record?.newer === true) skipped += 1;
+      else if (record?.state === "open" && record.triggerIndex === index && record.configDigest === configDigest) count += 1;
+    }
+    return { count, complete: skipped === 0 && (listed.total ?? 0) <= listed.ids.length };
+  } catch {
+    return { unreachable: true };
   }
 }
 

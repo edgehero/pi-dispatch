@@ -26,7 +26,7 @@ export const GETS_ENTRY = Object.freeze({ on: { type: "comment", phrase: "@pi" }
 /** A triggers file holding `entry` as row 3, with two rows above it, in the bytes the writer writes. */
 export function getsFile(entry = GETS_ENTRY) {
   const doc = { triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } }, { on: { type: "label", any: ["frontend"] }, run: { kind: "github", flow: "frontend-fix" } }, entry] };
-  return `${JSON.stringify(entry.run?.modelSelection ? { version: triggersFileVersionFor(doc), ...doc } : doc, null, 2)}\n`;
+  return `${JSON.stringify(entry.run?.modelSelection || entry.run?.awaitInput ? { version: triggersFileVersionFor(doc), ...doc } : doc, null, 2)}\n`;
 }
 
 /** A real watch rule as row 3 of a file the worker loads, with the source it needs. */

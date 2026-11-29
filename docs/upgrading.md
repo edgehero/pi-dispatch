@@ -448,6 +448,21 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the trigger edit preview names the jobs in line the question check refuses (#1140)
+
+A console from this release asks, in a trigger's edit preview and under Before you change it on its page, three of the
+checks a worker makes at pickup that read the triggers file, in the worker's order: the pool check, the question check and
+the skew check. The run an answer queued is named `question-policy-changed (the trigger that asked its question)` where the
+change moves the asking trigger's event, forge, flow or ask mode; a comment that answers an open question is no longer
+named `trigger-skew`, since the worker ends it at the question check. The card preview also says how many open questions
+the trigger asked the change withdraws ([the edit preview](console.md#what-a-triggers-jobs-get),
+[questions](questions.md#a-trigger-that-changes)). Workers refuse, bind and withdraw exactly as before.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The console reads question records (the record, the decision key, an item's open records and the open index) and never writes them. |
+| Mixed versions | The worker package exports its checks as one ordered list (`@edgehero/pi-dispatch/pickup-file-gates`), and the question runtime's pickup reads are split from its writes (`decideQuestionPickup`), with the worker's behaviour unchanged. The console's build inlines both, so a published console carries its own copy and never looks for the export at run time. Release the console and the worker together. An older worker on another host makes the same checks in the same order, so it refuses what the preview names; an older console names none of these jobs, and names a bound answer `trigger-skew`. |
+
 ### Unreleased: resident services, supervised outside the job slots (#1136)
 
 A worker runs the [residents](residents.md) its triggers file names for it: long-running containers outside the job
