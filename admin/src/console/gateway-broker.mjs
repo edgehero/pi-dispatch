@@ -221,21 +221,25 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
       const entry = input(body, ["intentId", "tabProof", "receipt"]) && held.get(body.intentId);
       if (!entry || !SECRET.test(body.tabProof ?? "") || !SECRET.test(body.receipt ?? "") || !same(entry.proofHash, digest(body.tabProof)) || entry.sessionId !== session?.id || !live(session) || entry.authorized || now() - entry.createdAt >= GATEWAY_BROKER_LIMITS.pendingMs) return refusal("changed");
       if (origin !== entry.consoleOrigin || !registryFor(entry)) return refusal("configuration");
+      const current = () => held.get(body.intentId) === entry && !entry.authorized && live(session) && registryFor(entry);
       try {
         const remote = await protocol.readIntent(body.intentId);
         // Only the browser that ran the bootstrap has this. A tab with the launch's proof but not its receipt did not
         // follow its own link, so that step-up would arm whoever did.
         if (!remote || remote.state !== "bound" || typeof remote.receiptHash !== "string" || !same(remote.receiptHash, digest(body.receipt))) return refusal("changed");
-        // A shell registration read that cannot say refuses as such, never as a launch that changed (issue #1128).
+        // A shell registration read that cannot say refuses as such, never as a launch that changed (issue #1128). A
+        // shell gone or replaced is named as a launch names it (issue #1133), once the sign-in and the launch are still
+        // this tab's: one that ended while the read waited is the launch that changed, whatever the read says.
         const shell = await registered(entry.target);
-        if (shell !== "live") return refusal(shell === "unknown" ? "unavailable" : "changed");
+        if (shell === "unknown") return refusal("unavailable");
+        if (shell === "lost") return refusal(current() ? "target" : "changed");
         if (entry.kind === "watch") {
           const room = await protocol.readRoom(entry.target);
           if (!room || room.driverIntentId !== entry.driver.intentId || room.driverConnectionId !== entry.driver.connectionId) return refusal("driver-ended");
           if (!room.enabled || room.epoch !== entry.driver.epoch) return refusal("watch-disabled");
           if (room.sessionKey === entry.sessionKey) return refusal("self-watch");
         }
-        if (held.get(body.intentId) !== entry || entry.authorized || !live(session) || !registryFor(entry)) return refusal("changed");
+        if (!current()) return refusal("changed");
         return { ok: true, host: entry.target.host, id: entry.target.id, by: session.name, gatewayOrigin: entry.gatewayOrigin, kind: entry.kind, ...(entry.kind === "watch" ? { driverName: entry.driverName } : {}) };
       } catch { return refusal("unavailable"); }
     },
@@ -266,13 +270,14 @@ export function makeGatewayBroker({ redis, sessions, readTokens, findToken, read
         // The store write may have waited while the operator signed out or this host changed. Its success is
         // not current authority until the live session, enrollment and immutable registration pass again.
         const current = () => held.get(body.intentId) === entry && live(session) && registryFor(entry);
-        const shell = current() ? await registered(entry.target) : "lost", still = current();
+        const shell = current() ? await registered(entry.target) : null, still = shell !== null && current();
         if (shell !== "live" || !still) {
-          // A registration read that cannot say refuses as such (issue #1128), and still revokes what was just written:
-          // left unrenewed, its owner key would let the bound browser redeem it until that key runs out. No gateway
-          // holds it yet, so no page reads this revocation.
+          // A registration read that cannot say refuses as such (issue #1128), and a shell gone or replaced as a launch
+          // names it (issue #1133), each only while the sign-in and the launch are still current; both still revoke
+          // what was just written: left unrenewed, its owner key would let the bound browser redeem it until that key
+          // runs out. No gateway holds it yet, so no page reads this revocation.
           await revoke(body.intentId, entry, "session-ended");
-          return refusal(shell === "unknown" && still ? "unavailable" : "changed");
+          return refusal(!still ? "changed" : shell === "unknown" ? "unavailable" : "target");
         }
         entry.authorized = true;
         entry.renewedAt = now();

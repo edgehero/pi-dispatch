@@ -448,6 +448,21 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the token step of a browser terminal names a shell that is gone or replaced (#1133)
+
+A console from this release refuses the token step of a browser terminal whose shell is no longer registered, or whose
+registration now names another container, with "This exact sandbox shell is no longer registered. Open it in your
+terminal first, then reload Sandboxes.", as a launch already did, where it said "This launch belongs to another tab or
+sign-in, or has expired". A sign-in that ended while the console read the shell registrations still says the launch
+changed, and a read that cannot say still says the authorization could not be read. A grant written before the shell
+went is still revoked, so the browser cannot redeem it. The console only: the sandbox gateway, the worker, the job image
+and the receiver behave as before.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Control store (`sandbox-gateway:` keys) | Nothing changes: the same writes and revocations, with the same reasons. |
+| Mixed versions | Nothing to order: the console alone answers the token step. An older console keeps the old words. |
+
 ### Unreleased: a watcher on its driver's own gateway reads how the shell ended (#1132)
 
 A sandbox gateway from this release ends a watch on the gateway process its driver runs on with the driver's own ending
