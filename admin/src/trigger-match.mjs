@@ -9,6 +9,7 @@
  * a row number alone: rows are renumbered when one is added or deleted before them.
  */
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 
 export function recordMatchesTrigger(record, trigger) {
   if (trigger.type === "cron") {
@@ -16,5 +17,5 @@ export function recordMatchesTrigger(record, trigger) {
     return record?.kind === "local" && run !== null && run.id === trigger.id;
   }
   if (trigger.runKind === "local") return record?.kind === "local" && record?.localEvent?.id === trigger.id && record?.localEvent?.forge === trigger.forge && record?.localEvent?.type === trigger.type && record?.localEvent?.digest === trigger.localEventDigest;
-  return Number.isSafeInteger(record?.triggerIndex) && record.triggerIndex === trigger.index && record.triggerType === trigger.type && record.kind === trigger.forge;
+  return Number.isSafeInteger(record?.triggerIndex) && record.triggerIndex === trigger.index && recordTypeMatches(record, trigger.type) && record.kind === trigger.forge;
 }

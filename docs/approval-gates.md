@@ -76,6 +76,9 @@ edits) and:
 - each parked request is cancelled as `approval-policy-changed` when it is answered, or when it reaches its deadline, with a
   fixed comment on its item. No continuation starts.
 
+A GitLab merge request trigger that matches by label (`on.any` or `on.all`) is the same trigger to these checks while it is
+unchanged: its event is its own, `pull_request`, though GitLab reports the match as a label.
+
 The preview of such an edit names each job in line it refuses, a reply to one of the trigger's parked approvals among
 them, and says how many parked approvals it cancels: every one, for a trigger with a `gateTimeout`; at least the ones its
 parked runs name, for one without ([the edit preview](console.md#what-a-triggers-jobs-get)). A change to anything else, such as the flow or a model, keeps

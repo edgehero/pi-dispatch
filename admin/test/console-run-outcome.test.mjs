@@ -293,6 +293,27 @@ test("the re-run windows and the sentences that state them are the queue's own r
   assert.deepEqual(parkedAnswerRefusalOf({ jobId: "gh-1", data: null }), { refusal: "the queue no longer holds gh-1's data (a forge job's data is kept 31 days), so the reply cannot be built; answer on the forge instead" });
 });
 
+// Issue #1144: an approval typed into the console for a gated GitLab merge request a label matched. Its job carries
+// `matched.type: "label"` (the receiver's `routeMergeRequest`) while its rule's `on.type` is `pull_request`, and the reply
+// was refused as a trigger that no longer declares resumable gates. Each forge's pull request match as its receiver
+// writes it, against the same unchanged triggers file.
+test("an approval reply for a gated, label-matched GitLab merge request is built from its unchanged trigger, as GitHub's and Forgejo's are (issue #1144)", () => {
+  const dir = tempDir("pd-1144-approval-");
+  for (const [what, kind, on, matched] of [
+    ["GitLab, matched by label", "gitlab", { type: "pull_request", action: ["update"], any: ["pi:ask"] }, { index: 0, type: "label", label: "pi:ask" }],
+    ["GitHub", "github", { type: "pull_request", action: ["labeled"], any: ["pi:ask"] }, { index: 0, type: "pull_request", action: "labeled" }],
+    ["Forgejo", "forgejo", { type: "pull_request", action: ["label_updated"], any: ["pi:ask"] }, { index: 0, type: "pull_request", action: "label_updated" }],
+  ]) {
+    const triggersPath = join(dir, `${kind}.json`);
+    const run = { kind, flow: "plan", resume: true, gates: ["deploy:staging"] };
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on, run }] }));
+    const data = { ...run, repo: "group/proj", target: { type: "pull_request", number: 12 }, trigger: { matched } };
+    const said = parkedAnswerRefusalOf({ jobId: `${kind}-1`, data, triggersPath, approval: true });
+    assert.equal(said.refusal, undefined, `${what}: ${said.refusal}`);
+    assert.deepEqual([said.kind, said.approval, said.rule?.index], [kind, true, 0], what);
+  }
+});
+
 // ---- the checks through the fleet reader ---------------------------------------------------------------------------------
 
 /** A fleet reader on fakes: one queue whose jobs are `jobs` (id -> data), no Valkey. */

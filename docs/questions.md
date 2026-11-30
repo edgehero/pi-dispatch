@@ -132,7 +132,8 @@ A question belongs to the trigger that asked it, as that trigger was then: its e
 - an answered one when its new run is picked up: that run is refused before it spends anything.
 
 A change to anything else, such as a model, a cap, a secret or a limit, keeps the question, and the new run runs under the
-trigger as it is then. In the console, the preview of a flow edit on a trigger's card says how many of its open questions
+trigger as it is then. A GitLab merge request trigger that matches by label (`on.any` or `on.all`) keeps its questions
+like any other: its event is the trigger's own, `pull_request`, though GitLab reports the match as a label. In the console, the preview of a flow edit on a trigger's card says how many of its open questions
 the change withdraws and names each new run in line it refuses ([the edit preview](console.md#what-a-triggers-jobs-get)).
 A reply on a trigger with a random pool meets the pool check first, so after a pool edit it is refused as
 `model-selection-policy-changed` and answers nothing.

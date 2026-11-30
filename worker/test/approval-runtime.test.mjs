@@ -279,6 +279,28 @@ test("a newer triggers file passes through as { newer: true } and moves no reque
 	assert.equal(touched, 0);
 });
 
+// Issue #1144: a gated GitLab merge request rule that matches by label. Its jobs carry `matched.type: "label"` (the
+// receiver's `routeMergeRequest`) while the rule's `on.type` is `pull_request`, and the live policy check held the two
+// apart, so every such job was refused `approval-policy-changed` at its first pickup and again when it parked. The real
+// check over a real triggers file, and each forge's pull request match as its receiver writes it.
+test("a gated, label-matched GitLab merge request passes its approval policy at pickup and at its park, as GitHub's and Forgejo's do (issue #1144)", async () => {
+	for (const [what, kind, on, matched] of [
+		["GitLab, matched by label", "gitlab", { type: "pull_request", action: ["update"], any: ["pi:ask"] }, { index: 0, type: "label", label: "pi:ask" }],
+		["GitHub", "github", { type: "pull_request", action: ["labeled"], any: ["pi:ask"] }, { index: 0, type: "pull_request", action: "labeled" }],
+		["Forgejo", "forgejo", { type: "pull_request", action: ["label_updated"], any: ["pi:ask"] }, { index: 0, type: "pull_request", action: "label_updated" }],
+	]) {
+		const run = { kind, flow: "plan", resume: true, gates: ["deploy:staging"] };
+		const text = JSON.stringify({ triggers: [{ on, run }] });
+		const checkPolicy = makeCheckApprovalPolicy({ triggersPath: "/triggers.json", parseTriggers, fs: { readFileSync: () => text } });
+		const gated = { ...run, id: `${kind}-gated`, repo: "group/proj", target: { type: "pull_request", number: 12 }, trigger: { matched } };
+		const { runtime } = setup({ pending: null, checkPolicy });
+		const picked = await runtime.before(gated);
+		assert.equal(picked.ok, true, `${what}: its first pickup (${JSON.stringify(picked)})`);
+		const parked = await runtime.afterPark({ job: gated, session: { key: "saved-session" }, metadata: { action: "deploy:staging", toolCallId: "call-1" } });
+		assert.equal(parked.ok, true, `${what}: its park opens the request (${JSON.stringify(parked)})`);
+	}
+});
+
 test("a valid comment reply cannot approve a timeless request after its initiating label declaration is withdrawn", { skip: live }, async (t) => {
 	const { makeRedisClient } = await import("../src/connection.mjs");
 	const liveUrl = new URL(url);

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { parseUsdMicros } from "./money.mjs";
+import { entryTypeMatches } from "./trigger-identity.mjs";
 
 export const APPROVAL_ACTION_RE = /^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/;
 export const APPROVAL_DECISIONS = Object.freeze(["approved", "declined", "question"]);
@@ -30,7 +31,10 @@ export function approvalConfigDigest(run) {
  * `{ refused }` reason, or `{ newer: true }` when the file was written by a newer pi-dispatch (issue #761): the
  * loader's `parseTriggers` throws a configError marked `.newer` then, and the caller defers the job for an upgrade
  * rather than refuse a decision over a file this build cannot read. Read through the injected loader, not a second
- * version check here, so the rule stays the loader's one (and this leaf stays free of an import cycle with it).
+ * version check here, so the rule stays the loader's one. The job's event type is `entryTypeMatches`'s (issue #1144).
+ * Importing it closes a cycle through the loader (it imports this module's `validateApprovalConfig`, and
+ * `trigger-identity.mjs` its `DISARMED_TYPE`), which is safe because none of the three reads another's binding while
+ * it loads: each is read inside a function.
  */
 export function makeCheckApprovalPolicy({ triggersPath, parseTriggers, fs = nodeFs }) {
 	return (job) => {
@@ -38,7 +42,7 @@ export function makeCheckApprovalPolicy({ triggersPath, parseTriggers, fs = node
 			const index = job?.trigger?.matched?.index;
 			const entries = parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath);
 			const entry = entries[index];
-			if (!entry || entry.run.kind !== job.kind || entry.on.type !== job.trigger.matched.type || !entry.run.gates || entry.run.resume !== true || approvalConfigDigest(entry.run) !== approvalConfigDigest(job)) return { refused: "approval-policy-changed" };
+			if (!entry || entry.run.kind !== job.kind || !entryTypeMatches(entry, job) || !entry.run.gates || entry.run.resume !== true || approvalConfigDigest(entry.run) !== approvalConfigDigest(job)) return { refused: "approval-policy-changed" };
 			return { ok: true, digest: approvalConfigDigest(entry.run) };
 		} catch (error) {
 			if (error?.newer === true) return { newer: true };

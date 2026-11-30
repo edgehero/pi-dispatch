@@ -17,6 +17,7 @@ import {
 	readQuestionHandoff,
 	readReply,
 } from "../src/question-runtime.mjs";
+import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -217,6 +218,32 @@ test("the continuation claims its record once, checks the live trigger first, an
 	const refused = await w.runtime.before({ ...next.fields, id: next.jobId }, {});
 	assert.equal(refused.refused, "question-policy-changed");
 	assert.equal((await w.store.read(second.question.id)).record.state, "withdrawn");
+});
+
+// Issue #1144: a GitLab merge request rule that matches by label. The receiver reports that match as `matched.type:
+// "label"` (receiver/src/filter-gitlab.mjs, `routeMergeRequest`) while the rule's `on.type` is `pull_request`, so a digest
+// stored from the match never met the live check's, and every such question was withdrawn at its first check. Each
+// forge's match as its receiver writes it, against the real check over a real triggers file that does not change.
+test("a question a label-matched GitLab merge request asks survives its checks while its trigger is unchanged, as GitHub's and Forgejo's do (issue #1144)", { skip }, async () => {
+	for (const [what, kind, on, matched] of [
+		["GitLab, matched by label", "gitlab", { type: "pull_request", action: ["update"], any: ["pi:ask"] }, { index: 0, type: "label", label: "pi:ask" }],
+		["GitHub", "github", { type: "pull_request", action: ["labeled"], any: ["pi:ask"] }, { index: 0, type: "pull_request", action: "labeled" }],
+		["Forgejo", "forgejo", { type: "pull_request", action: ["label_updated"], any: ["pi:ask"] }, { index: 0, type: "pull_request", action: "label_updated" }],
+	]) {
+		const text = JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ on, run: { kind, flow: "plan", awaitInput: true } }] });
+		const live = makeCheckQuestionPolicy({ triggersPath: "/triggers.json", parseTriggers, fs: { readFileSync: () => text } });
+		const w = await world({ policy: live, readItem: async () => ({ state: "open" }) });
+		const job = { kind, repo: w.repo, target: { type: "pull_request", number: 12, title: "", body: "" }, flow: "plan", provider: "anthropic", model: "m", awaitInput: true, trigger: { deliveryId: `${kind}-1`, sender: { id: 7 }, matched } };
+		const asked = await w.runtime.afterRun({ job, runId: "run-1", startedAt: AT - 1, handoff: handoff(), parked: true, verified: true, queue: "pi-jobs" });
+		assert.ok(asked.question?.id, `${what}: the question opens`);
+		w.clock.set(AT + QUESTION_CHECK_INTERVAL_MS);
+		const tick = await w.runtime.sweep();
+		assert.equal(tick.withdrawn, 0, `${what}: its first check withdraws nothing (${JSON.stringify(tick)})`);
+		assert.equal((await w.store.read(asked.question.id)).record.state, "open", what);
+		assert.deepEqual(w.comments, [], `${what}: no "trigger changed" comment`);
+		// The check the continuation's pickup makes (`decideQuestionPickup`) asks the same policy of the same record.
+		assert.deepEqual(live((await w.store.read(asked.question.id)).record), { ok: true }, `${what}: the answer's continuation would run`);
+	}
 });
 
 test("resume mode: a signed park from an older runner opens a default record, and only the run that resumed it closes it", { skip }, async () => {

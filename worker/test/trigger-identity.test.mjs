@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { forgeTriggerMismatch, isForgeTriggerOf, routableFlows } from "../src/trigger-identity.mjs";
+import { entryTypeMatches, forgeTriggerMismatch, isForgeTriggerOf, matchedEventType, recordEventType, recordTypeMatches, routableFlows } from "../src/trigger-identity.mjs";
 import { makeCheckWaitSkew, makeFindSecretBundle } from "../src/triggers-file.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -59,6 +59,35 @@ test("the identity: the two shapes #933 names are the entry's jobs, and every pa
 	assert.equal(isForgeTriggerOf(FILE, GITLAB_MR, { ...labelMr, kind: "github" }), false);
 });
 
+test("matchedEventType and entryTypeMatches: a GitLab merge request a label matched reads as pull_request, every other match as itself (issue #1144)", () => {
+	assert.equal(matchedEventType(labelMr), "pull_request", "routeMergeRequest's label match on a pull_request rule");
+	assert.equal(matchedEventType({ ...labelMr, target: { type: "issue" } }), "label", "an issue label rule's match, on every forge");
+	assert.equal(matchedEventType(ownComment), "comment");
+	assert.equal(matchedEventType({ kind: "github", target: { type: "pull_request" }, trigger: { matched: { index: 1, type: "pull_request", action: "labeled" } } }), "pull_request", "GitHub and Forgejo report a pull request label as the pull request");
+	assert.equal(matchedEventType({ kind: "github", target: { type: "issue" } }), undefined, "a job with no matched record has no type");
+	// The comparison every check shares: the match's own type, or the event it stands for, and nothing else.
+	assert.equal(entryTypeMatches(GITLAB_MR, labelMr), true, "the merge request rule a label matched");
+	assert.equal(entryTypeMatches(GITHUB_PR, { kind: "github", trigger: { matched: { index: 1, type: "pull_request", action: "opened" } } }), true);
+	assert.equal(entryTypeMatches(GITHUB_COMMENT, labelMr), false);
+	assert.equal(entryTypeMatches(GITLAB_MR, { ...labelMr, target: { type: "issue" } }), false, "a label match on an issue is not a merge request rule's");
+});
+
+test("recordEventType and recordTypeMatches: a run record keeps no target type, and its target's separator says a merge request (issue #1144)", () => {
+	// What the worker writes (`buildRecord`): `triggerType` is the match's type, `target` is `<repo><sep><number>`.
+	const record = (kind, target, triggerType) => ({ kind, target, triggerIndex: 0, triggerType });
+	assert.equal(recordEventType(record("gitlab", "group/proj!12", "label")), "pull_request", "GitLab spells a merge request with `!`");
+	assert.equal(recordEventType(record("azure", "org/proj/repo!12", "label")), "pull_request", "and so does Azure");
+	assert.equal(recordEventType(record("gitlab", "group/proj#5", "label")), "label", "a GitLab issue a label matched");
+	assert.equal(recordEventType(record("github", "org/repo#5", "label")), "label", "GitHub's `#` names an issue or a pull request alike, and its label routes build issues");
+	assert.equal(recordEventType(record("forgejo", "org/repo#5", "pull_request")), "pull_request");
+	assert.equal(recordEventType(record("gitlab", null, "label")), "label", "a record with no target reads as its own type");
+	assert.equal(recordEventType({ kind: "local", jobId: "repeat:nightly:1" }), undefined, "a cron run has no matched type");
+	assert.equal(recordTypeMatches(record("gitlab", "group/proj!12", "label"), "pull_request"), true);
+	assert.equal(recordTypeMatches(record("gitlab", "group/proj!12", "label"), "label"), true, "its own word, as before");
+	assert.equal(recordTypeMatches(record("gitlab", "group/proj!12", "label"), "comment"), false);
+	assert.equal(recordTypeMatches(record("github", "org/repo#5", "label"), "pull_request"), false);
+});
+
 // The skew check reads the file raw through `fs`; no statSync, so nothing is cached between cases.
 const skew = (triggers) => makeCheckWaitSkew({ triggersPath: "/t.json", fs: { readFileSync: () => JSON.stringify({ triggers }) } });
 
@@ -111,6 +140,12 @@ const IDENTITY_PATTERNS = Object.freeze({
 	"a matched action or label looked up in an entry": /\.includes\(\s*[\w.?]*matched\??\.(?:action|label)\s*\)/,
 	"a matched phrase compared with an entry's": /\.phrase\s*!==\s*[\w.?]*matched\??\.phrase/,
 	"a comment entry's flow override": /\.type\s*===\s*"comment"\s*(?:&&[^;]*\.flow\s*===|\|\|)/,
+	// Issue #1144: an entry's `on.type` held against `matched.type` directly, or a digest the check compares with one made
+	// from `matched.type`, misses the label widening above. Each asks `entryTypeMatches` or `matchedEventType` instead.
+	"an entry's type held against the matched type": /on\??\.type\s*[!=]==\s*[\w.?]*matched\??\.type\b|\btype:\s*[\w.?]*matched\??\.type\b/,
+	// A run record keeps the match's type as `triggerType`: held against a trigger's type directly, it misses the same
+	// widening. Each asks `recordTypeMatches` or `recordEventType` instead.
+	"a record's trigger type held against a trigger's": /triggerType\s*[!=]==\s*[\w.?\[\]]+\.type\b|\.type\s*[!=]==\s*[\w.?]*\.triggerType\b/,
 });
 
 function stripComments(text) {
@@ -154,6 +189,7 @@ test("the forge trigger identity has one owner: no other source file spells a pa
 	const own = new Set(hits.filter((h) => h.path === MODULE_PATH).map((h) => h.what));
 	for (const what of Object.keys(IDENTITY_PATTERNS)) {
 		if (what === "a comment entry's flow override") continue; // the module spells it across a ternary, not on one line
+		if (what === "an entry's type held against the matched type" || what === "a record's trigger type held against a trigger's") continue; // the module spells each as two comparisons
 		assert.ok(own.has(what), `the module itself matches ${what}`);
 	}
 });
@@ -175,6 +211,17 @@ test("the identity scan is not vacuous: each pattern catches a line one of the r
 		"a comment entry's flow override": [
 			'const sameFlow = entry?.run?.flow === job.flow || (entry?.on?.type === "comment" && entries.some((t) => forgeTrigger(t.on.type) && t.run.flow === job.flow));',
 			'const sameFlow = matched.type === "comment" || candidate?.run?.flow === job.flow;',
+		],
+		"an entry's type held against the matched type": [
+			'if (!entry || entry.run.kind !== job.kind || entry.on.type !== job.trigger.matched.type || !entry.run.gates) return { refused: "approval-policy-changed" };',
+			'if (!entry || entry.run?.kind !== job.kind || entry.on?.type !== job.trigger.matched.type || entry.on?.disarmed) return { refused: "fork-trigger-changed" };',
+			'if (!entry || entry.run.kind !== kind || entry.on.type !== data.trigger?.matched?.type || !entry.run.gates) return { refusal: "x" };',
+			'...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matched.type, kind: job.kind }) } : {}),',
+		],
+		"a record's trigger type held against a trigger's": [
+			'return Number.isSafeInteger(record?.triggerIndex) && record.triggerIndex === trigger.index && record.triggerType === trigger.type && record.kind === trigger.forge;',
+			'if (!t || t.type !== record.triggerType) {',
+			'const byIdentity = identity !== null && record.triggerIndex === identity.index && record.kind === identity.kind && record.triggerType === identity.type;',
 		],
 	};
 	assert.deepEqual(Object.keys(planted), Object.keys(IDENTITY_PATTERNS), "every pattern has its planted spellings");
