@@ -448,6 +448,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a durable run and a resident's segment reserve their dollar windows and record the hold in one step (#1149)
+
+A worker from this release reserves a `run.recover` run's dollar windows, and a resident segment's, and writes the
+record of that hold in the run's budget ledger or the resident's day ledger in one Valkey script. Before, it reserved
+first and recorded second, and a worker that died between the two left the reservation counted in every window it
+touched, with no record naming it, so nothing settled it until the day, week or month key expired; jobs and residents
+could be refused as `dollar-cap` meanwhile (nothing was overspent). The script checks every window before it reserves in
+any, so a refused reservation now changes no counter. A reserve that Valkey does not answer is followed by the ledger's
+release, and the windows are given back only when that release finds the hold; a resident's start is then refused as
+`budget-unreadable`, as before. Jobs that do not arm `run.recover` reserve as before.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `run:budget:*`, `resident:budget:*`, `resident:budget-days:*`, `budget:usd:*` | Nothing changes: the same fields, states, keys and TTLs. |
+| Mixed versions | Nothing to order: the worker alone. An older worker reads, settles and releases the holds a newer one records, and a newer one those an older one recorded. The console is unchanged. |
+
 ### Unreleased: the model role edit preview also names the jobs its later model checks refuse (#1150)
 
 A console from this release asks, in a model role edit's preview on the Models page, the worker's own model checks after

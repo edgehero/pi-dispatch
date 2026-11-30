@@ -10617,7 +10617,7 @@ pattern the salvage and the boot sweep also judge a name by).
 never touches it.
 
 - **Residents (AMENDED 2026-11-29, #1136, LANDED 2026-11-30)**: a second key family with the same fields, states and
-  scripts, `resident:budget:<name>:<YYYY-MM-DD>`, one hash per resident per UTC day, through an optional key prefix on
+  scripts (a segment's hold reserved and recorded by `reserveHold` too, since 2026-11-30, #1149), `resident:budget:<name>:<YYYY-MM-DD>`, one hash per resident per UTC day, through an optional key prefix on
   `makeRunBudgetLedger`; each segment's container is one `seq` with its `h<seq>` and `s<seq>`, and `slot` is never set
   (`DES-RUN-BUDGET-LEDGER`). The same 35-day TTL. It never shares a key with a run: a resident's name cannot be spelled
   as `run:budget:<sanitized run id>`. Beside it, `resident:budget-days:<name>`, a set of the UTC days whose hash still
@@ -10648,6 +10648,13 @@ never touches it.
 - **Scripts**, each one `EVAL`, each refreshing the TTL on a write:
   - `claimSlot`: `HSETNX slot held`; answers `new` (this call set it) or `carried`.
   - `nextSeq`: `HINCRBY seq 1`; the new container number.
+  - `reserveHold(seq, { ledgers, amountMicros, now })` (AMENDED 2026-11-30, #1149): reserves the hold in its
+    `budget:usd:*` windows AND writes `h<seq>` and `s<seq> = held`, in one script over the window keys and the hash:
+    nothing when `s<seq>` exists (`exists`), nothing when any window would go over its cap (every window checked before
+    any is incremented; answers `reserveDollars`' refusal with `stranded: 0`), otherwise every window incremented (its
+    TTL set on its first write) and the record written as `recordHold` writes it. The windows are dollar-budget.mjs's
+    `dollarWindowPlan`, the record the same fields. A fault or a lost reply answers `{ error, hold }`, and the caller
+    follows with `release(seq)`, refunding the windows only on `moved`. The one script here that moves a window key.
   - `recordHold(seq, hold)`: writes `h<seq>` and `s<seq> = held` only when `s<seq>` is absent; answers `ok` or
     `exists`. The hold is validated first (`validHold`: a non-negative safe integer amount, the keys and the ledgers'
     flattened keys equal and under their prefixes).
@@ -10662,8 +10669,9 @@ never touches it.
   Deleted at the run's final outcome (`remove`).
 - **Failure**: every method returns `{ error }` on a Valkey fault or a bad argument and never throws, and logs
   `run_budget_ledger_error` with the operation and the error code only (never a run id, a key or a value). The
-  processor turns a failed `claimSlot`, `nextSeq` or `recordHold` into a never-started `InfraRetry` before tokens; a
-  failed `settleCrashed` is logged and the run goes on with the holds at the floor.
+  processor turns a failed `claimSlot`, `nextSeq` or `reserveHold` (`recordHold` before issue #1149) into a never-started
+  `InfraRetry` before tokens, a `reserveHold` that answered with its hold counted as maybe recorded; a failed
+  `settleCrashed` is logged and the run goes on with the holds at the floor.
 - **Acceptance**: `REQ-RUN-RECOVERY` (e); `worker/test/run-budget-ledger.test.mjs`.
 
 ## INT-RECOVERY-JOB
@@ -11260,7 +11268,9 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
   local jobs — which is the feature, visible in wall-clock and the queue's delayed count, never in keys or
   records.
 - **Dollar enforcement** (issues #501 part 5, #502 part 6; `DES-DOLLAR-RESERVE-AND-SETTLE`): a job reserves its
-  per-job cap in ONE `reserveDollars` call over the deployment's windows, its scope row's dollar windows under
+  per-job cap in ONE `reserveDollars` call (CORRECTED 2026-11-30, #1149: a `run.recover` run's one call is its budget
+  ledger's `reserveHold`, the same windows in one script with the hold's record, as is a resident segment's) over the
+  deployment's windows, its scope row's dollar windows under
   `budget:usd:s:<16-hex sha256 of the matched row's scope>` (the same hash as the job-count key, issue #498), and each model row it
   may reach under `budget:usd:mdl:<16-hex sha256 of the LOWERCASED provider/model>`, each with the `:YYYY-MM-DD`,
   `:w:<Monday>` and `:m:YYYY-MM` suffixes of the deployment's keys. Since issue #499 part B the hold has a project
@@ -17458,6 +17468,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1149) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `reserveHold`, which reserves a hold in its `budget:usd:*` windows and writes its record in one script, the one script of the ledger that moves a window key; its Residents bullet: a segment's hold is reserved and recorded by it too; **CORRECTED** its Failure bullet: the processor's never-started retry follows a failed `reserveHold`, not `recordHold`, and a fault answered with the hold counts as maybe recorded. **`INT-SCOPED-LIMITS-FILE-CONTRACT` CORRECTED**, its "Dollar enforcement" bullet: a `run.recover` run's and a resident segment's one reserve call is `reserveHold`, not `reserveDollars`. The hash's fields and states and every key are unchanged. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`; worker/src/processor.mjs -> the armed reserve; worker/src/resident-segments.mjs -> `open`. |
 | 2026-11-30 (#1136) | The console's build. **AMENDED, LANDED: `INT-CONSOLE-STATE-API`**, the residents paragraph: CORRECTED, the rows are the names of the triggers file's `residents` block joined with what the worker keeps of each, a name with no status `not-started` (or `no-word` with closed segments) and one Valkey did not answer for `unknown`, never an empty list, a file with no block reading nothing from Valkey; a model side's `spend` with the worker's `spent` word, never a sum; a status older than `RESIDENT_STATUS_STALE_MS` drawn as last said; no path for any role, a viewer's rows without credential names, egress hosts, reason codes (a segment's stop reason among them) or who paused, an agent's rebuilt from ids, times, counts and closed words, the heartbeat and restart window among the counts; the two pages, the name rule before any read, and the `no-resident` 404. **AMENDED, LANDED: `INT-CONSOLE-AUDIT-LOG`**, the Residents bullet: built as written, with the pause set-if-absent, the resume refused whenever the queues' flags say the kill switch holds the resident (with or without a pause of its own, and where they could not be read), and the two tools. **AMENDED: `INT-HOST-REGISTRY-CONTRACT`**, the row gains `residentMemMiB`, `residentCpuCenti` and `residentCount`, integers over the host budget's snapshot, none from an earlier worker; the content rule, the TTL and the close gating are UNCHANGED, checked. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (the Keys table: the console writes `resident:paused` alone, as the CLI does, but set-if-absent; the status's restarts now hold to their documented window, pruned at each write), `INT-RUN-HISTORY-FILE-CONTRACT` (the segment records and the resident audit file are read, bounded, never written by the console), `INT-JOB-LIFECYCLE-FEED` (a resident's copy is read through the feed's own line rule), `INT-RESIDENTS-BLOCK` (no writer of the block). **Code evidence**: worker/src/resident-records.mjs -> readResidentAuditRows; worker/src/resident-feed-filter.mjs -> readResidentFeedCopy; worker/src/resident-state.mjs -> setResidentPaused, RESIDENT_STATUS_STALE_MS; worker/src/resident-segments.mjs -> readResidentDaySpend; worker/src/resident-view.mjs; worker/src/start.mjs -> residentMemMiB, residentCpuCenti, residentCount; admin/src/residents-view.mjs -> readResidentsView, residentsForRole, agentResidents, killSwitchOver; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS; admin/src/console/live.mjs -> stateOf; admin/src/agent-read.mjs -> agentReadProjection; admin/src/console/error-pages.mjs -> ERROR_KINDS. |
 | 2026-11-30 (#1147) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a new CONDITIONAL key `egressProxy`, `{ reattached, lost?, unread? }`, after `providerMessage` and the last before `v`, what a running job's egress check did, each part true as said (`lost` only for a proxy seen off the network or whose grant did not hold, with `detach` where it could not be taken off; `unread` for a proxy no check could read), rebuilt by `recordedEgressProxy`; `v` stays 1, and the `next` fixtures regenerated. **`INT-EGRESS-POLICY-CONTRACT` CORRECTED**, "EVERY DETACH GOES THROUGH ONE GATE": a running job's check detaches through `detachProxy` and the gate, and the residents' reattach is the one `network disconnect` that does not, since issue #1146. **Code evidence**: worker/src/run-history.mjs -> `recordedEgressProxy`, `EGRESS_LOST_REASONS`, `buildRecord`; worker/src/egress.mjs -> `detachProxy`; worker/src/resident-egress.mjs -> `reattach`; worker/src/index.mjs -> `carryLiveSkip`; admin/src/console/run-api.mjs -> `safeRunOf`. |
 | 2026-11-30 (#1144) | **`INT-QUESTION-STATE-CONTRACT` CORRECTED**, its "Record" bullet, a dated paragraph: `configDigest`'s type is the asking job's `matchedEventType`, the asking entry's `on.type` for every job a receiver makes, where the worker wrote `matched.type` (`label` for a GitLab merge request a label matched), so such a trigger's questions were withdrawn at their first check. **`INT-RUN-HISTORY-FILE-CONTRACT` CORRECTED**, its trigger-attribution paragraph: `triggerType` is the match's type, `label` for a GitLab merge request a label matched, and every console join of a run to its trigger reads it through `recordTypeMatches` and `recordEventType`, the record's `!` target saying merge request; the record is unchanged, so older records join alike. UNCHANGED, checked: `entryQuestionDigest` and the check, every other record field, the run record's shape (`buildRecord`), `INT-APPROVAL-STATE-CONTRACT` (the approval policy check's words and refusals; it now asks `entryTypeMatches`), `INT-TRIGGERS-FILE-CONTRACT`. **Code evidence**: worker/src/trigger-identity.mjs -> matchedEventType, entryTypeMatches, recordEventType, recordTypeMatches; admin/src/trigger-match.mjs -> recordMatchesTrigger; admin/src/read-model.mjs -> joinRunsToTriggers, attributeRunsToTriggers; admin/src/run-filter.mjs -> triggerFilterValueOf, runMatches; admin/src/console/pages.mjs -> loadPageData (run); worker/src/question-runtime.mjs -> makeQuestionRuntime (afterRun) |

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY_TTL_SECONDS, MONTH_TTL_SECONDS, WEEK_TTL_SECONDS } from "../src/budget.mjs";
-import { DOLLAR_BASIS, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, SETTLE_SCRIPT, dollarLedgers, dollarSettlement, dollarWindowCaps, dollarsRecord, holdPart, meteredMicros, modelDollarSettlement, releaseDollars, reserveDollars, settleDollars } from "../src/dollar-budget.mjs";
+import { DOLLAR_BASIS, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, SETTLE_SCRIPT, dollarLedgers, dollarSettlement, dollarWindowCaps, dollarWindowPlan, dollarsRecord, holdPart, meteredMicros, modelDollarSettlement, releaseDollars, reserveDollars, settleDollars } from "../src/dollar-budget.mjs";
 
 /**
  * A keyed fake of the ioredis calls dollar-budget.mjs makes. Each call awaits once before it acts, so parallel
@@ -443,4 +443,20 @@ test("an exit line that is NOT trusted (the worker stopped the container, or its
 	assert.deepEqual(dollarSettlement({ trusted: false, tokens: { ...COMPLETE, calls: 0, cost: 0 }, usage: null, reservedMicros: 2 * USD }), floor, "a forged zero-call line");
 	assert.deepEqual(dollarSettlement({ trusted: false, tokens: { ...COMPLETE, cost: 5 }, usage: LEDGER, reservedMicros: 2 * USD }), { settledMicros: 5 * USD, basis: "floor" }, "the floor still never charges less than the reported cost");
 	assert.deepEqual(dollarSettlement({ trusted: 1, tokens: COMPLETE, usage: LEDGER, reservedMicros: 2 * USD }), floor, "only true trusts");
+});
+
+test("issue #1149: the window plan is the one per-window rule: the windows reserveDollars walks, in its order, and the hold it leaves", async () => {
+	const now = new Date("2026-10-17T10:00:00Z");
+	const scope = "budget:usd:s:0123456789abcdef";
+	const ledgers = [{ keyPrefix: DOLLAR_KEY_PREFIX, caps: { day: 10, week: null, month: 30 } }, { keyPrefix: scope, caps: { day: null, week: 20, month: null } }];
+	const plan = dollarWindowPlan({ ledgers, amountMicros: 4, now });
+	assert.deepEqual(plan.windows, [
+		{ ledger: DOLLAR_KEY_PREFIX, window: "day", key: "budget:usd:2026-10-17", cap: 10, ttl: DAY_TTL_SECONDS },
+		{ ledger: DOLLAR_KEY_PREFIX, window: "month", key: "budget:usd:m:2026-10", cap: 30, ttl: MONTH_TTL_SECONDS },
+		{ ledger: scope, window: "week", key: `${scope}:w:2026-10-12`, cap: 20, ttl: WEEK_TTL_SECONDS },
+	]);
+	const reserved = await reserveDollars(keyedRedis(), { ledgers, amountMicros: 4, now });
+	assert.deepEqual(reserved, { allowed: true, hold: plan.hold }, "reserveDollars' hold is the window plan's hold");
+	assert.deepEqual(dollarWindowPlan({ ledgers, amountMicros: 0, now }), { windows: [], hold: { amountMicros: 0, keys: [] } }, "the zero hold, which carries no ledgers");
+	assert.throws(() => dollarWindowPlan({ ledgers, amountMicros: 1.5, now }), TypeError);
 });

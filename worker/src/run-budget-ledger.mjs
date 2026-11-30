@@ -28,7 +28,15 @@
  * usage is agent-writable, so it cannot be trusted to settle down from. Its hold is therefore settled AT THE FLOOR:
  * the window keys already hold the whole reservation, so the settlement is bookkeeping only. Nothing is INCRBY'd and
  * nothing refunded; the state change only records that this hold is finished and must never be released, settled or
- * carried as a remainder by anyone. That is why this module never touches a `budget:usd:*` key itself.
+ * carried as a remainder by anyone. No settle or release here touches a `budget:usd:*` key: the caller moves the windows
+ * (dollar-budget.mjs `settleDollars`, `releaseDollars`) after the move it was licensed by.
+ *
+ * ONE METHOD DOES touch them (issue #1149): `reserveHold` reserves the hold in its windows AND records it, in one script.
+ * Reserving first and recording second left a gap: a worker that died between them left the reservation counted in every
+ * window, with no record naming it, so no settle path (each starts from a recorded hold) could ever give it back. A record
+ * written first (`reserving`) does not close the gap either: after a crash nobody could tell how many of its windows the
+ * reserve had moved. In one script the windows and the record move together or not at all. The window plan (keys, caps,
+ * TTLs, the grouping by ledger) is dollar-budget.mjs's (`dollarWindowPlan`), so the per-window rule lives in one place.
  *
  * Every method NEVER throws on a Valkey failure (or on a client that throws synchronously): it logs the error's code
  * (`run_budget_ledger_error`, with the operation, never a run id, a key or a value) and returns `{ error }`, where
@@ -51,7 +59,7 @@
  * run's settle never passes either, so a run's hash keeps exactly the fields it had.
  */
 
-import { DOLLAR_KEY_PREFIX } from "./dollar-budget.mjs";
+import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, dollarWindowPlan } from "./dollar-budget.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 
 /** The key prefix of every run's budget ledger. */
@@ -84,6 +92,44 @@ const RECORD_SCRIPT = `if redis.call('HEXISTS', KEYS[1], 's' .. ARGV[1]) == 1 th
 redis.call('HSET', KEYS[1], 'h' .. ARGV[1], ARGV[2], 's' .. ARGV[1], 'held', 'at', ARGV[4])
 redis.call('PEXPIRE', KEYS[1], ARGV[3])
 return 1`;
+
+// reserveHold (issue #1149): reserve ARGV[1] in every window and record the hold, or neither. KEYS[1..n] are the windows,
+// KEYS[n+1] the ledger; ARGV[2] the seq, ARGV[3] the hold record, ARGV[4] the ledger's TTL and ARGV[5] `at`, then each
+// window's cap and TTL in seconds. A seq that already has a state reserves nothing ({2}). Every window is checked against
+// its cap BEFORE any is incremented, so a refusal ({0, window, total that would have gone over}) writes nothing and leaves
+// nothing to give back; a window whose value INCRBY would refuse errors before any write. That check is Redis's own
+// integer grammar (`isint`): "0", or an optional minus, a nonzero digit and digits, inside the signed 64-bit range, held
+// by length and by comparing the digits as text, since a Lua number is a double. A value the grammar admits but no cap
+// does (past 2^53) is refused against its cap, so INCRBY never meets a total that would overflow. A total equal to the
+// cap fits. The TTL is set on a window's first write only (budget.mjs's set-once idiom, as `reserveDollars`), and the
+// record and its TTL are RECORD_SCRIPT's. A script runs whole, so two reserves at a window's last room cannot both fit.
+const RESERVE_SCRIPT = `local function isint(v)
+	if v == '0' then return true end
+	local neg = string.sub(v, 1, 1) == '-'
+	local digits = neg and string.sub(v, 2) or v
+	if not string.match(digits, '^[1-9]%d*$') then return false end
+	if #digits ~= 19 then return #digits < 19 end
+	return digits <= (neg and '9223372036854775808' or '9223372036854775807')
+end
+local n = #KEYS - 1
+local ledger = KEYS[n + 1]
+if redis.call('HEXISTS', ledger, 's' .. ARGV[2]) == 1 then return {2} end
+local amount = tonumber(ARGV[1])
+for i = 1, n do
+	local v = redis.call('GET', KEYS[i])
+	local cur = 0
+	if v then
+		if not isint(v) then return redis.error_reply('ERR value is not an integer or out of range') end
+		cur = tonumber(v)
+	end
+	if cur + amount > tonumber(ARGV[4 + 2 * i]) then return {0, i, cur + amount} end
+end
+for i = 1, n do
+	if redis.call('INCRBY', KEYS[i], ARGV[1]) == amount then redis.call('EXPIRE', KEYS[i], ARGV[5 + 2 * i]) end
+end
+redis.call('HSET', ledger, 'h' .. ARGV[2], ARGV[3], 's' .. ARGV[2], 'held', 'at', ARGV[5])
+redis.call('PEXPIRE', ledger, ARGV[4])
+return {1}`;
 
 // settle / release: `held` -> ARGV[2], only from `held`. HGET of an absent field is false in Lua, never 'held'.
 const MOVE_SCRIPT = `if redis.call('HGET', KEYS[1], 's' .. ARGV[1]) ~= 'held' then return 0 end
@@ -200,7 +246,9 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		},
 
 		/**
-		 * Record the hold container `seq` runs under, as `held`, only when that seq has no record yet.
+		 * Record the hold container `seq` runs under, as `held`, only when that seq has no record yet. For a caller that
+		 * reserved the hold itself (`reserveDollars`); a run reserves and records in one step (`reserveHold`, issue #1149),
+		 * since a crash between the two steps here leaves a reservation no record names.
 		 *
 		 * THE CONTRACT: a run.recover job never runs a container without a durable hold record. The caller reserves the
 		 * dollars, calls this, and on ANY `{ error }` (`"bad-seq"`, `"bad-hold"`, `"exists"`, or a Valkey code) releases
@@ -218,6 +266,47 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 			const r = await attempt("recordHold", () => redis.eval(RECORD_SCRIPT, 1, key, String(seq), JSON.stringify(stored), ttl, at()));
 			if (r.error) return { error: r.error };
 			return Number(r.value) === 1 ? { ok: true } : { error: "exists" };
+		},
+
+		/**
+		 * Reserve `amountMicros` in every active window of `ledgers` (dollar-budget.mjs `dollarWindowPlan` at `now`, a Date,
+		 * as `reserveDollars` takes it) and record the hold container `seq` runs under as `held`, in one script (issue
+		 * #1149). The answers are `reserveDollars`' own, so a caller handles either the same way:
+		 *   - `{ allowed: true, hold }`: reserved and recorded (`hold` as `recordHold` stores it);
+		 *   - `{ allowed: false, reason: "dollar-cap", ledger, window, reservedMicros, capMicros, stranded: 0 }`: the first
+		 *     window the amount would take over its cap, and the total it would have reached. Nothing was written, so
+		 *     nothing is given back and nothing is stranded;
+		 *   - `{ error }` with no hold: nothing was reserved or recorded (`"bad-seq"`, `"bad-amount"`, `"bad-plan"`,
+		 *     `"bad-hold"`, `"bad-id"`, or `"exists"`: the seq already has a record, which is left as it was);
+		 *   - `{ error, hold }`: Valkey failed or did not answer, so the script may have run whole or not at all. The caller
+		 *     must then treat the hold as maybe recorded: it calls `release(runId, seq)`, which runs after the script on the
+		 *     same connection if the script ran at all, and gives `hold` back in its windows (`releaseDollars`) only on
+		 *     "moved". "not-held" means the script never ran (or someone else finished the hold), and nothing is given back.
+		 * An amount of 0 reserves in no window and records the zero hold, as `reserveDollars` and `recordHold` did.
+		 */
+		async reserveHold(runId, seq, { ledgers, amountMicros, now = new Date() } = {}) {
+			if (!isSeq(seq)) return { error: "bad-seq" };
+			if (!Number.isSafeInteger(amountMicros) || amountMicros < 0) return { error: "bad-amount" };
+			let plan;
+			try {
+				plan = dollarWindowPlan({ ledgers, amountMicros, now });
+			} catch {
+				return { error: "bad-plan" };
+			}
+			const stored = validHold(plan.hold);
+			if (!stored) return { error: "bad-hold" };
+			const key = keyOf(runId);
+			if (key === null) return { error: "bad-id" };
+			const { windows } = plan;
+			const r = await attempt("reserveHold", () => redis.eval(RESERVE_SCRIPT, windows.length + 1, ...windows.map((w) => w.key), key, String(amountMicros), String(seq), JSON.stringify(stored), ttl, at(), ...windows.flatMap((w) => [String(w.cap), String(w.ttl)])));
+			if (r.error) return { error: r.error, hold: stored };
+			const [status, index, total] = Array.isArray(r.value) ? r.value.map(Number) : [];
+			if (status === 1) return { allowed: true, hold: stored };
+			if (status === 2) return { error: "exists" };
+			const refused = status === 0 ? windows[index - 1] : undefined;
+			if (refused) return { allowed: false, reason: DOLLAR_CAP_REASON, ledger: refused.ledger, window: refused.window, reservedMicros: total, capMicros: refused.cap, stranded: 0 };
+			// A reply this script never gives: whether it ran cannot be read from it.
+			return { error: "bad-reply", hold: stored };
 		},
 
 		/**

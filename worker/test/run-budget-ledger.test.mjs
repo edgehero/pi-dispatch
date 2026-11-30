@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reserveDollars } from "../src/dollar-budget.mjs";
+import { randomBytes } from "node:crypto";
+import { DAY_TTL_SECONDS, MONTH_TTL_SECONDS, WEEK_TTL_SECONDS } from "../src/budget.mjs";
+import { dollarWindowPlan, releaseDollars, reserveDollars } from "../src/dollar-budget.mjs";
 import { sanitizeJobId } from "../src/run-history.mjs";
 import {
 	RUN_BUDGET_KEY_PREFIX,
@@ -157,7 +159,10 @@ test("a Valkey fault returns { error } with the code and never throws, from ever
 		assert.deepEqual(await l.nextSeq("r"), { error: "ECONNREFUSED" }, mode);
 		assert.deepEqual(await l.read("r"), { error: "ECONNREFUSED" }, mode);
 		assert.deepEqual(await l.remove("r"), { error: "ECONNREFUSED" }, mode);
-		assert.deepEqual(logs, ["claimSlot", "recordHold", "settle", "release", "settleCrashed", "nextSeq", "read", "remove"].map((op) => ["run_budget_ledger_error", { op, code: "ECONNREFUSED" }]), "exactly { op, code }, nothing more");
+		// Issue #1149: the reserve may have run before the fault, so its answer carries the hold for the caller to release.
+		const planned = dollarWindowPlan({ ledgers: [{ keyPrefix: SCOPE, caps: { day: 5_000_000, week: null, month: null } }], amountMicros: 1_000_000, now: new Date(AT_MS) }).hold;
+		assert.deepEqual(await l.reserveHold("r", 1, { ledgers: [{ keyPrefix: SCOPE, caps: { day: 5_000_000, week: null, month: null } }], amountMicros: 1_000_000, now: new Date(AT_MS) }), { error: "ECONNREFUSED", hold: planned }, mode);
+		assert.deepEqual(logs, ["claimSlot", "recordHold", "settle", "release", "settleCrashed", "nextSeq", "read", "remove", "reserveHold"].map((op) => ["run_budget_ledger_error", { op, code: "ECONNREFUSED" }]), "exactly { op, code }, nothing more");
 		assert.ok(!JSON.stringify(logs).includes("run:budget") && !JSON.stringify(logs).includes("budget:usd"), "no key and no value in a log line");
 	}
 	const noCode = makeRunBudgetLedger({ redis: { eval: () => Promise.reject(new Error("x")) }, now: clock });
@@ -174,6 +179,12 @@ test("bad arguments are refused before Valkey is asked, as { error }, never thro
 		assert.deepEqual(await l.settleCrashed("r", seq), { error: "bad-seq" }, String(seq));
 	}
 	assert.deepEqual(await l.recordHold("r", 1, { amountMicros: -1, keys: [] }), { error: "bad-hold" });
+	// Issue #1149: a reserve refused on its arguments reserved and recorded nothing, so its answer carries no hold.
+	const dayCap = [{ keyPrefix: SCOPE, caps: { day: 5_000_000, week: null, month: null } }];
+	for (const seq of [0, 1.5, "1"]) assert.deepEqual(await l.reserveHold("r", seq, { ledgers: dayCap, amountMicros: 1 }), { error: "bad-seq" }, String(seq));
+	for (const amountMicros of [-1, 1.5, "1", undefined, 2 ** 53]) assert.deepEqual(await l.reserveHold("r", 1, { ledgers: dayCap, amountMicros }), { error: "bad-amount" }, String(amountMicros));
+	assert.deepEqual(await l.reserveHold("r", 1, { ledgers: dayCap, amountMicros: 1, now: new Date(Number.NaN) }), { error: "bad-plan" });
+	assert.deepEqual(await l.reserveHold("r", 1, { ledgers: [{ keyPrefix: "budget:tokens", caps: { day: 5 } }], amountMicros: 1, now: new Date(AT_MS) }), { error: "bad-hold" }, "a window outside budget:usd is no dollar hold");
 	assert.equal(asked, 0);
 	const odd = makeRunBudgetLedger({ redis: { eval: async () => "nope" }, now: clock });
 	assert.deepEqual(await odd.nextSeq("r"), { error: "bad-reply" }, "a reply that is not a container number is not handed out");
@@ -484,6 +495,164 @@ test("property: over random interleavings on two clients, no hold leaves a termi
 				assert.equal(states.get(seq), m[0], `seed ${seed}: hold ${seq} ends where its one move put it`);
 			} else if (recorded.get(seq)) assert.equal(states.get(seq), "held", `seed ${seed}: hold ${seq} is still held`);
 			else assert.equal(states.has(seq), false, `seed ${seed}: hold ${seq} was never recorded`);
+		}
+	}
+});
+
+// --- issue #1149: reserve and record in one script -------------------------------------------------------------------
+
+/** A scope ledger of its own per call, so the windows this file's tests reserve in never meet. */
+const freshScope = () => `budget:usd:s:${randomBytes(8).toString("hex")}`;
+const NOW_DATE = new Date(AT_MS);
+const windowsOf = (r, keys) => Promise.all(keys.map(async (k) => [await r.get(k), await r.ttl(k)]));
+
+test("live Valkey: reserveHold reserves every window and records the hold in one step, the windows, TTLs and hold reserveDollars gives (#1149)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock });
+	const [a, b] = [freshScope(), freshScope()];
+	const caps = { day: 10_000_000, week: 10_000_000, month: 10_000_000 };
+	const plain = await reserveDollars(r, { ledgers: [{ keyPrefix: a, caps }], amountMicros: 1_500_000, now: NOW_DATE });
+	const id = runId("reserve");
+	const got = await l.reserveHold(id, 1, { ledgers: [{ keyPrefix: b, caps }], amountMicros: 1_500_000, now: NOW_DATE });
+	assert.equal(got.allowed, true);
+	assert.deepEqual(JSON.parse(JSON.stringify(got.hold).replaceAll(b, a)), plain.hold, "the hold reserveDollars gives for the same windows");
+	assert.deepEqual(got.hold.keys, [`${b}:2026-10-17`, `${b}:w:2026-10-12`, `${b}:m:2026-10`]);
+	const after = await windowsOf(r, got.hold.keys);
+	assert.deepEqual(after.map(([v]) => v), ["1500000", "1500000", "1500000"]);
+	for (const [[, ttl], max] of after.map((w, i) => [w, [DAY_TTL_SECONDS, WEEK_TTL_SECONDS, MONTH_TTL_SECONDS][i]])) assert.ok(ttl > max - 10 && ttl <= max, `a TTL set on the first write: ${ttl} of ${max}`);
+	const hash = await r.hgetall(runBudgetKeyFor(id));
+	assert.deepEqual([JSON.parse(hash.h1), hash.s1, hash.at], [got.hold, "held", String(AT_MS)]);
+	assert.ok((await r.pttl(runBudgetKeyFor(id))) > RUN_BUDGET_TTL_MS - 60_000, "the ledger's TTL, as recordHold sets it");
+	// A second container of the run adds again, and leaves a window's TTL as it was (set once, never pushed forward).
+	await r.expire(got.hold.keys[0], 100);
+	assert.equal((await l.reserveHold(id, 2, { ledgers: [{ keyPrefix: b, caps }], amountMicros: 1_500_000, now: NOW_DATE })).allowed, true);
+	assert.deepEqual(await windowsOf(r, [got.hold.keys[0]]).then(([[v, ttl]]) => [v, ttl <= 100]), ["3000000", true]);
+	assert.deepEqual((await l.read(id)).holds.map((h) => [h.seq, h.state, h.amountMicros]), [[1, "held", 1_500_000], [2, "held", 1_500_000]]);
+	// The settle and the release of such a hold are the ledger's moves, as before.
+	assert.equal(await l.release(id, 2), "moved");
+	await releaseDollars(r, got.hold);
+	assert.equal(await r.get(got.hold.keys[0]), "1500000");
+});
+
+test("live Valkey: a refused reserve writes nothing, a later window's refusal included, and answers reserveDollars' refusal with nothing stranded (#1149)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock });
+	const [a, b] = [freshScope(), freshScope()];
+	const caps = { day: 10_000_000, week: 3_000_000, month: null };
+	for (const p of [a, b]) {
+		await r.set(`${p}:2026-10-17`, "1000000", "EX", 500);
+		await r.set(`${p}:w:2026-10-12`, "2000000", "EX", 600);
+	}
+	const plain = await reserveDollars(r, { ledgers: [{ keyPrefix: a, caps }], amountMicros: 1_500_000, now: NOW_DATE });
+	const id = runId("refused");
+	const before = await windowsOf(r, [`${b}:2026-10-17`, `${b}:w:2026-10-12`]);
+	const got = await l.reserveHold(id, 1, { ledgers: [{ keyPrefix: b, caps }], amountMicros: 1_500_000, now: NOW_DATE });
+	assert.deepEqual(got, { ...plain, ledger: b, stranded: 0 });
+	assert.deepEqual(got, { allowed: false, reason: "dollar-cap", ledger: b, window: "week", reservedMicros: 3_500_000, capMicros: 3_000_000, stranded: 0 });
+	assert.deepEqual(await windowsOf(r, [`${b}:2026-10-17`, `${b}:w:2026-10-12`]), before, "the day that fitted was never incremented, so nothing is given back");
+	assert.equal(await r.exists(runBudgetKeyFor(id)), 0, "and no record");
+	// A total EQUAL to the cap fits, as in reserveDollars.
+	assert.equal((await l.reserveHold(id, 1, { ledgers: [{ keyPrefix: b, caps }], amountMicros: 1_000_000, now: NOW_DATE })).allowed, true);
+	assert.equal(await r.get(`${b}:w:2026-10-12`), "3000000");
+});
+
+test("live Valkey: a seq that already has a record reserves nothing, and a window that is not an integer stops the script before any write (#1149)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock });
+	const scope = freshScope();
+	const ledgers = [{ keyPrefix: scope, caps: { day: 10_000_000, week: null, month: null } }];
+	const id = runId("taken");
+	assert.equal((await l.reserveHold(id, 1, { ledgers, amountMicros: 2_000_000, now: NOW_DATE })).allowed, true);
+	assert.equal(await l.settle(id, 1), "moved");
+	assert.deepEqual(await l.reserveHold(id, 1, { ledgers, amountMicros: 2_000_000, now: NOW_DATE }), { error: "exists" }, "no hold: nothing ran that a release could find");
+	assert.equal(await r.get(`${scope}:2026-10-17`), "2000000", "not reserved twice");
+	assert.equal((await l.read(id)).holds[0].state, "settled", "a terminal hold is never put back to held");
+	const odd = freshScope();
+	await r.set(`${odd}:m:2026-10`, "twelve");
+	const bad = await l.reserveHold(runId("odd"), 1, { ledgers: [{ keyPrefix: scope, caps: { day: 10_000_000, week: null, month: null } }, { keyPrefix: odd, caps: { day: null, week: null, month: 10_000_000 } }], amountMicros: 1, now: NOW_DATE });
+	assert.equal(typeof bad.error, "string");
+	assert.equal(await r.get(`${scope}:2026-10-17`), "2000000", "the window before it untouched");
+	// The zero hold: no window, the record only, as reserveDollars and recordHold wrote it.
+	const zero = runId("zero");
+	assert.deepEqual(await l.reserveHold(zero, 1, { ledgers, amountMicros: 0, now: NOW_DATE }), { allowed: true, hold: { amountMicros: 0, keys: [] } });
+	assert.equal(await r.hget(runBudgetKeyFor(zero), "h1"), JSON.stringify({ amountMicros: 0, keys: [] }));
+});
+
+test("live Valkey: a window value INCRBY would refuse (a leading zero, -0, past the signed 64-bit range) errors before any window moves; Redis's own extremes still reserve or refuse as INCRBY would (#1149)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock });
+	for (const odd of ["007", "-0", "12345678901234567890", "9223372036854775808", "-9223372036854775809", "+5", "0x10"]) {
+		const [first, second] = [freshScope(), freshScope()];
+		await r.set(`${second}:2026-10-17`, odd);
+		const id = runId("odd");
+		const got = await l.reserveHold(id, 1, { ledgers: [{ keyPrefix: first, caps: { day: 10_000_000, week: null, month: null } }, { keyPrefix: second, caps: { day: 10_000_000, week: null, month: null } }], amountMicros: 2_000_000, now: NOW_DATE });
+		assert.equal(typeof got.error, "string", odd);
+		assert.equal(await r.get(`${first}:2026-10-17`), null, `${odd}: the window before it never moved`);
+		assert.equal(await r.get(`${second}:2026-10-17`), odd, `${odd}: nor the odd one`);
+		assert.equal(await r.exists(runBudgetKeyFor(id)), 0, `${odd}: and no record`);
+		assert.equal(await l.release(id, 1), "not-held", `${odd}: so a release after the error finds nothing to give back, and nothing was taken`);
+	}
+	// The grammar is INCRBY's own, not narrower: its least value takes an increment, and its greatest is over any cap.
+	const low = freshScope();
+	await r.set(`${low}:2026-10-17`, "-9223372036854775808");
+	assert.equal((await l.reserveHold(runId("low"), 1, { ledgers: [{ keyPrefix: low, caps: { day: 10_000_000, week: null, month: null } }], amountMicros: 2_000_000, now: NOW_DATE })).allowed, true);
+	assert.equal(await r.get(`${low}:2026-10-17`), "-9223372036852775808");
+	const high = freshScope();
+	await r.set(`${high}:2026-10-17`, "9223372036854775807");
+	assert.equal((await l.reserveHold(runId("high"), 1, { ledgers: [{ keyPrefix: high, caps: { day: 10_000_000, week: null, month: null } }], amountMicros: 2_000_000, now: NOW_DATE })).reason, "dollar-cap");
+	assert.equal(await r.get(`${high}:2026-10-17`), "9223372036854775807");
+	for (const zero of ["0", "-1", "1"]) {
+		const ok = freshScope();
+		await r.set(`${ok}:2026-10-17`, zero);
+		assert.equal((await l.reserveHold(runId("ok"), 1, { ledgers: [{ keyPrefix: ok, caps: { day: 10_000_000, week: null, month: null } }], amountMicros: 2_000_000, now: NOW_DATE })).allowed, true, zero);
+	}
+});
+
+test("live Valkey: a reserve whose reply is lost, followed by the ledger's release, comes out even whether or not the script ran (#1149)", { skip: live }, async () => {
+	const r = await client();
+	for (const ran of [true, false]) {
+		const scope = freshScope();
+		const ledgers = [{ keyPrefix: scope, caps: { day: 10_000_000, week: null, month: 10_000_000 } }];
+		const keys = [`${scope}:2026-10-17`, `${scope}:m:2026-10`];
+		// The same connection: the script goes out (or not), the reply never comes back, and the release follows it.
+		const lossy = { hgetall: (...a) => r.hgetall(...a), del: (...a) => r.del(...a), eval: async (...a) => {
+			if (lossy.lose) {
+				lossy.lose = false;
+				if (ran) await r.eval(...a);
+				throw Object.assign(new Error("Command timed out"), { code: "ETIMEDOUT" });
+			}
+			return r.eval(...a);
+		} };
+		lossy.lose = true;
+		const l = makeRunBudgetLedger({ redis: lossy, now: clock });
+		const id = runId("lost");
+		const got = await l.reserveHold(id, 1, { ledgers, amountMicros: 2_000_000, now: NOW_DATE });
+		assert.equal(got.error, "ETIMEDOUT");
+		assert.deepEqual(got.hold.keys, keys, "the hold the script would have recorded");
+		assert.deepEqual(await r.mget(keys), ran ? ["2000000", "2000000"] : [null, null]);
+		const moved = await l.release(id, 1);
+		assert.equal(moved, ran ? "moved" : "not-held");
+		if (moved === "moved") await releaseDollars(r, got.hold);
+		assert.deepEqual((await r.mget(keys)).map((v) => Number(v ?? 0)), [0, 0], ran ? "given back on moved" : "never reserved, nothing given back");
+		assert.equal((await l.read(id)).holds?.[0]?.state ?? null, ran ? "released" : null);
+	}
+});
+
+test("live Valkey: reserves racing at a window's last room on four clients: exactly the ones that fit are reserved and recorded (#1149)", { skip: live, timeout: 30_000 }, async () => {
+	const raw = await client();
+	const ledgerOn = await Promise.all([1, 2, 3, 4].map(async () => makeRunBudgetLedger({ redis: await client(), now: clock })));
+	for (const [cap, racers] of [[3_000_000, 2], [10_000_000, 9], [4_000_000, 8]]) {
+		for (let round = 0; round < 5; round++) {
+			const scope = freshScope();
+			const ledgers = [{ keyPrefix: scope, caps: { day: cap, week: null, month: null } }];
+			const ids = Array.from({ length: racers }, () => runId("race"));
+			const got = await Promise.all(ids.map((id, i) => ledgerOn[i % 4].reserveHold(id, 1, { ledgers, amountMicros: 2_000_000, now: NOW_DATE })));
+			const fits = Math.min(racers, Math.floor(cap / 2_000_000));
+			assert.equal(got.filter((g) => g.allowed === true).length, fits, `cap ${cap}, ${racers} racers`);
+			assert.ok(got.every((g) => g.allowed === true || g.reason === "dollar-cap"), JSON.stringify(got));
+			assert.equal(Number(await raw.get(`${scope}:2026-10-17`)), fits * 2_000_000, "the window holds exactly the reserves that fit");
+			const recorded = (await Promise.all(ids.map((id) => ledgerOn[0].read(id)))).filter((h) => h.holds?.[0]?.state === "held").length;
+			assert.equal(recorded, fits, "each one that fits is recorded, and none that did not");
 		}
 	}
 });

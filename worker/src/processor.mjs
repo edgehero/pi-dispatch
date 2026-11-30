@@ -948,9 +948,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		return { outcome: "policy", reason, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 	};
 	let transcriptPath = null;
-	// Whether this attempt's dollar hold has a durable record (`recordHold`): only then do its settle and release go through
-	// the ledger's compare-and-set. A hold that failed to be recorded is given back directly, since no one else can see it.
+	// Whether this attempt's dollar hold has, or may have, a durable record (`reserveHold`, which reserves and records in one
+	// step, issue #1149): only then do its settle and release go through the ledger's compare-and-set. A reserve that did not
+	// answer may have recorded, so it counts as recorded. An unarmed run's hold has none and is given back directly.
 	let holdRecorded = false;
+	// Issue #1149: the reserve of that hold did not answer, so whether it ran is known only from the release's answer.
+	let holdUnanswered = false;
 	// Issue #645: the job-count slot an armed run carries from an earlier attempt (`claimSlot` answered "carried"). It is
 	// still counted, by the attempt that reserved it, so this attempt reserves none and refunds none.
 	let slotCarried = false;
@@ -2795,13 +2798,32 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			} else {
 				let reservation;
 				try {
-					reservation = await reserveDollars(redis, { ledgers, amountMicros: job.maxCostMicros, now, log });
+					// Issue #645: an armed run never runs a container without a DURABLE record of its hold (run-budget-ledger.mjs's
+					// contract), so a recovery after a crash can see it and settle it exactly once. Issue #1149: it reserves and
+					// records in ONE script (`reserveHold`), the same windows `reserveDollars` reserves, from the same plan, so a
+					// crash can never leave a reservation that no record names: reserving first and recording second left one, which
+					// no settle path could see. Its answers are `reserveDollars`' own, plus `{ error }` (below).
+					reservation = armed ? await runBudgetLedger.reserveHold(runId, durable.seq, { ledgers, amountMicros: job.maxCostMicros, now }) : await reserveDollars(redis, { ledgers, amountMicros: job.maxCostMicros, now, log });
 				} catch (error) {
 					// Valkey did not answer. reserveDollars tried to give back what it had added, key by key (a key it could
 					// not is logged, dollar_giveback_error), so nothing is held by this job; the job-count
 					// slots are refunded by the never-started arm below, and the job is retried: nothing started.
 					log("dollar_reserve_error", { code: typeof error?.code === "string" ? error.code : "error" });
 					throw new InfraRetry("the dollar windows could not be reserved", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+				}
+				if (armed && typeof reservation?.allowed !== "boolean") {
+					// The ledger did not reserve. With a `hold`, Valkey failed or did not answer, so the script may have run whole:
+					// the hold is MAYBE RECORDED, and goes to the never-started catch below as a recorded one (`holdRecorded`),
+					// whose compare-and-set `release` runs after the script on the same connection and gives the windows back only
+					// on "moved". Without one, nothing was reserved or recorded, and nothing is given back.
+					const code = typeof reservation?.error === "string" ? reservation.error : "unknown";
+					if (reservation?.hold) {
+						dollarHold = reservation.hold;
+						holdRecorded = true;
+						holdUnanswered = true;
+						log("run_budget_reserve_unanswered", { code });
+					} else log("run_budget_hold_unrecorded", { code });
+					throw new InfraRetry("the run's dollar hold could not be reserved and recorded", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 				}
 				if (!reservation.allowed) {
 					// Refused, and every dollar key it touched given back, best effort per key (the departure from the job-count
@@ -2847,23 +2869,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					return { outcome: "policy", reason: refusalReason, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: globalHeld(), dollars: stranded ? dollarsRecord({ reservedMicros: job.maxCostMicros, settledMicros: job.maxCostMicros, basis: "floor", modelBasis }) : dollarsRecord({ reservedMicros: job.maxCostMicros, settledMicros: 0, basis: "refunded", modelBasis }) }; // return => not retried
 				}
 				dollarHold = reservation.hold;
+				// An armed run's hold is recorded by the step that reserved it; only then do its settle and release go through
+				// the ledger's compare-and-set.
+				if (armed) holdRecorded = true;
 				publishDollarHold({ amountMicros: dollarHold.amountMicros, at: new Date(now).getTime() });
 				// Issue #761: every key holds the whole reservation until a settle or a release moves it, so every deployment
 				// window the hold reserved in holds what this record states (`deploymentWindowsOf`). Each later path below
 				// replaces `dollars`, with the windows that hold what IT states.
 				dollars = dollarsRecord({ reservedMicros: job.maxCostMicros, settledMicros: job.maxCostMicros, basis: "floor", modelBasis: modelPrefixes.size > 0 ? "floor" : null, reservedIn: deploymentWindowsOf(dollarHold, { applied: 0, target: job.maxCostMicros, recorded: job.maxCostMicros, valkey: valkeyTag }) });
-				// Issue #645: an armed run never runs a container without a DURABLE record of its hold (run-budget-ledger.mjs's
-				// contract), so a recovery after a crash can see it and settle it exactly once. A record that did not land
-				// throws a never-started retry before any container; the catch gives the hold back directly (`holdRecorded`
-				// false: no one else can see it to settle or release it).
-				if (armed) {
-					const rec = await runBudgetLedger.recordHold(runId, durable.seq, dollarHold);
-					if (rec?.ok !== true) {
-						log("run_budget_hold_unrecorded", { code: typeof rec?.error === "string" ? rec.error : "unknown" });
-						throw new InfraRetry("the run's dollar hold could not be recorded", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
-					}
-					holdRecorded = true;
-				}
 			}
 		}
 
@@ -3505,16 +3518,28 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if ((e?.piDispatchConfig === true && !containerRan) || isNeverStartedRetry(e)) {
 				// Issue #645: a RECORDED hold is given back only by the call that moves it `held` -> `released` in the run's
 				// ledger; any other answer means someone else finished it or the ledger cannot say, and giving it back again
-				// could refund money twice, so it stays at the floor. An unrecorded hold (its record failed) is given back
-				// directly, as every hold was before: no one else can see it.
-				const releasable = !holdRecorded || (await runBudgetLedger.release(runId, durable.seq)) === "moved";
+				// could refund money twice, so it stays at the floor. An unrecorded hold (an unarmed run's) is given back
+				// directly, as every hold was before: no one else can see it. Issue #1149: a reserve that did not answer may
+				// have run, so its hold counts as recorded too, and "moved" proves the script ran and gives the windows back.
+				const moved = holdRecorded ? await runBudgetLedger.release(runId, durable.seq) : null;
+				const releasable = !holdRecorded || moved === "moved";
 				if (!releasable) log("run_budget_release_skipped", { seq: durable.seq });
 				const { applied, of } = releasable ? await releaseDollars(redis, hold, { log }) : { applied: 0, of: 1 };
 				const heldModel = (hold.ledgers ?? []).some((l) => modelPrefixesOf(modelDollars).has(l.keyPrefix));
-				// Issue #761: along the whole hold, which the release walked: a key it gave back holds 0 of this job's money, so
-				// a release that stopped part-way (the record then states the whole reservation) leaves those windows out.
-				const reservedIn = deploymentWindowsOf(hold, { applied, target: 0, recorded: applied === of ? 0 : hold.amountMicros, valkey: valkeyTag });
-				dollars = dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: applied === of ? 0 : hold.amountMicros, basis: applied === of ? "refunded" : "floor", modelBasis: heldModel ? (applied === of ? "refunded" : "floor") : null, reservedIn });
+				if (holdUnanswered && !releasable) {
+					// The reserve did not answer and the release moved nothing, so the record may not name a window as holding
+					// this hold (doctor sums those as a floor the counters must reach). "not-held": the script never ran, nothing
+					// was reserved, and the record says so. Any other answer: nobody can say whether it ran, so the record keeps
+					// the floor, the money-safe statement, and names no window, which only lowers doctor's floor.
+					dollars = moved === "not-held"
+						? dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: 0, basis: "refunded", modelBasis: heldModel ? "refunded" : null })
+						: dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: hold.amountMicros, basis: "floor", modelBasis: heldModel ? "floor" : null });
+				} else {
+					// Issue #761: along the whole hold, which the release walked: a key it gave back holds 0 of this job's money, so
+					// a release that stopped part-way (the record then states the whole reservation) leaves those windows out.
+					const reservedIn = deploymentWindowsOf(hold, { applied, target: 0, recorded: applied === of ? 0 : hold.amountMicros, valkey: valkeyTag });
+					dollars = dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: applied === of ? 0 : hold.amountMicros, basis: applied === of ? "refunded" : "floor", modelBasis: heldModel ? (applied === of ? "refunded" : "floor") : null, reservedIn });
+				}
 			} else {
 				log("dollar_hold_unsettled", { reservedMicros: hold.amountMicros, error: e instanceof InfraRetry ? "infra-retry" : (e?.name ?? "error") });
 				const heldModel = (hold.ledgers ?? []).some((l) => modelPrefixesOf(modelDollars).has(l.keyPrefix));
