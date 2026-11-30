@@ -7,6 +7,12 @@ const PASSED = Object.freeze(["window-lost", "watch-disabled", "watch-removed", 
 // The stored reason the store answers for an intent the console revoked because its shell is no longer registered
 // (issue #1129). Every kind of answer passes it before the deadline: the sign-in is fine, so it is no session end.
 const STORED = Object.freeze(["shell-unregistered"]);
+// Two endings say what became of the shell, so they hold for every attachment to it: the console revokes a lost shell's
+// watchers with its driver, and the runtime confirms a stopped container to whichever attachment asks.
+const OF_THE_SHELL = Object.freeze(["shell-unregistered", "sandbox-ended"]);
+// One says what became of this gateway process, so it holds for every attachment on it: stopping the gateway ends its
+// sessions in the order they began, a driver before its watches, and those would read that the driver left.
+const OF_THIS_PROCESS = Object.freeze(["gateway-stopped"]);
 
 /**
  * Which words each kind of answer passes through, and what any other word ends as. A renewal (`renewAttachment`, at the
@@ -34,4 +40,15 @@ export function endingFor(refused, lapsed, answer = GATEWAY_ANSWERS.renewal) {
 	if (refused === "authorization-expired") return "session-ended";
 	if (STORED.includes(refused)) return refused;
 	return answer.passed.includes(refused) ? refused : answer.other;
+}
+
+/**
+ * The ending of a watch that its driver's end stops on the driver's own gateway process (issue #1132). A watch ends
+ * with its driver, `driver-ended`, unless the driver's ending is about the shell or about this gateway process: the
+ * watch's own renewal or inspection reads a shell's word too, and the watch's own gateway stopped with the driver's,
+ * so it says the same whichever gets there first. Before, it said "The driver disconnected" whenever the driver's came
+ * first, and always when the gateway stopped.
+ */
+export function watchEndingFor(driverEnding) {
+	return OF_THE_SHELL.includes(driverEnding) || OF_THIS_PROCESS.includes(driverEnding) ? driverEnding : "driver-ended";
 }

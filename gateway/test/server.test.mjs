@@ -438,3 +438,102 @@ test("the page itself says its operator session ended when the console's revocat
 	await gone;
 	assert.equal(w.document.getElementById("gateway-state-title").textContent, "Operator session ended");
 });
+
+// A driver and a watch of it on ONE gateway process (issue #1132). The driver's end stops that watch at once, through
+// this process's memory, before the watch's own renewal or inspection can say why. The store fake answers each intent
+// by its id, every renewal answers what the test lets through, and the clock moves only when the test moves it.
+async function localPair(t) {
+	let clock = 0;
+	const target = { host: "host-a", id: "run-a", nonce: "a".repeat(32), containerId: "b".repeat(64), venue: "local" }, gatewayOrigin = "http://gateway.localhost", consoleOrigin = "http://console.localhost";
+	const room = { driverConnectionId: null, driverActor: { name: "ops", role: "operator", session: "a".repeat(12) }, enabled: true, epoch: gatewayRandom(), rosterRevision: 0, watchers: {}, geometry: { cols: 80, rows: 24, revision: 1 } };
+	const intentOf = (kind, name, cookie) => ({ intentId: gatewayRandom(), kind, sessionKey: gatewayHash(name), runFacts: null, target, gatewayOrigin, consoleOrigin, browserHash: gatewayHash(cookie), actor: { name, role: "operator", session: name[0].repeat(12) }, connectedAt: 123, theme: null });
+	const cookies = { drive: gatewayRandom(), watch: gatewayRandom() }, intents = { drive: intentOf("drive", "ops", cookies.drive), watch: intentOf("watch", "lee", cookies.watch) };
+	intents.watch.driver = { intentId: intents.drive.intentId, connectionId: null, epoch: room.epoch };
+	const byId = id => Object.values(intents).find(m => m.intentId === id);
+	// `renewal[kind]` answers that party's renewals from now on (null: renewed); `sandbox.gone` is the container's state.
+	const renewal = { drive: async () => null, watch: async () => null }, sandbox = { gone: false }, channels = {}, releases = [], audits = [], sockets = [];
+	const store = {
+		readIntent: async id => byId(id),
+		redeem: async ({ intentId }) => ({ ok: true, intent: byId(intentId), authRemainingMs: 5000 }),
+		readRoom: async () => room,
+		renewAttachment: async ({ intentId }) => { const m = byId(intentId); return (await renewal[m.kind]()) ?? { ok: true, intent: m, room, authRemainingMs: 5000, rosterSeen: true }; },
+		startDriver: async ({ connectionId }) => { room.driverConnectionId = intents.watch.driver.connectionId = connectionId; return { ok: true, intent: intents.drive, room, authRemainingMs: 5000 }; },
+		readyWatch: async () => ({ ok: true, intent: intents.watch, room, authRemainingMs: 5000 }),
+		release: async ({ intentId, reason }) => { releases.push([byId(intentId).kind, reason]); return { ok: true }; },
+	};
+	const channel = kind => { const stream = new PassThrough(); return channels[kind] = { stream, resize: async () => {}, detach() { stream.destroy(); } }; };
+	const runtime = { inspect: async () => sandbox.gone ? { refused: "sandbox-ended" } : { ok: true }, attach: async () => channel("drive"), attachWatch: async () => channel("watch") };
+	const app = createGatewayServer({ config: { origin: gatewayOrigin, consoleOrigin, host: "host-a", sockets: { local: "/fixed.sock" }, idleMinutes: 30 }, store, runtime, assets: { script: "", terminalScript: "", css: "" }, audit: async (...args) => { audits.push(args); }, now: () => clock });
+	await new Promise(resolve => app.server.listen(0, "127.0.0.1", resolve)); const port = app.server.address().port;
+	t.after(async () => { for (const ws of sockets) ws.terminate(); await app.close(); });
+	const connect = kind => new Promise((resolve, reject) => {
+		const body = JSON.stringify({ intentId: intents[kind].intentId, sessionKey: null, width: 1200, cols: 80, rows: 24 });
+		const req = request({ hostname: "127.0.0.1", port, path: "/api/connect", method: "POST", headers: { host: "gateway.localhost", origin: gatewayOrigin, "content-type": "application/json", "content-length": Buffer.byteLength(body), cookie: `pdg_browser=${cookies[kind]}` } }, res => { const chunks = []; res.on("data", c => chunks.push(c)); res.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString()))); });
+		req.on("error", reject); req.end(body);
+	});
+	// Opens one party's terminal and resolves once it is ready; `seen` resolves with every frame it got once it closes.
+	async function open(kind) {
+		const { connectionId } = await connect(kind);
+		const ws = new WebSocket(`ws://127.0.0.1:${port}/socket/${connectionId}`, { origin: gatewayOrigin, headers: { host: "gateway.localhost", cookie: `pdg_browser=${cookies[kind]}` } }); sockets.push(ws);
+		const ready = new Promise(resolve => ws.on("message", data => { if (String(data) === '{"type":"ready"}') resolve(); }));
+		const seen = frames(ws);
+		await ready;
+		return { ws, seen, ended: async () => (await seen).filter(m => m.type === "ended") };
+	}
+	return { renewal, sandbox, channels, releases, audits, advance: ms => { clock += ms; }, close: () => app.close(), driver: await open("drive"), watcher: await open("watch") };
+}
+
+test("a watch on its driver's own gateway reads the driver's ending when that ending is about the shell, whichever of the two reads it first (issue #1132)", async t => {
+	for (const [what, end, ending] of [
+		// The console revokes the driver's intent and its watcher's alike, so each renewal reads the shell's stored word.
+		["shell no longer registered, the driver's renewal first", async p => {
+			const watcherAsks = defer();
+			p.renewal.watch = async () => { await watcherAsks.promise; return { refused: "shell-unregistered" }; };
+			p.renewal.drive = async () => ({ refused: "shell-unregistered" });
+			p.advance(GATEWAY_LIMITS.pollMs + 500);
+			const ended = await p.watcher.ended(); watcherAsks.resolve(); return ended;
+		}, "shell-unregistered"],
+		["shell no longer registered, the watcher's renewal first", async p => {
+			const driverAsks = defer();
+			p.renewal.drive = async () => { await driverAsks.promise; return { refused: "shell-unregistered" }; };
+			p.renewal.watch = async () => ({ refused: "shell-unregistered" });
+			p.advance(GATEWAY_LIMITS.pollMs + 500);
+			const ended = await p.watcher.ended(); driverAsks.resolve(); await p.driver.seen; return ended;
+		}, "shell-unregistered"],
+		// The container stopped: each attachment's stream ends, and the runtime confirms the exit to whichever asks.
+		["sandbox ended, the driver's stream first", async p => { p.sandbox.gone = true; p.channels.drive.stream.destroy(); return p.watcher.ended(); }, "sandbox-ended"],
+		["sandbox ended, the watcher's stream first", async p => {
+			p.sandbox.gone = true; p.channels.watch.stream.destroy();
+			const ended = await p.watcher.ended(); p.channels.drive.stream.destroy(); await p.driver.seen; return ended;
+		}, "sandbox-ended"],
+	]) {
+		const p = await localPair(t);
+		assert.deepEqual(await end(p), [{ type: "ended", reason: ending }], what);
+		assert.deepEqual(await p.driver.ended(), [{ type: "ended", reason: ending }], `${what}: the driver's own ending`);
+		assert.deepEqual(p.releases.filter(([kind]) => kind === "watch").map(([, reason]) => reason), [ending], `${what}: the watch is released with it`);
+		assert.deepEqual(p.audits.filter(([kind, m]) => kind === "end" && m.kind === "watch").map(a => a[3]), [ending], `${what}: and audited with it`);
+	}
+});
+
+test("a watch on its driver's own gateway still reads that the driver disconnected when the driver's ending is not about the shell (issue #1132)", async t => {
+	for (const [what, end, driverEnding] of [
+		["the driver's page closed", p => { p.driver.ws.close(); }, "disconnected"],
+		["the driver's operator revoked", p => { p.renewal.watch = () => new Promise(() => {}); p.renewal.drive = async () => ({ refused: "authorization-expired" }); p.advance(GATEWAY_LIMITS.pollMs + 500); }, "session-ended"],
+		// A lost stream with the container still running proves no exit, so the watch's own attachment may well be fine.
+		["the driver's stream lost, the sandbox running", p => { p.channels.drive.stream.destroy(); }, "runtime-unavailable"],
+	]) {
+		const p = await localPair(t);
+		end(p);
+		assert.deepEqual(await p.watcher.ended(), [{ type: "ended", reason: "driver-ended" }], what);
+		assert.deepEqual(p.releases.filter(([kind]) => kind === "watch").map(([, reason]) => reason), ["driver-ended"], what);
+		if (driverEnding !== "disconnected") assert.deepEqual(await p.driver.ended(), [{ type: "ended", reason: driverEnding }], `${what}: the driver's own ending`);
+	}
+});
+
+test("a watch on its driver's own gateway reads that the gateway stopped when it stops, though the driver ends first (issue #1132)", async t => {
+	const p = await localPair(t);
+	await p.close();
+	assert.deepEqual(await p.watcher.ended(), [{ type: "ended", reason: "gateway-stopped" }]);
+	assert.deepEqual(await p.driver.ended(), [{ type: "ended", reason: "gateway-stopped" }]);
+	assert.deepEqual(p.releases.filter(([kind]) => kind === "watch").map(([, reason]) => reason), ["gateway-stopped"]);
+});

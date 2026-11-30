@@ -448,6 +448,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a watcher on its driver's own gateway reads how the shell ended (#1132)
+
+A sandbox gateway from this release ends a watch on the gateway process its driver runs on with the driver's own ending
+when that ending is about the shell: "Shell no longer registered" (#1129) or "Sandbox ended". Such a watch said "The
+driver disconnected" whenever its driver's terminal ended before the watch's own check, and the shell's word otherwise,
+so two watchers of one shell could read different things. A watch whose gateway process stops now says "Gateway
+stopped", where it said "The driver disconnected" because the gateway ends its driver first. A watch on another gateway
+process ends by its own check, as before, and every other ending of its driver (a closed page, a revoked operator)
+still reads "The driver disconnected".
+The sandbox gateway only: the console, the worker, the job image and the receiver behave as before.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Control store (`sandbox-gateway:` keys) | Nothing new is stored. Such a watch's intent is released with `shell-unregistered`, `sandbox-ended` or `gateway-stopped` where it held `driver-ended`, as it already was when the watch's own check came first. |
+| Mixed versions | Nothing to order: the gateway process the driver runs on picks the word for the watches on that process, so one without this change still says "The driver disconnected" there. "Shell no longer registered" needs a console with #1129, as that block says. |
+
 ### Unreleased: the trigger edit preview names every refusal the triggers file causes at pickup (#1141)
 
 A console from this release asks, in a trigger's edit preview and under Before you change it on its page, the rest of the
@@ -548,8 +564,8 @@ A console and a sandbox gateway from this release end a browser terminal whose s
 terminal that opened it stopped renewing the registration, so it expired) or whose registration now names another
 container as "Shell no longer registered", where the page said "Operator session ended" though the sign-in was fine.
 The page says the shell may still be running, since an expired registration does not prove the container stopped, and
-to open it in your terminal again, then reload Sandboxes. Its watchers read the same, or "The driver disconnected" when
-the driver's page on the same gateway ends first. A terminal whose operator lost authority at the same time still says
+to open it in your terminal again, then reload Sandboxes. Its watchers read the same, also on the driver's own gateway
+(#1132). A terminal whose operator lost authority at the same time still says
 "Operator session ended". The console and the sandbox gateway: the console stores the new reason with the revocation,
 and the gateway carries the control store scripts that answer it. The worker, the job image and the receiver are
 unchanged.

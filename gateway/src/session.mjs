@@ -16,7 +16,8 @@ export function runGatewaySession({ ws, channel, store, intent, connectionId, br
 	const finish = async (reason = "disconnected") => {
 		if (ended) return;
 		ended = true;
-		onClosing();
+		// A driver's watches on this process stop with it, told this ending when it is about the shell (issue #1132).
+		onClosing(reason);
 		pendingResize = null;
 		clearTimer(timer);
 		channel.stream.removeListener("data", output);
