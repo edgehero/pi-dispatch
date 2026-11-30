@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
+import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_EGRESS_CHECK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
 import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, RESIDENT_SELF_FENCE_MS } from "../src/resident-lease.mjs";
 import { residentStatusRow } from "../src/resident-state.mjs";
 import { makeResidentRunner } from "../src/resident-container.mjs";
@@ -40,7 +40,7 @@ function fakeHandle() {
  */
 function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null } = {}) {
 	const calls = [];
-	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null };
+	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null };
 	const lease = {
 		async acquire() {
 			calls.push(["lease-acquire"]);
@@ -110,7 +110,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		ready: async () => (calls.push(["egress-ready"]), { ok: true }),
 		open: async (v, entry) => (calls.push(["egress-open", entry.name]), { ok: h.egressOpenFails !== true }),
 		close: async (v, name) => calls.push(["egress-close", name]),
-		reattach: async () => (calls.push(["egress-reattach"]), { reattached: false, ok: true }),
+		reattach: async () => (calls.push(["egress-reattach"]), h.reattachAnswer ?? { reattached: false, ok: true }),
 	};
 	const records = {
 		open: (fields) => {
@@ -137,6 +137,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 	const audit = {
 		append: (row) => {
 			if (h.auditFails) throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+			h.auditRows.push(row);
 			calls.push(["audit", row.event, row.reason ?? row.kind ?? null]);
 		},
 	};
@@ -197,6 +198,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		maxTurns: 30,
 		now: () => h.t,
 		timers: { setInterval: () => null, clearInterval: () => {} },
+		log: (event, fields) => h.logs.push([event, fields]),
 	});
 	h.sup = sup;
 	h.residentsDir = residentsDir;
@@ -226,6 +228,50 @@ test("a start runs in one order: the lease, the refusals, the egress check, the 
 	assert.ok(fs.statSync(join(h.residentsDir, "triage", "heartbeat")).isDirectory(), "the heartbeat folder is made before the container");
 	assert.equal(fs.statSync(join(h.residentsDir, "triage")).mode & 0o777, 0o700);
 	assert.deepEqual(h.sup.reservations(), { memMiB: 1024, cpuCenti: 50, count: 1 }, "a running resident reserves its size");
+});
+
+test("the 30-second egress check: a grant that does not hold is in the status (lost since when, why, and a detach that left the proxy), audited when it changes, and cleared when a later check writes the grant; the container keeps running (#1152)", async () => {
+	const h = harness({ entries: block({ heartbeat: false }) });
+	await h.sup.boot();
+	assert.equal(h.statusWrites.at(-1).egress, null, "a resident whose grant holds has no egress fact");
+	const lostAt = new Date(T0 + RESIDENT_EGRESS_CHECK_MS).toISOString();
+	const check = async (answer) => {
+		h.reattachAnswer = answer;
+		h.t += RESIDENT_EGRESS_CHECK_MS;
+		const from = h.calls.length;
+		await h.sup.tick();
+		assert.ok(h.names(from).includes("egress-reattach"), "the check ran");
+		assert.ok(!h.names(from).includes("stop"), "its container keeps running");
+		return h.statusWrites.at(-1);
+	};
+	const lostRows = () => h.auditRows.filter((row) => row.event === "egress-lost");
+	// The gate refused the detach: the proxy stayed on the network without the resident's grant.
+	let row = await check({ reattached: false, ok: false, why: "grant-unreadable", detach: "blocked" });
+	assert.deepEqual([row.state, row.egress], ["running", { lost: { at: lostAt, why: "grant-unreadable", detach: "blocked" } }]);
+	assert.deepEqual(lostRows(), [{ event: "egress-lost", name: "triage", by: "mini2", segment: 1, reason: "grant-unreadable", kind: "blocked", generation: 1 }]);
+	assert.deepEqual(h.logs.filter(([event]) => event === "resident_egress_unchecked"), [["resident_egress_unchecked", { name: "triage", why: "grant-unreadable" }]]);
+	// The same again: the first instant is kept, and nothing more is audited.
+	row = await check({ reattached: false, ok: false, why: "grant-unreadable", detach: "blocked" });
+	assert.deepEqual(row.egress, { lost: { at: lostAt, why: "grant-unreadable", detach: "blocked" } });
+	assert.equal(lostRows().length, 1);
+	// Taken off at last: the detach changed, which is audited, and the fact says the proxy left.
+	row = await check({ reattached: false, ok: false, why: "grant-unreadable" });
+	assert.deepEqual(row.egress, { lost: { at: lostAt, why: "grant-unreadable" } });
+	assert.deepEqual(lostRows().at(-1), { event: "egress-lost", name: "triage", by: "mini2", segment: 1, reason: "grant-unreadable", generation: 1 });
+	// A proxy that could not be read says nothing of the grant: the fact stays as it was.
+	row = await check({ reattached: false, ok: false, why: "proxy-unread" });
+	assert.deepEqual(row.egress, { lost: { at: lostAt, why: "grant-unreadable" } });
+	assert.equal(lostRows().length, 2);
+	// A later check that writes the grant clears it, audited as reattached.
+	row = await check({ reattached: true, ok: true });
+	assert.equal(row.egress, null);
+	assert.deepEqual(h.auditRows.at(-1), { event: "egress-reattached", name: "triage", by: "mini2", segment: 1, generation: 1 });
+	// Lost again, then the resident stops: a fact of its run, which no stopped resident carries.
+	await check({ reattached: false, ok: false, why: "connect" });
+	h.pauses.triage = { by: "cli@mini2", at: new Date(h.t).toISOString(), kind: "person" };
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).egress], ["paused", null]);
 });
 
 test("every stop path runs one order: withdraw, stop, grant and network, record, segment summary, audit (a person's pause) (#1136)", async () => {

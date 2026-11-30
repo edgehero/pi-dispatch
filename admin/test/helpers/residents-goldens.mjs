@@ -106,8 +106,20 @@ const PART_READ = Object.freeze({
   unreadable: "ETIMEDOUT",
 });
 
-/** A deployment folder with the triggers file, and a resident's own files on its host written by the worker's writers. */
-function world(file = RESIDENTS_FILE) {
+/**
+ * Issue #1152: labeler's grant has not held since a check 90 s ago, and the detach gate kept the proxy on its network, so
+ * it runs with a job's reach until a check writes the grant again.
+ */
+const EGRESS_LOST_READ = Object.freeze({
+  residents: [RESIDENTS_READ.residents[0], { ...RESIDENTS_READ.residents[1], status: status({ exchange: "triage", segment: { number: 9, startedAt: iso(NOW - 3 * HOUR) }, egress: { lost: { at: iso(NOW - 90_000), why: "grant-unreadable", detach: "blocked" } } }) }],
+  unreadable: null,
+});
+
+/**
+ * A deployment folder with the triggers file, and a resident's own files on its host written by the worker's writers;
+ * with `egressLost`, labeler's audit row for the check that found its grant not holding.
+ */
+function world(file = RESIDENTS_FILE, { egressLost = false } = {}) {
   const dir = tempDir("residents-goldens-");
   const triggersPath = join(dir, "triggers.json");
   writeFileSync(triggersPath, `${JSON.stringify(file, null, 2)}\n`);
@@ -123,11 +135,15 @@ function world(file = RESIDENTS_FILE) {
   at = NOW - 47 * MIN;
   audit.append({ event: "stop", name: "triage", by: "build3", segment: 41, reason: "hold-spent", generation: 7 });
   audit.append({ event: "start", name: "triage", by: "build3", segment: 42, generation: 7 });
+  if (egressLost) {
+    at = NOW - 90_000;
+    audit.append({ event: "egress-lost", name: "labeler", by: "build3", segment: 9, reason: "grant-unreadable", kind: "blocked", generation: 3 });
+  }
   return { triggersPath, logsDir, residentsDir };
 }
 
-async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {} } = {}) {
-  const w = world(file);
+async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false } = {}) {
+  const w = world(file, { egressLost });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
   const parsed = parsePageQuery(page, ["host", "resident"].includes(page) ? new URLSearchParams({ name: page === "host" ? "build3" : name }) : "");
@@ -169,6 +185,11 @@ export const RESIDENTS_DRAW = Object.freeze({
   // Part paused: build3's own queue holds both residents, so the bar says Resume starts them again, and nothing stops them.
   "fleet-residents-held.operator": () => draw("fleet", { read: HELD_READ, over: { queue: { ...FLEET_CARD_SNAPSHOT().queue, pausedPartial: true }, queueCounts: FLEET_CARD_SNAPSHOT().queueCounts.map((q) => (q.queue === "pi-jobs@build3" ? { ...q, paused: true } : q)) } }),
   "host-residents.operator": () => draw("host"),
+  // Issue #1152: a resident whose grant has not held since a check, the gate keeping the proxy on its network: its card,
+  // its page with the check's audit row for an operator, and a viewer's page, which says what it reaches and not why.
+  "residents-egress-lost.operator": () => draw("residents", { read: EGRESS_LOST_READ }),
+  "resident-egress-lost.operator": () => draw("resident", { name: "labeler", read: EGRESS_LOST_READ, egressLost: true }),
+  "resident-egress-lost.viewer": () => draw("resident", { name: "labeler", role: "viewer", read: EGRESS_LOST_READ, egressLost: true }),
   // Overview's Needs you with a resident in a crash loop and one refused, each drawn whole with its plain link.
   "overview-residents.operator": () => draw("overview", { read: NEEDS_READ, over: { failed: { rows: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } } }),
 });

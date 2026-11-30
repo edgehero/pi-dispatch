@@ -49,6 +49,24 @@ test("one line per resident this host serves: running with its segment, beat and
 	assert.match(refused[1].label, /^Resident labeler: no status from its worker in the last day$/);
 });
 
+test("a running resident whose egress grant does not hold gets a line of its own: since when, what failed, what it reaches meanwhile, and that its container keeps running (#1152)", () => {
+	const read = (lost) => ({ residents: [{ name: "triage", paused: null, status: status({ state: "running", segment: { number: 3, startedAt: "2026-11-29T00:00:00.000Z" }, heartbeatAgeMs: 2_000, egress: { lost } }) }], unreadable: null });
+	const off = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: read({ at: "2026-11-29T11:59:30.000Z", why: "grant-unreadable" }), egress: null });
+	assert.deepEqual(off.map((c) => c.label), [
+		"Resident triage: running, segment 3, heartbeat 2 s ago, 0 restarts in the window",
+		"Resident triage: its egress grant has not held since 2026-11-29T11:59:30.000Z: the proxy's grant helper did not confirm its grant, and the proxy was taken off its network, so it reaches no host until a check writes its grant again; its container keeps running",
+	]);
+	assert.deepEqual([off[1].ok, off[1].warn], [false, true]);
+	assert.match(off[1].fix, /every 30 s/);
+	assert.doesNotMatch(off[1].fix, /keeper/, "nothing was left on the network");
+	const blocked = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: read({ at: "2026-11-29T11:59:30.000Z", why: "grant-unreadable", detach: "blocked" }), egress: null });
+	assert.match(blocked[1].label, /the detach gate refused to take the proxy off its network, so its requests pass as a job's do \(the egress allowlist's hosts, none of its private endpoints\)/);
+	assert.match(blocked[1].fix, /resident_egress_detach_blocked/);
+	assert.match(blocked[1].fix, /pi-dispatch-netns-keeper/);
+	// No fact, no line: a status an older worker wrote, or one whose grant holds.
+	assert.equal(residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "running" }) }], unreadable: null }, egress: null }).length, 1);
+});
+
 test("every closed refusal reason has a fix; the proxy line says egress-off and egress-not-ready apart; a host serving none says nothing (#1136)", () => {
 	for (const reason of RESIDENT_REFUSAL_REASONS) {
 		const [line] = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "refused", reason }) }], unreadable: null }, egress: null });

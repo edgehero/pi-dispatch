@@ -3413,10 +3413,25 @@ export async function startWorker(
 			},
 		});
 	}
+	// Issue #1152: the runtime each venue's residents are admitted on, for the detach gate of their 30-second egress check,
+	// as a job's teardown hands in its own (issue #452): podman's the `podman info` the venue keeps (the podman jobs'
+	// teardown's own), local's the job-user resolver's answer for the endpoint the venue last admitted on (its cached read,
+	// read again past its age as a start would). Where neither has answered yet, `undefined`: the gate reads it itself.
+	const residentRuntimes = {
+		[DEFAULT_BACKEND]: async () => {
+			if (!budgetEndpoint) return undefined;
+			const read = await resolveJobUser(budgetEndpoint).catch(() => null);
+			return read?.daemon?.answered === true ? runtimeFromFacts(read.daemon) : undefined;
+		},
+		[PODMAN_BACKEND]: async () => {
+			const kept = podmanInfo?.peek?.();
+			return kept?.info ? { podman: true, rootless: kept.info.rootless, version: kept.info.version } : undefined;
+		},
+	};
 	const residentEgress = makeResidentEgress({
 		armed: config.egress,
 		proxy: config.egressProxy,
-		venues: Object.fromEntries(Object.values(residentVenues).map((v) => [v.venue, { bin: v.bin, grantsDir: grantsDirOf(process.cwd(), v.bin) }])),
+		venues: Object.fromEntries(Object.values(residentVenues).map((v) => [v.venue, { bin: v.bin, grantsDir: grantsDirOf(process.cwd(), v.bin), readRuntime: residentRuntimes[v.venue] }])),
 		now,
 		log,
 	});

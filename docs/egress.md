@@ -572,7 +572,12 @@ render with no private endpoint declared refuses nothing (a helper that does not
 and says so). Under `PI_EGRESS=0` every resident is refused (`egress-off`). Every 30 seconds the worker checks that the
 proxy is still on each running resident's network and that the grant at each of its addresses there is the resident's
 own, and joins it again or writes the grant again when the proxy was recreated or the grant is not, which the audit
-file records as `egress-reattached`.
+file records as `egress-reattached`. A grant that cannot be written again is removed and the proxy taken off that
+network through the detach gate, the one every detach asks, so the resident reaches nothing until a later check writes
+it. Where the gate refuses (a rootless Podman 4.x whose network keeper does not hold) or the disconnect fails, the
+proxy stays there without the grant and the resident has a job's reach meanwhile. Its status, doctor, `pi-dispatch
+resident list` and the console say which, and the audit file records `egress-lost`
+([residents](residents.md#running-restarting-and-stopping)).
 
 The worker checks the include file the proxy mounts, not what squid has loaded: between `pi-dispatch egress render` and
 squid's reload the file already holds the residents' lines while squid still runs the old include, and a resident

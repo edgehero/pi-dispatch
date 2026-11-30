@@ -98,6 +98,26 @@ test("an agent's residents: ids, times, counts and closed words only; purpose, e
   assert.equal(agentResidents({ state: "read", rows: [{ name: "x1", state: "refused", reason: "the disk at /srv is full" }] }).rows[0].reason, null);
 });
 
+test("a resident whose grant a check found not holding: every role reads since when and whether the proxy stayed; why is an operator's and an agent's closed words; a row without it reads none (#1152)", async () => {
+  const lost = { at: "2026-10-08T15:37:38.000Z", why: "grant-unreadable", detach: "blocked" };
+  const read = { ...RESIDENTS_READ, residents: [RESIDENTS_READ.residents[0], { ...RESIDENTS_READ.residents[1], status: { ...RESIDENTS_READ.residents[1].status, egress: { lost } } }] };
+  const view = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => read });
+  const op = stateOf({ residents: view }, "operator", { now: NOW }).residents.rows;
+  const viewer = stateOf({ residents: view }, "viewer", { now: NOW }).residents.rows;
+  assert.deepEqual(op[1].egressLost, { at: lost.at, stayed: true, why: "grant-unreadable", detach: "blocked" });
+  assert.deepEqual(viewer[1].egressLost, { at: lost.at, stayed: true }, "a viewer reads what it reaches, not why");
+  assert.equal(op[0].egressLost, null, "a row an older worker wrote, or one whose grant holds");
+  for (const got of [agentResidents(view), stateOf({ residents: view }, "agent", { now: NOW }).residents, agentResidents(residentsForRole(view, "operator"))]) assert.deepEqual(got.rows[1].egressLost, { at: lost.at, stayed: true, why: "grant-unreadable", detach: "blocked" });
+  assert.deepEqual(agentResidents(residentsForRole(view, "viewer")).rows[1].egressLost, { at: lost.at, stayed: true, why: null, detach: null }, "none made up from a viewer's document");
+  assert.equal(agentResidents({ state: "read", rows: [{ name: "x1", state: "running", egressLost: { at: lost.at, why: "the disk at /srv is full" } }] }).rows[0].egressLost.why, null);
+  // Taken off its network: what it reaches is nothing, for every role.
+  const off = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...read, residents: [read.residents[0], { ...read.residents[1], status: { ...read.residents[1].status, egress: { lost: { at: lost.at, why: "connect" } } } }] }) });
+  assert.deepEqual(residentsForRole(off, "viewer").rows[1].egressLost, { at: lost.at, stayed: false });
+  const card = String(residentsList({ role: "viewer", now: NOW, data: { snapshot: { residents: off } } }));
+  assert.match(card, /its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running/);
+  assert.doesNotMatch(card, /connect/, "a viewer's card names no cause");
+});
+
 test("a resident's page: a name that is not a resident's is refused before any read; a name the block lacks is the console's own 404 (#1136)", async () => {
   for (const bad of ["pi-x", "A", "x", "a--b", "x".repeat(25)]) assert.match(parsePageQuery("resident", `name=${encodeURIComponent(bad)}`).refusal, /name must be a resident's name/, bad);
   assert.match(parsePageQuery("resident", "").refusal, /needs \?name=/);

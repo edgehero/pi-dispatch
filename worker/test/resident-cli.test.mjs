@@ -110,6 +110,20 @@ test("list: every entry of the block, what its worker last said, its pause and i
 	assert.match(broken.err, /does not load/);
 });
 
+test("list: a resident whose egress grant does not hold says since when, what it reaches meanwhile, and that its container keeps running (#1152)", { skip }, async () => {
+	const d = await deployment();
+	const lease = makeResidentLease({ redis, name: d.a, host: "mini2", now: () => T0 });
+	await lease.acquire();
+	await writeResidentStatus(lease, d.a, { state: "running", host: "mini2", at: new Date(T0).toISOString(), segment: { number: 3, startedAt: "2026-11-29T00:00:01.000Z" }, heartbeatAgeMs: 4_000, restarts: 0, egress: { lost: { at: "2026-11-29T11:59:30.000Z", why: "grant-unreadable", detach: "failed" } } });
+	const { code, out } = await d.run(["list"]);
+	assert.equal(code, 0);
+	const [lineA] = out.trim().split("\n");
+	assert.match(lineA, new RegExp(`^${d.a} +running on mini2  segment 3 since 2026-11-29T00:00:01.000Z  heartbeat 4s ago  egress lost since 2026-11-29T11:59:30.000Z: the proxy's grant helper did not confirm its grant, and the proxy's disconnect from its network failed, so its requests pass as a job's do \\(the egress allowlist's hosts, none of its private endpoints\\) until a check writes its grant again; its container keeps running$`));
+	const json = JSON.parse((await d.run(["list", "--json"])).out);
+	assert.deepEqual(json.residents.find((r) => r.name === d.a).status.egress, { lost: { at: "2026-11-29T11:59:30.000Z", why: "grant-unreadable", detach: "failed" } });
+	await lease.release();
+});
+
 test("pause: stores a person's pause and its audit row; already paused or not in the block changes nothing (#1136)", { skip }, async () => {
 	const d = await deployment();
 	const first = await d.run(["pause", d.a]);

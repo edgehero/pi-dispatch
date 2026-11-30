@@ -189,6 +189,18 @@ function spendOf(row) {
   return { day, holdMicros: hold, settledMicros: s.settledMicros, heldMicros: s.heldMicros, spent };
 }
 
+/**
+ * A running resident's grant that a check found not holding (issue #1152, the status's `egress.lost`), as a role reads
+ * it, or null: `at` (since when) and `stayed` (whether the proxy stayed on its network without the grant, so the resident
+ * may reach more than its own hosts, rather than nothing) for every role; why it failed and why the proxy stayed are
+ * reason codes, an operator's alone.
+ */
+function egressLostOf(lost, operator) {
+  if (!lost || typeof lost.at !== "string" || !ISO.test(lost.at)) return null;
+  const detach = lost.detach === "blocked" || lost.detach === "failed" ? lost.detach : null;
+  return { at: lost.at, stayed: detach !== null, ...(operator ? { why: lost.why ?? null, detach } : {}) };
+}
+
 /** A segment summary as a role reads it: why it ended is a reason code, an operator's alone. */
 const segmentOf = (s, operator) => ({ segment: s.segment, host: s.host, startedAt: s.startedAt, endedAt: s.stoppedAt, ...(operator ? { reason: s.reason } : {}), reservedMicros: s.reservedMicros, settledMicros: s.settledMicros, basis: s.basis });
 
@@ -220,6 +232,7 @@ export function residentsForRole(view, role) {
       restarts: s ? s.restarts : null,
       restartsMax: e.restart?.maxRestarts ?? null,
       restartsWithinMinutes: e.restart?.withinMinutes ?? null,
+      egressLost: egressLostOf(s?.egress?.lost, operator),
       spend: spendOf(row),
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
       ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
@@ -251,6 +264,7 @@ export function agentResidents(value) {
     const reason = word(entry ? status?.reason : row.reason);
     const segment = entry ? status?.segment : row.segment;
     const spend = entry ? spendOf(row) : row.spend;
+    const lost = entry ? egressLostOf(status?.egress?.lost, true) : row.egressLost;
     return {
       name: id(row.name),
       host: id(entry ? entry.worker : row.host),
@@ -270,6 +284,8 @@ export function agentResidents(value) {
       restarts: count(entry ? status?.restarts : row.restarts),
       restartsMax: count(entry ? entry.restart?.maxRestarts : row.restartsMax),
       restartsWithinMinutes: count(entry ? entry.restart?.withinMinutes : row.restartsWithinMinutes),
+      // Issue #1152: closed words and a time only; a viewer's document carries no why, and none is made up here.
+      egressLost: lost && time(lost.at) ? { at: time(lost.at), stayed: lost.stayed === true, why: word(lost.why ?? null), detach: lost.detach === "blocked" || lost.detach === "failed" ? lost.detach : null } : null,
       spend: spend ? { day: typeof spend.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(spend.day) ? spend.day : null, holdMicros: micros(spend.holdMicros ?? null), ...(spend.unknown ? { unknown: true } : { settledMicros: micros(spend.settledMicros ?? null), heldMicros: micros(spend.heldMicros ?? null) }), spent: typeof spend.spent === "boolean" ? spend.spent : null } : null,
       models: ((entry ? entry.models : row.models) ?? []).map((m) => ({ ref: typeof m?.ref === "string" && /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/.test(m.ref) ? m.ref : null, decision: m?.decision === true })),
       exchange: (entry ? entry.exchange : row.exchange) ? { with: id((entry ? entry.exchange : row.exchange).with) } : null,

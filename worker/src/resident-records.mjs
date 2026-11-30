@@ -40,8 +40,13 @@ export const RESIDENT_EXIT_AUTH = Object.freeze(["verified", "unverified"]);
 export const RESIDENT_HOLD_BASES = Object.freeze(["per-call", "reservation"]);
 /** A hold's ledger state (`DES-RUN-BUDGET-LEDGER`). */
 export const RESIDENT_HOLD_STATES = Object.freeze(["held", "settled", "released", "settled-crashed"]);
-/** The audit file's events. */
-export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "egress-reattached", "renewal", "withdrawal"]);
+/**
+ * The audit file's events. `egress-lost` (issue #1152): a running resident's 30-second check found its grant not holding
+ * (`reason` the check's word, `kind` `blocked` or `failed` where the proxy stayed on its network), written when that fact
+ * begins or changes; `egress-reattached` when a later check wrote the grant again. A reader from before an event drops
+ * its row.
+ */
+export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "egress-reattached", "egress-lost", "renewal", "withdrawal"]);
 /** The most credential names one record lists (a provider's variables, or the forge profile's name). */
 const CREDENTIALS_MAX = 16;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

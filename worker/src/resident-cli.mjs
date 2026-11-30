@@ -2,9 +2,10 @@
  * `pi-dispatch resident <list|pause|resume|logs> [<name>]` (issue #1136, `REQ-RESIDENT-SERVICES`): a person's view of the
  * residents and the two acts a person takes on one, from any host of the deployment.
  *
- *   list            every entry of the `residents` block, with what its worker last said (`resident:status:<name>`), who
- *                   holds its lease, its stored pause and, for a model-side resident, its spend today from its day
- *                   ledger: the hold, what its segments settled and what they still hold. `--json` prints the same as data.
+ *   list            every entry of the `residents` block, with what its worker last said (`resident:status:<name>`, a
+ *                   grant that has not held since a check among it, issue #1152), who holds its lease, its stored pause
+ *                   and, for a model-side resident, its spend today from its day ledger: the hold, what its segments
+ *                   settled and what they still hold. `--json` prints the same as data.
  *   pause <name>    stores a `person` pause (`resident:paused`), which its supervisor reads on its next tick and stops the
  *                   resident for, withdrawing its credential first. A stop, so a pause whose audit row cannot be written
  *                   still happens, and says so. A resident already stopped by a stored pause is left as it is.
@@ -29,7 +30,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { formatMicros } from "./money.mjs";
 import { makeResidentAudit, currentResidentSegment, residentLogPath } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
-import { clearResidentPaused, readResidentPauses, readResidents, setResidentPaused } from "./resident-state.mjs";
+import { clearResidentPaused, readResidentPauses, readResidents, residentEgressLostText, setResidentPaused } from "./resident-state.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** The deployment keys this command reads beside the Valkey URL. */
@@ -82,6 +83,8 @@ function listLine(entry, row, now) {
 		if (s.restarts > 0) parts.push(`${s.restarts} restart${s.restarts === 1 ? "" : "s"}`);
 		const age = now - Date.parse(s.at);
 		if (age > 60_000) parts.push(`said ${Math.round(age / 60_000)} min ago`);
+		// Issue #1152: its grant has not held since a check found it so, and none has written it since.
+		if (s.egress?.lost) parts.push(`egress lost since ${s.egress.lost.at}: ${residentEgressLostText(s.egress.lost)}`);
 	} else {
 		parts.push(`no status: its worker ${entry ? entry.worker : "(not in the triggers file)"} has not reported it in the last day`);
 	}

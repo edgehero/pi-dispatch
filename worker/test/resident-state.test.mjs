@@ -31,6 +31,7 @@ import {
 	residentSegmentSummary,
 	residentSegmentsKey,
 	residentStatusKey,
+	residentEgressLostText,
 	residentStatusRow,
 	setResidentPaused,
 	writeResidentStatus,
@@ -74,6 +75,30 @@ test("a pause row, a status row and a segment summary are held to their shapes, 
 	assert.equal(parseResidentStatus("{"), null);
 	assert.deepEqual(residentSegmentSummary(summary({ reservedMicros: 4_000_000, settledMicros: 1_250_000, basis: "per-call" })), { ...summary(), reservedMicros: 4_000_000, settledMicros: 1_250_000, basis: "per-call" });
 	for (const [over, why] of [[{ reason: "lease-lost" }, /reason/], [{ basis: "metered" }, /basis/], [{ segment: 0 }, /segment/], [{ stoppedAt: null }, /stoppedAt/], [{ settledMicros: -1 }, /micro-dollars/]]) assert.throws(() => residentSegmentSummary(summary(over)), why, JSON.stringify(over));
+});
+
+test("a status row's egress fact: lost since its first instant, why, and the detach that left the proxy on the network, or none; a row an older worker wrote reads as none (#1152)", () => {
+	const lost = { at: "2026-11-29T12:00:30.000Z", why: "grant-unreadable", detach: "blocked" };
+	assert.deepEqual(residentStatusRow(status({ egress: { lost } })).egress, { lost });
+	assert.deepEqual(residentStatusRow(status({ egress: { lost: { at: lost.at, why: "connect" } } })).egress, { lost: { at: lost.at, why: "connect" } }, "taken off, or never put back: no detach to say");
+	assert.equal(residentStatusRow(status()).egress, null);
+	assert.deepEqual(parseResidentStatus(JSON.stringify(residentStatusRow(status({ egress: { lost } })))), residentStatusRow(status({ egress: { lost } })));
+	const older = residentStatusRow(status());
+	delete older.egress;
+	assert.equal(parseResidentStatus(JSON.stringify(older)).egress, null, "an older worker's row holds no egress fact");
+	for (const bad of [{ lost: { at: "now", why: "connect" } }, { lost: { at: lost.at, why: "proxy-unread" } }, { lost: { at: lost.at, why: "connect", detach: "gone" } }, { lost: { at: lost.at, why: "connect" }, unread: { at: lost.at } }, { lost: null }, "lost"]) {
+		assert.throws(() => residentStatusRow(status({ egress: bad })), /egress/, JSON.stringify(bad));
+	}
+});
+
+test("a lost egress fact in words, the same for doctor, the CLI and the console: what failed, what the resident reaches meanwhile, and that its container keeps running (#1152)", () => {
+	const at = "2026-11-29T12:00:30.000Z";
+	assert.equal(residentEgressLostText({ at, why: "grant-unreadable" }), "the proxy's grant helper did not confirm its grant, and the proxy was taken off its network, so it reaches no host until a check writes its grant again; its container keeps running");
+	assert.equal(residentEgressLostText({ at, why: "connect" }), "the proxy could not be connected to its network again, so it reaches no host until a check writes its grant again; its container keeps running");
+	assert.equal(residentEgressLostText({ at, why: "grant-unwritable", detach: "blocked" }), "its grant could not be written again, and the detach gate refused to take the proxy off its network, so its requests pass as a job's do (the egress allowlist's hosts, none of its private endpoints) until a check writes its grant again; its container keeps running");
+	assert.equal(residentEgressLostText({ at, why: "grant-unreadable", detach: "failed" }), "the proxy's grant helper did not confirm its grant, and the proxy's disconnect from its network failed, so its requests pass as a job's do (the egress allowlist's hosts, none of its private endpoints) until a check writes its grant again; its container keeps running");
+	assert.equal(residentEgressLostText({ at, why: "stale-grant-unremovable", detach: "blocked" }), "a grant left at the proxy's new address could not be removed, and the detach gate refused to take the proxy off its network, so it may reach what that grant names until a check writes its grant again; its container keeps running");
+	for (const why of ["connect", "grant-folder-unreadable", "proxy-address-unread", "stale-grant-unremovable", "grant-unwritable", "grant-unreadable"]) assert.match(residentEgressLostText({ at, why }), /^[a-z]/, why);
 });
 
 // ── live Valkey ──────────────────────────────────────────────────────────────────────────────────────────────────────
