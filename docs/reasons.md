@@ -2344,7 +2344,7 @@ then longer, at most a minute apart.
 
 | Reason | What happened | What to do |
 |---|---|---|
-| `credentials-not-built` | The entry names a model, a key, a day hold or a forge credential, which this release does not run yet. | Remove those fields until a release runs them. |
+| `credentials-not-built` | A worker of an earlier release, which did not run a resident's credentials, refused an entry that names them. | Run this release on the entry's worker. |
 | `egress-host-not-allowed` | A host in the entry's `egress` is not on the allowlist. | Add it to `egress-allowlist.conf`, or remove it. |
 | `egress-provider-host` | A writer lists a host where a provider's models are served. | Remove that host: a writer holds no model key. |
 | `private-endpoint-unknown` | The entry names an endpoint `private-endpoints.json` does not declare. | Declare it, or remove it. |
@@ -2365,3 +2365,19 @@ then longer, at most a minute apart.
 | `pause-unreadable` | The queues' pause flags or the residents' pauses could not be read, and a start never goes ahead on a guess. | Check Valkey. |
 | `lease-unreadable` | The resident's lease could not be taken because Valkey did not answer. | Check Valkey. |
 | `run-args-refused` | The worker would not build the resident's container on its venue: on Podman a resident runs with its user mapped and the venue gave no user to map, or a path could not be mounted. | Check the venue's job user with `pi-dispatch doctor`, and the entry's paths. |
+| `model-unknown` | A listed model is in neither the catalog nor the overlay's `models.json`, or pi would not load that file. A Radius decision model is never in the catalog. | List a model pi knows, or fix `models.json`. |
+| `model-unpriced` | The runner's cost bound cannot price a listed model: a classifier must be priced on input only with a known context window, and a chat model needs a priced api. | List a model the bound prices. |
+| `model-fallback-unlisted` | A listed model declares server-side fallbacks the list does not name. | Add them to `models`, or list another model. |
+| `model-overlay-unreadable` | The overlay's `models.json` could not be read just now. | Nothing: the worker asks again. |
+| `secret-profile-unknown` | The entry's `secretsProfile` is not declared, or its resolver is not an executable file. | Declare it in `PI_SECRET_PROFILES` or the settings overlay. |
+| `secret-profile-ambiguous` | The profile is declared in both `PI_SECRET_PROFILES` and the settings overlay. | Keep one of them. |
+| `secret-name-reserved` | A key the entry declares is on `PI_FORWARD_ENV`, which already sets it. | Remove one of the two. |
+| `secret-unresolved` | The resolver refused a reference the entry declares, or printed nothing for it. | Run the resolver by hand against that reference. |
+| `secret-resolver-unreachable` | The resolver could not reach its store. | Nothing: the worker asks again. |
+| `provider-unconfigured` | A listed model's provider has no declared key and no API key in the worker's environment, or its key is a subscription login. | Declare its API key in `secrets`, or set it for the worker. |
+| `dollar-cap` | A dollar window would not take the segment's reservation. | Wait for the window, or raise the cap that refused it. |
+| `budget-unreadable` | The segment's hold could not be reserved because Valkey did not answer. | Check Valkey. |
+| `forge-profile-unknown` | A writer's `forge.profile` is not in `PI_RENEWABLE_PROFILES`, or its resolver is not an executable file. | Declare it there, with the path of your own App's resolver. |
+| `forge-resolver-unreachable` | The renewable resolver did not answer: it exited 1, timed out or could not be started. | Nothing: the worker asks again. |
+| `forge-token-refused` | The renewable resolver exited 2, or printed what the worker refuses: not one JSON object of `token` and `expiresAt`, not an installation token (`ghs_`), one that runs out within two minutes or more than 65 minutes ahead, or a credential pi-dispatch itself holds. | Run the resolver by hand with the resident's name; the worker's `resident_forge_refused` log line names the rule. |
+| `credential-expired` | A running writer's token could not be renewed before it ran out, so the resident was stopped. | Run the resolver by hand: the worker starts it again once a start's resolve answers. |

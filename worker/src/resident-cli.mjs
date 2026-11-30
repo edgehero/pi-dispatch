@@ -3,7 +3,8 @@
  * residents and the two acts a person takes on one, from any host of the deployment.
  *
  *   list            every entry of the `residents` block, with what its worker last said (`resident:status:<name>`), who
- *                   holds its lease, and its stored pause. `--json` prints the same as data.
+ *                   holds its lease, its stored pause and, for a model-side resident, its spend today from its day
+ *                   ledger: the hold, what its segments settled and what they still hold. `--json` prints the same as data.
  *   pause <name>    stores a `person` pause (`resident:paused`), which its supervisor reads on its next tick and stops the
  *                   resident for, withdrawing its credential first. A stop, so a pause whose audit row cannot be written
  *                   still happens, and says so. A resident already stopped by a stored pause is left as it is.
@@ -25,6 +26,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { logsDirPath, workerName } from "./config.mjs";
 import { residentNameProblem } from "./container-names.mjs";
+import { formatMicros } from "./money.mjs";
 import { makeResidentAudit, currentResidentSegment, residentLogPath } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
 import { clearResidentPaused, readResidentPauses, readResidents, setResidentPaused } from "./resident-state.mjs";
@@ -57,7 +59,19 @@ function readBlock(env, cwd, fs) {
 	}
 }
 
-/** One line of `list` for a resident: its name, then what its worker last said, then its stored pause and lease. */
+const usd = (micros) => `$${formatMicros(micros)}`;
+
+/**
+ * A model-side resident's day, as `list` says it: the hold, what its segments settled and what they still hold, on the
+ * UTC day the ledger was read for; or that it could not be read. Null for a resident with no day hold.
+ */
+function spendPart(entry, spend) {
+	if (spend === undefined || !Number.isSafeInteger(entry?.dayHoldMicros)) return null;
+	if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) return `today: its spend against its ${usd(entry.dayHoldMicros)} day hold could not be read`;
+	return `today (UTC ${spend.day}): hold ${usd(entry.dayHoldMicros)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}`;
+}
+
+/** One line of `list` for a resident: its name, then what its worker last said, then its spend, its stored pause and lease. */
 function listLine(entry, row, now) {
 	const parts = [row.name.padEnd(24)];
 	if (row.status) {
@@ -71,6 +85,8 @@ function listLine(entry, row, now) {
 	} else {
 		parts.push(`no status: its worker ${entry ? entry.worker : "(not in the triggers file)"} has not reported it in the last day`);
 	}
+	const spend = spendPart(entry, row.spend);
+	if (spend !== null) parts.push(spend);
 	if (row.paused) parts.push(`paused: ${row.paused.kind}, by ${row.paused.by} at ${row.paused.at}`);
 	if (row.lease && row.status?.host !== row.lease.host) parts.push(`lease held by ${row.lease.host}`);
 	return parts.join("  ");
@@ -157,7 +173,8 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 	try {
 		if (verb === "list") {
 			const names = Object.keys(block.residents);
-			const read = await readResidents(redis, names);
+			// A model-side resident's spend today, read from its day ledger by the read the console uses too.
+			const read = await readResidents(redis, names, { spendFor: names.filter((n) => block.residents[n].side === "model"), now: now() });
 			if (read.unreadable) writeErr(`warning: Valkey at ${urlShown(url)} did not answer every read (${read.unreadable}): what it did not answer is shown as unknown\n`);
 			if (parsed.values.json) {
 				write(`${JSON.stringify({ residents: read.residents.map((row) => ({ ...row, worker: block.residents[row.name].worker, venue: block.residents[row.name].venue })), unreadable: read.unreadable })}\n`);

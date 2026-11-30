@@ -9,7 +9,7 @@ import { types as utilTypes } from "node:util";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readPidNamespace, runnerIdentity } from "./child-route.mjs";
-import { parseAllowedModels, parseCostMicros } from "./config.mjs";
+import { NO_MODELS, parseAllowedModels, parseCostMicros } from "./config.mjs";
 import { configError, COST_CAP, COST_CAP_UNENFORCEABLE, COST_REFUSAL_NUMBERS, COST_REFUSALS, MODEL_NOT_ALLOWED, MODEL_POLICY_UNENFORCEABLE, SUBSCRIPTION_ALLOWANCE, TOKEN_BUDGET } from "./outcome.mjs";
 
 /**
@@ -298,15 +298,19 @@ function foldRow(into, row) {
  * `unpriced` and of the `costUnreported` calls were on those providers. Each is part of its total, never beside it, so
  * the worker can floor the dollar windows only on the BILLED calls whose cost is unknown: an unknown price on a call
  * that bills nothing leaves the billed cost whole.
+ *
+ * `onBrake(reason)` (issue #1136) fires once for every call this meter's judge answers with a hard stop rather than
+ * dispatch (`braked`): the refused call itself and every call the brake answers after the stop. A throw from it is
+ * swallowed, as `onChange`'s is. A resident's keyless rest of the day counts its refused calls by it; nothing else does.
  */
-export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModels = null, rootSessionId, onStop, onChange = null, notionalProviders = null } = {}) {
+export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModels = null, rootSessionId, onStop, onChange = null, notionalProviders = null, onBrake = null } = {}) {
 	if (maxTokens !== null && maxTokens !== undefined && (!Number.isInteger(maxTokens) || maxTokens < 1)) {
 		throw new Error(`invalid PI_MAX_TOKENS: ${maxTokens}`);
 	}
 	if (maxCostMicros !== null && (!Number.isSafeInteger(maxCostMicros) || maxCostMicros < 0)) {
 		throw new Error(`invalid PI_MAX_COST_MICROS: ${maxCostMicros}`);
 	}
-	if (allowedModels !== null && (!Array.isArray(allowedModels) || allowedModels.length === 0)) {
+	if (allowedModels !== null && (!Array.isArray(allowedModels) || (allowedModels.length === 0 && allowedModels !== NO_MODELS))) {
 		throw new Error("invalid PI_ALLOWED_MODELS: want a non-empty list or null");
 	}
 	if (notionalProviders !== null && !(notionalProviders instanceof Set)) throw new Error("createUsageMeter: notionalProviders must be a Set or null");
@@ -852,7 +856,16 @@ export function createUsageMeter({ maxTokens, maxCostMicros = null, allowedModel
 		if (typeof version === "string" && version.length > 0) piAiVersion = version;
 	}
 
-	return { state, cap, costCap, allowed, stop, record, observe, adopt, observeResult, snapshot, usageSnapshot, setPiAiVersion, rows, setChildren, notionalMicros };
+	/** A call answered with a hard stop instead of dispatched (judge): said to `onBrake`, never into a provider call. */
+	function braked(reason) {
+		try {
+			onBrake?.(reason);
+		} catch {
+			// The caller's count, never the call's answer.
+		}
+	}
+
+	return { state, cap, costCap, allowed, stop, record, observe, adopt, observeResult, snapshot, usageSnapshot, setPiAiVersion, rows, setChildren, notionalMicros, braked };
 }
 
 
@@ -1187,7 +1200,15 @@ function stopNow(meter, isStopped) {
  * answers DEFERRED and stops nothing. COST_WAIT for a call that was not offered as waitable reaches meter.stop() and
  * throws, as any answer outside the contract does.
  */
-function judge({ meter, hardStop, guard, method, model, args, skip, isStopped = null, priced, legacy = false, waitable = false, waiter = null }) {
+function judge(call) {
+	const verdict = verdictOf(call);
+	// Issue #1136: a stop reason is a call answered with the hard stop, never dispatched; said to the meter's onBrake.
+	if (typeof verdict === "string") call.meter.braked?.(verdict);
+	return verdict;
+}
+
+/** judge's verdict itself: the stop reason that ends the call, null to dispatch it unjudged, ADMITTED or DEFERRED. */
+function verdictOf({ meter, hardStop, guard, method, model, args, skip, isStopped = null, priced, legacy = false, waitable = false, waiter = null }) {
 	if (!hardStop) return null;
 	if (meter.state.stopReason !== null) return meter.state.stopReason;
 	// A stop from OUTSIDE this process (issue #500: a child reads the parent's STOP file), asked before every
@@ -2715,6 +2736,21 @@ export function unreportedUsage(message, api) {
  * `costWaited`) or to a refusal's numbers. The meter still prices it into `tokens.cost` and `costNotional`. The checks stay because the price
  * a notional call is metered at must be the pinned one too. In a child process `notional` is the child's own set
  * (issue #1098): empty, so every call counts, unless it holds a subscription admission of its own (startChildMeter `admit`).
+ *
+ * THE TWO BOUNDS A RESIDENT'S SEGMENT SETTLES BY (issue #1136, INT-RUNNER-EXIT-CODE-PROTOCOL, DES-RESIDENT-SUPERVISOR
+ * "Settlement"). A segment settles per call, at what the guard charged (`costChargedMicros`) plus the pre-call bounds of
+ * the calls whose cost no answer can tell, never at the whole reservation for one cut stream. So the guard keeps, for
+ * every job and child (bounds(), which a child ledger carries), and on the snapshot only when it is handed `bounds`:
+ *   - `unansweredBoundMicros`: for each call counted `costUnanswered`, its bound less what the guard charged it. A failed
+ *     call that never started is charged its metered cost, so this adds the rest of its bound; a dispatch that answered
+ *     nothing (`bind`) is already charged its whole bound, so it adds 0. Each such call then totals its bound across the
+ *     two, as a provider that accepted the request and lost the answer may still bill it;
+ *   - `inflightBoundMicros`: the bounds held in flight now, the calls a SIGTERM cut. Written only when every call the
+ *     meter counts in flight (`bounds.unresolved()`, the meter's own `unresolved`) holds a ticket here (`inflightCalls`,
+ *     admitted and not settled, a final-payload waiter included): a call the meter counts with no ticket has no bound
+ *     here, and the key is left out, which a settlement reads as unknown. With a guard every observed call is admitted
+ *     first, so this is the guard's own invariant made visible, not a case it expects.
+ * Every job's line stays as it was: run-job hands `bounds` to a resident's guard only.
  */
 /** Whether the call's model carries the pinned entry's api, cost (tiers included) and compat (fallbacks, maxTokensField). */
 function pricedAsPinned(model, pinned) {
@@ -2729,8 +2765,9 @@ export const COST_WAIT_IDLE_MS = 15 * 60 * 1000;
 /** The drain timer's period while anyone waits (issue #985): the child-fold and re-arm tick's. */
 export const COST_WAIT_TICK_MS = 1000;
 
-export function createCostGuard({ capMicros, env = process.env, log = () => {}, bound = callCostBound, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, notional = null }) {
+export function createCostGuard({ capMicros, env = process.env, log = () => {}, bound = callCostBound, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, notional = null, bounds = null }) {
 	if (!Number.isSafeInteger(capMicros) || capMicros < 0) throw new Error(`invalid PI_MAX_COST_MICROS: ${capMicros}`);
+	if (bounds !== null && typeof bounds?.unresolved !== "function") throw new Error("createCostGuard: bounds must be { unresolved } or null");
 	if (external !== null && typeof external !== "function") throw new Error("createCostGuard: external must be a function");
 	if (externalInflight !== null && (typeof externalInflight !== "function" || external === null)) throw new Error("createCostGuard: externalInflight must be a function, beside external");
 	if (claim !== null && typeof claim !== "function") throw new Error("createCostGuard: claim must be a function");
@@ -2740,7 +2777,8 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 	// Issue #985, none of them in snapshot() (charges() and refusal() read them): `waited` counts the calls that waited,
 	// each once (at admission, at its final payload, or both); `lifted` what settles charged above pi's own price (settle);
 	// `refusal` the first refusal's numbers (refuse).
-	const state = { spent: 0, inflight: 0, refused: 0, boundExceeded: 0, longContext: 0, unjudged: 0, unanswered: 0, waited: 0, lifted: 0, refusal: null, why: null };
+	// Issue #1136: `unansweredBound` and `tickets`, the two numbers bounds() reads (THE TWO BOUNDS above).
+	const state = { spent: 0, inflight: 0, refused: 0, boundExceeded: 0, longContext: 0, unjudged: 0, unanswered: 0, unansweredBound: 0, tickets: 0, waited: 0, lifted: 0, refusal: null, why: null };
 	let pending = null;
 	// The waiters (issue #985), FIFO: `{ retry, since }`, the front retried first. See WAITING in the header.
 	const queue = [];
@@ -3008,6 +3046,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		scheduleDrain();
 		const usage = message?.usage;
 		state.inflight -= ticket.bound;
+		state.tickets -= 1;
 		const price = usage?.cost?.total;
 		// `lifted` (issue #985, the exit line's costLiftedMicros): what the cap charges a call above pi's own price, its
 		// whole bound for a call with no price, else its charge less that price rounded up, never below zero. So the
@@ -3039,6 +3078,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// not count it: the cap judges each call on its own worst case, and a router that answers itself after a failed
 		// forward must not run under the cap at $0.
 		const failed = message?.stopReason === "error" || message?.stopReason === "aborted";
+		const unanswered = failed && !started(message) && !ticket.withheld;
 		if (failed && !started(message)) {
 			if (!ticket.withheld) state.unanswered += 1;
 		} else if (failed || unreportedUsage(message, ticket.model?.api)) charged = Math.max(charged, ticket.bound);
@@ -3053,6 +3093,8 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		if (charged > ticket.bound) state.boundExceeded += 1;
 		state.spent += charged;
 		state.lifted += charged - priced;
+		// Issue #1136, the first no-answer site: the rest of its bound above what it was charged (THE TWO BOUNDS above).
+		if (unanswered) state.unansweredBound += Math.max(0, ticket.bound - charged);
 	}
 
 	/**
@@ -3116,6 +3158,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 				log("cost_waited", { waitedMs: now() - waiter.since });
 			}
 			state.inflight += b;
+			state.tickets += 1;
 			pending = { bound: b, model, stream: !RUNTIME_RESULT_METHODS.includes(method), waitable, waited: queued };
 			return null;
 		}
@@ -3150,6 +3193,8 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 			// No answer object (issue #571): the wrappers bind `undefined` when the dispatch threw synchronously, and a
 			// dispatch may return neither a stream nor a promise. Charged its bound and, on a bound above 0, counted as
 			// `costUnanswered`: it was never answered, the meter never saw it, and a provider may still have received it.
+			// Issue #1136, the second no-answer site: settle charges it its whole bound, so `unansweredBound` gains nothing
+			// here, and the call totals its bound in what was charged alone.
 			if (ticket.bound > 0) state.unanswered += 1;
 			settle(ticket, null);
 		}
@@ -3305,10 +3350,32 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		return [context, { ...given, onPayload }, ...(args ?? []).slice(2)];
 	}
 
-	/** The exit line's cost fields, present only when a cap is set (run-job spreads them into `tokens`). */
+	/**
+	 * The exit line's cost fields, present only when a cap is set (run-job spreads them into `tokens`). With `bounds`
+	 * (issue #1136, a resident's guard) the two bounds follow `costUnanswered`, `inflightBoundMicros` only when every call
+	 * the meter counts in flight holds a ticket here (THE TWO BOUNDS above).
+	 */
 	function snapshot() {
 		flushPending();
-		return { costCapMicros: capMicros, costRefused: state.refused, boundExceeded: state.boundExceeded, longContext: state.longContext, costUnjudged: state.unjudged, costUnanswered: state.unanswered };
+		const fields = { costCapMicros: capMicros, costRefused: state.refused, boundExceeded: state.boundExceeded, longContext: state.longContext, costUnjudged: state.unjudged, costUnanswered: state.unanswered };
+		if (bounds === null) return fields;
+		let unresolved;
+		try {
+			unresolved = bounds.unresolved();
+		} catch {
+			unresolved = NaN;
+		}
+		const matched = Number.isSafeInteger(unresolved) && unresolved >= 0 && unresolved <= state.tickets;
+		return { ...fields, unansweredBoundMicros: state.unansweredBound, ...(matched ? { inflightBoundMicros: state.inflight } : {}) };
+	}
+
+	/**
+	 * Issue #1136: `{ unansweredBoundMicros, inflightCalls }`, what a child ledger carries so the parent's line can fold a
+	 * child's bounds in (THE TWO BOUNDS above). An accessor, NOT part of snapshot(), which settles a pending slot first: a
+	 * pending admission is already a ticket in flight.
+	 */
+	function boundsNow() {
+		return { unansweredBoundMicros: state.unansweredBound, inflightCalls: state.tickets };
 	}
 
 	/**
@@ -3365,7 +3432,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		return queue.length;
 	}
 
-	return { enforces: Object.freeze([COST_CAP]), admit, prepare, bind, wait, leave, close, waiting, snapshot, spend, charges, unjudged, refusedWhy, refusal, state };
+	return { enforces: Object.freeze([COST_CAP]), admit, prepare, bind, wait, leave, close, waiting, snapshot, spend, bounds: boundsNow, charges, unjudged, refusedWhy, refusal, state };
 }
 
 // ── Issue #502, part 4: the allowed-model list, checked before every provider call ────────────────────────
@@ -3700,7 +3767,7 @@ export function parseDeploymentNameMap(value) {
 }
 
 export function createModelGuard({ allowedModels, log = () => {}, env = process.env, now = Date.now, subscriptionAdmission = null, subscriptions: givenSubscriptions = null, refreshCredentials = () => {} }) {
-	if (!Array.isArray(allowedModels) || allowedModels.length === 0) throw new Error("invalid PI_ALLOWED_MODELS: want a non-empty list");
+	if (!Array.isArray(allowedModels) || (allowedModels.length === 0 && allowedModels !== NO_MODELS)) throw new Error("invalid PI_ALLOWED_MODELS: want a non-empty list");
 	// The operator's own deployment map, read ONCE, now (issue #587's review): the environment the worker gave the job
 	// (PI_FORWARD_ENV, which env-allowlist.mjs tells an Azure operator to use for it). A map that arrives later (a stored
 	// credential's env, an edit of process.env) is not this one, and the payload check refuses what it picks.
@@ -3944,12 +4011,13 @@ export function createAllowanceGuard({ allowanceMicros, notional = null, settled
  * whenever an allowance is set, with no notional provider too (it then refuses nothing), so a job whose calls are all
  * billed is not refused as unenforceable. Its snapshot (`allowanceMicros`) comes after `modelRefused`, TOKEN_KEYS' order.
  */
-export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, log = () => {}, env = process.env, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, subscriptionAdmission = null, subscriptions = null, refreshCredentials = () => {}, notional = null, allowanceMicros = null, settledNotional = null }) {
+export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, log = () => {}, env = process.env, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, subscriptionAdmission = null, subscriptions = null, refreshCredentials = () => {}, notional = null, allowanceMicros = null, settledNotional = null, bounds = null }) {
 	const model = allowedModels === null ? null : createModelGuard({ allowedModels, log, env, now, subscriptionAdmission, subscriptions, refreshCredentials });
 	const proven = model !== null && typeof subscriptionAdmission === "function" ? notional : null;
 	// `external` (issue #500), its in-flight part and the turn's readers (issue #985) reach the cost guard only: they are
-	// spend, which only a cap judges. The clock and the timer are its waiters' (issue #985), injected by tests.
-	const cost = maxCostMicros === null ? null : createCostGuard({ capMicros: maxCostMicros, env, log, external, externalInflight, claim, outsideWaiting, onQueue, now, setTimer, clearTimer, notional: proven });
+	// spend, which only a cap judges. The clock and the timer are its waiters' (issue #985), injected by tests. So does
+	// `bounds` (issue #1136), a resident's: the two bounds its snapshot then carries are the cap's.
+	const cost = maxCostMicros === null ? null : createCostGuard({ capMicros: maxCostMicros, env, log, external, externalInflight, claim, outsideWaiting, onQueue, now, setTimer, clearTimer, notional: proven, bounds });
 	const allowance = allowanceMicros === null ? null : createAllowanceGuard({ allowanceMicros, notional: proven, settled: settledNotional, log });
 	const guards = [model, cost, allowance].filter((guard) => guard !== null);
 	if (guards.length === 0) return null;
@@ -3977,6 +4045,10 @@ export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, 
 		/** The cost guard's spend() (issue #500), zeros without a cap. */
 		spend() {
 			return cost ? cost.spend() : { spentMicros: 0, inflightMicros: 0 };
+		},
+		/** The cost guard's bounds() (issue #1136), zeros without a cap: no ticket is then held for any call. */
+		bounds() {
+			return cost ? cost.bounds() : { unansweredBoundMicros: 0, inflightCalls: 0 };
 		},
 		/** The cost guard's refusedWhy() (issue #507), null without a cap. */
 		refusedWhy() {
@@ -4015,7 +4087,7 @@ export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, 
 //                     "reasoning", "total", "cost", "unpriced", "providerBilled" } ],
 //         "spentMicros", "inflightMicros", "costRefused", "modelRefused",
 //         "boundExceeded", "costUnanswered", "costUnreported", "longContext", "costUnjudged", "waiting",
-//         "waited", "liftedMicros", "refusedWhy", "costRefusal" }
+//         "waited", "liftedMicros", "unansweredBoundMicros", "inflightCalls", "refusedWhy", "costRefusal" }
 //     `starting` is the preload's stub (zeros, `metered: true`), written before the meter installs; `running` once
 //     it has; `done` at exit. `metered: false` says the child's meter did not install. `totals` is the child meter's
 //     snapshot, `rows` its rows() (first-seen order, at most CHILD_LEDGER_ROWS written and CHILD_LEDGER_MAX_ROWS
@@ -4031,6 +4103,12 @@ export function createPolicyGuard({ maxCostMicros = null, allowedModels = null, 
 //     what its cost guard charged above pi's own price, both from its guard's charges()) are additive and optional the
 //     same way, for the parent's exit line only (costWaited, costLiftedMicros): a file without them, or with anything but
 //     a count, is read whole and counts them 0. No rule decides by them, so a floor of them misleads nothing.
+//     `unansweredBoundMicros` and `inflightCalls` (issue #1136: what the child's unanswered calls still owe of their
+//     bounds, and how many of its calls hold a ticket in flight, both from its guard's bounds()) are additive too, but a
+//     resident's settlement decides by them, so a file without them, or with anything but a count, is read whole and
+//     counts them UNKNOWN: the parent then leaves the matching bound off its line (ledgerUnansweredBound,
+//     ledgerInflightMatched), which settles toward the reservation, never short. Once a file said the first, it may
+//     only grow.
 //     A row may also carry, each only when above 0 and only on a row the child's own subscription admission let calls
 //     through on (never the model-less row): `notional` (issue #1098, version 4), the part of its cost those calls
 //     priced, at most the row's `cost`; and `unpricedNotional` and `costUnreportedNotional` (issue #1058, version 5),
@@ -4145,7 +4223,7 @@ const rowKey = (row) => (row.provider === null ? "" : `${row.provider}\u0000${ro
 
 /** A ledger with nothing in it: the contribution of a file that was never good. */
 function emptyLedger() {
-	return { state: null, totals: { input: 0, output: 0, total: 0, cost: 0, calls: 0, unresolved: 0, unpriced: 0, sessions: 0 }, rows: new Map(), spentMicros: 0, inflightMicros: 0, costRefused: 0, modelRefused: 0, boundExceeded: 0, costUnanswered: 0, costUnreported: 0, longContext: 0, costUnjudged: 0, waited: 0, liftedMicros: 0 };
+	return { state: null, totals: { input: 0, output: 0, total: 0, cost: 0, calls: 0, unresolved: 0, unpriced: 0, sessions: 0 }, rows: new Map(), spentMicros: 0, inflightMicros: 0, costRefused: 0, modelRefused: 0, boundExceeded: 0, costUnanswered: 0, costUnreported: 0, longContext: 0, costUnjudged: 0, waited: 0, liftedMicros: 0, unansweredBoundMicros: 0, inflightCalls: 0 };
 }
 
 /**
@@ -4229,6 +4307,12 @@ export function parseChildLedger(text) {
 	// never a decision), and the file is not malformed for it.
 	ledger.waited = whole(raw.waited) ? raw.waited : 0;
 	ledger.liftedMicros = whole(raw.liftedMicros) ? raw.liftedMicros : 0;
+	// `unansweredBoundMicros` and `inflightCalls` (issue #1136), additive too, but read toward the floor: absent or not a
+	// count is null, UNKNOWN, never 0, so a child whose ledger cannot say what its unanswered calls owe, or which of its
+	// calls in flight hold a bound, leaves a resident's bound out of the line (ledgerUnansweredBound,
+	// ledgerInflightMatched) rather than settling it short. The file is not malformed for it.
+	ledger.unansweredBoundMicros = whole(raw.unansweredBoundMicros) ? raw.unansweredBoundMicros : null;
+	ledger.inflightCalls = whole(raw.inflightCalls) ? raw.inflightCalls : null;
 	// The child's first cost refusal (issue #985), additive too: a malformed part is absent, never a malformed file.
 	ledger.refusedWhy = COST_REFUSALS.includes(raw.refusedWhy) ? raw.refusedWhy : null;
 	ledger.costRefusal = ledger.refusedWhy !== null && isPlain(raw.costRefusal) && COST_REFUSAL_NUMBERS.every((key) => whole(raw.costRefusal[key])) ? Object.fromEntries(COST_REFUSAL_NUMBERS.map((key) => [key, raw.costRefusal[key]])) : null;
@@ -4239,6 +4323,8 @@ export function parseChildLedger(text) {
 function reached(high, next) {
 	if (!MONOTONE_TOTALS.every((key) => next.totals[key] >= high.totals[key])) return false;
 	if (!MONOTONE_GUARD.every((key) => next[key] >= high[key])) return false;
+	// Issue #1136: once a ledger said what its unanswered calls owe, it only grows, and never goes unsaid.
+	if (whole(high.unansweredBoundMicros) && !(whole(next.unansweredBoundMicros) && next.unansweredBoundMicros >= high.unansweredBoundMicros)) return false;
 	for (const [key, row] of high.rows) {
 		const now = next.rows.get(key);
 		if (!now || ![...ROW_AMOUNTS, ...ROW_COUNTS, ...ROW_MARKS].every((field) => (now[field] ?? 0) >= (row[field] ?? 0))) return false;
@@ -4326,14 +4412,16 @@ const DEFAULT_LEDGER_FS = { readdirSync, lstatSync, openSync, fstatSync, readSyn
  *     listing held.
  * Returns `{ processes, unmetered, flooded, totals, rows, spentMicros, inflightMicros, costRefused, modelRefused,
  * boundExceeded, costUnanswered, costUnreported, longContext, costUnjudged, settledMicros, chargeMicros, notionalCost,
- * unpricedNotional, costUnreportedNotional, liveInflightMicros, liveWaiting, waited, liftedMicros, refusal, missing,
- * files, retired }`:
+ * unpricedNotional, costUnreportedNotional, liveInflightMicros, liveWaiting, waited, liftedMicros, unansweredBoundMicros,
+ * inflightMatched, refusal, missing, files, retired }`:
  * `processes` the ledger files ever seen (flooded and retired ones included), `unmetered` those counted unmetered
  * (flooded ones included), `totals` and the counters summed over every file's mark and the retired aggregate, `rows`
  * merged by pair (the model-less row last, ids null), `settledMicros` the sum of each ledger's ledgerSettled() and
  * `chargeMicros` of its ledgerCharge(), `notionalCost` of its ledgerNotional() (issue #1098), `unpricedNotional` and
  * `costUnreportedNotional` of its ledgerNotionalCounts() (issue #1058), `liveInflightMicros` of each tracked file's
- * ledgerInflight() (issue #985: the part of `chargeMicros` a settle can still free) and `liveWaiting` of its ledgerWaiting(), `missing` true when the directory could not be listed, `files` the per-file
+ * ledgerInflight() (issue #985: the part of `chargeMicros` a settle can still free) and `liveWaiting` of its ledgerWaiting(), `unansweredBoundMicros` the sum of each mark's ledgerUnansweredBound() (null when
+ * one is unknown) and `inflightMatched` whether every mark is ledgerInflightMatched() (issue #1136), `missing` true when
+ * the directory could not be listed, `files` the per-file
  * state for the next call (a Map by name of `{ pid, state, unmetered, why, high, sig }`, `why` one of `malformed`,
  * `unmetered`, `shrank`, `vanished`), which the detector reads for a file's pid and state, and `retired` the
  * aggregate (`{ count, names, pids, high, charge, settled }`). `refusal` is the first child cost refusal a fold read,
@@ -4343,7 +4431,7 @@ export function foldChildLedgers({ dir, fs = DEFAULT_LEDGER_FS, prev = null, ret
 	const files = new Map(prev?.files ?? []);
 	const retired = prev?.retired
 		? { ...prev.retired, names: new Set(prev.retired.names), pids: new Set(prev.retired.pids), high: cloneLedger(prev.retired.high) }
-		: { count: 0, names: new Set(), pids: new Set(), high: emptyLedger(), charge: 0, settled: 0, notional: 0, unpricedNotional: 0, costUnreportedNotional: 0 };
+		: { count: 0, names: new Set(), pids: new Set(), high: emptyLedger(), charge: 0, settled: 0, notional: 0, unpricedNotional: 0, costUnreportedNotional: 0, unansweredBound: 0, unmatched: false };
 	let names = [];
 	let missing = false;
 	try {
@@ -4409,6 +4497,9 @@ export function foldChildLedgers({ dir, fs = DEFAULT_LEDGER_FS, prev = null, ret
 			const counted = ledgerNotionalCounts(entry.high, notional);
 			retired.unpricedNotional = saturatingAdd(retired.unpricedNotional ?? 0, counted.unpricedNotional);
 			retired.costUnreportedNotional = saturatingAdd(retired.costUnreportedNotional ?? 0, counted.costUnreportedNotional);
+			// Issue #1136: a retired mark keeps its bounds, and an unknown one stays unknown for the rest of the job.
+			retired.unansweredBound = knownAdd(retired.unansweredBound ?? 0, ledgerUnansweredBound(entry.high));
+			retired.unmatched = retired.unmatched === true || !ledgerInflightMatched(entry.high);
 		}
 	}
 	const flooded = Math.max(prev?.flooded ?? 0, beyond);
@@ -4425,8 +4516,14 @@ export function foldChildLedgers({ dir, fs = DEFAULT_LEDGER_FS, prev = null, ret
 	let costUnreportedNotional = retired.costUnreportedNotional ?? 0;
 	let liveInflightMicros = 0;
 	let liveWaiting = 0;
+	// Issue #1136: the children's unanswered bound (null when one is unknown) and whether every call they count in flight
+	// holds a ticket in its child's guard, so its bound is in `inflightMicros`.
+	let unansweredBoundMicros = retired.unansweredBound ?? 0;
+	let inflightMatched = retired.unmatched !== true;
 	for (const entry of files.values()) {
 		if (entry.unmetered) unmetered += 1;
+		unansweredBoundMicros = knownAdd(unansweredBoundMicros, ledgerUnansweredBound(entry.high));
+		if (!ledgerInflightMatched(entry.high)) inflightMatched = false;
 		addLedger(sum, entry.high);
 		chargeMicros = saturatingAdd(chargeMicros, ledgerCharge(entry.high, notional));
 		settledMicros = saturatingAdd(settledMicros, ledgerSettled(entry.high, notional));
@@ -4443,7 +4540,33 @@ export function foldChildLedgers({ dir, fs = DEFAULT_LEDGER_FS, prev = null, ret
 	merged.delete("");
 	const rows = [...merged.values(), ...(modelless ? [modelless] : [])];
 	const counters = Object.fromEntries(LEDGER_GUARD_COUNTS.map((key) => [key, sum[key]]));
-	return { processes: files.size + flooded + retired.count, unmetered, flooded, totals: sum.totals, rows, ...counters, settledMicros, chargeMicros, notionalCost, unpricedNotional, costUnreportedNotional, liveInflightMicros, liveWaiting, waited: sum.waited, liftedMicros: sum.liftedMicros, refusal, missing, files, retired };
+	return { processes: files.size + flooded + retired.count, unmetered, flooded, totals: sum.totals, rows, ...counters, settledMicros, chargeMicros, notionalCost, unpricedNotional, costUnreportedNotional, liveInflightMicros, liveWaiting, waited: sum.waited, liftedMicros: sum.liftedMicros, unansweredBoundMicros, inflightMatched, refusal, missing, files, retired };
+}
+
+/** A sum in which null is unknown: an unknown part makes the whole unknown. Saturates like saturatingAdd. */
+function knownAdd(a, b) {
+	return a === null || b === null ? null : saturatingAdd(a, b);
+}
+
+/**
+ * Issue #1136: what a ledger mark's unanswered calls still owe, in whole micro-dollars (the cost guard's
+ * `unansweredBoundMicros`): its own number; 0 for a mark that counted no `costUnanswered` call, whatever it says or
+ * omits; null, unknown, for one that counted some and cannot say what they owe.
+ */
+export function ledgerUnansweredBound(high) {
+	if (whole(high?.unansweredBoundMicros)) return high.unansweredBoundMicros;
+	return whole(high?.costUnanswered) && high.costUnanswered === 0 ? 0 : null;
+}
+
+/**
+ * Issue #1136: whether every call a ledger mark counts in flight (`totals.unresolved`) holds a ticket in its child's
+ * cost guard (`inflightCalls`), so that its bound is in the mark's `inflightMicros`. True with nothing in flight; false
+ * for a child with no cost guard (no tickets), one whose ledger omits the count, and a call admitted and never observed
+ * (the pre-dispatch reservation, startChildMeter), which keeps its count after its ticket settled.
+ */
+export function ledgerInflightMatched(high) {
+	const unresolved = high?.totals?.unresolved ?? 0;
+	return unresolved === 0 || (whole(high?.inflightCalls) && high.inflightCalls >= unresolved);
 }
 
 /** A copy of a ledger mark, its rows copied too. */
@@ -4629,6 +4752,8 @@ export function childLedger({ state, metered = true, meter = null, guard = null 
 	// Issue #985: the cost guard's first refusal, its rule and its numbers, only once it refused.
 	const refusedWhy = metered && typeof guard?.refusedWhy === "function" ? guard.refusedWhy() : null;
 	const numbers = COST_REFUSALS.includes(refusedWhy) && typeof guard?.refusal === "function" ? guard.refusal() : null;
+	// Issue #1136: the cost guard's two bound numbers, zeros without a guard (no call holds a ticket then).
+	const bounds = metered && typeof guard?.bounds === "function" ? guard.bounds() : null;
 	return {
 		v: CHILD_LEDGER_VERSION,
 		state,
@@ -4658,6 +4783,9 @@ export function childLedger({ state, metered = true, meter = null, guard = null 
 		// Issue #985: the calls that waited and the charge above pi's price, for the parent's exit line (0 without a cap).
 		waited: charges?.waited ?? 0,
 		liftedMicros: charges?.liftedMicros ?? 0,
+		// Issue #1136: what a resident's line folds in, the bound its unanswered calls still owe and its tickets in flight.
+		unansweredBoundMicros: bounds?.unansweredBoundMicros ?? 0,
+		inflightCalls: bounds?.inflightCalls ?? 0,
 		...(COST_REFUSALS.includes(refusedWhy) ? { refusedWhy, ...(numbers !== null ? { costRefusal: numbers } : {}) } : {}),
 	};
 }

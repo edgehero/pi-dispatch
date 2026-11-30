@@ -10,25 +10,59 @@
  *
  * THE TICK, every 5 s, never two at once (a tick that comes while one runs is skipped): read the kill switch
  * (`isPaused`, which FAILS CLOSED: a flag that could not be read starts nothing) and the stored pauses, renew every lease
- * this worker holds, then take one step per resident. The steps run side by side, one at a time per resident, and a step
- * still running (a 30-second stop) never holds back another resident's step or any lease's renewal: the tick renews
- * before it steps, and a resident whose previous step is still running is passed over until it ends. STARTS are one at a
- * time (`tryStart`), so each start's host budget check sees what the start before it reserved.
+ * this worker holds, then take one step per resident. The steps run side by side, one at a time per resident; the tick
+ * waits for the steps it began, so a step still running (a 30-second stop, a settlement waiting out its bound) holds the
+ * next tick's steps back, never a lease. STARTS are one at a time (`tryStart`), so each start's host budget check sees
+ * what the start before it reserved.
+ *
+ * THE GUARD (`guardAll`), on its own 5 s timer from boot until the stop has stopped every resident, and at the head of
+ * every tick: each lease this worker holds is renewed, and a lease that has gone 15 s without a successful renew (or
+ * was answered "not yours") is fenced at once (`fenceOnce`), each resident on its own, never awaiting any step. So the
+ * fence acts on a resident even while its step is busy, and the bound (15 s, plus at most one 5 s guard tick, plus the
+ * withdrawal's bounded wait, plus the fence's 5 s grace, under the 30 s TTL) holds whatever a step does. A step that
+ * resumes behind a lapsed lease writes nothing: `held(slot)` is asked before every write, and a stop that finds it gone
+ * leaves the rest to the fence.
  *
  * THE RESERVATION (`reserves`, `residentReservationsOf`): a resident counts in the host budget from the moment it passes
  * `residentFits` (starting, running, restarting in a backoff), and while another process on THIS host holds its lease
  * (`elsewhere` here: that container runs on this host); never from boot alone, and never while refused, paused, stopped
  * as a crash loop, stopped, or held by another host.
  *
- * ONE STOP ORDER for every stop path (`stopRun`): withdraw the credential (nothing to withdraw while residents hold none),
- * stop the container (SIGTERM, 30 s grace), remove its grant, remove its network, write its record and segment summary
- * and audit row, and release the lease where the resident leaves this worker (removed, moved, the worker stopping). The
- * SELF-FENCE (`selfFence`) after 15 s without a renew stops in the same order, with a 5 s grace so the container is gone
- * before the lease can lapse to a successor (15 s, plus at most one 5 s tick, plus 5 s, under the 30 s TTL), and writes
- * NOTHING after the network: no record, no summary, no status, no audit, since a successor may already hold the lease.
+ * ONE STOP ORDER for every stop path (`stopRun`): withdraw the forge credential (a writer's: the drop's `forge` becomes
+ * null, then its token is revoked; a model key is not withdrawn first, it leaves with the container), stop the container
+ * (SIGTERM, 30 s grace), remove its grant, remove its network, write its record and segment summary and audit row, and
+ * release the lease where the resident leaves this worker (removed, moved, the worker stopping). The SELF-FENCE
+ * (`selfFence`, run by THE GUARD) after 15 s without a renew stops in the same order, its withdrawal included, with a 5 s
+ * grace so the container is gone before the lease can lapse to a successor (15 s, plus at most one 5 s guard tick, plus
+ * the withdrawal's bounded wait, plus 5 s, under the 30 s TTL), and writes NOTHING after the network: no record, no
+ * summary, no status, no audit, since a successor may already hold the lease.
  * The next holder records that segment `crashed` when it takes the lease (`settleOpen`). An audit row that cannot be
  * written refuses a START; a stop never waits on one. Once the worker is stopping, nothing is started or restarted: an
  * exit seen then is recorded `worker-stop`.
+ *
+ * SPEND (issue #1136, a model-side resident, `spend` and `models`): each start resolves the provider keys again and
+ * writes the models.json copy (`models.prepare`), then reserves the segment's hold (`spend.open`) before anything is
+ * made for the container, so a refused key or reservation is a refused start, never a restart; a start given up after
+ * the reserve gives the hold back (one whose lease lapsed meanwhile writes nothing, THE GUARD, and leaves the hold to the
+ * next holder's walk). The reservation is the container's cap, its keys and session model go in its env.
+ * Every segment close settles its hold behind the fence (`closeSegment`), the self-fence never does: the next holder
+ * walks the resident's listed days right after its acquire and floors every hold still held (`spend.walk`), before
+ * anything starts. A spent hold (the runner's `resident-hold-spent`) is a planned end, and for the rest of that UTC day
+ * the resident starts with no key, no session model and a cap of 0 (`hold-spent`), told so (`PI_RESIDENT_KEYLESS`) so
+ * that its runner refuses a model call and goes on, until 00:00:00 UTC ends that container and the next one reserves
+ * the new day. A container with no hold that still ends on a spent hold (its code
+ * called a model with nothing to spend: an image that does not know the keyless rest of the day, `PI_RESIDENT_KEYLESS`)
+ * starts again after the restart backoff, counted toward no crash loop, and is still shown `hold-spent`. The spent day
+ * is also marked in its ledger hash (resident-segments.mjs, A SPENT DAY), so a restart or another holder on the same UTC
+ * day starts keyless too.
+ *
+ * CREDENTIALS (issue #1136, a writer-side resident, `credentials`): each start takes a token from the operator's
+ * renewable profile, makes the drop folder fresh and stages the file secrets (`credentials.prepare`), before anything is
+ * made for the container, so a refused profile, token or file secret is a refused start, never a restart; a start given
+ * up after it withdraws the token again. Once the container runs its renewals are armed (`credentials.arm`), with no
+ * activity channel. A token that could not be renewed before it ran out stops the resident (`credential-expired`, shown
+ * `refused` with its backoff, never counted as a restart). Every stop path withdraws first, the self-fence and the boot
+ * sweep included, and removes the drop and file secrets folders once the container is gone (`credentials.remove`).
  *
  * THE BOOT SWEEP (`sweepVenue`), from the first tick, before any lease is taken, whether or not this worker serves a
  * resident: every container and network in the resident namespace on each venue (anchored, so no `pi-job-` or
@@ -48,7 +82,8 @@ import * as nodeFs from "node:fs";
 import { residentContainerName, residentNameProblem } from "./container-names.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
-import { parseLeaseValue } from "./resident-lease.mjs";
+import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
+import { RESIDENT_HOLD_SPENT_REASON, residentDayOf } from "./resident-segments.mjs";
 import { residentEntryDigest, residentPaths } from "./residents.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
@@ -79,9 +114,9 @@ export const RESIDENT_SWEEP_SAY_MS = 60_000;
 export const RESIDENT_KILL_SWITCH_BOUND_MS = 2_000;
 /**
  * The verified exit line's reason for a planned end the runner makes on its own (`INT-RUNNER-EXIT-CODE-PROTOCOL`): a spent
- * hold (code 2, the spend build's), never a crash or an `exit-2` stop.
+ * hold (code 2, the spend build's), never a crash or an `exit-2` stop. resident-segments.mjs's, whose settle marks the day.
  */
-export const RESIDENT_HOLD_SPENT_REASON = "resident-hold-spent";
+export { RESIDENT_HOLD_SPENT_REASON };
 
 const iso = (ms) => new Date(ms).toISOString();
 const codeOf = (err) => (typeof err?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(err.code) ? err.code : "error");
@@ -204,17 +239,45 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   preStart      `async (entry) => null | { reason, field? }`: the start refusals that need the deployment and the
  *                 runtime (`credentials-not-built` and the other entry refusals, the folder overlap, the image
  *                 capability), in that order
- *   withdraw      `async (slot) => void`: the credential withdrawal that leads every stop (none to withdraw yet)
+ *   withdraw      `async (slot) => void`: the credential withdrawal that leads every stop; by default the
+ *                 `credentials` seam's own, for the slot's name, and nothing without one
+ *   spend         `makeResidentSegments`'s (`open`, `settle`, `release`, `walk`), or null: then a model-side entry is
+ *                 refused `credentials-not-built`
+ *   models        `makeResidentModelStart`'s (`prepare(entry, { keys })`), or null, likewise
+ *   credentials   `makeResidentCredentials`'s (`prepare`, `arm`, `withdraw`, `remove`), or null: then a writer-side
+ *                 entry is refused `credentials-not-built`
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
  *   now, timers, fs, log  seams
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = async () => {}, residentsDir, maxTurns, now = () => Date.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, residentsDir, maxTurns, now = () => Date.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
+	/**
+	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
+	 * lease's generation and the running segment for its audit row. Never throws: a stop goes on whatever it answered.
+	 */
+	const withdrawOf = withdraw ?? (credentials ? (slot) => credentials.withdraw(slot.name, { segment: slot.run?.segment ?? null, generation: slot.lease?.generation?.() ?? null }) : async () => {});
+	const withdrawFirst = async (slot) => {
+		try {
+			await withdrawOf(slot);
+		} catch (err) {
+			log("resident_withdraw_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/** A writer's drop and file secrets folders, removed once its container is gone. */
+	const removeCredentials = (name) => {
+		try {
+			credentials?.remove?.(name);
+		} catch (err) {
+			log("resident_credentials_unremoved", { name, code: codeOf(err) });
+		}
+	};
 	/** name -> slot: what this worker knows of one resident it serves. */
 	const slots = new Map();
 	let interval = null;
+	/** THE GUARD's own timer, from boot until the stop has stopped every resident. */
+	let guardInterval = null;
 	let stopping = false;
 	let booting = null;
 	/** The tick running now, or null: a tick never runs beside another, and a stop waits for the one in flight. */
@@ -231,7 +294,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -304,27 +367,58 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		return result;
 	};
 
-	/** The record, the segment summary and the audit row of a segment that ended: written only behind a held fence. */
+	/**
+	 * Settle a segment's hold (`spend.settle`), or null when it could not be asked. The day's figure is kept for the
+	 * status while it is today's.
+	 */
+	const settleHold = async (slot, hold, result) => {
+		try {
+			const out = await spend.settle(slot.name, hold, result);
+			if (out?.day === residentDayOf(now()) && Number.isSafeInteger(out.todayMicros)) slot.today = { day: out.day, micros: out.todayMicros };
+			return out;
+		} catch (err) {
+			log("resident_settle_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+			return null;
+		}
+	};
+
+	/**
+	 * The settlement, the record, the segment summary and the audit row of a segment that ended: written only behind a
+	 * held fence, so a holder that lost its lease settles nothing (the next holder's walk floors the hold).
+	 */
 	const closeSegment = async (slot, run, reason, result) => {
 		if (!held(slot)) return;
+		const money = run.hold && spend !== null ? await settleHold(slot, run.hold, result) : null;
+		// Asked again after the settlement's wait: nothing more is written behind a lease that lapsed meanwhile.
+		if (!held(slot)) return;
+		const hold = run.hold ? { day: run.hold.day, seq: run.hold.seq, reservedMicros: run.hold.reservedMicros, settledMicros: money?.settledMicros ?? null, basis: money?.basis ?? null, state: money?.state ?? "held" } : undefined;
 		const stoppedAt = iso(now());
 		try {
-			records.close(slot.name, run.segment, { stoppedAt, reason, exitAuth: result?.verified === true ? "verified" : "unverified", restarts: slot.restarts.length });
+			records.close(slot.name, run.segment, { stoppedAt, reason, exitAuth: result?.verified === true ? "verified" : "unverified", restarts: slot.restarts.length, ...(hold ? { hold } : {}) });
 		} catch (err) {
 			log("resident_record_unwritable", { name: slot.name, segment: run.segment, code: codeOf(err) });
 		}
-		const pushed = await state.pushSegment(slot.lease, slot.name, { segment: run.segment, host, startedAt: iso(run.startedAt), stoppedAt, reason, reservedMicros: null, settledMicros: null, basis: null });
+		const pushed = await state.pushSegment(slot.lease, slot.name, { segment: run.segment, host, startedAt: iso(run.startedAt), stoppedAt, reason, reservedMicros: hold?.reservedMicros ?? null, settledMicros: hold?.settledMicros ?? null, basis: hold?.basis ?? null });
 		if (!pushed.ok) log("resident_segment_unwritten", { name: slot.name, segment: run.segment, fenced: pushed.fenced === true });
+		if (!held(slot)) return;
 		auditSafe({ event: "stop", name: slot.name, by: host, reason, segment: run.segment, generation: slot.lease.generation() ?? undefined });
 	};
 
-	/** Every stop path but the self-fence: withdraw, stop, grant, network, record, in that order. */
+	/**
+	 * Every stop path but the self-fence: withdraw, stop, grant, network, record, in that order. Each step behind the
+	 * fence: a lease no longer held part-way (THE GUARD) leaves the rest to the fence, which stops the container with its
+	 * short grace and writes nothing.
+	 */
 	const stopRun = async (slot, reason, { graceSeconds } = {}) => {
 		const run = slot.run;
 		if (run === null) return;
 		run.stopping = reason;
-		await withdraw(slot);
+		if (!held(slot)) return fenceOnce(slot);
+		await withdrawFirst(slot);
+		if (!held(slot)) return fenceOnce(slot);
 		const result = run.exited ?? (await haltContainer(slot, run, graceSeconds));
+		if (!held(slot)) return fenceOnce(slot);
+		removeCredentials(slot.name);
 		await egress.close(run.venue, slot.name);
 		await closeSegment(slot, run, reason, result);
 		slot.run = null;
@@ -339,14 +433,64 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		const run = slot.run;
 		if (run !== null) {
 			run.stopping = "lease-lost";
-			await withdraw(slot);
+			await withdrawFirst(slot);
 			if (run.exited === null) await haltContainer(slot, run, RESIDENT_FENCE_GRACE_S);
+			removeCredentials(slot.name);
 			await egress.close(run.venue, slot.name);
 			slot.run = null;
 		}
 		slot.lease = null;
 		slot.leaseLost = false;
 		set(slot, "elsewhere", "lease-lost");
+	};
+
+	/** The self-fence once per lapse: THE GUARD, a step and a stop that meet the same lapsed lease share one fence. */
+	const fenceOnce = (slot) => {
+		slot.fencing ??= selfFence(slot)
+			.catch((err) => log("resident_fence_failed", { name: slot.name, code: codeOf(err), error: classOf(err) }))
+			.finally(() => {
+				slot.fencing = null;
+			});
+		return slot.fencing;
+	};
+
+	/**
+	 * THE GUARD for one resident: its lease renewed while it is held, then fenced when it is not (lost, or 15 s without a
+	 * successful renew). A lease already past its 15 s is fenced without a last renew, so the fence starts at most one
+	 * guard tick after the 15 s whatever a renew would have waited. True when this call fenced. Never awaits a step.
+	 */
+	const guardSlot = async (slot) => {
+		const lease = slot.lease;
+		if (lease === null) return false;
+		if (slot.fencing === null && !slot.leaseLost && lease.heldFor()) {
+			const answer = await lease.renew();
+			if (!answer.ok && answer.lost && slot.lease === lease) slot.leaseLost = true;
+		}
+		if (slot.lease === null || !(slot.leaseLost || !slot.lease.heldFor())) return false;
+		await fenceOnce(slot);
+		return true;
+	};
+
+	/**
+	 * THE GUARD for every resident, each on its own (a renew or a fence of one never waits for another's), and a resident
+	 * whose guard is still running is asked by joining it. Resolves to the set of slots this call fenced.
+	 */
+	const guardAll = () => {
+		const fenced = new Set();
+		const asked = [...slots.values()].map((slot) => {
+			slot.guarding ??= guardSlot(slot)
+				.catch((err) => {
+					log("resident_guard_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+					return false;
+				})
+				.finally(() => {
+					slot.guarding = null;
+				});
+			return slot.guarding.then((didFence) => {
+				if (didFence) fenced.add(slot);
+			});
+		});
+		return Promise.all(asked).then(() => fenced);
 	};
 
 	const release = async (slot) => {
@@ -368,7 +512,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			return;
 		}
 		if (open === null) return;
-		await closeSegment(slot, { segment: open.segment, startedAt: Date.parse(open.startedAt) }, "crashed", null);
+		// Its hold, if it held one, settles with no line: at the reservation, `settled-crashed`.
+		const hold = open.hold?.state === "held" ? { day: open.hold.day, seq: open.hold.seq, reservedMicros: open.hold.reservedMicros } : null;
+		await closeSegment(slot, { segment: open.segment, startedAt: Date.parse(open.startedAt), hold }, "crashed", null);
 	};
 
 	/**
@@ -400,6 +546,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			slot.lease = lease;
 			slot.leaseLost = false;
 			slot.orphanChecked = false;
+			slot.walked = false;
 			return true;
 		}
 		if (answer.unreadable) set(slot, "refused", "lease-unreadable");
@@ -435,13 +582,16 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				return false;
 			}
 			const container = residentContainerName(slot.name);
+			// The listing waited: a lease that lapsed meanwhile acts on nothing (the next holder clears it).
+			if (!held(slot)) return false;
 			if (listed.some((row) => row.container === container)) {
-				await withdraw(slot);
+				await withdrawFirst(slot);
 				try {
 					await venue.stop(container, {});
 				} catch (err) {
 					log("resident_stop_failed", { name: slot.name, code: codeOf(err) });
 				}
+				removeCredentials(slot.name);
 				await egress.close(entry.venue, slot.name);
 				log("resident_orphan_stopped", { venue: entry.venue, name: slot.name });
 			}
@@ -466,9 +616,14 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		slot.restarts = slot.restarts.filter((at) => t - at < withinMinutes * 60_000);
 		if (slot.restarts.length >= maxRestarts) return "crash-loop";
 		slot.restarts.push(t);
+		backOff(slot, t, ranMs);
+		return kind;
+	};
+
+	/** The restart backoff alone: from 5 s, doubling to 300 s, from 5 s again after ten healthy minutes. */
+	const backOff = (slot, t, ranMs) => {
 		slot.backoffMs = ranMs >= RESIDENT_HEALTHY_RESET_MS || slot.backoffMs === 0 ? RESIDENT_BACKOFF_MIN_MS : Math.min(slot.backoffMs * 2, RESIDENT_BACKOFF_MAX_MS);
 		slot.notBefore = t + slot.backoffMs;
-		return kind;
 	};
 
 	/** The state a stored pause of `kind` shows: `crash-loop` its own state, the rest `paused` with the kind as the reason. */
@@ -516,7 +671,19 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			set(slot, "stopped", "worker-stop");
 			return;
 		}
+		if (code === 2 && reason === RESIDENT_HOLD_SPENT_REASON && run.hold === null) {
+			// A container that held nothing to spend and still ended on a spent hold: its code called a model while keyless,
+			// on an image whose runner ends the segment there (one that knows PI_RESIDENT_KEYLESS refuses the call and goes
+			// on). Still the rest of a spent day, never a crash: it starts again after the restart backoff, so it does not
+			// start every tick, counted toward no crash loop, and shown `hold-spent` meanwhile.
+			backOff(slot, t, t - run.startedAt);
+			await stopRun(slot, "hold-spent");
+			set(slot, "restarting", "hold-spent");
+			return;
+		}
 		if (code === 2 && reason === RESIDENT_HOLD_SPENT_REASON) {
+			// A planned end: for the rest of that UTC day the resident starts with no key and a cap of 0.
+			slot.holdSpentDay = residentDayOf(run.startedAt);
 			await stopRun(slot, "hold-spent");
 			set(slot, "starting", null);
 			return;
@@ -548,7 +715,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	};
 
 	const startNow = async (slot, t) => {
-		if (stopping) return;
+		if (stopping || !held(slot)) return;
 		const entry = slot.entry;
 		const venue = venues[entry.venue];
 		if (!venue) return refuse(slot, "venue-unsupported", t);
@@ -594,17 +761,52 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		} catch {
 			return refuse(slot, "residents-dir-unwritable", t);
 		}
+		// The model side: keys, models file and the reservation, before anything is made for the container.
+		if (!held(slot)) return;
+		const money = entry.side === "model" ? await prepareMoney(slot, entry, t) : null;
+		if (money?.lapsed) return;
+		if (money?.refused) return refuse(slot, money.refused, t);
+		/**
+		 * A start whose lease lapsed while it waited writes nothing more (THE GUARD): what it took is undone the fence's way,
+		 * the writer's token withdrawn and the network it made removed, and nothing else; a hold it reserved and a record
+		 * it opened are the next holder's to settle (its walk floors the hold, `settleOpen` closes the record `crashed`).
+		 */
+		const lapsed = async ({ forge = null, network = false } = {}) => {
+			if (forge !== null) {
+				await withdrawFirst(slot);
+				removeCredentials(slot.name);
+			}
+			if (network) await egress.close(entry.venue, slot.name);
+		};
+		if (!held(slot)) return;
+		// The writer side: the token from the operator's renewable profile, the drop folder and the file secrets, likewise.
+		const forge = entry.side === "writer" ? await prepareForge(slot, entry) : null;
+		if (forge?.refused) return refuse(slot, forge.refused, t);
+		const giveBack = async () => {
+			if (money?.hold) await spend.release(slot.name, money.hold);
+			if (forge !== null) {
+				await withdrawFirst(slot);
+				removeCredentials(slot.name);
+			}
+		};
+		if (!held(slot)) return lapsed({ forge });
 		feedFilter?.sync(entry);
 		const opened = await egress.open(entry.venue, entry);
-		if (!opened.ok) return refuse(slot, "egress-not-ready", t);
+		if (!held(slot)) return lapsed({ forge, network: opened.ok });
+		if (!opened.ok) {
+			await giveBack();
+			return refuse(slot, "egress-not-ready", t);
+		}
 		let record;
 		try {
-			record = records.open({ name: slot.name, venue: entry.venue, image: entry.image, restarts: slot.restarts.length, credentials: [], startedAt: iso(t) });
+			const hold = money?.hold ? { hold: { day: money.hold.day, seq: money.hold.seq, reservedMicros: money.hold.reservedMicros, settledMicros: null, basis: null, state: "held" } } : {};
+			record = records.open({ name: slot.name, venue: entry.venue, image: entry.image, restarts: slot.restarts.length, credentials: money?.names ?? forge?.names ?? [], startedAt: iso(t), ...hold });
 		} catch {
 			await egress.close(entry.venue, slot.name);
+			await giveBack();
 			return refuse(slot, "history-unwritable", t);
 		}
-		/** A start given up before its container: its network and grant go, and its record, since nothing ran under it. */
+		/** A start given up before its container: its network and grant go, its record, since nothing ran under it, and its hold. */
 		const abandon = async () => {
 			await egress.close(entry.venue, slot.name);
 			try {
@@ -612,10 +814,13 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			} catch (err) {
 				log("resident_record_unwritable", { name: slot.name, segment: record.segment, code: codeOf(err) });
 			}
+			await giveBack();
 		};
 		// The lease and the stop asked once more right before the container: a start never begins behind a fence that
-		// lapsed, nor once the worker began to stop.
-		if (!held(slot) || stopping) {
+		// lapsed (what it made goes the fence's way), nor once the worker began to stop. From here to `slot.run` nothing
+		// awaits, so THE GUARD cannot act between this check and the container it then finds and stops.
+		if (!held(slot)) return lapsed({ forge, network: true });
+		if (stopping) {
 			await abandon();
 			return;
 		}
@@ -625,9 +830,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await abandon();
 			return refuse(slot, "history-unwritable", t);
 		}
-		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null };
+		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false };
 		try {
-			run.handle = venue.run({ entry, segment: record.segment, segmentEndMs: segmentEnd, maxTurns, options });
+			// A keyless container (after a spent hold, or nothing of the day hold left) is told so (PI_RESIDENT_KEYLESS): its runner
+			// refuses a model call and goes on, rather than end the segment on it.
+			run.handle = venue.run({ entry, segment: record.segment, segmentEndMs: segmentEnd, maxTurns, options, sessionModel: money?.sessionModel ?? null, maxCostMicros: money?.cap ?? 0, keys: money?.keys ?? {}, modelsFile: money?.modelsFile ?? null, ...(money?.keyless === true ? { keyless: true } : {}), ...(forge !== null ? { forgeToken: forge.token } : {}) });
 		} catch (err) {
 			// `check` built this argv already, so what is left is the segment log that could not be opened (a code of the
 			// filesystem), or a defect: either way a refused start, never a restart.
@@ -639,18 +846,78 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		run.handle.done.then((result) => {
 			if (slot.run === run) run.exited = result;
 		});
+		// A writer's renewals, for this container's life: a token not renewed before it runs out stops it on the next tick.
+		if (forge !== null) {
+			credentials.arm(slot.name, {
+				segment: record.segment,
+				generation: slot.lease.generation() ?? null,
+				onExpired: () => {
+					if (slot.run === run) run.credentialExpired = true;
+				},
+			});
+		}
 		slot.refusalBackoffMs = 0;
 		slot.egressCheckedAt = t;
 		slot.heartbeatAgeMs = entry.heartbeat === false ? null : 0;
-		set(slot, "running", null);
+		set(slot, "running", run.keyless ? "hold-spent" : null);
+	};
+
+	/**
+	 * A model-side start's keys, models file and reservation (SPEND above): `{ hold, cap, keys, names, sessionModel,
+	 * modelsFile, keyless }` or `{ refused }`. Keyless (no hold, cap 0, no key, no session model) once the day's hold
+	 * is spent, or when nothing of it is left; the models file and the model list stay, so any call is refused before
+	 * it is sent.
+	 */
+	const prepareMoney = async (slot, entry, t) => {
+		if (spend === null || models === null) return { refused: "credentials-not-built" };
+		const day = residentDayOf(t);
+		const keyless = (modelsFile) => ({ hold: null, cap: 0, keys: {}, names: [], sessionModel: null, modelsFile, keyless: true });
+		const ask = async (withKeys) => {
+			try {
+				return await models.prepare(entry, { keys: withKeys });
+			} catch (err) {
+				log("resident_models_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+				return { refused: "runtime-unavailable" };
+			}
+		};
+		if (slot.holdSpentDay === day) {
+			const prepared = await ask(false);
+			return prepared.refused ? prepared : keyless(prepared.modelsFile ?? null);
+		}
+		const prepared = await ask(true);
+		if (prepared.refused) return prepared;
+		// The keys' resolve waited: no reservation is written behind a lease that lapsed meanwhile.
+		if (!held(slot)) return { lapsed: true };
+		const opened = await spend.open(entry, t);
+		if (opened.refused) return opened;
+		if (Number.isSafeInteger(opened.todayMicros)) slot.today = { day, micros: opened.todayMicros };
+		if (opened.keyless) {
+			slot.holdSpentDay = day;
+			return keyless(prepared.modelsFile ?? null);
+		}
+		return { hold: opened.hold, cap: opened.cap, keys: prepared.keys ?? {}, names: prepared.names ?? [], sessionModel: prepared.sessionModel ?? null, modelsFile: prepared.modelsFile ?? null, keyless: false };
+	};
+
+	/**
+	 * A writer-side start's token, drop folder and file secrets (CREDENTIALS above): `{ token, names }` or `{ refused }`.
+	 * Without the seam the writer side is not built here, and the entry is refused `credentials-not-built`.
+	 */
+	const prepareForge = async (slot, entry) => {
+		if (credentials === null) return { refused: "credentials-not-built" };
+		try {
+			return await credentials.prepare(entry);
+		} catch (err) {
+			log("resident_credentials_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+			return { refused: "runtime-unavailable" };
+		}
 	};
 
 	/** One resident's step at `t`, under the tick's reads `ctx`. */
 	const step = async (slot, ctx, t) => {
 		const entry = ctx.assigned.get(slot.name) ?? null;
-		// The fence first: a holder whose lease lapsed acts on nothing else.
+		// The fence first: a holder whose lease lapsed acts on nothing else (THE GUARD's fence, joined when it runs).
 		if (slot.lease !== null && (slot.leaseLost || !slot.lease.heldFor())) {
-			await selfFence(slot);
+			await fenceOnce(slot);
 			if (entry === null) slots.delete(slot.name);
 			return;
 		}
@@ -685,7 +952,21 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await writeStatus(slot, t);
 			return;
 		}
+		if (spend !== null && !slot.walked && slot.run === null && held(slot)) {
+			// The boot settlement, right after the acquire and before anything starts: every hold of this resident still held
+			// on a listed day belongs to a segment no one runs now, so it is floored. Asked again every tick until it answers.
+			const walked = await spend.walk(slot.name);
+			if (walked?.error) {
+				log("resident_walk_failed", { name: slot.name, code: walked.error });
+				if (!stopping) refuse(slot, "budget-unreadable", t);
+				await writeStatus(slot, t);
+				return;
+			}
+			slot.walked = true;
+		}
 		if (slot.run !== null && slot.run.exited !== null) await onExit(slot, t);
+		// A fence that acted while this step waited (THE GUARD) left the resident elsewhere: nothing more is decided here.
+		if (slot.lease === null) return set(slot, "elsewhere", "lease-lost");
 		const pause = ctx.pauses?.[slot.name] ?? null;
 		if (slot.run !== null) {
 			const run = slot.run;
@@ -701,6 +982,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				await stopRun(slot, "entry-changed");
 			} else if (t >= run.segmentEnd) {
 				await stopRun(slot, "segment-end");
+			} else if (run.credentialExpired) {
+				// A writer whose token could not be renewed before it ran out: stopped, and refused with its backoff until a
+				// start's own resolve answers again. Not a crash, so no restart is counted toward a crash loop.
+				await stopRun(slot, "credential-expired");
+				refuse(slot, "credential-expired", t);
 			} else {
 				const beat = heartbeatState({ beatPath: residentPaths(residentsDir, slot.name).beat, heartbeat: entry.heartbeat, startedAt: run.startedAt, t, fs });
 				slot.heartbeatAgeMs = beat.ageMs;
@@ -709,17 +995,18 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 					await stopRun(slot, recorded);
 					await afterFailure(slot, recorded);
 				} else {
-					if (t - slot.egressCheckedAt >= RESIDENT_EGRESS_CHECK_MS) {
+					if (t - slot.egressCheckedAt >= RESIDENT_EGRESS_CHECK_MS && held(slot)) {
 						slot.egressCheckedAt = t;
 						const answer = await egress.reattach(run.venue, entry);
-						if (answer.reattached) auditSafe({ event: "egress-reattached", name: slot.name, by: host, segment: run.segment, generation: slot.lease.generation() ?? undefined });
+						if (answer.reattached && held(slot)) auditSafe({ event: "egress-reattached", name: slot.name, by: host, segment: run.segment, generation: slot.lease.generation() ?? undefined });
 						else if (!answer.ok) log("resident_egress_unchecked", { name: slot.name, why: answer.why ?? null });
 					}
-					feedFilter?.sync(entry);
-					set(slot, "running", null);
+					if (held(slot)) feedFilter?.sync(entry);
+					if (slot.run === run) set(slot, "running", run.keyless ? "hold-spent" : null);
 				}
 			}
 		}
+		if (slot.lease === null) return set(slot, "elsewhere", "lease-lost");
 		if (slot.run === null && !stopping) {
 			if (slot.pendingPause !== null) {
 				await storePause(slot, slot.pendingPause);
@@ -756,8 +1043,10 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			segment: run !== null ? { number: run.segment, startedAt: iso(run.startedAt) } : null,
 			heartbeatAgeMs: run !== null ? slot.heartbeatAgeMs : null,
 			restarts: slot.restarts.length,
-			spend: null,
-			credentials: [],
+			// A model-side resident's day: what its segments of today settled or hold, against its day hold.
+			// Null until a reservation or a settlement of today has read it (a fresh worker, a new UTC day), never a guessed 0.
+			spend: slot.entry?.side === "model" ? { todayMicros: slot.today?.day === residentDayOf(t) ? slot.today.micros : null, holdMicros: Number.isSafeInteger(slot.entry.dayHoldMicros) ? slot.entry.dayHoldMicros : 0 } : null,
+			credentials: run?.names ?? [],
 			exchange: slot.entry?.exchange?.with ?? null,
 		});
 		if (!out.ok && out.fenced) slot.leaseLost = true;
@@ -814,7 +1103,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		}
 		pending.delete(key);
 		const venue = venues[venueName];
-		await withdraw({ name: row.name });
+		await withdrawFirst({ name: row.name, run: null, lease: null });
 		if (row.container !== null) {
 			try {
 				await venue.stop(row.container, {});
@@ -823,6 +1112,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				log("resident_stop_failed", { name: row.name, code: codeOf(err) });
 			}
 		}
+		removeCredentials(row.name);
 		await egress.close(venueName, row.name);
 		if (row.network) log("resident_boot_network_removed", { venue: venueName, name: row.name });
 		if (!serves(row.name)) recordCrashedHere(row.name);
@@ -878,17 +1168,17 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		const ctx = await readContext();
 		if (!ctx.known) return;
 		for (const name of ctx.assigned.keys()) slotFor(name);
-		// Every lease is renewed before any step, so a step still running for one resident never ages another's lease.
-		await Promise.all(
-			[...slots.values()].map(async (slot) => {
-				if (slot.lease === null || slot.leaseLost) return;
-				const answer = await slot.lease.renew();
-				if (!answer.ok && answer.lost) slot.leaseLost = true;
-			}),
-		);
+		// Every lease renewed, and every lapsed one fenced, before any step (THE GUARD, which its own timer also runs
+		// without waiting for this tick). A resident fenced here takes no step until the next tick, as a fence a step
+		// made never did.
+		const fenced = await guardAll();
 		const started = [];
 		for (const slot of [...slots.values()]) {
 			if (slot.busy !== null) continue;
+			if (fenced.has(slot)) {
+				if (!ctx.assigned.has(slot.name)) slots.delete(slot.name);
+				continue;
+			}
 			const p = step(slot, ctx, t)
 				.catch((err) => log("resident_step_failed", { name: slot.name, code: codeOf(err), error: classOf(err) }))
 				.finally(() => {
@@ -902,11 +1192,17 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 
 	const api = {
 		/**
-		 * The first tick, then the 5-second timer. The first tick sweeps the resident namespace (`sweepVenue`) before any
-		 * lease is taken, then takes the leases and starts each resident fresh. Never throws.
+		 * THE GUARD's 5-second timer, then the first tick, then the tick's 5-second timer. The first tick sweeps the resident
+		 * namespace (`sweepVenue`) before any lease is taken, then takes the leases and starts each resident fresh. Never
+		 * throws.
 		 */
 		boot() {
 			booting ??= (async () => {
+				// THE GUARD first, so no tick, however long its steps take, ever holds a renew or a fence back.
+				if (!stopping && guardInterval === null) {
+					guardInterval = timers.setInterval(() => void guardAll().catch((err) => log("resident_guard_failed", { code: codeOf(err) })), RESIDENT_LEASE_RENEW_MS);
+					guardInterval?.unref?.();
+				}
 				try {
 					await tick();
 				} catch (err) {
@@ -923,7 +1219,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		/**
 		 * Stop every resident this worker runs (`worker-stop` unless told otherwise), in the stop order, with the shorter
 		 * grace, side by side, and give up every lease. Waits for a tick in flight, and every step and start it began,
-		 * first: nothing is started after it, and nothing it stops is started again. Joins the worker's closers.
+		 * first: nothing is started after it, and nothing it stops is started again. THE GUARD keeps renewing and fencing
+		 * until every resident is stopped, then ends. Joins the worker's closers.
 		 */
 		async stop({ reason = "worker-stop" } = {}) {
 			stopping = true;
@@ -936,7 +1233,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await Promise.all(
 				[...slots.values()].map(async (slot) => {
 					if (slot.run !== null) {
-						if (slot.lease !== null && (slot.leaseLost || !slot.lease.heldFor())) await selfFence(slot);
+						if (slot.lease !== null && (slot.leaseLost || !slot.lease.heldFor())) await fenceOnce(slot);
 						else await stopRun(slot, reason, { graceSeconds: RESIDENT_WORKER_STOP_GRACE_S });
 					}
 					set(slot, "stopped", reason);
@@ -944,6 +1241,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 					await release(slot);
 				}),
 			);
+			if (guardInterval !== null) timers.clearInterval(guardInterval);
+			guardInterval = null;
+			await Promise.all([...slots.values()].map((slot) => slot.guarding ?? Promise.resolve()));
 		},
 		/** The worker's closer: `stop` with `worker-stop`. */
 		close: () => api.stop({ reason: "worker-stop" }),

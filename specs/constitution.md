@@ -60,16 +60,18 @@ passing, on the record — issue #80.)
 
 ## CONST-ISOLATION-CONTAINER-PER-JOB
 
-- **AMENDED 2026-11-29 (#1136), LANDED in part 2026-11-29 (#1136)**: a FOURTH container shape, the resident service
+- **AMENDED 2026-11-29 (#1136), LANDED 2026-11-30 (#1136)**: a FOURTH container shape, the resident service
   (`REQ-RESIDENT-SERVICES`), is admitted by one sentence in the Statement, argued below in its own Why paragraph and
   asserted in its own Acceptance clause. It fails all four of the carve-out's tests, so it is an amendment of the
   Statement, not a carve-out. Its terms: one trust population (what its entry's `reads` lists), one kind of credential
   (a model key, a forge write credential, or neither, never both), mounts that are all per resident and none host-wide,
   its own `--internal` network with the proxy, CONNECT to port 443 of its own hosts plus the private endpoints its entry
   grants, nothing to steer it, and the job's isolation flags. Every restart is a fresh container, and no job ever runs
-  in one. The supervisor's build lands the shape for a resident that holds no credential (`worker/src/resident-supervisor.mjs`,
-  `worker/src/resident-container.mjs`); one declaring a model key or a forge write credential is refused before it
-  starts (`credentials-not-built`) until the spend and credentials build lands those terms.
+  in one. The supervisor's build landed the shape for a resident that holds no credential (`worker/src/resident-supervisor.mjs`,
+  `worker/src/resident-container.mjs`); the spend and credentials build (2026-11-30) lands the model side
+  (`worker/src/resident-segments.mjs`, `worker/src/resident-models.mjs`) and the writer side
+  (`worker/src/resident-credentials.mjs`), so an entry holding one kind of credential runs, and the loader still refuses
+  one that declares both.
 
 - **AMENDED 2026-11-18 (#919)**: A trigger may explicitly grant file secrets, adding one read-only per-attempt
   mount at `/run/secrets` on binding venues, or a read-only private copy at `/sandbox/secrets` on OpenShell.
@@ -93,7 +95,7 @@ passing, on the record — issue #80.)
   out of scope: the harness does not invoke it and grants it no job credentials. Its bounded tools and prompt-injection
   residual are described in `DES-ADMIN-VIA-PI-EXTENSION` and `SECURITY.md`. The constraint governs harness-invoked agents
   against untrusted input.
-  **The one exception to single use (AMENDED 2026-11-29, #1136, LANDED in part for residents without credentials)**: a resident service, a reviewed,
+  **The one exception to single use (AMENDED 2026-11-29, #1136, LANDED 2026-11-30, both sides included)**: a resident service, a reviewed,
   digest-pinned image that the worker starts, bounds and stops outside the job slots and that serves one trust
   population, keeps running between restarts instead of ending with one invocation (`REQ-RESIDENT-SERVICES`,
   `INT-RESIDENT-RUNTIME-CONTRACT`); every restart of it is a fresh container, and no job ever runs in one.
@@ -250,8 +252,8 @@ passing, on the record — issue #80.)
   live job the sandbox paragraph above already refused); probing at worker boot or per job (a container start
   for every boot or job to re-read what the table states and an operator can read on request).
 
-  **A FOURTH CONTAINER SHAPE, the resident service (issue #1136, LANDED in part 2026-11-29 for residents that hold no
-  credential; its credential and spend terms PROPOSED), meets NONE of the four tests,
+  **A FOURTH CONTAINER SHAPE, the resident service (issue #1136, LANDED 2026-11-29 for residents that hold no
+  credential, and 2026-11-30 with its credential and spend terms), meets NONE of the four tests,
   and that is why the Statement is amended rather than read around.** A resident is an operator-reviewed container that
   the worker named in its entry starts outside the job slots, keeps inside the host budget and stops
   (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`). It is the runner hosting the operator's own pi extension command
@@ -293,8 +295,11 @@ passing, on the record — issue #80.)
   provider key is an environment variable in its container, as a job's is (`CONST-TOKEN-SCOPED-PER-JOB`'s provider-key
   exception, extended to a resident under its day hold). A process inside can therefore call the provider outside the
   meter with that key, or forge an exit line that reports less than it spent; that is `OQ-003`'s adversarial half,
-  now for a day per container instead of a job's minutes, and `OQ-062` records it. The bounds are the provider
-  account's own limits and the segment's settlement at its reservation whenever no verified line arrives. **Rejected on
+  now for a day per container instead of a job's minutes, and `OQ-062` records it. For those two the provider
+  account's own limits are the ONLY bound: the segment's cap inside the runner judges only the calls made through the
+  runtime it meters, and a forged line verifies like a true one. The cap bounds the meter's own calls, and the
+  segment's settlement at its reservation whenever no verified line arrives (built 2026-11-30: `residentSettlement` in
+  `worker/src/resident-segments.mjs`) bounds a container that writes no line. **Rejected on
   the record**: a host-side model hop (provider plaintext would pass through the worker, only Anthropic- and
   OpenAI-style APIs would be served, decision models have no such protocol, and the socket's reachability differs per
   venue); mounting the run-record directory (host-wide, and it holds raw job logs under `PI_CAPTURE_JOB_LOGS=1`); a
@@ -417,7 +422,9 @@ passing, on the record — issue #80.)
   tool can start one, and every container and network is removed when the read ends (or, if that run was
   interrupted, by the next).
   **Given a resident** (`INT-RESIDENT-RUNTIME-CONTRACT`, AMENDED 2026-11-29, #1136, asserted 2026-11-29 for a resident
-  that holds no credential by `worker/test/resident-container.test.mjs` and `resident-supervisor.test.mjs`), which is not a
+  that holds no credential by `worker/test/resident-container.test.mjs` and `resident-supervisor.test.mjs`, and
+  2026-11-30 for both credential sides by the same files: a writer's drop and file secrets read-only, its token bare, and
+  `residentEnv` refusing a forge token beside a provider key or a model list), which is not a
   job and is asserted separately: its argv carries every member of `ISOLATION_FLAGS`, `--read-only` and a tmpfs `/tmp`,
   and no `-p`, `-t` or `--privileged`; its mounts are exactly the per-resident list above, each its own (its entry's
   `folder`, or a directory under `<residentsDir>/<name>/`) or an exchange directory that both partner entries declare,
@@ -1232,13 +1239,14 @@ passing, on the record — issue #80.)
   of each call's worst cost, so what a job can spend is bounded before it runs; the residuals where a charge can
   pass that bound are named in `DES-DOLLAR-RESERVE-AND-SETTLE`. This constraint governs the **ordering**, which is
   the same for both ledgers.
-  **For a resident the run is a segment (AMENDED 2026-11-29, #1136, PROPOSED, spec only)**: one container lifetime,
+  **For a resident the run is a segment (AMENDED 2026-11-29, #1136, LANDED 2026-11-30)**: one container lifetime,
   ending at 00:00:00 UTC at the latest (`REQ-RESIDENT-SERVICES`). Its dollar hold is reserved before that container
   starts and is that container's cost cap, enforced before each call as a job's is. With a verified exit line it is
   replaced by what the cost guard charged the settled calls plus the pre-call bound of each call that was never
   answered or was still in flight, never above the reservation through those bounds and never below what was charged;
   without a verified line, by the whole reservation (`DES-RESIDENT-SUPERVISOR`, "Settlement"). That per-call floor is
-  for resident segments only: a job keeps the rule above.
+  for resident segments only: a job keeps the rule above. Built (`makeResidentSegments` and `residentSettlement` in
+  `worker/src/resident-segments.mjs`, called by `worker/src/resident-supervisor.mjs`).
 - **Why**: The ordering **is** the mechanism. Check-after-spend means fifty junk triggers cost fifty jobs
   of real money before the cap engages, which is the exact scenario the cap exists for. Adopted from
   pi-routines, the one idea worth taking from it, whose README states the principle exactly: the cap is
@@ -1293,7 +1301,7 @@ passing, on the record — issue #80.)
   The ordering is UNCHANGED: every refusal a recovery can give (the cap, a superseded run, an absent or foreign
   checkpoint, the store, the image's `recover` capability) runs before its mint, its clone, the token-cap read and
   every reserve.
-  **A resident spends in segments, and its floor is per call (AMENDED 2026-11-29, #1136, PROPOSED, spec only).** A
+  **A resident spends in segments, and its floor is per call (AMENDED 2026-11-29, #1136, LANDED 2026-11-30).** A
   resident lives for days, so "before an agent run begins" needs a run with a beginning and an end: that is the
   segment, exactly one container lifetime, which the supervisor ends at 00:00:00 UTC at the latest and also on a
   restart, a crash, a pause, a lost lease or a spent hold. Its hold is the entry's day hold less what that resident's
@@ -1305,9 +1313,13 @@ passing, on the record — issue #80.)
   and for a job of minutes that whole reservation is a small, honest overcharge. For a segment it is a day's hold, so
   one stream cut by the provider, or one call in flight at the 00:00 stop, would charge a day's money for a few cents
   of doubt. With a verified line the doubt is priced call by call instead: each such call at its own pre-call bound,
-  the same bound the cap judged it by before it was sent, which is the most that call was admitted to spend. Without
-  a verified line nothing is priced and the whole reservation stands, so a resident that crashes, is killed or loses
-  its worker pays its hold, as a job does. A spent hold ends the segment, and the next container that UTC day runs
+  the same bound the cap judged it by before it was sent, which is the most that call was admitted to spend. CORRECTED
+  2026-11-30 (#1136): call by call only where the line can price the call; a call the cost guard already charged its
+  whole bound (an answer with no cost, which every failed classify on a decision model is, or broken usage) settles at
+  that charge, and a doubt the line cannot price call by call (compat entries judged displaced, child processes the
+  meter could not count, an absent counter) still settles at the whole reservation (`DES-RESIDENT-SUPERVISOR`,
+  "Settlement"). Without a verified line nothing is priced and the whole reservation stands, so a resident that
+  crashes, is killed or loses its worker pays its hold, as a job does. A spent hold ends the segment, and the next container that UTC day runs
   without the model key. **What verified means for a segment**: a line signed with that container's own exit key
   whose code is the container's exit code, so a resident's image must declare `exitAuth`. A line written after the
   worker's own SIGTERM (exit 143) counts, because the worker sent the signal and the runner writes its signed line at
@@ -1318,7 +1330,8 @@ passing, on the record — issue #80.)
 - **Acceptance**: Given the cap is exhausted, a new trigger consumes zero provider tokens and comments
   on the issue. Given a dollar window is exhausted, a new trigger consumes zero provider tokens. A deployment
   with no usable provider credential refuses before minting a token, cloning a repository or reserving a slot.
-  **Given a resident (PROPOSED, spec only, #1136)**: its segment's hold is reserved before its container starts and
+  **Given a resident (LANDED 2026-11-30, #1136, asserted by `worker/test/resident-segments.test.mjs` and
+  `resident-supervisor.test.mjs`)**: its segment's hold is reserved before its container starts and
   is that container's cost cap; given a spent hold, the next container that UTC day carries no model key; given a
   segment that ends without a verified exit line, it settles at its reservation; and given one segment opened at
   23:59:59 UTC, it settles into that day's windows.
@@ -1629,7 +1642,7 @@ passing, on the record — issue #80.)
   job then carries a token able to lift branch protection; that fallback is the residual `OQ-043` records,
   and doctor warns while it is in use.
 
-  **A resident's credentials (AMENDED 2026-11-29, #1136, PROPOSED, spec only).** A resident (`REQ-RESIDENT-SERVICES`)
+  **A resident's credentials (AMENDED 2026-11-29, #1136, LANDED 2026-11-30).** A resident (`REQ-RESIDENT-SERVICES`)
   holds ONE kind of credential: a provider key, or a forge write token, or neither, never both; the loader refuses an
   entry that declares both (`INT-RESIDENTS-BLOCK`). **The writer side's forge token is the operator's own, never
   pi-dispatch's**: it comes from the operator's own installed GitHub App through a renewable secret profile on the host,
@@ -1643,15 +1656,27 @@ passing, on the record — issue #80.)
   renewed token only under the GitHub names. No private key or refresh grant enters the container; the resolver stays on
   the host. The model side's provider keys are resolved at each container start, so a rotation reaches it at least
   daily, and they are bare `-e NAME` on the client's argv as a job's are (issue #1114); they leave with the container,
-  so a stop is what withdraws them. Subscriptions are refused for residents (`OQ-062`).
+  so a stop is what withdraws them. Subscriptions are refused for residents (`OQ-062`). **How the operator's own App
+  is told apart from pi-dispatch's, as built** (`worker/src/resident-credentials.mjs`, `worker/src/secret-profiles.mjs`):
+  the renewable profile is declared in its own variable, `PI_RENEWABLE_PROFILES`, in the worker's environment only,
+  never the settings overlay; its resolver runs on the host with the resident's name as its one argument and the
+  worker's environment WITHOUT pi-dispatch's own forge credentials (every forge's minted token names, the receiver-only
+  token, the App's id, installation, key and key path, and the PAT variable, `ownForgeVariables`), so it cannot mint
+  from pi-dispatch's App through what it inherits; and its answer is refused when its token is not shaped as an App
+  installation token (`ghs_`), is the value of one of those variables in the worker's environment, or was minted by
+  the worker's own GitHub App auth (`expiryOf`), when its `expiresAt` is more than 65 minutes away or within two minutes,
+  and when the answer is anything but one JSON object of `token` and `expiresAt` (`judgeRenewableAnswer`). A resolver
+  that reads pi-dispatch's App key from disk itself is not prevented: that is the operator's obligation under (b), and
+  `OQ-062` records it. The withdrawal revokes every token handed to that container that has not run out, each with
+  itself, waiting at most 2 s (`RESIDENT_REVOKE_BOUND_MS`) before the stop goes on.
 - **Why**: The credential's short **expiry** — not its capabilities — is the blast-radius bound for the
   case where an injected agent exfiltrates its environment, which is a *when*, not an *if*. A broad,
   long-lived classic PAT makes one successful injection permanent and multi-repo, which is why it is
   excluded. The provider API key is the acknowledged exception: it cannot be scoped because the agent
   cannot function without it, so it is bounded by a provider-side spend limit instead of by scope. That
   asymmetry is deliberate and documented rather than pretended away.
-  **The exception extends to a model-side resident under its day hold (AMENDED 2026-11-29, #1136, PROPOSED, spec
-  only)**: its key sits in its container's environment for up to a UTC day per container rather than a job's minutes,
+  **The exception extends to a model-side resident under its day hold (AMENDED 2026-11-29, #1136, LANDED
+  2026-11-30)**: its key sits in its container's environment for up to a UTC day per container rather than a job's minutes,
   bounded by the segment's cost cap inside the process, the provider-side limit outside it, and the segment's settlement
   at its reservation when no verified line arrives. A process inside can use the key outside the meter, which is
   `OQ-003`'s adversarial half for a day; `OQ-062` records it. The either/or rule exists so that such a process never
@@ -1699,7 +1724,8 @@ passing, on the record — issue #80.)
   deployment must supply a **project**-scoped token, narrowed to the one project it services, and rotate
   it — the expiry bound this constraint names as the blast-radius limit is the operator's to enforce
   there, because no GitLab mechanism enforces it for them.
-  (c) **Given a resident (PROPOSED, spec only, #1136)**: an entry declaring both a model credential and a forge write
+  (c) **Given a resident (LANDED 2026-11-30, #1136, asserted by `worker/test/residents.test.mjs`,
+  `resident-credentials.test.mjs` and `resident-supervisor.test.mjs`)**: an entry declaring both a model credential and a forge write
   credential is refused at load; a writer's token is refused when its `expiresAt` is more than 65 minutes away; given a
   withdrawal, the drop carries `forge: null` at the next `seq` before the container stops; and no resident's environment
   holds pi-dispatch's own App token. A writer's App installation scope is an operator obligation under (b).
@@ -1804,6 +1830,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1136) | The spend and credentials build: a resident holds one kind of credential and spends in segments. **AMENDED, LANDED: `CONST-ISOLATION-CONTAINER-PER-JOB`**: the dated bullet, the Statement sentence and the Why paragraph are LANDED with both credential sides, so an entry holding one kind of credential runs and `credentials-not-built` is left to a worker of the earlier release; CORRECTED, the runner meter's failure modes: for code that calls the provider outside the meter or forges a line, the provider account's own limit is the only bound, since the segment's cap judges only calls made through the runtime it meters and a forged line verifies; the cap bounds the meter's own calls and the settlement at the reservation a container with no verified line; the "Given a resident" Acceptance clause is asserted for both sides (a writer's drop and file secrets read-only, its token bare, a forge token refused beside a provider key or a model list). **AMENDED, LANDED: `CONST-BUDGET-BEFORE-TOKENS`**: the segment, its reserve before its container and its per-call floor, with its Acceptance clause; CORRECTED, per call only where the line prices a call: a call the cost guard already charged its whole bound (an answer with no cost, which every failed classify on a decision model is, or broken usage) settles at that charge, and compat entries judged displaced, child processes the meter could not count and an absent counter settle at the reservation. **AMENDED, LANDED: `CONST-TOKEN-SCOPED-PER-JOB`**: a resident's credentials, the provider-key exception extended to a model-side resident under its day hold, and Acceptance (c); NEW, how the operator's own App is told apart from pi-dispatch's as built: its own env-only variable `PI_RENEWABLE_PROFILES`, the resolver run without pi-dispatch's own forge credentials, and an answer refused unless it is one JSON object holding an installation token (`ghs_`) more than two and at most 65 minutes ahead that is neither a value of pi-dispatch's forge variables nor minted by its own App; a resolver that reads pi-dispatch's App key from disk is the operator's obligation and `OQ-062`'s; the withdrawal revokes every live token, waiting at most 2 s. **UNCHANGED, checked**: `CONST-EGRESS-POLICY-IN-THE-ARGV` (a model-side resident lists its provider's host in its own egress; the grant file and static lines are unchanged), `CONST-MERGE-NEVER-AUTOMATIC` (no resident path merges or approves), `CONST-RETRY-INFRA-ONLY` (a restart or a renewal retries no paid call), `CONST-TRIGGER-AUTHOR-GATE` (a writer's label stays the operator's App's delegated approval), `CONST-VENUE-EGRESS-LAYER`. **Code evidence**: worker/src/resident-credentials.mjs -> makeResidentCredentials, renewableResolverEnv, ownForgeVariables, heldByWorker, revokeInstallationToken, RESIDENT_REVOKE_BOUND_MS; worker/src/secret-profiles.mjs -> parseRenewableProfiles, judgeRenewableAnswer, RENEWABLE_MAX_AHEAD_MS; worker/src/resident-segments.mjs -> makeResidentSegments, residentSettlement, RESIDENT_FLOOR_RULES; worker/src/resident-models.mjs -> resolveResidentModelKeys; worker/src/resident-container.mjs -> residentEnv; worker/src/resident-supervisor.mjs -> makeResidentSupervisor; image/runner/src/resident.mjs -> residentExitFields. |
 | 2026-11-29 (#1136) | The resident supervisor's build, for residents that hold no credential. **AMENDED: `CONST-ISOLATION-CONTAINER-PER-JOB`**: the dated bullet, the Statement sentence, the Why paragraph and the "Given a resident" Acceptance clause are LANDED in part: the fourth container shape runs for an entry that holds no credential, and one declaring a model key or a forge write credential is refused before its start (`credentials-not-built`) until the spend and credentials build. **AMENDED: `CONST-EGRESS-POLICY-IN-THE-ARGV`**: the resident's grant file (marker and host lines), the `pi_resident` external ACL and the static lines are LANDED; the readiness check also asks the helper inside the proxy a resident's question through a probe grant, so a helper from before residents refuses the start; CORRECTED: the ACL's rule order is measured once on Docker 27.5; the helper's load, and a helper that errors or times out reading as "not a resident" (bounded by the job allowlist), stay residuals. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` and `CONST-TOKEN-SCOPED-PER-JOB` (their resident terms stay PROPOSED for the spend and credentials build; nothing here reserves, holds a key or a token), `CONST-MERGE-NEVER-AUTOMATIC` (no resident path merges or approves), `CONST-RETRY-INFRA-ONLY` (a restart is supervision of one container, never a retry of a paid call), `CONST-VENUE-EGRESS-LAYER` (the OpenShell venues are refused for residents at load), `CONST-TRIGGER-AUTHOR-GATE`. **Code evidence**: worker/src/resident-container.mjs -> buildResidentRunArgs, residentEnv, runResidentContainer, makeResidentRunner; worker/src/resident-supervisor.mjs -> makeResidentSupervisor; worker/src/resident-egress.mjs -> makeResidentEgress; worker/src/endpoint-grants.mjs -> residentGrantText, grantOnAttach; worker/src/private-endpoints.mjs -> RESIDENT_INCLUDE_LINES, includeHasResidentRules, renderPrivateInclude; deploy/egress-endpoint-grant. |
 | 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **AMENDED, PROPOSED: `CONST-ISOLATION-CONTAINER-PER-JOB`**, a dated bullet, one Statement sentence (the resident service is the one exception to single use: a reviewed, digest-pinned image, started, bounded and stopped by the worker outside the job slots, serving one trust population; every restart a fresh container, no job ever in one), a Why paragraph for the FOURTH CONTAINER SHAPE, which meets none of the four tests and is admitted on its own terms (one trust population, one kind of credential, mounts all per resident and none host-wide, its own `--internal` network with CONNECT to 443 of its own hosts plus the private endpoints its entry grants, nothing to steer it, the job's flags), what still holds (no job or resident container is ever `docker exec`ed into), the runner meter's stated failure modes and the rejected alternatives, and a separate "Given a resident" Acceptance clause. The rejection of keeping a job alive for `docker exec` stays as it was. **AMENDED, PROPOSED: `CONST-BUDGET-BEFORE-TOKENS`**, a Statement sentence, a Why paragraph and an Acceptance sentence: a resident's run is a segment (one container lifetime, ending at 00:00:00 UTC at the latest), reserved before the container starts as its cost cap, settled with a verified line at the guard's charge plus each unanswered or in-flight call's pre-call bound, capped at the reservation, and without one at the reservation; the per-call floor is for residents only; verified means signed with the container's own key (`exitAuth`) with the container's exit code, and a line written after the worker's own SIGTERM counts, the second place a segment differs from a job. **AMENDED, PROPOSED: `CONST-TOKEN-SCOPED-PER-JOB`**, a Statement paragraph, a Why sentence and Acceptance (c): the either/or rule, the writer's token from the operator's own App through a renewable profile (expiry at most 65 minutes away, renewed through the drop, `forge: null` then revocation on withdrawal, audited, scope an operator obligation, `github.com` only), a model key leaving with its container, and the provider-key exception extended to a model-side resident under its day hold. **AMENDED, PROPOSED: `CONST-EGRESS-POLICY-IN-THE-ARGV`**, a dated paragraph, an Acceptance sentence and two traces: the #918 grant file gains a second use, a resident's marker line and host list, answered by a second external ACL over the same helper family (`pi_resident`, format `%>la %DST`) behind static lines in the rendered private include placed before `http_access allow CONNECT allowed`, so a change to the block rewrites only the grant file; a running configuration without those lines refuses the resident (`egress-not-ready`). **CORRECTED: `CONST-TRIGGER-AUTHOR-GATE`**, a delegated-label clarification true today: the label arm refuses only a missing sender id and our own identity (receiver/src/filter.mjs, `filter` steps (0) and (1), `routeIssueLabel`), so another installed App's label is approval delegated by its installer and passes every existing gate; pi-dispatch's own App is never a delegate. Statement UNCHANGED, checked. Residuals in the new `OQ-062`. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (no resident path merges or approves), `CONST-VENUE-EGRESS-LAYER` (OpenShell venues are refused for residents), `CONST-ISSUE-TEXT-IS-DATA` (what a resident reads is its operator code's input; pi-dispatch hands it no prompt), `CONST-RETRY-INFRA-ONLY` (restart and crash-loop are supervision of one container, never a retry of a paid call), `CONST-PI-VERSION-PINNED` (a resident image is an operator-built image, as `run.image` is, `OQ-012`), `CONST-HMAC-OVER-RAW-BODY`, `CONST-NO-CONTEXT-FILES-MANDATORY`, `CONST-PERSONA-IN-CACHED-PREFIX`. |
 | 2026-11-29 (#917) | AMENDED: `CONST-ISSUE-TEXT-IS-DATA`, a Questions clause: a question an earlier run asked and the answer a person gave are data, the answer the comment the data region quotes and the question a fenced section below it in each of the four prompt builders, and event.json's `question`. `CONST-TRIGGER-AUTHOR-GATE`, a Question answers clause: an answer is an ordinary comment-trigger job through the gate unchanged, and its continuation a job of the asking trigger. `CONST-RETRY-INFRA-ONLY`, a Questions clause: a fresh-mode ask is a success, a withdrawal counts only on a completed exit, and every question refusal at pickup is returned before spend. UNCHANGED, checked: `CONST-BUDGET-BEFORE-TOKENS` (answers and continuations are judged before the mint and every reserve), `CONST-MERGE-NEVER-AUTOMATIC`. **Code evidence**: worker/src/prompt-fence.mjs -> withQuestion; worker/src/github-prompt.mjs, gitlab-prompt.mjs, forgejo-prompt.mjs, azure-prompt.mjs; worker/src/prepare-github.mjs; worker/src/processor.mjs -> runJobInner; worker/src/question-runtime.mjs -> isAnswerCandidate. |

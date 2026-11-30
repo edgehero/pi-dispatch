@@ -404,13 +404,29 @@ test("the policy counters (issues #501, #502) survive the rebuild, in emission o
 	// an honest zero. Each one asserted by name, so dropping any single entry fails here.
 	const policy = { costCapMicros: 2_000_000, costRefused: 1, boundExceeded: 0, longContext: 2, costUnjudged: 4, costUnanswered: 5, modelRefused: 3 };
 	const at = TOKEN_KEYS.indexOf("costCapMicros");
-	assert.deepEqual(TOKEN_KEYS.slice(at, at + 7), Object.keys(policy), "appended after unpriced, in the runner's emission order");
+	// Issue #1136: a resident's two bounds sit between costUnanswered and modelRefused, where its cost guard writes them;
+	// a job's line never carries them, so its policy keys still round-trip in this order.
+	assert.deepEqual(TOKEN_KEYS.slice(at, at + 9).filter((key) => key !== "unansweredBoundMicros" && key !== "inflightBoundMicros"), Object.keys(policy), "appended after unpriced, in the runner's emission order");
 	const metered = { input: 1, output: 2, total: 3, cost: 0.5, metered: true, rootTotal: 3, otherTotal: 0, looseTotal: 0, sessions: 1, calls: 4, unresolved: 0, unpriced: 0, ...policy };
 	const out = parseExitTokens(`{"event":"exit","tokens":${JSON.stringify(metered)}}`);
 	assert.equal(JSON.stringify(out), JSON.stringify(metered), "byte-identical round trip, key order included");
 	for (const key of Object.keys(policy)) assert.equal(out[key], policy[key], key);
 	assert.equal(parseExitTokens('{"event":"exit","tokens":{"total":1,"costRefused":"many"}}').costRefused, undefined, "a string in a policy slot is dropped like any other");
 	assert.ok(Object.isFrozen(TOKEN_KEYS));
+});
+
+test("issue #1136's two bounds survive the rebuild right after costUnanswered, numbers only, and an absent one stays absent", () => {
+	// A resident's segment settles by them (DES-RESIDENT-SUPERVISOR, "Settlement"): dropped, they would read as an honest 0.
+	const at = TOKEN_KEYS.indexOf("costUnanswered");
+	assert.deepEqual(TOKEN_KEYS.slice(at, at + 4), ["costUnanswered", "unansweredBoundMicros", "inflightBoundMicros", "modelRefused"], "where the cost guard writes them, the runner's emission order");
+	const resident = { input: 1, output: 2, total: 3, cost: 0, metered: true, rootTotal: 3, otherTotal: 0, looseTotal: 0, sessions: 1, calls: 2, unresolved: 1, unpriced: 0, childTotal: 0, childProcesses: 0, unmeteredChildren: 0, costUnreported: 0, costCapMicros: 2_000_000, costRefused: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 1, unansweredBoundMicros: 9_416, inflightBoundMicros: 502, modelRefused: 0, costChargedMicros: 0, costLiftedMicros: 0, costWaited: 0, costWarned: 0, turnsWarned: 0 };
+	const out = parseExitTokens(`{"event":"exit","tokens":${JSON.stringify(resident)}}`);
+	assert.equal(JSON.stringify(out), JSON.stringify(resident), "byte-identical round trip, key order included");
+	const unknown = { ...resident };
+	delete unknown.inflightBoundMicros;
+	assert.equal(Object.hasOwn(parseExitTokens(`{"event":"exit","tokens":${JSON.stringify(unknown)}}`), "inflightBoundMicros"), false, "a bound the runner left out is unknown, never 0");
+	const odd = parseExitTokens('{"event":"exit","tokens":{"total":1,"unansweredBoundMicros":"many","inflightBoundMicros":null}}');
+	assert.deepEqual([Object.hasOwn(odd, "unansweredBoundMicros"), Object.hasOwn(odd, "inflightBoundMicros")], [false, false], "numbers only");
 });
 
 test("issue #985's cap keys survive the rebuild after modelRefused, in the runner's order, numbers only, with or without a model list, and are no floor counters", () => {
@@ -428,8 +444,16 @@ test("issue #985's cap keys survive the rebuild after modelRefused, in the runne
 	assert.deepEqual(Object.keys(Object.fromEntries(older.filter((key) => Object.hasOwn({ ...capped, ...charged }, key)).map((key) => [key, 1]))).includes("costWarned"), false);
 });
 
+test("a keyless resident's keylessRefused survives the rebuild last, numbers only, and a line without it keeps its keys (#1136)", () => {
+	assert.equal(TOKEN_KEYS.at(-1), "keylessRefused", "the runner writes it last, after issue #1055's two");
+	const keyless = { input: 0, output: 0, total: 0, cost: 0, metered: true, rootTotal: 0, otherTotal: 0, looseTotal: 0, sessions: 1, calls: 0, unresolved: 0, unpriced: 0, costCapMicros: 0, costRefused: 1, turnsWarned: 0, keylessRefused: 41 };
+	assert.deepEqual(parseExitTokens(`{"event":"exit","tokens":${JSON.stringify(keyless)}}`), keyless, "kept, in the runner's order");
+	assert.equal(Object.hasOwn(parseExitTokens('{"event":"exit","tokens":{"total":1,"keylessRefused":"41"}}'), "keylessRefused"), false, "numbers only");
+	assert.equal(Object.hasOwn(parseExitTokens('{"event":"exit","tokens":{"total":1}}'), "keylessRefused"), false, "absent on every other line");
+});
+
 test("issue #1055's turnsWarned and timeWarned survive the rebuild last, after costWarned, under a cap or not, numbers only, and a worker before them drops them", () => {
-	assert.deepEqual(TOKEN_KEYS.slice(-3), ["costWarned", "turnsWarned", "timeWarned"], "the last two, after issue #985's keys");
+	assert.deepEqual(TOKEN_KEYS.slice(TOKEN_KEYS.indexOf("costWarned"), TOKEN_KEYS.indexOf("costWarned") + 3), ["costWarned", "turnsWarned", "timeWarned"], "the two, after issue #985's keys");
 	const plain = { input: 1, output: 2, total: 3, cost: 0.01, metered: true, rootTotal: 3, otherTotal: 0, looseTotal: 0, sessions: 1, calls: 2, unresolved: 0, unpriced: 0, turnsWarned: 1, timeWarned: 0 };
 	const capped = { input: 1, output: 2, total: 3, cost: 0.26, metered: true, rootTotal: 3, otherTotal: 0, looseTotal: 0, sessions: 1, calls: 4, unresolved: 0, unpriced: 0, childTotal: 0, childProcesses: 0, unmeteredChildren: 0, costUnreported: 0, costCapMicros: 2_000_000, costRefused: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costChargedMicros: 1, costLiftedMicros: 0, costWaited: 0, costWarned: 0, turnsWarned: 1 };
 	const fallback = { input: 1, output: 2, total: 3, cost: 0, metered: false, turnsWarned: 0 };

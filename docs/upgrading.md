@@ -482,8 +482,10 @@ the trigger asked the change withdraws ([the edit preview](console.md#what-a-tri
 ### Unreleased: resident services, supervised outside the job slots (#1136)
 
 A worker runs the [residents](residents.md) its triggers file names for it: long-running containers outside the job
-slots, held to their own egress, folder and mounts. This release runs residents that hold no credential; an entry with
-a model key or a forge token is refused before it starts. A deployment that declares none keeps working through a plain
+slots, held to their own egress, folder and mounts. A resident holds one kind of credential or none: provider keys
+spent against a day hold in segments, or a renewable GitHub token of the operator's own App, renewed while it runs and
+withdrawn before every stop. The supervisor and the credentials and spend ship together in this release, with the job
+image of the same release. A deployment that declares none keeps working through a plain
 upgrade with no new step: no resident container, network or Valkey key exists, and the worker lists and reads nothing
 for them. What changes for every deployment is the egress proxy's include, once it is rendered again (by
 `pi-dispatch egress render`, or a fresh `pi-dispatch init`): it ends with the residents' static lines, and the grant
@@ -492,12 +494,13 @@ helper is then asked on every request a job makes. A job's reach is unchanged (m
 | Stored state | What changes and how to move it |
 |---|---|
 | Triggers file | A `residents` block needs version 14. **The order**: every worker first, then every receiver, then the console, and only then add the block. An older worker holds every job while the file is stamped 14 (`newer_release_hold`); an older receiver keeps its last good file on a live reload and refuses to start on a restart; an older console refuses to write the file. Going back: remove the block before you start an older worker, or it holds every job. |
-| Valkey keys | New `resident:paused` (back it up), `resident:lease:<name>` and `resident:gen:<name>` (ephemeral), `resident:status:<name>` and `resident:segments:<name>` (derived), and, for the spend release, `resident:budget-days:<name>` and `resident:budget:<name>:<day>` ([backup](backup.md)). Nothing to migrate. |
+| Valkey keys | New `resident:paused` (back it up), `resident:lease:<name>` and `resident:gen:<name>` (ephemeral), `resident:status:<name>` and `resident:segments:<name>` (derived), and, for a model-side resident, `resident:budget-days:<name>` and `resident:budget:<name>:<day>` (back them up, as `run:budget:*`; [backup](backup.md)), whose `spent` field keeps the rest of a spent day keyless. Nothing to migrate. |
 | Logs folder | A new `residents/` folder: each segment's record and log (`<name>.s<n>.json`, `.log`), and `residents/audit/YYYY-MM.jsonl`, pruned on `PI_LOG_RETENTION_DAYS` (each resident's newest record stays). |
-| Residents folder | New `PI_RESIDENTS_DIR` (by default beside the jobs folder), one `0700` folder per resident with its heartbeat folder and its feed copy, made at its first start. |
+| Residents folder | New `PI_RESIDENTS_DIR` (by default beside the jobs folder), one `0700` folder per resident with its heartbeat folder and its feed copy, made at its first start, and a model-side resident's `models.json` copy or a writer's credential drop and file secrets. |
+| Audit file | Each writer's token renewal and withdrawal is a line of `residents/audit/YYYY-MM.jsonl`, beside the starts, stops and pauses. |
 | Egress proxy | The private include now ends with the residents' static lines, and the grant helper answers their questions. Before you add a resident, run `pi-dispatch up` (it puts the package's helper back), then `pi-dispatch egress render` and the reload it prints. A render now runs the helper inside the proxy before it writes a changed include even with no private endpoint declared, since the residents' lines ask it on every request; with nothing declared a helper that does not answer leaves the include as it is (said) and refuses nothing. Until then a resident is refused (`egress-not-ready`); jobs are not affected. Between the render and squid's reload the file holds the new lines while squid still runs the old include, and a resident started in that gap has a job's reach until the reload, so reload right after the render. |
-| Settings | New `PI_RESIDENTS_DIR`, `PI_RESIDENT_MAX_MEMORY` (4g) and `PI_RESIDENT_MAX_CPUS` (2). |
-| Release together | The worker, the receiver, the console and the **job image** move together: a resident's image is built from the job image of the same release, which declares the `resident` capability, and the worker refuses an image without it (`image-capability`). |
+| Settings | New `PI_RESIDENTS_DIR`, `PI_RESIDENT_MAX_MEMORY` (4g) and `PI_RESIDENT_MAX_CPUS` (2), and `PI_RENEWABLE_PROFILES` (env only), the resolvers of a writer's renewable token. |
+| Release together | The worker, the receiver, the console and the **job image** move together: a resident's image is built from the job image of the same release, which declares the `resident` capability, and the worker refuses an image without it (`image-capability`), or without `credentialRefresh` for a writer. Only that job image ends a segment on a spent hold, restricts a resident to its listed models (and a resident that lists none, its pi children included), carries the exit line's `unansweredBoundMicros`, `inflightBoundMicros` and `keylessRefused`, goes on past a refused call for the keyless rest of a spent day, and removes a writer's token on a withdrawal. |
 | Host budget | Each resident's size comes off the host budget the jobs see from the moment it passes its start's budget check, while it runs and while it waits to restart, until it is refused, paused, stopped as a crash loop or stopped, and while another process on this host holds its lease. On a full host the jobs see less room once a resident runs. Doctor's budget line and its CPU quota line say the same budget. |
 
 ### Unreleased: a job lifecycle feed in the logs folder (#1136)

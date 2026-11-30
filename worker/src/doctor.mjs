@@ -11138,7 +11138,11 @@ async function defaultReadResidents({ url, names }) {
 	client.on("error", () => {});
 	try {
 		await connectWithin(client, CAPACITY_CONNECT_TIMEOUT_MS);
-		return await readResidents(client, names);
+		// Issue #1136: each resident's spend today, from its day ledger (only a model-side resident has one), read by the one
+		// read the CLI and the console use.
+		const read = await readResidents(client, names, { spendFor: names, now: Date.now() });
+		const spend = Object.fromEntries(read.residents.filter((row) => row.spend !== undefined).map((row) => [row.name, row.spend]));
+		return { ...read, spend };
 	} finally {
 		try {
 			client.disconnect();

@@ -665,6 +665,38 @@ Linux the worker hashes the address it pins a local Valkey to, so where `VALKEY_
 (`localhost`), or a worker names it by another host or address than the console does, the records keep the end-time
 rule, and a run that crosses midnight can still show a reconciliation mismatch.
 
+### A resident's day hold
+
+A model-side [resident](residents.md#the-model-side-keys-and-a-day-hold) spends against its entry's `dayHoldUsd`, at
+most the deployment's day cap, in segments: one container's life each, ending at 00:00:00 UTC at the latest. Each
+segment reserves the day hold less what that day's segments settled or still hold, through the same windows a job's
+reservation goes through (the deployment's, the folder's scoped row, the project's row and each listed model's row,
+with no envelope share), and that reservation is the container's cap. The runner refuses a call before it is sent when
+it would pass the cap.
+
+A segment settles differently from a job's run, because a day-long container would otherwise pay its whole hold for one
+cut stream:
+
+- With the container's own signed exit line (one written after the worker's own stop counts), it settles at what the
+  runner charged, plus each unanswered or in-flight call's own pre-call bound, and those bounds never take it past the
+  reservation: `max(C, min(R, C + U + I))`, where `C` is `costChargedMicros`, `U` is `unansweredBoundMicros`, `I` is
+  `inflightBoundMicros` and `R` the reservation. Its basis is `per-call`.
+- A counter the runner cannot account call by call (a pi child it could not meter, a call it could not judge) settles at
+  the reservation, and so does a counter the line does not carry.
+- Without a verified line (a crash, a kill, a worker that died), it settles at the reservation (`settled-crashed`), and
+  the next holder of the resident's lease settles a hold still open the same way. The day's first segment reserves the
+  whole day hold, so one crash can spend the rest of the day's hold and leave the resident keyless until 00:00:00 UTC.
+
+Each model's window is charged that model's own cost from the line's usage rows, plus the segment's `U` and `I` and
+the part of `C` the rows do not carry, never more than the segment settled; without a verified line it keeps the
+reservation. The day's holds live in `resident:budget:<name>:<day>` and the days still holding one in
+`resident:budget-days:<name>` ([backup](backup.md#what-the-valkey-volume-holds)). When the cap has no room for a call
+(its `over-cap` and `final-payload` refusals) the segment ends (`resident-hold-spent`), the day is marked spent in its
+hash, and the resident runs keyless, with a cap of 0, until 00:00:00 UTC opens a new hold, whichever worker runs it.
+The cap's other refusals (`unboundable`, `external`, `turn`) spend nothing: they end the segment `cost-cap`, exit 2,
+which pauses the resident until a person resumes it. `pi-dispatch resident list` and doctor show each model-side
+resident's day: its hold, settled and held.
+
 ### What the caps do not cover
 
 These are known gaps. Most are named in the specs ([DES](../specs/design.md#des-dollar-reserve-and-settle)); #544

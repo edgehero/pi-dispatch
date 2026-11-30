@@ -6,11 +6,17 @@ folder, reads the lifecycle lines of the jobs it follows from its own copy of th
 lock and no job's limits. A controller that reacts to job ends in seconds is the case it is made for: as a cron job it
 would start a container every few minutes and spend most of its slot time doing nothing.
 
-This release runs residents that hold **no credential**: no model key and no forge token. An entry that names
-`models`, `secrets`, `secretsProfile`, `dayHoldUsd`, `forge` or `secretFiles` loads (the file is judged by its whole
-schema, so no later file version is needed), but it is refused before its start as `credentials-not-built`. Not yet:
-model keys with a day hold spent in segments, a writer's renewable forge token, decision models, and the console's
-Residents tab come in later releases.
+A resident holds **one kind of credential, or none**:
+
+- the **model side** (`models`): provider keys for the models it lists, spent against a day hold in segments
+  ([below](#the-model-side-keys-and-a-day-hold));
+- the **writer side** (`forge`): a GitHub token of your own App, renewed while it runs and withdrawn before every stop,
+  and optionally file secrets ([below](#the-writer-side-a-renewable-forge-token));
+- **neither**: no model key and no forge token.
+
+Never both: the loader refuses an entry that declares both sides. A resident may call only the models it lists, so one
+that lists none (a writer, or neither) may call no model at all, and neither may a pi process it starts, which inherits
+the same list. The console shows residents in a later release; until then `pi-dispatch resident` and doctor do.
 
 ## What a resident gets, and what it does not
 
@@ -24,6 +30,9 @@ root and a memory-backed `/tmp`. Its mounts are its own, none host-wide:
 | `/run/pi-dispatch/heartbeat` | read-write | the folder of its beat file |
 | `/feed` | read-only | its copy of the job lifecycle feed, only the lines its `reads` names |
 | `/exchange/out`, `/exchange/in` | read-write, read-only | with an `exchange` only: its directory and its partner's |
+| `/opt/pi-global/models.json` | read-only | model side, when the overlay defines a listed model's provider: the worker's copy of those providers' definitions, without any `apiKey`, made again at each start |
+| `/run/pi-dispatch/credentials` | read-only | writer side: the drop its renewed token arrives in |
+| `/run/secrets` | read-only | writer side, with `secretFiles` only: its file secrets |
 
 There is no workspace, no `/job`, no overlay, no run record, no logs folder and no daemon socket. Nothing can steer it:
 no published port, no terminal, no exec. Its standard input carries only the exit key, then closes, as a job's does.
@@ -59,6 +68,8 @@ enough) and pin the digest the push printed, under that registry's name, for exa
 The extension registers the command the entry names and is expected to run until it is stopped. The worker sets:
 
 - `PI_RESIDENT_NAME`: the entry's name.
+- `PI_MAX_TURNS`: the deployment's turn budget, for the agent turns its command asks for in one container. A segment
+  that spends it ends (`resident-turns-spent`, exit 1) and counts as a restart.
 - `PI_RESIDENT_HEARTBEAT`: the beat file's path. Touch it at least every `heartbeat.missedAfterSeconds`; without a
   beat in that window (counted from the container's start for the first one) the container is restarted. Only the
   file's time is read, never its content, and a link in its place counts as no beat.
@@ -107,6 +118,148 @@ Residents live in the `residents` block of `triggers.json`, keyed by name. The b
 - Only a person widens an entry, by editing the file. No console form, tool or worker writes the block, and every
   writer of the file keeps it as it is. A changed entry restarts the resident from the new entry at once.
 
+## The model side: keys and a day hold
+
+A model-side entry lists one to four models (`provider/id`, on at most two providers), the keys for them and a day hold:
+
+```json
+"triage": {
+  "purpose": "Sort new issues into queues",
+  "image": "ghcr.io/acme/triage@sha256:<64 hex>",
+  "command": "/triage --watch",
+  "folder": "/srv/residents/triage",
+  "worker": "mini2",
+  "venue": "local",
+  "egress": ["openrouter.ai"],
+  "reads": { "repos": ["github:acme/app"] },
+  "models": ["openrouter/nace-ai/drex-max", "openrouter/anthropic/claude-sonnet-5.5"],
+  "secrets": { "OPENROUTER_API_KEY": "op://ci/openrouter/key" },
+  "dayHoldUsd": "4.00"
+}
+```
+
+Both models are served by OpenRouter, so one key and one egress host cover them: `nace-ai/drex-max` is a decision
+model and `anthropic/claude-sonnet-5.5` (a chat model in pi's catalog under the `openrouter` provider) is the session
+model for agent turns.
+
+**Models.** Each listed model is a chat model or a decision model (a pi `classifier`). `openrouter/nace-ai/drex-max` is
+a classifier priced on its input only, so its cost bound is known before a call is sent. Before every start each model
+is checked against pi's catalog and your overlay's `models.json`: a model neither knows is refused (`model-unknown`, which
+covers Radius's `pi-decision` models, whose cost comes from Radius's server), and so is one the runner's cost bound
+cannot price (`model-unpriced`). The container may call the listed models and no other: a call on another is refused
+before it is sent and stops the resident as `exit-2` (`resident-model-unlisted`). Its session model, for agent turns, is
+the first listed chat model; an entry that lists only classifiers has none. The resident must list its provider's host
+in `egress`, since it reaches nothing else.
+
+**Keys.** Resolved again at every start, so a rotated key reaches the next container. A key the entry declares in
+`secrets` is resolved through `secretsProfile` (`default` when it names none), as a trigger's `run.secrets` is, and is
+that provider's key alone. A listed provider the entry declares no key for takes the worker's own API key for it, as a
+job does, and that key then sits in the resident's container for the day, where its code can read it. Declare `secrets`
+for every listed provider to keep the worker's own keys out. A subscription login is never a resident's key: a provider whose only credential on the host is one is refused
+(`provider-unconfigured`). Each key reaches the container as a bare `-e NAME`, its value only in the runtime client's
+environment, and leaves with the container. Code in the container can read the key and call the provider outside the
+meter; the provider account's own limits are the bound outside it ([security](../SECURITY.md)).
+
+**Spend in segments.** A segment is one container's life, and ends at 00:00:00 UTC at the latest. Before a container
+starts, the worker reserves its segment: the day hold less what the resident's segments of the same UTC day settled or
+still hold, through the same dollar windows a job's reservation goes through (the deployment's, the folder's scoped row,
+the project's row and each listed model's row). That reservation is the container's cost cap, and the runner refuses a
+call before it is sent when what it spent, what it has in flight and the call's own bound would pass the cap. A window
+that would not take the reservation refuses the start (`dollar-cap`).
+
+**What a segment costs.** When the container ends with its signed exit line, the segment costs what the runner charged
+its answered calls, plus, for each call that got no answer or was still in flight when it stopped, that call's own
+bound, and those bounds never take it above the reservation. A few cases the runner cannot account call by call (a pi
+child process it could not meter, a call it could not judge) cost the whole reservation. Without a signed line (a crash,
+a kill, a worker that died), the segment costs its whole reservation. The first segment of a day reserves the whole day
+hold, so one crash can spend the rest of the day's hold and leave the resident keyless until 00:00:00 UTC. Each segment's record keeps its day, reservation,
+settlement and how it was settled ([costs](costs.md#a-residents-day-hold)).
+
+**A spent hold.** When the cap has no room for a call (what was spent, what is in flight and the call's own bound would
+pass it, judged again on the request as finally built), the runner ends the segment itself (`resident-hold-spent`),
+which is a planned end, not a crash. The cap's other refusals do not spend the hold: a call no bound can be put on
+(`unboundable`), children's spend that could not be read (`external`) and a call that fitted but met a wait it could
+not take (`turn`) end the segment `cost-cap`, exit 2, which pauses the resident (`exit-2`) until a person resumes it.
+After a spent hold, for the rest of that UTC day, the resident starts again with no key, no session model and a cap of
+0, so the code that needs no model goes on; it shows `running` with `hold-spent`. The day is marked spent in its
+ledger, so a worker restarted that day, or another worker that takes the lease, starts it keyless too. In that keyless
+container a model call is answered at once with the runner's refusal, an error your code sees, and the container goes
+on: only its heartbeat or 00:00:00 UTC ends it. The runner counts those refusals (`keylessRefused` on its exit line)
+and logs them at most once a minute (`resident_keyless_refused`), so code that retries a refused call should wait
+between tries rather than spin, or it starves its own heartbeat. At 00:00:00 UTC that container ends and the next one
+reserves the new day's hold with its keys.
+
+**Custom models.** A model your overlay's `models.json` defines reaches the resident as it reaches a job: the worker
+writes `<PI_RESIDENTS_DIR>/<name>/models.json` with the listed models' providers only, their definitions and no
+`apiKey`, at each start, and mounts that one file read-only where a job reads it.
+
+## The writer side: a renewable forge token
+
+A writer holds a GitHub token of **your own** GitHub App, never pi-dispatch's, renewed while it runs:
+
+```json
+"labeler": {
+  "purpose": "Label the issues triage sorted",
+  "image": "ghcr.io/acme/labeler@sha256:<64 hex>",
+  "command": "/labeler",
+  "folder": "/srv/residents/labeler",
+  "worker": "mini2",
+  "venue": "local",
+  "egress": ["api.github.com"],
+  "forge": { "profile": "acme-labeler-app", "host": "github.com" }
+}
+```
+
+`forge.profile` names a resolver in the worker's `.env`, never the settings overlay:
+
+```
+PI_RENEWABLE_PROFILES=acme-labeler-app:/etc/pi-dispatch/acme-labeler-token
+```
+
+**The resolver** is your script. The worker runs it on the host at each start and for each renewal, with the resident's
+name as its one argument and the worker's environment WITHOUT pi-dispatch's own forge credentials (its App's id, key,
+key path and installation, and every forge token variable). It prints one line of JSON:
+
+```
+{"token":"ghs_...","expiresAt":"2026-12-01T10:00:00Z"}
+```
+
+GitHub's answer to `POST /app/installations/<id>/access_tokens` carries both (`token`, `expires_at`). Exit 2 says the
+token is refused and exit 1 that it could not be reached, as a secret profile's resolver does. The worker refuses an
+answer that is not one JSON object of `token` and `expiresAt`, a token that is not an App installation token (`ghs_`),
+one that runs out within two minutes or more than 65 minutes ahead, and a token pi-dispatch itself holds or minted
+(`forge-token-refused`). Scope your App's installation to the repositories the resident works on, with the
+permissions it needs: pi-dispatch can check the token's expiry and where it came from, not its scope.
+
+**What the container gets.** The token as `GH_TOKEN` and `GITHUB_TOKEN`, and the credential drop mounted read-only at
+`/run/pi-dispatch/credentials`. The worker asks the resolver again 15 minutes before the token runs out (every minute
+after a failure) and writes the new one to the drop; the runner reads the drop every 15 seconds and puts the new token
+in its environment, so tools started from then on get it. **Your extension must read `process.env.GH_TOKEN` at each
+call and never keep it**: it changes about once an hour, and after a withdrawal it is gone. A process started before a
+renewal keeps the token it was given until that one runs out. Writers are `github.com` only, because the runner
+applies a renewed token only under those two names.
+
+**Withdrawal.** Every stop withdraws first: a pause, the kill switch, a changed or removed entry, the worker's stop, a
+lost lease and the boot sweep. The drop's `forge` becomes null, then each token handed to that container that has not
+run out is revoked with the token itself (`DELETE /installation/token`, best effort, waited on for at most 2 seconds),
+and only then is the container stopped. The runner reads the drop every 15 seconds, so on an ordinary stop it has not
+seen the null yet when the container stops: the revocation is what takes the token away, and a container that lives on
+past its next read (a stop that fails) also loses both variables then. Every renewal and every withdrawal is a line of
+the audit file; a withdrawal's reason is `revoked` when GitHub revoked every token (204), `rejected` when it answered
+401 (it no longer took the token, so nothing was revoked by this call), `revoke-failed` otherwise, and `token-unknown`
+for a crashed worker's drop that held no token.
+
+**When a renewal fails.** It is tried every minute. When the token the container holds is two minutes from running out
+with nothing newer delivered, the resident is stopped and shows `refused` with `credential-expired`; that is not a
+crash, so no restart is counted. It starts again once a start's resolve answers.
+
+**File secrets.** `secretFiles` (writer side only) names files as a trigger's `run.secretFiles` does. They are resolved
+at each start through the `default` secret profile, written to `<PI_RESIDENTS_DIR>/<name>/secret-files/` (0700, each
+file 0600) and mounted read-only at `/run/secrets`; each variable holds its file's path, never its value.
+
+**The image** must declare `credentialRefresh` beside `resident` and `exitAuth`, and `secretFiles` when the entry grants
+file secrets; the job image of this release declares all of them.
+
 ## Before a start
 
 Each start is judged again. A refused resident shows `refused` with one of these reasons and waits (5 seconds, then
@@ -114,7 +267,7 @@ longer, at most a minute between tries). [Reasons](reasons.md#resident-refusal-r
 
 | Reason | What to do |
 |---|---|
-| `credentials-not-built` | Remove the credential and spend fields: this release runs residents without them |
+| `credentials-not-built` | A worker of an earlier release refused credentials it does not run: run this release on the entry's worker |
 | `egress-host-not-allowed` | Add the host to `egress-allowlist.conf`, or remove it from `egress` |
 | `private-endpoint-unknown` | Declare the endpoint in `private-endpoints.json` |
 | `size-above-max` | Lower `memory` or `cpus`, or raise `PI_RESIDENT_MAX_MEMORY` or `PI_RESIDENT_MAX_CPUS` |
@@ -128,6 +281,12 @@ longer, at most a minute between tries). [Reasons](reasons.md#resident-refusal-r
 | `history-unwritable`, `residents-dir-unwritable` | Let the worker write its logs folder and `PI_RESIDENTS_DIR` |
 | `pause-unreadable`, `lease-unreadable`, `runtime-unavailable` | Valkey or the runtime did not answer; it tries again |
 | `run-args-refused` | The worker would not build its container on that venue (on Podman, no job user to map): check the venue's job-user lines in doctor |
+| `model-unknown`, `model-unpriced`, `model-fallback-unlisted`, `model-overlay-unreadable` | List models the catalog or your overlay knows and the runner's bound prices |
+| `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-name-reserved`, `secret-unresolved`, `secret-resolver-unreachable` | Fix the keys or file secrets the entry declares, as for a trigger's `run.secrets` |
+| `provider-unconfigured` | Declare the provider's API key in `secrets`, or set it for the worker |
+| `day-hold-above-cap`, `dollar-cap`, `budget-unreadable` | Lower `dayHoldUsd`, wait for the window, or check Valkey |
+| `forge-profile-unknown`, `forge-resolver-unreachable`, `forge-token-refused` | Declare `forge.profile` in `PI_RENEWABLE_PROFILES` and run its resolver by hand with the resident's name |
+| `credential-expired` | The writer's token could not be renewed in time: run its resolver by hand |
 
 A job whose folder is, holds or lies inside a resident's folder or exchange directory is refused before anything is
 spent (`resident-folder`). Residents never take the folder lock.
@@ -143,11 +302,12 @@ A segment is one container's life, and ends at the latest at 00:00:00 UTC: the w
 one at once. That is not a restart and counts as none. Once the worker is stopping, nothing is restarted: a container
 that ends then is recorded `worker-stop`.
 
-Every stop runs in one order: the credential is withdrawn (residents hold none yet), the container is stopped with a
-30-second grace, its grant and network go, then its record and audit row are written. A start's audit row is written
-last, right before its container, so a start refused at any step writes none. The record is
-`<logs>/residents/<name>.s<n>.json`, its output beside it as `.log` (kept to 16 MiB, its newest part), and every start,
-stop, pause and proxy re-attach is a line of `<logs>/residents/audit/YYYY-MM.jsonl` ([backup](backup.md)).
+Every stop runs in one order: a writer's token is withdrawn (a model key is not: it leaves with the container), the
+container is stopped with a 30-second grace, its grant and network go, then its segment is settled and its record and
+audit row are written. A start's audit row is written last, right before its container, so a start refused at any step
+writes none. The record is `<logs>/residents/<name>.s<n>.json` (with the segment's hold on the model side), its output
+beside it as `.log` (kept to 16 MiB, its newest part), and every start, stop, pause, resume, proxy re-attach, renewal
+and withdrawal is a line of `<logs>/residents/audit/YYYY-MM.jsonl` ([backup](backup.md)).
 
 ## Pause, resume and the kill switch
 
@@ -158,7 +318,9 @@ pi-dispatch resident resume triage        # asks to confirm, or --yes
 pi-dispatch resident logs triage
 ```
 
-A pause stops the resident on its worker's next tick and holds until its resume. Resume clears any stored stop (a
+`list` shows each resident's state, segment, heartbeat and restarts, and for a model-side resident its spend today, read
+from its day ledger: the hold, what its segments settled and what they still hold. A pause stops the resident on its
+worker's next tick and holds until its resume. Resume clears any stored stop (a
 person's pause, an exit 2 or a crash loop) and starts it again from the current entry.
 
 The fleet's kill switch covers residents: while `pi-dispatch pause` holds (the `pi-jobs` queue), or this worker's own
@@ -168,16 +330,18 @@ pause flag the worker cannot read starts nothing.
 ## Two workers, one name
 
 Only the worker the entry names tries to run it, and it holds a lease in Valkey while it does: renewed every 5 seconds
-and lost after 30. A worker that has not renewed it for 15 seconds stops the container with a 5-second grace, so it is
-gone before the lease can pass to another, and writes nothing more. If two workers carry the same name by mistake, one
+and lost after 30. A worker that has not renewed it for 15 seconds withdraws a writer's token (waiting at most 2 seconds
+for its revocation) and stops the container with a 5-second grace, so it is gone before the lease can pass to another,
+and writes nothing more. If two workers carry the same name by mistake, one
 runs it and the other shows `elsewhere`. A worker that dies leaves its container running until the next UTC midnight
 at most: the runner ends the segment itself a minute after midnight if no stop came.
 
 When the worker starts again, before it takes any lease and whether or not an entry still names it, it lists every
 `pi-resident-*` container and network on its venues. A container lives on one host's runtime, so one whose lease
 another process on this host holds is left alone (a second worker carrying the same name on this host, or the dead
-worker's own lease, which lapses within 30 seconds and is then swept). Every other one is stopped, its network and
-grant removed, and its open segment recorded as crashed. Right after the worker takes a lease, a container of that name
+worker's own lease, which lapses within 30 seconds and is then swept). Every other one is stopped, a writer's token
+withdrawn first (the drop's last token is revoked), its network and grant removed, and its open segment recorded as
+crashed; a model-side segment left held settles at its reservation when its lease is next taken. Right after the worker takes a lease, a container of that name
 still there is stopped the same way before the resident starts. A listing that fails is asked again every few seconds,
 and no resident starts on that venue until one succeeds ([multi host](multi-host.md#residents)).
 
@@ -185,7 +349,8 @@ and no resident starts on that venue until one succeeds ([multi host](multi-host
 
 `pi-dispatch doctor` prints one line per resident this host serves: its state, its segment, its heartbeat's age (from
 its last beat, or from its container's start when there is none yet) and its restarts, or why it is refused and what
-to do, and one line on whether the running proxy holds the residents' rules. Its host budget line and the jobs' CPU
+to do; for a model-side resident one more with its spend today against its day hold; and one line on whether the
+running proxy holds the residents' rules. Its host budget line and the jobs' CPU
 quota line are the budget less what the residents this host's worker serves set aside, the paused ones left out, and
 the budget line says how much that is.
 
@@ -195,4 +360,5 @@ The `residents` block needs triggers file version 14. Every worker must run this
 block, then every receiver, then the console; only then add it. An older worker holds every job while the file is
 stamped 14, an older receiver keeps its last good file on a live reload and refuses to start on a restart, and an
 older console refuses to write the file ([upgrading](upgrading.md)). The job image moves with the worker: a resident's
-image is built from it.
+image is built from it, and only this release's job image ends a segment on a spent hold, restricts a resident to its
+listed models and withdraws a writer's token from its environment.

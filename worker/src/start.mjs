@@ -18,7 +18,7 @@ import { makeQuestionGroupRuntime } from "./question-group-runtime.mjs";
 import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
-import { meteredMicros } from "./dollar-budget.mjs";
+import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob } from "./queue.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
@@ -93,11 +93,14 @@ import { createSandboxPreparer } from "./sandbox-prepare.mjs";
 import { checkSandboxWorkspace } from "./sandbox-workspace-guard.mjs";
 import { checkResidentFolders, makeResidentDirectories } from "./resident-folder-guard.mjs";
 import { RESIDENT_CGROUP_PARENT, makeResidentRunner } from "./resident-container.mjs";
+import { makeResidentModelStart, residentModelAdmission } from "./resident-models.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
 import { pushResidentSegment, readResidentPauses, setResidentPaused, writeResidentStatus } from "./resident-state.mjs";
+import { makeResidentCredentials } from "./resident-credentials.mjs";
+import { makeResidentSegments } from "./resident-segments.mjs";
 import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch } from "./resident-supervisor.mjs";
 import { residentFolderRefusal, residentStartRefusal } from "./residents.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
@@ -123,7 +126,7 @@ import { makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckPrivateEndpoints, 
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseUntilMs } from "./pause-windows.mjs";
-import { checkProjectRows, danglingProjectRows, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
+import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
 import { escapeControls, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
@@ -3406,9 +3409,10 @@ export async function startWorker(
 		now,
 		log,
 	});
-	// The refusals that need the deployment and the disk, in `INT-RESIDENTS-BLOCK`'s order: a credential or spend field
-	// first (`credentials-not-built`, until the spend build lands), then the entry against this deployment, then the
-	// folders on real paths. The image and the venue's user are the venue's `options`.
+	// The refusals that need the deployment and the disk, in `INT-RESIDENTS-BLOCK`'s order: the entry against this
+	// deployment (both sides are built, so no credential field refuses as `credentials-not-built` here), then a model-side
+	// entry's models against the catalog and the overlay (`residentModelAdmission`), then the folders on real paths. The
+	// image and the venue's user are the venue's `options`; a writer's token and file secrets are resolved at its start.
 	const residentPreStart = async (entry) => {
 		if (!residentsDirUsable()) return { reason: "residents-dir-unwritable" };
 		let projectIds = null;
@@ -3418,7 +3422,8 @@ export async function startWorker(
 			projectIds = null;
 		}
 		const refusal = residentStartRefusal(entry, {
-			credentialsBuilt: false,
+			credentialsBuilt: true,
+			modelSideBuilt: true,
 			allowlist: readEgressAllowlist(),
 			providerHosts: [],
 			privateEndpoints: (privateEndpoints.current ?? []).map((e) => e.id),
@@ -3428,6 +3433,10 @@ export async function startWorker(
 			projects: projectIds,
 		});
 		if (refusal) return refusal;
+		if (entry.side === "model") {
+			const admitted = residentModelAdmission(entry, { readOverlay: () => readOverlayModels(config.globalPiDir) });
+			if (admitted.refused) return { reason: admitted.refused, field: "models" };
+		}
 		let doc;
 		try {
 			doc = parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile);
@@ -3460,6 +3469,68 @@ export async function startWorker(
 	// every tick, bounded, and FAIL CLOSED (`residentKillSwitch`): an answer that is not a boolean per queue in time is a
 	// throw, and the supervisor then starts nothing.
 	const residentKillSwitchRead = residentKillSwitch(cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]);
+	// Issue #1136, spend: a model-side resident's segments reserve over the job's own ledgers, read at each reserve: the
+	// deployment's windows from the effective settings (the env's when the overlay is invalid), the scoped row of its
+	// folder and the row of its project, and the model rows of its models. No envelope share: residents are outside an
+	// envelope's split, and its deployment windows still count them.
+	const residentSegments = makeResidentSegments({
+		redis,
+		dollarInputs: (entry) => {
+			const settings = getSettings();
+			const limits = scopedLimits.current;
+			return {
+				caps: dollarWindowCaps(settings.invalid ? config : settings),
+				scope: dollarCapsFor({ kind: "local", folder: entry.folder }, limits),
+				project: entry.project ? projectDollarCapsFor(limits, entry.project) : null,
+				other: null,
+				models: modelDollarRows(limits, entry.models ?? []),
+			};
+		},
+		now,
+		log,
+	});
+	// The deployment's ONE secrets resolver (issue #309: one host env and one forward list), shared by the jobs' processor
+	// below and the residents' provider keys.
+	const secretsResolver = makeSecretsResolverFn({ envProfiles: config.secretProfiles, roots: config.secretResolverRoots, timeoutMs: config.secretResolveTimeoutMs, forwardEnv: config.forwardEnv, hostEnv: env, log });
+	// Its provider keys, resolved again at every start through the deployment's own resolver and the decision models' key
+	// path, and the models.json copy written beside its other folders.
+	const residentModels = makeResidentModelStart({
+		residentsDir: config.residentsDir,
+		readOverlay: () => readOverlayModels(config.globalPiDir),
+		resolveSecrets: secretsResolver,
+		overlayProfiles: () => {
+			const settings = getSettings();
+			return settings.invalid ? {} : (settings.secretProfiles ?? {});
+		},
+		hostEnv: env,
+		authFromPi: config.authFromPi,
+		forwardEnv: config.forwardEnv,
+		endpoints: () => modelEndpoints.current ?? [],
+		log,
+	});
+	// Issue #1136, the writer side: a writer's token from the operator's renewable profile (`PI_RENEWABLE_PROFILES`, env
+	// only), renewed through its drop and withdrawn before every stop, and its file secrets through the same resolver as
+	// the jobs'. A token this worker's own GitHub App minted (`expiryOf`, read from the auth already resolved, never a new
+	// call) is refused as pi-dispatch's own, as is one equal to a forge credential in the worker's environment.
+	const residentAudit = makeResidentAudit({ logsDir: residentLogsDir, host: config.workerName, now });
+	const residentCredentials = makeResidentCredentials({
+		residentsDir: config.residentsDir,
+		profiles: config.renewableProfiles ?? {},
+		resolveSecrets: secretsResolver,
+		overlayProfiles: () => {
+			const settings = getSettings();
+			return settings.invalid ? {} : (settings.secretProfiles ?? {});
+		},
+		hostEnv: env,
+		isOwnToken: (token) => {
+			const minted = forges.github?.auth?.expiryOf?.(token);
+			return minted !== null && minted !== undefined;
+		},
+		audit: residentAudit,
+		host: config.workerName,
+		now,
+		log,
+	});
 	let residentHostBudget = null;
 	const residentSupervisor = makeResidentSupervisorFn({
 		entries: residentEntriesNow,
@@ -3477,10 +3548,13 @@ export async function startWorker(
 		hostBudget: () => residentHostBudget,
 		egress: residentEgress,
 		records: { ...residentRecords, current: (name) => currentResidentSegment(residentLogsDir, name) },
-		audit: makeResidentAudit({ logsDir: residentLogsDir, host: config.workerName, now }),
+		audit: residentAudit,
 		feedFilter: makeResidentFeedFilter({ logsDir: config.logsDir, residentsDir: config.residentsDir, now, log }),
 		isPaused: residentKillSwitchRead,
 		preStart: residentPreStart,
+		spend: residentSegments,
+		models: residentModels,
+		credentials: residentCredentials,
 		residentsDir: config.residentsDir,
 		maxTurns: config.maxTurns,
 		now,
@@ -3857,7 +3931,7 @@ export async function startWorker(
 			// `env` for the container it builds. Identical on the real path, where both are process.env; under an
 			// injected env they were not, which is the divergence this file already calls out by name for
 			// sessionsDir. One deployment value, one place, same rule as the profiles below it.
-			resolveSecrets: makeSecretsResolverFn({ envProfiles: config.secretProfiles, roots: config.secretResolverRoots, timeoutMs: config.secretResolveTimeoutMs, forwardEnv: config.forwardEnv, hostEnv: env, log }),
+			resolveSecrets: secretsResolver,
 			// Issue #704, project secret bundles. The binding is read from the SAME triggers file the one-shot, skew and
 			// portfolio checks read (`onceTriggersFile`), by the worker, never carried by the receiver, and answered from
 			// the last good read while the file is broken (triggers-file.mjs says why). The resolver is the run.secrets

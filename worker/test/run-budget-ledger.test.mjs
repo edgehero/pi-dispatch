@@ -77,6 +77,65 @@ test("a ttlMs that is not a positive integer is a wiring defect and throws at co
 	for (const ttlMs of [0, -1, 1.5, "1000", Number.NaN]) assert.throws(() => makeRunBudgetLedger({ redis: {}, now: clock, ttlMs }), TypeError, String(ttlMs));
 });
 
+// --- the resident key family (issue #1136) ----------------------------------------------------------------------
+
+/** A fake client that answers 1 and records every call's command, key and arguments. */
+function recorder() {
+	const calls = [];
+	return { calls, redis: { eval: async (script, n, key, ...args) => (calls.push({ script, key, args }), 1), hgetall: async (key) => (calls.push({ key }), {}), del: async (key) => (calls.push({ key }), 1) } };
+}
+
+test("a job's ledger keys are byte for byte what they were: run:budget:<sanitized id>, the same scripts and arguments; a settle without an amount writes no amount (#1136)", async () => {
+	const { calls, redis } = recorder();
+	const l = makeRunBudgetLedger({ redis, now: clock });
+	await l.claimSlot("repeat:abc:17");
+	await l.nextSeq("repeat:abc:17");
+	await l.recordHold("repeat:abc:17", 1, HOLD);
+	await l.settle("repeat:abc:17", 1);
+	await l.release("repeat:abc:17", 2);
+	await l.settleCrashed("repeat:abc:17", 3);
+	await l.read("repeat:abc:17");
+	await l.remove("repeat:abc:17");
+	assert.deepEqual(new Set(calls.map((c) => c.key)), new Set(["run:budget:repeat_abc_17"]));
+	const settle = calls[3];
+	assert.deepEqual(settle.args, ["1", "settled", String(RUN_BUDGET_TTL_MS), String(AT_MS)], "the move script's own arguments");
+	assert.doesNotMatch(settle.script, /'c'/, "and no amount field");
+});
+
+test("under a key prefix the id is used as written: resident:budget:<name>:<day>, never sanitized; a bad prefix throws at construction and a bad id is refused (#1136)", async () => {
+	const { calls, redis } = recorder();
+	const l = makeRunBudgetLedger({ redis, now: clock, keyPrefix: "resident:budget:" });
+	await l.nextSeq("triage:2026-11-30");
+	await l.read("triage:2026-11-30");
+	assert.deepEqual(calls.map((c) => c.key), ["resident:budget:triage:2026-11-30", "resident:budget:triage:2026-11-30"]);
+	for (const id of ["", "a b", "x/y", null, "-x", "x".repeat(201)]) assert.deepEqual(await l.nextSeq(id), { error: "bad-id" }, String(id));
+	assert.equal(calls.length, 2, "a refused id asks nothing");
+	for (const keyPrefix of ["run:budget:x:", "resident:budget", "", "Resident:", 7]) assert.throws(() => makeRunBudgetLedger({ redis, now: clock, keyPrefix }), TypeError, String(keyPrefix));
+	assert.equal(typeof makeRunBudgetLedger({ redis, now: clock, keyPrefix: RUN_BUDGET_KEY_PREFIX }).settle, "function", "the runs' own prefix is the default spelled out");
+});
+
+test("settle with an amount records it in the same step as the move; an amount that is not micro-dollars moves nothing (#1136)", async () => {
+	const { calls, redis } = recorder();
+	const l = makeRunBudgetLedger({ redis, now: clock, keyPrefix: "resident:budget:" });
+	assert.equal(await l.settle("triage:2026-11-30", 2, { settledMicros: 2_300 }), "moved");
+	assert.match(calls[0].script, /'settled', 'c' \.\. ARGV\[1\], ARGV\[2\]/);
+	assert.deepEqual(calls[0].args, ["2", "2300", String(RUN_BUDGET_TTL_MS), String(AT_MS)]);
+	for (const settledMicros of [-1, 1.5, "10", null, Number.NaN]) assert.deepEqual(await l.settle("triage:2026-11-30", 2, { settledMicros }), { error: "bad-amount" }, String(settledMicros));
+	assert.equal(calls.length, 1);
+});
+
+test("a settle of a segment that spent its hold writes the day's spent mark in the same step; any other settle passes nothing more (#1136)", async () => {
+	const { calls, redis } = recorder();
+	const l = makeRunBudgetLedger({ redis, now: clock, keyPrefix: "resident:budget:" });
+	assert.equal(await l.settle("triage:2026-11-30", 3, { settledMicros: 900, spent: true }), "moved");
+	assert.match(calls[0].script, /if ARGV\[5\] == '1' then redis\.call\('HSET', KEYS\[1\], 'spent', ARGV\[1\]\) end/);
+	assert.deepEqual(calls[0].args, ["3", "900", String(RUN_BUDGET_TTL_MS), String(AT_MS), "1"]);
+	await l.settle("triage:2026-11-30", 4, { settledMicros: 900 });
+	assert.deepEqual(calls[1].args, ["4", "900", String(RUN_BUDGET_TTL_MS), String(AT_MS)], "no fifth argument, no mark");
+	await l.settle("triage:2026-11-30", 5, { settledMicros: 900, spent: "yes" });
+	assert.equal(calls[2].args.length, 4, "only true marks the day");
+});
+
 // --- error paths (fake clients) ---------------------------------------------------------------------------------
 
 test("a Valkey fault returns { error } with the code and never throws, from every method, sync or async", async () => {
@@ -147,6 +206,46 @@ test.after(async () => {
 
 let runs = 0;
 const runId = (name) => `${name}:${++runs}`;
+
+test("live Valkey: a resident's day hash under its prefix holds the same fields and states; a settle with an amount records c<seq>, which read returns and a run's read never carries (#1136)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock, keyPrefix: "resident:budget:" });
+	const id = `triage${++runs}:2026-11-30`;
+	assert.equal(await l.nextSeq(id), 1);
+	assert.deepEqual(await l.recordHold(id, 1, HOLD), { ok: true });
+	assert.equal(await l.settle(id, 1, { settledMicros: 700_000 }), "moved");
+	assert.equal(await l.settle(id, 1, { settledMicros: 1 }), "not-held", "settled once");
+	const hash = await r.hgetall(`resident:budget:${id}`);
+	assert.deepEqual([hash.s1, hash.c1, hash.seq], ["settled", "700000", "1"]);
+	assert.deepEqual((await l.read(id)).holds, [{ seq: 1, state: "settled", amountMicros: 2_000_000, settledMicros: 700_000 }]);
+	assert.ok((await r.ttl(`resident:budget:${id}`)) > 34 * 24 * 3600, "the same 35-day TTL");
+	const job = makeRunBudgetLedger({ redis: r, now: clock });
+	const run = runId("amount");
+	await job.nextSeq(run);
+	await job.recordHold(run, 1, HOLD);
+	await job.settle(run, 1);
+	assert.deepEqual((await job.read(run)).holds, [{ seq: 1, state: "settled", amountMicros: 2_000_000 }], "a run's hold reads as it always did");
+	assert.equal(await r.exists(`run:budget:${sanitizeJobId(id)}`), 0, "a resident's day never lands under run:budget:");
+});
+
+test("live Valkey: the spent mark is written only by the settle that moved the hold, and read back as spent: true; a day without it reads as before (#1136)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock, keyPrefix: "resident:budget:" });
+	const id = `spent${++runs}:2026-11-30`;
+	await l.nextSeq(id);
+	await l.recordHold(id, 1, HOLD);
+	assert.equal((await l.read(id)).spent, undefined, "no mark before");
+	assert.equal(await l.settle(id, 1, { settledMicros: 1_950_000, spent: true }), "moved");
+	assert.equal((await r.hgetall(`resident:budget:${id}`)).spent, "1", "the seq that spent the day");
+	assert.equal((await l.read(id)).spent, true);
+	const other = `spent${++runs}:2026-11-30`;
+	await l.nextSeq(other);
+	await l.recordHold(other, 1, HOLD);
+	await l.settle(other, 1, { settledMicros: 5 });
+	assert.equal(await l.settle(other, 1, { settledMicros: 5, spent: true }), "not-held", "a hold already settled moves nothing");
+	assert.equal((await r.hgetall(`resident:budget:${other}`)).spent, undefined, "and marks nothing");
+	assert.equal(Object.hasOwn(await l.read(other), "spent"), false);
+});
 
 test("claimSlot is new once, then carried for every later call of the same run", { skip: live }, async () => {
 	const l = makeRunBudgetLedger({ redis: await client(), now: clock });

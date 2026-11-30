@@ -328,17 +328,24 @@ function fitExitLine({ compose, forms, message, atomic = false, maxBytes, loaded
  * that went without it, on every one of these, so it never reads like an older image's silence. Before any of that, the
  * message gets only what `messageRoom` leaves it (issue #985), and at least its marker. `maxBytes` is a seam
  * for the harness that proves a write past a pipe's buffer survives.
+ *
+ * `shape(fields)` (issue #1136) rewrites the fields of every line before anything is read from them, the code included:
+ * a resident's runner names the stops that end its segment with the resident's own reason and code (resident.mjs
+ * `residentExitFields`), on whichever path writes the line. The default leaves every job's line as it was. `exitCode()`
+ * is the code the written line said (1 before any line), the code a resident's process exits with, so the container's
+ * code and the line agree however the line was shaped.
  */
-export function createExitWriter({ key = null, jobId, write, exit, resources = () => null, maxBytes = exitLineMaxBytes(jobId) }) {
+export function createExitWriter({ key = null, jobId, write, exit, shape = (fields) => fields, resources = () => null, maxBytes = exitLineMaxBytes(jobId) }) {
 	let written = false;
 	// Facts learned along the way, on the line however the run ends (issue #796: whether a canary's candidate loaded, on every exit path after the load).
 	let noted = {};
 	// The code the process exits with once the line is out: the line's own, or 1 (the runner's catch-path default,
 	// `outcome.code ?? EXIT_INFRA`) for a line that named none.
 	let writtenCode = 1;
-	function writeExit(fields) {
+	function writeExit(given) {
 		if (written) return false;
 		written = true;
+		const fields = shape(given);
 		if (Number.isSafeInteger(fields?.code)) writtenCode = fields.code;
 		// Issue #596: what the container used, read HERE, by the one writer every path goes through (the decided line, the
 		// catch path and SIGTERM), and at the last moment before the line exists, so the peak and the CPU time cover
@@ -379,5 +386,5 @@ export function createExitWriter({ key = null, jobId, write, exit, resources = (
 		if (!written) writeExit({ code: EXIT_TERMINATED, reason: "terminated", ...fields });
 		exit(writtenCode);
 	}
-	return { writeExit, terminate, written: () => written, note: (fields) => { noted = { ...noted, ...fields }; } };
+	return { writeExit, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
 }

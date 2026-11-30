@@ -50,7 +50,26 @@ const shapedOwner = (owner) => owner?.v === 1 && Number.isSafeInteger(owner.pid)
 	&& (owner.start === null || typeof owner.start === "string" && /^(?:linux:[0-9a-f-]{36}:\d{1,24}|darwin:[A-Za-z0-9 :]{24,40})$/.test(owner.start))
 	&& BACKENDS.has(owner.backend);
 
-function writePrivateFile(fs, path, value, { durable = false } = {}) {
+/**
+ * The job path's rule for the files themselves (#919), one definition for every stager: 1 to 80 entries, names a portable
+ * environment name and file name (`secretFileNameAllowed`) distinct without regard to case, each value a nonempty
+ * string of valid UTF-8 with no NUL, at most 64 KiB. Issue #1136: a writer resident's files are held to it too.
+ */
+export function secretFileContentsAllowed(contents) {
+	if (!contents || typeof contents !== "object" || Array.isArray(contents)) return false;
+	const entries = Object.entries(contents);
+	if (entries.length === 0 || entries.length > 80 || !secretFileNamesDistinct(entries.map(([name]) => name))) return false;
+	for (const [name, value] of entries) {
+		if (!secretFileNameAllowed(name)) return false;
+		if (typeof value !== "string" || value === "" || value.includes("\0")) return false;
+		const bytes = Buffer.from(value, "utf8");
+		if (bytes.length > MAX_VALUE_BYTES || bytes.toString("utf8") !== value) return false;
+	}
+	return true;
+}
+
+/** One secret file, created exclusively at 0600 (and set so, whatever the umask), never over an existing name. */
+export function writePrivateFile(fs, path, value, { durable = false } = {}) {
 	const fd = fs.openSync(path, "wx", 0o600);
 	try {
 		fs.fchmodSync(fd, 0o600);
@@ -73,15 +92,8 @@ export function stageSecretFiles(jobDir, contents, { fs = nodeFs, backend = "loc
 		// never turn this sibling into part of /workspace or the overlay. The next pickup gives the policy refusal.
 		const placement = checkSecretFileSources([workspace, globalPiDir], dir, { fs });
 		if (placement) throw Object.assign(new Error(), { code: placement.unavailable ? "EIO" : "EINVAL" });
-		if (!contents || typeof contents !== "object" || Array.isArray(contents)) throw new Error();
+		if (!secretFileContentsAllowed(contents)) throw new Error();
 		const entries = Object.entries(contents);
-		if (entries.length === 0 || entries.length > 80 || !secretFileNamesDistinct(entries.map(([name]) => name))) throw new Error();
-		for (const [name, value] of entries) {
-			if (!secretFileNameAllowed(name)) throw new Error();
-			if (typeof value !== "string" || value === "" || value.includes("\0")) throw new Error();
-			const bytes = Buffer.from(value, "utf8");
-			if (bytes.length > MAX_VALUE_BYTES || bytes.toString("utf8") !== value) throw new Error();
-		}
 		const record = { v: 1, pid: owner?.pid, start: owner?.start ?? null, backend };
 		if (!shapedOwner(record)) throw new Error();
 		fs.mkdirSync(dir, { mode: 0o700 });

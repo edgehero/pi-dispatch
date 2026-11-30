@@ -299,6 +299,26 @@ test("residentStartRefusal: each pre-start refusal, in order, with its closed re
 	assert.ok(Object.isFrozen(RESIDENT_REFUSAL_REASONS));
 });
 
+test("residentStartRefusal with the model side built: a model-side entry passes the first refusal, while a writer's forge and file secrets are still credentials-not-built (#1136)", () => {
+	const facts = { allowlist: [".github.com"], providerHosts: [], privateEndpoints: [], dayCapMicros: 10_000_000, maxMemMiB: 4096, maxCpuCenti: 200, projects: [], modelSideBuilt: true };
+	assert.equal(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://x" }, secretsProfile: "vault" }), facts), null);
+	assert.deepEqual(residentStartRefusal(one({ forge: { profile: "app", host: "github.com" } }), facts), { reason: "credentials-not-built", field: "forge" });
+	assert.deepEqual(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "11" }), facts), { reason: "day-hold-above-cap", field: "dayHoldUsd" }, "and is then held to the deployment's day cap");
+	for (const reason of ["model-unknown", "model-unpriced", "model-fallback-unlisted", "model-overlay-unreadable", "secret-profile-unknown", "secret-profile-ambiguous", "secret-name-reserved", "secret-unresolved", "secret-resolver-unreachable", "provider-unconfigured", "dollar-cap", "budget-unreadable"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
+});
+
+test("both sides built (#1136): a writer's forge and file secrets pass the first refusal, and the loader still refuses an entry naming both sides", () => {
+	const facts = { allowlist: [".github.com"], providerHosts: [], privateEndpoints: [], dayCapMicros: 10_000_000, maxMemMiB: 4096, maxCpuCenti: 200, projects: [], modelSideBuilt: true, credentialsBuilt: true };
+	const forge = { profile: "acme-labeler-app", host: "github.com" };
+	assert.equal(residentStartRefusal(one({ forge }), facts), null);
+	assert.equal(residentStartRefusal(one({ forge, secretFiles: { DEPLOY_KEY: "op://ci/deploy" } }), facts), null);
+	assert.equal(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4" }), facts), null);
+	// Lifting the build refusal lifts nothing of the either/or rule: it is the loader's, on the declarations.
+	refusesOne({ models: ["openai/x"], dayHoldUsd: "4", forge }, /models and forge cannot be combined/);
+	refusesOne({ models: ["openai/x"], dayHoldUsd: "4", secretFiles: { DEPLOY_KEY: "op://k" } }, /models and secretFiles cannot be combined/);
+	for (const reason of ["forge-profile-unknown", "forge-resolver-unreachable", "forge-token-refused", "credential-expired"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
+});
+
 test("residentFolderRefusal: a folder or exchange directory that is, contains or lies inside a deployment directory or another resident's, on real paths (#1136)", () => {
 	const root = fs.realpathSync(tempDir("resident-folders-"));
 	const d = (...parts) => join(root, ...parts);
@@ -350,7 +370,7 @@ test("residentFolderRefusal: a folder or exchange directory that is, contains or
 
 test("residentPaths and residentDirectories: the host layout from an admitted name only, and every directory a job may not use (#1136)", () => {
 	const paths = residentPaths("/var/tmp/pi-dispatch-501/residents", "triage");
-	assert.deepEqual({ ...paths }, { dir: "/var/tmp/pi-dispatch-501/residents/triage", heartbeat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat", beat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat/beat", feed: "/var/tmp/pi-dispatch-501/residents/triage/feed", credentials: "/var/tmp/pi-dispatch-501/residents/triage/credentials" });
+	assert.deepEqual({ ...paths }, { dir: "/var/tmp/pi-dispatch-501/residents/triage", heartbeat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat", beat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat/beat", feed: "/var/tmp/pi-dispatch-501/residents/triage/feed", credentials: "/var/tmp/pi-dispatch-501/residents/triage/credentials", secretFiles: "/var/tmp/pi-dispatch-501/residents/triage/secret-files" });
 	for (const name of ["../x", "pi-x", "", null]) assert.throws(() => residentPaths("/r", name), /not a resident name/, String(name));
 	assert.throws(() => residentPaths("", "triage"), /residentsDir is required/);
 	const residents = block({

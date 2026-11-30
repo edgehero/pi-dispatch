@@ -14,7 +14,7 @@ Both exist because getting them wrong is silent.
 | Run history | `~/.pi-dispatch/logs` | `PI_LOGS_DIR` | Every past run: the panel's history, the insights page, `dispatch_costs`, the what-if repricing, and cron's "since last run" |
 | Console audit trail | `<PI_LOGS_DIR>/console-audit/` | `PI_LOGS_DIR` (kept for `PI_CONSOLE_AUDIT_RETENTION_DAYS`) | The hash-chained record of what was done in the console. Restore whole month files: one cut short reads as a broken chain |
 | Allocation audit | `<PI_LOGS_DIR>/allocations/` | `PI_LOGS_DIR` | The record of each priorities plan applied. The plan in force is in Valkey (`alloc:plan`) |
-| Resident records | `<PI_LOGS_DIR>/residents/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | One record and one log per resident segment (`<name>.s<n>.json` and `.log`), and the resident audit file in `residents/audit/` (each start, stop, pause, resume and proxy re-attach, by UTC month). History only: a resident runs again without them, and the newest record of each resident is never pruned, so its segments keep counting up |
+| Resident records | `<PI_LOGS_DIR>/residents/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | One record and one log per resident segment (`<name>.s<n>.json` and `.log`, a model-side record with its segment's hold), and the resident audit file in `residents/audit/` (each start, stop, pause, resume, proxy re-attach, token renewal and withdrawal, by UTC month). History only: a resident runs again without them, and the newest record of each resident is never pruned, so its segments keep counting up |
 | Job lifecycle feed | `<PI_LOGS_DIR>/lifecycle/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | History only: one file per UTC day of what happened to each job, for a reader on this host ([lifecycle feed](lifecycle-feed.md)). Nothing needs it to restore: without it the feed starts again at the next line written |
 | Run artifacts | `~/.pi-dispatch/artifacts` | `PI_ARTIFACTS_DIR` (kept for `PI_ARTIFACTS_RETENTION_DAYS`) | The files forge jobs kept in `/artifacts` (screenshots, reports, logs), one folder per run with its `manifest.json`, which the run page lists and serves ([artifacts](artifacts.md)). Agent output: text files are cleaned of the job's secrets, images and other files are kept as written. The run records still say how many each run kept |
 | Touch outbox | `<PI_LOGS_DIR>/touch-outbox/` | `PI_LOGS_DIR` | Interventions (an answer, an approval, a re-run, a steer, a cancel) not yet published to Valkey for the [zero-touch](zero-touch.md) report |
@@ -73,7 +73,7 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `budget:*` | The spend counters: jobs per day, week and month (`budget:<day>`, `budget:w:`, `budget:m:`, and `budget:s:` per scoped-limits row), tokens per day (`budget:t:`), and dollars (`budget:usd:`, with `budget:usd:s:` for a repo, folder or project row and `budget:usd:mdl:` for a model row) |
 | `run:budget:*` | Each durable run's dollar holds, so a recovery never reserves, settles or gives back one twice |
 | `resident:paused` | Each resident stopped by a stored pause: a person's, an exit 2's or a crash loop's. **Back it up**: a lost one restarts a resident a person paused |
-| `resident:budget-days:*`, `resident:budget:*` | Each resident's UTC days that still hold a dollar hold, and those days' holds (the run budget ledger's shape). Not used until a release adds residents' spend: this one writes neither. Then **back them up**, as `run:budget:*` |
+| `resident:budget-days:*`, `resident:budget:*` | A model-side resident's UTC days that still hold a dollar hold, and each day's holds (the run budget ledger's shape, plus `c<seq>`, what a settled hold settled at, and `spent`, which keeps the rest of a spent day keyless). **Back them up**, as `run:budget:*`: a lost day reopens that resident's day hold, and a lost listed day leaves its held hold for no one to settle |
 | `resident:lease:*`, `resident:gen:*` | Which worker runs each resident, for 30 seconds at a time, and the counter that numbers its holders. Ephemeral: a lost lease is taken again within a tick, and a lost counter starts again, since the lease's random part still tells holders apart |
 | `resident:status:*`, `resident:segments:*` | What each resident's worker last said (a day), and its newest 20 segments (35 days). Derived: the next tick writes the status again, and the records on the resident's host keep the segments |
 | `run:approval:*` | Approval requests and their decisions |
@@ -172,7 +172,8 @@ These are all regenerated or bounded, and copying them buys nothing:
 - `PI_JOBS_DIR` (default `<OS temp dir>/pi-dispatch-<uid>/jobs`, one per account): the read only `/job`
   inputs, rebuilt from scratch for every job.
 - `PI_RESIDENTS_DIR` (default `<OS temp dir>/pi-dispatch-<uid>/residents`): each resident's heartbeat, its copy of the
-  lifecycle feed and a writer's credential drop, all made again when its container starts. What a resident keeps is its
+  lifecycle feed, a model-side resident's `models.json` copy, and a writer's credential drop and file secrets, all made
+  again when its container starts (a writer's two folders are removed when it stops). What a resident keeps is its
   own `folder`, which is yours to back up like any folder a job works in.
 - `PI_SANDBOX_DIR` (default `<PI_JOBS_DIR>/sandboxes`): a finished run's workspace, kept for
   `PI_SANDBOX_RETENTION_HOURS` (24 by default) so you can re-open it, and disposable by design.

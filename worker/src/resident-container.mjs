@@ -24,9 +24,11 @@ import * as nodeFs from "node:fs";
 import { dirname } from "node:path";
 import { CONTAINER_HOME, SIZE_LABEL_CPU, SIZE_LABEL_MEM, assertJobUser } from "./container-spec.mjs";
 import { isResidentNamespace, residentContainerName, residentNameProblem, residentNetworkName, residentOfContainer, residentOfNetwork } from "./container-names.mjs";
-import { ISOLATION_FLAGS, PODMAN_PINNED_FLAGS, assertJobEnvArgv, jobClientEnv, jobEnvArgs } from "./docker-run.mjs";
+import { BARE_ENV_NAME, ISOLATION_FLAGS, PODMAN_PINNED_FLAGS, assertJobEnvArgv, jobClientEnv, jobEnvArgs } from "./docker-run.mjs";
 import { runWithInput } from "./endpoint-grants.mjs";
+import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { CPU_SHARES_MAX, PARENTLESS_SHARES_MAX, cpuSharesOf, formatCpus, formatMemory, shmMiBOf } from "./job-size.mjs";
+import { modelListProblem } from "./model-ref.mjs";
 import { RESIDENT_HEARTBEAT_CONTAINER_PATH, RESIDENT_HEARTBEAT_MOUNT, mountableHostPath, residentPaths } from "./residents.mjs";
 import { residentLogPath } from "./resident-records.mjs";
 import { authenticExitLines } from "./run-history.mjs";
@@ -47,7 +49,23 @@ export const RESIDENT_MOUNTS = Object.freeze({
 	exchangeIn: "/exchange/in",
 	credentials: "/run/pi-dispatch/credentials",
 	secretFiles: "/run/secrets",
+	// Issue #1136, spend: the per-resident copy of the overlay's models.json, where a job's overlay puts it.
+	models: "/opt/pi-global/models.json",
 });
+
+/**
+ * The names a writer's forge token goes in under, the job's own (`FORGES.github.tokenVars`): the runner renews and
+ * withdraws exactly these (`FORGE_TOKEN_VARS`, image/runner/src/credential-refresh.mjs), which is why a writer is
+ * `github.com` only.
+ */
+export const RESIDENT_FORGE_TOKEN_VARS = Object.freeze(["GH_TOKEN", "GITHUB_TOKEN"]);
+
+/**
+ * PI_ALLOWED_MODELS of a resident that lists no models (a writer, or an entry with none): the one value the runner and
+ * every pi child's meter parse as "no model at all" (image/runner/src/config.mjs `NO_MODELS_VALUE`), so a child the
+ * resident starts inherits the list it is held to, rather than finding no list and running unrestricted.
+ */
+export const RESIDENT_NO_MODELS_VALUE = "none";
 
 /** How long the worker's stop waits for the resident to end on its own after SIGTERM, in seconds. */
 export const RESIDENT_STOP_GRACE_S = 30;
@@ -83,14 +101,58 @@ function checkedHostPath(field, path, { optional = false } = {}) {
  * `maxTurns`, `maxCostMicros` (0 for a resident that holds no model key), `egressEnv` (the proxy variables of a job on an
  * egress network) and `user` (with a job user, HOME is the image's home, the job path's pairing). The exit key is
  * stdin's, never here.
+ *
+ * Issue #1136, spend: `models` is the entry's model list (`provider/id` strings) or null, passed as PI_ALLOWED_MODELS,
+ * the model guard's own variable, on EVERY container of a model-side resident, the keyless one after a spent hold
+ * included, so the runtime is restricted to them (`resident-model-unlisted`); with none it is `RESIDENT_NO_MODELS_VALUE`,
+ * which the runner and its pi children read as no model at all, so the runner allows no model at
+ * all. `sessionModel` is `{ provider, model }` or null: the session model, PI_PROVIDER and PI_MODEL as a job's, only
+ * while a model key is held (the entry's first listed chat model, chosen by the caller), and on the list.
+ *
+ * `keys` is the model side's provider keys, variable -> value, resolved by the caller at this start
+ * (`resolveResidentModelKeys`), or none. Each goes in the map under its own name, so the argv carries it as a bare
+ * `-e NAME` and its value travels in the runtime client's environment, never on the argv (issue #1114, `jobEnvArgs`). A
+ * name is a variable a shell can spell, never one of the map's own (`PI_*` but a keyless endpoint's fixed variable) or
+ * the proxy's.
+ *
+ * `keyless` is the rest of a UTC day whose hold was spent (or of which nothing was left): no key, no session model and
+ * a cap of 0, with `PI_RESIDENT_KEYLESS=1`, so the runner answers each model call with its refusal and goes on rather
+ * than end the segment on it.
+ *
+ * Issue #1136, the writer side: `forgeToken` is the token of the operator's renewable profile, resolved at this start
+ * (`resident-credentials.mjs`), or null. It goes in as `GH_TOKEN` and `GITHUB_TOKEN`, each a bare `-e NAME` like a job's
+ * minted token, with `PI_CREDENTIAL_REFRESH=1`, so the runner applies each renewal the worker drops and removes both on
+ * a drop whose `forge` is null (`INT-CREDENTIAL-DROP`). `secretFileNames` are the entry's `secretFiles` names: each is
+ * set to its file's path under `/run/secrets`, never its value, and `PI_SECRET_FILES` lists them, the job path's
+ * contract (#919) that the runner verifies before anything loads. Never beside a provider key: one kind of credential.
  */
-export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null }) {
+export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [] }) {
 	if (residentNameProblem(name) !== null) throw new TypeError("residentEnv: not a resident name");
 	if (typeof command !== "string" || !command.startsWith("/") || command.length < 2) throw new TypeError("residentEnv: command is the entry's /name args");
 	if (!Number.isSafeInteger(segmentEndMs) || segmentEndMs <= 0) throw new TypeError("residentEnv: segmentEndMs is an epoch in milliseconds");
 	if (!Number.isSafeInteger(maxTurns) || maxTurns < 1) throw new TypeError("residentEnv: maxTurns is a positive integer");
 	if (!Number.isSafeInteger(maxCostMicros) || maxCostMicros < 0) throw new TypeError("residentEnv: maxCostMicros is a count of micro-dollars");
+	if (models !== null && modelListProblem(models) !== null) throw new TypeError("residentEnv: models is the entry's list of provider/model refs, or null");
+	if (sessionModel !== null && !(models !== null && typeof sessionModel?.provider === "string" && typeof sessionModel?.model === "string" && models.includes(`${sessionModel.provider}/${sessionModel.model}`))) {
+		throw new TypeError("residentEnv: sessionModel is one of the listed models, or null");
+	}
+	if (keys === null || typeof keys !== "object" || Array.isArray(keys)) throw new TypeError("residentEnv: keys is an object of variable names to values");
+	for (const [key, value] of Object.entries(keys)) {
+		if (!BARE_ENV_NAME.test(key) || (key.startsWith("PI_") && key !== "PI_DISPATCH_KEYLESS") || Object.hasOwn(egressEnv ?? {}, key) || typeof value !== "string" || value === "") throw new TypeError("residentEnv: a key is a provider variable with a value");
+	}
+	if (forgeToken !== null && (typeof forgeToken !== "string" || !/^[\x21-\x7e]{8,4096}$/.test(forgeToken))) throw new TypeError("residentEnv: forgeToken is the renewable profile's token, or null");
+	if (!Array.isArray(secretFileNames) || !secretFileNamesDistinct(secretFileNames) || secretFileNames.some((file) => !secretFileNameAllowed(file) || file.startsWith("PI_") || RESIDENT_FORGE_TOKEN_VARS.includes(file) || file === "HOME" || Object.hasOwn(egressEnv ?? {}, file))) {
+		throw new TypeError("residentEnv: secretFileNames are the entry's file secret names");
+	}
+	if ((forgeToken !== null || secretFileNames.length > 0) && (Object.keys(keys).length > 0 || models !== null)) throw new TypeError("residentEnv: a resident holds a model key or a forge credential, never both");
+	// The keyless rest of a spent day: a model-side container with nothing to spend and nothing to spend it with.
+	if (typeof keyless !== "boolean" || (keyless && (models === null || maxCostMicros !== 0 || sessionModel !== null || Object.keys(keys).length > 0))) throw new TypeError("residentEnv: keyless is a model-side container with no key, no session model and a cap of 0");
+	const forge = forgeToken === null ? {} : { ...Object.fromEntries(RESIDENT_FORGE_TOKEN_VARS.map((variable) => [variable, forgeToken])), PI_CREDENTIAL_REFRESH: "1" };
+	const files = secretFileNames.length === 0 ? {} : { ...Object.fromEntries(secretFileNames.map((file) => [file, `${RESIDENT_MOUNTS.secretFiles}/${file}`])), PI_SECRET_FILES: secretFileNames.join(",") };
 	return {
+		...keys,
+		...files,
+		...forge,
 		...egressEnv,
 		PI_RESIDENT: "1",
 		PI_RESIDENT_NAME: name,
@@ -100,6 +162,9 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 		PI_COMMAND: command.slice(1),
 		PI_MAX_TURNS: String(maxTurns),
 		PI_MAX_COST_MICROS: String(maxCostMicros),
+		PI_ALLOWED_MODELS: models !== null ? models.join(",") : RESIDENT_NO_MODELS_VALUE,
+		...(keyless ? { PI_RESIDENT_KEYLESS: "1" } : {}),
+		...(sessionModel !== null ? { PI_PROVIDER: sessionModel.provider, PI_MODEL: sessionModel.model } : {}),
 		PI_EXIT_AUTH: "stdin",
 		// The name a runner log line and the exit line carry, as a job's carry its container's.
 		PI_JOB_ID: residentContainerName(name),
@@ -122,7 +187,8 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
  *   relabel        true where the runtime confines containers with SELinux: the worker's own per-resident folders
  *                  (heartbeat, feed, credentials, file secrets) carry `:Z`; the operator's `/state` and exchange
  *                  directories never do, as a local job's workspace never does
- *   mounts         `{ state, heartbeat, feed, exchangeOut?, exchangeIn?, credentials?, secretFiles? }` host paths
+ *   mounts         `{ state, heartbeat, feed, exchangeOut?, exchangeIn?, credentials?, secretFiles?, models? }` host paths;
+ *                  `models` is the per-resident models.json copy, mounted read-only as a file at `RESIDENT_MOUNTS.models`
  *   env            the closed map, `residentEnv`'s
  *
  * Throws on anything outside those rules: a builder refusal is a resident that does not start, never a container with
@@ -167,6 +233,8 @@ export function buildResidentRunArgs(spec) {
 	const secretFiles = checkedHostPath("secretFiles", mounts.secretFiles, { optional: true });
 	if (credentials !== null) mount(credentials, RESIDENT_MOUNTS.credentials, true, own);
 	if (secretFiles !== null) mount(secretFiles, RESIDENT_MOUNTS.secretFiles, true, own);
+	const models = checkedHostPath("models", mounts.models, { optional: true });
+	if (models !== null) mount(models, RESIDENT_MOUNTS.models, true, own);
 	args.push(`--workdir=${RESIDENT_MOUNTS.state}`, image);
 	return args;
 }
@@ -360,10 +428,16 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 	if ((venue === "local" && bin !== "docker") || (venue === "podman" && bin !== "podman") || (venue !== "local" && venue !== "podman")) throw new Error("makeResidentRunner: local runs docker, podman runs podman");
 	if (typeof options !== "function") throw new TypeError("makeResidentRunner: options is required");
 	/** The env and the argv of one segment's container, built from the entry and the venue's decisions; throws on a refusal. */
-	const argvOf = ({ entry, segmentEndMs, maxTurns, options: chosen }) => {
+	// Issue #1136: the entry's model list always (the keyless container after a spent hold included); the session model,
+	// the cap, the provider keys and the models.json copy are the caller's, for a container that holds a model key, and
+	// default to none, 0, none and none. A writer's drop folder and file secrets folder are mounted from its own folders
+	// (`residentPaths`), and its token is the caller's (`forgeToken`, null for `check`, which builds the same mounts).
+	const argvOf = ({ entry, segmentEndMs, maxTurns, options: chosen, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null }) => {
 		const paths = residentPaths(residentsDir, entry.name);
 		const user = chosen?.user ?? null;
-		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros: 0, egressEnv, user });
+		const writer = entry.side === "writer";
+		const secretFileNames = writer && entry.secretFiles ? Object.keys(entry.secretFiles) : [];
+		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames });
 		const args = buildResidentRunArgs({
 			bin,
 			name: entry.name,
@@ -373,7 +447,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 			cgroupParent: chosen?.cgroupParent === null ? null : RESIDENT_CGROUP_PARENT,
 			user,
 			relabel: chosen?.relabel === true,
-			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null },
+			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null },
 			env,
 		});
 		return { env, args };
@@ -386,9 +460,13 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 		check(inputs) {
 			argvOf(inputs);
 		},
-		/** Start one segment's container: `runResidentContainer`'s handle. Throws when the argv is refused. */
-		run({ entry, segment, segmentEndMs, maxTurns, options: chosen }) {
-			const { env, args } = argvOf({ entry, segmentEndMs, maxTurns, options: chosen });
+		/**
+		 * Start one segment's container: `runResidentContainer`'s handle. Throws when the argv is refused, and for a writer
+		 * handed no token: its container never starts without the credential its entry grants.
+		 */
+		run({ entry, segment, segmentEndMs, maxTurns, options: chosen, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null }) {
+			if (entry.side === "writer" && forgeToken === null) throw new TypeError("resident run: a writer's container starts with its forge token");
+			const { env, args } = argvOf({ entry, segmentEndMs, maxTurns, options: chosen, sessionModel, maxCostMicros, keys, keyless, modelsFile, forgeToken });
 			return runResidentContainer({ bin, args, env, logPath: residentLogPath(logsDir, entry.name, segment), spawnFn, fs, hostEnv, ...(mintExitKey ? { mintExitKey } : {}) });
 		},
 		stop: (container, { graceSeconds } = {}) => stopResidentContainer({ step, bin, container, ...(Number.isSafeInteger(graceSeconds) ? { graceSeconds } : {}) }),

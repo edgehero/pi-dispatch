@@ -85,8 +85,20 @@ export const RESIDENT_FORGE_HOST = "github.com";
  * runtime that did not answer), `history-unwritable` (the audit row or the record that must come before a start),
  * `residents-dir-unwritable` (`PI_RESIDENTS_DIR`), `pause-unreadable` and `lease-unreadable` (Valkey, which a start
  * never goes ahead without), and `run-args-refused` (the venue's container argv could not be built for the entry, a
- * Podman resident with no job user to map among them: refused before anything is made, never counted as a restart). A later reason is added here, so every reader of a status row (the CLI, the console,
- * doctor) judges one list.
+ * Podman resident with no job user to map among them: refused before anything is made, never counted as a restart).
+ * Issue #1136, spend: a model-side resident's start also refuses `model-unknown`, `model-unpriced`,
+ * `model-fallback-unlisted` and `model-overlay-unreadable` (its models against the catalog and the overlay,
+ * resident-models.mjs), the job's secret words when its provider keys cannot be resolved (`secret-profile-unknown`,
+ * `secret-profile-ambiguous`, `secret-name-reserved`, `secret-unresolved`, `secret-resolver-unreachable`) and
+ * `provider-unconfigured`, and, at its reservation, `dollar-cap` (a dollar window would not take it) and
+ * `budget-unreadable` (Valkey did not answer the reserve or the day's ledger). A writer's start refuses
+ * `forge-profile-unknown` (its `forge.profile` is not in `PI_RENEWABLE_PROFILES`, or its resolver is not an executable
+ * file), `forge-resolver-unreachable` (the resolver could not answer: exit 1, a timeout, a spawn fault) and
+ * `forge-token-refused` (exit 2, or an answer `judgeRenewableAnswer` refuses: malformed, not an installation token,
+ * expired, more than 65 minutes ahead, or pi-dispatch's own), and its file secrets by the job's secret words; and a
+ * running writer whose token could not be renewed before it ran out is stopped and shown `refused` with
+ * `credential-expired`, never counted as a restart. A later reason is added here, so every reader of a status row (the
+ * CLI, the console, doctor) judges one list.
  */
 export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"credentials-not-built",
@@ -110,6 +122,22 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"pause-unreadable",
 	"lease-unreadable",
 	"run-args-refused",
+	"model-unknown",
+	"model-unpriced",
+	"model-fallback-unlisted",
+	"model-overlay-unreadable",
+	"secret-profile-unknown",
+	"secret-profile-ambiguous",
+	"secret-name-reserved",
+	"secret-unresolved",
+	"secret-resolver-unreachable",
+	"provider-unconfigured",
+	"dollar-cap",
+	"budget-unreadable",
+	"forge-profile-unknown",
+	"forge-resolver-unreachable",
+	"forge-token-refused",
+	"credential-expired",
 ]);
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -438,6 +466,9 @@ export function residentEntryDigest(entry) {
  *
  *   credentialsBuilt  whether this build runs a resident's credentials and spend; false until they ship, so an entry
  *                     declaring any of them is refused `credentials-not-built` first
+ *   modelSideBuilt    whether this build runs the model side (provider keys and the day hold, issue #1136): then a
+ *                     model-side entry's `models`, `secrets`, `secretsProfile` and `dayHoldUsd` pass that first refusal,
+ *                     while a writer's `forge` and `secretFiles` are still refused until `credentialsBuilt`
  *   allowlist         the deployment's egress allowlist entries (`parseAllowlist`), each listed host must be admitted by
  *                     one (`allowlistEntryFor`, the proxy's own `dstdomain` reading)
  *   providerHosts     the hosts the operator's overlay `models.json` names for a provider (a writer may name none)
@@ -446,9 +477,10 @@ export function residentEntryDigest(entry) {
  *   maxMemMiB, maxCpuCenti  `PI_RESIDENT_MAX_MEMORY` and `PI_RESIDENT_MAX_CPUS`, as integers
  *   projects          the project ids the projects file lists, or null when there is none
  */
-export function residentStartRefusal(entry, { credentialsBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null } = {}) {
+export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null } = {}) {
 	if (!credentialsBuilt) {
-		const declared = ["models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles"].find((field) => entry[field] !== null && entry[field] !== undefined);
+		const fields = modelSideBuilt === true ? ["forge", "secretFiles"] : ["models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles"];
+		const declared = fields.find((field) => entry[field] !== null && entry[field] !== undefined);
 		if (declared !== undefined) return { reason: "credentials-not-built", field: declared };
 	}
 	if (entry.egress.some((host) => allowlistEntryFor(allowlist, host) === null)) return { reason: "egress-host-not-allowed", field: "egress" };
@@ -531,13 +563,14 @@ export const RESIDENT_HEARTBEAT_CONTAINER_PATH = `${RESIDENT_HEARTBEAT_MOUNT}/${
 /**
  * A resident's folders under `PI_RESIDENTS_DIR` on the host (`INT-RESIDENT-RUNTIME-CONTRACT`, "Mounts"): `dir` (0700, the
  * worker's), `heartbeat` (mounted read-write, the only one the resident writes) and its `beat` file, `feed` (its copy of
- * the lifecycle feed, mounted read-only) and `credentials` (the writer's drop, mounted read-only). Built from a name that
- * passes the name rule only, so a path is never built from a key the loader did not admit; anything else throws.
+ * the lifecycle feed, mounted read-only), `credentials` (the writer's drop, mounted read-only) and `secretFiles` (the
+ * writer's granted file secrets, mounted read-only at `/run/secrets`). Built from a name that passes the name rule only,
+ * so a path is never built from a key the loader did not admit; anything else throws.
  */
 export function residentPaths(residentsDir, name) {
 	if (typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("residentPaths: residentsDir is required");
 	if (residentNameProblem(name) !== null) throw new TypeError("residentPaths: not a resident name");
 	const dir = join(residentsDir, name);
 	const heartbeat = join(dir, "heartbeat");
-	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials") });
+	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials"), secretFiles: join(dir, "secret-files") });
 }

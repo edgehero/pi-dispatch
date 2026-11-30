@@ -437,7 +437,11 @@ renewed every 5): two workers that carry the same name by mistake both try, one 
 `elsewhere`. A worker that cannot renew for 15 seconds stops its container, with a 5-second grace so it is gone before
 the lease can lapse, and writes nothing more, since the other may hold the lease by then. A next holder on the same
 host records that segment as crashed from the record there; a holder on another host has no such record and records
-nothing for it, until a release adds residents' spend.
+nothing for it. A model-side segment left held is settled at its reservation by the next holder on any host, from the
+resident's day ledger in Valkey. A writer's token is withdrawn first, the wait for its revocation at most 2 seconds, so
+the container is still gone before the lease can lapse. The renew and that stop run on their own 5-second timer, apart
+from everything else the worker does for its residents, so a slow step (a settlement waiting on Valkey, a resolver that
+does not answer) never holds them back.
 
 What a lease cannot do: a worker that died leaves its container running (the client that held it is gone, not the
 container), so a second worker carrying the same name on another host may start a copy beside it. The runner ends the

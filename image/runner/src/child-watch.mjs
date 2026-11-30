@@ -58,7 +58,7 @@ import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realp
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PI_ENTRIES, RUN_JOB_PATH } from "./child-route.mjs";
-import { COST_CAP, MODEL_NOT_ALLOWED, SUBSCRIPTION_ALLOWANCE, TOKEN_BUDGET } from "./outcome.mjs";
+import { COST_CAP, MODEL_NOT_ALLOWED, OVER_CAP_CAUSE, SUBSCRIPTION_ALLOWANCE, TOKEN_BUDGET } from "./outcome.mjs";
 import { claimWait, foldChildLedgers, SPENT_FILE, spentFile, STOP_FILE, stopFile, waitClaimName, waitClaimTaken, writeFileAtomic } from "./usage-meter.mjs";
 
 /**
@@ -100,7 +100,7 @@ const GUARD_FIELDS = Object.freeze(["costRefused", "boundExceeded", "longContext
 
 /** The fold of a directory with nothing in it: what setChildren gets before the first tick, so the keys are there. */
 function emptyFold() {
-	return { processes: 0, unmetered: 0, flooded: 0, totals: { input: 0, output: 0, total: 0, cost: 0, calls: 0, unresolved: 0, unpriced: 0, sessions: 0 }, rows: [], spentMicros: 0, inflightMicros: 0, costRefused: 0, modelRefused: 0, boundExceeded: 0, costUnanswered: 0, costUnreported: 0, longContext: 0, costUnjudged: 0, settledMicros: 0, chargeMicros: 0, liveInflightMicros: 0, liveWaiting: 0, waited: 0, liftedMicros: 0, refusal: null, missing: false, files: new Map(), retired: null };
+	return { processes: 0, unmetered: 0, flooded: 0, totals: { input: 0, output: 0, total: 0, cost: 0, calls: 0, unresolved: 0, unpriced: 0, sessions: 0 }, rows: [], spentMicros: 0, inflightMicros: 0, costRefused: 0, modelRefused: 0, boundExceeded: 0, costUnanswered: 0, costUnreported: 0, longContext: 0, costUnjudged: 0, settledMicros: 0, chargeMicros: 0, liveInflightMicros: 0, liveWaiting: 0, waited: 0, liftedMicros: 0, unansweredBoundMicros: 0, inflightMatched: true, refusal: null, missing: false, files: new Map(), retired: null };
 }
 
 /** Whether a ledger's mark holds any spend at all. */
@@ -415,7 +415,9 @@ export function createChildWatch({
 			// A child's refusal that stops the job here is the job's refusal (issue #985): the parent's guard refused nothing
 			// before it, or the meter would already be stopped. The first one the fold read, with its rule and numbers.
 			if (view.costRefused > 0 && meter.state.stopReason === null && view.refusal) stoppedFor = view.refusal;
-			if (own.spentMicros + view.settledMicros > meter.costCap || view.costRefused > 0) meter.stop(COST_CAP);
+			// The cause says the cap had no room left (issue #1136): a resident's segment then ends as its hold spent.
+			const spent = own.spentMicros + view.settledMicros > meter.costCap;
+			if (spent || view.costRefused > 0) meter.stop(COST_CAP, spent ? { cause: OVER_CAP_CAUSE } : undefined);
 		}
 		if (meter.allowed !== null && (view.modelRefused > 0 || view.rows.some(offList))) meter.stop(MODEL_NOT_ALLOWED);
 		// Issue #1098: the subscription allowance, on what the CHILDREN add, judged as the parent's own guard judges its own
@@ -659,11 +661,25 @@ export function createChildWatch({
 		stopped(reason) {
 			if (!closed) writeStop(reason);
 		},
-		/** The guard's exit-line counters, each with the children's added: a child's partial count floors the job too. */
+		/**
+		 * The guard's exit-line counters, each with the children's added: a child's partial count floors the job too.
+		 * Issue #1136: a resident's two bounds likewise, when its guard wrote them: `unansweredBoundMicros` plus the
+		 * children's, and `inflightBoundMicros` plus every child's `inflightMicros`; each is left OUT when a child's part is
+		 * unknown (the fold's null, or a call in flight with no ticket), which a settlement reads as unknown, never 0.
+		 */
 		guardFields(snapshot) {
 			const view = current();
 			const out = { ...snapshot };
 			for (const key of GUARD_FIELDS) if (typeof out[key] === "number") out[key] += view[key] ?? 0;
+			const add = (a, b) => Math.min(Number.MAX_SAFE_INTEGER, a + b);
+			if (typeof out.unansweredBoundMicros === "number") {
+				if (typeof view.unansweredBoundMicros === "number") out.unansweredBoundMicros = add(out.unansweredBoundMicros, view.unansweredBoundMicros);
+				else delete out.unansweredBoundMicros;
+			}
+			if (typeof out.inflightBoundMicros === "number") {
+				if (view.inflightMatched !== false && typeof view.inflightMicros === "number") out.inflightBoundMicros = add(out.inflightBoundMicros, view.inflightMicros);
+				else delete out.inflightBoundMicros;
+			}
 			return out;
 		},
 		/**

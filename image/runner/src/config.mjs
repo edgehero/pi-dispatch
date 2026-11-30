@@ -54,8 +54,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Parsed by the cap's own rule: the worker writes it only for a job whose trigger set run.maxSubscriptionUsd.
 		// env-internal PI_SUBSCRIPTION_ALLOWANCE_MICROS: the worker's own per-job input (INT-CONTAINER-RUNTIME-CONTRACT), from the trigger's run.maxSubscriptionUsd; the container env is BUILT, never inherited, and `run.secrets` cannot bind it.
 		subscriptionAllowanceMicros: parseCostMicros(env, "PI_SUBSCRIPTION_ALLOWANCE_MICROS"),
-		// Issue #502: the models this job may call, as `{ provider, model }` pairs, or null (unrestricted).
-		allowedModels: parseAllowedModels(env, "PI_ALLOWED_MODELS"),
+		// Issue #502: the models this job may call, as `{ provider, model }` pairs, or null (unrestricted). Issue #1136: a
+		// resident is never unrestricted: with no list it may call no model (NO_MODELS), and with one, only those.
+		allowedModels: parseAllowedModels(env, "PI_ALLOWED_MODELS") ?? (resident ? NO_MODELS : null),
 		// REQ-GLOBAL-PI-OVERLAY: does the global overlay's `extensions/` dir load? ON by default -- the
 		// operator staged that dir themselves with `import-pi`, so an unset flag means "load the setup they
 		// staged", not "there is nothing here". PI_GLOBAL_ALLOW_EXTENSIONS survives only as the opt-OUT.
@@ -190,6 +191,25 @@ export function parseCostMicros(env, name) {
 }
 
 /**
+ * The model list of a resident that lists no models (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT): every model is
+ * unlisted, so the meter and the model guard (usage-meter.mjs) refuse every call, and the segment ends as
+ * `resident-model-unlisted`. The ONE empty list either takes, by identity: any other empty list is still refused, since a
+ * list that lost its entries to a template bug must say so, and the worker never writes an empty PI_ALLOWED_MODELS (the
+ * parser below refuses one). The parser hands it over for `NO_MODELS_VALUE`, and parseRunnerEnv for a resident given no
+ * list at all, so a resident is never unrestricted.
+ */
+export const NO_MODELS = Object.freeze([]);
+
+/**
+ * The one PI_ALLOWED_MODELS value that means no model at all (issue #1136): what the worker writes for a resident that
+ * lists none (worker/src/resident-container.mjs `RESIDENT_NO_MODELS_VALUE`). The runner and every pi child's meter read
+ * the list through the parser below, so a child the resident starts, which inherits the variable, is held to no model
+ * as its parent is, rather than finding no list and running unrestricted. It cannot be a list entry: an entry needs its
+ * `/`.
+ */
+export const NO_MODELS_VALUE = "none";
+
+/**
  * Parse the allowed-model list (issue #502): comma-separated `provider/model` entries, each split at its
  * FIRST `/`, because a provider id carries no `/` while a model id may (`openrouter`'s `vendor/model`,
  * cloudflare's `@cf/vendor/model`). Returns null when the variable is absent (unrestricted).
@@ -203,6 +223,8 @@ export function parseCostMicros(env, name) {
  *     entry to a template bug must say so.
  *   - an entry with no `/`, an empty provider or model half, whitespace or a control character is refused.
  *     Matching is exact and case-sensitive at the guard, so a padded entry would silently match nothing.
+ *   - the whole value `NO_MODELS_VALUE` is the list of no model at all (`NO_MODELS`, issue #1136), which the worker
+ *     writes only for a resident that lists none; the worker's own reading of the deployment's list refuses it.
  * Entry text is echoed in the error: it is operator configuration, never payload, like PI_EXCLUDE_TOOLS.
  */
 // The worker's own per-job input (INT-CONTAINER-RUNTIME-CONTRACT): the job's effective list, resolved from the trigger
@@ -213,6 +235,7 @@ export function parseAllowedModels(env, name) {
 	const raw = env[name];
 	if (raw === undefined) return null;
 	if (raw === "") throw configError(`invalid ${name}: empty (omit it for an unrestricted job, or list provider/model entries)`);
+	if (raw === NO_MODELS_VALUE) return NO_MODELS;
 	return raw.split(",").map((entry) => {
 		if (entry === "") throw configError(`invalid ${name}: an empty entry (a doubled or trailing comma)`);
 		if (/[\s\u0000-\u001f\u007f]/.test(entry)) {

@@ -110,10 +110,14 @@ export function readCredentialDrop(dir = CREDENTIAL_DIR, { fs = nodeFs } = {}) {
  *     subscription through `subscriptions.refresh(row)` (null without a guard), whose token then goes into `env` too.
  *     `onForge(token)` hears a new forge token (the forge MCP server's restart, `run-job.mjs`).
  *   - `start()` applies once now (a drop already there when the job starts) and then every `pollMs`, on an unref'd timer.
- * Logs `credential_refreshed { forge, subscriptions, seq }` (booleans and counts, never a value) or
- * `credential_refresh_refused { reason }`.
+ *   - `withdraw` (issue #1136, a resident's runner only): a new drop whose `forge` is null WITHDRAWS the forge token, so
+ *     FORGE_TOKEN_VARS leave `env` and no tool started afterwards gets one (INT-CREDENTIAL-DROP, "Withdrawal": the worker
+ *     writes `forge: null` at the next `seq`, then revokes the token and stops the container). A job's drop with no forge
+ *     token says only that none was renewed, so without `withdraw` it changes nothing, as before.
+ * Logs `credential_refreshed { forge, subscriptions, seq }` (booleans and counts, never a value),
+ * `credential_withdrawn { seq, names }` (the variable names taken out) or `credential_refresh_refused { reason }`.
  */
-export function createCredentialRefresher({ read = () => readCredentialDrop(), env = process.env, subscriptions = null, onForge = () => {}, onSubscriptions = () => {}, log = () => {}, timers = { setInterval, clearInterval }, pollMs = CREDENTIAL_POLL_MS }) {
+export function createCredentialRefresher({ read = () => readCredentialDrop(), env = process.env, subscriptions = null, onForge = () => {}, onSubscriptions = () => {}, log = () => {}, timers = { setInterval, clearInterval }, pollMs = CREDENTIAL_POLL_MS, withdraw = false }) {
 	let lastSeq = 0;
 	let timer = null;
 	function apply() {
@@ -138,6 +142,10 @@ export function createCredentialRefresher({ read = () => readCredentialDrop(), e
 					onForge(drop.forge.token);
 				} catch {}
 			}
+		} else if (withdraw) {
+			const names = FORGE_TOKEN_VARS.filter((name) => Object.hasOwn(env, name));
+			for (const name of names) delete env[name];
+			log("credential_withdrawn", { seq: drop.seq, names });
 		}
 		let renewed = 0;
 		for (const row of drop.subscriptions) {

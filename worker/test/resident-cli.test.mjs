@@ -215,3 +215,42 @@ test("a shell and a deployment that name different Valkeys: refused until --valk
 	assert.equal(code, 1);
 	assert.match(err.join(""), /VALKEY_URL differs: a resident's state lives in one of them\. Say which: pi-dispatch resident pause triage --valkey-url <url>/);
 });
+
+test("live Valkey: list shows a model-side resident's spend today from its day ledger (hold, settled, held), the same read --json gives, and none for a resident without models (#1136)", { skip }, async () => {
+	await client();
+	const { makeRunBudgetLedger } = await import("../src/run-budget-ledger.mjs");
+	const { RESIDENT_BUDGET_PREFIX } = await import("../src/resident-state.mjs");
+	const dir = tempDir("resident-cli-spend-");
+	const c = `c${randomBytes(6).toString("hex")}`;
+	const d = `d${randomBytes(6).toString("hex")}`;
+	names.push(c, d);
+	const triggersPath = join(dir, "triggers.json");
+	fs.writeFileSync(triggersPath, JSON.stringify({ version: 14, triggers: [], residents: { [c]: { purpose: "x", image: IMAGE, command: "/run", folder: "/srv/c", worker: "mini2", venue: "local", models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://v/k" } }, [d]: { purpose: "x", image: IMAGE, command: "/run", folder: "/srv/d", worker: "mini2", venue: "local" } } }));
+	// The day of T0: one segment settled at $0.70 of its $1.50, one still holding $2.50.
+	const ledger = makeRunBudgetLedger({ redis, keyPrefix: RESIDENT_BUDGET_PREFIX, now: () => T0 });
+	const day = `${c}:2026-11-29`;
+	assert.equal(await ledger.nextSeq(day), 1);
+	assert.deepEqual(await ledger.recordHold(day, 1, { amountMicros: 1_500_000, keys: [] }), { ok: true });
+	assert.equal(await ledger.settle(day, 1, { settledMicros: 700_000 }), "moved");
+	assert.equal(await ledger.nextSeq(day), 2);
+	assert.deepEqual(await ledger.recordHold(day, 2, { amountMicros: 2_500_000, keys: [] }), { ok: true });
+	const liveUrl = new URL(url);
+	liveUrl.pathname = "/0";
+	const run = async (args) => {
+		const out = [];
+		const code = await runResident(args, { env: { PI_TRIGGERS_FILE: triggersPath, PI_LOGS_DIR: join(dir, "logs"), PI_WORKER_NAME: "mini2" }, cwd: dir, write: (s) => out.push(s), writeErr: () => {}, now: () => T0, pickUrls: () => ({ urls: [liveUrl.toString()], disagreement: null, note: null }), isTTY: false });
+		return { code, out: out.join("") };
+	};
+	try {
+		const list = await run(["list"]);
+		assert.equal(list.code, 0);
+		const [lineC, lineD] = list.out.trim().split("\n");
+		assert.match(lineC, /today \(UTC 2026-11-29\): hold \$4\.00, settled \$0\.70, held \$2\.50/);
+		assert.doesNotMatch(lineD, /today/, "a resident without models holds no day ledger");
+		const json = JSON.parse((await run(["list", "--json"])).out);
+		assert.deepEqual(json.residents.find((r) => r.name === c).spend, { day: "2026-11-29", settledMicros: 700_000, heldMicros: 2_500_000 });
+		assert.equal(Object.hasOwn(json.residents.find((r) => r.name === d), "spend"), false);
+	} finally {
+		await redis.del(`${RESIDENT_BUDGET_PREFIX}${day}`);
+	}
+});

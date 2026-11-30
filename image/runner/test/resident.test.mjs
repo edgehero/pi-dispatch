@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseRunnerEnv } from "../src/config.mjs";
+import { NO_MODELS, NO_MODELS_VALUE, parseAllowedModels, parseRunnerEnv } from "../src/config.mjs";
 import { EXIT_POLICY } from "../src/outcome.mjs";
 import {
 	assertOutsideResidentMounts,
+	createKeylessRefusals,
 	createResidentBackstop,
 	MAX_TIMER_MS,
 	readResidentMode,
 	RESIDENT_BACKSTOP_GRACE_MS,
+	RESIDENT_KEYLESS_SAY_MS,
 	RESIDENT_MOUNT_ROOTS,
 	RESIDENT_REFUSED_ENV,
 } from "../src/resident.mjs";
@@ -23,8 +25,37 @@ const policy = (error) => error?.piDispatchExit === EXIT_POLICY;
 test("PI_RESIDENT unset or empty is a job, 1 is a resident, and anything else is refused", () => {
 	assert.equal(readResidentMode({}), null);
 	assert.equal(readResidentMode({ PI_RESIDENT: "" }), null);
-	assert.deepEqual(readResidentMode(RESIDENT), { name: "triage", heartbeat: "/run/pi-dispatch/heartbeat/beat", segmentEndMs: 1767225600000 });
+	assert.deepEqual(readResidentMode(RESIDENT), { name: "triage", heartbeat: "/run/pi-dispatch/heartbeat/beat", segmentEndMs: 1767225600000, keyless: false });
 	for (const bad of ["0", "true", "yes", " 1", "1 "]) assert.throws(() => readResidentMode({ ...RESIDENT, PI_RESIDENT: bad }), policy, JSON.stringify(bad));
+});
+
+test("PI_RESIDENT_KEYLESS=1 is the keyless rest of a spent day; unset is not, and anything else is refused (#1136)", () => {
+	assert.equal(readResidentMode({ ...RESIDENT, PI_RESIDENT_KEYLESS: "1" }).keyless, true);
+	assert.equal(readResidentMode(RESIDENT).keyless, false);
+	for (const bad of ["", "0", "true", " 1"]) assert.throws(() => readResidentMode({ ...RESIDENT, PI_RESIDENT_KEYLESS: bad }), policy, JSON.stringify(bad));
+});
+
+test("the keyless refusals: every one counted, the first said at once and the rest at most once a minute, the count only (#1136)", () => {
+	const lines = [];
+	let t = 1_000;
+	const refusals = createKeylessRefusals({ log: (event, fields) => lines.push([event, fields]), now: () => t });
+	for (let i = 0; i < 500; i++) refusals.refused();
+	assert.equal(refusals.count(), 500);
+	assert.deepEqual(lines, [["resident_keyless_refused", { refused: 1 }]], "said once in its first minute, however many came");
+	t += RESIDENT_KEYLESS_SAY_MS - 1;
+	refusals.refused();
+	assert.equal(lines.length, 1);
+	t += 1;
+	refusals.refused();
+	assert.deepEqual(lines.at(-1), ["resident_keyless_refused", { refused: 502 }], "a minute on, said again with the count so far");
+	assert.equal(RESIDENT_KEYLESS_SAY_MS, 60_000);
+});
+
+test("PI_ALLOWED_MODELS=none is the list of no model at all, the one empty list the guard takes, read by the parser a pi child's meter reads too (#1136)", () => {
+	assert.equal(NO_MODELS_VALUE, "none");
+	assert.equal(parseAllowedModels({ PI_ALLOWED_MODELS: NO_MODELS_VALUE }, "PI_ALLOWED_MODELS"), NO_MODELS, "by identity");
+	assert.equal(parseRunnerEnv({ PI_MAX_TURNS: "5", PI_COMMAND: "serve", PI_MAX_COST_MICROS: "0", PI_ALLOWED_MODELS: NO_MODELS_VALUE }, { resident: true }).allowedModels, NO_MODELS);
+	for (const near of ["None", "none,a/b", " none", "none/"]) assert.throws(() => parseAllowedModels({ PI_ALLOWED_MODELS: near }, "PI_ALLOWED_MODELS"), policy, JSON.stringify(near));
 });
 
 test("a resident needs its name and its segment's end; the beat file is optional and only in the heartbeat folder", () => {

@@ -258,11 +258,12 @@ test("run-job installs the meter and the guards before any extension loads, and 
 	// A stop that came before the prompt had no session to abort, so the prompt is not sent.
 	// A recovering run (issue #645) answers the interrupted calls and sends the recovery prompt under the same guard. A
 	// steer-armed run (issue #646) starts reading its inbox just before either prompt, so a stopped run reads none.
-	assert.match(src, /\n\t\tif \(meter\.state\.stopReason === null\) \{\n\t\t\tif \(cfg\.recovering\) \{\n[^}]*?recovery = await recoverSession\(\{ session, sessionManager, runToolCall, log \}\);\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(RECOVERY_PROMPT\);\n\t\t\t\} else \{\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(prompt\);\n\t\t\t\}\n\t\t\}\n/, "a stop before the prompt must keep the prompt, and a recovery, from being sent");
+	// Issue #1136: a keyless resident's refused calls end nothing, so its command is sent whatever stopped the meter.
+	assert.match(src, /\n\t\tif \(meter\.state\.stopReason === null \|\| keylessRest\) \{\n\t\t\tif \(cfg\.recovering\) \{\n[^}]*?recovery = await recoverSession\(\{ session, sessionManager, runToolCall, log \}\);\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(RECOVERY_PROMPT\);\n\t\t\t\} else \{\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(prompt\);\n\t\t\t\}\n\t\t\}\n/, "a stop before the prompt must keep the prompt, and a recovery, from being sent");
 	assert.equal(src.split("inbox?.start()").length, 3, "the inbox starts only just before a prompt");
 	assert.equal(src.split("await session.prompt(").length, 3, "no prompt outside that guard");
 	// And nothing says the command dispatched when the prompt is not sent.
-	assert.match(src, /\n\t\tif \(meter\.state\.stopReason === null\) log\("command_dispatch", \{ command: name \}\);\n/, "command_dispatch only when the command will run");
+	assert.match(src, /\n\t\tif \(meter\.state\.stopReason === null \|\| keylessRest\) log\("command_dispatch", \{ command: name \}\);\n/, "command_dispatch only when the command will run");
 	// Every exit line after the install carries the meter's tokens and usage, the outer catch's too: a load-time call
 	// that spent before a later refusal (command-unregistered) must reach the settlement.
 	const armed = src.indexOf("\t\tmeteredExitFields = () => {");
@@ -270,9 +271,9 @@ test("run-job installs the meter and the guards before any extension loads, and 
 	assert.match(src, /exitWriter\.writeExit\(\{ code: capped\.code, reason: capped\.reason, \.\.\.costRefusalField\(outcome, costRefusalWhy\(\), costRefusalNumbers\(\)\), message: capped\.message, \.\.\.meteredExitFields\(\), \.\.\.activityExitFields\(\) \}\);/, "the outer catch's exit line carries the meter's fields (and, issue #888, the activity watch's)");
 	assert.match(src, /const tokens = usageMeter\.ok \? meteredExitFields\(\)\.tokens :/, "the success line reads the same fields");
 	// `usage` rides only when a call was observed: a run with none keeps the key absent, never `usage: null`.
-	assert.match(src, /\{ tokens: \{ \.\.\.meter\.snapshot\(\), \.\.\.\(policyGuard \? childWatch\.guardFields\(policyGuard\.snapshot\(\)\) : \{\}\), \.\.\.charged, \.\.\.limitWarnedFields\(\) \}, \.\.\.\(usage \? \{ usage \} : \{\}\) \}/, "usage is omitted when no call was observed");
+	assert.match(src, /\{ tokens: \{ \.\.\.meter\.snapshot\(\), \.\.\.\(policyGuard \? childWatch\.guardFields\(policyGuard\.snapshot\(\)\) : \{\}\), \.\.\.charged, \.\.\.limitWarnedFields\(\), \.\.\.\(keylessRefusals \? \{ keylessRefused: keylessRefusals\.count\(\) \} : \{\}\) \}, \.\.\.\(usage \? \{ usage \} : \{\}\) \}/, "usage is omitted when no call was observed");
 	// A throw after a stop (a refused load-time call, then command-unregistered) exits with the stop, as decideExit ranks it.
-	assert.match(src, /meterStopAtExit = \(\) => \(meter\.state\.stopReason === null \? null : decideExit\(\{ budgetAborted: false, meterStop: meter\.state\.stopReason \}\)\);/, "the stop is decided by decideExit");
+	assert.match(src, /meterStopAtExit = \(\) => \(meter\.state\.stopReason === null \|\| keylessRest \? null : decideExit\(\{ budgetAborted: false, meterStop: meter\.state\.stopReason \}\)\);/, "the stop is decided by decideExit, never a keyless resident's (issue #1136)");
 	assert.match(src, /const thrown = classifyThrow\(error\);\n(?:[^\n]*\n){0,6}?\t\t\tconst stopped = meterStopAtExit\(\) \?\? activityStopAtExit\(\);/, "the throw is classified and the stop read (the meter's first, then the activity watch's, issue #888)");
 	assert.match(src, /const outcome = stopped \?\? thrown;/, "the stop wins the catch path's exit reason");
 	// The outranked throw keeps a trace: its classified reason and its class, never its message.
@@ -295,12 +296,12 @@ test("run-job refuses an unenforceable cost cap or model list after the meter in
 	// Issue #501, PR 3 (PR #533's review): the stop handler is the tested one, so a cost stop cannot log token_budget_exceeded.
 	assert.match(src, /const stopHandler = meterStopHandler\(\{ onTokenAbort, abort: \(\) => void session\?\.abort\(\) \}\);/, "the meter's stop goes through meterStopHandler");
 	// And then, issue #500 part E, to the children: STOP is written the moment the meter stops.
-	assert.match(src, /\t\tonStop: \(reason, detail\) => \{\n\t\t\tstopHandler\(reason, detail\);\n\t\t\tchildWatch\?\.stopped\(reason\);\n\t\t\},\n/, "the stop handler first, then STOP for the children");
+	assert.match(src, /\t\tonStop: \(reason, detail\) => \{\n\t\t\tstopHandler\(reason, detail\);\n\t\t\tchildWatch\?\.stopped\(reason\);\n\t\t\tmeterStopCause = [^\n]*\n\t\t\t\/\/ [^\n]*\n\t\t\tif \(!keylessRest\) endResidentSegment\(\);\n\t\t\},\n/, "the stop handler first, then STOP for the children, then a resident's own end of its segment, never on the keyless rest of a spent day (issue #1136)");
 	assert.doesNotMatch(src, /reason === TOKEN_BUDGET/, "no second, untested copy of the token-only rule");
 	// The policy guard (issues #501, #502): built from both policies (null when neither is set, its order and its
 	// snapshot driven in model-guard.test.mjs), handed to the install, and its fields spread only when it exists.
 	// Issue #985: the children's in-flight part and the wait claim come from the same hook as their spend.
-	assert.match(src, /const policyGuard = createPolicyGuard\(\{ maxCostMicros: cfg\.maxCostMicros, allowedModels: cfg\.allowedModels, log, external: \(\) => childWatch\.external\(\), externalInflight: \(\) => childWatch\.externalInflight\(\), claim: \(waited\) => childWatch\.claim\(waited\), outsideWaiting: \(\) => childWatch\.outsideWaiting\(\), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: \(\) => credentialRefresher\?\.apply\(\), notional, allowanceMicros: cfg\.subscriptionAllowanceMicros, settledNotional: \(\) => meter\.notionalMicros\(\) \}\);/, "the guard reads a pending drop before judging and injecting the runner's verified credentials, and judges the allowance on the meter's own notional total");
+	assert.match(src, /const policyGuard = createPolicyGuard\(\{ maxCostMicros: cfg\.maxCostMicros, allowedModels: cfg\.allowedModels, log, external: \(\) => childWatch\.external\(\), externalInflight: \(\) => childWatch\.externalInflight\(\), claim: \(waited\) => childWatch\.claim\(waited\), outsideWaiting: \(\) => childWatch\.outsideWaiting\(\), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: \(\) => credentialRefresher\?\.apply\(\), notional, allowanceMicros: cfg\.subscriptionAllowanceMicros, settledNotional: \(\) => meter\.notionalMicros\(\), bounds: resident !== null \? \{ unresolved: \(\) => meter\.state\.unresolved \} : null \}\);/, "the guard reads a pending drop before judging and injecting the runner's verified credentials, and judges the allowance on the meter's own notional total; a resident's carries its two bounds (issue #1136)");
 	assert.match(src, /const subscriptionAdmission = subscriptionRegistration \? \(provider\) => subscriptionRegistration\.admitted\(provider\) : null;/, "the admission is the sealed registration's");
 	// Issue #1008: ONE notional set, from the verified entries, the admission and the job's model list, handed to the meter
 	// (only with subscription entries) and to the guard, so the meter's costNotional and the guard's uncharged calls agree.
@@ -309,7 +310,7 @@ test("run-job refuses an unenforceable cost cap or model list after the meter in
 	assert.ok(src.indexOf("const notional =") < src.indexOf("const meter = createUsageMeter("), "the set exists before the meter");
 	assert.ok(src.indexOf("const policyGuard =") < install, "the guard exists before the install that hands it to both halves");
 	assert.match(src, /installProcessUsageMeter\(\{ ModelRuntime, runtime: modelRuntime, meter, log, guard: policyGuard, children: childWatch \}\)/);
-	assert.match(src, /\{ \.\.\.meter\.snapshot\(\), \.\.\.\(policyGuard \? childWatch\.guardFields\(policyGuard\.snapshot\(\)\) : \{\}\), \.\.\.charged, \.\.\.limitWarnedFields\(\) \}/, "the policy fields ride the exit line only when a policy is set, the children's counters added");
+	assert.match(src, /\{ \.\.\.meter\.snapshot\(\), \.\.\.\(policyGuard \? childWatch\.guardFields\(policyGuard\.snapshot\(\)\) : \{\}\), \.\.\.charged, \.\.\.limitWarnedFields\(\), \.\.\.\(keylessRefusals \? \{ keylessRefused: keylessRefusals\.count\(\) \} : \{\}\) \}/, "the policy fields ride the exit line only when a policy is set, the children's counters added, and last a keyless resident's count (issue #1136)");
 	// Issue #985: after them, and only under a cap, what the cap charged (the children's added) and whether it warned.
 	assert.match(src, /const charged = policyGuard\?\.cost \? \{ \.\.\.childWatch\.chargeFields\(policyGuard\.charges\(\)\), costWarned: costWarnings\?\.warned\(COST_CAP\) === true \? 1 : 0 \} : \{\};/, "the cap's charge keys ride only under a cap");
 	// Issue #1055: last, under a cap or not, whether the turn and time warnings were queued, each only when its limit was
@@ -319,7 +320,7 @@ test("run-job refuses an unenforceable cost cap or model list after the meter in
 	assert.match(src, /const tokens = usageMeter\.ok \? meteredExitFields\(\)\.tokens : \{ \.\.\.pickTotals\(tokenBudget\.state\), metered: false, \.\.\.limitWarnedFields\(\) \};/, "the fallback line carries them too");
 	assert.doesNotMatch(src, /createCostGuard|createModelGuard/, "no guard built beside the policy guard, which fixes their order");
 	assert.match(src, /maxCostMicros: cfg\.maxCostMicros,\s*allowedModels: cfg\.allowedModels,\s*rootSessionId/, "the meter carries both policies, so the brake is armed for them");
-	assert.match(src, /meterStop: usageMeter\.ok \? meter\.state\.stopReason : null,/, "the exit decision reads the meter's stop by reason");
+	assert.match(src, /meterStop: usageMeter\.ok && !keylessRest \? meter\.state\.stopReason : null,/, "the exit decision reads the meter's stop by reason, never a keyless resident's (issue #1136)");
 	assert.match(src, /tokenAborted: usageMeter\.ok \? false : tokenBudget\.state\.aborted,/, "the flag is the fallback meter's alone");
 });
 
@@ -398,7 +399,7 @@ test("every exit-line path of run-job.mjs names the cost guard's rule on a cost-
 	// accessor is set from the policy guard once it exists.
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	const writes = src.match(/exitWriter\.writeExit\([^\n]*/g) ?? [];
-	assert.equal(writes.length, 5, "chat, deterministic watch classifier, answer classifier/pass, the activity stop that did not settle (issue #888) and throw exit lines");
+	assert.equal(writes.length, 6, "chat, deterministic watch classifier, answer classifier/pass, the activity stop that did not settle (issue #888), a resident's own end of its segment on a stop (issue #1136) and throw exit lines");
 	for (const line of writes) assert.match(line, /\.\.\.costRefusalField\(outcome, costRefusalWhy\(\), costRefusalNumbers\(\)\)/, line);
 	// Issue #985: the job's first refusal, a child's when its refusal stopped the job, else the guard's own, with its numbers.
 	assert.match(src, /const jobRefusal = \(\) => childWatch\.refusal\(\) \?\? \(policyGuard\?\.refusedWhy\(\) \? \{ why: policyGuard\.refusedWhy\(\), numbers: policyGuard\.refusal\(\) \} : null\);/);

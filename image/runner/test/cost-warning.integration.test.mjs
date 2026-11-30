@@ -50,7 +50,10 @@ test("a capped job past 70% of its cap after a tool turn reads the warning in it
 		// Then issue #1055's `turnsWarned` (every run watches its turn limit; this one's 3 turns warn at 3, and it ran 2).
 		assert.deepEqual(Object.keys(t).slice(-5), ["costChargedMicros", "costLiftedMicros", "costWaited", "costWarned", "turnsWarned"]);
 		assert.equal(t.turnsWarned, 0);
-		assert.deepEqual(TOKEN_KEYS.slice(-6, -1), Object.keys(t).slice(-5));
+		// TOKEN_KEYS ends with `timeWarned` (a run with a time limit) and a keyless resident's `keylessRefused` (issue #1136).
+		const at = TOKEN_KEYS.indexOf("costChargedMicros");
+		assert.deepEqual(TOKEN_KEYS.slice(at, at + 5), Object.keys(t).slice(-5));
+		assert.deepEqual(TOKEN_KEYS.slice(at + 5), ["timeWarned", "keylessRefused"]);
 		const line = `${JSON.stringify(exit)}\n`;
 		assert.equal(JSON.stringify(parseExitTokens(line)), JSON.stringify(t));
 		assert.equal(Object.hasOwn(exit, "costRefusal"), false, "no refusal, no numbers");
