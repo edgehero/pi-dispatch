@@ -349,6 +349,31 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.5.0: resident services, skill questions and dated requests
+
+5.5.0 ships everything since 5.4.4, and several of its parts move together. Follow [the normal order](#the-order):
+the job image first, then every worker, then every receiver and the poller, then the console and the sandbox gateway.
+
+- **The job image moves with the worker.** Both run pi 1.7.0 (#1119). Only this release's image carries a skill's
+  questions (#917), counts a subscription call of unknown cost apart (#1058), sends a Google call under a cost cap
+  (#1067) and declares the `resident` capability a resident's image needs (#1136).
+- **Reinstall every receiver after the workers.** The receiver imports the worker package's lifecycle feed, so its
+  dependency range moves to `^5.5.0`, and it writes the new `lifecycle/` folder of the logs folder. With compose, it
+  writes there only with the override [the feed's page](lifecycle-feed.md) shows.
+- **New triggers file versions wait for the whole fleet.** A fresh-mode question trigger (`run.awaitInput: true` without
+  `run.resume`) stamps the file version 13, and a `residents` block version 14. Add either only once every worker,
+  receiver and console runs 5.5.0: an older worker defers or holds such a file's jobs, an older receiver keeps the rules
+  it had, and an older console defers or refuses the file.
+- **New job data versions.** A dated job (`pi:after:<date>`, #1126) carries job data version 14 and a question's answer
+  (#917) version 15. An older worker defers such a job as `newer-release`, so upgrade every worker before a receiver
+  or a console of this release writes one.
+- **The console and the sandbox gateway move together** for the browser terminal's words (#1039, #1048, #1122, #1123,
+  #1128, #1129, #1132, #1133).
+- **Residents** (#1136): build each resident's image from the 5.5.0 job image before you add a `residents` block. See
+  [Residents](residents.md#upgrading).
+
+Each part's stored-state changes and mixed-version notes are in [5.5.0](#550) below.
+
 ## 5.4.0: private endpoints
 
 Issue #918 adds private endpoints: a host and one TCP port on your network that only the jobs of the triggers naming
@@ -448,7 +473,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)
+### 5.5.0
+
+#### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)
 
 A worker without a resident's lease writes no status, so `elsewhere` never reached `resident:status:<name>`: doctor's
 "another worker holds its lease" line could never show, and the console never drew Runs elsewhere. Doctor,
@@ -471,7 +498,7 @@ release, says so and exits 1.
 | `resident:status:<name>` | A worker of this release never writes `elsewhere` there, and a reader of this release refuses a row that says it. An older worker could, for one tick: a slot that took the lease while still saying `elsewhere`, its check for a lapsed holder's container failing as the worker stopped. |
 | Mixed versions | Release the worker and the console together: the console's build carries the rule and the read. An older worker writes no note, so a newer doctor, CLI or console sees no duplicate of its name, as before; a lease another worker name holds is seen whatever release holds it. An older console draws Runs elsewhere from a status row only, so at most for that one tick. |
 
-### Unreleased: a resident's egress check takes the proxy off through the detach gate, and says when its grant does not hold (#1152)
+#### A resident's egress check takes the proxy off through the detach gate, and says when its grant does not hold (#1152)
 
 A worker from this release takes the egress proxy off a resident's network, when the resident's grant could not be
 written again, through the detach gate every other detach asks, on the runtime the resident's venue admitted it on, and
@@ -490,7 +517,7 @@ reaches meanwhile; its container keeps running. The log says `resident_egress_de
 | Resident audit file | A new event, `egress-lost` (`reason` the check's word, `kind` `blocked` or `failed` where the proxy stayed), written when the fact begins or changes. A reader from before it drops a row whose event it does not know, so an older console's audit table leaves these rows out. |
 | Mixed versions | Release the worker and the console together: the console reads the new field and the new event through the worker code its build carries. An older console shows neither; an older worker detaches as before, without the gate, and writes neither. |
 
-### Unreleased: a durable run and a resident's segment reserve their dollar windows and record the hold in one step (#1149)
+#### A durable run and a resident's segment reserve their dollar windows and record the hold in one step (#1149)
 
 A worker from this release reserves a `run.recover` run's dollar windows, and a resident segment's, and writes the
 record of that hold in the run's budget ledger or the resident's day ledger in one Valkey script. Before, it reserved
@@ -506,7 +533,7 @@ release, and the windows are given back only when that release finds the hold; a
 | `run:budget:*`, `resident:budget:*`, `resident:budget-days:*`, `budget:usd:*` | Nothing changes: the same fields, states, keys and TTLs. |
 | Mixed versions | Nothing to order: the worker alone. An older worker reads, settles and releases the holds a newer one records, and a newer one those an older one recorded. The console is unchanged. |
 
-### Unreleased: the model role edit preview also names the jobs its later model checks refuse (#1150)
+#### The model role edit preview also names the jobs its later model checks refuse (#1150)
 
 A console from this release asks, in a model role edit's preview on the Models page, the worker's own model checks after
 the role step about every job in line, under the role map as it stands and as proposed, and names each job the edit
@@ -524,7 +551,7 @@ refuse exactly as before.
 | Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The preview reads the jobs in line and writes nothing; its confirm reads none of them. |
 | Mixed versions | The worker package's `@edgehero/pi-dispatch/model-catalog` exports the checks, `pickupModelGates`, which the worker now calls, and `@edgehero/pi-dispatch/model-roles` the rule for which jobs a later step picks a model for, `modelPickedLater`, with the worker's behaviour unchanged. The console's build inlines both. Release the console and the worker together. An older worker checks by the same rules, so it refuses what the preview names; an older console names none of these jobs. |
 
-### Unreleased: a running job's egress proxy is put back, and its loss recorded (#1147)
+#### A running job's egress proxy is put back, and its loss recorded (#1147)
 
 A worker from this release checks each running job's network every 30 seconds, as it checks a resident's: an egress
 proxy recreated while the job runs is connected again, and a job granted private endpoints gets its grant written again
@@ -543,7 +570,7 @@ the run page ([egress.md](egress.md#the-shape)). The job image, the receiver and
 | Grant folder (`egress-grants/`) | The same files: a check writes the job's grant at the proxy's new address and removes the one at the address it left. The teardown removes every grant naming the job's network, as before. |
 | Mixed versions | Nothing to order. An older worker does not check its running jobs. An older console reads the record without the row; its `dispatch_runs` passes the key through whole (a count, a fixed word and an instant). |
 
-### Unreleased: the model role edit preview names the jobs in line it makes the worker refuse (#1145)
+#### The model role edit preview names the jobs in line it makes the worker refuse (#1145)
 
 A console from this release asks, in a model role edit's preview on the Models page, the worker's own model role step
 about every job in line, under the role map as it stands and as proposed, and names each job the edit makes the worker
@@ -556,7 +583,7 @@ refused when a worker picked it up. Workers resolve roles and refuse exactly as 
 | Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The preview reads the jobs in line and writes nothing; its confirm reads none of them. |
 | Mixed versions | The worker package's `@edgehero/pi-dispatch/model-roles` exports the step, `pickupModelRoles`, and the checks on a job's own model fields before it, `pickupModelPrecheck`, which the worker now calls, and the effective job it starts from moved to a module of its own, with the worker's behaviour unchanged. The console's build inlines both. Release the console and the worker together. An older worker resolves roles by the same rules, so it refuses what the preview names; an older console names none of these jobs. |
 
-### Unreleased: a GitLab merge request trigger that matches by label keeps its questions and approvals (#1144)
+#### A GitLab merge request trigger that matches by label keeps its questions and approvals (#1144)
 
 A worker from this release keeps the questions a GitLab merge request trigger asks when it matches by label (`on.any` or
 `on.all`), and runs its gated jobs. GitLab reports such a match as a label while the trigger is a `pull_request` trigger,
@@ -575,7 +602,7 @@ job image, the receiver and the sandbox gateway are unchanged.
 | Question records (`run:question:` keys) | The same shape. A new question of such a trigger stores the trigger's own event, `pull_request`, in its `configDigest`, where it stored `label`; every other record's digest is the same as before. Nothing to move: a question stored the old way is withdrawn at its first check, as before, so none survives the upgrade by more than about half an hour. |
 | Mixed versions | Upgrade the worker and the console together for approvals. An older worker checks a record a newer one wrote against the trigger's own event and agrees, so a question asked on a newer host survives an older host's check. An older worker still refuses such a trigger's gated jobs, and its own questions are still withdrawn. An older console still refuses an approval typed for such a job; a newer console beside an older worker queues the reply, and that worker refuses it `approval-policy-changed` and cancels the request. |
 
-### Unreleased: the token step of a browser terminal names a shell that is gone or replaced (#1133)
+#### The token step of a browser terminal names a shell that is gone or replaced (#1133)
 
 A console from this release refuses the token step of a browser terminal whose shell is no longer registered, or whose
 registration now names another container, with "This exact sandbox shell is no longer registered. Open it in your
@@ -590,7 +617,7 @@ and the receiver behave as before.
 | Control store (`sandbox-gateway:` keys) | Nothing changes: the same writes and revocations, with the same reasons. |
 | Mixed versions | Nothing to order: the console alone answers the token step. An older console keeps the old words. |
 
-### Unreleased: a watcher on its driver's own gateway reads how the shell ended (#1132)
+#### A watcher on its driver's own gateway reads how the shell ended (#1132)
 
 A sandbox gateway from this release ends a watch on the gateway process its driver runs on with the driver's own ending
 when that ending is about the shell: "Shell no longer registered" (#1129) or "Sandbox ended". Such a watch said "The
@@ -606,7 +633,7 @@ The sandbox gateway only: the console, the worker, the job image and the receive
 | Control store (`sandbox-gateway:` keys) | Nothing new is stored. Such a watch's intent is released with `shell-unregistered`, `sandbox-ended` or `gateway-stopped` where it held `driver-ended`, as it already was when the watch's own check came first. |
 | Mixed versions | Nothing to order: the gateway process the driver runs on picks the word for the watches on that process, so one without this change still says "The driver disconnected" there. "Shell no longer registered" needs a console with #1129, as that block says. |
 
-### Unreleased: the trigger edit preview names every refusal the triggers file causes at pickup (#1141)
+#### The trigger edit preview names every refusal the triggers file causes at pickup (#1141)
 
 A console from this release asks, in a trigger's edit preview and under Before you change it on its page, the rest of the
 checks a worker makes at pickup that read the triggers file, in the worker's order: after the question check, the approval
@@ -622,7 +649,7 @@ reads and asks of the worker.
 | Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The console reads approval requests (by an item, by the id a parked run's record or a reply names, and off the deadline index) and never writes them. |
 | Mixed versions | The worker package's `@edgehero/pi-dispatch/pickup-file-gates` holds all seven checks, and the approval runtime's pickup reads are split from its writes (`decideApprovalPickup`), with the worker's behaviour unchanged. The console's build inlines both. Release the console and the worker together. An older worker on another host makes the same checks in the same order, so it refuses what the preview names; an older console names none of these jobs. |
 
-### Unreleased: the trigger edit preview names the jobs in line the question check refuses (#1140)
+#### The trigger edit preview names the jobs in line the question check refuses (#1140)
 
 A console from this release asks, in a trigger's edit preview and under Before you change it on its page, three of the
 checks a worker makes at pickup that read the triggers file, in the worker's order: the pool check, the question check and
@@ -637,7 +664,7 @@ the trigger asked the change withdraws ([the edit preview](console.md#what-a-tri
 | Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The console reads question records (the record, the decision key, an item's open records and the open index) and never writes them. |
 | Mixed versions | The worker package exports its checks as one ordered list (`@edgehero/pi-dispatch/pickup-file-gates`), and the question runtime's pickup reads are split from its writes (`decideQuestionPickup`), with the worker's behaviour unchanged. The console's build inlines both, so a published console carries its own copy and never looks for the export at run time. Release the console and the worker together. An older worker on another host makes the same checks in the same order, so it refuses what the preview names; an older console names none of these jobs, and names a bound answer `trigger-skew`. |
 
-### Unreleased: residents in the console (#1136)
+#### Residents in the console (#1136)
 
 The console shows residents under Fleet, Residents, and a resident's own page, and a person pauses or resumes one there
 ([residents](residents.md#in-the-console)). Host detail and Fleet say what residents reserve from a host's budget,
@@ -652,7 +679,7 @@ residents' share of memory, and the fleet's pause and resume previews name the r
 | Audit log | Two new write kinds, `resident-pause` and `resident-resume`; the closed list of row actions is unchanged. |
 | Release together | The console and the worker move together. The console's build carries the worker code it uses, so the reason is the data: it reads the registry's three reservation fields and the resident keys (`resident:status:<name>`, `resident:segments:<name>`, the lease and the day ledger), which only a worker of this release writes, the supervisor and the spend in segments included. Against an older worker the console shows those facts as not known or not said, never as none. |
 
-### Unreleased: resident services, supervised outside the job slots (#1136)
+#### Resident services, supervised outside the job slots (#1136)
 
 A worker runs the [residents](residents.md) its triggers file names for it: long-running containers outside the job
 slots, held to their own egress, folder and mounts. A resident holds one kind of credential or none: provider keys
@@ -676,7 +703,7 @@ helper is then asked on every request a job makes. A job's reach is unchanged (m
 | Release together | The worker, the receiver, the console and the **job image** move together: a resident's image is built from the job image of the same release, which declares the `resident` capability, and the worker refuses an image without it (`image-capability`), or without `credentialRefresh` for a writer. Only that job image ends a segment on a spent hold, restricts a resident to its listed models (and a resident that lists none, its pi children included), carries the exit line's `unansweredBoundMicros`, `inflightBoundMicros` and `keylessRefused`, goes on past a refused call for the keyless rest of a spent day, and removes a writer's token on a withdrawal. |
 | Host budget | Each resident's size comes off the host budget the jobs see from the moment it passes its start's budget check, while it runs and while it waits to restart, until it is refused, paused, stopped as a crash loop or stopped, and while another process on this host holds its lease. On a full host the jobs see less room once a resident runs. Doctor's budget line and its CPU quota line say the same budget. |
 
-### Unreleased: a job lifecycle feed in the logs folder (#1136)
+#### A job lifecycle feed in the logs folder (#1136)
 
 The worker and the receiver write the job lifecycle feed, one file per UTC day in a new `lifecycle/` folder of the logs
 folder, and the console reads it at `GET /api/lifecycle-feed` ([lifecycle feed](lifecycle-feed.md)). `pi-dispatch
@@ -689,7 +716,7 @@ default; `PI_LIFECYCLE_FEED=0` turns it off. Nothing else stored changes.
 | Job data, triggers file, Valkey keys | Nothing changes: the feed is a file, with no Valkey key and no new job field. `enqueueForgeJob` adds `windowEndsAt` to its answer for a swallowed delivery. |
 | Mixed versions | The receiver imports `@edgehero/pi-dispatch/lifecycle-feed`, which this release of the worker package adds. The release that ships the feed raises the receiver's dependency floor to it, and ships the worker, the receiver and the console together. An older worker or receiver writes no lines, so a host running one has a feed without that process's lines; an older console has no route. |
 
-### Unreleased: the trigger edit preview names the jobs in line a pool edit refuses (#1078)
+#### The trigger edit preview names the jobs in line a pool edit refuses (#1078)
 
 A console from this release names, in a trigger's edit preview and under Before you change it on its page, each job in line
 that a worker will refuse as `model-selection-policy-changed (its model pool)`: one whose random pool the file no longer holds
@@ -703,7 +730,7 @@ refused before, and nothing stored changes.
 | Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The console reads the jobs in line it already read for the skew check, and `PI_ALLOWED_MODELS` from the deployment's `.env`. |
 | Mixed versions | The worker package exports its pool check (`@edgehero/pi-dispatch/model-selection-policy`), which the console's build inlines, so a published console carries its own copy and never looks for the export at run time. Release the console and the worker together. An older worker on another host runs the same check, unchanged, so it refuses what the preview names; an older console names none of these jobs. |
 
-### Unreleased: the Add preview for a Qwen Token Plan provider on the shared key says what changes (#1125)
+#### The Add preview for a Qwen Token Plan provider on the shared key says what changes (#1125)
 
 The preview of **Add key** for a Qwen Token Plan provider whose own variable is unset while the shared region variable
 is set now says that the provider's future jobs use the new key instead of the shared one, and that the shared one
@@ -715,7 +742,7 @@ names the shared variable in its plan, so the worker and the console change toge
 | `.env` | Nothing changes: Add still writes the provider's own variable alone. |
 | Mixed versions | A console older than this release cannot read the plan of a worker from this release for such an Add: it says "Host setup reports process-failed" and saves nothing (`up --console` refuses a worker and a console of different versions on one host). Upgrade the console with the worker. A console from this release beside an older worker previews the Add as before, without the two sentences. |
 
-### Unreleased: a browser terminal whose shell is gone or replaced says "Shell no longer registered" (#1129)
+#### A browser terminal whose shell is gone or replaced says "Shell no longer registered" (#1129)
 
 A console and a sandbox gateway from this release end a browser terminal whose shell is no longer registered (the
 terminal that opened it stopped renewing the registration, so it expired) or whose registration now names another
@@ -732,7 +759,7 @@ unchanged.
 | Control store (`sandbox-gateway:` keys) | The same keys. A revoked intent's `reason` can be `shell-unregistered`, a new end reason. The scripts a gateway runs for an open terminal (its renewal, starting a driver, readying a watch, a driver's controls) answer that word for such an intent where they said `authorization-expired`, to the intent's own connection only; every other answer is unchanged. Nothing to move: a revoked intent expires a minute after its revocation. |
 | Mixed versions | Upgrade the console and the sandbox gateway together. An older console never writes the word, so a gone or replaced shell still says "Operator session ended" with any gateway. A newer console beside an older gateway: that gateway cannot read an intent holding the new reason, so its next renewal ends the terminal as "Operator session ended" with a 5.4.4 gateway (as before) or as "Authorization could not be checked" with one that has #1039 and #1048, and its release of that attachment fails, so the shell's browser window stays held until its 15-second lease runs out: a browser terminal opened on the same container in that time reads "Already open". |
 
-### Unreleased: a shell registration read that does not answer no longer ends browser terminals as revoked (#1128)
+#### A shell registration read that does not answer no longer ends browser terminals as revoked (#1128)
 
 A console from this release no longer revokes every browser terminal when the read of the shell registrations it makes
 every second does not answer (it timed out on a slow Valkey, say), nor a terminal whose shell that read may have left
@@ -750,7 +777,7 @@ image and the receiver are unchanged, and nothing stored changes.
 | Control store (`sandbox-gateway:` keys) | Nothing: the same keys, scripts and refusal words. The console writes no revocation for a read that did not answer. |
 | Mixed versions | An older console revokes on such a read, as before. Upgrade the console and the sandbox gateway together, as #1039, #1048 and #1122 already need. |
 
-### Unreleased: questions a skill can ask, shown until answered (#917)
+#### Questions a skill can ask, shown until answered (#917)
 
 `await_human_input` takes a dedup key, a fixed cue, answer options and a private question copy, and `run.awaitInput`
 without `run.resume` is a new fresh mode in which the answer starts a new job of the asking trigger, allowed beside
@@ -766,7 +793,7 @@ The job image, the worker and the console change together. The receiver and the 
 | Run records | Two conditional keys, `question` and `questionsWithdrawn`, and six reasons (`question-answered`, `question-already-answered`, `question-superseded`, `question-policy-changed`, `question-state-unavailable`, `job-image-questions-unsupported`). An older console shows a fresh-mode ask as a plain completed run and a new reason as a token it has no sentence for. |
 | Mixed versions | Upgrade in this order: the job image, then every worker, then the console, then reinstall the receiver and the poller. The receiver and the poller have no code change and no floor change: their `^5.4.4` range takes this release's worker package when they are reinstalled, and one that is not reinstalled keeps the rules it had on a version 13 file, so it stops taking every edit of the triggers file, not only the fresh-mode trigger. Add a fresh-mode trigger only after the image, every worker and the console run this release and the receiver and the poller were reinstalled. A resume-mode park from an older runner still opens a record (with the default key, cue and options) once its worker runs this release. |
 
-### Unreleased: dated requests, `pi:after:<date>` (#1126)
+#### Dated requests, `pi:after:<date>` (#1126)
 
 A `pi:after:2026-12-01` label beside a job label, `<phrase> after 2026-12-01` in a comment, `pi-dispatch run --trigger
 <id> --after <date>` and the console's Run after hold a request's job until that date, then read the item (or the
@@ -782,7 +809,7 @@ receiver and the console change together; the job image is unchanged.
 | Triggers file | A label predicate's lists take at most 256 labels and a label name at most 400 characters with no control character; a file beyond that, which loaded before, is refused at load with a message naming the list. |
 | Mixed versions | Upgrade the worker, the receiver and the console in one install, worker first. A receiver older than this release ignores a date label and queues the job to run now; one of this release installed beside an older worker package fails at start, since that package has no `deferred-start` subpath. On the forge, add the date label first, or both labels in one change: a job label added alone starts its job at once, and a date label added after it cannot call it back. |
 
-### Unreleased: a browser terminal revoked while it opens says "Operator session ended" (#1123)
+#### A browser terminal revoked while it opens says "Operator session ended" (#1123)
 
 A sandbox gateway from this release reads the control store's answers while a browser terminal opens by the rule an open
 terminal already used: a revocation read before its lease ends is "Operator session ended", and one read at or after
@@ -799,7 +826,7 @@ before, and nothing stored changes.
 | Control store (`sandbox-gateway:` keys) | The same keys. Two scripts the gateway runs answer more exactly: starting a driver says `authorization-expired` of a revoked or lapsed driver and `window-lost` of a window another connection holds, where both said `driver-ended`, and readying a watch says `window-lost` of a watch window another connection holds, where it said `authorization-expired`. |
 | Mixed versions | Nothing to order for the scripts: the gateway carries the ones it runs, so an older gateway keeps its old words and a newer one its new, and the console runs neither. An older console still revokes every terminal on a tokens or enrollment file it cannot read (#1122), and this gateway then says "Operator session ended" as a terminal opens too. |
 
-### Unreleased: a tokens or enrollment file the console cannot read no longer ends browser terminals as revoked (#1122)
+#### A tokens or enrollment file the console cannot read no longer ends browser terminals as revoked (#1122)
 
 A console from this release no longer revokes every browser terminal when it cannot read its tokens file or the gateway
 enrollment file (`sandbox-gateways.json`), say while an editor that saves in place has the tokens file half written, nor
@@ -818,7 +845,7 @@ and nothing stored changes.
 | Control store (`sandbox-gateway:` keys) | Nothing: the same keys, scripts and refusal words. The console writes no revocation for a file it could not read. |
 | Mixed versions | An older console revokes on an unreadable file, as before. A terminal that lapses while a file stays unreadable says "Authorization could not be checked" with a sandbox gateway from this release; an older gateway, released before #1039 and #1048, can still read that lapse as "Operator session ended" when a renewal crosses the lease's end. Upgrade the console and the sandbox gateway together, as #1039 and #1048 already need. |
 
-### Unreleased: pi 1.7.0 (#1119)
+#### pi 1.7.0 (#1119)
 
 The job image and the worker run pi 1.7.0. pi 1.7.0 removed its install telemetry, the `enableInstallTelemetry`
 setting and `PI_TELEMETRY`, which also kept pi's attribution headers off a job's requests; the runner now keeps them off
@@ -833,7 +860,7 @@ price, and the cost cap bounds a model that has one at that price.
 
 See [codemode's models](mcp.md) and [what the cap charges](costs.md#what-the-cap-charges).
 
-### Unreleased: a Qwen Token Plan provider on the shared key reads as set by it (#1068)
+#### A Qwen Token Plan provider on the shared key reads as set by it (#1068)
 
 Since pi 1.6.0 each Qwen Token Plan provider reads its own variable first and then the region variable both plans
 used to share (`QWEN_TOKEN_PLAN_API_KEY`, or `QWEN_TOKEN_PLAN_CN_API_KEY` for the two `-cn` providers). A console from
@@ -848,7 +875,7 @@ do until the provider's own key is saved. Anthropic's rows read as before.
 | `.env` | Add writes the provider's own variable and nothing else; the shared one stays for the other plan. Nothing to move. |
 | Mixed versions | A newer console beside an older worker on its host offers Add, which that worker's setup host refuses as another credential source; upgrade the worker on the console's host for Add. An older console shows the row as before. `dispatch_connections` gains the source and reason `fallback-key` and a `fallbackKey` name on such a row. |
 
-### Unreleased: a browser terminal whose operator was revoked says "Operator session ended" (#1039, #1048)
+#### A browser terminal whose operator was revoked says "Operator session ended" (#1039, #1048)
 
 A console from this release revokes a browser terminal whose operator lost authority (a removed or rotated token, an
 ended sign-in, a read-only console, a changed gateway enrollment) at the start of its next one-second check, before it
@@ -869,7 +896,7 @@ stored changes.
 | Control store (`sandbox-gateway:` keys) | Nothing: the same keys, scripts and refusal words. |
 | Mixed versions | Nothing to order. An older console revokes after its reads, as before; an older gateway keeps its old words. Each fixes its own half. |
 
-### Unreleased: job credentials leave the docker and podman command line (#1114)
+#### Job credentials leave the docker and podman command line (#1114)
 
 A worker from this release starts each job's `docker run` (or `podman run`) with every credential as a bare `-e NAME`
 and its value in that command's own environment, so the host's process list (`ps`, `/proc/<pid>/cmdline`) shows the
@@ -896,7 +923,7 @@ bare names are absent from the container: point the worker at the real command.
 | Run record, queue, files | Nothing. |
 | Mixed versions | Nothing to order. Each worker starts its own jobs; one not yet restarted keeps the values on its command line. |
 
-### Unreleased: doctor removes its own CPU-reserve helper, the worker keeps sweeping, and a VM memory warning (#1113)
+#### Doctor removes its own CPU-reserve helper, the worker keeps sweeping, and a VM memory warning (#1113)
 
 On a daemon slow enough that removing a container takes minutes (issue #1022), the CPU-reserve helper of a doctor
 run could stay in `created` until the daemon restarted. A doctor from this release whose read did not end cleanly runs
@@ -914,7 +941,7 @@ receiver and the console are unchanged.
 | Worker log | `cpu_reserve_leftovers_removed` keeps its fields and its rule (every pass that removed something, and once each for a pass that was cut short, could not remove one, or kept some). A quiet host logs nothing new. |
 | Mixed versions | Nothing to order. An older worker stops sweeping after its first clean pass, as before; an older doctor leaves its helper as before. |
 
-### Unreleased: ChatGPT purchased credits are declared with `extraUsageCreditMicros` (#1057)
+#### ChatGPT purchased credits are declared with `extraUsageCreditMicros` (#1057)
 
 A ChatGPT connection whose account has purchased credits declares them with `extraUsageCreditMicros`, the field a
 Claude connection declares paid extra usage with: every call on it then counts against the job's cost cap and the
@@ -928,7 +955,7 @@ owns without the field. The worker alone: the job image, the receiver and the co
 | `PI_AUTH_CONNECTIONS_FILE` | Same shape and version. To keep a ChatGPT account's purchased credits counted, add `extraUsageCreditMicros` to its connection and keep each job's cap at or below it. Nothing to move. |
 | Mixed versions | Nothing to order: an older worker reads the field the same way; only doctor's line is new. |
 
-### Unreleased: an unknown cost on a subscription call no longer holds the billed dollar windows (#1058)
+#### An unknown cost on a subscription call no longer holds the billed dollar windows (#1058)
 
 A job that mixed an API key with a subscription connection without paid extra usage settled every dollar window at its
 whole hold when one subscription call came back with no price or with broken usage, although that call bills nothing.
@@ -945,7 +972,7 @@ same rule for `≥` and shows the split on the run page. It takes the job image,
 
 See [cost analytics](costs.md#a-subscription-call-whose-cost-is-unknown).
 
-### Unreleased: a Google model under a cost cap makes its calls again (#1067, #1059)
+#### A Google model under a cost cap makes its calls again (#1067, #1059)
 
 A job image from this release sends a Google call (google-generative-ai, google-vertex) under a cost cap. The cap's
 check of the final request copied it in a way that turned the call's abort signal into an empty object, so every such
