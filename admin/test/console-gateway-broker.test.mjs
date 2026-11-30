@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { GATEWAY_BROKER_LIMITS, makeGatewayBroker } from "../src/console/gateway-broker.mjs";
+import { GATEWAY_BROKER_LIMITS, GATEWAY_REFUSALS, makeGatewayBroker } from "../src/console/gateway-broker.mjs";
 import { makeSessionStore, sessionDigest } from "../src/console/sessions.mjs";
 import { findToken } from "../../worker/src/console-tokens.mjs";
 import { GATEWAY_AUTH_MS, gatewayHash } from "../../worker/src/sandbox-gateway-protocol.mjs";
@@ -410,7 +410,7 @@ test("closing, a launch whose pending time is up and a step-up whose shell went 
   const h = fixture(), opened = await h.launch(); h.bind(opened);
   const write = h.store.authorizeIntent;
   h.store.authorizeIntent = async (input) => { const result = await write(input); h.registrations({ sessions: [] }); return result; };
-  assert.equal((await h.authorize(opened)).refused, "changed");
+  assert.equal((await h.authorize(opened)).refused, "target", "named as the launch names it (issue #1133)");
   assert.deepEqual(h.revokes.map((r) => [r.intentId, r.reason]), [[opened.intentId, "session-ended"]], "step-up");
   await h.broker.close();
   const k = fixture({ idleMs: 3600000 }), pending = await k.launch(); k.bind(pending);
@@ -460,12 +460,12 @@ test("a step-up whose shell registration read cannot say refuses as unavailable,
     assert.equal(g.renews.length, 0, `${what}: and never renewed`);
     await g.broker.close();
   }
-  // A shell gone or replaced after the write is lost, as it always was.
+  // A shell gone or replaced after the write is lost, as it always was, and named as a launch names it (issue #1133).
   for (const lost of [(f) => f.registrations({ sessions: [] }), (f) => f.registrations({ sessions: [{ ...f.target, nonce: "c".repeat(32) }] })]) {
     const f = fixture(), out = await f.launch(); f.bind(out);
     const write = f.store.authorizeIntent;
     f.store.authorizeIntent = async (input) => { const result = await write(input); lost(f); return result; };
-    assert.equal((await f.authorize(out)).refused, "changed");
+    assert.equal((await f.authorize(out)).refused, "target");
     assert.equal(f.values.get(out.intentId).state, "revoked");
     await f.broker.close();
   }
@@ -476,6 +476,49 @@ test("a step-up whose shell registration read cannot say refuses as unavailable,
   assert.equal((await f.authorize(out)).refused, "changed", "signed out during an unanswered read");
   assert.equal(f.values.get(out.intentId).state, "revoked");
   await f.broker.close();
+});
+
+// A step-up names a shell gone or replaced as a launch does (issue #1133): "This exact sandbox shell is no longer
+// registered", never "This launch belongs to another tab or sign-in". A sign-in that ended while the read waited is
+// still the launch that changed, and an authorization written before the read is still revoked.
+const shellLost = [
+  ["gone from a whole list", (f) => f.registrations({ sessions: [], more: 0, unreadable: 0 })],
+  ["replaced by another container", (f) => f.registrations({ sessions: [{ ...f.target, containerId: "c".repeat(64) }], more: 0, unreadable: 0 })],
+  ["replaced by another nonce, in a list cut at its cap", (f) => f.registrations({ sessions: [{ ...f.target, nonce: "c".repeat(32) }], more: 2, unreadable: 0 })],
+];
+test("a step-up whose shell is gone or replaced refuses as target, as a launch does, before and after its write, and as changed when the sign-in ended meanwhile (issue #1133)", async () => {
+  for (const [what, lost] of shellLost) {
+    // The read the step-up's context makes, before anything is written.
+    const f = fixture(), out = await f.launch(); f.bind(out); lost(f);
+    assert.deepEqual(await f.context(out), { refused: "target", error: GATEWAY_REFUSALS.target }, what);
+    assert.match(GATEWAY_REFUSALS.target, /no longer registered/);
+    assert.equal((await f.authorize(out)).refused, "target", what);
+    assert.equal(f.values.get(out.intentId).state, "bound", `${what}: nothing written`);
+    assert.deepEqual(f.revokes, [], `${what}: nothing to revoke`);
+    await f.broker.close();
+    // The read after the store wrote the authorization: refused by name, and what it wrote is still revoked.
+    const g = fixture(), opened = await g.launch(); g.bind(opened);
+    const write = g.store.authorizeIntent;
+    g.store.authorizeIntent = async (input) => { const result = await write(input); lost(g); return result; };
+    assert.equal((await g.authorize(opened)).refused, "target", what);
+    assert.deepEqual(g.revokes.map((r) => [r.intentId, r.reason]), [[opened.intentId, "session-ended"]], `${what}: the authorization it wrote is revoked`);
+    await g.broker.close();
+    // Signed out while the context's read waited: the launch is this sign-in's no longer, whatever the read says.
+    const h = fixture(), waiting = await h.launch(); h.bind(waiting); lost(h);
+    const slow = h.slowFleet(), asking = h.context(waiting); await slow.entered;
+    h.sessions.destroy(h.session.id, "elsewhere"); slow.release();
+    assert.equal((await asking).refused, "changed", `${what}: signed out during the context's read`);
+    await h.broker.close();
+    // Signed out while the read after the write waited: changed, and the write is revoked.
+    const k = fixture(), late = await k.launch(); k.bind(late);
+    let held; const written = k.store.authorizeIntent;
+    const armed = new Promise((resolve) => { k.store.authorizeIntent = async (input) => { const result = await written(input); lost(k); held = k.slowFleet(); resolve(); return result; }; });
+    const authorizing = k.authorize(late); await armed; await held.entered;
+    k.sessions.destroy(k.session.id, "elsewhere"); held.release();
+    assert.equal((await authorizing).refused, "changed", `${what}: signed out during the read after the write`);
+    assert.equal(k.values.get(late.intentId).state, "revoked", `${what}: and the write is revoked`);
+    await k.broker.close();
+  }
 });
 
 // An unknown terminal is not renewed, so once its lease is over its owner key has expired and its gateway has ended it
