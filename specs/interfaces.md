@@ -3838,10 +3838,13 @@ contract governs the argv of one container, this governs the estate that argv jo
     RUNNING container while no other container runs on a bridge network tears the account's rootless network
     namespace down under the running proxy (issue #458), through `podman`, through `podman-docker` answering as
     `docker`, and through the real docker CLI on Podman's API socket alike (all measured on 4.9.3). So `worker/src`
-    issues `network disconnect` in exactly one place, `detachEndpoints` (`egress.mjs`), and it asks the detach gate
+    issues `network disconnect` through `detachEndpoints` (`egress.mjs`), which asks the detach gate
     (`makeDetachGate`, `netns-keeper.mjs`) first. Every caller reaches it: a job's teardown and a sandbox's
     (`removeJobNetwork`), the network create's rollback, the boot reaper, the sandbox sweep, doctor's canary and its
-    teardown and stale sweep, the live probes' peers and their stale sweep (`removeNetworkOrSay`). The gate:
+    teardown and stale sweep, the live probes' peers and their stale sweep (`removeNetworkOrSay`), and a running job's
+    egress check taking the proxy off after a grant that did not hold (`detachProxy`, issue #1147). CORRECTED
+    2026-11-30 (#1147): one exception, since issue #1146: a resident's reattach (`resident-egress.mjs`) disconnects the
+    proxy with its own `network disconnect -f`, which asks no gate and whose exit is not read. The gate:
     - asks only when something RUNNING is among what would be detached (the caller's member read says which): a
       stopped container is not in the rootless namespace, so detaching one reads nothing;
     - reads the runtime ONCE per pass (one boot reap, one sweep, one doctor run, one teardown), memoised with an
@@ -7869,6 +7872,8 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
     "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless",
                          "variable"?: "<a provider key variable's name>" },             // issue #998: CONDITIONAL, where the main credential came from; below
     "providerMessage"?: "<the provider's own message, redacted, at most 500 characters>", // issue #1106: CONDITIONAL, beside a provider error; below
+    "egressProxy"?: { "reattached": <int>, "lost"?: { "at": "<ISO-8601>", "why": "<EGRESS_LOST_REASONS>", "detach"?: "blocked" | "failed" },
+                      "unread"?: { "at": "<ISO-8601>" } },                             // issue #1147: CONDITIONAL; below
     "v":         <int> }                                                              // issue #761: the record's version, 1, ALWAYS the last key
   ```
   **`loaded` (issue #800, `worker/src/loaded-record.mjs`) is what the run loaded, as the runner saw it and as the worker
@@ -8771,6 +8776,25 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
   console's `dispatch_runs` passes it to the model whole, until the console is upgraded with the worker. Adding it
   leaves `v` at 1 and `RECORD_CORE_FIELDS` does not name it. The shared cases' `next.maximal` carries it, so the `next`
   fixtures were regenerated (`--next-only`); the released shapes are untouched.
+  **`egressProxy` (issue #1147, `REQ-EGRESS-ALLOWLIST`) is what the running job's egress check did**
+  (run-container.mjs `watchJobEgress`), each part true as it is said: `reattached`, how many checks put the egress proxy
+  back on the job's network or granted it again where it sat; `lost`, `{ at, why, detach? }`, present when a check found
+  the proxy off the network and could not put it back, or wrote its grant and the grant did not hold, and no later check
+  restored it: `at` the first such instant (ISO), `why` one of `EGRESS_LOST_REASONS` (`connect`,
+  `grant-folder-unreadable`, `proxy-address-unread`, `stale-grant-unremovable`, `grant-unwritable`,
+  `grant-unreadable`), and `detach` (`blocked` by the detach gate, or `failed`) where the proxy could not be taken off
+  again, so it stayed on the network without the job's grant; `unread`, `{ at }`, present when from `at` no check could
+  read the proxy at all (`proxy-unread`: removed, or not answering), which says nothing of whether it left and is never
+  a `lost`. A later check that finds the proxy holding, or puts it back, clears both.
+  `runContainer` puts it on the attempt's answer, index.mjs carries it onto the result or the throw at every record site
+  (`carryLiveSkip`), and `recordedEgressProxy` rebuilds it: a whole count, closed words and canonical instants, no
+  address and no network name; a part that is not valid goes alone, and a check that did nothing drops the key. A
+  CONDITIONAL key after `providerMessage` and the last before `v`: present only for a run whose check did one of those,
+  so every other record, and every older one, is byte-identical. Readers that ignore an unknown key (every release's,
+  `v` being 1) ignore it. `/api/run` carries it rebuilt (`safeRunOf`) and the run page shows it as "Egress proxy";
+  `dispatch_runs` passes it through, counts, fixed words and instants. Adding it leaves `v` at 1 and
+  `RECORD_CORE_FIELDS` does not name it. The shared cases' `next.maximal` carries it, so the `next` fixtures were
+  regenerated (`--next-only`); the released shapes are untouched.
   **`limits` (issue #888, `REQ-JOB-ACTIVITY-LIMITS`) is what bounded the run**: `{ idleMinutes, stallMinutes, maxMinutes,
   basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt? }`, rebuilt by `recordedLimits`
   (`worker/src/run-history.mjs`) from closed keys only. The three limits are the effective ones (job-limit-rules.mjs
@@ -17406,6 +17430,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1147) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a new CONDITIONAL key `egressProxy`, `{ reattached, lost?, unread? }`, after `providerMessage` and the last before `v`, what a running job's egress check did, each part true as said (`lost` only for a proxy seen off the network or whose grant did not hold, with `detach` where it could not be taken off; `unread` for a proxy no check could read), rebuilt by `recordedEgressProxy`; `v` stays 1, and the `next` fixtures regenerated. **`INT-EGRESS-POLICY-CONTRACT` CORRECTED**, "EVERY DETACH GOES THROUGH ONE GATE": a running job's check detaches through `detachProxy` and the gate, and the residents' reattach is the one `network disconnect` that does not, since issue #1146. **Code evidence**: worker/src/run-history.mjs -> `recordedEgressProxy`, `EGRESS_LOST_REASONS`, `buildRecord`; worker/src/egress.mjs -> `detachProxy`; worker/src/resident-egress.mjs -> `reattach`; worker/src/index.mjs -> `carryLiveSkip`; admin/src/console/run-api.mjs -> `safeRunOf`. |
 | 2026-11-30 (#1144) | **`INT-QUESTION-STATE-CONTRACT` CORRECTED**, its "Record" bullet, a dated paragraph: `configDigest`'s type is the asking job's `matchedEventType`, the asking entry's `on.type` for every job a receiver makes, where the worker wrote `matched.type` (`label` for a GitLab merge request a label matched), so such a trigger's questions were withdrawn at their first check. **`INT-RUN-HISTORY-FILE-CONTRACT` CORRECTED**, its trigger-attribution paragraph: `triggerType` is the match's type, `label` for a GitLab merge request a label matched, and every console join of a run to its trigger reads it through `recordTypeMatches` and `recordEventType`, the record's `!` target saying merge request; the record is unchanged, so older records join alike. UNCHANGED, checked: `entryQuestionDigest` and the check, every other record field, the run record's shape (`buildRecord`), `INT-APPROVAL-STATE-CONTRACT` (the approval policy check's words and refusals; it now asks `entryTypeMatches`), `INT-TRIGGERS-FILE-CONTRACT`. **Code evidence**: worker/src/trigger-identity.mjs -> matchedEventType, entryTypeMatches, recordEventType, recordTypeMatches; admin/src/trigger-match.mjs -> recordMatchesTrigger; admin/src/read-model.mjs -> joinRunsToTriggers, attributeRunsToTriggers; admin/src/run-filter.mjs -> triggerFilterValueOf, runMatches; admin/src/console/pages.mjs -> loadPageData (run); worker/src/question-runtime.mjs -> makeQuestionRuntime (afterRun) |
 | 2026-11-30 (#1133) | **`INT-SANDBOX-GATEWAY-CONTRACT` AMENDED**, its "Authorization lease" bullet, a dated paragraph: the step-up's `context` and `authorize` answer `target` to a shell registration read that judges the shell lost, as `launch` does, where they answered `changed`, once the sign-in and the launch are still current; a sign-in or launch that changed while the read waited keeps `changed`, a read that cannot say keeps `unavailable`, and `authorize` still revokes its write (`session-ended`) before refusing. UNCHANGED, checked: `GATEWAY_REFUSALS` (the `target` words are `launch`'s), the HTTP status (409 for both), the broker's tick and its revocation reasons, the #1128 paragraph's `unavailable` rule, the store scripts, `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (its step-up sentence is about a read that cannot say), `REQ-SANDBOX-BROWSER-GATEWAY`. **Code evidence**: admin/src/console/gateway-broker.mjs -> makeGatewayBroker (context, authorize) |
 | 2026-11-30 (#1132) | **`INT-SANDBOX-GATEWAY-CONTRACT` AMENDED**, its "Authorization lease" bullet, a dated paragraph, and the #1129 paragraph's "one on the driver's own gateway process can be stopped first as `driver-ended`" marked SUPERSEDED: a driver's session hands its ending to `onClosing`, and each watch that ending stops on the driver's own gateway process ends by one rule, `watchEndingFor`: with the driver's ending when it is `shell-unregistered` or `sandbox-ended`, which the watch's own renewal or inspection reads too, or `gateway-stopped`, since a stopping gateway ends its driver before its watches, and with `driver-ended` for every other ending, as before; so a local watch reads the shell's word whichever comes first, and "Gateway stopped" when its gateway stops, and its release and audit end carry it. UNCHANGED, checked: `GATEWAY_END_REASONS` (all three words are members), `GATEWAY_END_WORDS` (a watch's page titles them "Shell no longer registered" and "Sandbox ended" as a driver's does), `endingFor`, every store script and its answers, a watch on another gateway process, the "Ownership and end" bullet, `REQ-SANDBOX-BROWSER-GATEWAY` (driver loss still ends a watch's output at once). **Code evidence**: gateway/src/endings.mjs -> watchEndingFor; gateway/src/session.mjs -> runGatewaySession (finish); gateway/src/server.mjs -> createGatewayServer (onClosing, stopWatches, close) |

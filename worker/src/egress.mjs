@@ -605,6 +605,18 @@ export async function removeNetworkOrSay(docker, { network, detach = [], running
 }
 
 /**
+ * The egress proxy taken off a job's network through the detach gate (issue #1147): a running job's egress check whose
+ * grant did not hold (run-container.mjs `watchJobEgress`). `detachEndpoints` with `makeDetachGate`, as every teardown's
+ * detach, so a rootless Podman 4.x whose keeper does not hold is never the trigger of issue #458. `readRuntime` is the
+ * runtime the job was admitted on, where the caller knows it (the teardown's own). Answers `detachEndpoints`'s
+ * `{ blocked, detached }`: the gate's token, and whether the proxy's disconnect exited 0.
+ */
+export async function detachProxy(spawnFn, { network, proxy = DEFAULT_EGRESS_PROXY, bin = "docker", readRuntime = null }) {
+	const runner = spawnRunner(spawnFn, bin);
+	return detachEndpoints(runner, { network, endpoints: [proxy], gate: makeDetachGate(runner, { bin, ...(readRuntime ? { readRuntime } : {}) }) });
+}
+
+/**
  * The spawn-based runner the job path and the sandbox use: `runDocker` for the network verbs, as before, and a CAPTURING,
  * BOUNDED spawn when the detach gate reads the runtime with its own `{ timeoutMs, maxBuffer }` (a `podman info` body is
  * tens of KiB, past `runDocker`'s 4 KiB, and a teardown in a `finally` must not hang on a wedged daemon).

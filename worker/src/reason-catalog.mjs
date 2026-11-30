@@ -491,6 +491,20 @@ export const LIVE_SKIPPED_TEXT = Object.freeze({
 });
 
 /**
+ * Why a running job's egress proxy was off its network and not put back, or its grant did not hold, when the run ended
+ * (the record's `egressProxy.lost.why`, issue #1147), keyed like run-history.mjs `EGRESS_LOST_REASONS`. A proxy no check
+ * could read is the record's `unread`, which says nothing of where it was, and has no word here.
+ */
+export const EGRESS_PROXY_LOST_TEXT = Object.freeze({
+	connect: "the proxy could not be connected to the job's network again",
+	"grant-folder-unreadable": "the grant folder could not be read",
+	"proxy-address-unread": "the proxy's address on the job's network could not be read",
+	"stale-grant-unremovable": "a grant left at the proxy's new address could not be removed",
+	"grant-unwritable": "the job's private endpoint grant could not be written again",
+	"grant-unreadable": "the job's private endpoint grant did not read back through the proxy",
+});
+
+/**
  * Explain a reason: `{ known: true, token, sentence, next, anchor }`, or `{ known: false }` for anything that is not a
  * key of the table (a newer worker's token, a non-string, `__proto__`). `why` picks a variant of the sentence where the
  * reason has one (`WHY_VARIANTS`); `field` names a nested reason (`session.reason`, `recoverSkipped`, `plan.reason`)

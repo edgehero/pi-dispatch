@@ -21,7 +21,8 @@
  *                       resident's own, marker and hosts as written (a proxy restarted at another address, or a grant
  *                       removed, would leave the resident's requests reading as a job's). If not, connect it again where
  *                       it left, and write the grant again at its address. `{ reattached: true }` is what the supervisor
- *                       audits as `egress-reattached`.
+ *                       audits as `egress-reattached`. The check is `reattachProxy` (endpoint-grants.mjs), which a running
+ *                       job's network gets too (issue #1147).
  *
  * Every runtime call goes through the venue's injected spawn, so a test never reaches a real docker or podman.
  */
@@ -30,7 +31,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createJobNetwork, removeJobNetwork } from "./egress.mjs";
 import { join } from "node:path";
-import { GRANT_FS, PROXY_NETWORKS_FORMAT, grantOnAttach, proxyAddressesOn, readBackArgs, removeGrantsOf, residentGrantText, runWithInput } from "./endpoint-grants.mjs";
+import { GRANT_FS, grantOnAttach, grantsHoldAt, readBackArgs, reattachProxy, removeGrantsOf, residentGrantText, runWithInput } from "./endpoint-grants.mjs";
 import { residentNetworkName } from "./container-names.mjs";
 import { PRIVATE_INCLUDE_TARGET, rulesIncludePrivate } from "./egress-proxy-state.mjs";
 import { includeHasResidentRules } from "./private-endpoints.mjs";
@@ -120,25 +121,7 @@ export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_
 		} catch {
 			return false;
 		}
-		return addresses.every(({ address }) => {
-			try {
-				return String(grantFs.readFileSync(join(v.grantsDir, address), "utf8")) === want;
-			} catch {
-				return false;
-			}
-		});
-	};
-	/** Grant again at the proxy's address now; on a failure the proxy leaves the network, so the resident reaches nothing. */
-	const regrant = async (v, entry, network) => {
-		removeGrant(v, network);
-		const answer = await grant(v, entry, network);
-		if (answer.ok) return { reattached: true, ok: true };
-		// Without its marker the resident's requests would read as a job's and pass the allowlist: the proxy leaves the
-		// network again, so the resident reaches nothing until the next check writes the grant.
-		removeGrant(v, network);
-		await runWithInput(v.spawnFn, v.bin, ["network", "disconnect", "-f", network, proxy], "", { timeoutMs: RESIDENT_EGRESS_STEP_MS });
-		log("resident_grant_failed", { network, why: answer.why });
-		return { reattached: false, ok: false, why: answer.why };
+		return grantsHoldAt({ dir: v.grantsDir, addresses, want, fs: grantFs });
 	};
 	const readyNow = async (venue) => {
 		const v = venueOf(venue);
@@ -179,23 +162,29 @@ export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_
 			return { ok: true };
 		},
 		close,
+		// The check a job's network gets too (issue #1147, `reattachProxy`): each address the proxy holds on the network must
+		// carry this resident's own grant, and one that lost the network is connected again and granted where it now sits.
+		// Without its marker the resident's requests would read as a job's and pass the allowlist, so a grant that does not
+		// hold takes the proxy off the network again: the resident reaches nothing until the next check writes it.
 		async reattach(venue, entry) {
 			const v = venueOf(venue);
 			const network = residentNetworkName(entry.name);
-			const inspect = await runWithInput(v.spawnFn, v.bin, ["inspect", PROXY_NETWORKS_FORMAT, proxy], "", { timeoutMs: RESIDENT_EGRESS_STEP_MS });
-			if (inspect.code !== 0) return { reattached: false, ok: false, why: "proxy-unread" };
-			const addresses = proxyAddressesOn(inspect.stdout, network);
-			if (addresses.length > 0) {
-				// Still on the network: each address it holds there must carry this resident's own grant. A proxy restarted at
-				// another address, or a grant removed, is granted again where it now sits.
-				if (grantsHold(v, entry, network, addresses)) return { reattached: false, ok: true };
-				return regrant(v, entry, network);
-			}
-			const connect = await runWithInput(v.spawnFn, v.bin, ["network", "connect", network, proxy], "", { timeoutMs: RESIDENT_EGRESS_STEP_MS });
-			if (connect.code !== 0) return { reattached: false, ok: false, why: "connect" };
-			// The proxy's address on the network may be another one now: the old grant goes, and the new one is written and
-			// read back where the proxy now sits.
-			return regrant(v, entry, network);
+			return reattachProxy({
+				spawnFn: v.spawnFn,
+				bin: v.bin,
+				proxy,
+				network,
+				timeoutMs: RESIDENT_EGRESS_STEP_MS,
+				holds: (addresses) => grantsHold(v, entry, network, addresses),
+				grant: () => grant(v, entry, network),
+				removeGrant: () => removeGrant(v, network),
+				// Ungated, as since issue #1136: a resident's detach does not ask the detach gate (`makeDetachGate`), the one
+				// `network disconnect` in worker/src that does not, and its exit is not read.
+				detach: async () => {
+					await runWithInput(v.spawnFn, v.bin, ["network", "disconnect", "-f", network, proxy], "", { timeoutMs: RESIDENT_EGRESS_STEP_MS });
+				},
+				onGrantFailed: (why) => log("resident_grant_failed", { network, why }),
+			});
 		},
 	};
 }

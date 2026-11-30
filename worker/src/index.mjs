@@ -577,6 +577,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let openshellRan = null;
 		// Issue #920: what the attempt's /artifacts folder left (artifacts.mjs), carried onto the result for the record.
 		let artifactsRan = null;
+		// Issue #1147: what the running job's egress check did (runContainer's `egressProxy`), carried the same way; the record
+		// rebuilds it (run-history.mjs `recordedEgressProxy`).
+		let egressProxyRan = null;
 		let selectedEffective = null;
 		let randomSelection = null;
 		let providerFailureRan = null;
@@ -590,6 +593,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (liveRan !== null && target.liveSkipped === undefined) target.liveSkipped = liveRan;
 				if (openshellRan !== null && target.openshell === undefined) target.openshell = openshellRan;
 				if (artifactsRan !== null && target.artifacts === undefined) target.artifacts = artifactsRan;
+				if (egressProxyRan !== null && target.egressProxy === undefined) target.egressProxy = egressProxyRan;
 				if (selectedEffective?.modelRole) target.modelRole = selectedEffective.modelRole;
 				if (selectedEffective?.modelRole) { target.provider = selectedEffective.provider; target.model = selectedEffective.model; }
 				if (selectedEffective?.modelWhy) { target.modelWhy = selectedEffective.modelWhy; target.provider = selectedEffective.provider; target.model = selectedEffective.model; }
@@ -2360,6 +2364,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						steerRan = r && typeof r === "object" ? { steerSkipped: r.steerSkipped ?? null } : null;
 						liveRan = r && typeof r === "object" && typeof r.liveSkipped === "string" ? r.liveSkipped : null;
 						openshellRan = r && typeof r === "object" && r.openshell !== null && typeof r.openshell === "object" ? r.openshell : null;
+						egressProxyRan = r && typeof r === "object" && r.egressProxy !== null && typeof r.egressProxy === "object" ? r.egressProxy : null;
 						// Issue #920: what the job left in /artifacts, kept under the id its record is written under. Only after a
 						// container that exited on its own: after an abort whose stop may not have taken, or a detached run, a
 						// writer may still be alive, and the files are read once, with every writer gone. The job's own secret

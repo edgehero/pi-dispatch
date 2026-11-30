@@ -8,8 +8,8 @@ import { layoutFor } from "./job-layout.mjs";
 import { cpuCeilingCenti, cpuRangeRefusal, DEFAULT_JOB_SIZE } from "./job-size.mjs";
 import { assertJobEnvArgv, buildDockerRunArgs, CONTAINER_SESSION_FILE, insideDir, jobClientEnv, jobEnvArgs } from "./docker-run.mjs";
 import { configError } from "./config.mjs";
-import { DEFAULT_EGRESS_PROXY, createJobNetwork, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
-import { grantOnAttach, removeGrantsOf } from "./endpoint-grants.mjs";
+import { DEFAULT_EGRESS_PROXY, createJobNetwork, detachProxy, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
+import { REATTACH_STEP_MS, grantOnAttach, grantText, grantsHoldAt, reattachProxy, removeGrantsOf } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
 import { authenticExitLines, providerMessageOf } from "./run-history.mjs";
 import { extensionsNotHere, leavesOut, leftOutOf, rebuildLoaded } from "./loaded-record.mjs";
@@ -95,6 +95,8 @@ function boundedSpawn(spawnFn, ms) {
  * (the 30-min timeout fired during a slow prepare), do not start a container at all; and once it has
  * aborted, a CLI child still there after `clientKillMs` is killed (issue #1104, `RUN_CLIENT_KILL_MS`), and the
  * result says so with `clientKilled: true` and `started` (`true`, `false` or `null`, at the close handler).
+ * `egressProxy` (issue #1147, `watchJobEgress`): `{ reattached, lost?, unread? }` when the job's egress check put the
+ * proxy back or granted it again, found it off and could not put it back, or could not read it; absent otherwise.
  *
  * Output is streamed to `onOutput` (default: the worker's stdout) so the operator watches the agent
  * work on their own machine -- the natural local UX. When raw capture is enabled
@@ -137,6 +139,7 @@ export function makeRunContainer({
 	fs = { readFileSync, rmSync, statSync },
 	detachedCheck = {}, // the clock and bounds `stopDetached` takes, a seam so a test does not wait out a real 10 s
 	createdCheck = {}, // issue #1021: the clock, timers and step `watchCreated` takes (the clock times the first output too)
+	egressCheck = {}, // issue #1147: the clock, timers and interval `watchJobEgress` takes, a seam so a test fires its checks by hand
 	// Issue #354: the runtime's CLI and its argv builder, a PAIR. Every spawn below names `bin` -- the run, the job
 	// network's create and teardown, the detached check -- so a podman venue cannot run its container under one binary
 	// and look for it (or remove its network) under another. The defaults are the local venue's, byte-identical.
@@ -1155,6 +1158,10 @@ export function makeRunContainer({
 		// Each line carries its wall time (`time`, from the worker's log closure, issue #1040), so the spawn is `ms` before
 		// the first output line's `time`.
 		let stopCreated = () => {};
+		// Issue #1147: the running job's egress check (`watchJobEgress`), from the spawn until it is stopped after the run and
+		// BEFORE the grant and the network go below; a job with no network of its own (egress off, a venue with its own layer)
+		// has none.
+		let stopEgress = async () => null;
 		// Issue #1104: whether this attempt's CLI child had to be killed after the abort (`RUN_CLIENT_KILL_MS`). Read by the
 		// close handler for the result and by the `finally` below, whose runtime steps are then bounded.
 		let clientKilled = false;
@@ -1163,6 +1170,7 @@ export function makeRunContainer({
 			const startClock = createdCheck.now ?? (() => Date.now());
 			const spawnedAt = startClock();
 			if (timed) stopCreated = watchCreated({ cidFile, fs, onCreated: (ms) => log("container_created", { container: name, ms }), ...createdCheck, since: spawnedAt });
+			if (network) stopEgress = watchJobEgress({ spawnFn, bin, proxy: egressProxy ?? DEFAULT_EGRESS_PROXY, network, grantsDir, ids: grantIds, grantFs, log, ...(typeof teardownRuntime === "function" ? { readRuntime: async () => teardownRuntime(job) } : {}), ...egressCheck }).stop;
 			// Issue #1114: `env` only beside a client env; without one (openshell) the options are exactly what they were.
 			const child = spawnFn(bin, args, { stdio: [exitKey !== null ? "pipe" : "ignore", "pipe", "pipe"], ...(spawnEnv !== null ? { env: spawnEnv } : {}) });
 			if (timed) child.stdout?.once?.("data", () => log("container_first_output", { container: name, ms: Math.max(0, Math.round(startClock() - spawnedAt)) }));
@@ -1528,13 +1536,16 @@ export function makeRunContainer({
 		// that answer. What a failure leaves behind is a memberless network, which the boot reaper sweeps.
 		try {
 			const ran = await run;
+			// Issue #1147: the egress check ends with the run, a check in flight waited for, before anything below acts on the
+			// network; what it did rides on the answer for the record (`egressProxy`), only where it did something.
+			const egressProxy = await stopEgress();
 			// An exit that says the container never started (`neverStartedExits`), and the worker did not abort it.
 			const neverStarted = !ran.aborted && (neverStartedExits ?? []).includes(ran.code);
 			// Issue #998: where the main credential came from rides on the answer of a container that started, and on no
 			// other: one that never started spent nothing on any key, so its record names none (the detached one below
 			// did start, and keeps it).
 			const credential = neverStarted ? {} : { mainCredentialSource };
-			const result = { ...ran, ...credential };
+			const result = { ...ran, ...credential, ...(egressProxy !== null ? { egressProxy } : {}) };
 			// Issue #596: the runtime refused the ceiling as above its CPU count. The count it was computed from is stale
 			// (Docker Desktop's VM given fewer CPUs since the facts were read), and every later job would fail the same
 			// way until a restart, so the facts are dropped and the next pickup reads them again. This attempt stays a
@@ -1574,6 +1585,9 @@ export function makeRunContainer({
 			// Issue #1021: the poll ends here, on every path, after one last look while docker's cidfile is still there (it
 			// is removed below), so a container shorter than one poll step is still timed.
 			stopCreated();
+			// Issue #1147: on every path, a run that threw included, and before the grant and the network go: a second call
+			// only waits for what the first already ended.
+			await stopEgress();
 			await teardown();
 			dropGrant();
 			if (network) {
@@ -1693,6 +1707,112 @@ export function watchCreated({ cidFile, fs, onCreated, now = () => Date.now(), s
 	return () => {
 		look();
 		end();
+	};
+}
+
+/** How often a running job's egress is checked (issue #1147): the residents' own 30 seconds. */
+export const JOB_EGRESS_CHECK_MS = 30_000;
+
+/**
+ * A running job's egress, checked every `intervalMs` (issue #1147, REQ-EGRESS-ALLOWLIST, DES-PRIVATE-ENDPOINT-GRANTS): its
+ * network was built once at the start, with the proxy on it and the job's grant at the proxy's address, and a proxy
+ * recreated while the job runs comes back on no job network, so the job reached nothing for the rest of its run, its
+ * private endpoints included, and its network errors read as the agent's own. Each check is the residents'
+ * (`reattachProxy`): the proxy connected again where it left, the grant (`grantText` of `ids`, or none for a job granted
+ * nothing, whose new address is cleared of any grant left there) written and read back where it now sits, and on a grant
+ * that does not hold the grant removed and the proxy taken off again through the detach gate (`detach`, egress.mjs
+ * `detachProxy` by default, each step bounded), so the job never reaches more than its grant. With no grant folder
+ * (`grantsDir` null) only the proxy is put back.
+ *
+ * Said and kept for the record, three facts that are each true as said:
+ *   - a check that put the proxy back, or wrote its grant again where it sat, logs `job_egress_reattached` (the network,
+ *     and how many addresses the proxy holds there where the grant step read them) and counts (`reattached`);
+ *   - one that found the proxy off the network and could not put it back, or whose grant did not hold, logs
+ *     `job_egress_lost` with `why` and keeps `lost: { at, why }`, `at` the first such instant; where the proxy could not
+ *     be taken off again it logs `job_egress_detach_blocked` with the gate's token (or `disconnect-failed`) and `lost`
+ *     says `detach: "blocked" | "failed"`: the grant is gone, so the job keeps the allowlist's reach and no more;
+ *   - one that could not read the proxy at all (`proxy-unread`: removed, or not answering) cannot say whether it left,
+ *     so it logs `job_egress_unread` and keeps `unread: { at }`, the first such instant, never `lost`.
+ * A later check that finds the proxy holding, or puts it back, clears both. One check at a time: a tick while one is in
+ * flight is skipped. Returns `{ stop }`: `stop()` ends the ticks, waits for a check in flight, and answers
+ * `{ reattached, lost?, unread? }`, or null when nothing happened. The caller stops it before its teardown removes the
+ * grant and the network, so no check ever acts on a job that ended.
+ */
+export function watchJobEgress({ spawnFn, bin, proxy, network, grantsDir = null, ids = [], grantFs, log = () => {}, now = () => Date.now(), intervalMs = JOB_EGRESS_CHECK_MS, timers = { setInterval, clearInterval }, readRuntime = null, detach = () => detachProxy(boundedSpawn(spawnFn, REATTACH_STEP_MS), { network, proxy, bin, ...(readRuntime ? { readRuntime } : {}) }) }) {
+	const fsArg = grantFs ? { fs: grantFs } : {};
+	let reattached = 0;
+	let lost = null;
+	let unread = null;
+	let stopped = false;
+	let inFlight = null;
+	// How many addresses the proxy holds on the network after a reattach, as the grant step read them; null where it read
+	// none (no grant folder, or an empty one and nothing to grant).
+	let addresses = null;
+	const want = ids.length > 0 ? grantText(network, ids) : null;
+	const check = async () => {
+		addresses = null;
+		const answer = await reattachProxy({
+			spawnFn,
+			bin,
+			proxy,
+			network,
+			holds: (held) => grantsDir === null || grantsHoldAt({ dir: grantsDir, addresses: held, want, ...fsArg }),
+			grant: async () => {
+				if (grantsDir === null) return { ok: true };
+				const granted = await grantOnAttach({ spawnFn, bin, proxy, network, dir: grantsDir, ids, ...fsArg });
+				if (granted.ok && granted.addresses.length > 0) addresses = granted.addresses.length;
+				return granted;
+			},
+			removeGrant: () => {
+				if (grantsDir === null) return;
+				try {
+					removeGrantsOf({ dir: grantsDir, network, ...fsArg });
+				} catch (err) {
+					log("endpoint_grant_unremovable", { network, code: typeof err?.code === "string" ? err.code : null });
+				}
+			},
+			detach,
+		});
+		if (answer.ok) {
+			lost = null;
+			unread = null;
+			if (answer.reattached) {
+				reattached += 1;
+				log("job_egress_reattached", { network, addresses });
+			}
+		} else if (answer.why === "proxy-unread") {
+			unread = { at: unread?.at ?? now() };
+			log("job_egress_unread", { network });
+		} else {
+			// The detach's outcome, where the grant failed: the gate's token, or a disconnect that did not exit 0.
+			const blocked = typeof answer.detach?.blocked === "string" ? answer.detach.blocked : null;
+			const stayed = answer.detach === undefined ? null : blocked !== null ? "blocked" : Array.isArray(answer.detach?.detached) && answer.detach.detached.includes(proxy) ? null : "failed";
+			lost = { at: lost?.at ?? now(), why: answer.why, ...(stayed !== null ? { detach: stayed } : {}) };
+			unread = null;
+			log("job_egress_lost", { network, why: answer.why });
+			if (stayed !== null) log("job_egress_detach_blocked", { network, reason: blocked ?? "disconnect-failed" });
+		}
+	};
+	const tick = () => {
+		if (stopped || inFlight !== null) return inFlight;
+		inFlight = check()
+			.catch(() => {
+				// a check that threw changed nothing it could say; the next one asks again
+			})
+			.finally(() => {
+				inFlight = null;
+			});
+		return inFlight;
+	};
+	const timer = timers.setInterval(tick, intervalMs);
+	timer?.unref?.();
+	return {
+		async stop() {
+			if (!stopped) timers.clearInterval(timer);
+			stopped = true;
+			await inFlight;
+			return reattached > 0 || lost !== null || unread !== null ? { reattached, ...(lost !== null ? { lost } : {}), ...(unread !== null ? { unread } : {}) } : null;
+		},
 	};
 }
 

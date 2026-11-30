@@ -350,3 +350,69 @@ export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, 
 	if (answer.code !== 0 || !readBackPassed(answer.stdout, asked)) return { ok: false, why: "grant-unreadable" };
 	return { ok: true, addresses };
 }
+
+/** The bound on one runtime step of a reattach (`reattachProxy`). */
+export const REATTACH_STEP_MS = 15_000;
+
+/**
+ * The words a reattach that did not hold answers with (`reattachProxy`): its own two (`proxy-unread`, the proxy could not
+ * be inspected; `connect`, it could not join the network again) and `grantOnAttach`'s. Closed: a job's run record keeps
+ * one of them (issue #1147, run-history.mjs `recordedEgressProxy`).
+ */
+export const REATTACH_FAILURES = Object.freeze(["proxy-unread", "connect", "grant-folder-unreadable", "proxy-address-unread", "stale-grant-unremovable", "grant-unwritable", "grant-unreadable"]);
+
+/**
+ * Whether the grant at each of `addresses` in `dir` is `want`, byte for byte, or, with `want` null, whether no grant is
+ * there at all (a job granted nothing: a file at its proxy's address would grant it another network's endpoints). An
+ * unreadable file is no grant that holds.
+ */
+export function grantsHoldAt({ dir, addresses, want, fs = GRANT_FS }) {
+	return addresses.every(({ address }) => {
+		try {
+			const text = String(fs.readFileSync(join(dir, address), "utf8"));
+			return want !== null && text === want;
+		} catch (err) {
+			return want === null && err?.code === "ENOENT";
+		}
+	});
+}
+
+/**
+ * THE REATTACH (issue #1136 for a resident, issue #1147 for a running job), one for both: whether the egress proxy is
+ * still on `network` with the grant it was given at each address it holds there, and if not, put back. A proxy recreated
+ * under its networks (a compose recreate, a Podman Quadlet restart, `docker rm -f` and `up`) comes back on none of them,
+ * and one connected again may hold another address than its grant names, so the network reaches nothing, or nothing the
+ * grant allowed.
+ *
+ *   1. `inspect` the proxy (`PROXY_NETWORKS_FORMAT`): no answer is `proxy-unread`.
+ *   2. On the network and `holds(addresses)`: `{ reattached: false, ok: true }`, nothing more is asked.
+ *   3. Off it: `network connect` (`connect` when it fails), then, either way, the grant again: `removeGrant()` (the one at
+ *      an address it left included), `grant()`, which writes and reads it back where the proxy now sits.
+ *   4. A grant that does not hold: removed again, and the proxy taken off the network (`detach()`), so nothing passes
+ *      without what the grant says (a resident's requests would read as a job's, a job's private endpoints are refused
+ *      anyway). `onGrantFailed(why)` then, for the caller's line, and the next check tries again.
+ *
+ * `holds`, `grant`, `removeGrant` and `detach` are the caller's: a resident's grant carries its marker and hosts
+ * (`residentGrantText`), a job's its endpoint ids (`grantText`) or nothing; a job's detach goes through the detach gate
+ * (egress.mjs `detachProxy`), a resident's is its own `network disconnect -f`, as it was since issue #1136. Answers
+ * `{ reattached, ok, why? }`, and beside a failed grant `detach`, what `detach()` answered, where it answered anything;
+ * every runtime call here goes through `spawnFn`, each bounded by `timeoutMs`.
+ */
+export async function reattachProxy({ spawnFn = nodeSpawn, bin, proxy, network, holds, grant, removeGrant, detach, onGrantFailed = () => {}, timeoutMs = REATTACH_STEP_MS }) {
+	const inspect = await runWithInput(spawnFn, bin, ["inspect", PROXY_NETWORKS_FORMAT, proxy], "", { timeoutMs });
+	if (inspect.code !== 0) return { reattached: false, ok: false, why: "proxy-unread" };
+	const addresses = proxyAddressesOn(inspect.stdout, network);
+	if (addresses.length > 0) {
+		if (holds(addresses)) return { reattached: false, ok: true };
+	} else {
+		const connect = await runWithInput(spawnFn, bin, ["network", "connect", network, proxy], "", { timeoutMs });
+		if (connect.code !== 0) return { reattached: false, ok: false, why: "connect" };
+	}
+	removeGrant();
+	const answer = await grant();
+	if (answer.ok) return { reattached: true, ok: true };
+	removeGrant();
+	const detached = await detach();
+	onGrantFailed(answer.why);
+	return { reattached: false, ok: false, why: answer.why, ...(detached !== undefined ? { detach: detached } : {}) };
+}
