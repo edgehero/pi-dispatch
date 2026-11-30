@@ -1,7 +1,7 @@
 {
   "card": "OverviewScreen",
   "pr": 3,
-  "words": "dbd009a606ed2e18c670ca9a630a8af9d1a2dc75c2dbaf879b5193a81ed5e5ed",
+  "words": "e0273db54ecab3381974a1f94ad9aed06b9e096b22a3d633925357e40e4ee52d",
   "elements": [
     {"el":"p-needs","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewNeeds","golden":["overview.operator","overview.viewer"]},
     {"el":"p-waiting","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewWaiting","golden":["overview.operator","overview.viewer"]},

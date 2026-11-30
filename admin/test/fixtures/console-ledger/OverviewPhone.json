@@ -1,7 +1,7 @@
 {
   "card": "OverviewPhone",
   "pr": 3,
-  "words": "54359300baeea0d32c5ee62feeb0869dc9cb2a1e98c7b4f4ee53078f31f0486c",
+  "words": "949d4d4322e93f587e9e055d1759e572f56c57111350a63ac72c8b53428b7727",
   "elements": [
     {"el":"The same cards in one column at 390","kind":"readme","status":"new","source":"admin/src/console/page-css.mjs#PAGE_CSS","holds":"main>.cards-4{grid-template-columns:minmax(0,1fr)}","golden":["overview.operator"],"shows":"class=\"cards-4\""},
     {"el":"The pill nav scrolls inside itself","kind":"readme","status":"real","source":"admin/src/console/page-css.mjs#SHELL_CSS","holds":".pillnav{flex:0 0 auto"},

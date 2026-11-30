@@ -1,7 +1,7 @@
 {
   "card": "TimelineAndWaitlists",
   "pr": 3,
-  "words": "5cd09396b04142ccc25a6399bc2d88314e6de31ec0335819cc8b1dde64bf4d28",
+  "words": "47421b9aa51c12069960bd401f492e682ef2d6343283ed48976412962d5acd92",
   "elements": [
     {"el":"p-timeline","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewTimeline","golden":["overview.operator","overview.viewer"]},
     {"el":"p-waitlists","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewWaitlists","golden":["overview.operator","overview.viewer"]},

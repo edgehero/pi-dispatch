@@ -1,7 +1,7 @@
 {
   "card": "OverviewAllClear",
   "pr": 3,
-  "words": "f179ffdd3931e452c9971019b0cb4f1a1ea0f3f893391e79e5bf7b4a11485e96",
+  "words": "cf822eee68e09f8b7b6cbc9b1b261417b7f6b542d03280b9d3913498abb4980e",
   "elements": [
     {"el":"The headline: All clear. 4 jobs running, nothing needs you.","kind":"readme","status":"new","panel":"p-headline","source":"admin/src/console/panels/overview.mjs#overviewHeadline","golden":["panels/overview-all-clear.operator","panels/overview-all-clear.viewer"],"shows":"All clear. 4 jobs running, nothing needs you."},
     {"el":"Needs you's empty state","kind":"readme","status":"new","panel":"p-needs","source":"admin/src/console/panels/overview.mjs#overviewNeeds","sentence":"admin/src/console/panels/overview.mjs#NEEDS_EMPTY.body","golden":["panels/overview-all-clear.operator","panels/overview-all-clear.viewer"]},
