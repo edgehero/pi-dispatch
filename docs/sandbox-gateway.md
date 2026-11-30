@@ -163,7 +163,11 @@ timer they cannot satisfy. Watching and output do not keep either console sessio
 
 **Remove** ends that exact watch; the operator may make a fresh request while watching remains enabled. Turning
 watching off ends every watch. Driver disconnect, either person's lost authority, shell exit and a shell no longer
-registered also end watches within the five-second authorization bound. Watchers are never promoted to driver.
+registered also end watches within the five-second authorization bound. A watch that ends with its shell says how
+("Sandbox ended", "Shell no longer registered"), whether its own check or its driver's terminal learns it first, and
+one whose gateway stops says "Gateway stopped"; one that its driver's terminal ends for any other reason says "The
+driver disconnected". Watchers are never promoted to
+driver.
 Failed controls show an unconfirmed result and fail closed; they do not claim that sharing stopped. A slow watcher is
 disconnected alone.
 

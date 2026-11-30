@@ -4,7 +4,7 @@ import { WebSocketServer } from "ws";
 import { GATEWAY_ID_RE, GATEWAY_PENDING_MS, GATEWAY_GRANT_MS, GATEWAY_AUTH_MS, gatewayHash, gatewayRandom, gatewayTargetKey } from "@edgehero/pi-dispatch/sandbox-gateway-protocol";
 import { gatewayDimensions, GATEWAY_LIMITS } from "./terminal-protocol.mjs";
 import { runGatewaySession } from "./session.mjs";
-import { endingFor, GATEWAY_ANSWERS } from "./endings.mjs";
+import { endingFor, GATEWAY_ANSWERS, watchEndingFor } from "./endings.mjs";
 import { gatewayPage } from "./page.mjs";
 
 const cookieName = secure => secure ? "__Host-pdg_browser" : "pdg_browser";
@@ -193,7 +193,7 @@ export function createGatewayServer({ config, store, runtime, assets, audit, now
 						const remaining = Math.min(expiresAt, liveRequestedAt + live.authRemainingMs) - now();
 						if (cancelled || remaining <= 0 || ws.readyState !== 1) { await endPending("authorization-unavailable"); return; }
 						clearTimeout(deadlineTimer); admitted.delete(connectionId); ws.removeListener("message", earlyInput);
-						const active = sessionFn({ ws, channel, store, intent: auditedIntent, connectionId, browserHash: a.browserHash, room: live.room, authRemainingMs: Math.min(remaining, live.authRemainingMs), idleMinutes: config.idleMinutes, runtime, audit, now, onLocalStop: change => stopWatches(connectionId, change), onClosing: () => { if (a.intent.kind === "drive") stopWatches(connectionId); }, onEnd: ({ auditFailed }) => { sessions.delete(connectionId); reserved.delete(connectionId); if (auditFailed) log("gateway_end_audit_failed"); } });
+						const active = sessionFn({ ws, channel, store, intent: auditedIntent, connectionId, browserHash: a.browserHash, room: live.room, authRemainingMs: Math.min(remaining, live.authRemainingMs), idleMinutes: config.idleMinutes, runtime, audit, now, onLocalStop: change => stopWatches(connectionId, change), onClosing: reason => { if (a.intent.kind === "drive") stopWatches(connectionId, { reason: watchEndingFor(reason) }); }, onEnd: ({ auditFailed }) => { sessions.delete(connectionId); reserved.delete(connectionId); if (auditFailed) log("gateway_end_audit_failed"); } });
 						handedOff = true; sessions.set(connectionId, { ...active, intent: a.intent }); ws.send(JSON.stringify({ type: "ready" }));
 					} catch { await endPending("runtime-unavailable"); }
 				})();
