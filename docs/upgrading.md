@@ -448,6 +448,25 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a running job's egress proxy is put back, and its loss recorded (#1147)
+
+A worker from this release checks each running job's network every 30 seconds, as it checks a resident's: an egress
+proxy recreated while the job runs is connected again, and a job granted private endpoints gets its grant written again
+at the proxy's new address. Before, the job reached nothing for the rest of its run, its private endpoints included, and
+the failure read as the agent's own. When the proxy cannot be put back, or its grant does not hold, the proxy stays off
+the job's network: the job never reaches more than it was given. On a rootless Podman 4.x whose network keeper does
+not hold, the detach gate leaves the proxy on the network without the job's grant, so the job keeps the allowlist's
+reach without its private endpoints, which the record and the run page say. The log says `job_egress_reattached`, `job_egress_lost`, `job_egress_detach_blocked`
+or `job_egress_unread`, and the run record keeps what happened as `egressProxy`, which a console from this release shows on
+the run page ([egress.md](egress.md#the-shape)). The job image, the receiver and the sandbox gateway are unchanged; the
+`openshell` venues have no job network and are not checked.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records | A new CONDITIONAL key, `egressProxy` (`{ reattached, lost?, unread? }`), only on a run whose check put the proxy back, found it off the network and could not put it back, or could not read it; every other record is byte-identical, and `v` stays 1. |
+| Grant folder (`egress-grants/`) | The same files: a check writes the job's grant at the proxy's new address and removes the one at the address it left. The teardown removes every grant naming the job's network, as before. |
+| Mixed versions | Nothing to order. An older worker does not check its running jobs. An older console reads the record without the row; its `dispatch_runs` passes the key through whole (a count, a fixed word and an instant). |
+
 ### Unreleased: the model role edit preview names the jobs in line it makes the worker refuse (#1145)
 
 A console from this release asks, in a model role edit's preview on the Models page, the worker's own model role step

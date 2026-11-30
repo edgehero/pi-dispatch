@@ -1606,6 +1606,22 @@ See [steering.md](steering.md).
 | `no-transcript` | Nothing could read the delivery confirmations. |
 | `no-inbox` | The run's inbox folder could not be made. |
 
+## Egress proxy lost reasons
+
+A record's `egressProxy.lost.why` says why the egress proxy was off the job's network at the end of the run and could
+not be put back, or why its grant there did not hold. A proxy that no check could read at all is not among them: the
+record says that as `egressProxy.unread`, since such a check cannot tell whether the proxy left. See
+[egress.md](egress.md#the-shape).
+
+| Reason | What happened |
+|---|---|
+| `connect` | The proxy could not be connected to the job's network again. |
+| `proxy-address-unread` | The proxy's address on the job's network could not be read. |
+| `grant-folder-unreadable` | The grant folder could not be read. |
+| `stale-grant-unremovable` | A grant left at the proxy's new address could not be removed. |
+| `grant-unwritable` | The job's private endpoint grant could not be written again. |
+| `grant-unreadable` | The job's private endpoint grant did not read back through the proxy. |
+
 ## Live transcript skipped reasons
 
 A record's `liveSkipped` says why a run had no live transcript, and so no live progress. See

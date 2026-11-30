@@ -17,7 +17,7 @@ import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders, refus
 import { FORK_THINKING_LEVELS } from "../../run-fork.mjs";
 import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
-import { recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { recordedEgressProxy, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { UNATTRIBUTED_BACKEND, servesOf, SERVES, declarationOf, BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { BUNDLE_SKIPPED_TEXT, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT, VENUE_MAY_NOT_STREAM, liveAbsentCause, progressAbsentText, recordSkips, sandboxShellRefusal, bundleCountsText, bundleReceivedText, checkpointsText, isProgressSnapshot, progressStaleFor, recordBundle, recordRecovery, recoveredText, openshellCountsText, openshellHostsText, recordOpenshell, recordPrivateEndpoints, privateEndpointsText, recordSecretsProfile, RUN_RECORD_UNREAD, runPlaces, runPlacesText, SERVES_TEXT, CUSTODY_TEXT, venueCustody, transcriptAbsentText, forgeBaseLinkOf, forgeLinkOf } from "../../read-model.mjs";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
@@ -29,7 +29,7 @@ import { PARKED_ELSEWHERE_TITLE, QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
 import { NO_EXPLANATION, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason } from "../../words.mjs";
-import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
+import { EGRESS_PROXY_LOST_TEXT, explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { rerunRefusalOf } from "../../job-actions.mjs";
 import { fromNewerRelease, NEWER_RECORD_SENTENCE } from "../../newer-release.mjs";
@@ -796,6 +796,28 @@ function skipRows(r, view) {
   ];
 }
 
+/**
+ * The run summary's "Egress proxy" row (issue #1147): what the running job's egress check did, the worker's rebuild
+ * (`recordedEgressProxy`), each part said only as far as it is known. How many times it put the proxy back on the job's
+ * network or granted it again where it sat; where the proxy was off the network at the end and could not be put back,
+ * when and why, so the run's network errors are not read as the agent's; where its grant did not hold and the proxy could
+ * not be taken off again, what the job could reach then; and where no check could read the proxy, that nothing could be
+ * confirmed from then on. No row for a record without it, so every other run renders byte-identical.
+ */
+function egressProxyText(r) {
+  const e = recordedEgressProxy(r.egressProxy);
+  if (e === null) return null;
+  const times = e.reattached === 1 ? "once" : e.reattached === 2 ? "twice" : `${e.reattached} times`;
+  const back = e.reattached > 0 ? `Put back on this job's network, or granted again, ${times}.` : null;
+  const stayed = { blocked: "the detach gate refused to take it off", failed: "its disconnect failed" };
+  const lost = !e.lost ? null : e.lost.detach
+    ? html`At ${timeHtml(msOf(e.lost.at))} its grant on this job's network did not hold: ${EGRESS_PROXY_LOST_TEXT[e.lost.why]}, and the proxy stayed on the network (${stayed[e.lost.detach]}), ${e.lost.why === "stale-grant-unremovable" ? "so the job may have reached what that grant names" : "so the job kept the allowlist's reach without its private endpoints"}.`
+    : html`Left this job's network at ${timeHtml(msOf(e.lost.at))} and could not be put back: ${EGRESS_PROXY_LOST_TEXT[e.lost.why]}. The run's network errors from then on are not the agent's own.`;
+  const unread = e.unread ? html`The egress check could not read the proxy from ${timeHtml(msOf(e.unread.at))} (removed, or not answering), so it could not confirm or restore this job's network; network errors from then on may be the proxy's.` : null;
+  const parts = [back, lost, unread].filter((part) => part !== null);
+  return html`${parts.map((part, i) => html`${i > 0 ? " " : ""}${part}`)}`;
+}
+
 /** What today's triggers file says the trigger matches, or nothing: an agent's copy keeps none of it, and an empty clause would still name the file. */
 function triggerMatchWords(view) {
   const trigger = view.data?.trigger;
@@ -891,6 +913,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
     ...forkRows(r),
     ["Host", cell(r.host)],
     [VENUE_LABEL, cell(r.backend)],
+    ["Egress proxy", egressProxyText(r)],
     ...skipRows(r, view),
 
     ["Project", cell(r.project)],

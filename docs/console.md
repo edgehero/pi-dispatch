@@ -2086,6 +2086,11 @@ or not started yet."
   rest counted). A run that armed `run.secrets` shows a "Secrets profile" row with the profile's name. The `/dispatch`
   panel's run detail has the same lines. Whether an MCP server connected is the Loaded card's to say, on any venue
   ([What a run loaded](#what-a-run-loaded)), so none of these rows says it.
+- **A run whose egress proxy went away.** A run whose egress proxy was recreated while it ran shows an "Egress proxy"
+  row: how many times the worker put the proxy back on the run's network or granted it again, and, when it was off the
+  network at the end, when it left and why it could not be put back, so the network errors after it are not read as
+  the agent's own. A proxy no check could read is said as that, from when, and never as one that left
+  ([egress.md](egress.md#the-shape)). The `/dispatch` panel's run detail does not show it yet.
 - **A run's private endpoints.** A run whose trigger granted it private endpoints shows a "Private endpoints" row: the
   ids, and what enforced the grant (the egress proxy, or nothing when the egress policy was off). Ids only, never a host
   or a port ([private endpoints](egress.md#private-endpoints)).

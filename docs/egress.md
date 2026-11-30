@@ -605,6 +605,23 @@ one. It costs about 190 ms to build and 260 ms to tear down, against a container
 proxy and none of the names and addresses of a second peer on another, while that second peer answers itself
 before and after the attempt (`jobToJobIsolation`, one direction, one pair).
 
+**A proxy recreated while a job runs is put back.** The job's network is built once, when its container starts. A
+compose recreate, a Podman Quadlet restart, or a `docker rm -f` and `up` brings the proxy back on none of the job
+networks, and one connected again by hand may hold another address than the job's grant names. So every 30 seconds
+the worker checks each running job's network, as it checks a resident's: the proxy is connected again where it
+left, and a job granted private endpoints gets its grant written and read back at the address the proxy now holds
+(a job granted none has any grant left at that address removed). When that grant does not hold, it is removed and the
+proxy is taken off the network again through the detach gate, so the job never reaches more than it was given, and the
+next check tries again. Where the gate refuses (a rootless Podman 4.x whose network keeper does not hold) or the
+disconnect fails, the proxy stays on the network without the job's grant: the job keeps the allowlist's reach without
+its private endpoints. One case is worse, and the run page says so: a grant another network left at the proxy's new
+address that could not be removed stays beside it, and the job may reach what that grant names. The log says `job_egress_reattached`, `job_egress_lost` with `why`, `job_egress_detach_blocked`, or
+`job_egress_unread` for a check that could not read the proxy at all. The run record keeps `egressProxy`: how many
+times the proxy was put back or granted again, when it left and could not be put back and why, and from when no check
+could read it. The run page shows it as **Egress proxy**, each part only as far as the check knew it, so the network
+errors after a proxy that left are not read as the agent's own. The `openshell`
+venues have no job network and no proxy (below), so nothing is checked there.
+
 **TLS is never terminated.** The proxy sees the name a client asks for and no byte inside the tunnel, so it
 cannot read a credential and cannot count a token. A proxy that decrypts provider traffic is `OQ-011`'s
 mechanism, a materially larger change, and it is not this.

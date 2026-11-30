@@ -30,6 +30,7 @@ import { recordedWatchDecision } from "./watch-record.mjs";
 import { QUESTION_CUES, QUESTION_MODES, QUESTION_WITHDRAW_MAX } from "./question-contract.mjs";
 // pi's provider key variables, the generated data-only table (issue #998: the one names a `run-secret` source may carry).
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
+import { REATTACH_FAILURES } from "./endpoint-grants.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -697,6 +698,45 @@ export const STEER_SKIPPED_REASONS = Object.freeze(["venue-copies", "no-exit-key
 export const LIVE_SKIPPED_REASONS = Object.freeze(["venue-copies", "no-capability", "no-exit-key"]);
 
 /**
+ * The words a record's `egressProxy.lost.why` holds (issue #1147): the reattach's failures that say the proxy was off the
+ * job's network and could not be put back, or that its grant did not hold (`REATTACH_FAILURES` but `proxy-unread`, which
+ * says only that the proxy could not be read, and is kept as `unread`).
+ */
+export const EGRESS_LOST_REASONS = Object.freeze(REATTACH_FAILURES.filter((why) => why !== "proxy-unread"));
+/** Why the proxy stayed on the network after a grant that did not hold (`lost.detach`): the detach gate refused, or the disconnect failed. */
+export const EGRESS_DETACH_STATES = Object.freeze(["blocked", "failed"]);
+
+/** An instant as the record keeps it: a millis number, or the canonical ISO text a record wrote, as ISO text; else null. */
+function recordedInstant(value) {
+	const millis = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
+	if (!Number.isFinite(millis) || (typeof value === "string" && new Date(millis).toISOString() !== value)) return null;
+	return new Date(millis).toISOString();
+}
+
+/**
+ * The record's `egressProxy` (issue #1147, INT-RUN-HISTORY-FILE-CONTRACT): what a running job's egress check did
+ * (run-container.mjs `watchJobEgress`), `{ reattached, lost?, unread? }`, each part true as it is said:
+ *   - `reattached`: how many checks put the egress proxy back on the job's network, or wrote its grant again where it sat;
+ *   - `lost`, `{ at, why, detach? }`: from `at` the proxy was off the network and could not be put back, or its grant did
+ *     not hold (`EGRESS_LOST_REASONS`), and no later check restored it; `detach` (`EGRESS_DETACH_STATES`) where the proxy
+ *     could not be taken off again, so it stayed on the network without the job's grant;
+ *   - `unread`, `{ at }`: from `at` no check could read the proxy at all, so none could say whether it left.
+ * Counts, closed words and canonical instants: no address, no network name. Null for anything else and for a check that
+ * did nothing, which drops the key; a part that is not valid goes alone.
+ */
+export function recordedEgressProxy(value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+	const { reattached } = value;
+	if (!Number.isSafeInteger(reattached) || reattached < 0) return null;
+	const lostAt = recordedInstant(value.lost?.at);
+	const lost = lostAt !== null && EGRESS_LOST_REASONS.includes(value.lost.why) ? { at: lostAt, why: value.lost.why, ...(EGRESS_DETACH_STATES.includes(value.lost.detach) ? { detach: value.lost.detach } : {}) } : null;
+	const unreadAt = recordedInstant(value.unread?.at);
+	const unread = unreadAt !== null ? { at: unreadAt } : null;
+	if (reattached === 0 && lost === null && unread === null) return null;
+	return { reattached, ...(lost !== null ? { lost } : {}), ...(unread !== null ? { unread } : {}) };
+}
+
+/**
  * Why a job whose project has a secret bundle ran without it (issue #704), the record's `bundleSkipped`. A fixed enum:
  * `manual` (a run nobody's trigger made: `pi-dispatch run`, `/dispatch run`, `dispatch_run`), `chained` (an `/outbox`
  * child), `opted-out` (its trigger sets `run.secretBundle: false`), `fork` (a pull request whose head is in another
@@ -1291,6 +1331,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const steerSkipped = data.steer === true && STEER_SKIPPED_REASONS.includes(source.steerSkipped) ? source.steerSkipped : null;
 	// Issue #712: on every job, since any job's transcript can be skipped; absent on every venue that streams it.
 	const liveSkipped = LIVE_SKIPPED_REASONS.includes(source.liveSkipped) ? source.liveSkipped : null;
+	// Issue #1147: what the running job's egress check did, on a job with a network of its own; absent where it did nothing.
+	const egressProxy = recordedEgressProxy(source.egressProxy);
 	// Issue #920: what a forge job's /artifacts folder left, numbers only (artifacts-record.mjs).
 	const artifacts = recordedArtifacts(source.artifacts);
 	// Issue #712: the OpenShell venues' policy facts, held to the venue the job resolved to, and the secrets profile.
@@ -1625,6 +1667,11 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// the PII-free rule: never in a comment. CONDITIONAL, after `mainCredential`: present only for such an attempt, so
 		// every other record is byte-identical. Additive, so `v` stays.
 		...(recordedProviderMessage(source.providerMessage) !== null ? { providerMessage: recordedProviderMessage(source.providerMessage) } : {}),
+		// The running job's egress check (issue #1147, INT-RUN-HISTORY-FILE-CONTRACT): `{ reattached, lost? }`, REBUILT
+		// (`recordedEgressProxy`), a count and a closed word with its instant. CONDITIONAL, after `providerMessage`: present
+		// only for a run whose check put the egress proxy back or found it gone, so every other record is byte-identical.
+		// Additive, so `v` stays.
+		...(egressProxy !== null ? { egressProxy } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.
