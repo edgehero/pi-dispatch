@@ -39,7 +39,21 @@ export function capacityWait(v) {
 }
 export function capacityMemory(v) {
   const f = payload(v)?.fleet;
-  return card("Promised memory", html`${headline(percent(f?.promisedMemPerMille), "at the busiest hour")}${note("Of every host's memory budget.")}${timeHtml(f?.busiestHourMs)}`);
+  return card("Promised memory", html`${headline(percent(f?.promisedMemPerMille), "at the busiest hour")}${note("Of every host's memory budget.")}${timeHtml(f?.busiestHourMs)}${residentsShare(v)}`);
+}
+
+/**
+ * Residents' share of memory (issue #1136): what the live hosts' workers say their residents reserve, taken off each
+ * host's budget before any job is admitted, as a share of the memory jobs and residents divide. From the capacity view's
+ * own registry read (`assembleInsightsView`, `residentsShareOf`); said only where a host publishes a resident
+ * reservation above none, and a registry read in part says the share is of the hosts read.
+ */
+function residentsShare(v) {
+  const r = payload(v)?.residentsShare;
+  const n = (x) => Number.isSafeInteger(x) && x >= 0;
+  if (!r || !n(r.count) || r.count === 0 || !n(r.memMiB)) return null;
+  const share = !n(r.budgetMemMiB) || r.budgetMemMiB + r.memMiB === 0 ? null : Math.round((r.memMiB / (r.budgetMemMiB + r.memMiB)) * 1000) / 10;
+  return note(`Residents: ${r.count} ${r.count === 1 ? "reserves" : "reserve"} ${Math.round((r.memMiB / 1024) * 100) / 100} GiB${share === null ? "" : `, ${share}% of the memory on ${r.hosts === 1 ? "its host" : "their hosts"}`}, taken off the budget before any job is admitted${r.readInPart ? "; of the hosts read" : ""}.`);
 }
 export function capacityWindow(v) {
   const c = normCapacity(payload(v));

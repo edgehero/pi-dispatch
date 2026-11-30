@@ -10,7 +10,8 @@ One host in full, opened from a host row on Fleet or Overview: is it alive, whet
   - who waits for it, and the room kept for the oldest waiter;
   - project rules (`hostShare`, `minJobs`);
   - the CPU reserve;
-  - whether old containers were listed.
+  - whether old containers were listed;
+  - what its residents reserve, already taken off the budget, and that they hold no job slot (none on build3: both residents run on mini2).
   The words a budget can show instead are listed.
 - **Last 7 days.** Busy, idle and no-history shares, average and peak slots, time full, and wait p50 and p95, then a 6-hour bar chart. Each bar has a tick at the most at once, a dashed slot line, and hatched no-history time, which counts as neither busy nor idle. It also shows promised and used shares, projects by run time, the "Jobs only" caveat and any truncation.
 - **Registry row.** Version, start, image and digest, pi, time zone, queues, venues and floor, the profiles that route jobs here, the fingerprints that match the fleet, and the last beat. Queue consumers show their state, last fetch and last job taken when published.
@@ -25,6 +26,7 @@ One host in full, opened from a host row on Fleet or Overview: is it alive, whet
 **The server provides.**
 - The host registry row: name, version, start, pid, concurrency, image and digest, pi version, time zone, caps, fingerprints, and budget used, held and waiters. It also carries the jobs list with sizes and orphan flags, the seed, and the beat time.
 - The host's slice of the capacity report.
+- What its residents reserve from the budget: the registry row's `residentMemMiB`, `residentCpuCenti` and `residentCount`.
 - The host's published doctor result, with checks redacted at the source.
 
 **Viewers** see everything here except the Pause, Cancel and Free the slot buttons. Doctor results are visible to both roles.

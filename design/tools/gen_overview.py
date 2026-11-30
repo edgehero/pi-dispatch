@@ -193,19 +193,23 @@ def tl_card(rows):
     return card("Runs by project", '<div class="run-timeline">' + topline + toolbar + orientation + timeline(rows) + '<div class="rt-footer"><p>Range read on the available sources.</p></div><details class="rt-list"><summary>Runs as a list</summary><p>Expand a dense project to inspect its individual runs in the timeline.</p></details></div>' + KEY, sub="left of now: what ran; right of now: what is in line", id_="p-timeline")
 
 # ---------------- KPI cards ----------------
-def needs_card(clear=False):
+REFUSED_ROW = f"""<li class="rowpill tone-refused">{ic('refused', 'ic ic--sm')}{tag('billing')}<span class="code">gh-e9a0</span><a class="rowpill__act" href="#">Open</a></li>"""
+RESIDENT_ROW = f"""<li class="rowpill tone-failed">{ic('box', 'ic ic--sm')}<b>labeler</b><span>resident in a crash loop</span><a class="rowpill__act" href="#">Resume</a></li>"""
+def needs_card(clear=False, resident=False):
+    """`resident` (#1136): Overview's own card, where labeler's crash loop is one to fix in place of the refused row the
+    console never draws as a row. CardsAndBanners draws the kit's card without it."""
     if clear:
         body = f"""<p class="kpi"><b>0</b><span>nothing needs you</span></p>
   <div class="empty">{'<span class="tile tone-ok">' + ic('done') + '</span>'}<b>All clear</b><span>No questions, failures or refusals in the last 24 hours.</span></div>"""
         return card("Needs you", body, id_="p-needs")
     body = f"""<div class="bigpair">
     <a href="#" class="big tone-parked"><span class="big__n"><span class="tri"></span>1</span><span class="big__l">question</span></a>
-    <a href="#" class="big tone-failed"><span class="big__n"><span class="tri tri--down"></span>3</span><span class="big__l">to fix</span></a>
+    <a href="#" class="big tone-failed"><span class="big__n"><span class="tri tri--down"></span>{4 if resident else 3}</span><span class="big__l">to fix</span></a>
   </div>
   <ul class="rows" style-note="">
     <li class="rowpill tone-parked">{ic('parked', 'ic ic--sm')}{tag('api')}<span class="code">gh-2f6a</span><a class="rowpill__act" href="#">Answer</a></li>
     <li class="rowpill tone-failed">{ic('failed', 'ic ic--sm')}{tag('web')}<span class="code">gh-f0c2</span><a class="rowpill__act" href="#">Re-run</a></li>
-    <li class="rowpill tone-refused">{ic('refused', 'ic ic--sm')}{tag('billing')}<span class="code">gh-e9a0</span><a class="rowpill__act" href="#">Open</a></li>
+    {RESIDENT_ROW if resident else REFUSED_ROW}
     <li class="rowpill tone-failed">{ic('hourglass', 'ic ic--sm')}{tag('api')}<span class="code">gh-5d10</span><a class="rowpill__act" href="#">Retry</a></li>
   </ul>""".replace(' style-note=""', '')
     return card("Needs you", body, id_="p-needs", cls="kp")
@@ -282,7 +286,7 @@ def hosts_card(clear=False):
     return card("Hosts", f'<ul class="hosts">{rows}</ul>', end=btn("Pause fleet", "danger", "pause"), sub="3 beating", id_="p-hosts")
 
 def overview(clear=False):
-    kpis = f'<div class="cards-4">{needs_card(clear)}{inline_card(clear)}{running_card(clear)}{spend_card(clear)}</div>'
+    kpis = f'<div class="cards-4">{needs_card(clear, resident=not clear)}{inline_card(clear)}{running_card(clear)}{spend_card(clear)}</div>'
     body = tl_card(ROWS_CLEAR if clear else ROWS_PROBLEM) + f'<div class="cols"><div class="stack">{caps_card()}</div><div class="stack">{waitlists(clear)}{hosts_card(clear)}</div></div>'
     title = "Overview"
     sub = "All clear. 4 jobs running, nothing needs you." if clear else ""

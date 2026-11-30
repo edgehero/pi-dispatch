@@ -363,6 +363,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "fleet-resume": "fleet-resume",
     "queue-pause": "queue-pause",
     "queue-resume": "queue-resume",
+    "resident-pause": "resident-pause",
+    "resident-resume": "resident-resume",
     "pause-windows": "pause-windows-set",
     "trigger-add": "trigger-add",
     "trigger-edit": "trigger-edit",
@@ -389,7 +391,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-resume", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -411,6 +413,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision"], "question-withdraw": ["questionId", "generation"],
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
+    "resident-pause": ["name"], "resident-resume": ["name"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -422,7 +425,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 66 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 68 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -434,7 +437,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "trigger-delete"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "trigger-delete"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -557,6 +560,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`) } }, twice(`Pause queues ${Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`).join(", ")} again by hand, one at a time: no single write pauses only those.`), null, "Resume", "Resumed the fleet"],
     ["queue-pause", { payload: { queue: "pi-jobs" } }, twice("Resume queue pi-jobs"), { action: "queue-resume", body: { queue: "pi-jobs" } }, "Pause queue pi-jobs", "Paused queue pi-jobs"],
     ["queue-resume", { payload: { queue: "pi-jobs" } }, twice("Pause queue pi-jobs again"), { action: "queue-pause", body: { queue: "pi-jobs" } }, "Resume", "Resumed queue pi-jobs"],
+    ["resident-pause", { payload: { name: "triage" } }, twice("Resume triage, with Confirm"), { action: "resident-resume", body: { name: "triage" } }, "Pause triage", "Paused resident triage"],
+    ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
     ["pause-windows", { beforeText: json({ windows: [windows] }), extra: { before: [windows] } }, twice("Put the previous pause windows back"), { action: "pause-windows", body: { windows: [windows] } }, "Confirm", "Replaced the pause windows"],
     ["pause-windows", { beforeText: '{ "later": true }', extra: { before: [] } }, [U.tooBig, U.tooBigAfter], null, "Confirm", "Replaced the pause windows"],
     ["pause-windows", { beforeText: json({ windows: [{ scope: "*", from: "25:00", to: "02:00" }] }), target: "pw.json", extra: { before: [{ scope: "*", from: "25:00", to: "02:00" }] } }, [U.refusedList, U.refusedListAfter], null, "Confirm", "Replaced the pause windows"],
@@ -3437,6 +3442,170 @@ test("the script writes markup in exactly four places: the confirm slot, the pan
   assert.match(CONSOLE_SCRIPT, /var form = ev\.target;\n\s+if \(!form \|\| !form\.matches \|\| !form\.matches\("form\[data-action\]"\)\) return;/);
   // The panel swap: only an element the server marked data-panel.
   assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) return;/);
+});
+
+// ---- a resident's pause and resume (issue #1136) ------------------------------------------------------------------------
+
+/** Database 0, the suite's shared never-flushed database: every resident name here is unique and its field removed after. */
+let residentRedis = null;
+const residentNames = [];
+function residentWorld({ side = "model" } = {}) {
+  if (residentRedis === null) {
+    const u = new URL(BASE);
+    u.pathname = "/0";
+    residentRedis = makeRedisClient(u.toString());
+    residentRedis.on("error", () => {});
+  }
+  const name = `r${createHash("sha256").update(`${Date.now()}:${Math.random()}`).digest("hex").slice(0, 12)}`;
+  residentNames.push(name);
+  const { paths } = deployment();
+  const image = `ghcr.io/acme/r@sha256:${"d".repeat(64)}`;
+  const entry = side === "model" ? { purpose: "Triage", image, command: "/triage", folder: `/srv/${name}`, worker: "build3", venue: "local", models: ["openrouter/nace-ai/drex-max"], secrets: { OPENROUTER_API_KEY: "op://vault/k" }, dayHoldUsd: "4.00" } : { purpose: "Label", image, command: "/labeler", folder: `/srv/${name}`, worker: "build3", venue: "local", forge: { profile: "acme-labeler-app", host: "github.com" } };
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 14, triggers: [], residents: { [name]: entry } }, null, 2)}\n`);
+  return { name, paths, redis: residentRedis };
+}
+/** The fleet's queues as the console's snapshot reads them, none paused: the kill switch holds no resident. */
+const residentQueues = () => ({ snapshot: async () => ({ queue: {}, queueCounts: [{ queue: "pi-jobs", paused: false }, { queue: "pi-jobs@build3", paused: false }] }) });
+after(async () => {
+  if (residentRedis === null) return;
+  for (const name of residentNames) await residentRedis.hdel("resident:paused", name);
+  await residentRedis.quit();
+});
+
+test("resident-pause over its route: unattended, a person row stored through its audit row, `by` the operator; an audit that fails stores nothing (#1136)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { readResidentPauses } = await import("@edgehero/pi-dispatch/resident-view");
+  const w = residentWorld();
+  const c = await start({ paths: w.paths, a: { residents: makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 }) } });
+  const { preview, confirm } = await c.both("resident-pause", { name: w.name });
+  assert.equal(preview.agent.mode, "unattended");
+  assert.equal(preview.danger, true);
+  assert.match(preview.summary[0], new RegExp(`^Pause resident ${w.name}: its worker stops it on its next tick, withdrawing any forge credential first`));
+  assert.equal(confirm.status, 200, confirm.text);
+  const row = (await readResidentPauses(w.redis)).pauses[w.name];
+  assert.deepEqual({ by: row.by, kind: row.kind }, { by: "alice", kind: "person" });
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["resident-pause", w.name, "ok"]);
+  // Already paused: nothing to do, and said so.
+  const again = await c.act("resident-pause", { name: w.name });
+  assert.equal(again.json().unchanged, true);
+  // An audit row that cannot be written: the pause does not happen.
+  const v = residentWorld();
+  const d = await start({ paths: v.paths, a: { residents: makeResidentsService({ triggersPath: v.paths.triggersPath, redis: v.redis, now: () => T0 }) } });
+  const p = await d.act("resident-pause", { name: v.name });
+  d.audit.failNext = 1;
+  const refused = await d.confirm("resident-pause", p.json().ticket);
+  assert.equal(refused.status, 500, refused.text);
+  assert.match(refused.json().error, /the audit log could not be written, so nothing was changed/);
+  assert.equal((await readResidentPauses(v.redis)).pauses[v.name], undefined, "nothing stored");
+  // A name the block does not hold, and one that is no resident's name, are refused; the second before any read.
+  assert.equal((await c.act("resident-pause", { name: "nobody" })).status, 404);
+  let read = 0;
+  const e = await start({ paths: w.paths, a: { residents: { block: () => (read++, { entries: {} }), stored: async () => (read++, { row: null }) } } });
+  const bad = await e.act("resident-pause", { name: "pi-x" });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json().error, /name must be a resident's name/);
+  assert.equal(read, 0, "refused before any read");
+});
+
+test("resident-resume over its route: confirm, its preview names the kind and what is left of today's hold, and it clears only the row it showed (#1136)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
+  const w = residentWorld();
+  const real = makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 });
+  let spend = { day: "2026-10-15", settledMicros: 1_200_000, heldMicros: 800_000, spent: false };
+  const residents = { ...real, read: async (names, opts) => (opts?.spendFor?.length ? { residents: [{ name: names[0], spend }], unreadable: null } : real.read(names, opts)) };
+  const c = await start({ paths: w.paths, a: { residents, fleet: residentQueues() } });
+  await setResidentPaused(w.redis, w.name, { by: "build3", kind: "crash-loop", now: () => T0 });
+  const p = await c.act("resident-resume", { name: w.name });
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.equal(pj.agent.mode, "confirm");
+  assert.equal(pj.paid, true);
+  assert.equal(pj.confirmLabel, `Resume ${w.name}`);
+  assert.equal(pj.summary[0], `Resume resident ${w.name}, from its entry as the triggers file reads now`);
+  assert.match(pj.summary[1], /^It is stopped by a stored pause: a crash loop: it failed more often than its restart window allows, by build3 at 2026-10-15 12:00 UTC$/);
+  assert.match(pj.summary[2], /as it reads now \(entry [0-9a-f]{12}\), so an entry narrowed while it was stopped comes back narrow/);
+  assert.equal(pj.summary[3], "It can spend up to $2.00 left today (UTC 2026-10-15) of its $4.00 day hold (settled $1.20, held $0.80)");
+  // The pause changed between the preview and the confirm (its worker stopped it again): refused, nothing cleared.
+  await setResidentPaused(w.redis, w.name, { by: "build3", kind: "exit-2", now: () => T0 + 60_000 });
+  const refused = await c.confirm("resident-resume", pj.ticket);
+  assert.equal(refused.status, 409, refused.text);
+  assert.match(refused.json().error, /pause changed since the preview .* so nothing was cleared/);
+  assert.equal((await readResidentPauses(w.redis)).pauses[w.name].kind, "exit-2", "the new row stands");
+  // Previewed again over the row as it is now: cleared.
+  const second = await c.act("resident-resume", { name: w.name });
+  assert.match(second.json().summary[1], /it exited 2, a refusal a restart would not change/);
+  const ok = await c.confirm("resident-resume", second.json().ticket);
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal((await readResidentPauses(w.redis)).pauses[w.name], undefined);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["resident-resume", "ok"]);
+  // Today's hold spent, by the ledger's mark and with money left over: it starts again without its key, whatever the sums.
+  await setResidentPaused(w.redis, w.name, { by: "alice", kind: "person", now: () => T0 });
+  spend = { day: "2026-10-15", settledMicros: 3_890_000, heldMicros: 0, spent: true };
+  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[3], "Today's (UTC 2026-10-15) $4.00 day hold is spent, so it starts again without its model key until 00:00 UTC, when a new $4.00 hold opens");
+  // Settled plus held at the whole hold, not marked spent (a segment that still held its key): it may spend what is left, $0.00.
+  spend = { day: "2026-10-15", settledMicros: 2_040_000, heldMicros: 1_960_000, spent: false };
+  assert.match((await c.act("resident-resume", { name: w.name })).json().summary[3], /^It can spend up to \$0\.00 left today/);
+  spend = { day: "2026-10-15", unreadable: "ETIMEDOUT" };
+  assert.match((await c.act("resident-resume", { name: w.name })).json().summary[3], /what is left of it could not be read \(ETIMEDOUT\), so it may spend up to \$4\.00 before 00:00 UTC$/);
+  // An agent's session previews no resume (confirm), and may pause (unattended).
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  assert.equal((await c.act("resident-resume", { name: w.name }, agent)).status, 403);
+  assert.equal((await c.act("resident-pause", { name: w.name }, agent)).json().unchanged, true, "paused already: an agent's pause previews");
+});
+
+test("resident-resume while the kill switch holds it, read from the queues' flags: refused naming Fleet with or without a pause of its own, both queues paused at once; unread, refused (#1136)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
+  const w = residentWorld({ side: "writer" });
+  const real = makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 });
+  let queues = { "pi-jobs": true, "pi-jobs@build3": true };
+  let fails = false;
+  // The status row says running: a quiet worker's last word. The queues' flags are what is judged.
+  const c = await start({ paths: w.paths, a: { residents: { ...real, read: async (names) => ({ residents: [{ name: names[0], status: { state: "running", reason: null } }], unreadable: null }) }, fleet: { snapshot: async () => (fails ? Promise.reject(new Error("down")) : { queue: {}, queueCounts: Object.entries(queues).map(([queue, paused]) => ({ queue, paused })) }) } } });
+  // No pause of its own, both queues paused: refused, naming both and Fleet.
+  const bare = await c.act("resident-resume", { name: w.name });
+  assert.equal(bare.status, 400, bare.text);
+  assert.equal(bare.json().error, `${w.name} is held by the fleet's kill switch (pi-jobs and pi-jobs@build3 are paused), not by a pause of its own: resuming it here would start nothing. Resume those queues from Fleet; nothing was changed`);
+  // A person's pause stored as well: still refused, and the stored row stands.
+  await setResidentPaused(w.redis, w.name, { by: "alice", kind: "person", now: () => T0 });
+  const both = await c.act("resident-resume", { name: w.name });
+  assert.equal(both.status, 400, both.text);
+  assert.match(both.json().error, /is held by the fleet's kill switch \(pi-jobs and pi-jobs@build3 are paused\), beside a pause of its own \(a person's pause\): resuming it here would start nothing\. Resume those queues from Fleet, then resume it here; nothing was changed$/);
+  // Its host's queue alone.
+  queues = { "pi-jobs": false, "pi-jobs@build3": true };
+  assert.match((await c.act("resident-resume", { name: w.name })).json().error, /\(pi-jobs@build3 is paused\).*Resume that queue from Fleet/);
+  // The queues not read: whether the switch holds it is not known, so nothing is previewed.
+  fails = true;
+  const unread = await c.act("resident-resume", { name: w.name });
+  assert.equal(unread.status, 503);
+  assert.match(unread.json().error, /did not answer the read of the fleet's queues, so whether the kill switch holds this resident is not known; nothing was changed/);
+  assert.equal((await readResidentPauses(w.redis)).pauses[w.name].kind, "person", "nothing cleared");
+  // The switch released: the stored pause previews; without one there is nothing to clear.
+  fails = false;
+  queues = { "pi-jobs": false, "pi-jobs@build3": false };
+  assert.equal((await c.act("resident-resume", { name: w.name })).status, 200);
+  const other = residentWorld({ side: "writer" });
+  const d = await start({ paths: other.paths, a: { residents: makeResidentsService({ triggersPath: other.paths.triggersPath, redis: other.redis, now: () => T0 }), fleet: residentQueues() } });
+  assert.equal((await d.act("resident-resume", { name: other.name })).json().unchanged, true);
+});
+
+test("resident-pause is set-if-absent: a crash loop's row written between the preview and the confirm is never written over, and the refusal names its kind (#1136)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
+  const w = residentWorld();
+  const c = await start({ paths: w.paths, a: { residents: makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 }) } });
+  const p = await c.act("resident-pause", { name: w.name });
+  assert.equal(p.status, 200, p.text);
+  await setResidentPaused(w.redis, w.name, { by: "build3", kind: "crash-loop", now: () => T0 + 1_000 });
+  const refused = await c.confirm("resident-pause", p.json().ticket);
+  assert.notEqual(refused.status, 200, refused.text);
+  assert.match(refused.json().error, new RegExp(`^${w.name} is already paused: a crash loop: it failed more often than its restart window allows, stored since the preview; nothing was changed`));
+  const row = (await readResidentPauses(w.redis)).pauses[w.name];
+  assert.deepEqual({ by: row.by, kind: row.kind }, { by: "build3", kind: "crash-loop" }, "the crash loop's row stands");
+  const again = (await c.act("resident-pause", { name: w.name })).json();
+  assert.equal(again.unchanged, true);
+  assert.match(String(again.summary), /is already paused: a crash loop: it failed more often than its restart window allows, by build3 at/);
 });
 
 // ---- the route guards over every action ------------------------------------------------------------------------------

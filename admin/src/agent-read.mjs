@@ -8,6 +8,7 @@ import { LIFECYCLE_TRIGGER_ID_RE, RECEIVER_DROP_OTHER, RECEIVER_DROP_REASONS } f
 import { MEMORY_REASONS, CPU_REASONS } from "@edgehero/pi-dispatch/size-suggest";
 import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "./newer-release.mjs";
 import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
+import { agentResidents } from "./residents-view.mjs";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -20,7 +21,7 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
 // pi-dispatch wrote (issue #761), the one `dispatch_runs` gives and the one the run page and `/api/run` give, and
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).
 const OWN_NOTES = new Set([NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE]);
-const PRIVATE = new Set(["closeActors", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history"]);
+const PRIVATE = new Set(["closeActors", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history", "entryText"]);
 
 /**
  * The maps of a name to the code of Valkey's error reply for its read: `queueErrors`, a queue's (issue #1064), and
@@ -35,6 +36,8 @@ const PRIVATE = new Set(["closeActors", "reviewAuthors", "text", "body", "task",
  * an error: the one fact that tells a row to repair from a row to wait for. Each passes as a code or is null.
  */
 const ERROR_MAPS = new Set(["queueErrors", "hostErrors"]);
+/** A host row's residents' reservation (issue #1136, `INT-HOST-REGISTRY-CONTRACT`): counts, kept as the registry's text. */
+const RESIDENT_RESERVATION_KEYS = new Set(["residentMemMiB", "residentCpuCenti", "residentCount"]);
 
 /**
  * THE UNREAD MARKS THAT HOLD A READER'S OWN WORDS (issue #1036): `queue.fleetDegraded`, why the host registry was not
@@ -65,6 +68,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));
   }
   if (key === "modelSelection") return recordedModelSelection(value);
+  // Issue #1136: the residents, rebuilt by name from ids, times, counts and closed words (`agentResidents`), never by the
+  // rules below: a resident's purpose, entry, folder and exchange paths, egress hosts and credential names reach no agent.
+  if (key === "residents") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentResidents(value) : undefined;
   // Issue #1073: why a page's snapshot read failed, so an agent's page words the cause as an operator's does: a closed
   // kind and the reply's code, one word or null. It was dropped whole, and an agent's page said every cause as silence.
   if (key === "snapshotFailure") return value !== null && typeof value === "object" && SNAPSHOT_FAILURES.has(value.kind) ? { kind: value.kind, code: replyCode(value.code) } : undefined;
@@ -89,6 +95,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     // A host row's slot count (issue #1073), a whole number in a string as the registry keeps it: without it an agent's
     // host page could not say how many slots are free, and said why it drew none.
     if (key === "concurrency") return /^\d{1,6}$/.test(value) ? value : null;
+    // Issue #1136: a host row's residents' reservation, whole numbers in strings as the registry keeps them: without them
+    // an agent's Residents page said no host's worker reserves anything while one did.
+    if (RESIDENT_RESERVATION_KEYS.has(key)) return /^\d{1,9}$/.test(value) ? value : null;
     // Issue #1136: a lifecycle feed line's trigger named by its id (a cron schedule's, a local event listener's or a watch
     // rule's), the feed's own id rule, which takes every cron id the triggers loader takes; a forge trigger is its index.
     if (key === "trigger") return LIFECYCLE_TRIGGER_ID_RE.test(value) ? value : null;

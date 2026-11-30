@@ -202,9 +202,14 @@ export function residentDaySpendOf(read) {
 }
 
 /**
- * `name`'s spend on the UTC day of `now`, read from its day hash for doctor: `{ day, settledMicros, heldMicros }`,
- * `{ day, unknown: true }` when a hold's amount cannot be read, or `{ day, unreadable: code }` when Valkey did not answer
- * within `boundMs`. Never throws.
+ * `name`'s spend on the UTC day of `now`, read from its day hash for doctor, the CLI and the console:
+ * `{ day, settledMicros, heldMicros, spent }`, `{ day, unknown: true, spent }` when a hold's amount cannot be read, or
+ * `{ day, unreadable: code }` when Valkey did not answer within `boundMs`. Never throws.
+ *
+ * `spent` is the day's `spent` mark (A SPENT DAY above), true or false: whether the day is spent comes from the mark the
+ * worker writes, never from the amounts. A segment that holds its key reserves the whole rest of the hold, so settled
+ * plus held equals the hold while it runs and the day is not spent; and a segment that ended on a spent hold may settle
+ * below its reservation, so the day is spent with money left over.
  */
 export async function readResidentDaySpend(redis, name, { now = Date.now(), boundMs = 2_000 } = {}) {
 	const day = residentDayOf(now);
@@ -217,7 +222,7 @@ export async function readResidentDaySpend(redis, name, { now = Date.now(), boun
 			}),
 		]);
 		if (read?.error) return { day, unreadable: read.error };
-		return { day, ...residentDaySpendOf(read) };
+		return { day, ...residentDaySpendOf(read), spent: read?.spent === true };
 	} finally {
 		clearTimeout(timer);
 	}

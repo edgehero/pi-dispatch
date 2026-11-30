@@ -52,6 +52,7 @@ import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX } from "../../read-model.mjs";
+import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { NO_EXPLANATION, docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -85,7 +86,7 @@ export const OVERVIEW_UNREAD_HEADLINE = "Valkey could not be read; the next refr
 export const OVERVIEW_UNREAD_TEXT = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
 /** Needs you's definition, under its numbers: drawn with them, so not under "0 nothing needs you" (the card's). */
-export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, or a registered host whose doctor fails.";
+export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, a registered host whose doctor fails, or a resident stopped in a crash loop, refused, or stopped after an exit 2.";
 
 /**
  * Issue #897: the failed jobs Needs you leaves out because a later run of the same work completed (`supersededBy`,
@@ -186,6 +187,8 @@ const UNREAD = Object.freeze({
   // Issue #1062: a registry that answered with some hosts' rows not read in time.
   registryPart: "The host registry was read in part, so failing doctors are not counted.",
   registryPartNoWorker: "The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.",
+  // Issue #1136: the residents' reads (Valkey's, or the triggers file's) did not answer whole.
+  residents: "The residents could not be read whole, so a resident that needs a person may not be counted.",
   day: "The run history could not be read, so the day's failures are not counted.",
   waiting: "The waiting jobs could not be read.",
   active: "The running jobs could not be read, so what runs is not known.",
@@ -339,7 +342,19 @@ const NEEDS_READS = Object.freeze([
   ["failed", "the failed jobs"],
   ["doctor", "the doctor results"],
   ["registry", "the host registry"],
+  ["residents", "the residents"],
 ]);
+
+/**
+ * Whether the snapshot's residents were read whole (issue #1136): a snapshot without the field (no block was read for
+ * it) or with none declared counts as read; a Valkey that did not answer every resident's read, or a triggers file
+ * that could not be read or does not load, is a read not made, so "to fix" is then a floor, never a whole count.
+ */
+const residentsReadWhole = (s) => {
+  const r = s?.residents;
+  if (r === null || r === undefined || typeof r !== "object") return true;
+  return !r.unreadable && r.unknown !== true && r.state !== "file-unreadable" && r.state !== "file-invalid";
+};
 
 /**
  * What needs the person, Needs you's and the headline's one rule, so the two cannot disagree:
@@ -349,8 +364,8 @@ const NEEDS_READS = Object.freeze([
  * Each list holds what was read. `unread` is the keys of `NEEDS_READS` whose read failed, or whose field the snapshot
  * lacks: an empty list where a read failed would say nothing needs the person, which nobody knows. A count is whole
  * only where every read behind it was made (`questionsKnown`: the parked runs; `fixKnown`: the failed jobs, the doctor
- * results and the host registry), else it is a floor, and neither surface ever writes 0 for what it could not read;
- * `read` is all four. `failingHosts` are the registry's hosts whose doctor fails, never a host gone from it, so none
+ * results, the host registry and the residents), else it is a floor, and neither surface ever writes 0 for what it could
+ * not read; `read` is all five. `failingHosts` are the registry's hosts whose doctor fails, never a host gone from it, so none
  * while the registry was not read: its rows are then the last ones seen, and a host may have left since.
  * BULLMQ'S LIST ANSWERS ONE QUESTION ONLY, whether a worker is online (`workersOnline`: its `online` is null for a
  * registry that could not be read, and its `none` false, since it judges nothing then; `workerKnown` is false only
@@ -380,8 +395,11 @@ function needsOf(s) {
   // A host's failing doctor counts while the host is in the registry: a gone host's record outlives it by days.
   const live = new Set(hostsOf(s).map((h) => h.name));
   const failingHosts = doctorRead && registryRead ? doctorHostsOf(s).filter((r) => live.has(r.name) && !r.unreadable && Number.isSafeInteger(r.counts?.fail) && r.counts.fail > 0) : [];
-  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead }[key]);
-  const fix = failedJobs + failingHosts.length;
+  const residentsRead = residentsReadWhole(s);
+  const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead }[key]);
+  // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too.
+  const residents = residentsNeedingAPerson(s?.residents);
+  const fix = failedJobs + failingHosts.length + residents.length;
   const dayRead = Number.isSafeInteger(s?.failures24h) && s.failures24h >= 0;
   const day = { read: dayRead, floor: dayRead && s.failures24hFloor === true, failed: dayRead ? s.failures24h : 0, refused: dayRead && Number.isSafeInteger(s.refusals24h?.count) && s.refusals24h.count > 0 ? s.refusals24h.count : 0 };
   const read = unread.length === 0;
@@ -389,7 +407,7 @@ function needsOf(s) {
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
   const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  return { questions, questionsMore, answering, failedRows, failedJobs, superseded, failingHosts, residents, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
@@ -516,6 +534,15 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   for (const h of need.failingHosts) {
     // The name in `title` too: a long one gives way to its row's words, and is still read whole there.
     rows.push({ pill: ui.rowPill({ icon: "doctor", status: "failed", items: [html`<b title="${h.name}">${h.name}</b>`, "doctor fails"], action: { label: "Open", href: hrefTo(view, "host", { name: h.name }, "fleet") } }), tagless: false });
+  }
+  // Issue #1136: a resident that needs a person, with its one action as the OverviewScreen card draws it: a plain
+  // Resume link to its page over a crash loop's or an exit 2's stored pause (where Resume is previewed, a paid act, with
+  // its kind and its day's spend), Open for a refusal, whose reason its page names. The name and the words are one
+  // span: the row's own rules cut a bold name a row holds directly, and a resident's name is read whole.
+  for (const r of need.residents) {
+    const resume = act && r.stored && r.state !== "refused";
+    const action = { label: resume ? "Resume" : "Open", href: hrefTo(view, "resident", { name: r.name }, "fleet") };
+    rows.push({ pill: ui.rowPill({ icon: "box", status: r.state === "crash-loop" ? "failed" : r.state === "refused" ? "refused" : "attention", items: [html`<span class="muted"><b>${r.name}</b> ${r.state === "crash-loop" ? "resident in a crash loop" : r.state === "refused" ? "resident refused" : "resident exited 2"}</span>`], action }), tagless: false });
   }
   const shown = rows.slice(0, NEEDS_ROWS_MAX);
   const hidden = rows.length - shown.length + (need.failedJobs - need.failedRows.length);

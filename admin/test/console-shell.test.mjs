@@ -29,7 +29,7 @@ const ROLES = ["viewer", "operator"];
 
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
-  const q = query ?? parsePageQuery(name, name === "run" ? "id=gh-1" : "").query;
+  const q = query ?? parsePageQuery(name, name === "run" ? "id=gh-1" : name === "resident" ? "name=triage" : "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
 }
@@ -79,7 +79,7 @@ test("every page, both roles: the pills in order, aria-current on the screen sho
       assert.ok(nav.includes('<details class="more">'), `${name}.${role}: More includes Models for every role`);
       if (role === "viewer") assert.ok(!html.includes('href="/audit"'), `${name}: a viewer is never offered the audit log`);
       const current = [...nav.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]);
-      const here = name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes"].includes(name) ? "runs" : ["host", "venue"].includes(name) ? "fleet" : ["watch", "watch-board", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
+      const here = name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes"].includes(name) ? "runs" : ["host", "venue", "residents", "resident"].includes(name) ? "fleet" : ["watch", "watch-board", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
       if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no pill to mark`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current pill`);
     }
@@ -152,7 +152,9 @@ test("the title bar: the page's title, and the run detail's back link to Runs wi
   const run = (await draw("run")).html;
   assert.match(run, /<div class="titlebar__lead"><a class="back" href="\/runs"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"><\/use><\/svg>Runs<\/a><h1>gh-1<\/h1><div class="titlebar__sub">/);
   for (const name of ["secrets", "connections", "updates", "devices", "project"]) assert.match((await draw(name)).html, /class="back" href="\/config"[^>]*>.*?Configuration/s, `${name} returns to Configuration`);
-  for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "secrets", "connections", "updates", "devices", "project"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
+  // Issue #1136: a resident's page returns to Residents, the tab it is one of.
+  assert.match((await draw("resident")).html, /class="back" href="\/fleet\/residents"[^>]*>.*?Residents<\/a><h1>triage<\/h1>/s);
+  for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "resident", "secrets", "connections", "updates", "devices", "project"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
 });
 
 test("the headline: a panel span in the title bar's sub line, drawn for a page that has one, its id and data-panel alone", () => {

@@ -614,10 +614,15 @@ const PAGE_UNREAD = Object.freeze({
   // The other marks of a snapshot that answered (issues #1037, #1064, #986), each said by a card of these two pages:
   // the waiting set's (`waitingMarked`), a queue Valkey answered with an error (`queueErrors`, in none of the counts),
   // and a schedule list read in part (`schedulersReadInPart`).
-  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || dayUnread(d.snapshot),
+  // Issue #1136: the residents too, which Needs you counts and says could not be read whole (`residentsReadWhole`).
+  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot),
   // The held jobs too: Fleet's own card says "The held jobs could not be read." and its header "held jobs unreadable".
   fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
+  // Issue #1136: the residents' Valkey reads (a row they did not answer is drawn "Not known"), and on a resident's own
+  // page its files on its host where they were there and could not be read.
+  residents: (d) => residentsUnread(d.snapshot),
+  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null,
   parked: (d) => {
     const answerer = d.answerer;
     // A triggers file that was read and is refused (`configuration: "invalid"`) does not load: the page says that, and
@@ -698,6 +703,12 @@ const PAGE_UNREAD = Object.freeze({
  * The navigation's Parked count is on every live page and is no mark: it is drawn only where it is known and above
  * zero, here as on the pages that read no snapshot, where it comes from a read with no mark of its own.
  */
+/**
+ * Whether a snapshot's residents were not read whole: Valkey did not answer every read, or the triggers file could not
+ * be read or does not load (which residents it declares is then not known). Overview's Needs you says the same.
+ */
+const residentsUnread = (s) => s?.residents !== null && typeof s?.residents === "object" && (Boolean(s.residents.unreadable) || s.residents.unknown === true || s.residents.state === "file-unreadable" || s.residents.state === "file-invalid");
+
 const PAGE_PARTS = Object.freeze({
   overview: ["registry", "active", "parked"],
   fleet: ["registry", "active"],
@@ -707,6 +718,8 @@ const PAGE_PARTS = Object.freeze({
   run: [],
   runs: [],
   sandboxes: [],
+  residents: [],
+  resident: [],
 });
 const EVERY_PART = Object.freeze(["registry", "active", "parked"]);
 

@@ -2,10 +2,11 @@ Fleet as a viewer sees it: whether the fleet runs, what is in its queues, what r
 
 **How a person uses it.**
 - **The fleet bar** says the fleet is running, with the waiting, active, delayed, held and awaiting-retry counts. There is no *Pause the fleet*.
-- **Active jobs**, **Queues**, **Held**, **Failed jobs**, **Schedules**, **Hosts**, **Doctor** and **Venues**, read as on the operator's page.
+- **The tabs**, Fleet and Residents, as on the operator's page.
+- **Active jobs**, **Queues**, **Held**, **Failed jobs**, **Schedules**, **Hosts**, **Doctor** and **Venues**, read as on the operator's page, with the bar's line that the kill switch covers the residents too and mini2's residents' reservation.
 - One line under the bar says what is the operator's.
 
-**Panels.** `p-fleetbar`, `p-fl-viewer`, `p-active`, `p-queues`, `p-held`, `p-failed`, `p-schedules`, `p-hosts`, `p-doctor`, `p-venues`.
+**Panels.** `p-fleet-tabs`, `p-fleetbar`, `p-fl-viewer`, `p-active`, `p-queues`, `p-held`, `p-failed`, `p-schedules`, `p-hosts`, `p-doctor`, `p-venues`.
 
 **Who sees what.** Left out for a viewer:
 - every action: *Pause the fleet*, each queue's *Pause*, *Cancel*, *Free the slot*, *Cancel all held*, *Retry*, *Remove* and their bulk forms, and each host's pause;

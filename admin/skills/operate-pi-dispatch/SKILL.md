@@ -81,6 +81,8 @@ answer rules, phase names/notes and raw failure messages stay outside model tool
   or inherited-bound changes. `dispatch_limit_delete` requires a person. Local folders always retain their one-job mutex.
 - `dispatch_pause`: pause the fleet, or a declared `queue`; already running containers finish.
 - `dispatch_pause_add`: add a pause window. Editing/deleting one can release a person's pause and requires confirmation.
+- `dispatch_resident_pause`: pause one resident by its `name`; its worker stops it and it spends nothing until a person
+  resumes it. A resident's entry is never a tool's to write: only a person changes it, in `triggers.json`.
 - `dispatch_cancel`: cancel an active, queued or held job; `allHeld` requests a bounded cancellation of held jobs.
   `dispatch_wait_cancel` remains the held-job form. Cancellation cannot restore the stopped work.
 - `dispatch_remove_failed`: remove one failed job, or `all` matching a queue/repository. Run history remains.
@@ -116,6 +118,9 @@ not read by the committed repository opt-in. Every worker start still passes its
 - `dispatch_retry_failed`: one job or `all` by queue/repository; the preview names each job's reserve. A retry replays
   saved execution fields, so a human must decide even when the current trigger is narrower.
 - `dispatch_resume`: fleet or declared queue; an agent cannot know who paused it.
+- `dispatch_resident_resume`: one resident by its `name`; it starts again from its entry as `triggers.json` reads now,
+  and a resident with models spends again against today's hold. While the fleet's kill switch holds it, it is refused:
+  `dispatch_resume` of that queue is what starts it again.
 - `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_delete`, and limit changes beyond explicit decreases.
 - `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`: membership decides which cap applies.
 - `dispatch_envelope_set`: the envelope is the operator's boundary.

@@ -329,8 +329,18 @@ test("live Valkey: doctor's read of a resident's day: settled and held amounts f
 	const a = await segs.open(r.entry, T);
 	await segs.settle(r.name, a.hold, verifiedLine({ costChargedMicros: 700 }));
 	await segs.open(r.entry, T + 1);
-	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: T + 2 }), { day: "2026-11-29", settledMicros: 700, heldMicros: 4_000_000 - 700 });
-	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: Date.parse("2026-11-30T01:00:00.000Z") }), { day: "2026-11-30", settledMicros: 0, heldMicros: 0 });
+	// A segment that holds its key reserves the rest of the hold: settled plus held is the hold, and the day is not spent.
+	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: T + 2 }), { day: "2026-11-29", settledMicros: 700, heldMicros: 4_000_000 - 700, spent: false });
+	assert.deepEqual(await readResidentDaySpend(redis, r.name, { now: Date.parse("2026-11-30T01:00:00.000Z") }), { day: "2026-11-30", settledMicros: 0, heldMicros: 0, spent: false });
 	const hung = { hgetall: () => new Promise(() => {}) };
 	assert.deepEqual(await readResidentDaySpend(hung, r.name, { now: T, boundMs: 20 }), { day: "2026-11-29", unreadable: "ETIMEDOUT" });
+	// A segment that ended on a spent hold and settled below its reservation: the day's mark says spent, with money left
+	// over in the amounts, so a reader takes "spent" from the mark and never from settled plus held.
+	const s = resident();
+	const segsS = makeResidentSegments({ redis, dollarInputs: s.dollarInputs, now: () => T });
+	const opened = await segsS.open(s.entry, T);
+	await segsS.settle(s.name, opened.hold, { line: { event: "exit", code: 2, reason: "resident-hold-spent", why: "over-cap", tokens: { total: 10, ...line({ costCapMicros: 4_000_000, costChargedMicros: 3_950_000, cost: 3.95 }) } }, verified: true });
+	const spent = await readResidentDaySpend(redis, s.name, { now: T + 2 });
+	assert.deepEqual({ day: spent.day, spent: spent.spent, heldMicros: spent.heldMicros }, { day: "2026-11-29", spent: true, heldMicros: 0 });
+	assert.ok(spent.settledMicros < 4_000_000, `money left over on a spent day: ${spent.settledMicros}`);
 });

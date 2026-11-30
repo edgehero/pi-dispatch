@@ -3,6 +3,7 @@ They share the Spend page's title, range, project chips and tab row (gen_spend.p
 import math, random
 import gen_spend as GS          # adds the Spend icons to ICONS on import
 from pulse import *
+from fixture import RESIDENTS
 
 money = GS.money
 RANGE, projseg, spend_tabs = GS.RANGE, GS.projseg, GS.spend_tabs
@@ -264,6 +265,14 @@ def host_card(hname, ven, sl, bb, st, nd):
     note = f'<p class="sx-note sx-note--ic tone-attention">{ic("attention", "ic ic--sm")}<span>{hf["note"]}</span></p>' if hf["note"] else ""
     return card(f'{hname}', trio + cap_chart(bb, sl, hname, nd) + f + note, sub=f'{venue(ven)} · {sl} slots', id_=f"p-cap-{hname}")
 
+# Residents' share of memory (#1136): what the residents reserve, taken off their host's budget before any job is admitted.
+# Only a resident that passed its fit check and is not stopped counts (triage; labeler is in a crash loop), and mini2
+# publishes no memory budget (as on Fleet), so the console gives the GiB and no share of a budget.
+_reserving = [r for r in RESIDENTS.values() if r["state"] in ("starting", "running", "restarting")]
+_gib = sum(int(r["memory"][:-1]) / 1024 if r["memory"].endswith("m") else float(r["memory"][:-1]) for r in _reserving)
+RES_SHARE = (f'<p class="sx-k">Residents: {len(_reserving)} {"reserves" if len(_reserving) == 1 else "reserve"} {_gib:g} GiB, '
+             'taken off the budget before any job is admitted.</p>')
+
 def cap_page():
     tot_slots = sum(h[2] for h in HOSTDATA)
     covered = [(h[4], h[2]) for h in HOSTDATA]
@@ -278,7 +287,7 @@ def cap_page():
   {card("Busy", f'<p class="kpi"><b>{pct(fleet_busy)}</b><span>of slot time, 3 hosts</span></p><p class="sx-k">Weighted by slots: {tot_slots} in all.</p>', id_="p-cap-busy")}
   {card("Peak", f'<p class="kpi"><b>{fpk} of {tot_slots}</b><span>slots</span></p><p class="sx-k">{fpk_when} UTC, every host added up.</p>', id_="p-cap-peak")}
   {card("Wait for a slot", '<p class="kpi"><b>6m</b><span>p95</span></p><p class="sx-k">Median 40s.</p>', id_="p-cap-wait")}
-  {card("Promised memory", '<p class="kpi"><b>41%</b><span>at the busiest hour</span></p><p class="sx-k">Of every host\'s memory budget.</p>', id_="p-cap-mem")}
+  {card("Promised memory", '<p class="kpi"><b>41%</b><span>at the busiest hour</span></p><p class="sx-k">Of every host\'s memory budget.</p>' + RES_SHARE, id_="p-cap-mem")}
 </div>"""
     legend = f"""<ul class="cp-key">
   <li><svg width="26" height="18" aria-hidden="true"><rect class="cp-bar" x="7" y="4" width="12" height="14" rx="2"/></svg><span><b>Bar</b> jobs at once, average for the hour</span></li>
@@ -868,6 +877,7 @@ READMES = {
 **How a person uses it.**
 - **Window.** 24 hours, 7 days or 30 days. At 7 days each bar is one hour.
 - **Four big numbers:** busy share of slot time across the fleet, the peak, the wait for a slot (p95 and median), and promised memory at the busiest hour.
+- **Residents' share of memory** (#1136). Under promised memory, what the residents reserve, taken off the budget before any job is admitted, and, where every host they run on publishes its memory budget, their share of it. mini2 publishes none, as on Fleet, so here it gives triage's 1 GiB alone.
 - **One card per host:**
   - busy, idle and no data as words with numbers;
   - a chart: the bar is jobs at once (average for the hour), the tick the most at once, the dashed line the slot count, hatching is no data and empty is idle;
@@ -881,7 +891,7 @@ READMES = {
 
 **Panels.** `p-cap-busy`, `p-cap-peak`, `p-cap-wait`, `p-cap-mem`, `p-cap-build3`, `p-cap-mini1`, `p-cap-mini2`, `p-cap-key`, `p-cap-coverage`, `p-cap-states`.
 
-**The server provides.** The capacity report per host: slots and budget, covered, missing, busy, idle and full time, peak, average, promised memory and CPU, CPU used, wait p50 and p95, projects by run time, buckets, and coverage. Every chart is inline SVG with percent positions; the hatch is an SVG pattern.
+**The server provides.** The capacity report per host: slots and budget, covered, missing, busy, idle and full time, peak, average, promised memory and CPU, CPU used, wait p50 and p95, projects by run time, buckets, and coverage. Every chart is inline SVG with percent positions; the hatch is an SVG pattern. Each live host's registry row adds what its residents reserve (`residentMemMiB`, `residentCount`) beside its memory budget.
 
 **Why it works this way.**
 - The numbers come from the run mirror and this host's run records, never from the machine: a machine busy with other work reads as idle. The *Jobs only* banner says so on the page because it is the one misreading that would change a decision.

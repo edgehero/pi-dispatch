@@ -12582,6 +12582,10 @@ abstains.
     heldCpuCenti    the same, in hundredths of a CPU
     budgetRunning   how many jobs the ledger holds; budgetHolds how many holds rank; budgetOrphans how many
                     containers whose stop did not take still hold their room
+    residentMemMiB  what the residents assigned to this host reserve, already off `budgetMemMiB`, in MiB; with
+    residentCpuCenti  the same in hundredths of a CPU, and residentCount how many reserve it: integers, or "" before
+    residentCount   the worker exists (issue #1136, the host budget's `snapshot().residents`; a worker of an earlier
+                    release publishes none, which a reader shows as nothing said of residents)
     budgetSeed      `listed` once the worker has read its boot listing of the job containers left from before
                     it started on every blessed venue, `unlisted:<venue>[,<venue>]` while it has not read the named
                     venues' (it then admits no job on them; the other venues' jobs run), "" before the worker exists
@@ -14251,7 +14255,7 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
-- **Residents (AMENDED 2026-11-29, #1136, PROPOSED, spec only)**: the console's PR registers two action names for
+- **Residents (AMENDED 2026-11-29, #1136; LANDED 2026-11-30, #1136)**: the console's PR registers two action names for
   residents, `resident-pause` (unattended in `admin/src/action-policy.mjs`, as `fleet-pause` is: a pause prevents starts
   and spends nothing) and `resident-resume` (confirm, as `fleet-resume` is: resuming starts spending again), each
   through `auditedWrite`, so a pause or resume that cannot be audited does not happen. Each is a `write` row whose
@@ -14262,6 +14266,14 @@ in.
   resident audit file (`INT-RUN-HISTORY-FILE-CONTRACT`), not here, since the worker writes them. The fleet kill switch
   covers residents: `fleet-pause` pauses every queue, `pi-jobs` among them, which stops every resident too, and a
   `queue-pause` of a host's `pi-jobs@<worker>` stops that host's residents (`DES-RESIDENT-SUPERVISOR`, "Stop paths").
+  Built (2026-11-30, #1136): `resident-pause` stores the worker's own pause row (`setResidentPaused`, kind `person`,
+  `by` the confirming session's name) set-if-absent (`ifAbsent`, an `HSETNX`), so a pause stored since its preview, a
+  crash loop's among them, is never written over and the refusal names its kind; `resident-resume` clears it only while
+  it still holds the row its preview read (`clearResidentPaused` with `expect`), whatever its kind; a pause that changed
+  since the preview is refused and nothing is cleared. While the kill switch holds the resident (`pi-jobs` or
+  `pi-jobs@<worker>` paused, from the queues' paused flags), its resume is refused and names Fleet, whether or not a row
+  of its own is stored, and where those flags could not be read it is refused too.
+  The two tools `dispatch_resident_pause` and `dispatch_resident_resume` take the same actions, policy and audited write.
 - **AMENDED AND IMPLEMENTED 2026-11-02 (#792)**: Fixed sandbox-watch-opening/start/end kinds use
   actor=watcher plus a strict optional driver actor object (safe operator name/role/session digest), required
   on watch rows. Old rows without it remain verifiable. Writer, chain verification, mirrors and readers/rendering
@@ -14674,13 +14686,29 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-STATE-API
 
-**Residents and the lifecycle feed (AMENDED 2026-11-29, #1136, PROPOSED, spec only, but for the feed's route, LANDED).** The state gains a `residents`
+**Residents and the lifecycle feed (AMENDED 2026-11-29, #1136; LANDED 2026-11-30, #1136).** The state gains a `residents`
 field: one row per resident a live worker supervises, read from `resident:status:<name>` (name, purpose, host, state
 as its closed word, the current segment's start, the heartbeat's age, restarts, today's spend against its hold, the
 credentials it holds by name, its exchange partner) and its newest segments from `resident:segments:<name>`, on the
 agent projection's allowlist as ids, times, counts and closed words; the entry itself is shown as text with no edit
 control. A resident's feed copy and audit rows are read only by a console on the resident's own host; elsewhere the
-page names that host. `GET /api/lifecycle-feed?after=<cursor>&limit=<n>` reads the console host's job lifecycle feed
+page names that host. Built (2026-11-30, #1136): CORRECTED, the rows are the names of the `residents` block of the
+triggers file the console reads (by the worker's own loader), each joined with its status, its stored pause, its lease
+holder, its newest segments and a model side's day spend, all through the worker's own reader (`readResidents`,
+`@edgehero/pi-dispatch/resident-view`), not only the residents a live worker supervises: a name with no status row is
+`not-started` (its worker has not reported it in the last day), or `no-word` where it has closed segments, and one
+Valkey did not answer for is `unknown`, with `unknown: true` on the field, never an empty list. A file with no block
+reads nothing from Valkey (`state: "none"`). A model side's `spend` carries `spent`, true where the day ledger's `spent`
+mark is set or its status says `hold-spent` on the same UTC day, false where the ledger was read without it, null where
+neither could say: never a sum, since a segment that holds its key holds the rest of the hold. A row carries its
+status's `at`, so a page draws a status older than `RESIDENT_STATUS_STALE_MS` (a minute, twelve of the supervisor's
+ticks), or a running one whose lease is gone, as what its worker last said. `/api/state` carries no path for any role; a
+viewer's rows carry no credential name, egress host, reason code (the status's, or a segment's stop reason) or who
+paused it, and keep the state word and a stored pause's kind; an agent's rows are rebuilt by name from ids, times,
+counts and closed words (`agentResidents`, the heartbeat seconds and the restart window among the counts), so a
+resident's purpose, entry, folder and exchange paths, egress hosts and credential names never reach a model. The pages are
+`/fleet/residents` (a tab of Fleet) and `/fleet/resident?name=`, whose name the worker's name rule judges before any
+read and whose name the block lacks is a 404 of its own (`no-resident`). `GET /api/lifecycle-feed?after=<cursor>&limit=<n>` reads the console host's job lifecycle feed
 (`INT-JOB-LIFECYCLE-FEED`), also on the agent projection's allowlist: **LANDED 2026-11-29 (#1136)**, a viewer's read
 answering `{ lines, next }` (at most `limit` lines, 1 to 500, 500 when left out), every line rebuilt through the feed's
 own rules; a malformed cursor, a `limit` outside its range, or any other or repeated parameter is a 400, never read as
@@ -14692,8 +14720,8 @@ recovery's `recoveryOf`) but a drop's `forge`, which it withholds from agents al
 everywhere (a drop with a null target names its forge nowhere for an agent), and names a local job's folder by its last
 part, as it does everywhere. The console writes the feed only for a job its cancels remove before it ran
 (`operatorLifecycleFeed`, writer `console`), into the logs folder the route reads. Pause and resume are the actions
-of `INT-CONSOLE-AUDIT-LOG`'s resident amendment. The feed's route has landed; the `residents` field, the resident pages
-and the actions do not exist until the console's PR.
+of `INT-CONSOLE-AUDIT-LOG`'s resident amendment. The feed's route, the `residents` field, the resident pages and the
+actions have landed.
 
 **Local event views (#911).** The existing Runs `trigger` filter also accepts `event:<forge>:<id>`:
 `forge` is one `FORGE_KINDS` member and `id` matches `LOCAL_EVENT_ID_RE`. It selects only local records
@@ -17430,6 +17458,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1136) | The console's build. **AMENDED, LANDED: `INT-CONSOLE-STATE-API`**, the residents paragraph: CORRECTED, the rows are the names of the triggers file's `residents` block joined with what the worker keeps of each, a name with no status `not-started` (or `no-word` with closed segments) and one Valkey did not answer for `unknown`, never an empty list, a file with no block reading nothing from Valkey; a model side's `spend` with the worker's `spent` word, never a sum; a status older than `RESIDENT_STATUS_STALE_MS` drawn as last said; no path for any role, a viewer's rows without credential names, egress hosts, reason codes (a segment's stop reason among them) or who paused, an agent's rebuilt from ids, times, counts and closed words, the heartbeat and restart window among the counts; the two pages, the name rule before any read, and the `no-resident` 404. **AMENDED, LANDED: `INT-CONSOLE-AUDIT-LOG`**, the Residents bullet: built as written, with the pause set-if-absent, the resume refused whenever the queues' flags say the kill switch holds the resident (with or without a pause of its own, and where they could not be read), and the two tools. **AMENDED: `INT-HOST-REGISTRY-CONTRACT`**, the row gains `residentMemMiB`, `residentCpuCenti` and `residentCount`, integers over the host budget's snapshot, none from an earlier worker; the content rule, the TTL and the close gating are UNCHANGED, checked. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (the Keys table: the console writes `resident:paused` alone, as the CLI does, but set-if-absent; the status's restarts now hold to their documented window, pruned at each write), `INT-RUN-HISTORY-FILE-CONTRACT` (the segment records and the resident audit file are read, bounded, never written by the console), `INT-JOB-LIFECYCLE-FEED` (a resident's copy is read through the feed's own line rule), `INT-RESIDENTS-BLOCK` (no writer of the block). **Code evidence**: worker/src/resident-records.mjs -> readResidentAuditRows; worker/src/resident-feed-filter.mjs -> readResidentFeedCopy; worker/src/resident-state.mjs -> setResidentPaused, RESIDENT_STATUS_STALE_MS; worker/src/resident-segments.mjs -> readResidentDaySpend; worker/src/resident-view.mjs; worker/src/start.mjs -> residentMemMiB, residentCpuCenti, residentCount; admin/src/residents-view.mjs -> readResidentsView, residentsForRole, agentResidents, killSwitchOver; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS; admin/src/console/live.mjs -> stateOf; admin/src/agent-read.mjs -> agentReadProjection; admin/src/console/error-pages.mjs -> ERROR_KINDS. |
 | 2026-11-30 (#1147) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: a new CONDITIONAL key `egressProxy`, `{ reattached, lost?, unread? }`, after `providerMessage` and the last before `v`, what a running job's egress check did, each part true as said (`lost` only for a proxy seen off the network or whose grant did not hold, with `detach` where it could not be taken off; `unread` for a proxy no check could read), rebuilt by `recordedEgressProxy`; `v` stays 1, and the `next` fixtures regenerated. **`INT-EGRESS-POLICY-CONTRACT` CORRECTED**, "EVERY DETACH GOES THROUGH ONE GATE": a running job's check detaches through `detachProxy` and the gate, and the residents' reattach is the one `network disconnect` that does not, since issue #1146. **Code evidence**: worker/src/run-history.mjs -> `recordedEgressProxy`, `EGRESS_LOST_REASONS`, `buildRecord`; worker/src/egress.mjs -> `detachProxy`; worker/src/resident-egress.mjs -> `reattach`; worker/src/index.mjs -> `carryLiveSkip`; admin/src/console/run-api.mjs -> `safeRunOf`. |
 | 2026-11-30 (#1144) | **`INT-QUESTION-STATE-CONTRACT` CORRECTED**, its "Record" bullet, a dated paragraph: `configDigest`'s type is the asking job's `matchedEventType`, the asking entry's `on.type` for every job a receiver makes, where the worker wrote `matched.type` (`label` for a GitLab merge request a label matched), so such a trigger's questions were withdrawn at their first check. **`INT-RUN-HISTORY-FILE-CONTRACT` CORRECTED**, its trigger-attribution paragraph: `triggerType` is the match's type, `label` for a GitLab merge request a label matched, and every console join of a run to its trigger reads it through `recordTypeMatches` and `recordEventType`, the record's `!` target saying merge request; the record is unchanged, so older records join alike. UNCHANGED, checked: `entryQuestionDigest` and the check, every other record field, the run record's shape (`buildRecord`), `INT-APPROVAL-STATE-CONTRACT` (the approval policy check's words and refusals; it now asks `entryTypeMatches`), `INT-TRIGGERS-FILE-CONTRACT`. **Code evidence**: worker/src/trigger-identity.mjs -> matchedEventType, entryTypeMatches, recordEventType, recordTypeMatches; admin/src/trigger-match.mjs -> recordMatchesTrigger; admin/src/read-model.mjs -> joinRunsToTriggers, attributeRunsToTriggers; admin/src/run-filter.mjs -> triggerFilterValueOf, runMatches; admin/src/console/pages.mjs -> loadPageData (run); worker/src/question-runtime.mjs -> makeQuestionRuntime (afterRun) |
 | 2026-11-30 (#1133) | **`INT-SANDBOX-GATEWAY-CONTRACT` AMENDED**, its "Authorization lease" bullet, a dated paragraph: the step-up's `context` and `authorize` answer `target` to a shell registration read that judges the shell lost, as `launch` does, where they answered `changed`, once the sign-in and the launch are still current; a sign-in or launch that changed while the read waited keeps `changed`, a read that cannot say keeps `unavailable`, and `authorize` still revokes its write (`session-ended`) before refusing. UNCHANGED, checked: `GATEWAY_REFUSALS` (the `target` words are `launch`'s), the HTTP status (409 for both), the broker's tick and its revocation reasons, the #1128 paragraph's `unavailable` rule, the store scripts, `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (its step-up sentence is about a read that cannot say), `REQ-SANDBOX-BROWSER-GATEWAY`. **Code evidence**: admin/src/console/gateway-broker.mjs -> makeGatewayBroker (context, authorize) |

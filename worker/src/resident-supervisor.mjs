@@ -1035,6 +1035,10 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const writeStatus = async (slot, t) => {
 		if (!held(slot)) return;
 		const run = slot.run;
+		// The status's `restarts` are those inside the crash-loop window (`residentStatusRow`), so the list is pruned to the
+		// window at every write: pruned only at the next failure, a restart hours old was still counted, and a reader showed
+		// it as one "in the last 10 minutes".
+		if (slot.entry?.restart) slot.restarts = slot.restarts.filter((at) => t - at < slot.entry.restart.withinMinutes * 60_000);
 		const out = await state.writeStatus(slot.lease, slot.name, {
 			state: slot.state,
 			reason: slot.reason,

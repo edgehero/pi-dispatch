@@ -1,4 +1,4 @@
-<!-- @dsCard group="Fleet" height=2710 width=1440 subtitle="Fleet: the kill switch with its preview open, queues, active and held jobs, hosts, doctor, venues" -->
+<!-- @dsCard group="Fleet" height=2880 width=1440 subtitle="Fleet: the kill switch with its preview open, queues, active and held jobs, hosts, doctor, venues" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -80,10 +80,10 @@
   <div class="titlebar__lead"><h1>Fleet</h1><p class="titlebar__sub">Queues, hosts and their health. Every pause, cancel and removal previews first.</p></div>
   
 </div>
-<section class="card fl-bar" id="p-fleetbar" data-panel aria-labelledby="fl-bar-h">
+<section id="p-fleet-tabs" data-panel><nav class="tabs" aria-label="Fleet views"><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg>Residents</a></nav></section><section class="card fl-bar" id="p-fleetbar" data-panel aria-labelledby="fl-bar-h">
   <div class="fl-bar__row">
     <span class="tile tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg></span>
-    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs. Valkey <span class="code">redis://127.0.0.1:6399/0</span></p></div>
+    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs. Valkey <span class="code">redis://127.0.0.1:6399/0</span></p><p class="muted">The kill switch covers residents too: Pause the fleet stops resident triage, a forge credential withdrawn first. <a href="#">Residents</a></p></div>
     <div class="fl-bar__stats">
       <span><b>0</b> waiting</span><span><b>4</b> active</span><span><b>3</b> delayed</span><span><b>1</b> held</span><span class="tinted tone-failed"><b>1</b> awaiting retry</span>
     </div>
@@ -91,7 +91,7 @@
   </div>
   <div class="confirm confirm--danger" role="region" aria-live="polite" aria-label="Preview">
   <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Pause the fleet</p>
-  <ul class="confirm__list"><li>Pause every queue of the fleet: <b>nothing new starts</b>, running jobs finish.</li><li>Queues: <span class='code'>pi-jobs</span>, <span class='code'>pi-jobs@build3</span>, <span class='code'>pi-jobs@mini1</span>, <span class='code'>pi-jobs@mini2</span>.</li><li>4 running jobs keep running. 3 delayed jobs and 1 held job wait until you resume.</li><li>Valkey <span class='code'>redis://127.0.0.1:6399/0</span>. Audited as <b>fleet-pause</b>.</li></ul>
+  <ul class="confirm__list"><li>Pause every queue of the fleet: <b>nothing new starts</b>, running jobs finish.</li><li>Queues: <span class='code'>pi-jobs</span>, <span class='code'>pi-jobs@build3</span>, <span class='code'>pi-jobs@mini1</span>, <span class='code'>pi-jobs@mini2</span>.</li><li>4 running jobs keep running. 3 delayed jobs and 1 held job wait until you resume.</li><li>The kill switch covers residents: resident triage stops too, any forge credential withdrawn first, and starts again when the switch is resumed.</li><li>Valkey <span class='code'>redis://127.0.0.1:6399/0</span>. Audited as <b>fleet-pause</b>.</li></ul>
   
   <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Undo: <b>Resume the fleet</b></p>
   <div class="confirm__act"><button class="btn btn--confirm-danger" type="button">Pause the fleet</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
@@ -144,7 +144,7 @@
   <span class="sls" aria-label="slots"><i class="sl sl--run"></i><i class="sl"></i></span>
   <span class="hostrow__beat"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-beat"/></svg>46s</span>
   <span class="hostrow__p"><button class="btn btn--sm btn--round" type="button" aria-label="Pause mini2"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button></span>
-  <span class="hostrow__x"><span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span></span>
+  <span class="hostrow__x"><span>Residents: 1 reserves 1 GiB and 0.5 cores, outside the slots</span><span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span></span>
 </li>
 </ul>
 </section><section class="card" id="p-doctor" data-panel>

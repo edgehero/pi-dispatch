@@ -2,6 +2,7 @@ from config_controls import CONFIG_CONTROLS_CSS
 """Fleet, Configuration, Audit, Sign-in and Error screens on the Pulse kit."""
 import os
 from pulse import *
+from fixture import RESIDENTS
 
 
 def readme(name, text):
@@ -28,10 +29,25 @@ def num(v):
 # =====================================================================================
 # 1. FLEET
 # =====================================================================================
+# Residents (#1136) on the Fleet views: the tab row, the kill switch covering them, and what they reserve on a host.
+# A resident stopped in a crash loop, refused, paused or stopped reserves nothing, so mini2's line counts triage alone.
+# The kill switch's lines name only the residents it reaches (`residentsSwitchNote`, `residentsSwitchLines`): a pause
+# stops those that run, so labeler, stopped by its crash loop's own pause, is not named.
+_reserving = [r for r in RESIDENTS.values() if r["host"] == "mini2" and r["state"] in ("starting", "running", "restarting")]
+_runs = sorted(n for n, r in RESIDENTS.items() if r["state"] in ("starting", "running", "restarting"))
+RES_KILL = (f'<p class="muted">The kill switch covers residents too: Pause the fleet stops {"resident" if len(_runs) == 1 else "residents"} {", ".join(_runs)}, '
+            f'a forge credential withdrawn first. <a href="#">Residents</a></p>')
+RES_SWITCH = (f"The kill switch covers residents: {'resident' if len(_runs) == 1 else f'{len(_runs)} residents'} {', '.join(_runs)} {'stops' if len(_runs) == 1 else 'stop'} too, any forge credential "
+              f"withdrawn first, and {'starts' if len(_runs) == 1 else 'start'} again when the switch is resumed.")
+def _gib(m): return int(m[:-1]) / 1024 if m.endswith("m") else float(m[:-1])
+RES_MINI2 = (f'<span>Residents: {len(_reserving)} {"reserves" if len(_reserving) == 1 else "reserve"} '
+             f'{sum(_gib(r["memory"]) for r in _reserving):g} GiB and {sum(float(r["cpus"]) for r in _reserving):g} cores, outside the slots</span>')
+FLEET_TABS = f'<section id="p-fleet-tabs" data-panel>{fleet_tabs("Fleet")}</section>'
+
 FLEETBAR = f"""<section class="card fl-bar" id="p-fleetbar" data-panel aria-labelledby="fl-bar-h">
   <div class="fl-bar__row">
     <span class="tile tone-ok">{ic('fleet')}</span>
-    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs. Valkey <span class="code">redis://127.0.0.1:6399/0</span></p></div>
+    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs. Valkey <span class="code">redis://127.0.0.1:6399/0</span></p>{RES_KILL}</div>
     <div class="fl-bar__stats">
       <span><b>0</b> waiting</span><span><b>4</b> active</span><span><b>3</b> delayed</span><span><b>1</b> held</span><span class="tinted tone-failed"><b>1</b> awaiting retry</span>
     </div>
@@ -41,6 +57,7 @@ FLEETBAR = f"""<section class="card fl-bar" id="p-fleetbar" data-panel aria-labe
            ["Pause every queue of the fleet: <b>nothing new starts</b>, running jobs finish.",
             "Queues: <span class='code'>pi-jobs</span>, <span class='code'>pi-jobs@build3</span>, <span class='code'>pi-jobs@mini1</span>, <span class='code'>pi-jobs@mini2</span>.",
             "4 running jobs keep running. 3 delayed jobs and 1 held job wait until you resume.",
+            RES_SWITCH,
             "Valkey <span class='code'>redis://127.0.0.1:6399/0</span>. Audited as <b>fleet-pause</b>."],
            "Resume the fleet", "Pause the fleet")}
 </section>"""
@@ -105,7 +122,7 @@ HOSTS = card("Hosts", f"""<ul class="hosts">
            res("Memory", 6144/16384, "6 of 16 GiB") + res("CPU", 3/8, "3 of 8 cores") +
            '<span>Running <span class="code">gh-c41f</span> 41m, <span class="code">gh-b3d7</span> 12m</span><span>Routes: yes</span>')}
   {hostrow("mini2", "ok", "local (default), openshell, openshell-bind", "46s", "", "rf",
-           '<span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span>')}
+           RES_MINI2 + '<span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span>')}
 </ul>""", sub="3 beating, 5 of 9 slots busy", id_="p-hosts")
 
 def check(level, code, said, fix):
@@ -224,7 +241,7 @@ FLEET_CSS = """
 """
 
 def fleet():
-    inner = FLEETBAR + ACTIVE + f'<div class="cols cols--wide-side"><div class="stack">{QUEUES}{HELD}{FAILED}{SCHEDULES}</div><div class="stack">{HOSTS}{DOCTOR}</div></div>' + VENUES
+    inner = FLEET_TABS + FLEETBAR + ACTIVE + f'<div class="cols cols--wide-side"><div class="stack">{QUEUES}{HELD}{FAILED}{SCHEDULES}</div><div class="stack">{HOSTS}{DOCTOR}</div></div>' + VENUES
     return shell("Fleet", inner, "Fleet", sub="Queues, hosts and their health. Every pause, cancel and removal previews first.")
 
 write("FleetScreen", card_marker("Screens", 2600, 1440, "Fleet: the kill switch with its preview open, queues, active and held jobs, hosts, doctor, venues"),
@@ -233,6 +250,7 @@ readme("FleetScreen", """
 Fleet is where an operator keeps the fleet healthy and unsticks the queue: the kill switch, queues, active, held and failed jobs, hosts, doctor results, venues and schedules.
 
 **How a person uses it.**
+- **The tabs.** Fleet and Residents, two server-rendered links; Fleet is current. Residents is a page of its own (ResidentsScreen).
 - **The fleet bar.** It says in one line whether the fleet runs and how many jobs wait, run, are delayed, held or await retry. *Pause the fleet* is the kill switch. It is outlined in red, and its preview opens under it, naming every queue, what keeps running, the Valkey address and the undo ("Resume the fleet"), with a ticket that expires in 5 minutes. Only the confirm button is filled red.
 - **Queues.** Each queue's state with waiting, active, delayed, paused and failed counts, and a Pause per queue.
 - **Active jobs.** Every running job with its project, target, host, start, run time and progress (phases or turns where reported, stripes where the worker reports none). An orphaned hold such as gh-4a7e is flagged in yellow with what it costs ("build3 runs 1 job where it could run 2") and *Free the slot*.
@@ -240,9 +258,10 @@ Fleet is where an operator keeps the fleet healthy and unsticks the queue: the k
 - **Failed jobs.** The reason sentence and next step inline; Retry is a paid act (amber outline), Remove is destructive (red outline); both also come in bulk.
 - **Hosts.** Slots as dots, memory in GiB and CPU in cores as bars, heartbeat (late beyond 1 minute), venues and routes. Consumer health is separate from the process heartbeat: responding, stopped, stalled or unknown, with each queue's role and last activity on the host page when published.
 - **Doctor.** Failing, warning and passing counts per host, each check with its fix; a stale result is flagged; a host with no result says how to get one.
+- **Residents on this page.** The bar says which residents the kill switch reaches now, and the pause preview names them: here triage, which runs, stops, any forge credential withdrawn first, and starts again when the switch is resumed; labeler, stopped by its crash loop's own pause, is not named. A host whose residents reserve memory and CPU says how much, outside the slots: on mini2, triage's 1 GiB and 0.5 cores (labeler, stopped in a crash loop, reserves nothing).
 - **Venues.** One row per venue: where it is blessed and the default, two of its properties (egress, local folders) as enforced, asserted or absent, what it serves (steering, live transcript, recovery) as yes, no or with the image, and who holds the credentials. Each value is a word with a glyph, never colour alone. The footer names build3's floor and links to all 14 properties on the venue's own page.
 
-**Panels.** `p-fleetbar`, `p-queues`, `p-active`, `p-held`, `p-failed`, `p-schedules`, `p-hosts`, `p-doctor`, `p-venues`.
+**Panels.** `p-fleet-tabs`, `p-fleetbar`, `p-queues`, `p-active`, `p-held`, `p-failed`, `p-schedules`, `p-hosts`, `p-doctor`, `p-venues`.
 
 **The server provides.**
 - Queue counts per queue.
@@ -253,6 +272,7 @@ Fleet is where an operator keeps the fleet healthy and unsticks the queue: the k
 - Doctor results with version, age and checks.
 - The venue table from the build, plus each host's published floor.
 - Schedules with next run, overdue and stalls.
+- The triggers file's resident names, and what each host's residents reserve (the registry row's `residentMemMiB`, `residentCpuCenti` and `residentCount`).
 
 **Why it works this way.**
 - The venue words are a closed set, and the table carries no legend: *enforced* means the worker makes it so and reads it back; *asserted* means someone else provides it and the worker cannot check; *absent* means it is not offered.
@@ -265,7 +285,8 @@ Fleet is where an operator keeps the fleet healthy and unsticks the queue: the k
 - gh-5d10's reason sentence;
 - the venue property values;
 - mini2 blessing openshell-bind beside openshell, where RunSandboxed's run is;
-- the `pi-dispatch doctor` command.
+- the `pi-dispatch doctor` command;
+- the residents triage and labeler on mini2, from `RESIDENTS`.
 """)
 
 # ---------------- Fleet as a viewer sees it, and Fleet on a phone ----------------
@@ -282,7 +303,7 @@ HOST_ROWS = [("build3", "attention", "podman", "late 3m", "attention", "rhf"),
 FLEETBAR_VIEW = f"""<section class="card fl-bar" id="p-fleetbar" data-panel aria-labelledby="fl-bar-h">
   <div class="fl-bar__row">
     <span class="tile tone-ok">{ic('fleet')}</span>
-    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs, and Valkey answers.</p></div>
+    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs, and Valkey answers.</p>{RES_KILL}</div>
     <div class="fl-bar__stats">
       <span><b>0</b> waiting</span><span><b>4</b> active</span><span><b>3</b> delayed</span><span><b>1</b> held</span><span class="tinted tone-failed"><b>1</b> awaiting retry</span>
     </div>
@@ -332,7 +353,7 @@ HOSTS_VIEW = card("Hosts", f"""<ul class="hosts">
            res("Memory", 6144/16384, "6 of 16 GiB") + res("CPU", 3/8, "3 of 8 cores") +
            '<span>Running <span class="code">gh-c41f</span> 41m, <span class="code">gh-b3d7</span> 12m</span><span>Routes: yes</span>', pause=False)}
   {hostrow("mini2", "ok", "local (default), openshell, openshell-bind", "46s", "", "rf",
-           '<span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span>', pause=False)}
+           RES_MINI2 + '<span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span>', pause=False)}
 </ul>""", sub="3 beating, 5 of 9 slots busy", id_="p-hosts")
 
 DOCTOR_VIEW = card("Doctor", f"""<div class="fl-doc">
@@ -350,7 +371,7 @@ DOCTOR_VIEW = card("Doctor", f"""<div class="fl-doc">
 def fleet_viewer():
     note = (f'<p class="collapsed" id="p-fl-viewer" data-panel>{ic("eye", "ic ic--sm")}<b>Viewer.</b> '
             'You see the fleet\'s state, its hosts and its queues. Pausing, cancelling, retrying and removing are for operators.</p>')
-    inner = (FLEETBAR_VIEW + note + ACTIVE_VIEW +
+    inner = (FLEET_TABS + FLEETBAR_VIEW + note + ACTIVE_VIEW +
              f'<div class="cols cols--wide-side"><div class="stack">{QUEUES_VIEW}{HELD_VIEW}{FAILED_VIEW}{SCHEDULES}</div><div class="stack">{HOSTS_VIEW}{DOCTOR_VIEW}</div></div>' + VENUES)
     return shell("Fleet", inner, "Fleet", sub="Queues, hosts and their health.", role="viewer")
 
@@ -361,10 +382,11 @@ Fleet as a viewer sees it: whether the fleet runs, what is in its queues, what r
 
 **How a person uses it.**
 - **The fleet bar** says the fleet is running, with the waiting, active, delayed, held and awaiting-retry counts. There is no *Pause the fleet*.
-- **Active jobs**, **Queues**, **Held**, **Failed jobs**, **Schedules**, **Hosts**, **Doctor** and **Venues**, read as on the operator's page.
+- **The tabs**, Fleet and Residents, as on the operator's page.
+- **Active jobs**, **Queues**, **Held**, **Failed jobs**, **Schedules**, **Hosts**, **Doctor** and **Venues**, read as on the operator's page, with the bar's line that the kill switch covers the residents too and mini2's residents' reservation.
 - One line under the bar says what is the operator's.
 
-**Panels.** `p-fleetbar`, `p-fl-viewer`, `p-active`, `p-queues`, `p-held`, `p-failed`, `p-schedules`, `p-hosts`, `p-doctor`, `p-venues`.
+**Panels.** `p-fleet-tabs`, `p-fleetbar`, `p-fl-viewer`, `p-active`, `p-queues`, `p-held`, `p-failed`, `p-schedules`, `p-hosts`, `p-doctor`, `p-venues`.
 
 **Who sees what.** Left out for a viewer:
 - every action: *Pause the fleet*, each queue's *Pause*, *Cancel*, *Free the slot*, *Cancel all held*, *Retry*, *Remove* and their bulk forms, and each host's pause;
@@ -392,6 +414,7 @@ def count_row(icon, n, what, sub, tone="", href="#"):
 FLEETBAR_PHONE = f"""<section class="card fp-bar" id="p-fleetbar" data-panel aria-labelledby="fp-bar-h">
   <div class="fp-bar__h"><span class="tile tile--sm tone-ok">{ic('fleet', 'ic ic--sm')}</span><h2 id="fp-bar-h">The fleet is running</h2></div>
   <p class="muted fp-bar__s">3 hosts beat, 4 queues accept jobs.</p>
+  {RES_KILL.replace('<p class="muted">', '<p class="muted fp-bar__s">')}
   <dl class="fp-stats">
     <div><dt>waiting</dt><dd>0</dd></div><div><dt>active</dt><dd>4</dd></div><div><dt>delayed</dt><dd>3</dd></div>
     <div><dt>held</dt><dd>1</dd></div><div class="tone-failed"><dt>retry</dt><dd>1</dd></div>
@@ -417,7 +440,7 @@ COUNTS_PHONE = card("Queues and waiting jobs", '<ul class="fp-counts">'
     + "</ul>", id_="p-queues")
 
 def fleet_phone():
-    inner = FLEETBAR_PHONE + HOSTS_PHONE + ACTIVE_PHONE + COUNTS_PHONE
+    inner = FLEET_TABS + FLEETBAR_PHONE + HOSTS_PHONE + ACTIVE_PHONE + COUNTS_PHONE
     return shell("Fleet", inner, "Fleet", sub="Queues, hosts and their health.")
 
 FLEET_PHONE_CSS = """
@@ -459,12 +482,13 @@ readme("FleetPhone", """
 Fleet on a phone. The question on a phone is "is it running, and is anything stuck", so the kill switch and the counts come first, and every list is one tap away.
 
 **How a person uses it.**
-- **The fleet bar**: whether the fleet runs, the waiting, active, delayed, held and retry counts, and *Pause the fleet* as the one action, outlined red as on desktop. Its preview opens under it, as on desktop.
+- **The tabs**, Fleet and Residents, as on desktop.
+- **The fleet bar**: whether the fleet runs, the waiting, active, delayed, held and retry counts, that the kill switch covers the residents too, and *Pause the fleet* as the one action, outlined red as on desktop. Its preview opens under it, as on desktop.
 - **Hosts** as compact rows: the lamp, the venues, the slots as dots, and the heartbeat age. A late heartbeat says so in words.
 - **Active jobs**: each run's id, project, host and time running, with the orphaned hold flagged.
 - **Queues and waiting jobs** as counts with a line each: queues, delayed, held (with what it waits for), failed (with its attempts) and the doctor checks that need a look. Each opens its list on the full page.
 
-**Panels.** `p-fleetbar`, `p-hosts`, `p-active`, `p-queues`.
+**Panels.** `p-fleet-tabs`, `p-fleetbar`, `p-hosts`, `p-active`, `p-queues`.
 
 **Who sees what.** A viewer gets the same card without *Pause the fleet*, and the failed row without a reason, as on FleetViewer.
 

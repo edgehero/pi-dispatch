@@ -427,6 +427,24 @@ test("exit 2 is stopped as exit-2 and never restarted until a person resumes it,
 	assert.equal(spent.sup.snapshot()[0].restarts, 0, "and counts no restart");
 });
 
+test("the status's restarts are those inside the crash-loop window: the list is pruned at every status write, not only at the next failure (#1136)", async () => {
+	const h = harness({ entries: block({ heartbeat: false, restart: { maxRestarts: 3, withinMinutes: 10 } }) });
+	await h.sup.boot();
+	h.handles.at(-1).finish(1);
+	await flush();
+	h.t += 1_000;
+	await h.sup.tick();
+	assert.equal(h.statusWrites.at(-1).restarts, 1, "one restart, just now");
+	h.t += RESIDENT_BACKOFF_MIN_MS;
+	await h.sup.tick();
+	assert.equal(h.calls.filter((c) => c[0] === "run").length, 2, "started again after the backoff");
+	// Ten minutes on, running healthy with no failure since: the restart is outside the window, so the status says 0.
+	h.t += 10 * 60_000;
+	await h.sup.tick();
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).restarts], ["running", 0]);
+	assert.equal(h.sup.snapshot()[0].restarts, 0);
+});
+
 test("a missed heartbeat restarts the container: a beat older than missedAfterSeconds, none since the start, or a symlink in its place (#1136)", async () => {
 	const h = harness({ entries: block({ heartbeat: { missedAfterSeconds: 30 } }) });
 	await h.sup.boot();

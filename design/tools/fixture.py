@@ -115,11 +115,12 @@ OTHER_RUNS = {
 
 PARKED_QUESTION = "Should the export rate limit apply per API key or per account? The issue mentions both."
 
-# Residents (#1136, planned): long-running services an operator reviewed, supervised by their worker outside
-# the job slots. Only gen_residents.py reads this: no built card draws a resident, because none is built. Both run on
-# mini2, venue local, and share one exchange: triage writes actions that labeler reads, and labeler writes receipts
-# that triage reads. triage is the model side (a decision model and a chat model, under a day hold it spent at 14:52);
-# labeler is the writer (the operator's own GitHub App, renewed through the credential drop). Times are UTC, today.
+# Residents (#1136): long-running services an operator reviewed, supervised by their worker outside the job slots.
+# The resident cards draw them, and so do the built cards residents touch (Overview's needs you, Fleet, Host detail and
+# Spend capacity). Both run on mini2, venue local, and share one exchange: triage writes actions that labeler reads, and
+# labeler writes receipts that triage reads. triage is the model side (a decision model and a chat model, under a day
+# hold it spent at 14:52); labeler is the writer (the operator's own GitHub App, renewed through the credential drop),
+# stopped in a crash loop at 15:21, so it reserves nothing on mini2 until a person resumes it. Times are UTC, today.
 RESIDENTS = {
     "triage": dict(
         purpose="Sort new acme/api issues and finished fix jobs into the labels they need next, for labeler to apply.",
@@ -128,13 +129,13 @@ RESIDENTS = {
         command="/triage-loop", folder="/srv/pi/state/triage", memory="1g", cpus="0.5",
         heartbeat=120, restart=(5, 10),
         models=[("openrouter/nace-ai/drex-max", "decisions"), ("openai/gpt-5", "chat")],
-        keys={"OPENROUTER_API_KEY": "op://ci/openrouter/key", "OPENAI_API_KEY": "op://ci/openai/key"}, profile="vault",
+        keys={"OPENROUTER_API_KEY": "op://ci/openrouter/key", "OPENAI_API_KEY": "op://ci/openai/key"},
         day_hold="4.00", spent="4.00", hold_spent_at="14:52",
         egress=["openrouter.ai", "api.openai.com"],
         reads={"triggers": [3], "repos": ["github:acme/api", "github:acme/api-docs"]},
         exchange=dict(partner="labeler", out="/srv/pi/exchange/actions", into="/srv/pi/exchange/receipts"),
         state="running", segment=42, since="14:52", uptime="47m", beat="18s", restarts_window=0, restarts_today=1,
-        entry_digest="89ba6b85",
+        lease=7, entry_digest="89ba6b85e1f0",
     ),
     "labeler": dict(
         purpose="Apply the labels triage asks for on acme/api, as the operator's own GitHub App.",
@@ -142,11 +143,11 @@ RESIDENTS = {
         image="ghcr.io/acme/labeler-resident@sha256:f3db033d68177645618a72e8384ddd1ddc6ab58ebbadf80b9600f21ebc71894f",
         command="/apply-labels", folder="/srv/pi/state/labeler", memory="512m", cpus="0.25",
         heartbeat=60, restart=(5, 10),
-        forge=dict(profile="acme-labeler-app", host="github.com", renewed="15:21", expires="16:21", renewals=21),
+        forge=dict(profile="acme-labeler-app", host="github.com", renewed="14:21", expires="15:21", renewals=20),
         egress=["api.github.com"],
         exchange=dict(partner="triage", out="/srv/pi/exchange/receipts", into="/srv/pi/exchange/actions"),
-        state="running", segment=12, since="00:00", uptime="15h 39m", beat="9s", restarts_window=0, restarts_today=0,
-        entry_digest="f594012e",
+        state="crash-loop", segment=None, stopped_at="15:21", restarts_window=5, restarts_today=5,
+        lease=3, entry_digest="f594012e7c3d",
     ),
 }
 

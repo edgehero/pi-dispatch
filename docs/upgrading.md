@@ -561,6 +561,21 @@ the trigger asked the change withdraws ([the edit preview](console.md#what-a-tri
 | Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The console reads question records (the record, the decision key, an item's open records and the open index) and never writes them. |
 | Mixed versions | The worker package exports its checks as one ordered list (`@edgehero/pi-dispatch/pickup-file-gates`), and the question runtime's pickup reads are split from its writes (`decideQuestionPickup`), with the worker's behaviour unchanged. The console's build inlines both, so a published console carries its own copy and never looks for the export at run time. Release the console and the worker together. An older worker on another host makes the same checks in the same order, so it refuses what the preview names; an older console names none of these jobs, and names a bound answer `trigger-skew`. |
 
+### Unreleased: residents in the console (#1136)
+
+The console shows residents under Fleet, Residents, and a resident's own page, and a person pauses or resumes one there
+([residents](residents.md#in-the-console)). Host detail and Fleet say what residents reserve from a host's budget,
+Overview's Needs you names a resident in a crash loop, refused or stopped after an exit 2, Spend's Capacity says
+residents' share of memory, and the fleet's pause and resume previews name the residents they stop or start.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | None new: the console reads `resident:status:<name>`, `resident:segments:<name>`, the lease and the day ledger, and writes only `resident:paused`, by the worker's own code. |
+| Host registry | Each worker publishes `residentMemMiB`, `residentCpuCenti` and `residentCount` in its row. A worker from before publishes none, and the console says its residents' reservation is not said. |
+| Day ledger | The console reads a model-side resident's day spend with its `spent` mark, which says whether the day's hold is spent; nothing new is written. |
+| Audit log | Two new write kinds, `resident-pause` and `resident-resume`; the closed list of row actions is unchanged. |
+| Release together | The console and the worker move together. The console's build carries the worker code it uses, so the reason is the data: it reads the registry's three reservation fields and the resident keys (`resident:status:<name>`, `resident:segments:<name>`, the lease and the day ledger), which only a worker of this release writes, the supervisor and the spend in segments included. Against an older worker the console shows those facts as not known or not said, never as none. |
+
 ### Unreleased: resident services, supervised outside the job slots (#1136)
 
 A worker runs the [residents](residents.md) its triggers file names for it: long-running containers outside the job

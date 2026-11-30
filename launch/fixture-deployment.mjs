@@ -90,6 +90,8 @@ export function writeDeployment(dir, { git = false } = {}) {
 		envelope: join(dir, "envelope.json"),
 		subs: join(dir, "subscriptions.json"),
 		overlay: join(dir, "pi-global"),
+		// Issue #1136: the residents dir of the host the console runs on (mini1), where its residents' feed copies are.
+		residents: join(dir, "residents"),
 	};
 	const files = (root, entries) => {
 		for (const [rel, text] of Object.entries(entries)) {
@@ -146,6 +148,8 @@ export function writeDeployment(dir, { git = false } = {}) {
 	json(paths.subs, { version: 1, subscriptions: [{ id: "kimi", vendor: "Moonshot AI", provider: "kimi-coding", models: ["*"], price: { amount: 19, currency: "USD", per: "month" } }] });
 	json(paths.pause, { windows: [{ scope: "github:acme/web", from: "22:00", to: "06:00", tz: "Europe/Amsterdam", days: ["mon", "tue", "wed", "thu", "fri"] }] });
 	json(paths.triggers, {
+		// Issue #1136: a residents block needs version 14 (`TRIGGERS_BLOCK_VERSIONS`).
+		version: 14,
 		triggers: [
 			{ on: { type: "cron", id: "nightly-tidy", pattern: "0 3 * * *" }, run: { kind: "local", folder: paths.site, flow: "tidy", packages: false, task: "run the nightly tidy", provider: "kimi-coding", model: "kimi-for-coding" } },
 			{ on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", packages: false, skillsDir: paths.skills, replicas: 2 } },
@@ -157,9 +161,18 @@ export function writeDeployment(dir, { git = false } = {}) {
 			// Triage that may stop and ask (run.awaitInput needs run.resume), with the overlay's Linear server: PARKED's.
 			{ on: { type: "label", any: ["pi:triage"] }, run: { kind: "github", flow: "triage", packages: false, resume: true, awaitInput: true, mcp: ["linear"] } },
 		],
+		// Issue #1136: two residents on this host, one with models (a decision model among them) and one that writes as its
+		// own App, with an exchange between them. Their folders are named, never made: a load reads none of them.
+		residents: RESIDENTS,
 	});
 	return paths;
 }
+
+/** The fixture's residents (issue #1136): what the console's Residents tab and a resident's page draw. */
+export const RESIDENTS = Object.freeze({
+	triage: { purpose: "Reads new issues and decides which job to queue next", image: `ghcr.io/acme/residents@sha256:${"c".repeat(64)}`, command: "/triage", folder: "/srv/residents/triage", worker: "mini1", venue: "local", memory: "1g", cpus: 0.5, models: ["openrouter/nace-ai/drex-max", "openai/gpt-5"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, dayHoldUsd: "4.00", project: "web", reads: { triggers: ["nightly-tidy"], repos: ["github:acme/web"] }, exchange: { with: "labeler", out: "/srv/exchange/triage", in: "/srv/exchange/labeler" } },
+	labeler: { purpose: "Labels the issues triage picked", image: `ghcr.io/acme/residents@sha256:${"c".repeat(64)}`, command: "/labeler", folder: "/srv/residents/labeler", worker: "mini1", venue: "local", memory: "512m", cpus: 0.25, forge: { profile: "acme-labeler-app", host: "github.com" }, egress: ["api.github.com"], project: "web", exchange: { with: "triage", out: "/srv/exchange/labeler", in: "/srv/exchange/triage" } },
+});
 
 /** A one-commit repository with a fixed author and date, through a git that reads no config of this machine. */
 function gitInit(folder, dir) {
@@ -491,6 +504,11 @@ export function hostRows({ liveJobsOf, liveJobsFields, version, hostBackendsFiel
 				usedCpuCenti: budget ? sum("cpuCenti") : "",
 				budgetRunning: budget ? String(running.length) : "",
 				waiters: budget ? "0" : "",
+				// Issue #1136: what mini1's two residents reserve (1 GiB and 0.5 cores, 512 MiB and 0.25 cores), as start.mjs
+				// publishes it; the other hosts run none.
+				residentMemMiB: name === "mini1" ? "1536" : "0",
+				residentCpuCenti: name === "mini1" ? "75" : "0",
+				residentCount: name === "mini1" ? "2" : "0",
 				jobs: live.jobs,
 				jobsMore: live.jobsMore,
 				// A caller without the writer (one from before #712) publishes no `backends`, as an older worker would.
@@ -584,6 +602,62 @@ export async function seedDeployment({ url, paths, mods, venue = "local" }) {
 			if (!(await mirrors[r.host].mirror(r, W.runHistory.sanitizeJobId(r.jobId)))) throw new Error(`the mirror refused ${r.jobId}`);
 		}
 		writing = NOW;
+
+		// Issue #1136: what the residents' worker last said of each, as its status key holds it (the worker's own row and
+		// key), and triage's closed segments; written plainly here, where a worker writes them behind its lease.
+		const RS = mods.W.residentState ?? (await import("../worker/src/resident-state.mjs"));
+		const status = (fields) => JSON.stringify(RS.residentStatusRow({ host: "mini1", at: new Date(NOW - 4_000).toISOString(), restarts: 0, credentials: [], ...fields }));
+		// mini1's worker holds both leases, through the worker's own lease, kept as long as the status rows so a render
+		// never finds a running resident whose lease is gone.
+		const { makeResidentLease } = await import("../worker/src/resident-lease.mjs");
+		for (const name of Object.keys(RESIDENTS)) await makeResidentLease({ redis, name, host: "mini1", ttlMs: RS.RESIDENT_STATUS_TTL_MS }).acquire();
+		await redis.set(RS.residentStatusKey("triage"), status({ state: "running", segment: { number: 42, startedAt: new Date(NOW - 47 * MIN).toISOString() }, heartbeatAgeMs: 18_000, exchange: "labeler" }), "PX", RS.RESIDENT_STATUS_TTL_MS);
+		await redis.set(RS.residentStatusKey("labeler"), status({ state: "running", segment: { number: 9, startedAt: new Date(NOW - 3 * 60 * MIN).toISOString() }, heartbeatAgeMs: 31_000, exchange: "triage" }), "PX", RS.RESIDENT_STATUS_TTL_MS);
+		// A segment never runs past 00:00 UTC: 40 ended there (yesterday's hold), 41 opened today's whole hold and settled
+		// per call, and 42, running now, holds the rest of it.
+		const todayStart = Date.UTC(2026, 9, 8);
+		for (const s of [
+			{ segment: 40, host: "mini1", startedAt: new Date(todayStart - 140 * MIN).toISOString(), stoppedAt: new Date(todayStart).toISOString(), reason: "segment-end", reservedMicros: 2_980_000, settledMicros: 410_000, basis: "per-call" },
+			{ segment: 41, host: "mini1", startedAt: new Date(todayStart + 4_000).toISOString(), stoppedAt: new Date(NOW - 47 * MIN).toISOString(), reason: "missed-heartbeat", reservedMicros: 4_000_000, settledMicros: 840_000, basis: "per-call" },
+		]) await redis.lpush(RS.residentSegmentsKey("triage"), JSON.stringify(RS.residentSegmentSummary(s)));
+		// Today's day ledger, through the worker's own ledger under the resident prefix: 41 settled, 42 held.
+		const { makeRunBudgetLedger } = await import("../worker/src/run-budget-ledger.mjs");
+		const dayLedger = makeRunBudgetLedger({ redis, keyPrefix: RS.RESIDENT_BUDGET_PREFIX, now: () => NOW });
+		await dayLedger.recordHold("triage:2026-10-08", 41, { amountMicros: 4_000_000, keys: [] });
+		await dayLedger.settle("triage:2026-10-08", 41, { settledMicros: 840_000 });
+		await dayLedger.recordHold("triage:2026-10-08", 42, { amountMicros: 3_160_000, keys: [] });
+
+		// mini1's resident audit rows, through the worker's own writer at each row's instant: the three segments' starts
+		// and the two stops.
+		const RR = await import("../worker/src/resident-records.mjs");
+		let auditAt = NOW;
+		const residentAudit = RR.makeResidentAudit({ logsDir: paths.logs, host: "mini1", now: () => auditAt });
+		for (const [at, row] of [
+			[todayStart - 140 * MIN, { event: "start", segment: 40, generation: 1 }],
+			[todayStart, { event: "stop", segment: 40, reason: "segment-end" }],
+			[todayStart + 4_000, { event: "start", segment: 41, generation: 1 }],
+			[NOW - 47 * MIN - 6_000, { event: "stop", segment: 41, reason: "missed-heartbeat" }],
+			[NOW - 47 * MIN, { event: "start", segment: 42, generation: 1 }],
+		]) {
+			auditAt = at;
+			residentAudit.append({ name: "triage", ...row });
+		}
+
+		// Today's nightly tidy in mini1's job lifecycle feed, as the worker writes it from the job and its record, then
+		// triage's filtered copy of it (it reads the `nightly-tidy` trigger), made by the worker's own filter.
+		const LF = await import("../worker/src/lifecycle-feed.mjs");
+		const tidy = records.find((r) => r.jobId === `repeat:nightly-tidy:${todayStart + 3 * 60 * MIN}`);
+		if (!tidy) throw new Error("the fixture has no nightly tidy today");
+		let feedAt = NOW;
+		const feed = LF.makeLifecycleFeed({ logsDir: paths.logs, writer: "worker", host: "mini1", now: () => feedAt });
+		const tidyFields = { jobId: tidy.jobId, ...LF.lifecycleJobFields({ kind: "local", folder: paths.site, trigger: { id: "nightly-tidy" } }) };
+		feedAt = Date.parse(tidy.startedAt);
+		feed.write("admitted", { ...tidyFields, kind: "local" });
+		feed.write("started", { ...tidyFields, venue: "local", attempt: 1 });
+		feedAt = Date.parse(tidy.endedAt);
+		feed.write("ended", { ...tidyFields, outcome: tidy.outcome, reason: tidy.reason, budgetReservedMicros: tidy.dollars?.reservedMicros ?? null, costMicros: W.dollarBudget.meteredMicros(tidy.tokens?.cost), settledMicros: tidy.dollars?.settledMicros ?? null });
+		const { makeResidentFeedFilter } = await import("../worker/src/resident-feed-filter.mjs");
+		makeResidentFeedFilter({ logsDir: paths.logs, residentsDir: paths.residents, now: () => NOW }).sync({ name: "triage", ...RESIDENTS.triage });
 
 		// The registry: one beat per host through the worker's writer, at that host's own last-beat instant.
 		for (const row of hostRows({ liveJobsOf: W.liveJobs.liveJobsOf, liveJobsFields: W.liveJobs.liveJobsFields, version: mods.version, hostBackendsField: W.backends?.hostBackendsField ?? null })) {

@@ -1,7 +1,7 @@
 {
   "card": "OverviewScreen",
   "pr": 3,
-  "words": "e0273db54ecab3381974a1f94ad9aed06b9e096b22a3d633925357e40e4ee52d",
+  "words": "b17128eaf4e443c101955c64495ec378afb0556d37e8301bef293768f3ccb069",
   "elements": [
     {"el":"p-needs","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewNeeds","golden":["overview.operator","overview.viewer"]},
     {"el":"p-waiting","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewWaiting","golden":["overview.operator","overview.viewer"]},
@@ -11,9 +11,8 @@
     {"el":"p-waitlists","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewWaitlists","golden":["overview.operator","overview.viewer"]},
     {"el":"p-caps","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewCaps","golden":["overview.operator","overview.viewer"]},
     {"el":"p-hosts","kind":"panel","status":"real","source":"admin/src/console/panels/overview.mjs#overviewHosts","golden":["overview.operator","overview.viewer"]},
-    {"el":"Needs you: 1 question, 3 to fix, each with its project and one action","kind":"readme","status":"new","panel":"p-needs","source":"admin/src/console/panels/overview.mjs#overviewNeeds","golden":["overview.operator"],"shows":"to fix"},
+    {"el":"Needs you: 1 question, 4 to fix, each with its project, host or resident and one action","kind":"readme","status":"new","panel":"p-needs","source":"admin/src/console/panels/overview.mjs#overviewNeeds","golden":["overview.operator"],"shows":"to fix"},
     {"el":"The definition under Needs you's numbers","kind":"readme","status":"new","source":"admin/src/console/panels/overview.mjs#overviewNeeds","sentence":"admin/src/console/panels/overview.mjs#NEEDS_DEFINITION","golden":["overview.operator","overview.viewer"]},
-    {"el":"The refused row's Open","kind":"readme","status":"new","source":"admin/src/console/panels/overview.mjs#overviewNeeds","golden":["panels/waitlist-retry.operator"],"shows":"1 refused</a>","reason":"Needs you counts questions, failed jobs and failing doctors; the day's refusals are its foot line, linking Runs, rather than a row"},
     {"el":"The day's failures and refusals, with the floor","kind":"readme","status":"real","source":"admin/src/read-model.mjs#refusalsIn"},
     {"el":"In line: 5 jobs waiting to start, by reason","kind":"readme","status":"new","panel":"p-waiting","source":"admin/src/read-model.mjs#readWaiting","golden":["overview.operator"],"shows":"jobs waiting to start"},
     {"el":"longest 2h 14m","kind":"readme","status":"new","panel":"p-waiting","source":"admin/src/console/panels/overview.mjs#overviewWaiting","golden":["overview.operator","overview.viewer"],"shows":"longest 2h 14m"},
@@ -57,6 +56,8 @@
     {"el":"Waitlists' Reason and Queue switch","kind":"readme","status":"illustrative","reason":"the page groups by reason and lists queues in a line under it, so nothing is lost without the switch"},
     {"el":"Host pause in grey, and the longest wait as plain text","kind":"readme","status":"illustrative","reason":"the page draws pause red because it stops work, and the wait as a chip beside the title"},
     {"el":"Retained history navigation and individual run inspection","kind":"readme","status":"new","panel":"p-timeline","source":"admin/src/console/history-view.mjs#historyFrame","reason":"The enhanced library timeline supports continuous pan, zoom, visual group expansion and individual detail links. Legacy fixed-window controls remain the fallback. Times use each instant’s offset."},
-    {"el":"Library timeline controls and visual group expansion","kind":"readme","status":"new","panel":"p-timeline","source":"admin/src/console/timeline-view.mjs#libraryTimelineHtml","holds":"data-rt-chart","reason":"The static card and enhanced timeline retain Pulse pills, project tags, segmented grouping and zoom controls, quiet grid lines and a bottom ruler. Real library interaction and computed presentation are checked by console-timeline-browser.mjs; the fallback SVG remains in server HTML."}
+    {"el":"Library timeline controls and visual group expansion","kind":"readme","status":"new","panel":"p-timeline","source":"admin/src/console/timeline-view.mjs#libraryTimelineHtml","holds":"data-rt-chart","reason":"The static card and enhanced timeline retain Pulse pills, project tags, segmented grouping and zoom controls, quiet grid lines and a bottom ruler. Real library interaction and computed presentation are checked by console-timeline-browser.mjs; the fallback SVG remains in server HTML."},
+    {"el":"**A resident that needs a person** (#1136) is one to fix: one stopped in a crash loop, refused, or stopped after an exit 2. Here labeler is in a crash loop: its name is drawn whole, and its row offers *Resume*, a link to its own page, where Resume is previewed and confirmed; a refused one offers *Open*.","kind":"readme","status":"new","panel":"p-needs","source":"admin/src/console/panels/overview.mjs#overviewNeeds","golden":["panels/overview-residents.operator"],"shows":["<b>triage</b> resident in a crash loop","href=\"/fleet/resident?name=triage\">Resume</a>","resident refused"]},
+    {"el":"The residents that need a person, from the snapshot's `residents` (`residentsNeedingAPerson`).","kind":"provides","status":"new","source":"admin/src/residents-view.mjs#residentsNeedingAPerson","holds":"crash-loop"}
   ]
 }

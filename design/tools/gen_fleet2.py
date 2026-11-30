@@ -1,5 +1,6 @@
 """Fleet, more states: the fleet part paused, one venue in full, one host in full. Pulse kit, sibling of gen_fleet.py."""
 from pulse import *
+from fixture import RESIDENTS
 from common2 import ICONS, S
 
 def readme(name, text):
@@ -98,6 +99,15 @@ BASE_CSS = """
 # =====================================================================================
 # 1. FLEET, PART PAUSED
 # =====================================================================================
+# Residents (#1136): the Fleet views tab row, and the bar's line that the kill switch covers them (gen_fleet.py draws the
+# same on FleetScreen; it writes its cards when imported, so the line is written here again).
+FLEET_TABS = f'<section id="p-fleet-tabs" data-panel>{fleet_tabs("Fleet")}</section>'
+# With `pi-jobs@mini2` paused, the kill switch holds the residents there that have no pause of their own: triage, whom
+# Resume starts again; labeler, stopped by its crash loop's own pause, is not named (`residentsSwitchNote`).
+_held = sorted(n for n, r in RESIDENTS.items() if r["host"] == "mini2" and r["state"] in ("starting", "running", "restarting"))
+RES_KILL = (f'<p class="muted">The kill switch holds {"resident" if len(_held) == 1 else "residents"} {", ".join(_held)}: Resume starts '
+            f'{"it" if len(_held) == 1 else "them"} again. <a href="#">Residents</a></p>')
+
 VK_SHELL = "redis://127.0.0.1:6399/0"
 VK_FILE = "redis://127.0.0.1:6379/0"
 
@@ -105,7 +115,7 @@ PP_BAR = f"""<section class="card fl-bar card--ring tone-attention" id="p-fleetb
   <div class="fl-bar__row">
     <span class="tile tone-attention">{ic('pause')}</span>
     <div class="fl-bar__t"><h2 id="pp-bar-h">Part paused: 2 of 4 queues are paused</h2>
-      <p class="muted">Some hosts' queues are paused and others are not. Nothing new starts on <span class="code">pi-jobs@build3</span> or <span class="code">pi-jobs@mini2</span>; <span class="code">pi-jobs</span> and <span class="code">pi-jobs@mini1</span> keep starting jobs.</p></div>
+      <p class="muted">Some hosts' queues are paused and others are not. Nothing new starts on <span class="code">pi-jobs@build3</span> or <span class="code">pi-jobs@mini2</span>; <span class="code">pi-jobs</span> and <span class="code">pi-jobs@mini1</span> keep starting jobs.</p>{RES_KILL}</div>
     <div class="fl-bar__stats">
       <span><b>0</b> waiting</span><span class="tinted tone-attention"><b>3</b> in paused queues</span><span><b>2</b> active</span><span><b>6</b> delayed</span><span><b>2</b> held</span><span class="tinted tone-failed"><b>2</b> awaiting retry</span>
     </div>
@@ -273,7 +283,7 @@ PP_CSS = BASE_CSS + """
 """
 
 def part_paused():
-    inner = PP_BAR + f'<div class="cols"><div class="stack">{PP_QUEUES}{PP_FAILED}{PP_HELD}</div><div class="stack">{PP_DELAYED}{PP_STATES}</div></div>'
+    inner = FLEET_TABS + PP_BAR + f'<div class="cols"><div class="stack">{PP_QUEUES}{PP_FAILED}{PP_HELD}</div><div class="stack">{PP_DELAYED}{PP_STATES}</div></div>'
     return shell("Fleet", inner, "Fleet", sub="Queues, hosts and their health. Every pause, cancel and removal previews first.")
 
 write("FleetPartPaused", card_marker("Fleet", 2540, 1440, "Fleet part paused: two Valkeys that disagree, a refused fleet resume, a queue resume and a bulk retry in preview, the delayed count split where it can be"),
@@ -282,15 +292,17 @@ readme("FleetPartPaused", """
 Fleet when it is part paused: two of four queues are paused, the console and the service read different Valkeys, and an operator works out what is stuck and what to start again.
 
 **How a person uses it.**
+- **The tabs.** Fleet and Residents, as on FleetScreen; Fleet is current.
 - **The fleet bar.** It is ringed yellow and says *Part paused* with which queues start nothing new and which keep going. Its counts add *in paused queues*. Both switches are offered: *Resume the fleet* (paid, amber outline, because queued jobs start spending) and *Pause the fleet* (danger).
 - **Two Valkeys.** When `VALKEY_URL` differs between the console's environment and the deployment's `.env`, a yellow line says so in the repo's words. A pause reaches both; a resume is refused, and the refusal opens where the preview would, with the command that resumes one Valkey on purpose. Nothing was changed.
 - **Queues.** Paused rows are tinted and say *Paused* with the pause glyph. Their sub-line says the host still takes shared jobs. *Resume* on a row is paid; its preview names how many jobs wait in it and why no single reserve figure applies.
 - **Failed jobs.** Each row quotes its run record's sentence. The bulk editor filters by queue or repository; *Retry all* opens a preview that lists each job with its reserve, then the bulk reserve, including the case where one job's reserve is unknown. *Why each failed* shows the queue's own text in a collapsed row per job.
 - **Held.** Each held job's condition label as the worker writes it (`after … + ci-green`), how long it has waited and how many of its 96 checks it has used.
 - **Delayed.** The delayed count is one number. The card splits out what can be counted (cron next occurrences, held jobs) and calls the rest *undifferentiated*. A folded list explains every deferral and how often it asks again. Jobs waiting for a host budget link to the host.
+- **Residents.** The bar names the residents the kill switch holds: triage on mini2, stopped while `pi-jobs@mini2` is paused, starts again when it resumes; labeler, stopped by its crash loop's own pause, is not named.
 - **Other states.** Running, paused (kill switch on), a pause that did not reach every queue, an unreadable host registry, a held set too large to read, and the per-job results after a bulk retry with *Reload*.
 
-**Panels.** `p-fleetbar`, `p-queues`, `p-failed`, `p-held`, `p-delayed`.
+**Panels.** `p-fleet-tabs`, `p-fleetbar`, `p-queues`, `p-failed`, `p-held`, `p-delayed`.
 
 **The server provides.**
 - The paused state: running, part paused or paused.
@@ -552,6 +564,7 @@ HD_SLOTS = card("Slots and budget", f"""
     ("Project rules", "<span class='code'>billing</span> hostShare 50%, minJobs 1"),
     ("CPU reserve", "held <span class='note'>Every job runs under pidispatch.slice, whose quota is the CPU budget.</span>"),
     ("Old containers", "listed <span class='note'>The worker counted the job containers left from before it started.</span>"),
+    ("Residents", "None: no resident reserves anything from this budget now."),
   ], cols=1)}
   <p class="sect-h">Other words this card can show</p>
   <ul class="hd-words">
@@ -751,7 +764,8 @@ One host in full, opened from a host row on Fleet or Overview: is it alive, whet
   - who waits for it, and the room kept for the oldest waiter;
   - project rules (`hostShare`, `minJobs`);
   - the CPU reserve;
-  - whether old containers were listed.
+  - whether old containers were listed;
+  - what its residents reserve, already taken off the budget, and that they hold no job slot (none on build3: both residents run on mini2).
   The words a budget can show instead are listed.
 - **Last 7 days.** Busy, idle and no-history shares, average and peak slots, time full, and wait p50 and p95, then a 6-hour bar chart. Each bar has a tick at the most at once, a dashed slot line, and hatched no-history time, which counts as neither busy nor idle. It also shows promised and used shares, projects by run time, the "Jobs only" caveat and any truncation.
 - **Registry row.** Version, start, image and digest, pi, time zone, queues, venues and floor, the profiles that route jobs here, the fingerprints that match the fleet, and the last beat. Queue consumers show their state, last fetch and last job taken when published.
@@ -766,6 +780,7 @@ One host in full, opened from a host row on Fleet or Overview: is it alive, whet
 **The server provides.**
 - The host registry row: name, version, start, pid, concurrency, image and digest, pi version, time zone, caps, fingerprints, and budget used, held and waiters. It also carries the jobs list with sizes and orphan flags, the seed, and the beat time.
 - The host's slice of the capacity report.
+- What its residents reserve from the budget: the registry row's `residentMemMiB`, `residentCpuCenti` and `residentCount`.
 - The host's published doctor result, with checks redacted at the source.
 
 **Viewers** see everything here except the Pause, Cancel and Free the slot buttons. Doctor results are visible to both roles.

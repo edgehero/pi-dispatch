@@ -60,6 +60,13 @@ def topbar(active="Overview", parked=1, role="operator", live="live"):
   </div>
 </header>"""
 
+def fleet_tabs(cur=None):
+    """The Fleet views tab row (#1136), as the console draws it on Fleet, Residents and a resident's page: two
+    server-rendered links, the current one marked; a resident's own page marks neither."""
+    items = [("Fleet", "fleet"), ("Residents", "box")]
+    return '<nav class="tabs" aria-label="Fleet views">' + "".join(
+        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{ic(i, "ic ic--sm")}{n}</a>' for n, i in items) + "</nav>"
+
 def titlebar(title, sub="", end="", back="", beside=""):
     """`beside` sits on the title's own line, after it (the run page's short link): the title stays the heading alone."""
     b = f'<a class="back" href="#">{ic("chev-l", "ic ic--sm")}{E(back)}</a>' if back else ""

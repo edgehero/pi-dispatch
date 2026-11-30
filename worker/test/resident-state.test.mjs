@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { RUN_BUDGET_TTL_MS } from "../src/run-budget-ledger.mjs";
 import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
+import { RESIDENT_TICK_MS } from "../src/resident-supervisor.mjs";
 import {
 	RESIDENT_BUDGET_DAYS_PREFIX,
 	RESIDENT_BUDGET_PREFIX,
@@ -13,6 +14,7 @@ import {
 	RESIDENT_STATES,
 	RESIDENT_STATE_TTL_MS,
 	RESIDENT_STATUS_PREFIX,
+	RESIDENT_STATUS_STALE_MS,
 	RESIDENT_STATUS_TTL_MS,
 	addResidentBudgetDay,
 	clearResidentPaused,
@@ -53,6 +55,10 @@ test("the key families: a name the rule admits only, the budget day a real date,
 	assert.equal(RESIDENT_STATE_TTL_MS, RUN_BUDGET_TTL_MS, "the days set never outlives the ledger hash it describes");
 	assert.equal(RESIDENT_STATUS_TTL_MS, 86_400_000);
 	assert.equal(RESIDENT_SEGMENTS_MAX, 20);
+	// A status row is "last said" past at least three missed writes, behind the longest step (a 30 s stop) too.
+	assert.equal(RESIDENT_STATUS_STALE_MS % RESIDENT_TICK_MS, 0);
+	assert.ok(RESIDENT_STATUS_STALE_MS >= 30_000 + 3 * RESIDENT_TICK_MS, String(RESIDENT_STATUS_STALE_MS));
+	assert.ok(RESIDENT_STATUS_STALE_MS < RESIDENT_STATUS_TTL_MS);
 	assert.deepEqual([...RESIDENT_PAUSE_KINDS], ["person", "exit-2", "crash-loop"]);
 	assert.deepEqual([...RESIDENT_STATES], ["starting", "running", "restarting", "paused", "crash-loop", "stopped", "refused", "elsewhere"]);
 });
@@ -120,6 +126,12 @@ test("live Valkey: a person's pause, the supervisor's fenced one, and a resume t
 	await lease.release();
 	assert.deepEqual(await setResidentPaused(redis, name, { by: "mini2", kind: "exit-2", lease }), { ok: false, fenced: true });
 	assert.equal(await redis.hget(RESIDENT_PAUSED_KEY, name), null);
+	// The console's pause is set-if-absent: it writes where nothing is stored, and never over a stop written since it read.
+	assert.equal((await setResidentPaused(redis, name, { by: "ops", kind: "person", ifAbsent: true, now })).ok, true);
+	await redis.hset(RESIDENT_PAUSED_KEY, name, JSON.stringify({ by: "mini2", at: "2026-11-29T12:00:01.000Z", kind: "crash-loop" }));
+	assert.deepEqual(await setResidentPaused(redis, name, { by: "ops", kind: "person", ifAbsent: true, now }), { ok: false, exists: true });
+	assert.equal((await readResidentPauses(redis)).pauses[name].kind, "crash-loop", "the crash loop's row stands");
+	await redis.hdel(RESIDENT_PAUSED_KEY, name);
 	// A field whose row or name is not one is left out of the read.
 	await redis.hset(RESIDENT_PAUSED_KEY, name, "garbage");
 	assert.equal((await readResidentPauses(redis)).pauses[name], undefined);

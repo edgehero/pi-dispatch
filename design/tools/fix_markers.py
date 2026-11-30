@@ -10,14 +10,14 @@ GROUPS = {
     "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneyAnswer", "JourneyFailure", "JourneySetup"],
     "Overview": ["OverviewScreen", "OverviewAllClear", "SetupScreen"],
     "Runs": ["SandboxesScreen", "SandboxTerminal", "SandboxGatewaySignIn", "SandboxGatewayStates", "SandboxWorkbench", "RunWorkspace", "RunWorkspaceStates", "RunLoaded", "LoadedStates", "SandboxTerminalRun", "SandboxWatch", "RunsScreen", "RunLive", "RunEnded", "RunRefused", "RunParked", "RunRecovered", "RunSandboxed", "RunChatStates", "RunViewer", "ForkRun", "ApprovalRequest", "ZeroTouchScreen", "ZeroTouchViewer", "ParkedAnswerer", "ParkedDraftViewer"],
-    "Fleet": ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "FleetViewer"],
+    "Fleet": ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "FleetViewer", "ResidentsScreen", "ResidentDetail", "ResidentsViewer"],
     "Spend": ["ModelsScreen", "SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen"],
     "Triggers": ["TriggersScreen", "TriggerDetail", "TriggerEnvironment", "TriggerEnvironmentChange", "TriggerEditor", "TriggersViewer", "WatchScreen", "WatchBoard"],
     "Configuration": ["ConfigScreen", "SecretsScreen", "ConnectionsScreen", "ProjectDetail", "ProjectLoads", "UpdatesScreen", "DevicesScreen"],
     "Access and audit": ["SignIn", "AccessStates", "AuditScreen", "ErrorPage"],
     "Phone": ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
-              "ParkedDraftPhone", "ZeroTouchPhone"],
-    "Planned and proposed": ["DispatchersScreen", "DispatcherScreen", "ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"],
+              "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone"],
+    "Planned and proposed": ["DispatchersScreen", "DispatcherScreen"],
     "Components": ["Shell", "Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists",
                    "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -55,8 +55,8 @@ STATUS = {
     "WatchScreen": (BUILT, "Built by #735: compact retained source, rule and finding view."), "WatchBoard": (BUILT, "Built by #743: retained trace, classifier totals and operator-adopted inert board; live projections remain future work."),
     "DispatchersScreen": (PROPOSED, "#776, specs only. A resident decision container for dispatchers and forge starts are rejected; long LLM runs are deferred. Residents for operator code are a separate kind (#1136)."),
     "DispatcherScreen": (PROPOSED, "#776, specs only. Fresh decision containers and local read-only starts; adopting proposals always needs a person."),
-    # Residents were the first use of DECIDE: #1136's decision is taken and its first build, the job lifecycle feed, is in.
-    **{n: (PLANNED, "#1136. The job lifecycle feed is built; the resident supervisor, its credentials and spend, and this page are not.") for n in ["ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"]},
+    # Residents were the first use of DECIDE, then Planned while #1136 was built in five parts; the console is the last.
+    **{n: (BUILT, "#1136: the Residents tab of Fleet and one resident's page, with Pause, and Resume after Confirm. The entry stays read-only.") for n in ["ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"]},
     "SandboxesScreen": (BUILT, "Built by #771. Separate gateway attachment added by #754, off by default."),
     "SandboxWorkbench": (BUILT, "Built by #754, #792 and #793. Maintained-library tabs, splits and read-only watches."),
     "SandboxTerminal": (BUILT, "Built by #754, on its own gateway hostname. Attaches to an existing shell only."),

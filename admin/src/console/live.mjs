@@ -108,6 +108,7 @@ import { dataUnread } from "./panels/common.mjs";
 import { STREAM_SHUTDOWN, streamEndOf } from "./session-ends.mjs";
 import { transcriptEntryHtml, transcriptEntryJson } from "./transcript.mjs";
 import { agentReadProjection, agentReasonToken } from "../agent-read.mjs";
+import { agentResidents, residentsForRole } from "../residents-view.mjs";
 
 /**
  * `pageMinMs`: pages whose data is read at most once per that many ms, however often the loop ticks. The runs page
@@ -890,6 +891,8 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     const projected = agentReadProjection(stateOf(snapshot, "viewer", { now }));
     projected.role = "agent";
     projected.failed.rows = projected.failed.rows.map((row, i) => ({ ...row, reason: agentReasonToken(recordReason(snapshot?.failed?.rows?.[i])) }));
+    // Issue #1136: an agent's residents carry a reason as its closed word, which a viewer's do not: rebuilt from the snapshot.
+    projected.residents = agentResidents(snapshot?.residents ?? null);
     return projected;
   }
   const s = snapshot ?? {};
@@ -993,5 +996,10 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     schedulersReadInPart: Boolean(s.schedulersReadInPart),
     schedulerStallMax: num(s.schedulerStallMax),
     failed,
+    // Issue #1136: the residents the triggers file declares, each with its state and what its worker last said of it
+    // (`residentsForRole`: never a path; for a viewer no credential name, egress host, reason or who paused it).
+    // `state` is `none` with no block, `unknown` true where Valkey did not answer every read: a row it could not read
+    // is then "unknown", never "not-started".
+    residents: residentsForRole(s.residents ?? null, operator ? "operator" : "viewer"),
   };
 }

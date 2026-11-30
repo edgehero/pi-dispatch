@@ -20,7 +20,7 @@
 
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { readLifecycleFeed } from "./lifecycle-feed.mjs";
+import { lifecycleLineOf, readLifecycleFeed } from "./lifecycle-feed.mjs";
 import { residentPaths } from "./residents.mjs";
 
 /** The cursor file in a resident's feed folder. */
@@ -106,6 +106,72 @@ export function makeResidentFeedFilter({ logsDir, residentsDir, fs = nodeFs, now
 			return { copied, cursor };
 		},
 	};
+}
+
+/** How many lines `readResidentFeedCopy` answers at most, and how much of each day file's end it reads. */
+export const RESIDENT_FEED_READ_LINES_MAX = 200;
+export const RESIDENT_FEED_READ_BYTES_MAX = 256 * 1024;
+
+/**
+ * The newest lines of `name`'s feed copy on this host, newest first (issue #1136, the console's resident page): from its
+ * two newest day files, at most `limit` lines (1 to `RESIDENT_FEED_READ_LINES_MAX`) from at most
+ * `RESIDENT_FEED_READ_BYTES_MAX` of each file's end, every line rebuilt through the feed's own rules (`lifecycleLineOf`),
+ * so a file edited by hand returns nothing a writer could not have written; a line that is not one is left out, and a
+ * read that starts inside a line drops that part. A day file that is a link is not opened (`O_NOFOLLOW`); the folders
+ * above it are the resident's own and are read as they are. `{ lines, days }` (`days`, the day files the copy holds), or
+ * `{ lines: null, unreadable: code }` when the folder or a file is there and could not be read. A resident with no feed
+ * folder on this host holds no lines and says so (`absent: true`), so a reader tells a copy not found from an empty one.
+ */
+export function readResidentFeedCopy(residentsDir, name, { limit = 50, fs = nodeFs } = {}) {
+	const cap = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), RESIDENT_FEED_READ_LINES_MAX) : 50;
+	const feed = residentPaths(residentsDir, name).feed;
+	let names;
+	try {
+		names = fs.readdirSync(feed);
+	} catch (err) {
+		if (err?.code === "ENOENT") return { lines: [], days: 0, absent: true };
+		return { lines: null, unreadable: codeOf(err) };
+	}
+	const days = names.filter((file) => DAY_FILE_RE.test(file)).sort().reverse();
+	const lines = [];
+	for (const file of days.slice(0, 2)) {
+		let fd;
+		try {
+			fd = fs.openSync(join(feed, file), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+		} catch (err) {
+			if (err?.code === "ENOENT") continue;
+			return { lines: null, unreadable: codeOf(err) };
+		}
+		let text;
+		try {
+			const st = fs.fstatSync(fd);
+			if (!st.isFile()) return { lines: null, unreadable: "ENOTFILE" };
+			const length = Math.min(st.size, RESIDENT_FEED_READ_BYTES_MAX);
+			const buffer = Buffer.alloc(length);
+			fs.readSync(fd, buffer, 0, length, st.size - length);
+			text = buffer.toString("utf8");
+			if (length < st.size) text = text.slice(text.indexOf("\n") + 1);
+		} catch (err) {
+			return { lines: null, unreadable: codeOf(err) };
+		} finally {
+			fs.closeSync(fd);
+		}
+		const read = [];
+		for (const raw of text.split("\n")) {
+			if (raw === "") continue;
+			let value;
+			try {
+				value = JSON.parse(raw);
+			} catch {
+				continue;
+			}
+			const line = lifecycleLineOf(value);
+			if (line !== null) read.push(line);
+		}
+		lines.push(...read.reverse());
+		if (lines.length >= cap) break;
+	}
+	return { lines: lines.slice(0, cap), days: days.length };
 }
 
 /**

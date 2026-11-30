@@ -757,6 +757,26 @@ function registerTools(pi: ExtensionAPI): void {
     parameters: Type.Object({ queue: Type.Optional(Type.String()) }),
   });
 
+  // Issue #1136: a resident's own pause and resume, through the console's two actions (`resident-pause`,
+  // `resident-resume`): the same planner, preview, policy and audited write as the console's.
+  registerTool({
+    name: "dispatch_resident_pause",
+    label: "pi-dispatch resident pause",
+    description:
+      "Durably pauses one resident (a long-running service the operator declared in triggers.json's residents block): its worker stops it on its next tick, withdrawing any forge credential first, and it stays stopped until a person resumes it. Spends nothing. Survives worker restart. Reversible via dispatch_resident_resume. name is the resident's name.",
+    executionMode: "sequential",
+    parameters: Type.Object({ name: Type.String() }),
+  });
+
+  registerTool({
+    name: "dispatch_resident_resume",
+    label: "pi-dispatch resident resume",
+    description:
+      "Clears one resident's stored pause, whatever stopped it (a person, a crash loop, an exit 2), so its worker starts it again from its entry as triggers.json reads now; a resident with models may spend again against today's day hold. Only call when the user explicitly asks to resume it. A resident stopped by the fleet's kill switch is resumed with dispatch_resume instead. name is the resident's name.",
+    executionMode: "sequential",
+    parameters: Type.Object({ name: Type.String() }),
+  });
+
   registerTool({
     name: "dispatch_run",
     label: "pi-dispatch run",

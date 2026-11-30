@@ -16,7 +16,8 @@ A resident holds **one kind of credential, or none**:
 
 Never both: the loader refuses an entry that declares both sides. A resident may call only the models it lists, so one
 that lists none (a writer, or neither) may call no model at all, and neither may a pi process it starts, which inherits
-the same list. The console shows residents in a later release; until then `pi-dispatch resident` and doctor do.
+the same list. The console shows residents under Fleet, Residents ([below](#in-the-console)), beside
+`pi-dispatch resident` and doctor.
 
 ## What a resident gets, and what it does not
 
@@ -326,6 +327,35 @@ person's pause, an exit 2 or a crash loop) and starts it again from the current 
 The fleet's kill switch covers residents: while `pi-dispatch pause` holds (the `pi-jobs` queue), or this worker's own
 host queue is paused, its residents are stopped, and they start again on the first tick after both are resumed. A
 pause flag the worker cannot read starts nothing.
+
+### In the console
+
+Residents is a tab of Fleet (`/fleet/residents`), and each resident has its own page (`/fleet/resident?name=triage`).
+The tab shows how many residents the triggers file declares and of which kind, how many run now, today's spend against
+the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2, a
+spent hold) and one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
+today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, and
+Pause or Resume. A resident's page adds its newest segments and how each settled, what it holds, its egress hosts, its
+entry as read-only text, and on its own host its lifecycle feed copy and its audit rows (a console on another host
+names the host that has them). The status, the pause, the lease and the segments come from Valkey, so every console
+shows them; a Valkey that does not answer shows each resident it could not read as Not known, and a lease, a pause or a
+segment it could not read as not known, never as none. A status older than its worker's write cadence allows (a minute,
+twelve of its ticks) is shown as what its worker last said, with no live heartbeat or uptime. Today's spend is what the
+resident's segments settled, with the money held for a segment not settled yet said apart, never as spent; whether the
+day's hold is spent is its worker's word (the day ledger's mark), never a sum.
+
+**Pause** stores a person's pause (`resident:paused`, kind `person`), as `pi-dispatch resident pause` does, but never
+over a pause already stored (a crash loop's written meanwhile included); it spends nothing and needs no Confirm.
+**Resume** needs Confirm: its preview names the pause it clears (a person's, an exit 2 or a crash loop) and, for a
+model-side resident, what it can spend of what is left of today's hold, or, on a day its worker marked spent, that it
+starts again without its model key until 00:00 UTC; it clears only that pause, so a pause that changed since the preview
+is refused and nothing is cleared. While the kill switch holds a resident (`pi-jobs`, or its host's `pi-jobs@<worker>`,
+paused), Resume is refused and names Fleet, whether or not a pause of its own is stored: Fleet's resume starts it
+again. Both are in the console's audit log (`resident-pause`,
+`resident-resume`), and a model can ask for them through `dispatch_resident_pause` and `dispatch_resident_resume`
+(the second always with a person's Confirm). A viewer sees states, hosts, segments, beats, restarts and spend, and no
+credential name, folder, egress host, entry, reason code (its status's, or why a segment ended) or action; an agent
+reads ids, times, counts and closed words only. The console never writes the `residents` block: only a person changes an entry, in the triggers file.
 
 ## Two workers, one name
 

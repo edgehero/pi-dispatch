@@ -16,6 +16,8 @@ import { allocRedis, allocNow, envelopeProblem } from "./insights-assembly.mjs";
 import { gateDialogs } from "./dialog-gate.mjs";
 import { builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
+import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { makeResidentsService } from "./residents-view.mjs";
 
 export const TOOL_ACTIONS = Object.freeze({
   dispatch_set: "setting-set", dispatch_trigger_add: "trigger-add", dispatch_trigger_edit: "trigger-edit", dispatch_trigger_delete: "trigger-delete", dispatch_trigger_fire: "trigger-fire",
@@ -25,6 +27,7 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_envelope_set: "envelope-set", dispatch_priorities_set: "priorities-set", dispatch_allocation_revert: "allocation-revert",
   dispatch_wait_cancel: "cancel-held", dispatch_cancel: "cancel-active", dispatch_retry_failed: "retry-failed", dispatch_remove_failed: "remove-failed",
   dispatch_rerun: "rerun", dispatch_pause: "fleet-pause", dispatch_resume: "fleet-resume", dispatch_run: "run-enqueue",
+  dispatch_resident_pause: "resident-pause", dispatch_resident_resume: "resident-resume",
 });
 
 /**
@@ -186,7 +189,7 @@ export function switchPartialRefusal(paused, short, sent, errored = false, cause
 }
 
 /** The grant is captured at extension registration, never reconstructed from deployment configuration. */
-export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed } = {}) {
+export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents } = {}) {
   if (["priorities-set", "allocation-revert", "envelope-set"].includes(TOOL_ACTIONS[name]) && now === Date.now) now = () => allocNow().getTime();
   const allocationModel = { ...readModel };
   // `readAllocations` with them (issue #987): the envelope preview reads the expected digest, on the client its write uses.
@@ -213,6 +216,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     return ownedFleet[method](...args);
   }]));
   if (!injectedFleet) fleet.dispose = async () => ownedFleet?.dispose();
+  let residents = null;
   try {
     // This refusal is derived solely from the request and a source-built tool name, before reading any
     // stored configuration. A file planner's later prose has no such provenance and stays local to UI.
@@ -227,7 +231,10 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     for (const fn of ["planTriggerEdit", "planTriggerDelete", "planPauseWindowEdit", "planPauseWindowDelete", "planLimitEdit", "planLimitDelete"]) toolPlans[fn] = (args) => writePlans[fn]({ ...args, surface: "tool", ...(fn === "planLimitEdit" && interactive && typeof sizingNoteFn === "function" ? { sizingNoteFn } : {}) });
     // Issue #1136: a job a tool's cancel removes before it ran ends in this host's job lifecycle feed, as the panel's.
     const lifecycleFeed = injectedFeed !== undefined ? injectedFeed : operatorLifecycleFeed({ logsDir: paths.logsDir, env, writer: "panel", now });
-    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, log: () => {} };
+    // Issue #1136: a resident's pause and resume, and the residents a fleet switch names, through the worker's own reads;
+    // the Valkey client is made on first use and disconnected when the call ends.
+    residents = injectedResidents ?? makeResidentsService({ triggersPath: paths.triggersPath, redisFn: () => makeRedisClient(paths.valkeyUrl, { disconnectTimeoutMs: 0, commandTimeoutMs: 2_000 }), fs: files, now });
+    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, log: () => {} };
     // Tool-proof fields remain refused even when a person would confirm a tool call. The console's add
     // planner uses its own caller label, so validate the model's request through the tool planner first.
     if (name === "dispatch_trigger_add" || name === "dispatch_trigger_edit") {
@@ -296,5 +303,6 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     return toolWriteResult(result, { action: action.name, out: fresh });
   } finally {
     if (!injectedFleet) await fleet.dispose();
+    if (!injectedResidents) residents?.dispose?.();
   }
 }

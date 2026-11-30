@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeLifecycleFeed } from "../src/lifecycle-feed.mjs";
-import { makeResidentFeedFilter, makeResidentFeedReaper, residentReadsLine } from "../src/resident-feed-filter.mjs";
+import { makeResidentFeedFilter, makeResidentFeedReaper, readResidentFeedCopy, residentReadsLine } from "../src/resident-feed-filter.mjs";
 import { validateResidents } from "../src/residents.mjs";
 
 // A resident's copy of the job lifecycle feed (issue #1136, INT-JOB-LIFECYCLE-FEED "Residents"): only the lines its
@@ -81,4 +81,28 @@ test("the copies are reaped on the log retention: old day files go, the cursor a
 	assert.deepEqual(logged, [["reaped_resident_feed", { name: "triage", file: "2026-10-01.jsonl" }]]);
 	await makeResidentFeedReaper({ residentsDir, retentionDays: 0, now: () => T0 + 400 * 86_400_000 })();
 	assert.equal(fs.readdirSync(feedDir).length, 3, "0 keeps everything");
+});
+
+test("the console's read of one resident's feed copy: newest first from its two newest day files, every line rebuilt by the feed's rules, bounded, no link followed (#1136)", () => {
+	const residentsDir = tempDir("resident-feed-read-");
+	const feed = join(residentsDir, "triage", "feed");
+	fs.mkdirSync(feed, { recursive: true });
+	const line = (ts, event, jobId, extra = {}) => JSON.stringify({ v: 1, ts, event, writer: "worker", host: "mini2", jobId, trigger: "nightly", target: null, ...extra });
+	fs.writeFileSync(join(feed, "2026-11-27.jsonl"), `${line("2026-11-27T10:00:00.000Z", "started", "old-1")}\n`);
+	fs.writeFileSync(join(feed, "2026-11-28.jsonl"), `${line("2026-11-28T10:00:00.000Z", "started", "job-1")}\n`);
+	fs.writeFileSync(join(feed, "2026-11-29.jsonl"), `${line("2026-11-29T09:00:00.000Z", "ended", "job-1", { outcome: "completed", text: "prose a writer never writes" })}\nnot json\n${JSON.stringify({ v: 2, event: "ended" })}\n`);
+	fs.writeFileSync(join(feed, ".cursor"), "2026-11-29:10\n");
+	const read = readResidentFeedCopy(residentsDir, "triage");
+	assert.deepEqual(read.lines.map((l) => [l.event, l.jobId]), [["ended", "job-1"], ["started", "job-1"]], "the two newest days, newest first; the third day is not read");
+	assert.equal(read.days, 3);
+	assert.equal(read.lines[0].text, undefined, "a field the feed does not write is never returned");
+	assert.equal(read.lines[0].outcome, "completed");
+	assert.equal(readResidentFeedCopy(residentsDir, "triage", { limit: 1 }).lines.length, 1);
+	assert.deepEqual(readResidentFeedCopy(residentsDir, "labeler"), { lines: [], days: 0, absent: true }, "no copy on this host is no lines, and says it was not found");
+	fs.mkdirSync(join(residentsDir, "quiet", "feed"), { recursive: true });
+	assert.deepEqual(readResidentFeedCopy(residentsDir, "quiet"), { lines: [], days: 0 }, "a copy with no line yet is found, and empty");
+	fs.symlinkSync(join(feed, "2026-11-29.jsonl"), join(feed, "2026-11-30.jsonl"));
+	const refused = readResidentFeedCopy(residentsDir, "triage");
+	assert.equal(refused.lines, null, "a day file that is a link is never read through");
+	assert.equal(typeof refused.unreadable, "string");
 });
