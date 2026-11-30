@@ -34,6 +34,22 @@ test("run context reads only capped sibling/recovery ids and matching current tr
   assert.deepEqual(reads, [tooMany.jobId], "malformed replica counts cannot fan out unbounded reads");
 });
 
+test("the run page asks for a GitLab merge request a label matched as its pull_request trigger, and every other run by its own type (issue #1144)", async () => {
+  for (const [what, extra, type] of [
+    ["a GitLab merge request a label matched", { jobId: "gl-12", kind: "gitlab", target: "group/proj!12", triggerIndex: 0, triggerType: "label" }, "pull_request"],
+    ["a GitLab issue a label matched", { jobId: "gl-7", kind: "gitlab", target: "group/proj#7", triggerIndex: 3, triggerType: "label" }, "label"],
+    ["a GitHub pull request", { jobId: "gh-5", kind: "github", target: "org/repo#5", triggerIndex: 1, triggerType: "pull_request" }, "pull_request"],
+  ]) {
+    const own = record({ ...extra, reason: null, checkpoints: undefined, replica: undefined, replicas: undefined });
+    const asked = [];
+    await loadPageData("run", { id: own.jobId }, { now: () => AT, fleet: {
+      runById: async () => ({ record: own }), runsPage: async () => ({ runs: [] }),
+      runTrigger: async (index, kind) => { asked.push([index, kind]); return null; },
+    } });
+    assert.deepEqual(asked, [[extra.triggerIndex, type]], what);
+  }
+});
+
 test("a recovery replica names the original sibling sandboxes, never the other replica's recovery suffix", async () => {
   const own = record({ jobId: "gh-747-r2.r1", recoveryOf: "gh-747-r2", replica: 2, replicas: 2 });
   const reads = [];

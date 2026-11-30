@@ -122,6 +122,7 @@ import { FORGES, RUN_KINDS, isForgeKind, semanticItemOfId } from "@edgehero/pi-d
 import { hasControls, scrubControls } from "./panel.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
+import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
@@ -4493,7 +4494,7 @@ export function joinRunsToTriggers({ records, triggerCount, triggerTypes, trigge
     // Type agreement, when the caller supplied the current types: an undefined slot means the row
     // exists in the file but not on the display (an unusable entry), so there is no node to carry
     // the count -- unattributed keeps it visible instead of vanishing it.
-    if (types && (types[idx] === undefined || types[idx] !== (local ? record.localEvent.type : record.triggerType))) {
+    if (types && (types[idx] === undefined || !(local ? types[idx] === record.localEvent.type : recordTypeMatches(record, types[idx])))) {
       unattributed++;
       continue;
     }
@@ -4553,7 +4554,7 @@ export function attributeRunsToTriggers({ records, triggers } = {}) {
     // UNATTRIBUTED, never silent: it was forge-triggered, so letting the fold default it to
     // "manual" would misfile it -- the same accounting joinRunsToTriggers keeps for the graph.
     const t = Number.isInteger(idx) ? byIndex.get(idx) : undefined;
-    if (!t || t.type !== record.triggerType) {
+    if (!t || !recordTypeMatches(record, t.type)) {
       byJobId[jobId] = { key: "unattributed", index: null, type: null, label: null };
       continue;
     }

@@ -31,6 +31,7 @@ import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES } from "./question-contract.mjs";
 import { QUESTION_CHECKS_PER_TICK, questionId, questionItemOf } from "./question-record.mjs";
+import { matchedEventType } from "./trigger-identity.mjs";
 import { isFreshAskRun } from "./triggers.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -351,7 +352,7 @@ export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now()
 					flow: job.flow, key: ask.key, cue: ask.cue, options: ask.options, mode, runId, at: now(),
 					...(typeof ask.question === "string" ? { text: ask.question } : {}),
 					...(ask.questionCommentId !== undefined ? { commentId: ask.questionCommentId } : {}),
-					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matched.type, kind: job.kind, flow: job.flow, mode }) } : {}),
+					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode }) } : {}),
 					...(mode === "resume" ? { sessionKey, host } : { continueJob, ...(queue ? { queue } : {}) }),
 				});
 				if (!published.ok) {

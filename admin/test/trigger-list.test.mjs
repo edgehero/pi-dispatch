@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parsePauseWindows, windowEndAt } from "@edgehero/pi-dispatch/pause-windows";
 import { triggerListOf, recordMatchesTrigger, scheduledOccurrences, quietIntervals, TRIGGER_LIST_LIMITS } from "../src/trigger-list.mjs";
+import { attributeRunsToTriggers, joinRunsToTriggers } from "../src/read-model.mjs";
+import { parseRunFilter, runMatches, triggerFilterValueOf } from "../src/run-filter.mjs";
 
 const NOW = Date.UTC(2026, 9, 30, 12);
 const DAY = 86400_000;
@@ -10,6 +12,44 @@ const record = (over = {}) => ({ jobId: "gh-a", kind: "github", triggerIndex: 0,
 const snapshot = (triggers = [rule()], extra = {}) => ({ triggers: { triggers, count: triggers.length }, schedulers: [], pauseWindows: { windows: [] }, ...extra });
 // A list the caller read whole (`coverage.whole`), unless a test says otherwise: a count is bare only then.
 const build = (extra = {}) => triggerListOf({ snapshot: snapshot(), records: [], coverage: { whole: true }, now: NOW, ...extra });
+
+// Issue #1144: a GitLab merge request a label matched is recorded `triggerType: "label"` (the receiver's match) while its
+// trigger's type is `pull_request`, so every join of a run to its trigger dropped it. The records as the worker writes
+// them (no target type, the target spelled `<repo><sep><number>`), through each real join, beside the shapes that keep
+// their answer: GitHub's and Forgejo's pull requests, a GitLab issue a label matched, and a cron run.
+test("each join of a run to its trigger counts a GitLab merge request a label matched as its pull_request trigger's run, and every other shape as before (issue #1144)", () => {
+  const triggers = [
+    { index: 0, type: "pull_request", forge: "gitlab", flow: "plan", any: ["pi:ask"] },
+    { index: 1, type: "pull_request", forge: "github", flow: "review" },
+    { index: 2, type: "pull_request", forge: "forgejo", flow: "review" },
+    { index: 3, type: "label", forge: "gitlab", flow: "fix", any: ["pi:fix"] },
+    { index: 4, type: "cron", id: "nightly", forge: "local", flow: "tidy" },
+  ];
+  const rows = [
+    ["a GitLab merge request a label matched", record({ jobId: "gl-mr", kind: "gitlab", target: "group/proj!12", triggerIndex: 0, triggerType: "label" }), 0],
+    ["a GitHub pull request", record({ jobId: "gh-pr", kind: "github", target: "org/repo#5", triggerIndex: 1, triggerType: "pull_request" }), 1],
+    ["a Forgejo pull request", record({ jobId: "fj-pr", kind: "forgejo", target: "org/repo#6", triggerIndex: 2, triggerType: "pull_request" }), 2],
+    ["a GitLab issue a label matched", record({ jobId: "gl-issue", kind: "gitlab", target: "group/proj#7", triggerIndex: 3, triggerType: "label" }), 3],
+    ["a cron run", record({ jobId: "repeat:nightly:1760000000000", kind: "local", target: "local:site", triggerIndex: undefined, triggerType: undefined }), 4],
+  ];
+  const joined = joinRunsToTriggers({ records: rows.map(([, r]) => r), triggerCount: triggers.length, triggerTypes: Object.fromEntries(triggers.map((t) => [t.index, t.type])), triggers });
+  const attributed = attributeRunsToTriggers({ records: rows.map(([, r]) => r), triggers });
+  for (const [what, r, index] of rows) {
+    const t = triggers[index];
+    assert.equal(recordMatchesTrigger(r, t), true, `${what}: the trigger list's join`);
+    assert.equal(attributed.byJobId[r.jobId]?.index, index, `${what}: the cost join`);
+    if (t.type !== "cron") {
+      // The trigger page links its runs by `<row>:<forge>:<type>`, and a runs list offers a record's own trigger the same way.
+      const link = parseRunFilter(new URLSearchParams(`trigger=${index}:${t.forge}:${t.type}`)).filter;
+      assert.equal(runMatches(r, link), true, `${what}: the trigger page's runs link`);
+      assert.equal(triggerFilterValueOf(r), `${index}:${t.forge}:${t.type}`, `${what}: the value the runs list offers`);
+    }
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(joined.byIndex).map(([i, v]) => [i, v.runs])), { 0: 1, 1: 1, 2: 1, 3: 1 }, "the graph's join: a cron run is attributed by its scheduler id, not here");
+  // Not across shapes: the merge request's run is not the GitLab label rule's, nor the GitHub pull request rule's.
+  assert.equal(recordMatchesTrigger(rows[0][1], triggers[3]), false);
+  assert.equal(recordMatchesTrigger({ ...rows[0][1], triggerIndex: 1, kind: "github" }, triggers[1]), false, "GitHub's `#` names no merge request");
+});
 
 test("saved index, type and forge attribute history; a shared flow or mismatched index/type/forge do not", () => {
   const t = rule();

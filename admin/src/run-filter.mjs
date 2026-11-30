@@ -29,6 +29,7 @@ import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { HOST_VENUE_NAME_RE, UNATTRIBUTED_BACKEND } from "@edgehero/pi-dispatch/backends";
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { recordEventType, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { repoOfTarget } from "./costs.mjs";
 import { loadedProblems } from "./loaded-words.mjs";
 import { OUTCOME_KEYS, RECORD_REASON_RE, outcomeKey } from "./words.mjs";
@@ -184,7 +185,9 @@ export function triggerValueOf(record) {
  */
 export function triggerFilterValueOf(record) {
   if (record?.kind !== "local" && Number.isSafeInteger(record?.triggerIndex) && record.triggerIndex >= 0 && record.triggerIndex <= 9999 && typeof record.triggerType === "string") {
-    const value = `${record.triggerIndex}:${record.kind}:${record.triggerType}`;
+    // The trigger's own type (issue #1144), as the trigger page's link names it: a GitLab merge request a label matched
+    // is recorded `label` and offered as its `pull_request` trigger's run.
+    const value = `${record.triggerIndex}:${record.kind}:${recordEventType(record)}`;
     if (triggerIdentityOf(value) !== null) return value;
   }
   return triggerValueOf(record);
@@ -207,7 +210,7 @@ export function runMatches(record, filter) {
     // By the row and the trigger's identity, the three facts a forge run holds of it (issue #1073); by the row alone
     // only for a link that names nothing more, which the page says.
     const identity = triggerIdentityOf(f.trigger);
-    const byIdentity = identity !== null && record.triggerIndex === identity.index && record.kind === identity.kind && record.triggerType === identity.type;
+    const byIdentity = identity !== null && record.triggerIndex === identity.index && record.kind === identity.kind && recordTypeMatches(record, identity.type);
     const byIndex = TRIGGER_INDEX_RE.test(f.trigger) && record.triggerIndex === Number(f.trigger);
     if (!byIdentity && !byIndex && schedulerIdOf(record.jobId) !== f.trigger && !(record.kind === "local" && localEventFilterValue(record.localEvent) === f.trigger)) return false;
   }

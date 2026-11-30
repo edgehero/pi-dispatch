@@ -38,7 +38,7 @@ import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob,
 import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
-import { forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
+import { entryTypeMatches, forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
 import { targetFor } from "@edgehero/pi-dispatch/run-history";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
@@ -1945,7 +1945,7 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
     if (loaded.refusal) return loaded;
     const index = data.trigger?.matched?.index;
     const entry = loaded.entries[index];
-    if (!entry || entry.run.kind !== kind || entry.on.type !== data.trigger?.matched?.type || !entry.run.gates || entry.run.resume !== true) return { refusal: "the approval's original trigger no longer declares resumable gates; nothing was queued" };
+    if (!entry || entry.run.kind !== kind || !entryTypeMatches(entry, data) || !entry.run.gates || entry.run.resume !== true) return { refusal: "the approval's original trigger no longer declares resumable gates; nothing was queued" };
     return { kind, delivery, rule: { index, run: entry.run, entry }, approval: true };
   }
   if (data.target?.type !== "issue") return { refusal: `${jobId} parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge` };

@@ -55,6 +55,7 @@ import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { BACKEND_NAMES, BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { REPLICAS_MAX } from "@edgehero/pi-dispatch/triggers";
+import { recordEventType } from "@edgehero/pi-dispatch/trigger-identity";
 import { FORGES } from "@edgehero/pi-dispatch/forges";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { RUN_FILTER_FIELDS, parseRunFilter, localEventFilterValue } from "../run-filter.mjs";
@@ -1337,7 +1338,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         ? [base, ...Array.from({ length: RECOVERY_CAP }, (_, i) => `${base}.r${i + 1}`)].filter((id) => id !== q.id && RUN_ID_RE.test(id)) : [];
       const [siblingRecords, recoveryRecords, trigger, holds] = await Promise.all([
         Promise.all(siblings.map(related)), Promise.all(recoveryIds.map(related)),
-        typeof deps.fleet.runTrigger === "function" ? Promise.resolve().then(() => deps.fleet.runTrigger(record.triggerIndex, record.triggerType)).catch(() => null) : null,
+        typeof deps.fleet.runTrigger === "function" ? Promise.resolve().then(() => deps.fleet.runTrigger(record.triggerIndex, recordEventType(record))).catch(() => null) : null,
         recoveryIds.length && typeof deps.fleet.runHolds === "function" ? askedOr(() => deps.fleet.runHolds(q.id, record), null).catch(() => null) : null,
       ]);
       data.siblings = siblingRecords.filter(Boolean);

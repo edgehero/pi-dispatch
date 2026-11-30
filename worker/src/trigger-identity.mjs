@@ -11,9 +11,9 @@
  *
  * The entry is the job's when all of these hold:
  *   - it is of the job's forge (`run.kind`);
- *   - its `on.type` is the one the job matched, or the job is a GitLab merge request a LABEL matched on a `pull_request`
- *     rule: GitLab reports that route as `matched.type: "label"` while the rule is a merge request rule
- *     (`receiver/src/filter-gitlab.mjs`, `routeMergeRequest`), and the job's target says it is a pull request;
+ *   - its `on.type` is the type the job matched, or the event that match stands for (`entryTypeMatches`): a GitLab
+ *     merge request a LABEL matched on a `pull_request` rule is reported as `matched.type: "label"`
+ *     (`receiver/src/filter-gitlab.mjs`, `routeMergeRequest`) and reads as `pull_request`;
  *   - it dispatches the job's lane: the same command for a command job; for a flow job no command, and either the same
  *     flow or a `comment` entry whose `<phrase> <flow>` override named another trigger's flow. The receiver lets a comment
  *     summon only a flow in `knownFlows`, and copies the COMMENT entry's own `run` fields onto such a job, so the comment
@@ -28,6 +28,7 @@
  * ones alike: every access is guarded, a list is used only when it is an array, and a disarmed one-shot is read as the
  * loader reads it, which is as no trigger's flow.
  */
+import { targetSeparator } from "./forges.mjs";
 import { DISARMED_TYPE } from "./triggers.mjs";
 
 const list = (value) => Array.isArray(value) ? value : [];
@@ -50,6 +51,49 @@ export function routableFlows(entries) {
 }
 
 /**
+ * The event type a forge job matched, spelled as the triggers.json entry that queued it spells it (issue #1144): the
+ * job's `matched.type`, except a GitLab merge request a LABEL matched on a `pull_request` rule, which the receiver reports
+ * as `"label"` and which reads as `"pull_request"`. Every receiver's other label route builds an issue target, so a label
+ * match on a pull request is that route alone. A digest a check later compares with an entry's `on.type` is made from
+ * this (the question's `configDigest`).
+ */
+export function matchedEventType(job) {
+	const matched = job?.trigger?.matched;
+	return matched?.type === "label" && job?.target?.type === "pull_request" ? "pull_request" : matched?.type;
+}
+
+/**
+ * Whether `entry`'s `on.type` is the event `job` matched: its `matched.type`, or what `matchedEventType` reads it as. The
+ * one comparison of a job with an entry's type (issue #1144): the identity below, the approval and fork policies and the
+ * console's approval reply each compared `matched.type` directly, so a label-matched GitLab merge request's gated runs
+ * were refused `approval-policy-changed` and its console approvals refused, while its identity held.
+ */
+export function entryTypeMatches(entry, job) {
+	const type = entry?.on?.type;
+	return type === job?.trigger?.matched?.type || type === matchedEventType(job);
+}
+
+/**
+ * `matchedEventType` for a run record, which keeps the match's type (`triggerType`) and its target as a string,
+ * `<repo><sep><number>`, but not the target's type. A forge that spells a pull request with a separator of its own
+ * (GitLab's and Azure's `!`) says a label match was on a merge request; GitHub's and Forgejo's `#` names an issue and a
+ * pull request alike, and needs not: their label routes build issue targets. The record's shape is unchanged, so records
+ * written before read the same, and one without a string target reads as its own `triggerType`.
+ */
+export function recordEventType(record) {
+	const type = record?.triggerType;
+	if (type !== "label" || typeof record?.target !== "string") return type;
+	const sep = targetSeparator(record.kind, "pull_request");
+	const at = record.target.lastIndexOf(sep);
+	return sep !== "#" && at > 0 && /^[0-9]+$/.test(record.target.slice(at + sep.length)) ? "pull_request" : type;
+}
+
+/** `entryTypeMatches` for a run record and a trigger's `type`: every join of a run to its trigger asks it (issue #1144). */
+export function recordTypeMatches(record, type) {
+	return type === record?.triggerType || type === recordEventType(record);
+}
+
+/**
  * The first way `entry` (one of `entries`) is NOT the forge trigger that queued `job`, or null when it is: `"entry"` (no
  * entry, or no matched record on the job), `"kind"`, `"type"`, `"action"`, `"label"`, `"phrase"` or `"lane"` (the flow or
  * command). The order is the console's, which names the first change in its refusal (`admin/src/job-actions.mjs`,
@@ -61,7 +105,7 @@ export function forgeTriggerMismatch(entries, entry, job) {
 	const on = entry.on ?? {};
 	const run = entry.run ?? {};
 	if (run.kind !== job.kind) return "kind";
-	if (on.type !== matched.type && !(matched.type === "label" && on.type === "pull_request" && job.target?.type === "pull_request")) return "type";
+	if (!entryTypeMatches(entry, job)) return "type";
 	if (typeof matched.action === "string" && !list(on.action).includes(matched.action)) return "action";
 	if (typeof matched.label === "string" && !list(on.any).includes(matched.label) && !list(on.all).includes(matched.label)) return "label";
 	if (typeof matched.phrase === "string" && on.phrase !== matched.phrase) return "phrase";

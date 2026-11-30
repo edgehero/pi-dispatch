@@ -448,6 +448,25 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a GitLab merge request trigger that matches by label keeps its questions and approvals (#1144)
+
+A worker from this release keeps the questions a GitLab merge request trigger asks when it matches by label (`on.any` or
+`on.all`), and runs its gated jobs. GitLab reports such a match as a label while the trigger is a `pull_request` trigger,
+and the worker held the two apart: each question was withdrawn as `question-policy-changed` at its first check (about
+half an hour) with the fixed comment on its item, the run an answer queued was refused at pickup, and every gated job was
+refused `approval-policy-changed` at pickup. A console from this release builds an approval typed into its run page for
+such a job, where it said the trigger no longer declares resumable gates, and counts such a trigger's runs as its runs:
+on its trigger page and its runs link, in the runs filter, in Insights' runs and costs by trigger, and on the run
+page, which named no trigger for them. That includes runs recorded before the upgrade, since the record is read, not changed. Every other
+trigger, and GitHub's, Forgejo's and Azure's pull request triggers, behave as before. The worker and the console; the
+job image, the receiver and the sandbox gateway are unchanged.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records | Nothing changes: such a run is still recorded `triggerType: "label"` with its `!` target, and the console reads that as its merge request trigger's run. An older console keeps leaving such runs out. |
+| Question records (`run:question:` keys) | The same shape. A new question of such a trigger stores the trigger's own event, `pull_request`, in its `configDigest`, where it stored `label`; every other record's digest is the same as before. Nothing to move: a question stored the old way is withdrawn at its first check, as before, so none survives the upgrade by more than about half an hour. |
+| Mixed versions | Upgrade the worker and the console together for approvals. An older worker checks a record a newer one wrote against the trigger's own event and agrees, so a question asked on a newer host survives an older host's check. An older worker still refuses such a trigger's gated jobs, and its own questions are still withdrawn. An older console still refuses an approval typed for such a job; a newer console beside an older worker queues the reply, and that worker refuses it `approval-policy-changed` and cancels the request. |
+
 ### Unreleased: the token step of a browser terminal names a shell that is gone or replaced (#1133)
 
 A console from this release refuses the token step of a browser terminal whose shell is no longer registered, or whose
