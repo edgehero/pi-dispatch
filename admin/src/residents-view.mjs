@@ -1,0 +1,543 @@
+/**
+ * The console's residents (issue #1136, `INT-CONSOLE-STATE-API` "Residents and the lifecycle feed"): one row per entry
+ * of the `residents` block of the triggers file this console reads, each joined with what the worker keeps of it in
+ * Valkey (its status, its stored pause, its lease holder, its newest segments and, for a model side, its day's spend),
+ * read through the worker's own reader (`readResidents`, `@edgehero/pi-dispatch/resident-view`) and never parsed here a
+ * second way. The block is read by the worker's own loader (`parseTriggersDocument`), as `pi-dispatch resident list`
+ * reads it, and never written: only a person changes it, in the triggers file.
+ *
+ * A deployment with no block, or an empty one, makes no Valkey read at all. A Valkey that did not answer leaves every
+ * row it could not read as not known (`unreadable`), never as an empty list and never as a resident not started yet.
+ *
+ * What each role is handed (`residentsForRole`): an operator every fact but a path, which `/api/state` never carries;
+ * a viewer no credential name, egress host, reason code (its status's, or why a segment ended) or who paused it
+ * (ResidentsViewer's rule), while its state word and its stored pause's kind stay; an agent ids, times, counts and
+ * closed words only (`agentResidents`), so a resident's purpose, its entry, its folder and exchange paths and its egress
+ * hosts never reach a model.
+ */
+import * as nodeFs from "node:fs";
+import { builtinClassifier } from "@edgehero/pi-dispatch/model-catalog";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPauses, readResidents, residentEntryDigest, residentNameProblem, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { queueErrorsOf } from "./words.mjs";
+
+/** The bound on each Valkey command of a page's read of the residents, and on the whole read beside the snapshot's own. */
+export const RESIDENTS_COMMAND_MS = 1_000;
+export const RESIDENTS_READ_MS = 2_000;
+
+/** The reasons a resident's status and segments name, the closed words an agent may read beside its state. */
+const RESIDENT_REASONS = new Set([...RESIDENT_REFUSAL_REASONS, ...RESIDENT_SEGMENT_REASONS, ...RESIDENT_PAUSE_KINDS, "kill-switch"]);
+const ID = /^[A-Za-z0-9_][A-Za-z0-9._:@/+-]{0,199}$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+const codeOf = (e) => (typeof e?.code === "string" && /^[A-Z][A-Z0-9_]{0,31}$/.test(e.code) ? e.code : "error");
+
+/**
+ * The `residents` block of the triggers file, by the worker's loader: `{ entries }` (an empty object for a file with no
+ * block, or none at all), `{ unreadable: code }` for a file that is there and could not be read, `{ invalid: true }`
+ * (and `newer` for a file a newer pi-dispatch wrote) for one the loader refuses. Never throws.
+ */
+export function readResidentsBlock({ triggersPath, fs = nodeFs } = {}) {
+  if (typeof triggersPath !== "string" || triggersPath === "") return { entries: {} };
+  let text;
+  try {
+    text = fs.readFileSync(triggersPath, "utf8");
+  } catch (error) {
+    return error?.code === "ENOENT" ? { entries: {} } : { unreadable: codeOf(error) };
+  }
+  try {
+    return { entries: parseTriggersDocument(text, triggersPath).residents ?? {}, text };
+  } catch (error) {
+    return { invalid: true, ...(error?.newer === true ? { newer: true } : {}) };
+  }
+}
+
+/** Whether `ref` names a decision model: a classifier the built-in catalog files under its provider. */
+function isDecisionModel(ref) {
+  try {
+    const { provider, model } = splitModelEntry(ref);
+    return Boolean(builtinClassifier(provider, model));
+  } catch {
+    return false;
+  }
+}
+
+/** What the console shows of one validated entry: the worker's normalized fields, and its digest as the supervisor takes it. */
+export function residentEntryFacts(entry) {
+  return {
+    name: entry.name,
+    purpose: entry.purpose,
+    worker: entry.worker,
+    venue: entry.venue,
+    side: entry.side,
+    memMiB: entry.memMiB,
+    cpuCenti: entry.cpuCenti,
+    project: entry.project ?? null,
+    models: (entry.models ?? []).map((ref) => ({ ref, decision: isDecisionModel(ref) })),
+    keys: Object.keys(entry.secrets ?? {}).sort(),
+    secretsProfile: entry.secretsProfile ?? null,
+    forge: entry.forge ? { profile: entry.forge.profile, host: entry.forge.host } : null,
+    egress: [...(entry.egress ?? [])],
+    privateEndpoints: [...(entry.privateEndpoints ?? [])],
+    exchange: entry.exchange ? { with: entry.exchange.with, out: entry.exchange.out, in: entry.exchange.in } : null,
+    folder: entry.folder,
+    reads: { triggers: [...(entry.reads?.triggers ?? [])], repos: [...(entry.reads?.repos ?? [])], folders: [...(entry.reads?.folders ?? [])] },
+    heartbeatS: entry.heartbeat === false ? null : entry.heartbeat?.missedAfterSeconds ?? null,
+    restart: { maxRestarts: entry.restart.maxRestarts, withinMinutes: entry.restart.withinMinutes },
+    dayHoldMicros: entry.dayHoldMicros ?? null,
+    digest: residentEntryDigest(entry),
+  };
+}
+
+/** `promise`, or what `late()` answers once `ms` have passed; the timer is cleared when the answer comes. */
+function within(promise, ms, late) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(timer)),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(late()), ms);
+    }),
+  ]);
+}
+
+/**
+ * The residents as the snapshot carries them: `{ state, rows, unreadable }`. `state` is `none` (no block, or an empty
+ * one: nothing read from Valkey), `read`, `file-unreadable` (`code`) or `file-invalid` (`newer`); `unreadable` the first
+ * read Valkey did not answer, or null. Each row is `{ name, entry, status, paused, lease, segments, spend? }`: `entry`
+ * the entry's facts (`residentEntryFacts`), the rest `readResidents`' own. `read` is a seam for a test. Never throws.
+ */
+export async function readResidentsView({ triggersPath, redis, fs = nodeFs, now = Date.now(), commandMs = RESIDENTS_COMMAND_MS, totalMs = RESIDENTS_READ_MS, read = readResidents } = {}) {
+  const block = readResidentsBlock({ triggersPath, fs });
+  if (block.unreadable) return { state: "file-unreadable", code: block.unreadable, rows: [], unreadable: null };
+  if (block.invalid) return { state: "file-invalid", newer: block.newer === true, rows: [], unreadable: null };
+  const names = Object.keys(block.entries);
+  if (names.length === 0) return { state: "none", rows: [], unreadable: null };
+  const facts = Object.fromEntries(names.map((name) => [name, residentEntryFacts(block.entries[name])]));
+  const empty = () => ({ residents: names.map((name) => ({ name, paused: null, status: null, lease: null, segments: [] })), unreadable: "ETIMEDOUT" });
+  let got;
+  try {
+    got = redis ? await within(read(redis, names, { boundMs: commandMs, spendFor: names.filter((n) => facts[n].side === "model"), now }), totalMs, empty) : { ...empty(), unreadable: "unavailable" };
+  } catch (error) {
+    got = { ...empty(), unreadable: codeOf(error) };
+  }
+  const byName = new Map((got?.residents ?? []).map((row) => [row.name, row]));
+  const rows = names.map((name) => {
+    const row = byName.get(name) ?? { paused: null, status: null, lease: null, segments: [] };
+    return { name, entry: facts[name], status: row.status ?? null, paused: row.paused ?? null, lease: row.lease ?? null, segments: Array.isArray(row.segments) ? row.segments : [], ...(row.spend !== undefined ? { spend: row.spend } : {}) };
+  });
+  return { state: "read", rows, unreadable: got?.unreadable ?? null };
+}
+
+/**
+ * One resident's stored pause, for a resume's preview: `{ row }` (the stored row with its `raw`, which the resume
+ * compares, or null for none), or `{ unreadable: code }`. Through the worker's reader.
+ */
+export async function readStoredPause(redis, name, { boundMs = RESIDENTS_COMMAND_MS } = {}) {
+  const read = await readResidentPauses(redis, { boundMs });
+  if (read.unreadable) return { unreadable: read.unreadable };
+  return { row: read.pauses?.[name] ?? null };
+}
+
+/** The console's own states beside the worker's closed ones: no status in a day and none ever, one with closed segments, and not read. */
+export const RESIDENT_CONSOLE_STATES = Object.freeze(["not-started", "no-word", "unknown"]);
+
+/**
+ * What a row's state is, as the console says it: the status's closed word; where Valkey answered and holds no status row
+ * (none written in the last day), `no-word` for a name with closed segments (its worker ran it and has said nothing
+ * since) and `not-started` for one with none; or `unknown` where Valkey did not answer every read.
+ */
+export function residentStateOf(row, view) {
+  if (row?.status && RESIDENT_STATES.includes(row.status.state)) return row.status.state;
+  if (view?.unreadable) return "unknown";
+  return Array.isArray(row?.segments) && row.segments.length > 0 ? "no-word" : "not-started";
+}
+
+/** The states in which a resident keeps a container or is about to: its lease must be held, or its status is only what was last said. */
+const KEEPING = new Set(["starting", "running", "restarting"]);
+
+/**
+ * Whether a row's status is only what its worker last said, not what holds now (issue #1136): its `at` older than the
+ * worker's write cadence allows (`RESIDENT_STATUS_STALE_MS`, at least three missed writes), or a state that keeps a
+ * container whose lease is gone. A page then draws "its worker last said <state> at <time>", with no live heartbeat age
+ * and no uptime that keeps growing from a frozen row. `unknown` is the snapshot's own mark: a lease that was not read is
+ * not a lease that is gone. Takes a row of `residentsForRole` or of `agentResidents`.
+ */
+export function residentLastSaid(r, { now, unknown = false } = {}) {
+  if (!RESIDENT_STATES.includes(r?.state)) return false;
+  const at = typeof r.at === "string" ? Date.parse(r.at) : NaN;
+  if (Number.isFinite(at) && Number.isFinite(now) && now - at > RESIDENT_STATUS_STALE_MS) return true;
+  return KEEPING.has(r.state) && r.lease === null && !unknown;
+}
+
+/**
+ * The day's spend as each role reads it: `{ day, holdMicros, settledMicros, heldMicros, spent }`,
+ * `{ day, holdMicros, unknown: true, spent }`, or null without a hold. `spent` is the worker's word, never a sum: true
+ * where the day ledger's `spent` mark is set or the status says `hold-spent` on the same UTC day, false where the
+ * ledger was read without the mark, null where neither could say. Settled plus held equals the hold while a segment
+ * holds its key, and a spent day may have money left over, so no arithmetic stands in for it.
+ */
+function spendOf(row) {
+  const hold = row.entry?.dayHoldMicros;
+  if (!Number.isSafeInteger(hold)) return null;
+  const s = row.spend;
+  const day = typeof s?.day === "string" ? s.day : null;
+  const said = row.status?.reason === "hold-spent" && day !== null && typeof row.status.at === "string" && row.status.at.slice(0, 10) === day;
+  const mark = s && !s.unreadable && typeof s.spent === "boolean" ? s.spent : null;
+  const spent = mark === true || said ? true : mark === false ? false : null;
+  if (!s || s.unreadable || s.unknown || !Number.isSafeInteger(s.settledMicros) || !Number.isSafeInteger(s.heldMicros)) return { day, holdMicros: hold, unknown: true, spent };
+  return { day, holdMicros: hold, settledMicros: s.settledMicros, heldMicros: s.heldMicros, spent };
+}
+
+/** A segment summary as a role reads it: why it ended is a reason code, an operator's alone. */
+const segmentOf = (s, operator) => ({ segment: s.segment, host: s.host, startedAt: s.startedAt, endedAt: s.stoppedAt, ...(operator ? { reason: s.reason } : {}), reservedMicros: s.reservedMicros, settledMicros: s.settledMicros, basis: s.basis });
+
+/**
+ * The snapshot's residents for `role` ("operator" or "viewer"; an agent's are `agentResidents`): what `/api/state`
+ * answers, and what a page that is not an operator's draws from. Never a path, for any role.
+ */
+export function residentsForRole(view, role) {
+  const operator = role === "operator";
+  const rows = (Array.isArray(view?.rows) ? view.rows : []).map((row) => {
+    const e = row.entry ?? {};
+    const s = row.status;
+    return {
+      name: row.name,
+      purpose: e.purpose ?? null,
+      host: e.worker ?? null,
+      venue: e.venue ?? null,
+      side: e.side ?? null,
+      project: e.project ?? null,
+      memMiB: count(e.memMiB),
+      cpuCenti: count(e.cpuCenti),
+      state: residentStateOf(row, view),
+      ...(operator ? { reason: s?.reason ?? null } : {}),
+      at: s?.at ?? null,
+      reportedBy: s?.host ?? null,
+      segment: s?.segment ? { number: s.segment.number, startedAt: s.segment.startedAt } : null,
+      heartbeatAgeMs: s ? s.heartbeatAgeMs : null,
+      heartbeatS: e.heartbeatS ?? null,
+      restarts: s ? s.restarts : null,
+      restartsMax: e.restart?.maxRestarts ?? null,
+      restartsWithinMinutes: e.restart?.withinMinutes ?? null,
+      spend: spendOf(row),
+      models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
+      ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
+      exchange: e.exchange ? { with: e.exchange.with } : null,
+      paused: row.paused ? { kind: row.paused.kind, at: row.paused.at, ...(operator ? { by: row.paused.by } : {}) } : null,
+      lease: row.lease ? { host: row.lease.host, generation: row.lease.generation } : null,
+      segments: row.segments.map((seg) => segmentOf(seg, operator)),
+    };
+  });
+  return { state: view?.state ?? "none", unknown: Boolean(view?.unreadable), rows };
+}
+
+const word = (v) => (typeof v === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v) ? v : null);
+const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
+const time = (v) => (typeof v === "string" && ISO.test(v) ? v : null);
+const micros = (v) => (v === null ? null : count(v));
+
+/**
+ * The residents an agent reads (issue #1136, `INT-CONSOLE-STATE-API`): each row rebuilt by name
+ * from ids, times, counts and closed words, and nothing else. A resident's purpose, its entry, its folder and exchange
+ * paths, its egress hosts, its credential names and who paused it are never among them. Takes the snapshot's
+ * residents, or a `/api/state` document's (`residentsForRole`'s), whichever it is handed.
+ */
+export function agentResidents(value) {
+  const rows = (Array.isArray(value?.rows) ? value.rows : []).map((row) => {
+    const status = row.status;
+    const entry = row.entry;
+    const state = entry ? residentStateOf(row, value) : RESIDENT_STATES.includes(row.state) || RESIDENT_CONSOLE_STATES.includes(row.state) ? row.state : null;
+    const reason = word(entry ? status?.reason : row.reason);
+    const segment = entry ? status?.segment : row.segment;
+    const spend = entry ? spendOf(row) : row.spend;
+    return {
+      name: id(row.name),
+      host: id(entry ? entry.worker : row.host),
+      venue: word(entry ? entry.venue : row.venue),
+      side: word(entry ? entry.side : row.side),
+      project: id(entry ? entry.project : row.project),
+      memMiB: count(entry ? entry.memMiB : row.memMiB),
+      cpuCenti: count(entry ? entry.cpuCenti : row.cpuCenti),
+      state,
+      reason: reason !== null && RESIDENT_REASONS.has(reason) ? reason : null,
+      at: time(entry ? status?.at : row.at),
+      segment: segment ? { number: count(segment.number), startedAt: time(segment.startedAt) } : null,
+      heartbeatAgeMs: count(entry ? status?.heartbeatAgeMs : row.heartbeatAgeMs),
+      // The entry's counts an agent's page needs to say true things: the beat a missed one is judged by (none: only the
+      // container's exit is watched) and the restart window.
+      heartbeatS: count(entry ? entry.heartbeatS : row.heartbeatS),
+      restarts: count(entry ? status?.restarts : row.restarts),
+      restartsMax: count(entry ? entry.restart?.maxRestarts : row.restartsMax),
+      restartsWithinMinutes: count(entry ? entry.restart?.withinMinutes : row.restartsWithinMinutes),
+      spend: spend ? { day: typeof spend.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(spend.day) ? spend.day : null, holdMicros: micros(spend.holdMicros ?? null), ...(spend.unknown ? { unknown: true } : { settledMicros: micros(spend.settledMicros ?? null), heldMicros: micros(spend.heldMicros ?? null) }), spent: typeof spend.spent === "boolean" ? spend.spent : null } : null,
+      models: ((entry ? entry.models : row.models) ?? []).map((m) => ({ ref: typeof m?.ref === "string" && /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/.test(m.ref) ? m.ref : null, decision: m?.decision === true })),
+      exchange: (entry ? entry.exchange : row.exchange) ? { with: id((entry ? entry.exchange : row.exchange).with) } : null,
+      paused: row.paused ? { kind: RESIDENT_PAUSE_KINDS.includes(row.paused.kind) ? row.paused.kind : null, at: time(row.paused.at) } : null,
+      lease: row.lease ? { host: id(row.lease.host), generation: count(row.lease.generation) } : null,
+      segments: (Array.isArray(row.segments) ? row.segments : []).map((s) => ({ segment: count(s.segment), host: id(s.host), startedAt: time(s.startedAt), endedAt: time(s.stoppedAt ?? s.endedAt), reason: RESIDENT_SEGMENT_REASONS.includes(s.reason) ? s.reason : null, reservedMicros: micros(s.reservedMicros ?? null), settledMicros: micros(s.settledMicros ?? null), basis: word(s.basis) })),
+    };
+  });
+  return { state: word(value?.state) ?? "none", unknown: Boolean(value?.unreadable ?? value?.unknown), rows };
+}
+
+/** Whether `name` is a resident's name by the worker's rule: the page and the actions refuse any other before a read. */
+export const residentNameRefusal = (name) => {
+  if (typeof name !== "string" || name === "") return "name must be a resident's name";
+  const problem = residentNameProblem(name);
+  return problem === null ? null : `name must be a resident's name: a resident's name ${problem}`;
+};
+
+/**
+ * The residents' reads and writes an action or a tool makes (issue #1136): the block from the triggers file, and the
+ * worker's own reads and writes of the pause hash, each bounded. `redis` is a held client (the console's), or `redisFn`
+ * builds one on first use (a tool's, which `dispose` disconnects). Without either, every Valkey call answers
+ * `{ unreadable: "unavailable" }`: nothing is written.
+ *
+ *   block()                     `readResidentsBlock`
+ *   stored(name)                that resident's stored pause: `{ row }` (null for none, else with its `raw`) or `{ unreadable }`
+ *   read(names, { spendFor })   `readResidents`' answer
+ *   pause({ name, by })         `setResidentPaused` with kind `person`, set-if-absent: never over a stored pause
+ *   resume({ name, expect })    `clearResidentPaused`: only while the field still holds `expect`
+ */
+export function makeResidentsService({ triggersPath, redis = null, redisFn = null, fs = nodeFs, now = () => Date.now(), commandMs = RESIDENTS_COMMAND_MS } = {}) {
+  let client = redis;
+  let owned = false;
+  const valkey = () => {
+    if (client === null && typeof redisFn === "function") {
+      client = redisFn();
+      owned = true;
+      client?.on?.("error", () => {});
+    }
+    return client;
+  };
+  const none = { unreadable: "unavailable" };
+  return {
+    block: () => readResidentsBlock({ triggersPath, fs }),
+    async stored(name) {
+      return valkey() ? readStoredPause(valkey(), name, { boundMs: commandMs }) : none;
+    },
+    async read(names, { spendFor = [] } = {}) {
+      return valkey() ? readResidents(valkey(), names, { boundMs: commandMs, spendFor, now: now() }) : { residents: [], unreadable: "unavailable" };
+    },
+    async pause({ name, by }) {
+      return valkey() ? setResidentPaused(valkey(), name, { by, kind: "person", ifAbsent: true, now, boundMs: commandMs }) : { ok: false, ...none };
+    },
+    async resume({ name, expect }) {
+      return valkey() ? clearResidentPaused(valkey(), name, { expect, boundMs: commandMs }) : { ok: false, ...none };
+    },
+    dispose() {
+      if (!owned) return;
+      try {
+        client?.disconnect?.();
+      } catch {
+        // a dropped client has stopped mattering
+      }
+    },
+  };
+}
+
+/** The fleet's queue, whose pause (the kill switch) holds every resident, and a host's own, which holds that host's. */
+export const FLEET_QUEUE = "pi-jobs";
+export const hostQueueOf = (worker) => `${FLEET_QUEUE}@${worker}`;
+
+/**
+ * One resident as a switch judges it, from a row of the snapshot (`readResidentsView`'s, with its `entry`) or of a role's
+ * projection (`residentsForRole`, `agentResidents`): `{ name, host, state, reason, stored }`, `stored` whether a pause
+ * of its own is stored. `state` is `unknown` for a row whose worker's word was not read.
+ */
+function switchRowOf(row, view) {
+  const raw = row?.entry !== undefined;
+  return {
+    name: row?.name,
+    host: raw ? row.entry?.worker ?? null : row?.host ?? null,
+    state: raw ? residentStateOf(row, view) : row?.state ?? "unknown",
+    reason: (raw ? row.status?.reason : row?.reason) ?? null,
+    stored: Boolean(row?.paused),
+  };
+}
+
+/** Which of `queues` (`[{ queue, paused }]`, the snapshot's `queueCounts`) are paused, by name. */
+function pausedQueues(queues) {
+  return new Set((Array.isArray(queues) ? queues : []).filter((q) => q?.paused === true && typeof q.queue === "string").map((q) => q.queue));
+}
+
+const which = (names) => `${names.length === 1 ? "resident" : `${names.length} residents`} ${names.join(", ")}`;
+const verb = (names, one, many) => (names.length === 1 ? one : many);
+
+/**
+ * The lines a fleet or queue switch's preview adds for residents (issue #1136, the kill switch covers them,
+ * `DES-RESIDENT-SUPERVISOR` "Stop paths"): they name only the residents the switch reaches. `residents` is the
+ * snapshot's (`readResidentsView`'s `{ state, rows, unreadable }`); `queue` the one queue a queue switch flips (null:
+ * every queue, the fleet's switch); `queues` the snapshot's `queueCounts`, whose paused flags say what still holds a
+ * resident after a resume.
+ *
+ *   a pause    names the residents it stops: running, starting or restarting, on the hosts the queue covers (`pi-jobs`
+ *              covers every host, `pi-jobs@<worker>` that worker's), and not one whose own stored pause stops it anyway
+ *   a resume   names the residents the kill switch stopped that start again: never one with a pause of its own, or one
+ *              refused, which stay stopped; one whose other queue stays paused (`pi-jobs` while a host's queue is
+ *              resumed, or the host's while `pi-jobs` is) is named as still held by it
+ *
+ * Where what each resident's worker last said could not be read, the line names the residents the switch covers and
+ * says that which of them it reaches is not known. None where it reaches no resident, or there is none.
+ */
+export function residentsSwitchLines(residents, { paused, queue = null, queues = null }) {
+  const rows = (Array.isArray(residents?.rows) ? residents.rows : []).map((row) => switchRowOf(row, residents)).filter((r) => typeof r.name === "string" && r.host !== null);
+  const covered = rows.filter((r) => queue === null || queue === FLEET_QUEUE || queue === hostQueueOf(r.host));
+  if (covered.length === 0) return [];
+  const sorted = (list) => list.map((r) => r.name).sort();
+  if (Boolean(residents?.unreadable) || covered.some((r) => r.state === "unknown")) {
+    const names = sorted(covered);
+    return [paused ? `The kill switch covers residents: those of ${names.join(", ")} that run stop too, any forge credential withdrawn first; which of them run now could not be read` : `Residents may start again: those of ${names.join(", ")} the kill switch stopped start again from their entries as the triggers file reads then, and may spend; which of them it stopped could not be read`];
+  }
+  if (paused) {
+    const stops = sorted(covered.filter((r) => KEEPING.has(r.state) && !r.stored));
+    if (stops.length === 0) return [];
+    return [`The kill switch covers residents: ${which(stops)} ${verb(stops, "stops", "stop")} too, any forge credential withdrawn first, and ${verb(stops, "starts", "start")} again when the switch is resumed`];
+  }
+  // What stays paused once this resume is written: the fleet's switch resumes every queue.
+  const still = queue === null ? new Set() : new Set([...pausedQueues(queues)].filter((q) => q !== queue));
+  const holder = (r) => (still.has(FLEET_QUEUE) ? FLEET_QUEUE : still.has(hostQueueOf(r.host)) ? hostQueueOf(r.host) : null);
+  const stopped = covered.filter((r) => !r.stored && r.state === "paused" && r.reason === "kill-switch");
+  const starts = sorted(stopped.filter((r) => holder(r) === null));
+  const lines = starts.length === 0 ? [] : [`Residents start again: ${which(starts)}, stopped by the kill switch, ${verb(starts, "starts", "start")} again from ${verb(starts, "its entry", "their entries")} as the triggers file reads then, and may spend`];
+  const held = stopped.filter((r) => holder(r) !== null);
+  for (const q of [...new Set(held.map(holder))].sort()) {
+    const names = sorted(held.filter((r) => holder(r) === q));
+    lines.push(`${q === FLEET_QUEUE ? `The fleet's pause (${q})` : `The pause of ${q}`} still holds ${which(names)}: ${verb(names, "it stays", "they stay")} stopped until ${q} is resumed too`);
+  }
+  return lines;
+}
+
+/**
+ * The Fleet bar's line on residents (issue #1136): what the kill switch would do to them now, naming only those it
+ * reaches. Pause the fleet stops the residents that run (running, starting or restarting); Resume starts again those it
+ * holds (stopped by the kill switch, with no pause of their own). Null where it reaches none, or no row was read whole.
+ */
+export function residentsSwitchNote(residents) {
+  const rows = (Array.isArray(residents?.rows) ? residents.rows : []).map((row) => switchRowOf(row, residents)).filter((r) => typeof r.name === "string");
+  if (rows.length === 0) return null;
+  if (Boolean(residents?.unreadable ?? residents?.unknown) || rows.some((r) => r.state === "unknown")) return { unknown: rows.map((r) => r.name).sort() };
+  const stops = rows.filter((r) => KEEPING.has(r.state) && !r.stored).map((r) => r.name).sort();
+  const held = rows.filter((r) => !r.stored && r.state === "paused" && r.reason === "kill-switch").map((r) => r.name).sort();
+  return stops.length === 0 && held.length === 0 ? null : { stops, held };
+}
+
+/**
+ * Whether the fleet's kill switch holds a resident on `worker` now (issue #1136, `DES-RESIDENT-SUPERVISOR` "Stop
+ * paths"), from the queues' paused flags the console reads (`queueCounts`, `queueErrors`): `{ held: [queue, ...] }`
+ * naming the paused ones of `pi-jobs` and `pi-jobs@<worker>`, empty where neither is, or `{ unknown: true }` where one of
+ * the two was answered with an error, or no queue was read at all. A queue the read does not list does not exist yet,
+ * so it pauses nothing. Never judged from the status row: a row from a worker that has gone quiet says nothing of now.
+ */
+export function killSwitchOver(snapshot, worker) {
+  const rows = Array.isArray(snapshot?.queueCounts) ? snapshot.queueCounts : null;
+  if (rows === null || rows.length === 0) return { unknown: true };
+  const names = [FLEET_QUEUE, hostQueueOf(worker)];
+  const paused = pausedQueues(rows);
+  // A queue answered with an error counts as paused where its flag was still read (`queueErrorsPaused`), else unknown.
+  for (const e of queueErrorsOf(snapshot)) {
+    if (!names.includes(e.queue)) continue;
+    if (e.paused === undefined) return { unknown: true };
+    if (e.paused) paused.add(e.queue);
+  }
+  return { held: names.filter((q) => paused.has(q)) };
+}
+
+/** A stored pause's kind in words, for a preview and a card: a person's, an exit 2's or a crash loop's. */
+export function residentPauseKindWords(kind) {
+  if (kind === "person") return "a person's pause";
+  if (kind === "exit-2") return "it exited 2, a refusal a restart would not change";
+  if (kind === "crash-loop") return "a crash loop: it failed more often than its restart window allows";
+  return "a pause of a kind this console does not know";
+}
+
+/** The marker a secret reference is shown as, the confirm diff's (`confirm-view.mjs`): an entry's text names that one is there, not what. */
+const SECRET_SHOWN = "(a secret reference, not shown)";
+
+/**
+ * One entry as the triggers file holds it, as text for a person to read (issue #1136: the entry is shown with no edit
+ * control): its JSON as written, two spaces deep, with every `secrets` and `secretFiles` value replaced by the marker the
+ * confirm diff uses. Null where the file's text does not hold it.
+ */
+export function residentEntryText(text, name) {
+  let raw;
+  try {
+    raw = JSON.parse(text)?.residents?.[name];
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const shown = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, (key === "secrets" || key === "secretFiles") && value !== null && typeof value === "object" ? Object.fromEntries(Object.keys(value).map((k) => [k, SECRET_SHOWN])) : value]));
+  return JSON.stringify({ [name]: shown }, null, 2);
+}
+
+/**
+ * What a resident's own page reads beside the snapshot (issue #1136, `INT-CONSOLE-STATE-API`): the block from the
+ * triggers file (whether the name is in it: a name that is not is the page's 404), and only on the host its entry names
+ * its feed copy's newest lines and, for an operator's load, its audit rows. A console on another host reads no file of
+ * the resident's and names the host that has them. The entry's text is read for an operator's load alone. The page
+ * judges "here" again with the snapshot's lease and status hosts (`residentFilesHost`): an entry just moved, or a lease
+ * held elsewhere, names the host they point to rather than this host's files.
+ *
+ * `{ block: "read", known, host, here, selfHost, entry?, entryText?, feed?, audit? }`, or `{ block: "unreadable", code }`
+ * or `{ block: "invalid", newer }`. `feed` and `audit` are the worker's readers' answers (`{ lines }` / `{ rows }`, each
+ * with `absent: true` where its folder is not on this host, or `{ unreadable }`). Never throws.
+ */
+export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, selfHost = null, operator = false, fs = nodeFs, now = Date.now(), feedRead = readResidentFeedCopy, auditRead = readResidentAuditRows } = {}) {
+  const block = readResidentsBlock({ triggersPath, fs });
+  if (block.unreadable) return { block: "unreadable", code: block.unreadable };
+  if (block.invalid) return { block: "invalid", newer: block.newer === true };
+  const entry = Object.hasOwn(block.entries, name) ? block.entries[name] : null;
+  if (entry === null) return { block: "read", known: false };
+  const here = typeof selfHost === "string" && selfHost === entry.worker;
+  const out = { block: "read", known: true, host: entry.worker, here, selfHost: typeof selfHost === "string" ? selfHost : null, image: operator ? entry.image : null, command: operator ? entry.command : null };
+  if (operator) out.entryText = residentEntryText(block.text, name);
+  if (here) {
+    try {
+      out.feed = typeof residentsDir === "string" && residentsDir !== "" ? feedRead(residentsDir, name, { limit: 50, fs }) : { lines: null, unreadable: "unset" };
+    } catch (error) {
+      out.feed = { lines: null, unreadable: codeOf(error) };
+    }
+    if (operator) {
+      try {
+        out.audit = typeof logsDir === "string" && logsDir !== "" ? auditRead(logsDir, name, { limit: 50, fs, now: () => now }) : { rows: null, unreadable: "unset" };
+      } catch (error) {
+        out.audit = { rows: null, unreadable: codeOf(error) };
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Where a resident's own files are, judged by all three hosts that name it (issue #1136): the entry's `worker`, the
+ * lease holder and the worker that wrote its status. `{ here: true }` only where the files were read on this host and
+ * neither the lease nor the status points elsewhere; else `{ here: false, host, why }`, `host` the one they point to
+ * (the lease's first, then the status's, then the entry's) and `why` which one: `lease` or `status` where it disagrees
+ * with the entry, `entry` where the entry alone names another host. `r` is the page's row (`residentsForRole`'s or an
+ * agent's), `local` `readResidentLocal`'s answer.
+ */
+export function residentFilesHost(r, local) {
+  const lease = r?.lease?.host ?? null;
+  const status = r?.reportedBy ?? null;
+  const self = local?.selfHost ?? null;
+  if (local?.here === true && (lease === null || lease === self) && (status === null || status === self)) return { here: true };
+  if (lease !== null && lease !== local?.host) return { here: false, host: lease, why: "lease" };
+  if (status !== null && status !== local?.host) return { here: false, host: status, why: "status" };
+  return { here: false, host: local?.host ?? lease ?? status, why: "entry" };
+}
+
+/**
+ * The residents that need a person (issue #1136, Overview's Needs you): one stopped in a crash loop, one refused, and one
+ * stopped after an exit 2, each `{ name, state, reason, stored }` (`stored`, whether a pause of its own is stored, which
+ * its Resume clears). Takes the snapshot's residents or an agent's (`agentResidents`), whichever it is handed. A row
+ * Valkey did not answer for is not counted here: the residents' own page says it is not known.
+ */
+export function residentsNeedingAPerson(view) {
+  const rows = Array.isArray(view?.rows) ? view.rows : [];
+  return rows
+    .map((r) => ({ name: r.name, state: r.entry ? residentStateOf(r, view) : r.state, reason: (r.entry ? r.status?.reason : r.reason) ?? null, pausedKind: r.paused?.kind ?? null, stored: Boolean(r.paused) }))
+    .filter((r) => r.state === "crash-loop" || r.state === "refused" || (r.state === "paused" && (r.pausedKind === "exit-2" || r.reason === "exit-2")))
+    .map(({ name, state, reason, stored }) => ({ name, state, reason, stored }));
+}

@@ -50,6 +50,8 @@ import { makeAnswererService } from "../answerer-data.mjs";
 import { readAgentWritesToday } from "../agent-write-count.mjs";
 import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
+import { residentsDirPath } from "@edgehero/pi-dispatch/config";
+import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
@@ -973,6 +975,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+      // Issue #1136: a resident's page's own reads: the triggers file's block, and on the resident's own host its feed copy
+      // and audit rows (files alone; `readResidentLocal` says which host has them when this is not it).
+      residentLocal: (name, { operator = false, now: at = now() } = {}) => readResidentLocal({ name, triggersPath: side.paths.triggersPath, logsDir: config.logsDir, residentsDir: residentsDirPath(side.env), selfHost: m.readModel.doctorSelfName?.(side.env) ?? null, operator, fs, now: at }),
       setup: async ({ role, snapshot, within } = {}) => {
         const state = setup?.state(role ?? "operator", snapshot) ?? { enabled: false, reason: "host-setup-disabled", actions: [], providerKey: null, progress: [], allowlistCount: null };
         // Connections owns the allowlist reader; setup copies only its count, never a sample or secret.
@@ -1112,6 +1117,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1136: where a job this console removes before it ran writes its job lifecycle feed lines (`writer` console):
     // this host's logs folder, the one `/api/lifecycle-feed` reads.
     lifecycleFeed: operatorLifecycleFeed({ logsDir: config.logsDir, env: side.env, writer: "console", now }),
+    // Issue #1136: a resident's pause and resume, and the residents a fleet switch names: the triggers file's block, and the
+    // worker's own reads and writes of the pause hash over the console's held client.
+    residents: makeResidentsService({ triggersPath: side.paths.triggersPath, redis, fs, now }),
     grantsEnv: shellEnv,
     fleet,
     killSwitchPlanFn,

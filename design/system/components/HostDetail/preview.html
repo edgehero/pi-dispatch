@@ -1,4 +1,4 @@
-<!-- @dsCard group="Fleet" height=2120 width=1440 subtitle="One host in full: a stale beat, slots and budget with an orphaned hold and a waiter, its jobs, the last 7 days, its registry row and its doctor result" -->
+<!-- @dsCard group="Fleet" height=2160 width=1440 subtitle="One host in full: a stale beat, slots and budget with an orphaned hold and a waiter, its jobs, the last 7 days, its registry row and its doctor result" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -174,7 +174,7 @@
   <span class="hd-bud__v"><b>8</b> of 12 cores</span>
 </div>
   <div class="hd-key"><span><i class="hd-k hd-k--used"></i>promised to running jobs</span><span><i class="hd-k hd-k--held"></i>held by an orphaned container</span><span><i class="hd-k"></i>free</span></div>
-  <dl class="facts facts--1"><div class="fact"><dt>Budget</dt><dd>24 GiB and 12 cores <span class='note'>auto: the machine's 28 GiB less a 4 GiB reserve, and 13 cores less 1.</span></dd></div><div class="fact"><dt>Waiting for it</dt><dd><b>1 job</b>, gh-91d2 (api, 12 GiB, 4 cores). <span class='note'>Room is kept for the oldest waiter, so a smaller job that arrives later cannot take it.</span></dd></div><div class="fact"><dt>Project rules</dt><dd><span class='code'>billing</span> hostShare 50%, minJobs 1</dd></div><div class="fact"><dt>CPU reserve</dt><dd>held <span class='note'>Every job runs under pidispatch.slice, whose quota is the CPU budget.</span></dd></div><div class="fact"><dt>Old containers</dt><dd>listed <span class='note'>The worker counted the job containers left from before it started.</span></dd></div></dl>
+  <dl class="facts facts--1"><div class="fact"><dt>Budget</dt><dd>24 GiB and 12 cores <span class='note'>auto: the machine's 28 GiB less a 4 GiB reserve, and 13 cores less 1.</span></dd></div><div class="fact"><dt>Waiting for it</dt><dd><b>1 job</b>, gh-91d2 (api, 12 GiB, 4 cores). <span class='note'>Room is kept for the oldest waiter, so a smaller job that arrives later cannot take it.</span></dd></div><div class="fact"><dt>Project rules</dt><dd><span class='code'>billing</span> hostShare 50%, minJobs 1</dd></div><div class="fact"><dt>CPU reserve</dt><dd>held <span class='note'>Every job runs under pidispatch.slice, whose quota is the CPU budget.</span></dd></div><div class="fact"><dt>Old containers</dt><dd>listed <span class='note'>The worker counted the job containers left from before it started.</span></dd></div><div class="fact"><dt>Residents</dt><dd>None: no resident reserves anything from this budget now.</dd></div></dl>
   <p class="sect-h">Other words this card can show</p>
   <ul class="hd-words">
     <li><b>no memory budget</b> <span>the dimension is switched off (PI_HOST_MEMORY_BUDGET=off)</span></li>

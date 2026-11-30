@@ -1,4 +1,4 @@
-<!-- @dsCard group="Fleet" height=2630 width=1440 subtitle="Fleet part paused: two Valkeys that disagree, a refused fleet resume, a queue resume and a bulk retry in preview, the delayed count split where it can be" -->
+<!-- @dsCard group="Fleet" height=2710 width=1440 subtitle="Fleet part paused: two Valkeys that disagree, a refused fleet resume, a queue resume and a bulk retry in preview, the delayed count split where it can be" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -109,11 +109,11 @@
   <div class="titlebar__lead"><h1>Fleet</h1><p class="titlebar__sub">Queues, hosts and their health. Every pause, cancel and removal previews first.</p></div>
   
 </div>
-<section class="card fl-bar card--ring tone-attention" id="p-fleetbar" data-panel aria-labelledby="pp-bar-h">
+<section id="p-fleet-tabs" data-panel><nav class="tabs" aria-label="Fleet views"><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg>Residents</a></nav></section><section class="card fl-bar card--ring tone-attention" id="p-fleetbar" data-panel aria-labelledby="pp-bar-h">
   <div class="fl-bar__row">
     <span class="tile tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></span>
     <div class="fl-bar__t"><h2 id="pp-bar-h">Part paused: 2 of 4 queues are paused</h2>
-      <p class="muted">Some hosts' queues are paused and others are not. Nothing new starts on <span class="code">pi-jobs@build3</span> or <span class="code">pi-jobs@mini2</span>; <span class="code">pi-jobs</span> and <span class="code">pi-jobs@mini1</span> keep starting jobs.</p></div>
+      <p class="muted">Some hosts' queues are paused and others are not. Nothing new starts on <span class="code">pi-jobs@build3</span> or <span class="code">pi-jobs@mini2</span>; <span class="code">pi-jobs</span> and <span class="code">pi-jobs@mini1</span> keep starting jobs.</p><p class="muted">The kill switch holds resident triage: Resume starts it again. <a href="#">Residents</a></p></div>
     <div class="fl-bar__stats">
       <span><b>0</b> waiting</span><span class="tinted tone-attention"><b>3</b> in paused queues</span><span><b>2</b> active</span><span><b>6</b> delayed</span><span><b>2</b> held</span><span class="tinted tone-failed"><b>2</b> awaiting retry</span>
     </div>

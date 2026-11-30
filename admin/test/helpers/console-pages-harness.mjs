@@ -87,6 +87,9 @@ export const SHOTS = Object.freeze([
   ["fleet", "fleet", ""],
   ["host", "host", "name=build3"],
   ["venue", "venue", "name=podman"],
+  // Issue #1136: the Residents tab of Fleet and a resident's page, over the fixture's two residents.
+  ["residents", "residents", ""],
+  ["resident", "resident", "name=triage"],
   ["triggers", "triggers", ""],
   ["triggers-filtered", "triggers", "kind=comment"],
   ["trigger-check", "trigger-check", ""],
@@ -318,6 +321,7 @@ async function renderInChild() {
     waitState: await import("../../../worker/src/wait-state.mjs"),
     dollarBudget: await import("../../../worker/src/dollar-budget.mjs"),
     doctorResults: await import("../../../worker/src/doctor-results.mjs"),
+    residentState: await import("../../../worker/src/resident-state.mjs"),
   };
   const RM = await import("../../src/read-model.mjs");
   const { triggerListOf } = await import("../../src/trigger-list.mjs");
@@ -485,6 +489,8 @@ async function renderInChild() {
       auditVerify: () => ({ ...verifyConsoleAudit({ logsDir: paths.logs, withLast: true }), checkedAt: NOW }),
       subscriptions: () => RM.readSubscriptions({ subscriptionsPath: paths.subs }),
       configLocations: () => RM.configLocationsOf({ paths: fleetPaths, deploymentDir: work }),
+      // Issue #1136: a resident's page's own reads as serve wires them (`cli.mjs`), this host the residents' own.
+      residentLocal: async (name, { operator, now }) => (await import("../../src/residents-view.mjs")).readResidentLocal({ name, triggersPath: fleetPaths.triggersPath, logsDir: paths.logs, residentsDir: paths.residents, selfHost: LOCAL_HOST, operator, now }),
       env: { ...env, GITLAB_URL: "https://gitlab.example.com" },
       now: () => NOW,
     };
@@ -510,11 +516,11 @@ async function renderInChild() {
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "kimi-coding" && row.usage.includes("trigger")));
       }
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

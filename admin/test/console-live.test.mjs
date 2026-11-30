@@ -1854,7 +1854,7 @@ test("stateOf: the day's refusals beside its failures, each listed reason held t
 test("stateOf: the named fields only, numbers as numbers, no error text, no host path, and failedReason for an operator alone", () => {
   const op = stateOf(SNAPSHOT, "operator", { now: T0 });
   const viewer = stateOf(SNAPSHOT, "viewer", { now: T0 });
-  assert.deepEqual(Object.keys(op).sort(), ["active", "activeUnknown", "at", "budget", "counts", "dollars", "failed", "failures24h", "failures24hFloor", "fleetDegraded", "fleetError", "hosts", "parked", "parkedUnknown", "paused", "queueErrors", "queues", "refusals24h", "registryReadInPart", "role", "schedulerStallMax", "schedulers", "schedulersReadInPart", "unreadHosts", "unreadHostsMore", "version", "workers"]);
+  assert.deepEqual(Object.keys(op).sort(), ["active", "activeUnknown", "at", "budget", "counts", "dollars", "failed", "failures24h", "failures24hFloor", "fleetDegraded", "fleetError", "hosts", "parked", "parkedUnknown", "paused", "queueErrors", "queues", "refusals24h", "registryReadInPart", "residents", "role", "schedulerStallMax", "schedulers", "schedulersReadInPart", "unreadHosts", "unreadHostsMore", "version", "workers"]);
   assert.equal(op.version, 1, "the scripts' interface carries its version");
   assert.deepEqual(op.paused, { state: false, partial: true });
   assert.deepEqual(op.counts, { waiting: 3, active: 1, paused: 0, delayed: 2, failed: 4 });
@@ -2339,7 +2339,7 @@ test("integration: every real page renders through the server, and a real live s
   const viewer = await login(VIEW_TOKEN);
 
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
-    const path = name === "project" ? `${spec.path}?id=billing` : name === "run" ? `${spec.path}?id=job-1` : name === "watch-board" ? `${spec.path}?rule=shop` : name === "host" ? `${spec.path}?name=build3` : name === "venue" ? `${spec.path}?name=local` : name === "trigger" ? `${spec.path}?index=0` : spec.path;
+    const path = name === "project" ? `${spec.path}?id=billing` : name === "run" ? `${spec.path}?id=job-1` : name === "watch-board" ? `${spec.path}?rule=shop` : name === "host" ? `${spec.path}?name=build3` : name === "venue" ? `${spec.path}?name=local` : name === "resident" ? `${spec.path}?name=triage` : name === "trigger" ? `${spec.path}?index=0` : spec.path;
     const res = await send({ path, headers: { cookie: op } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 300)}`);
     assert.match(res.text, /<link rel="stylesheet" href="\/static\/console.css">|href="\/static\/console.css"/, `${path} links the stylesheet`);

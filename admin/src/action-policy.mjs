@@ -29,6 +29,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "queue-pause": rule("unattended", "A pause prevents new starts.", "dispatch_pause"),
   "fleet-resume": rule("confirm", "A pause has no owner; resuming can release a person's pause.", "dispatch_resume"),
   "queue-resume": rule("confirm", "A pause has no owner; resuming can release a person's pause.", "dispatch_resume"),
+  // Issue #1136: a resident's own pause and resume, as the fleet's: a pause stops it and spends nothing; a resume starts it
+  // from its entry as the triggers file reads then, and a model side spends again.
+  "resident-pause": rule("unattended", "A pause stops a resident and spends nothing.", "dispatch_resident_pause"),
+  "resident-resume": rule("confirm", "Resuming starts a resident from its current entry, and it may spend again.", "dispatch_resident_resume"),
   "cancel-active": rule("unattended", "Cancellation stops work without widening its authority.", "dispatch_cancel"),
   "cancel-queued": rule("unattended", "Removal prevents a queued start.", "dispatch_cancel"),
   "cancel-held": rule("unattended", "Removal prevents a held start.", "dispatch_cancel", "dispatch_wait_cancel"),

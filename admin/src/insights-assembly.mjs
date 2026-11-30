@@ -731,6 +731,21 @@ export const INSIGHTS_READ_MS = 2_500;
 export const INSIGHTS_CAPACITY_READ_MS = 2_000;
 
 /**
+ * Residents' share of memory (issue #1136, Spend's Capacity): what the live hosts' workers say their residents reserve
+ * (the registry rows' `residentMemMiB` and `residentCount`, integers as text), taken off each host's budget before any
+ * job is admitted. `{ count, memMiB, budgetMemMiB, hosts, readInPart }`, `budgetMemMiB` the reserving hosts' memory
+ * budgets added (null where one of them has its budget off or unread, so no share is given), or null where no host
+ * publishes a reservation above none. Numbers, so an agent's projection keeps them.
+ */
+export function residentsShareOf(rows, { readInPart = false } = {}) {
+  const int = (x) => (typeof x === "string" && /^\d{1,9}$/.test(x) ? Number(x) : Number.isSafeInteger(x) && x >= 0 ? x : null);
+  const reserving = (Array.isArray(rows) ? rows : []).map((h) => ({ memMiB: int(h?.residentMemMiB), count: int(h?.residentCount), budget: int(h?.budgetMemMiB) })).filter((h) => h.memMiB !== null && h.count !== null && h.count > 0);
+  if (reserving.length === 0) return null;
+  const sum = (key) => reserving.reduce((n, h) => n + h[key], 0);
+  return { count: sum("count"), memMiB: sum("memMiB"), budgetMemMiB: reserving.every((h) => h.budget !== null) ? sum("budget") : null, hosts: reserving.length, readInPart: readInPart === true };
+}
+
+/**
  * Console-only assemblies (#749). Each route reads its own slices, so an unavailable capacity report cannot spoil
  * Breakdown and an operator's plan text is never even read for a viewer. The old static export stays unchanged.
  * `reads` injects the I/O boundaries for tests; every fallback names its failed slice instead of inventing zero.
@@ -781,6 +796,9 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     // Slot context is a current registry fact, not a sum of separately timed recorded capacities.
     const slots = reportHosts.map((host) => Number(byName.get(host.name)?.concurrency));
     out.capacity.totalSlots = !out.capacity.venuesUnreadable && slots.length > 0 && slots.every((n) => Number.isSafeInteger(n) && n > 0) && Number.isSafeInteger(slots.reduce((sum, n) => sum + n, 0)) ? slots.reduce((sum, n) => sum + n, 0) : null;
+    // Issue #1136: residents' share of memory, from the same registry rows (`residentsShareOf`). Not `residents`, the
+    // snapshot's field, which an agent's projection rebuilds as the residents themselves.
+    out.capacity.residentsShare = live === null ? null : residentsShareOf(live, { readInPart: Boolean(registry?.incomplete) });
     return out;
   }
   if (view === "budget-split") {

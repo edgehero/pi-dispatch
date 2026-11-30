@@ -1,7 +1,7 @@
 {
   "card": "FleetPartPaused",
   "pr": 6,
-  "words": "df28c98944d954e5174778ebc88c2ca679d8fa319067261d5b1e82646e1bdbda",
+  "words": "314a40da6465e9e3ca04ba5dd52dd8d7c3d0041fa6eb4d0fab6320da7659902a",
   "elements": [
     {"el":"p-fleetbar","kind":"panel","status":"new","source":"admin/src/console/panels/fleet.mjs#fleetBar","golden":["panels/fleet-part-paused.operator"],"shows":["class=\"fl-bar__stats\"","awaiting retry"]},
     {"el":"p-queues","kind":"panel","status":"new","source":"admin/src/console/panels/fleet.mjs#fleetQueues","golden":["panels/fleet-part-paused.operator"],"shows":["Waiting","Active","Delayed","Paused","Failed"]},
@@ -41,6 +41,9 @@
     {"el":"Delayed jobs described by their worker-recorded reason instead of undifferentiated","kind":"readme","status":"new","panel":"p-delayed","source":"admin/src/console/panels/fleet.mjs#fleetDelayed","golden":["panels/fleet-part-paused.operator"],"shows":["reason their worker recorded","host budget (memory)","What can delay a job"],"reason":"#748 explicitly replaces the card’s undifferentiated remainder with the recorded reasons and lists every read row within the reader bounds."},
     {"el":"fleet-read-only.operator","kind":"state","status":"new","source":"admin/src/console/shell.mjs#shellHtml","golden":["panels/fleet-read-only.operator"],"shows":["This console is read-only","every change is refused"]},
     {"el":"fleet-empty.viewer","kind":"state","status":"new","panel":"p-hosts","source":"admin/src/console/panels/fleet.mjs#fleetHosts","golden":["panels/fleet-empty.viewer"],"shows":["No host is registered."]},
-    {"el":"Delayed paired with Queues","kind":"readme","status":"illustrative","reason":"the page leads with Active, which is what a person is most likely to act on"}
+    {"el":"Delayed paired with Queues","kind":"readme","status":"illustrative","reason":"the page leads with Active, which is what a person is most likely to act on"},
+    {"el":"p-fleet-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#fleetTabs","golden":["panels/fleet-part-paused.operator"],"shows":["Fleet views","/fleet/residents"]},
+    {"el":"**The tabs.** Fleet and Residents, as on FleetScreen; Fleet is current.","kind":"readme","status":"new","panel":"p-fleet-tabs","source":"admin/src/console/panels/residents.mjs#fleetTabs","golden":["panels/fleet-part-paused.operator"],"shows":["Residents","aria-current=\"page\""]},
+    {"el":"**Residents.** The bar names the residents the kill switch holds: triage on mini2, stopped while `pi-jobs@mini2` is paused, starts again when it resumes; labeler, stopped by its crash loop's own pause, is not named.","kind":"readme","status":"new","panel":"p-fleetbar","source":"admin/src/console/panels/residents.mjs#fleetResidentsNote","golden":["panels/fleet-residents-held.operator"],"shows":["The kill switch holds residents","Resume starts them again"]}
   ]
 }

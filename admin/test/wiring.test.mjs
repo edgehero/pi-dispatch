@@ -351,7 +351,7 @@ const WRITE_TOOLS = ["dispatch_trigger_fire", "dispatch_set", "dispatch_trigger_
 test("registers exactly the read/control/enqueue/write tools, and never a raw-log tool", async () => {
   const { calls } = await loadRegistered();
   const names = calls.registerTool.map((t) => t.name).sort();
-  assert.equal(calls.registerTool.length, 42, "all forty-two documented tools");
+  assert.equal(calls.registerTool.length, 44, "all forty-four documented tools");
   assert.deepEqual(names, [
     "dispatch_allocation_revert",
     "dispatch_allocations",
@@ -379,6 +379,8 @@ test("registers exactly the read/control/enqueue/write tools, and never a raw-lo
     "dispatch_projects",
     "dispatch_remove_failed",
     "dispatch_rerun",
+    "dispatch_resident_pause",
+    "dispatch_resident_resume",
     "dispatch_resume",
     "dispatch_retry_failed",
     "dispatch_run",

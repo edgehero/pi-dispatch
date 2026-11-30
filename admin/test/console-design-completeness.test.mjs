@@ -28,10 +28,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   DispatchersScreen: "Proposed by #776; grew from #735, outside #751.",
   DispatcherScreen: "Proposed by #776; grew from #735, outside #751.",
-  ResidentsScreen: "#1136 planned, its job lifecycle feed built: residents as a tab of Fleet; no console route until its console change.",
-  ResidentDetail: "#1136 planned, its job lifecycle feed built: one resident's page; no console route until its console change.",
-  ResidentsViewer: "#1136 planned, its job lifecycle feed built: the Residents tab as a viewer sees it; no console route until its console change.",
-  ResidentsPhone: "#1136 planned, its job lifecycle feed built: the Residents tab on a phone; no console route until its console change.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {

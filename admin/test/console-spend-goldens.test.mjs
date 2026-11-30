@@ -35,6 +35,7 @@ const expected = {
   "spend-capacity-no-time.viewer": ["No time in this window yet"],
   "spend-capacity-unreadable.viewer": ["Capacity not read", "The other Spend views still work."],
   "spend-capacity-truncated.viewer": ["Incomplete history", "Missing time is drawn as no data and is never counted as idle."],
+  "spend-capacity-residents.viewer": ["Promised memory", "Residents: 1 reserves 1 GiB, taken off the budget before any job is admitted."],
   "spend-breakdown.viewer": ["Window spend", "Settled run records only", "Where these numbers come from"],
   "spend-breakdown-unreadable.viewer": ["Costs could not be read"],
   "spend-breakdown-triggers-unread.viewer": ["The triggers file could not be read, so this spend is not split by trigger."],

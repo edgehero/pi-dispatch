@@ -67,6 +67,8 @@ import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendDescription } from "./panels/spend.mjs";
+import { fleetTabs, residentAudit, residentBeatKpi, residentEgress, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentTabs, residentTitleEnd, residentsCount, residentsList, residentsNeeds, residentsReserved, residentsRunning, residentsSpend, residentsStates, residentsTabs, residentsViewer } from "./panels/residents.mjs";
+import { readResidentLocal, residentNameRefusal } from "../residents-view.mjs";
 import { errorPage, forbiddenContent, peopleOnlyContent } from "./error-pages.mjs";
 import {
   auditLog,
@@ -171,6 +173,9 @@ export const PAGES = Object.freeze({
   fleet: Object.freeze({ path: "/fleet", auth: "viewer", live: true, title: "Fleet", nav: "Fleet", icon: "fleet" }),
   host: Object.freeze({ path: "/fleet/host", auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet" }),
   venue: Object.freeze({ path: "/fleet/venue", auth: "viewer", live: false, title: VENUE_LABEL, nav: null, icon: "fleet" }),
+  // Issue #1136: residents, a tab of Fleet, and one resident's page.
+  residents: Object.freeze({ path: "/fleet/residents", auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet" }),
+  resident: Object.freeze({ path: "/fleet/resident", auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet" }),
   trigger: Object.freeze({ path: "/config/trigger", auth: "viewer", live: false, title: "Trigger", nav: null, icon: "config" }),
   triggers: Object.freeze({ path: "/triggers", auth: "viewer", live: false, title: "Triggers", nav: "Triggers", icon: "bolt" }),
   "trigger-check": Object.freeze({ path: "/triggers/check", auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt" }),
@@ -209,7 +214,10 @@ const PAGE_PANELS = Object.freeze({
   parked: [["p-questions", parkedQuestions]],
   "answer-rules": [["p-questions", parkedQuestions]],
   ...SPEND_PANELS,
-  fleet: [["p-fleetbar", fleetBar], ["p-queues", fleetQueues], ["p-active", fleetActive], ["p-held", fleetHeld], ["p-failed", fleetFailed], ["p-delayed", fleetDelayed], ["p-schedules", fleetSchedulers], ["p-hosts", fleetHosts], ["p-doctor", fleetDoctor], ["p-venues", fleetVenues]],
+  fleet: [["p-fleet-tabs", () => fleetTabs("fleet")], ["p-fleetbar", fleetBar], ["p-queues", fleetQueues], ["p-active", fleetActive], ["p-held", fleetHeld], ["p-failed", fleetFailed], ["p-delayed", fleetDelayed], ["p-schedules", fleetSchedulers], ["p-hosts", fleetHosts], ["p-doctor", fleetDoctor], ["p-venues", fleetVenues]],
+  // Issue #1136: the Residents tab, and one resident's page (`panels/residents.mjs`).
+  residents: [["p-rs-tabs", residentsTabs], ["p-rs-viewer", residentsViewer], ["p-rs-count", residentsCount], ["p-rs-running", residentsRunning], ["p-rs-spend", residentsSpend], ["p-rs-reserved", residentsReserved], ["p-rs-needs", residentsNeeds], ["p-rs-list", residentsList], ["p-rs-states", residentsStates]],
+  resident: [["p-rd-tabs", residentTabs], ["p-rd-segment", residentSegmentKpi], ["p-rd-spend", residentSpendKpi], ["p-rd-beat", residentBeatKpi], ["p-rd-restarts", residentRestartsKpi], ["p-rd-segments", residentSegments], ["p-rd-feed", residentFeed], ["p-rd-holds", residentHolds], ["p-rd-egress", residentEgress], ["p-rd-entry", residentEntry], ["p-rd-audit", residentAudit]],
   host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostdoctor", hostDoctor]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
@@ -272,7 +280,9 @@ const PAGE_LAYOUT = Object.freeze({
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
   trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-kinds", "p-trigger-change"] }] }],
   "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
-  fleet: [{ cls: "stack", items: ["p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
+  fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
+  residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer"] }, { cls: "cards-4", items: ["p-rs-count", "p-rs-running", "p-rs-spend", "p-rs-reserved"] }, { cls: "stack", items: ["p-rs-needs", "p-rs-list", "p-rs-states"] }],
+  resident: [{ cls: "stack", items: ["p-rd-tabs"] }, { cls: "cards-4", items: ["p-rd-segment", "p-rd-spend", "p-rd-beat", "p-rd-restarts"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-rd-segments", "p-rd-feed"] }, { cls: "stack", items: ["p-rd-holds", "p-rd-egress"] }] }, { cls: "stack", items: ["p-rd-entry", "p-rd-audit"] }],
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostdoctor"] }] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
@@ -334,6 +344,8 @@ const PAGE_PARAMS = Object.freeze({
   "insights-breakdown": ["range", "project", "whatif", "flow", "paths"],
   "insights-flows": ["range", "project", "view", "paths", "select"],
   fleet: [],
+  residents: [],
+  resident: ["name"],
   host: ["name"],
   venue: ["name"],
   config: [],
@@ -451,6 +463,15 @@ export function parsePageQuery(name, searchParams) {
       if (value === null) return { refusal: `the ${name} page needs ?name=` };
       if (name === "host" && !WORKER_NAME_RE.test(value)) return { refusal: "name must be a worker name (letters, digits, '.', '_', '-', at most 64 characters)" };
       if (name === "venue" && !BACKEND_NAMES.includes(value)) return { refusal: `name must be one of ${BACKEND_NAMES.join(", ")}` };
+      return { query: Object.freeze({ name: value }) };
+    }
+    case "resident": {
+      // Issue #1136: the worker's name rule, before any read: a name that is no resident's name is refused here, and one
+      // the triggers file does not hold is the page's own 404.
+      const value = one("name");
+      if (value === null) return { refusal: "the resident page needs ?name=" };
+      const why = residentNameRefusal(value);
+      if (why !== null) return { refusal: why };
       return { query: Object.freeze({ name: value }) };
     }
     case "watch":
@@ -581,7 +602,7 @@ export function pageQueryString(name, query) {
   } else if (name === "runs") {
     for (const k of [...RUN_FILTER_FIELDS, "touched", "days", "scope"]) if (q.filter?.[k] !== undefined) p.set(k, q.filter[k]);
     if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
-  } else if ((name === "host" || name === "venue") && q.name) p.set("name", q.name);
+  } else if ((name === "host" || name === "venue" || name === "resident") && q.name) p.set("name", q.name);
   else if ((name === "run" || name === "project") && q.id) p.set("id", q.id);
   else if (name.startsWith("insights")) {
     for (const k of PAGE_PARAMS[name]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
@@ -664,6 +685,8 @@ export const PAGE_READS = Object.freeze({
   "insights-breakdown": ["insights", "parkedCount"],
   "insights-flows": ["insights", "parkedCount"],
   fleet: ["snapshot", "waiting"],
+  residents: ["snapshot"],
+  resident: ["snapshot", "residentLocal"],
   host: ["snapshot", "waiting", "hostCapacity"],
   venue: ["snapshot"],
   config: ["snapshot"],
@@ -1475,10 +1498,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       },
     ]);
   };
+  // Issue #1136: a resident's page reads the triggers file's block (whether the name is one) and, on the resident's own host
+  // only, its feed copy and, for an operator's load, its audit rows and its entry's text (`readResidentLocal`). Files
+  // alone, so nothing here asks Valkey, started beside the others; never for an agent, whose page holds none of them.
+  const residentLocalRead = async () => {
+    if (reads.includes("residentLocal") && typeof deps.residentLocal === "function" && who?.role !== "agent") {
+      const operator = who?.role === "operator" || who?.live === true && who?.role === undefined;
+      try { data.residentLocal = await deps.residentLocal(q.name, { operator, now }); }
+      catch { data.residentLocal = null; }
+    }
+  };
   await together([
     watchRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentLocalRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the
@@ -1649,6 +1682,24 @@ export function runToldOf(data) {
  * (the route table refuses that first; this is the belt, and it draws no panel). A run page some place shows a run for
  * is 200, a queued job's included.
  */
+/**
+ * Whether a resident's page asks for a name the triggers file does not hold (issue #1136): only where the file was read
+ * and loaded (`readResidentLocal`), so a file that could not be read is never a resident "not found".
+ */
+function residentAbsent(data, name) {
+  const local = data?.residentLocal;
+  if (local && local.block === "read") return local.known === false;
+  // An agent's page reads no file: the snapshot's block, where it was read whole, says the same.
+  const rs = data?.snapshot?.residents;
+  return Boolean(rs) && (rs.state === "none" || rs.state === "read") && !local && !(rs.rows ?? []).some((r) => r?.name === name);
+}
+
+/** A resident's page's line under its title: its purpose, for those who may read it. */
+function residentDescription(view) {
+  const row = view?.data?.snapshot?.residents?.rows?.find((r) => r?.name === view?.query?.name);
+  return view?.role !== "agent" && typeof row?.entry?.purpose === "string" ? row.entry.purpose : "A long-running service, supervised by its worker outside the job slots.";
+}
+
 export async function renderPage(name, ctx) {
   if (!Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const meta = PAGES[name];
@@ -1668,6 +1719,10 @@ export async function renderPage(name, ctx) {
   if (name === "project" && ctx?.data?.projectView?.state === "missing") {
     return errorPage({ kind: "no-project", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme });
   }
+  // Issue #1136: a name the triggers file's residents block does not hold, the file read and loaded, is the page's own 404.
+  if (name === "resident" && residentAbsent(ctx?.data, ctx?.query?.name)) {
+    return errorPage({ kind: "no-resident", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme });
+  }
   const panels = panelFragments(name, ctx);
   // The run detail's live transcript (issue #643) is a section of its own, never a panel: a panel is what the hub
   // renders and swaps, and the transcript's entries are appended by the browser from the operator's own stream.
@@ -1681,12 +1736,12 @@ export async function renderPage(name, ctx) {
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
   const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : null;
-  const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : {});
+  const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;
   const body = shellHtml(name, ctx, html`${["runs", "zero-touch", "sandboxes"].includes(name) ? zeroTouchTabs(viewOf(name, ctx)) : name.startsWith("insights") ? spendTabs(viewOf(name, ctx)) : null}${ctx?.query?.becauseRun ? html`<p class="note">Configuration fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero.", end: zeroTouchControls(viewOf(name, ctx)) } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
   const status = name === "project" && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;
-  return { status, html: page({ title: `pi-dispatch console: ${["host", "venue"].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null }) };
+  return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "resident"].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null }) };
 }

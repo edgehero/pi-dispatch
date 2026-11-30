@@ -33,6 +33,14 @@ export const RESIDENT_BUDGET_PREFIX = "resident:budget:";
 
 /** The status key's life: the next tick writes it again, and a resident nobody supervises drops out within a day. */
 export const RESIDENT_STATUS_TTL_MS = 86_400_000;
+/**
+ * How old a status row may be before a reader shows it as what its worker last said, not as now (issue #1136, the
+ * console). The supervisor writes it at the end of every resident's step, once a tick (`RESIDENT_TICK_MS`, 5 s), and a
+ * step may hold the next one back by its longest wait (a stop's 30 s grace, then a settlement's bounded calls). A minute
+ * is twelve ticks: past that, at least three writes are missed even behind the longest step, so the worker or its Valkey
+ * link is gone, and a heartbeat age or an uptime read from the row would be a frozen number. A test pins it to the tick.
+ */
+export const RESIDENT_STATUS_STALE_MS = 60_000;
 /** How many segment summaries the list keeps. */
 export const RESIDENT_SEGMENTS_MAX = 20;
 /** The segments' and the budget days' life: the run budget ledger's 35 days (`RUN_BUDGET_TTL_MS`), so neither outlives the hash it describes. */
@@ -95,10 +103,12 @@ export function parsePausedRow(value) {
 /**
  * Stop `name` with a stored pause: `{ by, kind }` at `now()`. With `lease` (the supervisor's `exit-2` and `crash-loop`),
  * the write runs behind its fence and a holder that lost its lease writes nothing (`{ ok: false, fenced: true }`).
- * Without one (a person's pause, the CLI's and the console's), a plain `HSET`. Returns `{ ok: true, row }`, or
- * `{ ok: false, ... }` saying why; never throws for Valkey.
+ * Without one (a person's pause, the CLI's and the console's), a plain `HSET`, or with `ifAbsent` an `HSETNX` (the
+ * console's): a pause already stored, a crash loop's written since the caller read the hash among them, is never written
+ * over, and the answer says so (`{ ok: false, exists: true }`). Returns `{ ok: true, row }`, or `{ ok: false, ... }`
+ * saying why; never throws for Valkey.
  */
-export async function setResidentPaused(redis, name, { by, kind, lease = null, now = () => Date.now(), boundMs = RESIDENT_STATE_BOUND_MS }) {
+export async function setResidentPaused(redis, name, { by, kind, lease = null, ifAbsent = false, now = () => Date.now(), boundMs = RESIDENT_STATE_BOUND_MS }) {
 	if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
 	const row = parsePausedRow({ by, kind, at: new Date(now()).toISOString() });
 	if (row === null) throw new TypeError("a pause is { by, kind } with kind one of RESIDENT_PAUSE_KINDS");
@@ -108,6 +118,7 @@ export async function setResidentPaused(redis, name, { by, kind, lease = null, n
 		return out.ok ? { ok: true, row } : out;
 	}
 	try {
+		if (ifAbsent) return Number(await bounded(redis.hsetnx(RESIDENT_PAUSED_KEY, name, text), boundMs)) === 1 ? { ok: true, row } : { ok: false, exists: true };
 		await bounded(redis.hset(RESIDENT_PAUSED_KEY, name, text), boundMs);
 		return { ok: true, row };
 	} catch (error) {

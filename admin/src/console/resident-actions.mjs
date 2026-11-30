@@ -1,0 +1,213 @@
+/**
+ * A resident's pause and resume (issue #1136, `INT-CONSOLE-AUDIT-LOG` "Residents", `REQ-OPERATOR-CONSOLE-ACTIONS`): two
+ * entries of the console's one action table, previewed and confirmed through its one pipeline (`actions.mjs`), each
+ * confirm through `auditedWrite`, so a pause or resume that cannot be audited does not happen. Each audit row is a
+ * `write` row whose `kind` names it.
+ *
+ *   resident-pause   unattended, as `fleet-pause` is: a pause stops a resident and spends nothing. It stores the worker's
+ *                    own pause row (`setResidentPaused`, kind `person`, `by` the console's name for whoever confirmed it),
+ *                    set-if-absent, which the resident's supervisor reads on its next tick: it withdraws a forge
+ *                    credential first, then stops the container (a model key leaves with it). A resident already stopped
+ *                    by a stored pause is left as it is, a crash loop's written between the read and the write included.
+ *   resident-resume  confirm, as `fleet-resume` is: resuming starts a resident from its entry as the triggers file reads
+ *                    then, and a model side spends again. It clears the stored pause, whatever its kind, only while the
+ *                    field still holds the row the preview showed (`clearResidentPaused` with `expect`): a pause that
+ *                    changed since the preview is refused, and nothing is cleared. It is refused whenever the fleet's
+ *                    kill switch holds the resident (`pi-jobs`, or its host's `pi-jobs@<worker>`, paused, read from the
+ *                    queues' paused flags, never from a status row), whether or not a pause of its own is stored:
+ *                    clearing that pause would start nothing, and Fleet's resume is the one that does.
+ *
+ * Both read through `ctx.a.residents` (`residents-view.mjs` `makeResidentsService`), which the console and a tool wire;
+ * neither writes the `residents` block, which only a person changes, in the triggers file.
+ */
+import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
+import { killSwitchOver, residentNameRefusal, residentPauseKindWords } from "../residents-view.mjs";
+import { utcText } from "./panels/common.mjs";
+
+/** A preview whose read of the pause hash Valkey did not answer: nothing is written at a preview, so nothing was changed. */
+export const RESIDENT_PAUSE_UNREAD = "the deployment's Valkey did not answer the read of the resident's pause, so this could not be previewed; nothing was changed; try again";
+
+/** A resume whose read of the queues' paused flags did not answer: whether the kill switch holds it is not known. */
+export const RESIDENT_KILL_SWITCH_UNREAD = "the deployment's Valkey did not answer the read of the fleet's queues, so whether the kill switch holds this resident is not known; nothing was changed; try again";
+/** The bound on that read, the console's one snapshot bound. */
+const KILL_SWITCH_READ_MS = 10_000;
+
+const NEEDS = Object.freeze(["residents"]);
+const RESUME_NEEDS = Object.freeze(["residents", "fleet"]);
+const usd = (micros) => `$${formatMicros(micros)}`;
+const codeOf = (e) => (typeof e === "string" && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(e) ? e : "error");
+
+/** The name the body gives, or the refusal: the worker's name rule, before any read. */
+function nameOf(body) {
+  const name = body?.name;
+  const why = residentNameRefusal(name);
+  return why === null ? { name } : { refusal: `${why}; nothing was changed` };
+}
+
+/** The entry the triggers file holds for `name`, or the refusal saying why there is none to act on. */
+function entryOf(ctx, name) {
+  const block = ctx.a.residents.block();
+  if (block.unreadable) return { refusal: `the triggers file could not be read (${block.unreadable}), so whether ${name} is a resident is not known; nothing was changed`, status: 503 };
+  if (block.invalid) return { refusal: `the triggers file does not load${block.newer ? ": a newer pi-dispatch wrote it" : ""}, so its residents are not known here; nothing was changed`, status: 503 };
+  if (!Object.hasOwn(block.entries, name)) return { refusal: `no resident is named ${name} in the triggers file; nothing was changed`, status: 404 };
+  return { entry: block.entries[name], entries: block.entries };
+}
+
+/** Who the console says confirmed a write, as a pause row's `by` takes it: the session's name, or the console's word. */
+function byOf(ctx) {
+  const name = typeof ctx.session?.name === "string" ? ctx.session.name : "";
+  return name !== "" && name.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : "console";
+}
+
+/**
+ * What a model side's resume spends today, in one line, from its day's ledger read (`readResidents` with `spendFor`).
+ * Whether the day is spent is the ledger's own mark (`spent`), never the amounts: a spent day may have money left over,
+ * and a day whose segment still holds its key has none left without being spent.
+ */
+function spendLine(entry, spend) {
+  const hold = entry.dayHoldMicros;
+  if (spend?.spent === true) return `Today's (UTC ${spend.day}) ${usd(hold)} day hold is spent, so it starts again without its model key until 00:00 UTC, when a new ${usd(hold)} hold opens`;
+  if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
+    return `It starts spending again against today's ${usd(hold)} day hold; what is left of it could not be read (${spend?.unreadable ? codeOf(spend.unreadable) : "unknown"}), so it may spend up to ${usd(hold)} before 00:00 UTC`;
+  }
+  const left = Math.max(0, hold - spend.settledMicros - spend.heldMicros);
+  return `It can spend up to ${usd(left)} left today (UTC ${spend.day}) of its ${usd(hold)} day hold (settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)})`;
+}
+
+/**
+ * Whether the fleet's kill switch holds a resident on `worker` now (`killSwitchOver`), from the fleet's snapshot: the
+ * queues' paused flags the console reads, under the console's snapshot bound. `{ held: [queue, ...] }` or `{ unknown }`.
+ */
+async function killSwitchRead(ctx, worker) {
+  if (typeof ctx.a.fleet?.snapshot !== "function") return { unknown: true };
+  let timer;
+  try {
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, ctx.a.residentKillSwitchMs ?? KILL_SWITCH_READ_MS, null);
+      timer.unref?.();
+    });
+    const snapshot = await Promise.race([Promise.resolve().then(() => ctx.a.fleet.snapshot({ switchQueues: true })), late]);
+    return snapshot ? killSwitchOver(snapshot, worker) : { unknown: true };
+  } catch {
+    return { unknown: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const RESIDENT_ACTIONS = [
+  {
+    name: "resident-pause",
+    kind: "resident-pause",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    async preview(body, ctx) {
+      const named = nameOf(body);
+      if (named.refusal) return named;
+      const { name } = named;
+      const found = entryOf(ctx, name);
+      if (found.refusal) return found;
+      const stored = await ctx.a.residents.stored(name);
+      if (stored.unreadable) return { refusal: RESIDENT_PAUSE_UNREAD, status: 503, state: "valkey" };
+      if (stored.row) return { unchanged: `${name} is already paused: ${residentPauseKindWords(stored.row.kind)}, by ${stored.row.by} at ${utcText(Date.parse(stored.row.at))}; nothing was changed` };
+      return {
+        target: name,
+        payload: { name },
+        summary: [
+          `Pause resident ${name}: its worker stops it on its next tick, withdrawing any forge credential first (a model key leaves with its container), and it stays stopped until a person resumes it`,
+          `It runs on ${found.entry.worker}; a pause spends nothing`,
+          "Resume needs Confirm, and starts it again from its entry as the triggers file reads then",
+          "Audited as resident-pause",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { name } = entry.payload;
+      // Set-if-absent: a pause stored since the preview (a crash loop, another person's), even one written after this
+      // write's own read, is never written over with this one; the refusal names its kind.
+      const out = await ctx.a.residents.pause({ name, by: byOf(ctx) });
+      if (out?.ok) return { ok: true };
+      if (out?.exists) {
+        const stored = await ctx.a.residents.stored(name);
+        return { invalid: `${name} is already paused${stored.row ? `: ${residentPauseKindWords(stored.row.kind)}, stored since the preview` : ", by a pause stored since the preview"}; nothing was changed` };
+      }
+      // The pause was sent and not answered within its bound: it may or may not be stored.
+      return { invalid: `Valkey did not answer the pause (${codeOf(out?.unreadable)}), so ${name} may or may not be paused: look at Residents before trying again`, partial: true };
+    },
+  },
+  {
+    name: "resident-resume",
+    kind: "resident-resume",
+    paid: true,
+    bulk: false,
+    needs: RESUME_NEEDS,
+    async preview(body, ctx) {
+      const named = nameOf(body);
+      if (named.refusal) return named;
+      const { name } = named;
+      const found = entryOf(ctx, name);
+      if (found.refusal) return found;
+      const { entry } = found;
+      const stored = await ctx.a.residents.stored(name);
+      if (stored.unreadable) return { refusal: RESIDENT_PAUSE_UNREAD, status: 503, state: "valkey" };
+      // The kill switch is never stored, and its worker reads it before any pause of the resident's own: while it holds,
+      // clearing that pause would start nothing. Judged from the queues' paused flags, never the status row, which a
+      // worker that has gone quiet left as it last wrote it.
+      const kill = await killSwitchRead(ctx, entry.worker);
+      if (kill.unknown) return { refusal: RESIDENT_KILL_SWITCH_UNREAD, status: 503, state: "valkey" };
+      if (kill.held.length > 0) {
+        const queues = kill.held.join(" and ");
+        return { refusal: `${name} is held by the fleet's kill switch (${queues} ${kill.held.length === 1 ? "is" : "are"} paused)${stored.row ? `, beside a pause of its own (${residentPauseKindWords(stored.row.kind)})` : ", not by a pause of its own"}: resuming it here would start nothing. Resume ${kill.held.length === 1 ? "that queue" : "those queues"} from Fleet${stored.row ? ", then resume it here" : ""}; nothing was changed` };
+      }
+      if (!stored.row) return { unchanged: `${name} has no stored pause; nothing was changed` };
+      const row = stored.row;
+      let spend = null;
+      if (entry.side === "model") {
+        const read = await ctx.a.residents.read([name], { spendFor: [name] });
+        spend = read?.residents?.[0]?.spend ?? { unreadable: read?.unreadable ?? "unknown" };
+      }
+      const how = entry.side === "model" ? spendLine(entry, spend) : entry.side === "writer" ? `It gets its forge token again (profile ${entry.forge.profile} on ${entry.forge.host}) and calls no model` : "It holds no credential and calls no model";
+      return {
+        target: name,
+        payload: { name, expect: row.raw },
+        summary: [
+          `Resume resident ${name}, from its entry as the triggers file reads now`,
+          // The pause's time as the console writes one (date, minute, the zone named), never the stored ISO.
+          `It is stopped by a stored pause: ${residentPauseKindWords(row.kind)}, by ${row.by} at ${utcText(Date.parse(row.at))}`,
+          `Admits ${name} from its entry in the triggers file as it reads now (entry ${residentEntryDigest(entry).slice(0, 12)}), so an entry narrowed while it was stopped comes back narrow; its restarts count from 0`,
+          how,
+          `Clears only ${name}'s pause, and only if it is still the one shown here; the fleet's queues and the other residents are unchanged`,
+          "Audited as resident-resume",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { name, expect } = entry.payload;
+      const out = await ctx.a.residents.resume({ name, expect });
+      if (out?.ok) return { ok: true };
+      if (out?.changed) return { invalid: `${name}'s pause changed since the preview (another person or its worker wrote it), so nothing was cleared: preview the resume again to see it` };
+      return { invalid: `Valkey did not answer the resume (${codeOf(out?.unreadable)}), so ${name} may or may not be resumed: look at Residents before trying again`, partial: true };
+    },
+  },
+];
+
+export const RESIDENT_WRITE_RULES = {
+  "resident-pause": {
+    fields: ["name"],
+    danger: true,
+    undo: (out) => `Resume ${out.payload.name}, with Confirm`,
+    inverse: (out) => ({ action: "resident-resume", body: { name: out.payload.name } }),
+    confirmLabel: (out) => `Pause ${out.payload.name}`,
+    done: (out) => `Paused resident ${out.payload.name}`,
+  },
+  "resident-resume": {
+    fields: ["name"],
+    danger: false,
+    undo: (out) => `Pause ${out.payload.name} again`,
+    inverse: (out) => ({ action: "resident-pause", body: { name: out.payload.name } }),
+    confirmLabel: (out) => `Resume ${out.payload.name}`,
+    done: (out) => `Resumed resident ${out.payload.name}`,
+  },
+};

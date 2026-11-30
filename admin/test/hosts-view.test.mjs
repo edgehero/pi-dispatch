@@ -585,6 +585,8 @@ test("the tick's snapshot carries each row's live fields through the worker's al
       backends: "blessed=local,openshell;floor=egress:enforced;os=docker:local",
     },
     { name: "mini2", routes: "true", concurrency: "2", jobs: "not json", jobsMore: "0", staleMs: -5 },
+    // Issue #1136: a worker that publishes what its residents reserve.
+    { name: "mini3", routes: "true", concurrency: "2", jobs: "[]", jobsMore: "0", staleMs: 1000, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" },
   ];
   const fleet = fakeFleet(rows);
   const d = createDashboardDeps({ valkeyUrl: "redis://x", logsDir: "/nope", schedulerStallMax: 3 }, fleet.deps);
@@ -620,6 +622,9 @@ test("the tick's snapshot carries each row's live fields through the worker's al
   assert.equal(snap.hostBudgets[1].jobs, null);
   assert.equal(snap.hostBudgets[1].jobsUnreadable, true, "a value that is not a list is unreadable, never an empty list");
   assert.equal(snap.hostBudgets[1].staleMs, null, "a negative age is not an age");
+  // Issue #1136: the residents' reservation rides the row as published; a worker that publishes none has no such keys.
+  assert.deepEqual([snap.hostBudgets[2].residentMemMiB, snap.hostBudgets[2].residentCpuCenti, snap.hostBudgets[2].residentCount], ["1536", "75", "2"]);
+  assert.equal(Object.hasOwn(snap.hostBudgets[1], "residentCount"), false);
   assert.equal(fleet.scans, 0, "no run-records scan on the tick (no dollar window is set)");
 });
 

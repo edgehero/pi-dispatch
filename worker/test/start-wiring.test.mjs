@@ -6282,6 +6282,27 @@ test("issue #596, phase 2: createWorker is handed the host budget's inputs and t
 	assert.equal(published.budgetSeed(), "listed");
 });
 
+test("issue #1136: the registry beat publishes what this host's residents reserve, as integers re-read every beat, and nothing before the worker", { skip }, async () => {
+	const { makeHostRegistry } = await import("../src/host-registry.mjs");
+	let published = null;
+	let residents = { memMiB: 1536, cpuCenti: 75, count: 2 };
+	await runStart({
+		workerHostBudget: { snapshot: () => ({ waiters: 0, residents }), current: () => ({ memMiB: 8192, cpuCenti: 400 }), entries: () => [] },
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
+		makeHost: () => fakeHost(),
+		makeHostRegistry: (args) => {
+			const real = makeHostRegistry(args);
+			return { ...real, start: (fields, opts) => ((published = fields), real.start(fields, opts)) };
+		},
+	});
+	for (const key of ["residentMemMiB", "residentCpuCenti", "residentCount"]) assert.equal(typeof published[key], "function", `${key} is a thunk, re-read every beat`);
+	assert.deepEqual([published.residentMemMiB(), published.residentCpuCenti(), published.residentCount()], ["1536", "75", "2"]);
+	residents = { memMiB: 0, cpuCenti: 0, count: 0 };
+	assert.deepEqual([published.residentMemMiB(), published.residentCpuCenti(), published.residentCount()], ["0", "0", "0"], "none reserved is 0, said");
+	residents = undefined;
+	assert.deepEqual([published.residentMemMiB(), published.residentCpuCenti(), published.residentCount()], ["", "", ""], "a budget that says nothing of residents publishes nothing, never 0");
+});
+
 test("issue #599, phase 2: the registry beat publishes the jobs running now and the budget's orphans, oldest first, and its waiters", { skip }, async () => {
 	const { makeHostRegistry } = await import("../src/host-registry.mjs");
 	let published = null;

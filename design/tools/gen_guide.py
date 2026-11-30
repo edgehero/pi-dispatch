@@ -62,9 +62,8 @@ def concept_svg():
                   ("proposed, #776", "proposed")))
     # beside the jobs: a resident, which starts no job itself and holds no slot
     n.append(f'<text class="cm-h" x="{C1}" y="350">Beside the jobs</text>')
-    n.append(node(C1, 360, 280, 80, "A resident", ["operator code in one long-running", "container, outside the slots"], "planned", "box",
-                  ("planned, #1136", "planned")))
-    n.append(node(C1, 472, 280, 64, "Its exchange partner", ["a second resident, with the", "other kind of credential"], "planned", "chain"))
+    n.append(node(C1, 360, 280, 80, "A resident", ["operator code in one long-running", "container, outside the slots"], "", "box"))
+    n.append(node(C1, 472, 280, 64, "Its exchange partner", ["a second resident, with the", "other kind of credential"], "", "chain"))
     # column 2: queue and host
     n.append(node(C2, 36, 270, 50, "The queue", ["waits for a slot, a time or a check"], "", "queue"))
     n.append(node(C2, 126, 270, 50, "A worker on a host", ["caps checked before anything spends"], "", "fleet"))
@@ -119,19 +118,19 @@ def concept_svg():
     e.append(edge("M507,278 V498")); e.append(label(515, 400, "reserved first"))
     e.append(edge("M1199,458 V498", dashed=True)); e.append(label(1207, 482, "each one counted"))
     # a resident: supervised by its worker, reading its own copy of the feed, joined to one partner
-    e.append(edge("M372,160 H352 V392 H300", dashed=True)); e.append(label(358, 318, "supervises it, no slot"))
-    e.append(edge("M734,378 V456 H746", dashed=True))
-    e.append(edge("M748,466 H320 V424 H300", dashed=True)); e.append(label(560, 459, "reads its own copy"))
-    e.append(edge("M156,440 V472", dashed=True, arrow=False)); e.append(label(164, 460, "exchange folders"))
+    e.append(edge("M372,160 H352 V392 H300")); e.append(label(358, 318, "supervises it, no slot"))
+    e.append(edge("M734,378 V456 H746"))
+    e.append(edge("M748,466 H320 V424 H300")); e.append(label(560, 459, "reads its own copy"))
+    e.append(edge("M156,440 V472", arrow=False)); e.append(label(164, 460, "exchange folders"))
 
     desc = ("Triggers, the CLI, watch rules and proposed dispatchers put jobs on the queue. A worker on a host takes "
             "one when a slot is free, and a venue runs it in one container. It becomes a run with a record, which ends "
             "completed, failed, refused or parked, or waits for approval. A person steers or cancels a running run, "
             "merges the pull request, opens the sandbox, re-runs, answers the question or sends a drafted answer, and "
             "decides approvals. Every job reserves spend against caps first, and the runs a person acted on are counted as "
-            "touches. Each host writes a lifecycle feed of job starts and ends. Beside the jobs, a resident, which is planned, "
-            "is an operator's own code in one long-running container that a worker supervises outside the slots; it will "
-            "read its own copy of the lifecycle feed, and may share exchange folders with one partner.")
+            "touches. Each host writes a lifecycle feed of job starts and ends. Beside the jobs, a resident "
+            "is an operator's own code in one long-running container that a worker supervises outside the slots; it "
+            "reads its own copy of the lifecycle feed, and may share exchange folders with one partner.")
     return (f'<svg class="cm-svg" viewBox="0 0 1360 580" role="img" aria-labelledby="cm-title cm-desc">'
             f'<title id="cm-title">How pi-dispatch fits together</title><desc id="cm-desc">{E(desc)}</desc>'
             f'{"".join(e)}{"".join(n)}</svg>')
@@ -150,9 +149,9 @@ LIST = [
                           ("terminal", "The CLI: pi-dispatch run, from a shell.", ""),
                           ("eye", "Watch rules: a finding in logs or alerts starts a read-only job.", ""),
                           ("flows", "Dispatchers: start listed jobs and propose triggers.", "proposed")]),
-    ("Beside the jobs", [("box", "A resident: an operator's own code in one long-running container, supervised by its worker outside the slots.", "planned, #1136"),
-                         ("runs", "The lifecycle feed: each job's admission, start and end, ids only, in each host's logs folder; a resident will read its own copy.", ""),
-                         ("chain", "Its exchange partner: a second resident with the other kind of credential, joined by exchange folders.", "planned, #1136")]),
+    ("Beside the jobs", [("box", "A resident: an operator's own code in one long-running container, supervised by its worker outside the slots.", ""),
+                         ("runs", "The lifecycle feed: each job's admission, start and end, ids only, in each host's logs folder; a resident reads its own copy.", ""),
+                         ("chain", "Its exchange partner: a second resident with the other kind of credential, joined by exchange folders.", "")]),
     ("Queue and host", [("queue", "The queue holds each job until a slot, a time or a check is free.", ""),
                         ("fleet", "A worker on a host takes it, after the caps are checked.", ""),
                         ("box", "A venue (local, podman or openshell) runs one job in one container.", "")]),
@@ -280,9 +279,9 @@ G = [
         ("decision model (Jev)", "A model that answers choice questions with probabilities and no reasons, used to classify.", "Watch board, Parked with an answer rule", ""),
     ]),
     ("Residents", [
-        ("resident", "A long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for and stops, outside the job slots, with model keys or a forge credential, never both. Unlike a job it holds no slot and keeps a folder across restarts; unlike a sandbox it runs code and may hold a credential; unlike a dispatcher it is the operator's own code, and no dispatcher becomes one.", "Fleet, Residents tab", "planned, #1136"),
-        ("segment", "One container lifetime of a resident, ending at 00:00 UTC at the latest. It reserves what is left of the resident's day hold before it starts, and settles when it ends.", "Resident detail", "planned, #1136"),
-        ("lifecycle feed", "A file per UTC day in a host's logs folder with each job's admission, start, park and end, as ids and codes only. Each host has its own, read by GET /api/lifecycle-feed; a resident will read a copy filtered to what its entry reads.", "Resident detail", ""),
+        ("resident", "A long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for and stops, outside the job slots, with model keys or a forge credential, never both. Unlike a job it holds no slot and keeps a folder across restarts; unlike a sandbox it runs code and may hold a credential; unlike a dispatcher it is the operator's own code, and no dispatcher becomes one.", "Fleet, Residents tab", ""),
+        ("segment", "One container lifetime of a resident, ending at 00:00 UTC at the latest. It reserves what is left of the resident's day hold before it starts, and settles when it ends.", "Resident detail", ""),
+        ("lifecycle feed", "A file per UTC day in a host's logs folder with each job's admission, start, park and end, as ids and codes only. Each host has its own, read by GET /api/lifecycle-feed; a resident reads a copy filtered to what its entry reads.", "Resident detail", ""),
     ]),
     ("Money", [
         ("cap", "A limit on jobs, tokens or dollars per window. A job reserves against it before it calls a model.", "Spend, Overview", ""),
@@ -436,7 +435,7 @@ A guide card, not a console screen: one picture of how the pieces fit, read left
 - **The run.** It becomes a run with a record, and ends completed, failed, refused or parked, or waits for approval of a named action (#649).
 - **Where a person steps in.** Each outcome points at what a person does next: steer or cancel while it runs, merge the pull request (always theirs), open the sandbox, re-run, answer the question, send a drafted answer (#772, proposed), decide an approval (#649).
 - **What is counted.** Spend against caps, reserved before any model call, and touches (Zero touch, #770, proposed).
-- **Beside the jobs.** A resident (#1136, planned): an operator's own code in one long-running container, which its worker supervises outside the slots. It will read its own copy of the lifecycle feed of job starts and ends, which each host writes today, and may share exchange folders with one partner that holds the other kind of credential.
+- **Beside the jobs.** A resident (#1136): an operator's own code in one long-running container, which its worker supervises outside the slots. It reads its own copy of the lifecycle feed of job starts and ends, which each host writes, and may share exchange folders with one partner that holds the other kind of credential.
 - **The legend** says what solid, dashed blue, dashed grey, dashed yellow, a violet edge and a tint mean. Every planned or proposed box also says so in words, with its issue.
 - **On a phone** the map becomes the same content as a list, in the same six groups.
 
@@ -449,7 +448,7 @@ A guide card: the words the design cards use, each in one sentence, with where i
 
 **How a person uses it.**
 - **Grouped by where you meet a word:** starting work, running, waiting for a person, sandboxes, Zero touch and answers, watch and dispatchers, residents, money, projects and people, and the design status words.
-- **Planned and proposed words say so** under the term, with their issue, so nobody mistakes them for shipped behaviour (resident and segment are planned, #1136).
+- **Planned and proposed words say so** under the term, with their issue, so nobody mistakes them for shipped behaviour.
 - **One word, one meaning.** Where a word changed, the current one is used and the old one named once: "answer rule" was "answerer".
 - **On a phone** each row stacks: the term, its meaning, then where it shows.
 

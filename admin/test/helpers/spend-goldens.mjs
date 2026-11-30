@@ -3,7 +3,7 @@ import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { foldCosts } from "../../src/costs.mjs";
 import { attributeRunsToTriggers } from "../../src/read-model.mjs";
 import { buildGraphModel } from "../../src/graph-model.mjs";
-import { capacityViewOf, spendSummaryOf, spendChartsOf } from "../../src/insights-assembly.mjs";
+import { assembleInsightsView, capacityViewOf, spendSummaryOf, spendChartsOf } from "../../src/insights-assembly.mjs";
 import { computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { deploymentWindowsAt, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -112,6 +112,16 @@ const states = {
   "spend-capacity-no-time.viewer": () => drawSpend("insights-capacity", { role: "viewer", query: "range=mtd", payload: { ...spendFixture(), capacity: { noTime: true, fromMs: NOW } } }),
   "spend-capacity-unreadable.viewer": () => drawSpend("insights-capacity", { role: "viewer", payload: { ...spendFixture(), capacity: { unreachable: "unavailable" } } }),
   "spend-capacity-truncated.viewer": () => { const p = spendFixture(); p.capacity.truncated = true; p.capacity.fleet.incomplete = true; for (const h of p.capacity.hosts) h.truncated = true; return drawSpend("insights-capacity", { role: "viewer", payload: p }); },
+  // Issue #1136: residents' share of memory under Promised memory, through the console's own path: the capacity view's
+  // assembly (`assembleInsightsView`) over the fixture's report and the registry rows its own read answers, each host's
+  // reservation as its worker publishes it. mini2's memory budget is off, so the line gives the GiB and no share of a budget.
+  "spend-capacity-residents.viewer": async () => {
+    const p = spendFixture();
+    const rows = [{ name: "build3", budgetMemMiB: "8192", residentMemMiB: "0", residentCpuCenti: "0", residentCount: "0" }, { name: "mini1", budgetMemMiB: "8192" }, { name: "mini2", budgetMemMiB: "off", residentMemMiB: "1024", residentCpuCenti: "50", residentCount: "1" }];
+    const pricing = { listPricedModels: () => [], getPricedModel: () => null, isZeroRated: () => false, reprice: () => ({ usd: 0 }), piAiVersion: () => "fixture" };
+    const view = await assembleInsightsView({ valkeyUrl: "redis://fixture.invalid/0", logsDir: "/nowhere" }, "24h", { view: "capacity", pricing, nowMs: NOW, reads: { capacity: async () => structuredClone(p.capacity), hosts: async () => ({ hosts: rows }) } });
+    return drawSpend("insights-capacity", { role: "viewer", query: "range=24h", payload: { ...p, capacity: view.capacity } });
+  },
   "spend-breakdown.viewer": () => drawSpend("insights-breakdown", { role: "viewer" }),
   "spend-breakdown-unreadable.viewer": () => drawSpend("insights-breakdown", { role: "viewer", payload: { ...spendFixture(), fold: null } }),
   "spend-breakdown-triggers-unread.viewer": () => { const p = spendFixture(); p.fold = foldCosts({ records: records(), subscriptions: [], pricing, nowMs: NOW, piAiPin: "fixture", sinceMs: NOW - 7 * DAY }); return drawSpend("insights-breakdown", { role: "viewer", payload: p }); },

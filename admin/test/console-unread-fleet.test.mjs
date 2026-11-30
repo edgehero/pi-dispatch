@@ -351,6 +351,18 @@ const MARKS = Object.freeze({
     ["the failed jobs", { snapshot: { ...SNAP, failed: { unreachable: "Command timed out" } } }],
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
   ],
+  // Issue #1136: the residents' Valkey reads, and a resident's own files on its host.
+  residents: [
+    ["the residents' reads Valkey did not answer", { snapshot: { ...SNAP, residents: { state: "read", rows: [], unreadable: "ETIMEDOUT" } } }],
+    ["the same in an agent's copy of the data", { snapshot: { ...SNAP, residents: { state: "read", rows: [], unknown: true } } }],
+    ["a triggers file nobody could read", { snapshot: { ...SNAP, residents: { state: "file-unreadable", code: "EACCES", rows: [], unreadable: null } } }],
+  ],
+  resident: [
+    ["the residents' reads Valkey did not answer", { snapshot: { ...SNAP, residents: { state: "read", rows: [], unreadable: "ETIMEDOUT" } } }],
+    ["the triggers file", { residentLocal: { block: "unreadable", code: "EACCES" } }],
+    ["its feed copy on its host", { residentLocal: { block: "read", known: true, here: true, feed: { lines: null, unreadable: "EACCES" } } }],
+    ["its audit rows on its host", { residentLocal: { block: "read", known: true, here: true, feed: { lines: [] }, audit: { rows: null, unreadable: "EACCES" } } }],
+  ],
   setup: [
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
     ["a triggers file nobody could read", { snapshot: { ...SNAP, triggers: { unreadable: "EACCES" } } }],
@@ -489,7 +501,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "run", "runs", "sandboxes", "setup"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["fleet", "host", "overview", "parked", "resident", "residents", "run", "runs", "sandboxes", "setup"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

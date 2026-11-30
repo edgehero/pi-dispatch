@@ -3,6 +3,7 @@ Capacity shows how busy each host was, how full, how long jobs waited for a slot
 **How a person uses it.**
 - **Window.** 24 hours, 7 days or 30 days. At 7 days each bar is one hour.
 - **Four big numbers:** busy share of slot time across the fleet, the peak, the wait for a slot (p95 and median), and promised memory at the busiest hour.
+- **Residents' share of memory** (#1136). Under promised memory, what the residents reserve, taken off the budget before any job is admitted, and, where every host they run on publishes its memory budget, their share of it. mini2 publishes none, as on Fleet, so here it gives triage's 1 GiB alone.
 - **One card per host:**
   - busy, idle and no data as words with numbers;
   - a chart: the bar is jobs at once (average for the hour), the tick the most at once, the dashed line the slot count, hatching is no data and empty is idle;
@@ -16,7 +17,7 @@ Capacity shows how busy each host was, how full, how long jobs waited for a slot
 
 **Panels.** `p-cap-busy`, `p-cap-peak`, `p-cap-wait`, `p-cap-mem`, `p-cap-build3`, `p-cap-mini1`, `p-cap-mini2`, `p-cap-key`, `p-cap-coverage`, `p-cap-states`.
 
-**The server provides.** The capacity report per host: slots and budget, covered, missing, busy, idle and full time, peak, average, promised memory and CPU, CPU used, wait p50 and p95, projects by run time, buckets, and coverage. Every chart is inline SVG with percent positions; the hatch is an SVG pattern.
+**The server provides.** The capacity report per host: slots and budget, covered, missing, busy, idle and full time, peak, average, promised memory and CPU, CPU used, wait p50 and p95, projects by run time, buckets, and coverage. Every chart is inline SVG with percent positions; the hatch is an SVG pattern. Each live host's registry row adds what its residents reserve (`residentMemMiB`, `residentCount`) beside its memory budget.
 
 **Why it works this way.**
 - The numbers come from the run mirror and this host's run records, never from the machine: a machine busy with other work reads as idle. The *Jobs only* banner says so on the page because it is the one misreading that would change a decision.

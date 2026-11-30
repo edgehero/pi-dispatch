@@ -1381,6 +1381,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { ADD_NOT_SENT_WHY, addNeverLeft, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
+import { readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
@@ -5154,6 +5155,9 @@ function hostRowOf(h) {
     heldCpuCenti: h?.heldCpuCenti,
     concurrency: h?.concurrency,
     budgetRunning: h?.budgetRunning,
+    // Issue #1136: what the host's residents reserve from its budget and how many reserve it, integers as text as the
+    // registry keeps them ("" before the worker exists); no key for a worker of an earlier release, which publishes none.
+    ...(h?.residentCount !== undefined ? { residentMemMiB: h?.residentMemMiB, residentCpuCenti: h?.residentCpuCenti, residentCount: h.residentCount } : {}),
     waiters: h?.waiters,
     jobs: live.jobs,
     jobsMore: live.jobs === null ? more : (more ?? 0) + live.dropped,
@@ -6178,6 +6182,9 @@ export function createFleetReader(
       // Started BEFORE the queue discovery is waited for (issue #961), and awaited after it: on a Valkey that stopped
       // answering each waits out a bound of its own, and one after the other a kill switch preview paid for both.
       const mergedRead = mergedRunsOn(redis, { logsDir: paths.logsDir, limit: RUNS_ON_DASHBOARD, prune }).catch(() => ({ runs: [], hosts: [], mirror: "off" }));
+      // Issue #1136: the residents the triggers file declares, each joined with what its worker keeps in Valkey, started
+      // here beside the other reads and bounded on its own (`RESIDENTS_READ_MS`); a file with no residents reads nothing.
+      const residentsRead = readResidentsView({ triggersPath: paths.triggersPath, redis, fs, now: nowFn() }).catch(() => ({ state: "read", rows: [], unreadable: "error" }));
       const preview = opts?.switchQueues === true ? await switchPreviewQueues(opts?.queue, { lookupBound: opts?.switchLookupBound === true, stopUnanswered: opts?.stopUnanswered === true }) : null;
       // The registry as THIS snapshot's own read saw it (`fleetRead`'s view, issue #1036), beside the queues that read
       // named. Every mark below that speaks of the registry is this value's, never the reader's variables, which
@@ -6493,6 +6500,9 @@ export function createFleetReader(
         // or "" while unknown). Read by the PROJECTS view; nothing here judges them. Issue #599, phase 3: with what the
         // HOSTS view's live lines read off the same rows (`hostRowOf`), so that view adds no read to this tick.
         hostBudgets: registry.hosts.map(hostRowOf),
+        // Issue #1136: the residents (`readResidentsView`): `{ state, rows, unreadable }`, each row its entry's facts beside
+        // its status, stored pause, lease holder, newest segments and a model side's day spend.
+        residents: await residentsRead,
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),

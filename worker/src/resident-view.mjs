@@ -1,0 +1,21 @@
+/**
+ * What the console reads and writes of residents (issue #1136, `INT-CONSOLE-STATE-API` "Residents and the lifecycle
+ * feed", `INT-CONSOLE-AUDIT-LOG` "Residents"), through the worker's own code and nothing else: the console never parses
+ * a resident's Valkey keys, its records or its feed copy a second way. One subpath, `@edgehero/pi-dispatch/resident-view`.
+ *
+ *   Valkey, from any host        `readResidents` (status, pause, lease, segments and a model side's day spend),
+ *                                `readResidentPauses` (the row a resume compares), `setResidentPaused` and
+ *                                `clearResidentPaused` (a person's pause, and a resume that clears only the row shown)
+ *   this host's files            `readResidentAuditRows` (the resident audit file) and `readResidentFeedCopy` (its
+ *                                filtered feed copy), each bounded, newest first
+ *   the closed words             the states, the pause kinds, the segment reasons and bases, the refusal reasons and the
+ *                                audit events, so every surface judges one list, and the age past which a status row is
+ *                                what its worker last said (`RESIDENT_STATUS_STALE_MS`)
+ *   the name rule                `residentNameProblem`, so a page refuses a name before any read
+ */
+
+export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
+export { RESIDENT_REFUSAL_REASONS, residentEntryDigest } from "./residents.mjs";
+export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS, readResidentAuditRows } from "./resident-records.mjs";
+export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
+export { RESIDENT_PAUSE_KINDS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, parsePausedRow, readResidentPauses, readResidents, setResidentPaused } from "./resident-state.mjs";

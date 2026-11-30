@@ -2693,6 +2693,11 @@ export async function startWorker(
 		const snap = worker?.hostBudget?.snapshot?.();
 		return Number.isSafeInteger(snap?.[key]) ? String(snap[key]) : "";
 	};
+	// Issue #1136: one integer of what this host's residents reserve from its budget (the snapshot's `residents`), or "".
+	const residentField = (key) => {
+		const value = worker?.hostBudget?.snapshot?.()?.residents?.[key];
+		return Number.isSafeInteger(value) ? String(value) : "";
+	};
 	// Issue #599, phase 2: the jobs this host runs now and its budget's orphans, oldest first, as the row's two fields
 	// (`live-jobs.mjs`). Without a budget there is no ledger, so no orphan, and the list is the in-flight map alone.
 	const liveJobsNow = () => {
@@ -2798,6 +2803,12 @@ export async function startWorker(
 		heldMemMiB: () => snapshotField("heldMemMiB"),
 		heldCpuCenti: () => snapshotField("heldCpuCenti"),
 		budgetRunning: () => snapshotField("running"),
+		// Issue #1136: what the residents assigned to this host reserve, already off `budgetMemMiB` and `budgetCpuCenti`,
+		// and how many reserve it, integers ("" before the worker exists), so the console's host page and Fleet say what
+		// residents take from the budget jobs are admitted against.
+		residentMemMiB: () => residentField("memMiB"),
+		residentCpuCenti: () => residentField("cpuCenti"),
+		residentCount: () => residentField("count"),
 		// Issue #599, phase 2: the jobs waiting for the budget ("" without one), and the jobs this host runs now: `jobs` is
 		// JSON of at most 32 `{ id, p, m, c, at, o? }` (job id, project id or null, size integers, admission millis, 1 for an
 		// orphan), oldest first, `jobsMore` how many are not listed. Ids and integers only (live-jobs.mjs says why that

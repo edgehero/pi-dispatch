@@ -97,6 +97,8 @@ const READS = {
   triggerEditor: ["files", () => ({})],
   "fleet.sandboxCheck": ["files", () => ({ elsewhere: true })],
   "fleet.runTrigger": ["files", () => null],
+  // Issue #1136: a resident's page's own reads, files alone (`readResidentLocal`).
+  residentLocal: ["files", () => ({ block: "read", known: true, host: "build3", here: false })],
 };
 const kindOf = (name) => READS[name][0];
 
@@ -230,6 +232,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     projectView: read("projectView"),
     triggerList: read("triggerList"),
     hostCapacity: read("hostCapacity"),
+    residentLocal: read("residentLocal"),
     insights: read("insights"),
     agentWrites: read("agentWrites"),
     audit: read("audit"),
@@ -299,6 +302,7 @@ const CASES = [
   { page: "parked" }, { page: "answer-rules" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "insights-flows" },
   { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" },
+  { page: "residents" }, { page: "resident", qs: "name=triage" },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   { page: "trigger", qs: "index=0" }, { page: "triggers" }, { page: "trigger-check" }, { page: "trigger-add" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
@@ -624,7 +628,7 @@ test("each load has its own deadline: a second one, and a live one, start with t
 const STARTS = {
   // What needs nothing from another read of the load.
   "fleet.snapshot": [0], "fleet.parkedCount": [0], "fleet.transcriptMeta": [0], "fleet.inbox": [0], "fleet.runById": [0], "fleet.runsPage": [0], "fleet.runsWindow": [0],
-  hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0],
+  hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0],
   // What takes the snapshot.
   setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1],
   // What is keyed on a run's record.

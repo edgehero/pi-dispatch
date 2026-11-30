@@ -277,6 +277,83 @@ export function makeResidentAudit({ logsDir, host, fs = nodeFs, now = () => Date
 	};
 }
 
+/** How many audit rows `readResidentAuditRows` answers at most, and how much of each month's file's end it reads. */
+export const RESIDENT_AUDIT_READ_ROWS_MAX = 200;
+export const RESIDENT_AUDIT_READ_BYTES_MAX = 256 * 1024;
+
+/** An audit row read back, held to `append`'s rules, or null for anything that is not one. */
+function auditRowOf(text) {
+	let raw;
+	try {
+		raw = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const { at, host, event, name, by, kind, segment, reason, generation, ...rest } = raw;
+	if (Object.keys(rest).length > 0 || typeof at !== "string" || !ISO.test(at) || typeof host !== "string" || !WORKER_NAME_RE.test(host) || !RESIDENT_AUDIT_EVENTS.includes(event) || residentNameProblem(name) !== null) return null;
+	if (by !== undefined && (typeof by !== "string" || by === "" || by.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(by))) return null;
+	for (const value of [kind, reason]) if (value !== undefined && (typeof value !== "string" || value.length > 64 || !WORD.test(value))) return null;
+	for (const value of [segment, generation]) if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) return null;
+	return { at, host, event, name, ...(by !== undefined ? { by } : {}), ...(kind !== undefined ? { kind } : {}), ...(segment !== undefined ? { segment } : {}), ...(reason !== undefined ? { reason } : {}), ...(generation !== undefined ? { generation } : {}) };
+}
+
+/**
+ * `name`'s rows in this host's resident audit file, newest first (issue #1136, the console's resident page): the UTC month
+ * of `now` and the month before it, at most `limit` rows (1 to `RESIDENT_AUDIT_READ_ROWS_MAX`) from at most
+ * `RESIDENT_AUDIT_READ_BYTES_MAX` of each file's end, each held to the rules `append` writes by (a line that is not one is
+ * left out, and a read that starts inside a line drops that part). A month file that is a link is not opened
+ * (`O_NOFOLLOW`). `{ rows }`, or `{ rows: null, unreadable: code }` when a file is there and could not be read; a month
+ * with no file holds no rows, and with no audit folder on this host at all the answer says so (`absent: true`), so a
+ * reader tells a file not found from a month with no row.
+ */
+export function readResidentAuditRows(logsDir, name, { limit = 50, fs = nodeFs, now = () => Date.now() } = {}) {
+	if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
+	const cap = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), RESIDENT_AUDIT_READ_ROWS_MAX) : 50;
+	const dir = residentAuditDir(logsDir);
+	const month = new Date(now());
+	const months = [month.toISOString().slice(0, 7), new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)];
+	const rows = [];
+	let found = 0;
+	for (const m of months) {
+		let fd;
+		try {
+			fd = fs.openSync(join(dir, `${m}.jsonl`), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+		} catch (error) {
+			if (error?.code === "ENOENT") continue;
+			return { rows: null, unreadable: typeof error?.code === "string" ? error.code : "error" };
+		}
+		found += 1;
+		let text;
+		try {
+			const st = fs.fstatSync(fd);
+			if (!st.isFile()) return { rows: null, unreadable: "ENOTFILE" };
+			const length = Math.min(st.size, RESIDENT_AUDIT_READ_BYTES_MAX);
+			const buffer = Buffer.alloc(length);
+			fs.readSync(fd, buffer, 0, length, st.size - length);
+			text = buffer.toString("utf8");
+			if (length < st.size) text = text.slice(text.indexOf("\n") + 1);
+		} catch (error) {
+			return { rows: null, unreadable: typeof error?.code === "string" ? error.code : "error" };
+		} finally {
+			fs.closeSync(fd);
+		}
+		const mine = text.split("\n").map(auditRowOf).filter((row) => row !== null && row.name === name);
+		rows.push(...mine.reverse());
+		if (rows.length >= cap) break;
+	}
+	if (found === 0) {
+		// Neither month has a file: an audit folder that is not on this host at all is "not found", never "no row".
+		try {
+			fs.statSync(dir);
+		} catch (error) {
+			if (error?.code === "ENOENT") return { rows: [], absent: true };
+			return { rows: null, unreadable: typeof error?.code === "string" ? error.code : "error" };
+		}
+	}
+	return { rows: rows.slice(0, cap) };
+}
+
 /**
  * The reaper of the segment records and logs (`residents/<name>.s<n>.json` and `.log`), on `PI_LOG_RETENTION_DAYS` like
  * the run history: a file whose last write (mtime) is older than the retention goes, except each resident's NEWEST

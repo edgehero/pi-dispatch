@@ -1,4 +1,4 @@
-<!-- @dsCard group="Phone" height=1540 width=390 subtitle="Fleet on a phone: the kill switch first, then hosts, running jobs, and queues and waiting jobs as counts that link to their lists" -->
+<!-- @dsCard group="Phone" height=1660 width=390 subtitle="Fleet on a phone: the kill switch first, then hosts, running jobs, and queues and waiting jobs as counts that link to their lists" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -111,9 +111,10 @@
   <div class="titlebar__lead"><h1>Fleet</h1><p class="titlebar__sub">Queues, hosts and their health.</p></div>
   
 </div>
-<section class="card fp-bar" id="p-fleetbar" data-panel aria-labelledby="fp-bar-h">
+<section id="p-fleet-tabs" data-panel><nav class="tabs" aria-label="Fleet views"><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg>Residents</a></nav></section><section class="card fp-bar" id="p-fleetbar" data-panel aria-labelledby="fp-bar-h">
   <div class="fp-bar__h"><span class="tile tile--sm tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg></span><h2 id="fp-bar-h">The fleet is running</h2></div>
   <p class="muted fp-bar__s">3 hosts beat, 4 queues accept jobs.</p>
+  <p class="muted fp-bar__s">The kill switch covers residents too: Pause the fleet stops resident triage, a forge credential withdrawn first. <a href="#">Residents</a></p>
   <dl class="fp-stats">
     <div><dt>waiting</dt><dd>0</dd></div><div><dt>active</dt><dd>4</dd></div><div><dt>delayed</dt><dd>3</dd></div>
     <div><dt>held</dt><dd>1</dd></div><div class="tone-failed"><dt>retry</dt><dd>1</dd></div>

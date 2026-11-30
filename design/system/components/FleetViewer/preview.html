@@ -1,4 +1,4 @@
-<!-- @dsCard group="Fleet" height=2340 width=1440 subtitle="Fleet as a viewer sees it: states, hosts, slots, queues and counts; no pause, cancel, retry or removal, and no failure reasons" -->
+<!-- @dsCard group="Fleet" height=2420 width=1440 subtitle="Fleet as a viewer sees it: states, hosts, slots, queues and counts; no pause, cancel, retry or removal, and no failure reasons" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -80,10 +80,10 @@
   <div class="titlebar__lead"><h1>Fleet</h1><p class="titlebar__sub">Queues, hosts and their health.</p></div>
   
 </div>
-<section class="card fl-bar" id="p-fleetbar" data-panel aria-labelledby="fl-bar-h">
+<section id="p-fleet-tabs" data-panel><nav class="tabs" aria-label="Fleet views"><a href="#" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-box"/></svg>Residents</a></nav></section><section class="card fl-bar" id="p-fleetbar" data-panel aria-labelledby="fl-bar-h">
   <div class="fl-bar__row">
     <span class="tile tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg></span>
-    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs, and Valkey answers.</p></div>
+    <div class="fl-bar__t"><h2 id="fl-bar-h">The fleet is running</h2><p class="muted">3 hosts beat, 4 queues accept jobs, and Valkey answers.</p><p class="muted">The kill switch covers residents too: Pause the fleet stops resident triage, a forge credential withdrawn first. <a href="#">Residents</a></p></div>
     <div class="fl-bar__stats">
       <span><b>0</b> waiting</span><span><b>4</b> active</span><span><b>3</b> delayed</span><span><b>1</b> held</span><span class="tinted tone-failed"><b>1</b> awaiting retry</span>
     </div>
@@ -135,7 +135,7 @@
   <span class="sls" aria-label="slots"><i class="sl sl--run"></i><i class="sl"></i></span>
   <span class="hostrow__beat"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-beat"/></svg>46s</span>
   <span class="hostrow__p"></span>
-  <span class="hostrow__x"><span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span></span>
+  <span class="hostrow__x"><span>Residents: 1 reserves 1 GiB and 0.5 cores, outside the slots</span><span class="faint">This host reports no memory or CPU figures.</span><span>Running <span class="code">local-9e20</span> 6m</span><span>Routes: yes</span></span>
 </li>
 </ul>
 </section><section class="card" id="p-doctor" data-panel>

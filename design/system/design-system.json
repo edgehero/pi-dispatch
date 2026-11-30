@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-11-29T14:15:35Z",
-    "note": "#1136: the job lifecycle feed is built, so the four resident cards move from Needs a decision to Planned, and the concept map and glossary draw the feed as in pi-dispatch today with residents and segments planned. Shared tokens, styles and built cards are unchanged."
+    "at": "2026-11-30T12:36:41Z",
+    "note": "#1136: the console shows residents, so the four resident cards move to Built, into the Fleet and Phone groups, drawn as the console renders them. Overview's needs you draws a resident in a crash loop, Fleet and its viewer and phone views gain the Fleet views tab row and the kill switch's residents line, Fleet and Host detail say what residents reserve, and Spend capacity their share of memory. The concept map and glossary draw residents as built. Shared tokens and styles are unchanged."
   }
 }

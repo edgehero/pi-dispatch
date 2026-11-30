@@ -19,6 +19,7 @@ import {
 } from "../../doctor-view.mjs";
 import { VENUE_LABEL, queueErrorsLine } from "../../words.mjs";
 import { html } from "../html.mjs";
+import { hostResidentsFact } from "./residents.mjs";
 import * as ui from "../kit.mjs";
 import {
   ageText,
@@ -494,6 +495,8 @@ export const hostBudget = card("Slots and budget", (h, v) => {
       ],
       ["CPU reserve", cpuReserveText(h.cpuReserve)],
       ["Old containers", seedText(h.budgetSeed)],
+      // Issue #1136: what the host's residents reserve, already off the budget above; only where its worker publishes it.
+      ...(hostResidentsFact(h) === null ? [] : [["Residents", hostResidentsFact(h)]]),
     ],
     { cols: 1 },
   )} <p class="note"> A host admits no job on a venue whose old containers it could not list. Project hostShare and minJobs rules still apply. ${rules.map((r) => `${r.id}: hostShare ${r.hostShare === null ? "unlimited" : `${r.hostShare}%`}, minJobs ${r.minJobs}`).join("; ") || "No project rules apply to the jobs read on this host."} </p>`;

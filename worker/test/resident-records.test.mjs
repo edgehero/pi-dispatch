@@ -13,6 +13,7 @@ import {
 	makeResidentRecords,
 	makeResidentRecordsReaper,
 	parseResidentSegmentRecord,
+	readResidentAuditRows,
 	residentAuditDir,
 	residentLogPath,
 	residentRecordPath,
@@ -165,4 +166,37 @@ test("the audit reaper: month files past the retention go, others stay, and noth
 	for (const name of ["2026-09.jsonl", "keep.txt"]) fs.utimesSync(join(dir, name), old, old);
 	await makeResidentAuditReaper({ logsDir, retentionDays: 30, now: () => T0 })();
 	assert.deepEqual(fs.readdirSync(dir).sort(), ["2026-11.jsonl", "keep.txt"]);
+});
+
+test("the console's read of one resident's audit rows: newest first across this month and the last, held to append's rules, bounded, no link followed (#1136)", () => {
+	const logs = tempDir("resident-audit-read-");
+	const dec = Date.parse("2026-12-01T08:00:00.000Z");
+	let clock = T0;
+	const audit = makeResidentAudit({ logsDir: logs, host: "mini2", now: () => clock });
+	audit.append({ event: "pause", name: "triage", by: "ops", kind: "person" });
+	clock = T0 + 60_000;
+	audit.append({ event: "start", name: "labeler", by: "mini2", segment: 3 });
+	clock = dec;
+	audit.append({ event: "resume", name: "triage", by: "ops", kind: "person" });
+	clock = dec + 1000;
+	audit.append({ event: "start", name: "triage", by: "mini2", segment: 7, generation: 4 });
+	// A hand-written line that is no row, and one with a field the writer never writes, are left out.
+	fs.appendFileSync(join(residentAuditDir(logs), "2026-12.jsonl"), `not json\n${JSON.stringify({ at: new Date(dec).toISOString(), host: "mini2", event: "start", name: "triage", path: "/srv" })}\n`);
+	const read = readResidentAuditRows(logs, "triage", { now: () => dec + 5000 });
+	assert.deepEqual(read.rows.map((r) => [r.event, r.at]), [["start", new Date(dec + 1000).toISOString()], ["resume", new Date(dec).toISOString()], ["pause", new Date(T0).toISOString()]], "newest first, November's row after December's, labeler's left out");
+	assert.deepEqual(read.rows[0], { at: new Date(dec + 1000).toISOString(), host: "mini2", event: "start", name: "triage", by: "mini2", segment: 7, generation: 4 });
+	assert.equal(readResidentAuditRows(logs, "triage", { limit: 1, now: () => dec }).rows.length, 1, "the limit holds");
+	assert.deepEqual(readResidentAuditRows(logs, "nobody", { now: () => dec }), { rows: [] });
+	assert.deepEqual(readResidentAuditRows(tempDir("resident-audit-none-"), "triage", { now: () => dec }), { rows: [], absent: true }, "no audit folder on this host: no rows, and not found");
+	const quiet = tempDir("resident-audit-quiet-");
+	fs.mkdirSync(residentAuditDir(quiet), { recursive: true });
+	assert.deepEqual(readResidentAuditRows(quiet, "triage", { now: () => dec }), { rows: [] }, "a folder with no month file this month or last: found, no row");
+	// A month file that is a link is never read through.
+	const linked = tempDir("resident-audit-link-");
+	fs.mkdirSync(residentAuditDir(linked), { recursive: true });
+	fs.symlinkSync(join(residentAuditDir(logs), "2026-12.jsonl"), join(residentAuditDir(linked), "2026-12.jsonl"));
+	const refused = readResidentAuditRows(linked, "triage", { now: () => dec });
+	assert.equal(refused.rows, null);
+	assert.equal(typeof refused.unreadable, "string");
+	assert.throws(() => readResidentAuditRows(logs, "pi-x", { now: () => dec }), /not a resident name/);
 });

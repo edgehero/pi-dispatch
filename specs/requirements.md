@@ -1439,7 +1439,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from the overlay (add / edit-flow / delete, writing `triggers.json`, validated by the shared
   `parseTriggers` and atomic, and reloaded **live** by both services and by the receiver's poller (since issue #947), `OQ-008`; one exception, issue #879: a GitHub rule
   added where the receiver started without a GitHub route takes webhooks from its next start, and the receiver says so). The model-callable tools are
-  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
@@ -2357,6 +2357,22 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-11-30 (#1136), residents** (`REQ-RESIDENT-SERVICES`): every Fleet view shows a Fleet views tab row,
+  Fleet and Residents. Residents (`/fleet/residents`) shows the residents the triggers file declares, what needs a look
+  (a crash loop, a refusal, an exit 2, a spent hold), today's spend against the day holds and what residents reserve,
+  and a card per resident with Pause or Resume; a resident's page (`/fleet/resident?name=`) shows its segments and how
+  each settled, what it holds, its egress hosts, its entry as read-only text with the note that only a person changes it,
+  and its feed copy and audit rows on its own host alone (another host's console names that host). Overview's Needs you
+  names a resident in a crash loop, refused or stopped after an exit 2, its name whole with its one action as a link to
+  its page, and counts residents in "to fix", whose count is a floor where the residents were not read whole; Host
+  detail and Fleet's host rows say what residents reserve where the worker publishes it; Spend's Capacity says residents'
+  share of memory, from the registry rows its own view reads. A fact Valkey did not answer reads not known, never none:
+  a lease, a pause, a closed segment, the spend, or a reservation (and "not said" where no worker publishes one). A
+  status its worker wrote more than a minute ago, or a running one whose lease is gone, is drawn as what its worker last
+  said; a name with closed segments and no status in a day says no word came from its worker. Today's spend is what was
+  settled, held money said apart, and whether the hold is spent is the worker's word (its ledger's mark, or its status).
+  A viewer sees state words (a crash loop and a stored pause's kind among them), and no credential name, folder, egress
+  host, entry, reason code (its status's, or why a segment ended), audit row or action.
 - **AMENDED 2026-11-29 (#917), questions a skill asked** (`REQ-QUESTION-LIFECYCLE`): an open question is purple (the
   existing `parked` styling, no new colour) with its cue's fixed words on Runs by project (the asking run keeps its
   green completed pill and the question is the parked item beside it; an archive page draws the completed run alone),
@@ -4330,6 +4346,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-11-30 (#1136)**: two actions on a resident (`REQ-RESIDENT-SERVICES`), each audited by the action
+  funnel as a `write` row whose `kind` names it (`INT-CONSOLE-AUDIT-LOG`): `resident-pause` (unattended, as
+  `fleet-pause` is, and destructive: it stores the worker's own `person` pause set-if-absent, so never over a pause
+  already stored, spends nothing, and its worker stops the resident on its next tick, any forge credential withdrawn
+  first) and `resident-resume` (confirm and paid, as `fleet-resume` is: it clears the resident's stored pause, whatever
+  its kind, only while it still holds the row the preview read, and the resident starts again from its entry as the
+  triggers file reads then; its preview names the pause's kind and, for a model-side resident, what it can spend of what
+  is left of today's hold, or, on a day the worker's ledger marks spent, that it starts again without its model key
+  until 00:00 UTC). A pause that changed since the preview is refused and nothing is cleared. While the fleet's kill
+  switch holds the resident (`pi-jobs` or its host's `pi-jobs@<worker>` paused, judged from the queues' paused flags,
+  never from its status row), its resume is refused and names Fleet, whether or not a pause of its own is stored; where
+  those flags could not be read it is refused too. A name that is no resident's name is refused before any read, and one
+  the triggers file does not hold is refused. Their tools are `dispatch_resident_pause` and `dispatch_resident_resume`.
+  The fleet's and a queue's pause and resume previews, and the Fleet bar, name only the residents the switch reaches: a
+  pause those running, starting or restarting on the hosts its queue covers; a resume those the kill switch stopped,
+  leaving out one with a pause of its own or refused, and saying where the other queue's pause (`pi-jobs`, or the
+  host's own) still holds them. No console form, tool or worker path writes the `residents` block.
 - **AMENDED 2026-11-29 (#917)**: two person-only actions on a question record, each audited by the action funnel:
   `question-answer` (paid: it starts the asking trigger's new run, whose cap the preview shows; the question named by
   its record's id and the generation the page drew, so a question asked again since refuses) and `question-withdraw`
@@ -4765,7 +4798,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `danger`, `confirmLabel`, `undo` and `html`, the escaped bar the page shows, which replaced `diffHtml`; a no-change
     answer and every refusal carry `html` too, a refusal beside its `error`. `danger` is true for the destructive
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
-    `fleet-pause`, `queue-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
+    `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`) and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
@@ -10475,7 +10508,9 @@ instead of drifting.
   credentials and spend in segments: a model side's keys, day hold, segments and settlement, decision models, and a
   writer's renewable forge token and file secrets (`DES-RESIDENT-SUPERVISOR`, `INT-RESIDENT-RUNTIME-CONTRACT` and
   `INT-RESIDENTS-BLOCK`, LANDED but for the console), with the day's spend in `pi-dispatch resident list` and doctor.
-  Still PROPOSED: the console. It specifies what the builds make true: a job lifecycle feed, the supervisor without credentials, then
+  LANDED 2026-11-30 (#1136): the console, Residents as a tab of Fleet and a resident's own page, with `resident-pause`
+  and `resident-resume` and their tools (`REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-OPERATOR-CONSOLE-SCREENS`,
+  `INT-CONSOLE-STATE-API`, `INT-CONSOLE-AUDIT-LOG`); every part of this requirement has landed. It specifies what the builds make true: a job lifecycle feed, the supervisor without credentials, then
   credentials and spend in segments (`DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`),
   then the console. The constitutional amendments are in `CONST-ISOLATION-CONTAINER-PER-JOB` (the fourth container
   shape), `CONST-BUDGET-BEFORE-TOKENS` (segments and the per-call floor), `CONST-TOKEN-SCOPED-PER-JOB` (one kind of
@@ -10539,8 +10574,11 @@ instead of drifting.
   refusal, and drex max admitted and bounded on input only while a Radius decision model is refused
   (`worker/test/resident-segments.test.mjs`, `resident-supervisor.test.mjs`, `resident-credentials.test.mjs`,
   `resident-models.test.mjs`, `image/runner/test/resident-spend.integration.test.mjs`). Not met by a test: a real
-  provider's 401 (the loopback stub stands in for it) and a real GitHub token's revocation (`OQ-062`). The card lines
-  wait for the console's build.
+  provider's 401 (the loopback stub stands in for it) and a real GitHub token's revocation (`OQ-062`). AMENDED
+  2026-11-30 (#1136), the console's build: met with injected readers and live Valkey: Resume with Confirm, clearing only
+  the pause its preview showed, and pause through an audited write that does not happen without its row
+  (`admin/test/console-actions.test.mjs`, `console-residents.test.mjs`); the cards' lines are drawn as page goldens
+  (`admin/test/helpers/residents-goldens.mjs`).
   - Given a `residents` entry, its worker runs one container outside the slots; its reservation lowers the budget jobs
     are admitted against; it never holds a folder lock, and a local job whose folder overlaps its folder or exchange is
     refused before spend as `resident-folder`.
@@ -10616,6 +10654,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1136) | The console's build. **AMENDED: `REQ-RESIDENT-SERVICES`**, its status (every part LANDED: the console with `resident-pause` and `resident-resume`) and its acceptance (Resume with Confirm clearing only the pause its preview showed, a pause that does not happen without its audit row, the cards drawn as page goldens). **AMENDED, LANDED: `REQ-OPERATOR-CONSOLE-ACTIONS`**, a dated bullet: `resident-pause` (unattended, destructive) and `resident-resume` (confirm, paid), their tools, a pause set-if-absent, the refusals (a changed pause, the kill switch's whenever the queues' flags say it holds the resident, with or without a pause of its own, a name that is no resident's or that the file lacks), a model side's resume preview saying what it can spend or, on a day marked spent, that it starts again without its model key, and the fleet's and a queue's switch previews and the Fleet bar naming only the residents the switch reaches; the destructive actions' list gains `resident-pause`. **AMENDED, LANDED: `REQ-OPERATOR-CONSOLE-SCREENS`**, a dated bullet: the Fleet views tab row, Residents and a resident's page, and the residents' lines on Overview (counted in "to fix", a floor where not read whole), Host detail, Fleet and Spend's Capacity (from its own registry read); not known never drawn as none, a stale status drawn as what its worker last said, settled and held spent apart with the worker's word on a spent hold, and the viewer's withholdings (reason codes, a segment's stop reason among them). **AMENDED: `REQ-ADMIN-VIA-PI-EXTENSION`**, the writes name `dispatch_resident_pause` and `dispatch_resident_resume`. **UNCHANGED, checked**: `REQ-HOST-BUDGET` (the console shows the reservation the worker already subtracts), `REQ-MULTI-HOST-COORDINATION` (a pause is one hash field any host reads), `REQ-OPERATOR-FAILURE-NOTIFICATION`, `REQ-LOCAL-EVENT-COMMANDS`, `REQ-CONSOLE-SECURITY` (the two routes come from the action table with its guards). **Code evidence**: admin/src/residents-view.mjs -> readResidentsView, residentsForRole, agentResidents, makeResidentsService, readResidentLocal, residentsSwitchLines, residentsSwitchNote, killSwitchOver, residentLastSaid, residentFilesHost; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS, RESIDENT_WRITE_RULES; admin/src/action-policy.mjs -> ACTION_AGENT_POLICIES; admin/src/tool-actions.mjs -> TOOL_ACTIONS; admin/src/console/panels/residents.mjs -> residentsList, residentSegments, residentSpendKpi, settledWords; admin/src/console/panels/overview.mjs -> overviewNeeds, NEEDS_DEFINITION; admin/src/insights-assembly.mjs -> residentsShareOf; admin/src/console/pages.mjs -> PAGES; admin/src/index.ts -> dispatch_resident_pause, dispatch_resident_resume. |
 | 2026-11-30 (#1147) | **`REQ-EGRESS-ALLOWLIST` AMENDED**, a dated bullet at its head, "a running job's egress is put back when the proxy is recreated, and its loss recorded": every 30 seconds on the `local` and `podman` venues the residents' check runs on each running job's network, fails closed through the detach gate, stops before the teardown, and is logged and recorded (`egressProxy`, a proxy that could not be read kept apart from one that left) for the run page; the `openshell` venues excluded, with why. UNCHANGED, checked: `REQ-PRIVATE-ENDPOINTS` (a job still reaches only its grant). **Code evidence**: worker/src/endpoint-grants.mjs -> `reattachProxy`, `grantsHoldAt`, `REATTACH_FAILURES`; worker/src/run-container.mjs -> `watchJobEgress`, `JOB_EGRESS_CHECK_MS`; worker/src/run-history.mjs -> `recordedEgressProxy`; admin/src/console/panels/run.mjs -> `egressProxyText`. |
 | 2026-11-30 (#1145) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet after "Role edit (#773)", "The jobs in line a role edit refuses": the role edit preview asks every job in line the worker's own model role step under the map as it stands and as proposed, and names the jobs the edit makes the worker refuse by its reason, within the trigger edit preview's bound and incomplete rules; the worker's later model gates are not asked, and why. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the Models bullet: the preview's sentence, the trigger page naming none, golden `models-role-preview-jobs.operator`. UNCHANGED, checked: `REQ-MODEL-POLICY` (the role resolution and its refusals are the same). **Code evidence**: worker/src/model-roles.mjs -> `pickupModelRoles`, `pickupModelPrecheck`; worker/src/effective-job.mjs -> `effectiveJobOf`; admin/src/model-role-plans.mjs -> `jobsRefused`, `jobLines`; admin/src/read-model.mjs -> `readModelRoleSkew`, `modelRoleSkew`; admin/src/words.mjs -> `MODEL_ROLE_REFUSAL_WHY`. |
 | 2026-11-30 (#1136) | The spend and credentials build. **AMENDED: `REQ-RESIDENT-SERVICES`**, its status (LANDED in part: credentials and spend in segments LANDED beside the feed and the supervisor, with the day's spend in `pi-dispatch resident list` and doctor; the console still PROPOSED) and its acceptance (the lines the build meets with injected runtimes, a loopback provider stub, an injected revocation transport and live Valkey, and the two no test meets: a real provider's 401 and a real GitHub token's revocation; the keyless rest of a spent day kept across a fresh worker by the day's `spent` mark, its refused calls never ending a segment); the pointers in `REQ-JOB-ACTIVITY-LIMITS` and `REQ-DISPATCHERS` say LANDED in part. **AMENDED, LANDED: `REQ-DURABLE-RUN-HISTORY`** (a segment's hold and settlement, and a writer's renewal and withdrawal rows). **CORRECTED: `REQ-MULTI-HOST-COORDINATION`**, the fence's bound: a writer's withdrawal leads the fence's stop and waits at most 2 s, so 27 s, still inside the 30 s lease (pinned), and the renew and the fence run on their own timer, never waiting for a step, so the bound holds whatever a step does (pinned by a test that hangs a settlement and a status write). **UNCHANGED, checked**: `REQ-HOST-BUDGET` (a resident of either side reserves as any resident), `REQ-SCOPED-LIMITS` (a model-side resident's folder row is the scoped dollar row its segments reserve in), `REQ-EGRESS-ALLOWLIST`, `REQ-TRIGGER-SECRETS` (a writer's file secrets resolve through the same resolver and refuse by the same words), `REQ-OPERATOR-FAILURE-NOTIFICATION`, `REQ-LOCAL-EVENT-COMMANDS`. **Code evidence**: worker/src/resident-state.mjs -> readResidents; worker/src/resident-cli.mjs -> runResident; worker/src/resident-segments.mjs -> readResidentDaySpend, makeResidentSegments; worker/src/resident-supervisor.mjs -> makeResidentSupervisor (closeSegment, guardAll, fenceOnce); worker/src/resident-credentials.mjs -> makeResidentCredentials, RESIDENT_REVOKE_BOUND_MS. |

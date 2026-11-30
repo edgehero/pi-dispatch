@@ -248,7 +248,7 @@ test("live Valkey: list shows a model-side resident's spend today from its day l
 		assert.match(lineC, /today \(UTC 2026-11-29\): hold \$4\.00, settled \$0\.70, held \$2\.50/);
 		assert.doesNotMatch(lineD, /today/, "a resident without models holds no day ledger");
 		const json = JSON.parse((await run(["list", "--json"])).out);
-		assert.deepEqual(json.residents.find((r) => r.name === c).spend, { day: "2026-11-29", settledMicros: 700_000, heldMicros: 2_500_000 });
+		assert.deepEqual(json.residents.find((r) => r.name === c).spend, { day: "2026-11-29", settledMicros: 700_000, heldMicros: 2_500_000, spent: false }, "the day ledger's spent mark too, the worker's word on whether the hold is spent");
 		assert.equal(Object.hasOwn(json.residents.find((r) => r.name === d), "spend"), false);
 	} finally {
 		await redis.del(`${RESIDENT_BUDGET_PREFIX}${day}`);

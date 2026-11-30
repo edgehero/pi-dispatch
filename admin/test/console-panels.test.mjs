@@ -1768,7 +1768,7 @@ test("the day's failed and refused runs are Needs you's foot line, linked, a flo
   assert.match(html, /Last 24 hours: <a href="\/runs\?outcome=failed">2 failed<\/a> and <a href="\/runs\?outcome=refused">9 refused<\/a>, not counting runs an operator cancelled\./);
   const floor = await needs({ failures24h: 3, failures24hFloor: true, refusals24h: { count: 0, top: [] } });
   assert.match(floor, /Last 24 hours: <a href="\/runs\?outcome=failed">at least 3 failed<\/a>\./);
-  assert.ok(!floor.includes("refused"));
+  assert.ok(!/Last 24 hours:[^.]*refused/.test(floor), "no refused runs, none said");
   // The window unread: one sentence, no zeros.
   const lost = await needs({ failures24h: null, refusals24h: null });
   assert.match(lost, /The run history could not be read/);

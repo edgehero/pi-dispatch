@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { FLEET_DESIGN_CSS } from "../src/console/fleet-css.mjs";
 import { HOST_DETAIL_CSS, VENUE_DETAIL_CSS } from "../src/console/host-venue-css.mjs";
 import { PAGE_CSS, pageCss } from "../src/console/page-css.mjs";
+import { RESIDENT_CSS, RESIDENTS_DESIGN_CSS } from "../src/console/residents-css.mjs";
 
 // The reference's local card rules are part of the design, just like the shared bundle. Export existence alone
 // missed the whole fleet-bar, checklist, host-resource and capacity treatment in the first implementation.
@@ -12,6 +13,11 @@ for (const [card, css, page] of [
   ["FleetPartPaused", FLEET_DESIGN_CSS, "fleet"],
   ["HostDetail", HOST_DETAIL_CSS, "host"],
   ["VenueDetail", VENUE_DETAIL_CSS, "venue"],
+  // Issue #1136: the Residents tab's three cards share one sheet; a resident's page draws its own rules, then the tab's.
+  ["ResidentsScreen", RESIDENTS_DESIGN_CSS, "residents"],
+  ["ResidentsViewer", RESIDENTS_DESIGN_CSS, "residents"],
+  ["ResidentsPhone", RESIDENTS_DESIGN_CSS, "residents"],
+  ["ResidentDetail", RESIDENT_CSS, "resident"],
 ]) {
   test(`${card}: the page includes its published card rules, confined to its own page`, () => {
     const source = readFileSync(new URL(`../../design/system/components/${card}/preview.html`, import.meta.url), "utf8");

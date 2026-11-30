@@ -92,6 +92,8 @@ import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy } from "..
 export { evaluateActionPolicy } from "../action-policy.mjs";
 import { checkAgentRerun, paidStartEnvironment } from "../agent-starts.mjs";
 import { ANSWERER_ACTIONS, ANSWERER_WRITE_RULES } from "./answerer-actions.mjs";
+import { RESIDENT_ACTIONS, RESIDENT_WRITE_RULES } from "./resident-actions.mjs";
+import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
@@ -1984,6 +1986,26 @@ function ownQueueProblemLines(ctx) {
   return typeof problem === "string" && problem !== "" ? [`This host's queue is not added: ${problem}`] : [];
 }
 
+/**
+ * The residents a fleet or queue switch stops or starts again (issue #1136): the kill switch covers them, so its preview
+ * names the ones it reaches (`residentsSwitchLines`), from the snapshot the preview read: each resident's state, its
+ * stored pause and its host, beside the queues' paused flags. Without that snapshot's residents, the triggers file's
+ * block names the residents the switch covers and the line says which of them it reaches is not known. None where it
+ * reaches no resident, or neither was read: the switch says nothing it does not know.
+ */
+function residentsLines(ctx, snapshot, { paused, queue = null }) {
+  const rs = snapshot?.residents;
+  if (rs !== null && typeof rs === "object" && (rs.state === "read" || rs.state === "none")) return residentsSwitchLines(rs, { paused, queue, queues: snapshot.queueCounts });
+  let block = null;
+  try {
+    block = typeof ctx.a.residents?.block === "function" ? ctx.a.residents.block() : null;
+  } catch {
+    block = null;
+  }
+  if (!block?.entries) return [];
+  return residentsSwitchLines({ state: "read", unreadable: "unread", rows: Object.values(block.entries).map((e) => ({ name: e.name, entry: { worker: e.worker }, status: null, paused: null, segments: [] })) }, { paused, queue });
+}
+
 /** The pause preview's line for this host's own queue that no discovery found and so was not read (issue #964). */
 export const SWITCH_OWN_UNREAD = (names) => `Not read, so not in these counts: ${names.join(", ")}, this host's own queue, which the look for queues did not find`;
 
@@ -2008,8 +2030,11 @@ function fleetSwitch({ name, kind, paused }) {
       let short = [];
       let shortLines = [];
       let switchLines = [];
+      // The snapshot the preview read, for the residents it reaches (issue #1136); null where none was read.
+      let read = null;
       if (paused) {
         const s = await switchSnapshotOf(ctx, ctx.a.pauseSnapshotTimeoutMs ?? PAUSE_SNAPSHOT_TIMEOUT_MS);
+        read = s.snapshot ?? null;
         if (s.snapshot) {
           const all = Array.isArray(s.snapshot.queueCounts) ? s.snapshot.queueCounts : [];
           short = switchShortOf(s.snapshot);
@@ -2029,6 +2054,7 @@ function fleetSwitch({ name, kind, paused }) {
       }
       if (!paused) {
         const s = await switchSnapshotOf(ctx);
+        read = s.snapshot ?? null;
         if (s.snapshot) {
           const all = Array.isArray(s.snapshot.queueCounts) ? s.snapshot.queueCounts : [];
           const rows = all.filter((q) => q?.paused);
@@ -2050,7 +2076,7 @@ function fleetSwitch({ name, kind, paused }) {
         payload: {},
         ...(paused ? {} : { pausedBefore }),
         ...(waiting ? { count: waiting.count } : {}),
-        summary: [paused ? "Pause every queue of the fleet (the kill switch): nothing new starts, running jobs finish" : "Resume every queue of the fleet: queued jobs start spending again", `Valkey: ${shown.join(", ") || "the deployment's"}`, ...(plan?.disagreement ? [`${plan.disagreement}: a pause reaches both`] : []), ...(waiting ? [waiting.line] : []), ...switchLines, ...shortLines, ...ownQueueProblemLines(ctx)],
+        summary: [paused ? "Pause every queue of the fleet (the kill switch): nothing new starts, running jobs finish" : "Resume every queue of the fleet: queued jobs start spending again", `Valkey: ${shown.join(", ") || "the deployment's"}`, ...(plan?.disagreement ? [`${plan.disagreement}: a pause reaches both`] : []), ...(waiting ? [waiting.line] : []), ...residentsLines(ctx, read, { paused }), ...switchLines, ...shortLines, ...ownQueueProblemLines(ctx)],
       };
     },
     /**
@@ -2197,7 +2223,7 @@ function queueSwitch({ name, kind, paused }) {
       if (!row) return { refusal: `${JSON.stringify(queue)} is not a queue this deployment drains (${queuesNamed(rows.map((q) => String(q?.queue ?? "-")))}); nothing was changed` };
       if (Boolean(row.paused) === paused) return { unchanged: `${queue} is already ${paused ? "paused" : "running"}` };
       const waiting = paused ? null : resumeWaiting([row], "it");
-      return { target: queue, payload: { queue }, ...(waiting ? { count: waiting.count } : {}), summary: [paused ? `Pause queue ${queue}: nothing new starts there; the rest of the fleet keeps running` : `Resume queue ${queue}: its queued jobs start again`, ...(waiting ? [waiting.line] : [])] };
+      return { target: queue, payload: { queue }, ...(waiting ? { count: waiting.count } : {}), summary: [paused ? `Pause queue ${queue}: nothing new starts there; the rest of the fleet keeps running` : `Resume queue ${queue}: its queued jobs start again`, ...(waiting ? [waiting.line] : []), ...residentsLines(ctx, s.snapshot, { paused, queue })] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.fleet.pauseQueue({ queue: entry.payload.queue, paused });
@@ -2504,6 +2530,7 @@ const PAUSE_FIELDS = Object.freeze(["scope", "from", "to", "tz", "days", "dateFr
 const WRITE_RULES = {
   ...SETUP_WRITE_RULES,
   ...ANSWERER_WRITE_RULES,
+  ...RESIDENT_WRITE_RULES,
   "package-canary": {
     fields: ["index", "name", "version"], danger: false, atConfirm: true,
     undo: (out, body, result) => (result === undefined ? UNDO_SENTENCES.rerunBefore : rerunCancel(result) ? `Cancel ${result.jobId} before it starts` : UNDO_SENTENCES.rerunUnnamed),
@@ -3045,7 +3072,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
 
 /** The action named `name`, or null. */
 export function actionNamed(name) {
