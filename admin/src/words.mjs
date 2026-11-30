@@ -423,6 +423,28 @@ export const MODEL_ROLE_REFUSAL_WHY = Object.freeze({
 });
 
 /**
+ * Why the worker's free model gates after the role step refuse a queued job (issue #1150), for the same sentence, by the
+ * gate's own why; the main model off its list has none, so it is keyed by its reason.
+ */
+export const MODEL_GATE_REFUSAL_WHY = Object.freeze({
+  "model-not-allowed": "a model its allowed-model list does not name",
+  "fallback-unlisted": "a listed model whose server-side fallbacks its list does not name",
+  "list-malformed": "a malformed allowed-model list",
+  "not-in-catalog": "a model the catalog and overlay do not know",
+});
+
+/**
+ * The words in brackets after a job the model role edit preview names: the role step's by its reason, a model gate's by
+ * its why (the worker's own token where this table has no words for it), and none where neither says more.
+ */
+export function modelRefusalWhy(reason, why = null) {
+  if (Object.hasOwn(MODEL_ROLE_REFUSAL_WHY, reason)) return MODEL_ROLE_REFUSAL_WHY[reason];
+  const key = typeof why === "string" ? why : reason;
+  if (Object.hasOwn(MODEL_GATE_REFUSAL_WHY, key)) return MODEL_GATE_REFUSAL_WHY[key];
+  return typeof why === "string" ? why : null;
+}
+
+/**
  * A sentence's first letter in capitals: the planners write theirs in lower case, as the tools' errors read. Only when
  * it opens with a plain word: one that opens with an id (a job id's `gh-2f6a`, a queue's `pi-jobs@build3`, a model's
  * `anthropic/claude-opus-5-5`, a repository's `acme/web`) keeps the id as it is written, since "Gh-2f6a" names no job and

@@ -89,6 +89,18 @@ export function pickupModelPrecheck(data) {
 }
 
 /**
+ * Does a step after the model role step pick this job's model (index.mjs, issue #1150)? A random pool draws a candidate, a
+ * fallback list walks its models, and a recovery runs on its checkpoint's model; the processor's model gates
+ * (`pickupModelGates`, model-catalog.mjs) then read the job that step answers. `job` is the role step's. ONE predicate for
+ * the worker's model selection and the console's model role edit preview, which cannot know the pick (it reads cooldowns,
+ * windows, endpoint slots, subscriptions, a previous attempt and the checkpoint), and so judges such a job by what the
+ * step reads off it.
+ */
+export function modelPickedLater(job) {
+	return job.modelSelection !== undefined || job.fallbackModels !== undefined || (job.recover === true && Boolean(job.recoveryOf));
+}
+
+/**
  * The pickup's model role step (issue #1145): ONE function for the worker's model selection (index.mjs) and the console's
  * model role edit preview, which asks it about every job in line under the role map as it stands and as proposed, so the
  * jobs the preview names are the ones the worker refuses, by the reason it records. The effective job first

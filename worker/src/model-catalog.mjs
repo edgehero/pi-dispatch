@@ -9,8 +9,9 @@
  *   - the overlay `models.json` (`readOverlayModels`, model-endpoints.mjs), whose `providers.<name>.models[].id`
  *     declares a custom model, under a custom provider or a builtin one (an Ollama model under `openai`).
  *
- * Imports only `@earendil-works/pi-ai/providers/all`, which pi-ai's package.json declares side-effect-free. Never
- * the root or `compat`: a lookup must not register providers as a side effect of being asked a question.
+ * Imports only `@earendil-works/pi-ai/providers/all`, which pi-ai's package.json declares side-effect-free, and the
+ * import-free model-ref.mjs. Never the root or `compat`: a lookup must not register providers as a side effect of being
+ * asked a question.
  *
  * Matching is EXACT and case-sensitive on both the provider and the id, because that is how pi resolves a model;
  * an id differing only in case is a model pi would not find, and saying "known" would let the job spend a
@@ -22,6 +23,7 @@
  */
 
 import { getAllBuiltinModels, getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
+import { modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 
 let builtinIndex = null;
 
@@ -306,6 +308,37 @@ export function checkModelsKnown(refs, { readOverlay = () => null } = {}) {
 		}
 	}
 	return { ok: true };
+}
+
+/**
+ * The pickup's free model gates on the job's models (issue #502), in the processor's order, ONE function for the processor
+ * (runJob, before the credential gate) and the console's model role edit preview (issue #1150), which asks them about
+ * each job in line on the job the model role step resolved under the role map as it stands and as proposed: a role edit
+ * moves the role-expanded allowed-model list they read, so the jobs the preview names are the ones the worker refuses, by
+ * the reason and why it records. `job` is the effective job the processor is handed; `checkModelsKnown(refs)` the
+ * caller's (`checkModelsKnown` above, over the overlay it reads). The gates, first answer wins:
+ *   - a list that is PRESENT but not a valid list: `model-unknown`, why `list-malformed`, and the catalog is not asked;
+ *   - the catalog asked about the main model, then every listed one: `{ unavailable }` where it could not read the overlay
+ *     just now (the processor retries), `model-unknown` with its `why` where one is unknown;
+ *   - the main model not on the list (`modelOnList`): `model-not-allowed`, no why;
+ *   - a listed model whose declared fallbacks the list does not name: `model-not-allowed`, why `fallback-unlisted`.
+ * Answers `{ pass: true }`, `{ refused, why, known? }` or `{ unavailable }`. `known` is the catalog's answer where the
+ * catalog refused (the processor logs the model it names), absent where the job's own list did. A catalog that throws
+ * throws here, as it did in the processor.
+ */
+export async function pickupModelGates(job, { checkModelsKnown: check }) {
+	if (job.models !== undefined && job.models !== null && modelListProblem(job.models) !== null) return { refused: "model-unknown", why: "list-malformed" };
+	const refs = [{ provider: job.provider, id: job.model, main: true }];
+	for (const entry of Array.isArray(job.models) ? job.models : []) {
+		const ref = splitModelEntry(entry);
+		refs.push({ provider: ref.provider, id: ref.model });
+	}
+	const known = await check(refs);
+	if (known?.unavailable) return { unavailable: known.unavailable };
+	if (known?.unknown) return { refused: "model-unknown", why: typeof known.why === "string" ? known.why : null, known };
+	if (Array.isArray(job.models) && !modelOnList(job.models, job.provider, job.model)) return { refused: "model-not-allowed", why: null };
+	if (known?.fallbackUnlisted) return { refused: "model-not-allowed", why: "fallback-unlisted", known };
+	return { pass: true };
 }
 
 /**

@@ -448,6 +448,24 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the model role edit preview also names the jobs its later model checks refuse (#1150)
+
+A console from this release asks, in a model role edit's preview on the Models page, the worker's own model checks after
+the role step about every job in line, under the role map as it stands and as proposed, and names each job the edit
+makes them refuse at pickup: `model-not-allowed` where the edit takes the job's model, or a listed model's declared
+fallback, off its allowed-model list, and `model-unknown` where removing the last role leaves the job's own malformed
+list read as it is ([editing in the console](model-roles.md#editing-in-the-console)). It named none, so an edit that removed or
+remapped the only role listing the deployment default, which `PI_ALLOWED_MODELS` does not list, was previewed as safe
+and the jobs running on the default were refused when a worker picked them up. A job whose model the worker picks
+before those checks under the edited map (a random pool, a fallback list, a recovery) is not judged where the edit
+moves its model, fallbacks or list, and the preview then says the jobs in line could not all be read. Workers check and
+refuse exactly as before.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The preview reads the jobs in line and writes nothing; its confirm reads none of them. |
+| Mixed versions | The worker package's `@edgehero/pi-dispatch/model-catalog` exports the checks, `pickupModelGates`, which the worker now calls, and `@edgehero/pi-dispatch/model-roles` the rule for which jobs a later step picks a model for, `modelPickedLater`, with the worker's behaviour unchanged. The console's build inlines both. Release the console and the worker together. An older worker checks by the same rules, so it refuses what the preview names; an older console names none of these jobs. |
+
 ### Unreleased: a running job's egress proxy is put back, and its loss recorded (#1147)
 
 A worker from this release checks each running job's network every 30 seconds, as it checks a resident's: an egress

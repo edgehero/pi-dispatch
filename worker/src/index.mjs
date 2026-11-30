@@ -1,4 +1,4 @@
-import { pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
+import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
@@ -1463,7 +1463,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// deployment default or a model role names, which the job's data alone does not say (`provider` is absent when
 				// the default or a role chose it), and a fallback's attempt's job no longer names it.
 				failoverPrimary = effective.modelSelection === undefined && Array.isArray(effective.fallbackModels) && typeof effective.provider === "string" && typeof effective.model === "string" ? `${effective.provider}/${effective.model}` : null;
-				if (effective.modelSelection !== undefined || effective.fallbackModels !== undefined || (effective.recover === true && effective.recoveryOf)) {
+				// A random pool, a fallback list or a recovery picks the model here (`modelPickedLater`, one predicate with the
+				// console's model role edit preview, issue #1150).
+				if (modelPickedLater(effective)) {
 					const endpoints = modelEndpoints?.() ?? [];
 					let models;
 					try { models = overlayModels(); }

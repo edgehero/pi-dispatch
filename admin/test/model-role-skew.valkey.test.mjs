@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { makeProcessor } from "@edgehero/pi-dispatch";
+import { checkModelsKnown } from "@edgehero/pi-dispatch/model-catalog";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
@@ -19,6 +20,10 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * refused for no role reason) under the map as it stood and refuses for a role reason under the edited one, by the reason
  * the processor records. Its own host's queue (`pi-jobs@roles-<random>`), removed after; the processor never touches Valkey
  * (its client is a fake). Skips without VALKEY_TEST_URL, and refuses to skip when CI requires the integration tests.
+ *
+ * Issue #1150: the same for the processor's free model gates after the role step (`pickupModelGates`), which a role edit
+ * reaches through the role-expanded allowed-model list: the reason and the why the preview names are the ones the
+ * processor records, against the pinned catalog on both sides where a scenario asks for it.
  */
 
 const URL_ = process.env.VALKEY_TEST_URL;
@@ -29,7 +34,8 @@ const skip = URL_ ? false : "VALKEY_TEST_URL not set; the model role preview's l
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const operator = { surface: "console", role: "operator" };
-const ROLE_REASONS = ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid"];
+// The reasons a role edit can make the worker refuse a job with: the role step's three, and its later model gates' two (issue #1150).
+const EDIT_REASONS = ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-not-allowed", "model-unknown"];
 const PROJECTS = [{ id: "web", members: ["github:acme/web"] }];
 const forge = (repo, fields = {}) => ({ kind: "github", repo, target: { type: "issue", number: 5 }, flow: "fix", trigger: { event: "issue_comment", action: "created", deliveryId: `d-${randomBytes(3).toString("hex")}`, matched: { index: 0, type: "comment" } }, ...fields });
 const cli = (fields) => ({ kind: "github", repo: "acme/api", target: { type: "issue", number: 9 }, flow: "fix", ...fields });
@@ -70,11 +76,61 @@ const SCENARIOS = [
     edit: { scope: "default", role: "editor", model: "openai/old", fallbackModels: ["openai/backup"] },
     jobs: { "gh-both": forge("acme/api", { model: "role:editor", fallbackModels: ["openai/other"] }), "gh-one": forge("acme/api", { model: "role:editor" }) },
     named: [["gh-both", "model-roles-invalid"]],
+    // Issue #1150: gh-one takes the role's new fallbacks, so the worker walks them, which reads what the preview does not
+    // (cooldowns, windows, prices): it is not judged, and the line is not whole.
+    incomplete: true,
+  },
+  {
+    what: "a role removed that alone put the deployment default on PI_ALLOWED_MODELS (issue #1150)",
+    deployment: "dflt",
+    allowed: ["openai/listed"],
+    roles: { default: { editor: "openai/old", planner: "openai/dflt" } },
+    edit: { scope: "default", role: "planner", remove: true },
+    jobs: { "gh-default": forge("acme/api"), "cli-default": cli({}), "gh-editor": forge("acme/api", { model: "role:editor" }), "gh-listed": forge("acme/api", { provider: "openai", model: "listed" }) },
+    named: [["cli-default", "model-not-allowed"], ["gh-default", "model-not-allowed"]],
+    whys: [null, null],
+  },
+  {
+    what: "that role remapped to another model (issue #1150)",
+    deployment: "dflt",
+    allowed: ["openai/listed"],
+    roles: { default: { editor: "openai/old", planner: "openai/dflt" } },
+    edit: { scope: "default", role: "planner", model: "openai/other" },
+    jobs: { "gh-default": forge("acme/api"), "gh-editor": forge("acme/api", { model: "role:editor" }) },
+    named: [["gh-default", "model-not-allowed"]],
+    whys: [null],
+  },
+  {
+    what: "a role removed that listed a listed model's declared fallback, against the pinned catalog (issue #1150)",
+    deployment: "default",
+    catalog: true,
+    roles: { default: { editor: "anthropic/claude-opus-4-8", backup: "anthropic/claude-opus-5" } },
+    edit: { scope: "default", role: "backup", remove: true },
+    jobs: {
+      // anthropic/claude-fable-5 declares claude-opus-4-8 and claude-opus-5 as its server-side fallbacks.
+      "cli-fable": cli({ provider: "anthropic", model: "claude-fable-5", models: ["anthropic/claude-fable-5", "anthropic/claude-opus-4-8"] }),
+      "gh-editor": forge("acme/api", { model: "role:editor" }),
+    },
+    named: [["cli-fable", "model-not-allowed"]],
+    whys: ["fallback-unlisted"],
+  },
+  {
+    what: "the last role removed, leaving a job's own list that repeats an entry (issue #1150)",
+    deployment: "default",
+    trigger: { provider: "openai", model: "lit" },
+    roles: { default: { planner: "openai/plan" } },
+    edit: { scope: "default", role: "planner", remove: true },
+    jobs: { "cli-dup": cli({ provider: "openai", model: "old", models: ["openai/old", "openai/old"] }), "cli-one": cli({ provider: "openai", model: "old", models: ["openai/old"] }) },
+    named: [["cli-dup", "model-unknown"]],
+    whys: ["list-malformed"],
   },
 ];
 
-/** The worker's real processor over a fake Valkey client, reading the map from the file at each pickup, as start.mjs wires it. */
-function processorOver(paths, deployment) {
+/**
+ * The worker's real processor over a fake Valkey client, reading the map from the file at each pickup, as start.mjs wires it,
+ * with the deployment's allowed-model list and, where asked, the pinned catalog as start.mjs hands it the overlay.
+ */
+function processorOver(paths, deployment, { allowed = null, catalog = false } = {}) {
   const records = [];
   const fake = { get: async () => null, set: async () => "OK", incr: async () => 1, decr: async () => 0, expire: async () => 1, del: async () => 1, eval: async () => null };
   const passThrough = { resolve: async (data) => ({ data }), refused: async () => {} };
@@ -85,12 +141,18 @@ function processorOver(paths, deployment) {
     recordRun: (row) => records.push(row),
     deps: { now: new Date(NOW), imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelRoles"] }), subscriptionAuthRequired: async () => false, mintToken: async () => "token", isDefaultBranchProtected: async () => true,
       prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j" }), stageModelRoleInputs: async () => {}, cleanup: async () => {}, comment: async () => {}, log: () => {},
-      watchRuntime: passThrough, answerDraftRuntime: passThrough, runContainer: async () => ({ code: 0, aborted: false }) } });
+      watchRuntime: passThrough, answerDraftRuntime: passThrough, runContainer: async () => ({ code: 0, aborted: false }),
+      ...(allowed ? { allowedModels: allowed } : {}), ...(catalog ? { checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: () => null }) } : {}) } });
   // A copy of the queued data, never the queue's job object: the processor's deferrals and writes stay off the live queue.
-  return async (id, data) => {
-    try { return (await processor({ id, name: data.kind, attemptsMade: 0, moveToDelayed: async () => {}, data: structuredClone(data) }, "lock", new AbortController().signal))?.reason ?? "ran"; }
-    catch (error) { return `threw:${error?.reason ?? error?.name ?? "error"}`; }
-  };
+  // `whys` holds each job's last recorded `why`, the run's own word beside its reason.
+  const whys = new Map();
+  return Object.assign(async (id, data) => {
+    try {
+      const result = await processor({ id, name: data.kind, attemptsMade: 0, moveToDelayed: async () => {}, data: structuredClone(data) }, "lock", new AbortController().signal);
+      whys.set(id, result?.why ?? null);
+      return result?.reason ?? "ran";
+    } catch (error) { return `threw:${error?.reason ?? error?.name ?? "error"}`; }
+  }, { whys });
 }
 
 for (const scenario of SCENARIOS) {
@@ -98,7 +160,7 @@ for (const scenario of SCENARIOS) {
     const dir = tempDir("model-role-skew-live-");
     const paths = { valkeyUrl: URL_, logsDir: join(dir, "logs"), triggersPath: join(dir, "triggers.json"), projectsFile: join(dir, "projects.json"), settingsFile: join(dir, "settings.json"), globalPiDir: null };
     nodeFs.mkdirSync(paths.logsDir);
-    nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify({ modelRoles: scenario.roles, triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", model: "role:editor" } }] }, null, 2)}\n`);
+    nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify({ modelRoles: scenario.roles, triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...(scenario.trigger ?? { model: "role:editor" }) } }] }, null, 2)}\n`);
     nodeFs.writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: PROJECTS }));
     nodeFs.writeFileSync(paths.settingsFile, "{}");
     // A registered host's own queue, so the reader looks its jobs up as it looks up any host's.
@@ -111,7 +173,8 @@ for (const scenario of SCENARIOS) {
       for (const [jobId, data] of Object.entries(scenario.jobs)) await queue.add(data.kind, data, { jobId });
       reader = createFleetReader(paths, { readOnly: true, readLiveHostsFn: async () => ({ hosts: [{ name: host, routes: "true" }] }), discoverHostQueuesFn: async () => ({ names: [name], incomplete: null }) });
       const read = [];
-      const service = createModelRoleActions({ paths, env: { PI_PROVIDER: "openai", PI_MODEL: scenario.deployment }, now: () => NOW, checkModelsKnown: () => ({ ok: true }),
+      const service = createModelRoleActions({ paths, env: { PI_PROVIDER: "openai", PI_MODEL: scenario.deployment, ...(scenario.allowed ? { PI_ALLOWED_MODELS: scenario.allowed.join(",") } : {}) }, now: () => NOW,
+        checkModelsKnown: scenario.catalog ? checkModelsKnown : () => ({ ok: true }),
         readRoleSkew: async (judge) => {
           // Only this test's queue: another test file may hold jobs in the shared queue of the same Valkey meanwhile.
           const waiting = await reader.waiting();
@@ -121,18 +184,21 @@ for (const scenario of SCENARIOS) {
         } });
       // The data as the queue holds it, so the processor runs what the preview judged.
       const queued = Object.fromEntries(await Promise.all(Object.keys(scenario.jobs).map(async (jobId) => [jobId, (await queue.getJob(jobId)).data])));
-      const run = processorOver(paths, scenario.deployment);
+      const run = processorOver(paths, scenario.deployment, { allowed: scenario.allowed ?? null, catalog: scenario.catalog === true });
       const before = Object.fromEntries(await Promise.all(Object.entries(queued).map(async ([jobId, data]) => [jobId, await run(jobId, data)])));
       const out = await service.preview(scenario.edit, operator);
       assert.ok(out.plan, JSON.stringify(out));
       assert.deepEqual(await service.apply(out, operator), { ok: true });
       const after = Object.fromEntries(await Promise.all(Object.entries(queued).map(async ([jobId, data]) => [jobId, await run(jobId, data)])));
       assert.equal(read.length, 1, "the preview read the line once, and the confirm not again");
-      assert.equal(read[0].incomplete, false, JSON.stringify(read[0]));
+      assert.equal(read[0].incomplete, scenario.incomplete === true, JSON.stringify(read[0]));
       const named = read[0].rows.map((row) => [row.jobId, row.reason]);
-      const refusedByTheEdit = Object.keys(queued).filter((id) => !ROLE_REASONS.includes(before[id]) && ROLE_REASONS.includes(after[id])).sort().map((id) => [id, after[id]]);
+      const refusedByTheEdit = Object.keys(queued).filter((id) => !EDIT_REASONS.includes(before[id]) && EDIT_REASONS.includes(after[id])).sort().map((id) => [id, after[id]]);
       assert.deepEqual(named, refusedByTheEdit, JSON.stringify({ before, after }));
       assert.deepEqual(named, scenario.named, "the cases this scenario is for");
+      // The why the sentence gives is the processor's own, where it records one.
+      for (const row of read[0].rows) assert.equal(row.why ?? null, run.whys.get(row.jobId), row.jobId);
+      if (scenario.whys) assert.deepEqual(read[0].rows.map((row) => row.why ?? null), scenario.whys);
       assert.ok(read[0].rows.every((row) => row.queue === name));
       for (const [id, reason] of named) assert.match(out.summary.join("\n"), new RegExp(`\\b${id} as ${reason} \\(`));
       if (scenario.jobs["watch-editor"]) {

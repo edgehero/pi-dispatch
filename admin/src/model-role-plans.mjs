@@ -3,17 +3,17 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
-import { checkModelsKnown as catalogCheck } from "@edgehero/pi-dispatch/model-catalog";
+import { checkModelsKnown as catalogCheck, pickupModelGates } from "@edgehero/pi-dispatch/model-catalog";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { modelIdProblem, modelListProblem, providerIdProblem, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { MODEL_ROLE_RE, pickupModelPrecheck, pickupModelRoles, resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
+import { MODEL_ROLE_RE, modelPickedLater, pickupModelPrecheck, pickupModelRoles, resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
 import { isProjectId, parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { canaryComparisonLines, collectModelPolicies } from "./models-view.mjs";
-import { MODEL_ROLE_REFUSAL_WHY } from "./words.mjs";
+import { modelRefusalWhy } from "./words.mjs";
 
 export const MODEL_ROLE_EDIT_FIELDS = Object.freeze(["scope", "role", "model", "fallbackModels", "remove", "canary", "entry", "pruneScope", "pruneMap", "expectedEntry"]);
 const POLICY_BYTES_MAX = 8 * 1024 * 1024;
@@ -21,6 +21,8 @@ const POLICY_BYTES_MAX = 8 * 1024 * 1024;
 const JOBS_READ_MS = 10_000;
 const JOBS_NAMED_MAX = 5;
 const ENV_KEYS = Object.freeze(["PI_PROVIDER", "PI_MODEL", "PI_ALLOWED_MODELS", "PI_MAX_COST_USD", "PI_GLOBAL_PI_DIR", "PI_PROJECTS_FILE", "PI_TRIGGERS_FILE"]);
+/** What the step after the role step reads off the role step's job to pick a model, and the gates then read off the pick. */
+const PICK_FIELDS = Object.freeze(["provider", "model", "fallbackModels", "models"]);
 const sha = text => createHash("sha256").update(text).digest("hex");
 const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -138,19 +140,25 @@ function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, c
 }
 
 /**
- * The jobs in line a role edit refuses (issue #1145), in one sentence as the trigger edit preview says its own: each by the
- * model role step's reason and why (`MODEL_ROLE_REFUSAL_WHY`). A line not read whole says so, with the reasons this edit
- * can cause: a removal can leave a role undeclared, or move a project's jobs to the default's entry, whose provider or
- * fallbacks differ; a set declares the role, so it can only move its provider, its fallbacks or the expanded list's size.
+ * The jobs in line a role edit refuses (issues #1145 and #1150), in one sentence as the trigger edit preview says its own:
+ * each by the worker's reason and why (`modelRefusalWhy`). A line not read whole says so, with the reasons this edit can
+ * cause. A removal can leave a role undeclared, or move a project's jobs to the default's entry, whose provider or
+ * fallbacks differ, and it can take a model off a job's role-expanded list (its main model, a listed model's fallback,
+ * every model a fallback job would walk) or leave no role, so that a job's own list is read as it is, a malformed one
+ * included. A set declares the role, so it can only move its provider, its fallbacks, the expanded list's size, or a
+ * model off the list; the model it names is one the catalog knows, or the preview refuses it.
  */
 function jobLines({ rows = [], incomplete = false }, remove) {
   const lines = [];
   if (rows.length > 0) {
-    const said = rows.slice(0, JOBS_NAMED_MAX).map(row => `${row.jobId} as ${row.reason}${Object.hasOwn(MODEL_ROLE_REFUSAL_WHY, row.reason) ? ` (${MODEL_ROLE_REFUSAL_WHY[row.reason]})` : ""}`);
+    const said = rows.slice(0, JOBS_NAMED_MAX).map(row => {
+      const why = modelRefusalWhy(row.reason, row.why);
+      return `${row.jobId} as ${row.reason}${why ? ` (${why})` : ""}`;
+    });
     const more = rows.length - said.length;
     lines.push(`With this change, a host reading this file refuses ${rows.length} ${rows.length === 1 ? "job" : "jobs"} in line, before ${rows.length === 1 ? "it spends" : "they spend"}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`);
   }
-  if (incomplete) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${remove ? "model-role-unknown, model-role-provider-conflict or model-roles-invalid" : "model-role-provider-conflict or model-roles-invalid"}.`);
+  if (incomplete) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${remove ? "model-role-unknown, model-role-provider-conflict, model-roles-invalid, model-not-allowed, model-unknown or model-failover-no-candidate" : "model-role-provider-conflict, model-roles-invalid, model-not-allowed or model-failover-no-candidate"}.`);
   return lines;
 }
 
@@ -193,17 +201,41 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
    * before the step (index.mjs), with the deployment default and its source's project, which only that runtime knows. A
    * watch job and an answer draft are written anew too, but keep what makes the step read no map for them. A slow line
    * costs the sentence, never the preview.
+   *
+   * Issue #1150: where the step passes, the job it resolved is asked of the worker's free model gates too
+   * (`pickupModelGates`, the processor's own), with the catalog and the overlay this preview read, since a role edit moves
+   * the role-expanded allowed-model list they read; a job either refuses is named by the gate's reason and why. A job whose
+   * model a later step picks (`modelPickedLater`: a random pool, a fallback list, a recovery) is not asked of the gates,
+   * which then read the picked model: the pick reads cooldowns, windows, endpoint slots, subscriptions, a previous attempt
+   * and the checkpoint, none of which this preview reads. Under the proposed map such a job is no refusal where the step
+   * answers both maps the same for what the pick reads (`PICK_FIELDS`), since the pick and the gates then read the same
+   * job, and is not judged where the edit moves any of it, so the line is not whole. One the proposed map hands to the
+   * gates directly is judged by them, whatever the current map left to a pick: the worker runs or refuses it by them. So
+   * is a job the catalog cannot answer for not judged (`unavailable`, which the worker retries).
    */
-  async function jobsRefused({ current, proposed, deployment, envList, projects }) {
-    const under = async (data, roles) => (await pickupModelRoles(data, { settings: deployment, allowedModels: envList, readRoles: () => roles, project: projectOf(data, projects) })).refused ?? null;
+  async function jobsRefused({ current, proposed, deployment, envList, projects, models }) {
+    const known = refs => checkModelsKnown(refs, { readOverlay: () => models });
+    const under = async (data, roles) => {
+      const step = await pickupModelRoles(data, { settings: deployment, allowedModels: envList, readRoles: () => roles, project: projectOf(data, projects) });
+      if (step.refused) return { refused: step.refused };
+      if (modelPickedLater(step.job)) return { job: step.job, later: true };
+      const gates = await pickupModelGates(step.job, { checkModelsKnown: known });
+      if (gates.unavailable) return { unknown: true };
+      return gates.refused ? { refused: gates.refused, why: gates.why } : { job: step.job };
+    };
+    const picked = job => PICK_FIELDS.map(key => job[key] ?? null);
     const judge = async data => {
       if (data?.kind === "zero-touch-grouping" || data?.questionGrouping) return { unknown: true };
       // Refused on its own model fields before the role step (`pickupModelPrecheck`, the worker's first check), whatever
       // the map says: not this edit's.
       if (pickupModelPrecheck(data).refused) return {};
-      if (await under(data, current) !== null) return {};
-      const refused = await under(data, proposed);
-      return refused === null ? {} : { refused };
+      const before = await under(data, current);
+      if (before.unknown) return { unknown: true };
+      if (before.refused) return {};
+      const after = await under(data, proposed);
+      if (after.unknown) return { unknown: true };
+      if (after.refused) return { refused: after.refused, ...(after.why ? { why: after.why } : {}) };
+      return after.later && !same(picked(before.job), picked(after.job)) ? { unknown: true } : {};
     };
     let timer;
     try {
@@ -256,7 +288,7 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
     const before = collectModelPolicies({ entries: raw.triggers, modelRoles: loaded.modelRoles, projects, deployment, envList, resolveFolder: path => readFs.realpathSync(path) });
     const impact = policyImpact(before, checked.collected);
     const affected = impact.affected;
-    const refusedInLine = jobs ? jobLines(await jobsRefused({ current: loaded.modelRoles, proposed: nextLoaded.modelRoles, deployment, envList, projects }), body.remove === true) : [];
+    const refusedInLine = jobs ? jobLines(await jobsRefused({ current: loaded.modelRoles, proposed: nextLoaded.modelRoles, deployment, envList, projects, models }), body.remove === true) : [];
     const previous = raw.modelRoles?.[body.scope]?.[body.role];
     const inverseBody = { ...(previous === undefined ? { scope: body.scope, role: body.role, remove: true, pruneScope: !Object.hasOwn(raw.modelRoles ?? {}, body.scope), pruneMap: !Object.hasOwn(raw, "modelRoles") } : { scope: body.scope, role: body.role, entry: structuredClone(previous) }), expectedEntry: structuredClone(next.modelRoles?.[body.scope]?.[body.role] ?? null) };
     const beforeText = roleText(raw), afterText = roleText(next);
