@@ -1890,6 +1890,29 @@ test("the console's own command is what wires a person's trigger change, each re
   const real = await loadModules();
   assert.equal(typeof real.triggerEnvironmentPlans.createTriggerEnvironmentActions, "function");
 });
+test("the console's own command wires the model role edit preview's jobs in line to the fleet's waiting jobs (issue #1145)", async () => {
+  const dep = deployment();
+  const modules = fakeModules();
+  const asks = [];
+  const fleet = {
+    snapshot: async (opts) => (asks.push(["snapshot", opts]), {}),
+    waiting: async () => (asks.push(["waiting"]), { rows: ["in-line"] }),
+    modelRoleSkew: async (waiting, judge) => (asks.push(["roles", waiting, judge]), { rows: [], incomplete: false }),
+    dispose: async () => {},
+  };
+  modules.readModel.createFleetReader = () => fleet;
+  let options;
+  const service = { preview() {}, apply() {} };
+  modules.modelRolePlans = { createModelRoleActions: (opts) => { options = opts; return service; } };
+  let captured;
+  modules.server = { ...server, createConsoleServer: (opts) => { captured = opts; return server.createConsoleServer(opts); } };
+  const r = await cli(["serve"], { dir: dep.dir, env: dep.env, modules, platform: "linux", until: Promise.resolve() });
+  assert.equal(r.code, 0, r.err.join(" "));
+  assert.equal(captured.actionDeps.modelRoles, service);
+  const judge = () => ({});
+  assert.deepEqual(await options.readRoleSkew(judge), { rows: [], incomplete: false });
+  assert.deepEqual(asks.slice(0, 2), [["waiting"], ["roles", { rows: ["in-line"] }, judge]], "the jobs in line and no whole snapshot, judged by the preview's own judge");
+});
 
 test("CLI setup destinations and grants reject misuse before any token or code write", async () => {
   const linked = await cli(["link", "--name", "alice", "--next", "/setup"], { env: deployment({ PI_CONSOLE_LISTEN: "127.0.0.1:4790" }).env });

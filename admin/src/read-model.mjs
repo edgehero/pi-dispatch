@@ -3806,6 +3806,9 @@ export function workerAllowedModelsOf(readHostEnv) {
   }
 }
 
+/** How many jobs in line an edit preview judges (`readTriggerSkew`, `readModelRoleSkew`): past it the read is a floor. */
+const SKEW_JOBS_MAX = 200;
+
 /**
  * Read at most 200 in-line jobs through the worker's exact checks, the ones at pickup that read the triggers file, in the
  * worker's order (`makePickupFileGates`, issues #1140 and #1141): the random pool's (issue #1078,
@@ -3839,10 +3842,10 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
   // A floor too where the set of queues behind the rows may be short (`queuesShort`, issue #1037: the registry was
   // not read, or the look for queues was not whole): a job of this trigger may wait in a queue nobody asked. A list
   // that was not read (`listsUnread`) makes the read `truncated` itself.
-  let incomplete = Boolean(waiting.truncated || waiting.queuesCut || waiting.queuesShort || waiting.unreachable || waiting.rows.length > 200);
+  let incomplete = Boolean(waiting.truncated || waiting.queuesCut || waiting.queuesShort || waiting.unreachable || waiting.rows.length > SKEW_JOBS_MAX);
   const rows = [];
   const queued = [];
-  await Promise.all(waiting.rows.slice(0, 200).map(async (row) => {
+  await Promise.all(waiting.rows.slice(0, SKEW_JOBS_MAX).map(async (row) => {
     try {
       const job = await withTimeout(Promise.resolve(lookupJob(row.queue, row.jobId)), timeoutMs, null);
       if (!job?.data) { incomplete = true; return; }
@@ -3869,6 +3872,34 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
   rows.sort((a, b) => a.jobId.localeCompare(b.jobId));
   queued.sort((a, b) => a.jobId.localeCompare(b.jobId));
   return { rows, queued, incomplete };
+}
+
+/**
+ * The jobs in line a model role edit refuses (issue #1145), by the bound and the incomplete rules of `readTriggerSkew`: at
+ * most `SKEW_JOBS_MAX` of them, every lookup and judging inside one end, and a line not read whole (cut, short of queues,
+ * unreachable, longer than the bound, or a job whose lookup or judging failed or ran out of time) is `incomplete`, never an
+ * empty answer. Every job in line is asked about, of any trigger, a schedule, the CLI or the console: the role map is no
+ * trigger's. `judge(data)` is the caller's (the model role edit preview's `pickupModelRoles` under the map as it stands and
+ * as proposed), answering `{ refused }` for a job to name or anything else for one to leave. Only ids and the reason leave
+ * this function; job data can contain forge text.
+ */
+export async function readModelRoleSkew({ waiting, lookupJob, judge, timeoutMs = 2500 } = {}) {
+  if (!Array.isArray(waiting?.rows) || typeof lookupJob !== "function" || typeof judge !== "function") return { rows: [], incomplete: true };
+  const endsAt = Date.now() + timeoutMs;
+  const left = () => Math.max(0, endsAt - Date.now());
+  let incomplete = Boolean(waiting.truncated || waiting.queuesCut || waiting.queuesShort || waiting.unreachable || waiting.rows.length > SKEW_JOBS_MAX);
+  const rows = [];
+  await Promise.all(waiting.rows.slice(0, SKEW_JOBS_MAX).map(async (row) => {
+    try {
+      const job = await withTimeout(Promise.resolve(lookupJob(row.queue, row.jobId)), left(), null);
+      if (!job?.data) { incomplete = true; return; }
+      const said = await withTimeout(Promise.resolve().then(() => judge(job.data)), left(), { unknown: true });
+      if (said?.unknown) { incomplete = true; return; }
+      if (typeof said?.refused === "string") rows.push({ jobId: row.jobId, queue: row.queue, reason: said.refused });
+    } catch { incomplete = true; }
+  }));
+  rows.sort((a, b) => a.jobId.localeCompare(b.jobId));
+  return { rows, incomplete };
 }
 
 /** Cron stall counts beside the prompt-free tool display. An unread counter is null, never a fabricated zero. */
@@ -6128,6 +6159,15 @@ export function createFleetReader(
       let approvalStore = null;
       try { approvalStore = makeApprovalStore({ redis }); } catch { /* The same for a job the approval check reads. */ }
       return readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, fs: viaFs, allowedModels, questionStore, approvalStore, lookupJob: async (name, id) => {
+        const queues = await fleetQueues();
+        const q = queues.find((q) => q.name === name) ?? (pool.has(name) ? queueNamed(name) : null);
+        return q ? q.getJob(id) : null;
+      }, timeoutMs });
+    },
+    // Issue #1145: the jobs in line `judge` refuses (`readModelRoleSkew`), each looked up as `triggerSkew` looks one up, for
+    // the model role edit preview, inside the same bound.
+    async modelRoleSkew(waiting, judge, { timeoutMs = TRIGGER_SKEW_READ_MS } = {}) {
+      return readModelRoleSkew({ waiting, judge, lookupJob: async (name, id) => {
         const queues = await fleetQueues();
         const q = queues.find((q) => q.name === name) ?? (pool.has(name) ? queueNamed(name) : null);
         return q ? q.getJob(id) : null;

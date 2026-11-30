@@ -7,15 +7,19 @@ import { checkModelsKnown as catalogCheck } from "@edgehero/pi-dispatch/model-ca
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { modelIdProblem, modelListProblem, providerIdProblem, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { MODEL_ROLE_RE, resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
-import { isProjectId, parseProjects } from "@edgehero/pi-dispatch/projects";
+import { MODEL_ROLE_RE, pickupModelPrecheck, pickupModelRoles, resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
+import { isProjectId, parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { canaryComparisonLines, collectModelPolicies } from "./models-view.mjs";
+import { MODEL_ROLE_REFUSAL_WHY } from "./words.mjs";
 
 export const MODEL_ROLE_EDIT_FIELDS = Object.freeze(["scope", "role", "model", "fallbackModels", "remove", "canary", "entry", "pruneScope", "pruneMap", "expectedEntry"]);
 const POLICY_BYTES_MAX = 8 * 1024 * 1024;
+/** The trigger edit preview's bounds for the jobs in line: how long their read may take, and how many one sentence names. */
+const JOBS_READ_MS = 10_000;
+const JOBS_NAMED_MAX = 5;
 const ENV_KEYS = Object.freeze(["PI_PROVIDER", "PI_MODEL", "PI_ALLOWED_MODELS", "PI_MAX_COST_USD", "PI_GLOBAL_PI_DIR", "PI_PROJECTS_FILE", "PI_TRIGGERS_FILE"]);
 const sha = text => createHash("sha256").update(text).digest("hex");
 const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -133,6 +137,23 @@ function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, c
   return { collected };
 }
 
+/**
+ * The jobs in line a role edit refuses (issue #1145), in one sentence as the trigger edit preview says its own: each by the
+ * model role step's reason and why (`MODEL_ROLE_REFUSAL_WHY`). A line not read whole says so, with the reasons this edit
+ * can cause: a removal can leave a role undeclared, or move a project's jobs to the default's entry, whose provider or
+ * fallbacks differ; a set declares the role, so it can only move its provider, its fallbacks or the expanded list's size.
+ */
+function jobLines({ rows = [], incomplete = false }, remove) {
+  const lines = [];
+  if (rows.length > 0) {
+    const said = rows.slice(0, JOBS_NAMED_MAX).map(row => `${row.jobId} as ${row.reason}${Object.hasOwn(MODEL_ROLE_REFUSAL_WHY, row.reason) ? ` (${MODEL_ROLE_REFUSAL_WHY[row.reason]})` : ""}`);
+    const more = rows.length - said.length;
+    lines.push(`With this change, a host reading this file refuses ${rows.length} ${rows.length === 1 ? "job" : "jobs"} in line, before ${rows.length === 1 ? "it spends" : "they spend"}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`);
+  }
+  if (incomplete) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${remove ? "model-role-unknown, model-role-provider-conflict or model-roles-invalid" : "model-role-provider-conflict or model-roles-invalid"}.`);
+  return lines;
+}
+
 function policyImpact(before, after) {
   const beforeRows = new Map(before.runs.map(run => [`${run.sourceIndex}:${run.project ?? ""}`, run]));
   const selected = new Set(), permissions = new Set();
@@ -160,9 +181,42 @@ function policyEffectDigest(before, after) {
 }
 
 /** `versions` are the triggers file's version rules (`supported` and the five tables), injectable for tests: the current
- * file, the proposed one and the write are judged by the same ones. */
-export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, canarySample = null, versions = {} } = {}) {
-  async function preview(body, ctx) {
+ * file, the proposed one and the write are judged by the same ones. `readRoleSkew(judge)` reads the jobs in line and
+ * answers those `judge` refuses (the reader's `modelRoleSkew` over its `waiting()`, issue #1145); without one no line is
+ * read, and the preview says so. */
+export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, canarySample = null, versions = {}, readRoleSkew = async () => ({ rows: [], incomplete: true }), jobsReadMs = JOBS_READ_MS } = {}) {
+  /**
+   * Each job in line asked of the worker's model role step (`pickupModelRoles`) under the role map as it stands and as
+   * proposed, with the same deployment default, allowed-model list and projects (the job's project as the pickup finds
+   * it, `projectOf`), and named only where the first passes it and the second refuses it: a job the map refuses already
+   * is not this edit's. A question grouping job is not judged, so the line is not whole: its runtime writes its data anew
+   * before the step (index.mjs), with the deployment default and its source's project, which only that runtime knows. A
+   * watch job and an answer draft are written anew too, but keep what makes the step read no map for them. A slow line
+   * costs the sentence, never the preview.
+   */
+  async function jobsRefused({ current, proposed, deployment, envList, projects }) {
+    const under = async (data, roles) => (await pickupModelRoles(data, { settings: deployment, allowedModels: envList, readRoles: () => roles, project: projectOf(data, projects) })).refused ?? null;
+    const judge = async data => {
+      if (data?.kind === "zero-touch-grouping" || data?.questionGrouping) return { unknown: true };
+      // Refused on its own model fields before the role step (`pickupModelPrecheck`, the worker's first check), whatever
+      // the map says: not this edit's.
+      if (pickupModelPrecheck(data).refused) return {};
+      if (await under(data, current) !== null) return {};
+      const refused = await under(data, proposed);
+      return refused === null ? {} : { refused };
+    };
+    let timer;
+    try {
+      const late = new Promise(resolve => { timer = setTimeout(resolve, jobsReadMs, { rows: [], incomplete: true }); });
+      return (await Promise.race([Promise.resolve().then(() => readRoleSkew(judge)), late])) ?? { rows: [], incomplete: true };
+    } catch {
+      return { rows: [], incomplete: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  /** `jobs: false` is the confirm's rebuild, which judges the files and never reads the line again. */
+  async function plan(body, ctx, { jobs = true } = {}) {
     if (!authority(ctx)) return denied;
     const problem = inputProblem(body);
     if (problem) return refuse(problem);
@@ -202,10 +256,11 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
     const before = collectModelPolicies({ entries: raw.triggers, modelRoles: loaded.modelRoles, projects, deployment, envList, resolveFolder: path => readFs.realpathSync(path) });
     const impact = policyImpact(before, checked.collected);
     const affected = impact.affected;
+    const refusedInLine = jobs ? jobLines(await jobsRefused({ current: loaded.modelRoles, proposed: nextLoaded.modelRoles, deployment, envList, projects }), body.remove === true) : [];
     const previous = raw.modelRoles?.[body.scope]?.[body.role];
     const inverseBody = { ...(previous === undefined ? { scope: body.scope, role: body.role, remove: true, pruneScope: !Object.hasOwn(raw.modelRoles ?? {}, body.scope), pruneMap: !Object.hasOwn(raw, "modelRoles") } : { scope: body.scope, role: body.role, entry: structuredClone(previous) }), expectedEntry: structuredClone(next.modelRoles?.[body.scope]?.[body.role] ?? null) };
     const beforeText = roleText(raw), afterText = roleText(next);
-    const summary = [`${body.remove ? "Remove" : "Set"} model role ${body.scope}/${body.role}`, impact.selected.length ? `Trigger ${impact.selected.length === 1 ? "row" : "rows"} ${impact.selected.map(index => index + 1).join(", ")} ${impact.selected.length === 1 ? "uses" : "use"} the reviewed mapping on ${impact.selected.length === 1 ? "its" : "their"} next delivery.` : "No current trigger changes its selected model or fallback order.", ...(impact.permissions.length ? [`Trigger ${impact.permissions.length === 1 ? "row" : "rows"} ${impact.permissions.map(index => index + 1).join(", ")} ${impact.permissions.length === 1 ? "keeps its" : "keep their"} selected model and fallback order, but the allowed-model list or role aliases change on ${impact.permissions.length === 1 ? "its" : "their"} next delivery.`] : []), "Nothing runs now. Recovery keeps its checkpoint's physical model and still validates the reviewed policy.", ...(sample ? canaryComparisonLines(sample) : [])];
+    const summary = [`${body.remove ? "Remove" : "Set"} model role ${body.scope}/${body.role}`, impact.selected.length ? `Trigger ${impact.selected.length === 1 ? "row" : "rows"} ${impact.selected.map(index => index + 1).join(", ")} ${impact.selected.length === 1 ? "uses" : "use"} the reviewed mapping on ${impact.selected.length === 1 ? "its" : "their"} next delivery.` : "No current trigger changes its selected model or fallback order.", ...(impact.permissions.length ? [`Trigger ${impact.permissions.length === 1 ? "row" : "rows"} ${impact.permissions.map(index => index + 1).join(", ")} ${impact.permissions.length === 1 ? "keeps its" : "keep their"} selected model and fallback order, but the allowed-model list or role aliases change on ${impact.permissions.length === 1 ? "its" : "their"} next delivery.`] : []), ...refusedInLine, "Nothing runs now. Recovery keeps its checkpoint's physical model and still validates the reviewed policy.", ...(sample ? canaryComparisonLines(sample) : [])];
     return { target: paths.triggersPath, expect: captured.expect, beforeText, afterText, beforeDigest: sha(captured.expect.find(input => input.path === paths.triggersPath).text), afterDigest: sha(nextText), summary, inverseBody,
       plan: { scope: body.scope, role: body.role, remove: body.remove === true, affected, inverseBody },
       payload: { body: structuredClone(body), envDigest: envDigest(env), effectDigest: policyEffectDigest(before, checked.collected), ...(sample ? { canary: { ...body.canary } } : {}) } };
@@ -214,12 +269,12 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
     if (!authority(ctx)) return { invalid: denied.refusal };
     if (!entry?.payload?.body || envDigest(env) !== entry.payload.envDigest) return { invalid: "The model policy environment changed; preview the role edit again." };
     // Rebuild with current inputs, then compare the original snapshots again under the writer lock.
-    const current = await preview(entry.payload.body, ctx);
+    const current = await plan(entry.payload.body, ctx, { jobs: false });
     if (current.refusal || current.unchanged) return { invalid: current.refusal ?? "The model role changed; preview it again." };
     const expected = Array.isArray(entry.expect) ? entry.expect : [];
     if (expected.length !== current.expect.length || expected.some((input, index) => input.path !== current.expect[index].path || input.text !== current.expect[index].text)) return { invalid: "A model policy input changed after preview; reload Models and preview the role edit again." };
     if (entry.payload.effectDigest !== current.payload.effectDigest) return { invalid: "The effective trigger scopes or model policy changed after preview; reload Models and review the role edit again." };
     return writeTriggers({ triggersPath: paths.triggersPath, mutate: entries => entries, mutateDocument: doc => proposedDocument(doc, entry.payload.body), expect: expected, fs, now, ...versions });
   }
-  return { preview, apply };
+  return { preview: (body, ctx) => plan(body, ctx), apply };
 }

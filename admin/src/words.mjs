@@ -413,6 +413,16 @@ export const PICKUP_REFUSAL_WHY = Object.freeze({
 });
 
 /**
+ * Why the model role step refuses a queued job (issue #1145), for the model role edit preview's sentence over the jobs in
+ * line, in the Models page's words for the same three reasons: one table, beside the trigger edit preview's.
+ */
+export const MODEL_ROLE_REFUSAL_WHY = Object.freeze({
+  "model-role-unknown": "a role undeclared in its scope",
+  "model-role-provider-conflict": "a provider that conflicts with its role model",
+  "model-roles-invalid": "fallbacks on both its role and its trigger, or more than 16 models",
+});
+
+/**
  * A sentence's first letter in capitals: the planners write theirs in lower case, as the tools' errors read. Only when
  * it opens with a plain word: one that opens with an id (a job id's `gh-2f6a`, a queue's `pi-jobs@build3`, a model's
  * `anthropic/claude-opus-5-5`, a repository's `acme/web`) keeps the id as it is written, since "Gh-2f6a" names no job and

@@ -165,6 +165,17 @@ physical model. The preview checks the pinned catalog and overlay, effective pro
 the combined sixteen-model ceiling, including literal-model triggers. Removing an override may reveal the
 default mapping. Removing a role that would leave a trigger unresolved refuses.
 
+The preview also asks the worker's own role step about every job already in line, of any trigger, a schedule,
+the CLI or the console, under the map as it stands and as proposed, and names each job the edit makes the worker
+refuse at pickup, by the reason the worker records: `model-role-unknown` (a role undeclared in its scope),
+`model-role-provider-conflict` (a provider that conflicts with its role model) or `model-roles-invalid`
+(fallbacks on both its role and its trigger, or more than 16 models). It names five and counts the rest. A job
+the map refuses already is not named, nor one the worker refuses on its own model fields first (an auxiliary model
+grant with no job cap, a random pool beside a fixed model), and a watch job or an answer draft reads no map. Where the jobs in line
+cannot all be judged (their read failed, was cut or took too long, more than 200 wait, or one is a question
+grouping job, whose model only its own runtime knows), it says so and names only the jobs it judged. Confirm
+still writes the edit; the named jobs are refused when a worker picks them up.
+
 A stale input file, changed comparison or reused confirmation refuses and asks for a fresh preview. Undo
 previews restoration of the previous entry and refuses if intervening edits made it stale. Other trigger
 content and document policy are preserved. Viewers, agents and read-only consoles can inspect the page but

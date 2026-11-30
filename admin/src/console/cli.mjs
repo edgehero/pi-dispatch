@@ -883,6 +883,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       paths: side.paths, env: side.env, fs, now,
       checkModelsKnown: m.modelCatalog?.checkModelsKnown,
       canarySample: async ({ role, candidate, flow }) => (await modelsView?.())?.canaries?.find((sample) => sample.role === role && sample.candidate === candidate && sample.flow === flow) ?? null,
+      // Issue #1145: the jobs in line the edit refuses, off the reader's waiting jobs, as the trigger edit preview reads its own.
+      readRoleSkew: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
     });
     let actionDeps;
     const setupPlatform = ["linux", "darwin"].includes(io.platform ?? process.platform);
