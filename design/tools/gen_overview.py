@@ -1,5 +1,11 @@
 """Overview screens built on the Pulse kit: the problem state (fixture) and the all-clear state."""
+import datetime
 from pulse import *
+from fixture import DAY
+
+# The timeline's day is the fixture's (#1139), "8 October 2026", where it said another day.
+DATE = DAY.split(" ", 1)[1]
+ISO_DATE = datetime.datetime.strptime(DATE, "%d %B %Y").strftime("%Y-%m-%d")
 
 OVERVIEW_LOCAL_CSS = ".wl__l li > .btn { max-width: 100%; height: auto; min-height: 32px; white-space: normal; overflow-wrap: anywhere; }"
 
@@ -73,7 +79,7 @@ button.rt-run[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 @media (max-width: 760px){.rt-topline{gap:10px}.rt-projects{width:100%}.rt-views{margin-left:0;max-width:100%}.rt-views .seg button{padding:0 11px}.rt-toolbar{gap:10px}.rt-actions{margin-left:0;order:3;width:100%}.rt-toolbar form{flex:1 1 100%}.rt-toolbar input{width:160px}.rt-orientation{align-items:start;gap:6px}.rt-orientation strong{flex:1 1 100%;font-size:11px}.rt-help{font-size:11px}.rt-group{width:84px;padding:11px 8px 8px 0}.rt-preview{position:fixed;bottom:12px;top:auto;left:12px;right:12px;width:auto;max-width:none;max-height:50vh;overflow:auto;z-index:60}.rt-expanded{inset:0;border-radius:0;padding:12px}}
 """
 OVERVIEW_LOCAL_CSS += HISTORY_CSS
-HISTORY_NAV = '<nav class="history-nav" aria-label="Run history"><a class="btn" href="#">Older</a><a class="btn" href="#">Newer</a><a class="btn" href="#">Return to now</a><span>2026-10-25 · UTC</span></nav>'
+HISTORY_NAV = f'<nav class="history-nav" aria-label="Run history"><a class="btn" href="#">Older</a><a class="btn" href="#">Newer</a><a class="btn" href="#">Return to now</a><span>{ISO_DATE} · UTC</span></nav>'
 
 PROJECTS = [("All", "31"), ("web", "13"), ("api", "4"), ("billing", "12"), ("ops", "2")]
 def projseg(counts=PROJECTS):
@@ -147,7 +153,9 @@ ROWS_CLEAR = [
     ("web", "acme/web", [done(m("13:38"), m("13:55"), "gh-8251-r1", ""), done(m("14:21"), m("14:34"), "gh-a3ac", ""), done(m("14:50"), m("15:12"), "gh-9575", "")]),
     ("", "", [done(m("13:46"), m("14:06"), "gh-e12d", ""), done(m("14:22"), m("14:39"), "gh-4add", ""), run(m("14:58"), "gh-c41f", "mini1")]),
     ("", "", [done(m("13:57"), m("14:09"), "gh-bd09", ""), done(m("15:12"), m("15:25"), "gh-a91e", ""), run(m("15:27"), "gh-b3d7", "mini1")]),
-    ("api", "acme/api", [done(m("14:30"), m("14:52"), "gh-03a9", ""), waiting(5, "rerun", "gh-71b2", "retry in 4m", gap=True)]),
+    # No api run completed inside this window (13:15 to 16:45): gh-03a9 ended at 12:43, and the day's other api runs in
+    # it park, fail or are refused, which an all-clear day has none of. So the row draws only its job in line (#1139).
+    ("api", "acme/api", [waiting(5, "rerun", "gh-71b2", "retry in 4m", gap=True)]),
     ("billing", "acme/billing, billing-ui", [done(m("13:36"), m("13:49"), "gl-9a2c", ""), done(m("14:22"), m("14:48"), "gh-ebd7", "")]),
     ("", "", [run(m("14:19"), "gh-e802", "build3")]),
     ("ops", "…/site, …/pm", [run(m("15:33"), "local-9e20", "mini2")]),
@@ -181,7 +189,7 @@ ZOOM = '<div class="seg" role="group" aria-label="Rows"><button aria-pressed="tr
 def tl_card(rows):
     topline = '<div class="rt-topline">' + projseg().replace('class="projseg"', 'class="projseg rt-projects"') + '<div class="rt-views"><div class="seg" role="group" aria-label="Rows"><button aria-pressed="true">Project</button><button aria-pressed="false">Host</button></div><div class="seg" role="group" aria-label="Zoom"><button aria-pressed="false">1h</button><button aria-pressed="false">3h</button><button aria-pressed="false">24h</button></div></div></div>'
     toolbar = '<div class="rt-toolbar"><form><label>Project <input placeholder="All projects"></label><button class="btn btn--sm">Show</button></form><div class="rt-actions"><button class="btn btn--sm btn--ghost">←</button><button class="btn btn--sm btn--ghost">→</button><button class="btn btn--sm btn--ghost">+</button><button class="btn btn--sm btn--ghost">−</button><button class="btn btn--sm">Now</button><button class="btn btn--sm btn--ghost">Expand</button></div><label>Window <select><option>Custom</option></select></label></div>'
-    orientation = '<div class="rt-orientation"><strong>25 October 2026, 13:15 to 16:45 UTC</strong><span>UTC</span><span class="chip">Live</span></div><p class="rt-help">Drag to explore · Scroll sideways through time · Ctrl + wheel to zoom · Arrow keys to inspect runs</p>'
+    orientation = f'<div class="rt-orientation"><strong>{DATE}, 13:15 to 16:45 UTC</strong><span>UTC</span><span class="chip">Live</span></div><p class="rt-help">Drag to explore · Scroll sideways through time · Ctrl + wheel to zoom · Arrow keys to inspect runs</p>'
     return card("Runs by project", '<div class="run-timeline">' + topline + toolbar + orientation + timeline(rows) + '<div class="rt-footer"><p>Range read on the available sources.</p></div><details class="rt-list"><summary>Runs as a list</summary><p>Expand a dense project to inspect its individual runs in the timeline.</p></details></div>' + KEY, sub="left of now: what ran; right of now: what is in line", id_="p-timeline")
 
 # ---------------- KPI cards ----------------

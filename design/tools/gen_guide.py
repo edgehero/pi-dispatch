@@ -327,6 +327,7 @@ GL_CSS = """
 .gl-st--decide { color: var(--attention-ink); }
 .gl-where { width: 240px; color: var(--ink-muted); }
 .gl-sec th { position: static; padding: 18px var(--space-5) 8px !important; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; border-bottom: 1px solid var(--line); }
+.gl-tbl tr:last-child th.gl-term { border-bottom: 0; }
 @media (max-width: 760px) {
   .gl-tbl tr { grid-template-columns: minmax(0, 1fr); }
   .gl-tbl th.gl-term { display: block; width: auto; padding: 0 !important; border: 0; }
