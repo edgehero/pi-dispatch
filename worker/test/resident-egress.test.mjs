@@ -3,11 +3,12 @@ import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { GRANTS_TARGET } from "../src/egress-proxy-state.mjs";
+import { NETNS_KEEPER } from "../src/netns-keeper.mjs";
 import { renderPrivateInclude } from "../src/private-endpoints.mjs";
-import { makeResidentEgress, residentProbeAddress } from "../src/resident-egress.mjs";
+import { RESIDENT_EGRESS_STEP_MS, makeResidentEgress, residentProbeAddress } from "../src/resident-egress.mjs";
 import { validateResidents } from "../src/residents.mjs";
 
 // A resident's egress (issue #1136, DES-RESIDENT-SUPERVISOR "Egress", DES-PRIVATE-ENDPOINT-GRANTS): its own network with
@@ -22,19 +23,26 @@ const entry = (over = {}) => validateResidents({ triage: { purpose: "p", image: 
 
 /**
  * A fake runtime: the proxy's rules and include by `exec ... cat`, the helper's read back run by bash against the real
- * grant folder, the proxy's address on the network (`attached`), and every network step answered 0. `steps` records the
- * verbs, and `grantsAtRm` how many grant files the folder held when `network rm` ran.
+ * grant folder (`state.helper` false answers ERR to every line, as a helper from before the residents does), the proxy's
+ * address on the network (`attached`), the netns keeper's state (`state.keeper`, none by default), `network disconnect`
+ * answering `state.disconnectCode` (or never, with `state.hang`, until it is killed), and every other network step
+ * answered 0. `steps` records the verbs, `grantsAtRm` how many grant files the folder held when `network rm` ran, and
+ * `killed` the signals a step was killed with.
  */
 function runtime({ dir, rules = RULES, include = renderPrivateInclude([]), attached = true, oldHelper = false }) {
 	const steps = [];
 	const grantsAtRm = [];
-	const state = { attached, address: "192.168.150.2" };
+	const killed = [];
+	const state = { attached, address: "192.168.150.2", helper: !oldHelper, keeper: null, disconnectCode: 0, hang: false };
 	const spawnFn = (bin, args) => {
 		steps.push([bin, ...args]);
 		const child = new EventEmitter();
 		child.stdout = new EventEmitter();
 		child.stdout.setEncoding = () => {};
-		child.kill = () => {};
+		child.kill = (signal) => {
+			killed.push(signal);
+			queueMicrotask(() => child.emit("close", null));
+		};
 		const answer = (code, stdout = "") =>
 			queueMicrotask(() => {
 				if (stdout) child.stdout.emit("data", stdout);
@@ -47,7 +55,7 @@ function runtime({ dir, rules = RULES, include = renderPrivateInclude([]), attac
 			end: (input = "") => {
 				if (!(args[0] === "exec" && args.includes("--user"))) return;
 				// A helper from before the residents knows only `<address> <id>` and answers ERR to everything else.
-				if (oldHelper) return answer(0, String(input).split("\n").filter(Boolean).map(() => "ERR").join("\n") + "\n");
+				if (!state.helper) return answer(0, String(input).split("\n").filter(Boolean).map(() => "ERR").join("\n") + "\n");
 				const script = readFileSync(HELPER, "utf8").replace(`grants=${GRANTS_TARGET}`, `grants=${dir}`);
 				const res = spawnSync("bash", ["-c", script], { input, encoding: "utf8" });
 				answer(res.status ?? 1, res.stdout);
@@ -55,16 +63,21 @@ function runtime({ dir, rules = RULES, include = renderPrivateInclude([]), attac
 		};
 		if (args[0] === "exec" && args.includes("--user")) return child;
 		if (args[0] === "exec") answer(args.at(-1).endsWith("squid.conf") ? (rules === null ? 1 : 0) : include === null ? 1 : 0, args.at(-1).endsWith("squid.conf") ? rules ?? "" : include ?? "");
+		else if (args[0] === "inspect" && args.at(-1) === NETNS_KEEPER) answer(state.keeper === null ? 1 : 0, state.keeper ?? "");
 		else if (args[0] === "inspect") answer(0, JSON.stringify(state.attached ? { [NETWORK]: { IPAddress: state.address, IPPrefixLen: 24 } } : { bridge: { IPAddress: "172.17.0.2", IPPrefixLen: 16 } }));
 		else if (args[0] === "info") answer(0, JSON.stringify({ ServerVersion: "27.4.0", OperatingSystem: "Docker Desktop" }));
-		else {
+		else if (args[0] === "network" && args[1] === "disconnect") {
+			if (state.hang) return child;
+			if (state.disconnectCode === 0) state.attached = false;
+			answer(state.disconnectCode);
+		} else {
 			if (args[0] === "network" && args[1] === "rm") grantsAtRm.push(readdirSync(dir).length);
 			if (args[0] === "network" && args[1] === "connect") state.attached = true;
 			answer(0);
 		}
 		return child;
 	};
-	return { spawnFn, steps, grantsAtRm, state };
+	return { spawnFn, steps, grantsAtRm, state, killed };
 }
 
 test("open: the network, the proxy on it, then the resident's grant (marker, hosts, endpoint ids), read back through the shipped helper (#1136)", async () => {
@@ -147,6 +160,78 @@ test("reattach: a proxy still on the network whose grant is not the resident's o
 	// A grant that reads back changed hosts is not the entry's either.
 	assert.deepEqual(await egress.reattach("local", entry({ egress: ["api.github.com"] })), { reattached: true, ok: true });
 	assert.deepEqual(await egress.reattach("local", entry({ egress: ["api.github.com"] })), { reattached: false, ok: true }, "and once written, it holds");
+});
+
+/** A resident whose grant stops holding after its start: the helper answers ERR, and the marker is gone from its file. */
+async function grantStopsHolding({ venue = "local", bin = "docker", readRuntime }) {
+	const dir = tempDir("resident-grants-");
+	const rt = runtime({ dir });
+	const logs = [];
+	const egress = makeResidentEgress({ armed: true, proxy: "pi-dispatch-egress-proxy", venues: { [venue]: { bin, spawnFn: rt.spawnFn, grantsDir: dir, ...(readRuntime ? { readRuntime } : {}) } }, log: (event, fields) => logs.push([event, fields]) });
+	assert.deepEqual(await egress.open(venue, entry({ venue })), { ok: true });
+	rt.state.helper = false;
+	writeFileSync(join(dir, "192.168.150.2"), `network ${NETWORK}\n`);
+	return { dir, rt, logs, egress, from: rt.steps.length };
+}
+const disconnects = (steps) => steps.filter((s) => s[1] === "network" && s[2] === "disconnect");
+
+test("reattach: a grant that does not hold takes the proxy off through the detach gate, on the venue's admitted runtime: a keeper that does not hold disconnects nothing, and it is said (#1152)", async () => {
+	// A rootless Podman 4.x, as the venue was admitted on, whose rootless network keeper is not running: a disconnect of the
+	// running proxy there tears the account's network namespace down (issue #458), so the gate refuses it.
+	const asked = [];
+	const { dir, rt, logs, egress, from } = await grantStopsHolding({ venue: "podman", bin: "podman", readRuntime: async () => (asked.push("runtime"), { podman: true, rootless: true, version: "4.9.3" }) });
+	assert.deepEqual(await egress.reattach("podman", entry({ venue: "podman" })), { reattached: false, ok: false, why: "grant-unreadable", detach: "blocked" });
+	const after = rt.steps.slice(from);
+	assert.deepEqual(asked, ["runtime"], "the venue's own runtime, not a read of its own");
+	assert.ok(!after.some((s) => s[1] === "info"), "no runtime read beside it");
+	assert.ok(after.some((s) => s[1] === "inspect" && s.at(-1) === NETNS_KEEPER), "the keeper read at that instant");
+	assert.deepEqual(disconnects(after), [], "nothing is disconnected");
+	assert.equal(rt.state.attached, true, "the proxy stays on the network");
+	assert.deepEqual(readdirSync(dir), [], "without the resident's grant");
+	assert.deepEqual(logs.filter(([event]) => event === "resident_egress_detach_blocked"), [["resident_egress_detach_blocked", { network: NETWORK, reason: "keeper-not-holding" }]]);
+});
+
+test("reattach: a disconnect that does not exit 0 is read and said, and each step of the detach is bounded (#1152)", async () => {
+	// Docker Engine, which the gate lets through after its own read of the runtime (no admitted runtime handed in).
+	const failed = await grantStopsHolding({});
+	failed.rt.state.disconnectCode = 1;
+	assert.deepEqual(await failed.egress.reattach("local", entry()), { reattached: false, ok: false, why: "grant-unreadable", detach: "failed" });
+	const after = failed.rt.steps.slice(failed.from);
+	assert.ok(after.findIndex((s) => s[1] === "info") < after.findIndex((s) => s[1] === "network" && s[2] === "disconnect"), "the gate asked first");
+	assert.deepEqual(disconnects(after), [["docker", "network", "disconnect", "-f", NETWORK, "pi-dispatch-egress-proxy"]]);
+	assert.deepEqual(failed.logs.filter(([event]) => event === "resident_egress_detach_blocked"), [["resident_egress_detach_blocked", { network: NETWORK, reason: "disconnect-failed" }]]);
+	// A disconnect that never answers is killed at the step's bound, and reads as one that failed.
+	const hung = await grantStopsHolding({});
+	hung.rt.state.hang = true;
+	mock.timers.enable({ apis: ["setTimeout"] });
+	try {
+		const answer = hung.egress.reattach("local", entry());
+		for (let i = 0; i < 200 && disconnects(hung.rt.steps.slice(hung.from)).length === 0; i++) await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(disconnects(hung.rt.steps.slice(hung.from)).length, 1, "the disconnect was sent");
+		mock.timers.tick(RESIDENT_EGRESS_STEP_MS - 1);
+		assert.deepEqual(hung.rt.killed, [], "not before the bound");
+		mock.timers.tick(1);
+		assert.deepEqual(await answer, { reattached: false, ok: false, why: "grant-unreadable", detach: "failed" });
+		assert.deepEqual(hung.rt.killed, ["SIGKILL"]);
+	} finally {
+		mock.timers.reset();
+	}
+	// One taken off: the resident reaches nothing until a check writes its grant again, and no detach is said.
+	const off = await grantStopsHolding({});
+	assert.deepEqual(await off.egress.reattach("local", entry()), { reattached: false, ok: false, why: "grant-unreadable" });
+	assert.equal(off.rt.state.attached, false);
+	assert.deepEqual(off.logs.filter(([event]) => event === "resident_egress_detach_blocked"), []);
+	// The next check connects it again and writes the grant where it sits.
+	off.rt.state.helper = true;
+	assert.deepEqual(await off.egress.reattach("local", entry()), { reattached: true, ok: true });
+});
+
+test("every network disconnect in worker/src is egress.mjs's detachEndpoints, behind the detach gate: no caller spells its own (#1152)", () => {
+	const dir = new URL("../src/", import.meta.url);
+	const spelled = readdirSync(dir)
+		.filter((file) => file.endsWith(".mjs"))
+		.filter((file) => /["']disconnect["']/.test(readFileSync(new URL(file, dir), "utf8")));
+	assert.deepEqual(spelled, ["egress.mjs"]);
 });
 
 test("ready: each probe takes an address of its own in 0.0.0.0/8, never 0.0.0.0, and two callers at once share one read (#1136)", async () => {

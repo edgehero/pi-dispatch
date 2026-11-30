@@ -131,7 +131,7 @@ test("the audit file: one O_APPEND line per row in the UTC month's file, 0600 in
 	}
 	const full = { ...fs, appendFileSync: () => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); } };
 	assert.throws(() => makeResidentAudit({ logsDir, host: "mini2", fs: full, now: () => t }).append({ event: "start", name: "triage" }), (error) => error.code === "ENOSPC");
-	for (const event of ["start", "stop", "pause", "resume", "egress-reattached", "renewal", "withdrawal"]) assert.ok(RESIDENT_AUDIT_EVENTS.includes(event), event);
+	for (const event of ["start", "stop", "pause", "resume", "egress-reattached", "egress-lost", "renewal", "withdrawal"]) assert.ok(RESIDENT_AUDIT_EVENTS.includes(event), event);
 	assert.throws(() => makeResidentAudit({ logsDir, host: "a:b", now: () => t }), /worker name/);
 });
 

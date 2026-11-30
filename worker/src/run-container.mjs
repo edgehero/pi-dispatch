@@ -8,8 +8,8 @@ import { layoutFor } from "./job-layout.mjs";
 import { cpuCeilingCenti, cpuRangeRefusal, DEFAULT_JOB_SIZE } from "./job-size.mjs";
 import { assertJobEnvArgv, buildDockerRunArgs, CONTAINER_SESSION_FILE, insideDir, jobClientEnv, jobEnvArgs } from "./docker-run.mjs";
 import { configError } from "./config.mjs";
-import { DEFAULT_EGRESS_PROXY, createJobNetwork, detachProxy, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
-import { REATTACH_STEP_MS, grantOnAttach, grantText, grantsHoldAt, reattachProxy, removeGrantsOf } from "./endpoint-grants.mjs";
+import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egressEnv, networkNameFor, removeJobNetwork } from "./egress.mjs";
+import { REATTACH_STEP_MS, detachStayed, grantOnAttach, grantText, grantsHoldAt, reattachProxy, removeGrantsOf } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
 import { authenticExitLines, providerMessageOf } from "./run-history.mjs";
 import { extensionsNotHere, leavesOut, leftOutOf, rebuildLoaded } from "./loaded-record.mjs";
@@ -59,26 +59,6 @@ export const RUN_CLIENT_KILL_MS = 10_000;
  * boot reaper removes, as a failed teardown always has.
  */
 export const TEARDOWN_STEP_AFTER_KILL_MS = 2_500;
-
-/**
- * A spawn whose every child is SIGKILLed once it has run `ms` (issue #1104), for the teardown after a killed client.
- * The callers (egress.mjs) already read a child killed this way as a step that did not succeed.
- */
-function boundedSpawn(spawnFn, ms) {
-	return (bin, args, opts) => {
-		const child = spawnFn(bin, args, opts);
-		const timer = setTimeout(() => {
-			try {
-				child?.kill?.("SIGKILL");
-			} catch {
-				// already gone
-			}
-		}, ms);
-		child?.on?.("close", () => clearTimeout(timer));
-		child?.on?.("error", () => clearTimeout(timer));
-		return child;
-	};
-}
 
 /**
  * The real `runContainer` the processor injects. Launches one job container and returns
@@ -1785,12 +1765,11 @@ export function watchJobEgress({ spawnFn, bin, proxy, network, grantsDir = null,
 			log("job_egress_unread", { network });
 		} else {
 			// The detach's outcome, where the grant failed: the gate's token, or a disconnect that did not exit 0.
-			const blocked = typeof answer.detach?.blocked === "string" ? answer.detach.blocked : null;
-			const stayed = answer.detach === undefined ? null : blocked !== null ? "blocked" : Array.isArray(answer.detach?.detached) && answer.detach.detached.includes(proxy) ? null : "failed";
-			lost = { at: lost?.at ?? now(), why: answer.why, ...(stayed !== null ? { detach: stayed } : {}) };
+			const stayed = detachStayed(answer.detach, proxy);
+			lost = { at: lost?.at ?? now(), why: answer.why, ...(stayed !== null ? { detach: stayed.state } : {}) };
 			unread = null;
 			log("job_egress_lost", { network, why: answer.why });
-			if (stayed !== null) log("job_egress_detach_blocked", { network, reason: blocked ?? "disconnect-failed" });
+			if (stayed !== null) log("job_egress_detach_blocked", { network, reason: stayed.reason });
 		}
 	};
 	const tick = () => {

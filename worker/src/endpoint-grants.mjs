@@ -360,6 +360,14 @@ export const REATTACH_STEP_MS = 15_000;
  * one of them (issue #1147, run-history.mjs `recordedEgressProxy`).
  */
 export const REATTACH_FAILURES = Object.freeze(["proxy-unread", "connect", "grant-folder-unreadable", "proxy-address-unread", "stale-grant-unremovable", "grant-unwritable", "grant-unreadable"]);
+/**
+ * The reattach failures that leave a network without its grant: the proxy off the network and not put back, or its grant
+ * not holding (`REATTACH_FAILURES` but `proxy-unread`, which says only that the proxy could not be read). A job's record
+ * keeps one as `egressProxy.lost.why` (issue #1147), a resident's status as `egress.lost.why` (issue #1152).
+ */
+export const REATTACH_LOST_REASONS = Object.freeze(REATTACH_FAILURES.filter((why) => why !== "proxy-unread"));
+/** Why the proxy stayed on the network after a grant that did not hold (`detachStayed`'s `state`). */
+export const DETACH_STAYED_STATES = Object.freeze(["blocked", "failed"]);
 
 /**
  * Whether the grant at each of `addresses` in `dir` is `want`, byte for byte, or, with `want` null, whether no grant is
@@ -393,10 +401,11 @@ export function grantsHoldAt({ dir, addresses, want, fs = GRANT_FS }) {
  *      anyway). `onGrantFailed(why)` then, for the caller's line, and the next check tries again.
  *
  * `holds`, `grant`, `removeGrant` and `detach` are the caller's: a resident's grant carries its marker and hosts
- * (`residentGrantText`), a job's its endpoint ids (`grantText`) or nothing; a job's detach goes through the detach gate
- * (egress.mjs `detachProxy`), a resident's is its own `network disconnect -f`, as it was since issue #1136. Answers
- * `{ reattached, ok, why? }`, and beside a failed grant `detach`, what `detach()` answered, where it answered anything;
- * every runtime call here goes through `spawnFn`, each bounded by `timeoutMs`.
+ * (`residentGrantText`), a job's its endpoint ids (`grantText`) or nothing; both detach through the detach gate (egress.mjs
+ * `detachProxy`, a job's since issue #1147, a resident's since issue #1152), each on its own admitted runtime where it is
+ * known. Answers `{ reattached, ok, why? }`, and beside a failed grant `detach`, what `detach()` answered, where it
+ * answered anything (`detachStayed` reads it); every runtime call here goes through `spawnFn`, each bounded by
+ * `timeoutMs`.
  */
 export async function reattachProxy({ spawnFn = nodeSpawn, bin, proxy, network, holds, grant, removeGrant, detach, onGrantFailed = () => {}, timeoutMs = REATTACH_STEP_MS }) {
 	const inspect = await runWithInput(spawnFn, bin, ["inspect", PROXY_NETWORKS_FORMAT, proxy], "", { timeoutMs });
@@ -415,4 +424,18 @@ export async function reattachProxy({ spawnFn = nodeSpawn, bin, proxy, network, 
 	const detached = await detach();
 	onGrantFailed(answer.why);
 	return { reattached: false, ok: false, why: answer.why, ...(detached !== undefined ? { detach: detached } : {}) };
+}
+
+/**
+ * Whether the proxy stayed on the network after a reattach's detach (`reattachProxy`'s `detach`, which is `detachProxy`'s
+ * `{ blocked, detached }`): null where it was taken off, or where no detach ran (`undefined`); else `{ state, reason }`,
+ * `state` `blocked` (the detach gate refused, `reason` its token) or `failed` (the proxy is not among what was detached:
+ * its disconnect did not exit 0, `reason` `disconnect-failed`). One reading for a running job's check and a resident's
+ * (issues #1147 and #1152): the grant is already removed, so a proxy that stayed gives the network the job allowlist's
+ * reach and no private endpoint.
+ */
+export function detachStayed(detach, proxy) {
+	if (detach === undefined) return null;
+	if (typeof detach?.blocked === "string") return { state: "blocked", reason: detach.blocked };
+	return Array.isArray(detach?.detached) && detach.detached.includes(proxy) ? null : { state: "failed", reason: "disconnect-failed" };
 }

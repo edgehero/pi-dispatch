@@ -11,6 +11,8 @@
  *   the closed words             the states, the pause kinds, the segment reasons and bases, the refusal reasons and the
  *                                audit events, so every surface judges one list, and the age past which a status row is
  *                                what its worker last said (`RESIDENT_STATUS_STALE_MS`)
+ *   the egress fact in words     `residentEgressLostText`, the sentence doctor and the CLI say of a status row's
+ *                                `egress.lost` too (issue #1152)
  *   the name rule                `residentNameProblem`, so a page refuses a name before any read
  */
 
@@ -18,4 +20,4 @@ export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
 export { RESIDENT_REFUSAL_REASONS, residentEntryDigest } from "./residents.mjs";
 export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS, readResidentAuditRows } from "./resident-records.mjs";
 export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
-export { RESIDENT_PAUSE_KINDS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, parsePausedRow, readResidentPauses, readResidents, setResidentPaused } from "./resident-state.mjs";
+export { RESIDENT_PAUSE_KINDS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, parsePausedRow, readResidentPauses, readResidents, residentEgressLostText, setResidentPaused } from "./resident-state.mjs";

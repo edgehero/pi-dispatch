@@ -15,7 +15,7 @@
  * "not known", never none. A status older than its worker's write cadence allows is what its worker last said, never now.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RESIDENT_STATES } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { agentResidents, killSwitchOver, residentFilesHost, residentLastSaid, residentPauseKindWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -144,6 +144,22 @@ function segmentWords(r, view, unsure) {
   return html`<span class="faint">${r.state === "unknown" ? "not known" : "no segment running"}</span>`;
 }
 
+/** A viewer's and an agent's words for a grant that does not hold: what the resident reaches meanwhile, not why. */
+export const EGRESS_OFF_TEXT = "its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running";
+export const EGRESS_STAYED_TEXT = "its proxy stayed on its network without its grant, so it may reach more than its own hosts until a check writes the grant again; its container keeps running";
+
+/**
+ * A running resident whose grant a check found not holding (issue #1152, the row's `egressLost`), in words: since when,
+ * and what it reaches meanwhile; an operator's also what failed and its code (`residentEgressLostText`, doctor's and the
+ * CLI's sentence). Null for none, and for a status that is only what its worker last said.
+ */
+function egressLostWords(r, view, unsure) {
+  const lost = r.egressLost;
+  if (!lost || residentLastSaid(r, { now: view.now, unknown: unsure })) return null;
+  const operator = view.role === "operator" && typeof lost.why === "string";
+  return html`<span class="rs-v"><b>Not held since ${timeHtml(Date.parse(lost.at))}</b><small>${operator ? residentEgressLostText(lost) : lost.stayed ? EGRESS_STAYED_TEXT : EGRESS_OFF_TEXT}.${operator ? html` <span class="code">${lost.why}</span>` : null}</small></span>`;
+}
+
 /** The restarts in words: none counted while a stored pause or a crash loop holds it (the pause clears the count), else the count in its window. */
 function restartsWords(r, view, unsure) {
   if (r.state === "paused" || r.state === "crash-loop") return html`<span class="faint">${RESIDENT_STATE_WORDS[r.state][2]}: none are counted while it is stopped</span>`;
@@ -158,6 +174,8 @@ function cardRows(r, view, unsure) {
   const said = residentLastSaid(r, { now: view.now, unknown: unsure });
   const beat = r.state === "unknown" ? html`<span class="faint">not known</span>` : said ? html`<span class="faint">not known now</span>` : r.heartbeatS === null && r.heartbeatAgeMs === null ? html`<span class="faint">${r.heartbeatS === null && operator ? "none declared" : "not reported"}</span>` : html`${r.heartbeatAgeMs === null ? html`<span class="faint">no beat read</span>` : html`<b>${ageText(r.heartbeatAgeMs)}</b> ago`}${Number.isSafeInteger(r.heartbeatS) ? html` <span class="faint">missed after ${ageText(r.heartbeatS * 1000)}</span>` : null}`;
   const rows = [["Segment", segmentWords(r, view, unsure)], ["Heartbeat", beat], ["Restarts", restartsWords(r, view, unsure)]];
+  const egress = egressLostWords(r, view, unsure);
+  if (egress !== null) rows.push(["Egress", egress]);
   if (r.side === "model") {
     rows.push(["Models", modelList(r)]);
     if (operator) rows.push(["Keys", html`<span class="rs-v">${list(r.credentials).map((c) => html`<span class="code">${c}</span> `)}<small>${holdSpent(r) ? `not in its container: today's hold is spent, so ${HOLD_SPENT_TEXT}` : "by name, resolved at each container start"}</small></span>`]);
@@ -441,9 +459,11 @@ export function residentHolds(view) {
 export function residentEgress(view) {
   const r = residentOf(view);
   if (!r) return ui.card({ title: "Egress", body: missing(view) });
-  if (view.role !== "operator") return ui.card({ title: "Egress", sub: "what it may reach", body: html`<p class="note">Its own internal network with the host's proxy, CONNECT to port 443 of its entry's hosts only. Which hosts is for operators.</p>` });
+  // Issue #1152: a grant a check found not holding comes first, since what it may reach is not what its entry says then.
+  const lost = egressLostWords(r, view, pageUnsure(view, r));
+  if (view.role !== "operator") return ui.card({ title: "Egress", sub: "what it may reach", body: html`${lost === null ? null : ui.facts([["Its grant", lost]], { cols: 1 })}<p class="note">Its own internal network with the host's proxy, CONNECT to port 443 of its entry's hosts only. Which hosts is for operators.</p>` });
   const hosts = list(r.egress);
-  return ui.card({ title: "Egress", sub: "what it may reach", body: ui.facts([["Network", html`<span class="code">pi-resident-${r.name}-net</span><small>internal, with the host proxy only</small>`], ["Hosts", hosts.length ? html`<span class="rs-v">${hosts.map((h) => html`<span class="code">${h}</span> `)}<small>CONNECT to port 443 only, and only these</small></span>` : "none: it reaches no outside host"]], { cols: 1 }) });
+  return ui.card({ title: "Egress", sub: "what it may reach", body: ui.facts([...(lost === null ? [] : [["Its grant", lost]]), ["Network", html`<span class="code">pi-resident-${r.name}-net</span><small>internal, with the host proxy only</small>`], ["Hosts", hosts.length ? html`<span class="rs-v">${hosts.map((h) => html`<span class="code">${h}</span> `)}<small>CONNECT to port 443 only, and only these</small></span>` : "none: it reaches no outside host"]], { cols: 1 }) });
 }
 
 /**
@@ -459,7 +479,7 @@ export function residentEntry(view) {
   return ui.card({ title: "Its entry, as reviewed", sub: "read-only", body: html`${text === null ? html`<p class="note">The entry could not be read from the triggers file.</p>` : html`<pre class="code rd-entry">${linesHtml(text)}</pre>`}<p class="rd-entry-n">${ui.icon("shield", { size: "sm" })}<span><b>Only a person changes this, in the triggers file.</b> The console shows it and has no control to change it, and its own writes to the file carry it through untouched. A change to the entry restarts the resident from it.</span></p>` });
 }
 
-const AUDIT_ICON = Object.freeze({ start: "play", stop: "cancel", pause: "pause", resume: "play", "egress-reattached": "globe", renewal: "key", withdrawal: "key" });
+const AUDIT_ICON = Object.freeze({ start: "play", stop: "cancel", pause: "pause", resume: "play", "egress-reattached": "globe", "egress-lost": "globe", renewal: "key", withdrawal: "key" });
 
 /** Whose rows the resident audit file holds: its worker's, and the CLI's; never the console's. */
 export const AUDIT_FOOT_TEXT = "its worker's own rows, and the pauses and resumes made with pi-dispatch resident on that host. A pause or resume made in the console is in the console's audit log, not here: a person's pause shows here as its worker's stop, reason paused.";

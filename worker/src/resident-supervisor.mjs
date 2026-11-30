@@ -40,6 +40,12 @@
  * written refuses a START; a stop never waits on one. Once the worker is stopping, nothing is started or restarted: an
  * exit seen then is recorded `worker-stop`.
  *
+ * EGRESS (`egress`): every 30 s a running resident's proxy is checked on its network with its grant at each address it
+ * holds there (`reattach`), and put back where it is not, audited `egress-reattached`. A grant that could not be written
+ * again (issue #1152) leaves the proxy taken off its network through the detach gate, or, where the gate refused or the
+ * disconnect failed, on it without the grant: the run keeps that fact (`egressLost`) and its status says it
+ * (`egress.lost`), audited `egress-lost`, until a later check writes the grant. The container keeps running.
+ *
  * SPEND (issue #1136, a model-side resident, `spend` and `models`): each start resolves the provider keys again and
  * writes the models.json copy (`models.prepare`), then reserves the segment's hold (`spend.open`) before anything is
  * made for the container, so a refused key or reservation is a refused start, never a restart; a start given up after
@@ -80,6 +86,7 @@
 
 import * as nodeFs from "node:fs";
 import { residentContainerName, residentNameProblem } from "./container-names.mjs";
+import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
 import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
@@ -830,7 +837,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await abandon();
 			return refuse(slot, "history-unwritable", t);
 		}
-		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false };
+		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null };
 		try {
 			// A keyless container (after a spent hold, or nothing of the day hold left) is told so (PI_RESIDENT_KEYLESS): its runner
 			// refuses a model call and goes on, rather than end the segment on it.
@@ -910,6 +917,24 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			log("resident_credentials_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 			return { refused: "runtime-unavailable" };
 		}
+	};
+
+	/**
+	 * A check whose grant did not hold (issue #1152): the run's `egressLost`, `{ at, why, detach? }`, which its status
+	 * carries until a later check writes the grant again, so the resident is never shown held to its hosts meanwhile. `at`
+	 * is the first such check; `detach` where the proxy stayed on the network (the gate refused, or the disconnect failed).
+	 * Audited `egress-lost` when the fact begins or changes, not at every check. A proxy that could not be read
+	 * (`proxy-unread`, the one failure outside `REATTACH_LOST_REASONS`) says nothing of the grant, so it leaves the fact as
+	 * it was. The container keeps running: taken off
+	 * its network the proxy serves it nothing, and one that stayed serves it a job's reach, which the fact says.
+	 */
+	const noteEgressLost = (slot, run, answer, t) => {
+		if (!REATTACH_LOST_REASONS.includes(answer.why)) return;
+		const detach = answer.detach === "blocked" || answer.detach === "failed" ? answer.detach : null;
+		const was = run.egressLost;
+		run.egressLost = { at: was?.at ?? iso(t), why: answer.why, ...(detach !== null ? { detach } : {}) };
+		if (was?.why === answer.why && (was?.detach ?? null) === detach) return;
+		if (held(slot)) auditSafe({ event: "egress-lost", name: slot.name, by: host, segment: run.segment, reason: answer.why, ...(detach !== null ? { kind: detach } : {}), generation: slot.lease.generation() ?? undefined });
 	};
 
 	/** One resident's step at `t`, under the tick's reads `ctx`. */
@@ -998,8 +1023,12 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 					if (t - slot.egressCheckedAt >= RESIDENT_EGRESS_CHECK_MS && held(slot)) {
 						slot.egressCheckedAt = t;
 						const answer = await egress.reattach(run.venue, entry);
+						if (answer.ok) run.egressLost = null;
 						if (answer.reattached && held(slot)) auditSafe({ event: "egress-reattached", name: slot.name, by: host, segment: run.segment, generation: slot.lease.generation() ?? undefined });
-						else if (!answer.ok) log("resident_egress_unchecked", { name: slot.name, why: answer.why ?? null });
+						else if (!answer.ok) {
+							log("resident_egress_unchecked", { name: slot.name, why: answer.why ?? null });
+							noteEgressLost(slot, run, answer, t);
+						}
 					}
 					if (held(slot)) feedFilter?.sync(entry);
 					if (slot.run === run) set(slot, "running", run.keyless ? "hold-spent" : null);
@@ -1052,6 +1081,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			spend: slot.entry?.side === "model" ? { todayMicros: slot.today?.day === residentDayOf(t) ? slot.today.micros : null, holdMicros: Number.isSafeInteger(slot.entry.dayHoldMicros) ? slot.entry.dayHoldMicros : 0 } : null,
 			credentials: run?.names ?? [],
 			exchange: slot.entry?.exchange?.with ?? null,
+			// Issue #1152: the running segment's grant, where a check found it not holding and none has written it since.
+			egress: run?.egressLost ? { lost: run.egressLost } : null,
 		});
 		if (!out.ok && out.fenced) slot.leaseLost = true;
 	};

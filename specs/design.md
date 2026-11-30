@@ -11450,8 +11450,10 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   grant folder only the proxy is put back. One check at a time; `stop()` ends the ticks and waits for a check in flight,
   and `runContainer` calls it after the run, and again first in its `finally` (a run that rejects included), before
   `dropGrant` and `removeJobNetwork`, so the removal order is unchanged and no check acts on a job that ended. A
-  resident's `reattach` is the same function with `residentGrantText` and its own ungated `network disconnect -f`
-  (`DES-RESIDENT-SUPERVISOR`), its behaviour and its tests unchanged. The facts reach the record as `egressProxy`
+  resident's `reattach` is the same function with `residentGrantText` (`DES-RESIDENT-SUPERVISOR`). CORRECTED 2026-11-30
+  (#1152): it had its own `network disconnect -f`, which asked no gate and whose exit was not read; its detach is
+  `detachProxy` too, on the runtime its venue admitted it on and with each step bounded, and the proxy that stayed is
+  said in its status (`egress.lost`), read by one rule for both (`detachStayed`). The facts reach the record as `egressProxy`
   (`INT-RUN-HISTORY-FILE-CONTRACT`). REJECTED: one worker-level tick over the running jobs (`makeRunningJobs`). The
   registry holds ids and admission instants, not a network, a proxy, a venue's CLI or a grant, and a tick outside
   `runContainer` races its teardown: it could connect the proxy to a network the teardown is removing, or write a grant
@@ -14051,7 +14053,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
     gate round 3). So since issue #452 every one of them goes through ONE helper, `detachEndpoints`, which asks one
     gate (`makeDetachGate`) first (CORRECTED 2026-11-30, #1147: it is the only `network disconnect` in `worker/src` but
     one, a resident's reattach, which since issue #1146 disconnects the proxy with its own ungated
-    `network disconnect -f`; a running job's egress check detaches through this helper, `detachProxy`): for a RUNNING member only, one
+    `network disconnect -f`; a running job's egress check detaches through this helper, `detachProxy`. CORRECTED
+    2026-11-30, #1152: a resident's reattach detaches through `detachProxy` too, so it is the only one again, which a
+    test holds by reading `worker/src`): for a RUNNING member only, one
     memoised runtime read per pass, and on a rootless Podman 4.x (or a runtime it cannot read) the keeper holding at
     that instant, else nothing is detached and it is said. Doctor's canary and the live probes' peers ask it before
     building anything, on both venues. The age and order rules are for admitting a job or a sandbox across time and
@@ -21615,7 +21619,8 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   person paused (the console's `resident-pause` and `resident-resume` write and clear it by the worker's own code, the
   pause set-if-absent);
   `resident:status:<name>`, fenced, with a 1-day TTL, written once a tick, what the console reads (a row older than a
-  minute, `RESIDENT_STATUS_STALE_MS`, is what its worker last said); `resident:segments:<name>`,
+  minute, `RESIDENT_STATUS_STALE_MS`, is what its worker last said; since #1152 it carries `egress`, a running
+  segment's grant that a check found not holding, "Egress" below); `resident:segments:<name>`,
   a list of the newest 20 segment summaries (number, start, end, reason, reservation, settlement and its basis), written
   by the same fenced script when a segment closes (by the next holder for a crashed one) and kept 35 days, so a console
   on another host reads a resident's segments without its files; `resident:budget-days:<name>`, the set of UTC days
@@ -21758,7 +21763,20 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   - a 30-second tick re-attaches the proxy if it was recreated, writes the grant again and audits
     `egress-reattached` (AMENDED 2026-11-30, #1147: the check is `reattachProxy`, which a running job's network gets
     too; the resident's grant, hold, line and detach are passed in, and what it does is unchanged: its detach is still
-    its own `network disconnect -f`, which asks no detach gate and whose exit is not read, the one such in worker/src). Built: the tick also compares the grant at each of the proxy's addresses on the network with
+    its own `network disconnect -f`, which asks no detach gate and whose exit is not read, the one such in worker/src.
+    AMENDED 2026-11-30, #1152: the detach is egress.mjs `detachProxy`, the detach gate on the runtime the venue admitted
+    its residents on (podman's kept `podman info`, local's job-user resolver's answer for the endpoint it last admitted
+    on; with neither yet the gate reads the runtime itself, and one it cannot read refuses on a keeper that does not
+    hold, so the proxy stays rather than risk issue #458), each step bounded by `RESIDENT_EGRESS_STEP_MS`, its outcome
+    read (`detachStayed`): a refused or failed detach is logged `resident_egress_detach_blocked` with the gate's token
+    or `disconnect-failed`. A grant that does not hold is never counted as holding: the run keeps `egressLost`
+    (`{ at, why, detach? }`, the first such check, the reattach's word, and `blocked` or `failed` where the proxy
+    stayed), the status row carries it as `egress.lost` until a check writes the grant again or the run ends, it is
+    audited `egress-lost` when it begins or changes, and doctor, `pi-dispatch resident list` and the console say it
+    with one sentence (`residentEgressLostText`): taken off, the resident reaches no host; left on, a job's reach. A
+    `proxy-unread` check leaves the fact as it was. The container keeps running: stopping it on a lost grant was not
+    chosen, since a proxy taken off already serves it nothing and one left on serves it no more than a job's reach,
+    which is said). Built: the tick also compares the grant at each of the proxy's addresses on the network with
     the resident's own (marker, hosts and endpoint ids), and grants again where it sits on a mismatch (a proxy restarted
     at another address, a grant removed), audited the same way. The container starts only after `open`'s read back of
     the grant passed;
@@ -22315,6 +22333,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1152) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, the "Egress" 30-second tick: its detach is `detachProxy` on the venue's admitted runtime (podman's kept `podman info`, local's job-user resolver's answer), each step bounded, its outcome read and a blocked or failed one logged; the run's `egressLost` carried in the status row as `egress.lost` until a check writes the grant again, audited `egress-lost` when it begins or changes, said by doctor, the CLI list and the console in one sentence; the container keeps running, stopping it not chosen, with why; "State keys" names the status's new field. **`DES-PRIVATE-ENDPOINT-GRANTS` CORRECTED**, the #1147 bullet's reattach paragraph: a resident's detach is `detachProxy` too, read by one rule (`detachStayed`). **`DES-PODMAN-NATIVE-ROOTLESS-BACKEND` CORRECTED**, the detach paragraph: `detachEndpoints` is the only `network disconnect` in `worker/src` again, held by a test. **Code evidence**: worker/src/resident-egress.mjs -> `reattach`; worker/src/endpoint-grants.mjs -> `detachStayed`, `REATTACH_LOST_REASONS`; worker/src/egress.mjs -> `detachProxy`, `boundedSpawn`; worker/src/resident-supervisor.mjs -> `noteEgressLost`, `writeStatus`; worker/src/resident-state.mjs -> `residentStatusRow`, `residentEgressLostText`; worker/src/start.mjs -> `residentRuntimes`. |
 | 2026-11-30 (#1149) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, a dated bullet at its head, "a run's hold is reserved and recorded in one step": `reserveHold`, one script that checks every window before it increments any (its value against the cap, and against Redis's own integer grammar, so no `INCRBY` fails part-way) and records the hold with the reserve, a taken seq reserving nothing, a fault answered with the hold for the caller's release, why one script and not a `reserving` record first, a give-back without the release's answer REJECTED; item 3 marked SUPERSEDED; **CORRECTED** its Code evidence (the scripts were six, not five, since #1136). **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, a dated paragraph at its head, "An armed run reserves through its ledger": the window plan, `dollarWindowPlan`, the per-window rule's one place, a refusal that writes nothing, and a resident's segment reserving the same way; its "Resident segments" paragraph names `reserveHold`. **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Segments", its "Reserve before start" bullet, a dated paragraph: the reservation and its record are the day ledger's `reserveHold`, the day still listed first and earlier holds floored first, a refusal of the arguments `budget-unreadable` with nothing to give back, a reserve that did not answer followed by the ledger's release with the windows given back only when it moved the hold, and what a release that does not answer either leaves. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`, `RESERVE_SCRIPT`; worker/src/dollar-budget.mjs -> `dollarWindowPlan`, `reserveDollars`; worker/src/processor.mjs -> the armed reserve, the never-started catch; worker/src/resident-segments.mjs -> `open`. |
 | 2026-11-30 (#1150) | **`DES-MODEL-ROLES` AMENDED**, a dated bullet after "One role step for the worker and the preview", "The model gates after the role step": runJob's free model gates are one export, `pickupModelGates`, called where and in the order they ran, with runJob's comments, logs and returns unchanged; the role edit preview asks it after the role step under each map; which jobs a later step picks a model for is one predicate, `modelPickedLater`, and a job the proposed map leaves to it is no refusal where the edit moves nothing the pick reads and is not judged otherwise; judging a fallback job's walk REJECTED; the image capability and credential gates not asked. **CORRECTED** in "One role step for the worker and the preview": its REJECTED paragraph's last sentence, the `model-not-allowed` case the preview did not name, marked SUPERSEDED. **Code evidence**: worker/src/model-catalog.mjs -> `pickupModelGates`; worker/src/model-roles.mjs -> `modelPickedLater`; worker/src/processor.mjs -> the model gates; worker/src/index.mjs -> the model selection; admin/src/model-role-plans.mjs -> `jobsRefused`. |
 | 2026-11-30 (#1136) | The console's build. **AMENDED: `DES-RESIDENT-SUPERVISOR`**, LANDED whole: the console reads the state keys through the worker's own reader and writes only a person's pause (set-if-absent) and its resume, and each worker's registry row publishes what its residents reserve; the status's restarts are pruned to the crash-loop window at every status write, and a status row older than a minute (`RESIDENT_STATUS_STALE_MS`, twelve ticks) is read as what its worker last said. **AMENDED: `DES-ADMIN-VIA-PI-EXTENSION`**, the writes name `dispatch_resident_pause` and `dispatch_resident_resume`. **UNCHANGED, checked**: `DES-HOST-BUDGET` (the snapshot's `residents` was already kept; the registry row now carries it), `DES-OPERATOR-CONSOLE` (the two pages are rows of its page table and the two actions entries of its one action table), `DES-SANDBOX-IS-A-FRESH-CONTAINER`, `DES-RUN-BUDGET-LEDGER` (read, never written, by the console, its day's `spent` mark included). **Code evidence**: worker/src/resident-view.mjs -> readResidents, setResidentPaused, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, RESIDENT_STATUS_STALE_MS; worker/src/resident-supervisor.mjs -> writeStatus; worker/src/resident-segments.mjs -> readResidentDaySpend; worker/src/start.mjs -> residentField; admin/src/residents-view.mjs -> readResidentsView, makeResidentsService, residentLastSaid, killSwitchOver; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS. |

@@ -617,6 +617,27 @@ export async function detachProxy(spawnFn, { network, proxy = DEFAULT_EGRESS_PRO
 }
 
 /**
+ * A spawn whose every child is SIGKILLed once it has run `ms` (issue #1104), for the teardown after a killed client and
+ * for the detach of an egress check, a running job's (issue #1147) and a resident's (issue #1152). The callers here
+ * already read a child killed this way as a step that did not succeed.
+ */
+export function boundedSpawn(spawnFn, ms) {
+	return (bin, args, opts) => {
+		const child = spawnFn(bin, args, opts);
+		const timer = setTimeout(() => {
+			try {
+				child?.kill?.("SIGKILL");
+			} catch {
+				// already gone
+			}
+		}, ms);
+		child?.on?.("close", () => clearTimeout(timer));
+		child?.on?.("error", () => clearTimeout(timer));
+		return child;
+	};
+}
+
+/**
  * The spawn-based runner the job path and the sandbox use: `runDocker` for the network verbs, as before, and a CAPTURING,
  * BOUNDED spawn when the detach gate reads the runtime with its own `{ timeoutMs, maxBuffer }` (a `podman info` body is
  * tens of KiB, past `runDocker`'s 4 KiB, and a teardown in a `finally` must not hang on a wedged daemon).

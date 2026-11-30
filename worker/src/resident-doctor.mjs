@@ -4,11 +4,13 @@
  * whether the running egress proxy holds the residents' static rules. Nothing at all on a host that serves no resident.
  *
  * Words and counts only: the state and its closed reason, the segment, the heartbeat's age, the restarts inside the
- * crash-loop window, the stored pause's kind, and for a model-side resident one more line with today's hold, settled and
- * held amounts. Never a path, a value, or anything a resident wrote.
+ * crash-loop window, the stored pause's kind, one more line where its egress grant has not held since a check (issue
+ * #1152), and for a model-side resident one more line with today's hold, settled and held amounts. Never a path, a
+ * value, or anything a resident wrote.
  */
 
 import { formatMicros } from "./money.mjs";
+import { residentEgressLostText } from "./resident-state.mjs";
 
 /** The next step for each closed refusal reason, as doctor's `fix`. A reason not listed points at docs/reasons.md. */
 const REFUSAL_FIX = Object.freeze({
@@ -50,6 +52,21 @@ const REFUSAL_FIX = Object.freeze({
 	"forge-token-refused": "run the renewable resolver by hand with the resident's name: it must print one JSON object, an installation token (ghs_) of your own App and an expiresAt at most 65 minutes ahead; the worker's log line resident_forge_refused says which rule refused it",
 	"credential-expired": "the writer's token could not be renewed before it ran out: run the renewable resolver by hand; the worker starts it again once a start's resolve answers",
 });
+
+/**
+ * Issue #1152: a running resident whose grant a check found not holding, from its status's `egress.lost`: since when,
+ * what failed and what it reaches meanwhile (`residentEgressLostText`), and the step that helps. Null for none.
+ */
+function egressLine(entry, status) {
+	const lost = status.egress?.lost;
+	if (!lost) return null;
+	const stayed = lost.detach === "blocked"
+		? " The proxy stayed on its network because the detach gate refused to take it off: the worker's log line resident_egress_detach_blocked says why, and on a rootless Podman 4.x the gate takes it off only while the rootless network keeper pi-dispatch-netns-keeper holds."
+		: lost.detach === "failed"
+			? " The proxy stayed on its network because its disconnect failed: the worker's log line resident_egress_detach_blocked says so."
+			: "";
+	return { ok: false, warn: true, label: `Resident ${entry.name}: its egress grant has not held since ${lost.at}: ${residentEgressLostText(lost)}`, fix: `check the egress proxy and the deployment's grant folder: the worker checks again every 30 s and writes the grant where the proxy sits.${stayed}` };
+}
 
 const ageWords = (ms) => (ms === null || ms === undefined ? null : ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
 const usd = (micros) => `$${formatMicros(micros)}`;
@@ -103,6 +120,8 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		else if (status.state === "paused") checks.push({ ok: false, warn: true, label: `${head}: stopped after exit 2`, fix: `read its log (pi-dispatch resident logs ${entry.name}), fix the cause, then pi-dispatch resident resume ${entry.name}` });
 		else if (status.state === "elsewhere") checks.push({ ok: false, warn: true, label: `${head}: another worker holds its lease`, fix: `two workers carry the name ${workerName}: give each host its own PI_WORKER_NAME` });
 		else checks.push({ ok: true, label: `${head}: ${what}, ${facts}` });
+		const egressLost = egressLine(entry, status);
+		if (egressLost !== null) checks.push(egressLost);
 		if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
 	}
 	if (egress) {

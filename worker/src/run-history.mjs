@@ -30,7 +30,7 @@ import { recordedWatchDecision } from "./watch-record.mjs";
 import { QUESTION_CUES, QUESTION_MODES, QUESTION_WITHDRAW_MAX } from "./question-contract.mjs";
 // pi's provider key variables, the generated data-only table (issue #998: the one names a `run-secret` source may carry).
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
-import { REATTACH_FAILURES } from "./endpoint-grants.mjs";
+import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -702,9 +702,9 @@ export const LIVE_SKIPPED_REASONS = Object.freeze(["venue-copies", "no-capabilit
  * job's network and could not be put back, or that its grant did not hold (`REATTACH_FAILURES` but `proxy-unread`, which
  * says only that the proxy could not be read, and is kept as `unread`).
  */
-export const EGRESS_LOST_REASONS = Object.freeze(REATTACH_FAILURES.filter((why) => why !== "proxy-unread"));
+export const EGRESS_LOST_REASONS = REATTACH_LOST_REASONS;
 /** Why the proxy stayed on the network after a grant that did not hold (`lost.detach`): the detach gate refused, or the disconnect failed. */
-export const EGRESS_DETACH_STATES = Object.freeze(["blocked", "failed"]);
+export const EGRESS_DETACH_STATES = DETACH_STAYED_STATES;
 
 /** An instant as the record keeps it: a millis number, or the canonical ISO text a record wrote, as ISO text; else null. */
 function recordedInstant(value) {

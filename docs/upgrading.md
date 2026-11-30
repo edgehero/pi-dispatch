@@ -448,6 +448,25 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a resident's egress check takes the proxy off through the detach gate, and says when its grant does not hold (#1152)
+
+A worker from this release takes the egress proxy off a resident's network, when the resident's grant could not be
+written again, through the detach gate every other detach asks, on the runtime the resident's venue admitted it on, and
+reads whether the disconnect worked. Before, it ran its own `network disconnect -f`, which on a rootless Podman 4.x whose
+network keeper does not hold tears the account's network namespace down, so every egress job and resident got 503
+until the proxy restarted, and a disconnect that failed was not said. Where the gate refuses or the disconnect fails,
+the proxy stays on the network without the resident's grant, and its requests pass as a job's do (the allowlist's
+hosts, none of its private endpoints) until a check writes the grant again. Either way the resident's status says its
+grant has not held since that check, and doctor, `pi-dispatch resident list` and the console show it with what it
+reaches meanwhile; its container keeps running. The log says `resident_egress_detach_blocked` where the proxy stayed
+([residents](residents.md#running-restarting-and-stopping)).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `resident:status:<name>` | A new field, `egress`: null, or `{ lost: { at, why, detach? } }` while a running resident's grant has not held since a check; `v` stays 1. An older worker writes none, and an older reader ignores it. |
+| Resident audit file | A new event, `egress-lost` (`reason` the check's word, `kind` `blocked` or `failed` where the proxy stayed), written when the fact begins or changes. A reader from before it drops a row whose event it does not know, so an older console's audit table leaves these rows out. |
+| Mixed versions | Release the worker and the console together: the console reads the new field and the new event through the worker code its build carries. An older console shows neither; an older worker detaches as before, without the gate, and writes neither. |
+
 ### Unreleased: a durable run and a resident's segment reserve their dollar windows and record the hold in one step (#1149)
 
 A worker from this release reserves a `run.recover` run's dollar windows, and a resident segment's, and writes the

@@ -307,8 +307,19 @@ Every stop runs in one order: a writer's token is withdrawn (a model key is not:
 container is stopped with a 30-second grace, its grant and network go, then its segment is settled and its record and
 audit row are written. A start's audit row is written last, right before its container, so a start refused at any step
 writes none. The record is `<logs>/residents/<name>.s<n>.json` (with the segment's hold on the model side), its output
-beside it as `.log` (kept to 16 MiB, its newest part), and every start, stop, pause, resume, proxy re-attach, renewal
-and withdrawal is a line of `<logs>/residents/audit/YYYY-MM.jsonl` ([backup](backup.md)).
+beside it as `.log` (kept to 16 MiB, its newest part), and every start, stop, pause, resume, proxy re-attach, grant that
+stopped holding, renewal and withdrawal is a line of `<logs>/residents/audit/YYYY-MM.jsonl` ([backup](backup.md)).
+
+Every 30 seconds the worker also checks a running resident's egress: that the proxy is on its network with the
+resident's own grant at each address it holds there, and puts back what is not ([egress](egress.md#residents)). When
+the grant cannot be written again, it is removed and the proxy is taken off the resident's network through the detach
+gate, as every other detach is, so the resident reaches no host until a later check writes the grant. Its container
+keeps running. Where the gate refuses (a rootless Podman 4.x whose network keeper does not hold, where that disconnect
+would cut every proxy route out) or the disconnect fails, the proxy stays on the network without the grant, and the
+resident's requests pass as a job's do: the allowlist's hosts, none of its private endpoints. Either way its status says
+its grant has not held since that check, with why and whether the proxy stayed, until a check writes it again; doctor,
+`list` and the console show it, the audit file has an `egress-lost` line when it begins or changes, and the log says
+`resident_egress_detach_blocked` where the proxy stayed.
 
 ## Pause, resume and the kill switch
 
@@ -319,8 +330,9 @@ pi-dispatch resident resume triage        # asks to confirm, or --yes
 pi-dispatch resident logs triage
 ```
 
-`list` shows each resident's state, segment, heartbeat and restarts, and for a model-side resident its spend today, read
-from its day ledger: the hold, what its segments settled and what they still hold. A pause stops the resident on its
+`list` shows each resident's state, segment, heartbeat and restarts; where a check found its egress grant not holding,
+since when and what it reaches meanwhile; and for a model-side resident its spend today, read from its day ledger: the
+hold, what its segments settled and what they still hold. A pause stops the resident on its
 worker's next tick and holds until its resume. Resume clears any stored stop (a
 person's pause, an exit 2 or a crash loop) and starts it again from the current entry.
 
@@ -334,8 +346,9 @@ Residents is a tab of Fleet (`/fleet/residents`), and each resident has its own 
 The tab shows how many residents the triggers file declares and of which kind, how many run now, today's spend against
 the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2, a
 spent hold) and one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
-today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, and
-Pause or Resume. A resident's page adds its newest segments and how each settled, what it holds, its egress hosts, its
+today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, since
+when and what it reaches meanwhile where a check found its egress grant not holding, and Pause or Resume. A resident's
+page adds its newest segments and how each settled, what it holds, its egress hosts, its
 entry as read-only text, and on its own host its lifecycle feed copy and its audit rows (a console on another host
 names the host that has them). The status, the pause, the lease and the segments come from Valkey, so every console
 shows them; a Valkey that does not answer shows each resident it could not read as Not known, and a lease, a pause or a
@@ -354,7 +367,8 @@ paused), Resume is refused and names Fleet, whether or not a pause of its own is
 again. Both are in the console's audit log (`resident-pause`,
 `resident-resume`), and a model can ask for them through `dispatch_resident_pause` and `dispatch_resident_resume`
 (the second always with a person's Confirm). A viewer sees states, hosts, segments, beats, restarts and spend, and no
-credential name, folder, egress host, entry, reason code (its status's, or why a segment ended) or action; an agent
+credential name, folder, egress host, entry, reason code (its status's, why a segment ended, or why its grant does not
+hold) or action; an agent
 reads ids, times, counts and closed words only. The console never writes the `residents` block: only a person changes an entry, in the triggers file.
 
 ## Two workers, one name
@@ -379,8 +393,9 @@ and no resident starts on that venue until one succeeds ([multi host](multi-host
 
 `pi-dispatch doctor` prints one line per resident this host serves: its state, its segment, its heartbeat's age (from
 its last beat, or from its container's start when there is none yet) and its restarts, or why it is refused and what
-to do; for a model-side resident one more with its spend today against its day hold; and one line on whether the
-running proxy holds the residents' rules. Its host budget line and the jobs' CPU
+to do; one more where its egress grant has not held since a check (since when, why, what it reaches meanwhile, and that
+its container keeps running); for a model-side resident one more with its spend today against its day hold; and one
+line on whether the running proxy holds the residents' rules. Its host budget line and the jobs' CPU
 quota line are the budget less what the residents this host's worker serves set aside, the paused ones left out, and
 the budget line says how much that is.
 

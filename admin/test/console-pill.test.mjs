@@ -186,8 +186,9 @@ test("the words of a failed read and the sentences that are never the pill's are
     "\\b(?!rows\\b)[\\w.@-]+ did not answer in time",
     "Result unreadable|CPU budget unreadable|running jobs unreadable",
     "The registered shell list is incomplete: at least \\d+ more(?: and \\d+ unreadable registrations?)?\\.",
+    "\\bgrant(?:-folder)?-unreadable\\b",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 17);
+  assert.equal(NOT_THE_PILLS.length, 18);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);

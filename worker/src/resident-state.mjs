@@ -7,7 +7,9 @@
  *                                   pause and resume (the CLI, the console) are plain writes; the supervisor's `exit-2`
  *                                   and `crash-loop` go through its lease (`setResidentPaused` with a `lease`). The fleet
  *                                   kill switch is never stored here: it is read from the queues.
- *   `resident:status:<name>`        JSON, the supervisor's every tick, fenced, 1 day; derived, so not backed up.
+ *   `resident:status:<name>`        JSON, the supervisor's every tick, fenced, 1 day; derived, so not backed up. Its
+ *                                   `egress` fact (issue #1152) says a running resident's grant has not held since a
+ *                                   check found it so, until a later check writes it again.
  *   `resident:segments:<name>`      a list of the newest 20 segment summaries, fenced `LPUSH` and `LTRIM`, 35 days;
  *                                   derived (the records on the resident's host hold the same facts), not backed up.
  *   `resident:budget-days:<name>`   a set of UTC days whose ledger hash still holds a `held` hold, 35 days; ordered by the
@@ -21,6 +23,7 @@
  */
 
 import { residentNameProblem } from "./container-names.mjs";
+import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
 import { RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS } from "./resident-records.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -182,8 +185,14 @@ export async function readResidentPauses(redis, { boundMs = RESIDENT_STATE_BOUND
  *                   `todayMicros` is null while the day's spend is unknown (none read yet, or unreadable), never 0
  *   credentials     the names of what it holds (variables or a profile), never a value
  *   exchange        the partner's name, or null
+ *   egress          null, or `{ lost: { at, why, detach? } }` (issue #1152, the job record's `egressProxy.lost` words):
+ *                   from `at`, the first check that found it so, the running segment's grant did not hold
+ *                   (`REATTACH_LOST_REASONS`), and no later check has written it again; `detach` (`blocked` or `failed`)
+ *                   where the proxy could not be taken off its network, so it stayed there without the grant. Its
+ *                   container keeps running (`residentEgressLostText` says what it reaches meanwhile). A row an older
+ *                   worker wrote has none, and an older reader drops it.
  */
-export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null }) {
+export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null }) {
 	if (!RESIDENT_STATES.includes(state)) throw new TypeError("state must be one of RESIDENT_STATES");
 	if (reason !== null && (typeof reason !== "string" || reason.length > 64 || !WORD.test(reason))) throw new TypeError("reason must be a closed word or null");
 	if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) throw new TypeError("host must be a worker name");
@@ -193,7 +202,39 @@ export function residentStatusRow({ state, reason = null, host, at, segment = nu
 	if (spend !== null && (!isPlainObject(spend) || !nullableCount(spend.todayMicros) || !counted(spend.holdMicros))) throw new TypeError("spend must be { todayMicros, holdMicros } or null");
 	if (!Array.isArray(credentials) || credentials.length > 16 || credentials.some((c) => typeof c !== "string" || !NAME.test(c))) throw new TypeError("credentials must be names only");
 	if (exchange !== null && residentNameProblem(exchange) !== null) throw new TypeError("exchange must be a resident's name or null");
-	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange };
+	const lost = egress?.lost;
+	if (egress !== null && (!isPlainObject(egress) || Object.keys(egress).some((k) => k !== "lost") || !isPlainObject(lost) || typeof lost.at !== "string" || !ISO.test(lost.at) || !REATTACH_LOST_REASONS.includes(lost.why) || (lost.detach !== undefined && !DETACH_STAYED_STATES.includes(lost.detach)))) {
+		throw new TypeError("egress must be { lost: { at, why, detach? } } or null");
+	}
+	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } } };
+}
+
+/** What failed, for each `egress.lost.why`, in the words a person reads. */
+const EGRESS_LOST_CAUSE = Object.freeze({
+	connect: "the proxy could not be connected to its network again",
+	"grant-folder-unreadable": "the worker could not list its grant folder",
+	"proxy-address-unread": "the proxy showed no address on its network",
+	"stale-grant-unremovable": "a grant left at the proxy's new address could not be removed",
+	"grant-unwritable": "its grant could not be written again",
+	"grant-unreadable": "the proxy's grant helper did not confirm its grant",
+});
+
+/**
+ * A status row's `egress.lost` in words (issue #1152), one sentence doctor, `pi-dispatch resident list` and the console
+ * each put after their own "since <at>": what failed, what the resident reaches until a check writes its grant again, and
+ * that its container keeps running. Taken off its network (or never put back) it reaches no host. A proxy the detach gate
+ * kept on the network, or whose disconnect failed, holds no grant for it, so its requests pass as a job's do: the egress
+ * allowlist's hosts and none of its private endpoints, or, where a grant left at that address could not be removed, what
+ * that grant names.
+ */
+export function residentEgressLostText(lost) {
+	const cause = EGRESS_LOST_CAUSE[lost?.why] ?? "its grant did not hold";
+	if (DETACH_STAYED_STATES.includes(lost?.detach)) {
+		const stayed = lost.detach === "blocked" ? "the detach gate refused to take the proxy off its network" : "the proxy's disconnect from its network failed";
+		const reach = lost.why === "stale-grant-unremovable" ? "it may reach what that grant names" : "its requests pass as a job's do (the egress allowlist's hosts, none of its private endpoints)";
+		return `${cause}, and ${stayed}, so ${reach} until a check writes its grant again; its container keeps running`;
+	}
+	return `${cause}${lost?.why === "connect" ? "" : ", and the proxy was taken off its network"}, so it reaches no host until a check writes its grant again; its container keeps running`;
 }
 
 /** A status read back, held to the same rules, or null. */

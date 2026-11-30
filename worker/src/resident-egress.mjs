@@ -22,16 +22,19 @@
  *                       removed, would leave the resident's requests reading as a job's). If not, connect it again where
  *                       it left, and write the grant again at its address. `{ reattached: true }` is what the supervisor
  *                       audits as `egress-reattached`. The check is `reattachProxy` (endpoint-grants.mjs), which a running
- *                       job's network gets too (issue #1147).
+ *                       job's network gets too (issue #1147). A grant that does not hold is removed and the proxy taken
+ *                       off the network through the detach gate (issue #1152), whose outcome is read: `{ ok: false, why,
+ *                       detach? }`, `detach` `blocked` or `failed` where the proxy stayed on the network, logged
+ *                       `resident_egress_detach_blocked`.
  *
  * Every runtime call goes through the venue's injected spawn, so a test never reaches a real docker or podman.
  */
 
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { createJobNetwork, removeJobNetwork } from "./egress.mjs";
+import { boundedSpawn, createJobNetwork, detachProxy, removeJobNetwork } from "./egress.mjs";
 import { join } from "node:path";
-import { GRANT_FS, grantOnAttach, grantsHoldAt, readBackArgs, reattachProxy, removeGrantsOf, residentGrantText, runWithInput } from "./endpoint-grants.mjs";
+import { GRANT_FS, detachStayed, grantOnAttach, grantsHoldAt, readBackArgs, reattachProxy, removeGrantsOf, residentGrantText, runWithInput } from "./endpoint-grants.mjs";
 import { residentNetworkName } from "./container-names.mjs";
 import { PRIVATE_INCLUDE_TARGET, rulesIncludePrivate } from "./egress-proxy-state.mjs";
 import { includeHasResidentRules } from "./private-endpoints.mjs";
@@ -40,7 +43,7 @@ import { includeHasResidentRules } from "./private-endpoints.mjs";
 export const PROXY_RULES_TARGET = "/etc/squid/squid.conf";
 /** How long a `ready` answer is kept: a start is rare, and a proxy re-rendered meanwhile is read again soon. */
 export const RESIDENT_EGRESS_READY_TTL_MS = 30_000;
-/** The bound on one runtime read here. */
+/** The bound on one runtime step here, a reattach's detach included (each of the gate's reads and the disconnect). */
 export const RESIDENT_EGRESS_STEP_MS = 15_000;
 /**
  * The probe grant's network, and its address: an IPv4 address in `0.0.0.0/8`, which no runtime gives a container, so no
@@ -60,9 +63,11 @@ export function residentProbeAddress(random = randomBytes) {
 }
 
 /**
- * `venues` maps a venue name (`local`, `podman`) to `{ bin, spawnFn?, grantsDir }`: its CLI, the spawn its steps go
- * through (node's own by default; a test passes a fake), and its grant folder (`grantsDirOf`). `armed` is `PI_EGRESS`'s
- * answer, `proxy` the proxy's name.
+ * `venues` maps a venue name (`local`, `podman`) to `{ bin, spawnFn?, grantsDir, readRuntime? }`: its CLI, the spawn its
+ * steps go through (node's own by default; a test passes a fake), its grant folder (`grantsDirOf`), and the runtime the
+ * venue's residents were admitted on, for the detach gate (`makeDetachGate`'s `readRuntime`: `undefined` where it has no
+ * answer of its own, and the gate then reads the runtime itself). `armed` is `PI_EGRESS`'s answer, `proxy` the proxy's
+ * name.
  */
 export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_FS, now = () => Date.now(), log = () => {}, probeAddress = residentProbeAddress }) {
 	const readyAt = new Map();
@@ -166,10 +171,14 @@ export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_
 		// carry this resident's own grant, and one that lost the network is connected again and granted where it now sits.
 		// Without its marker the resident's requests would read as a job's and pass the allowlist, so a grant that does not
 		// hold takes the proxy off the network again: the resident reaches nothing until the next check writes it.
+		// That detach goes through the detach gate (issue #1152, `detachProxy`, as a running job's), on the venue's admitted
+		// runtime and with each step bounded, so a rootless Podman 4.x whose keeper does not hold never loses its network
+		// namespace to it (issue #458). A detach the gate refuses or a disconnect that fails leaves the proxy on the network
+		// without the resident's grant, where its requests pass as a job's: said here, and answered as `detach`.
 		async reattach(venue, entry) {
 			const v = venueOf(venue);
 			const network = residentNetworkName(entry.name);
-			return reattachProxy({
+			const answer = await reattachProxy({
 				spawnFn: v.spawnFn,
 				bin: v.bin,
 				proxy,
@@ -178,13 +187,14 @@ export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_
 				holds: (addresses) => grantsHold(v, entry, network, addresses),
 				grant: () => grant(v, entry, network),
 				removeGrant: () => removeGrant(v, network),
-				// Ungated, as since issue #1136: a resident's detach does not ask the detach gate (`makeDetachGate`), the one
-				// `network disconnect` in worker/src that does not, and its exit is not read.
-				detach: async () => {
-					await runWithInput(v.spawnFn, v.bin, ["network", "disconnect", "-f", network, proxy], "", { timeoutMs: RESIDENT_EGRESS_STEP_MS });
-				},
+				detach: () => detachProxy(boundedSpawn(v.spawnFn, RESIDENT_EGRESS_STEP_MS), { network, proxy, bin: v.bin, ...(typeof v.readRuntime === "function" ? { readRuntime: v.readRuntime } : {}) }),
 				onGrantFailed: (why) => log("resident_grant_failed", { network, why }),
 			});
+			const { detach, ...rest } = answer;
+			const stayed = detachStayed(detach, proxy);
+			if (stayed === null) return rest;
+			log("resident_egress_detach_blocked", { network, reason: stayed.reason });
+			return { ...rest, detach: stayed.state };
 		},
 	};
 }

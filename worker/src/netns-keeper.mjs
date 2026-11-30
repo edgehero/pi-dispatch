@@ -171,10 +171,9 @@ export const NETNS_KEEPER_NOW_FORMAT = "--format={{.State.Status}}|{{.HostConfig
 /**
  * THE DETACH GATE (issue #452, gate round 3): the one rule every detach of a container from a network goes through, on
  * every venue and for every caller -- a job's and a sandbox's teardown, the boot reaper, the sandbox sweep, doctor's
- * canary and its sweep, the live probes' peers and their sweep, and a running job's egress check (`detachProxy`, issue
- * #1147). `egress.mjs`'s `detachEndpoints` issues `network disconnect` for all of them, and it asks this first. One
- * exception, since issue #1146: a resident's reattach (`resident-egress.mjs`) disconnects the proxy with its own
- * `network disconnect -f`, which asks no gate.
+ * canary and its sweep, the live probes' peers and their sweep, and the egress check of a running job and of a resident
+ * (`detachProxy`, issues #1147 and #1152). `egress.mjs`'s `detachEndpoints` issues `network disconnect` for all of them,
+ * and it asks this first.
  *
  * WHY ONE RULE. On a rootless Podman 4.x, disconnecting a RUNNING container while no other container runs on a bridge
  * network tears the account's rootless network namespace down under the running egress proxy (issue #458), and the
