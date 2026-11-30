@@ -55,7 +55,7 @@ test("the page says only a true race is refused as already answered, a later for
 
 test("the upgrade notes do not claim a receiver change the release does not make", () => {
 	const notes = readFileSync(new URL("../../docs/upgrading.md", import.meta.url), "utf8");
-	const block = notes.slice(notes.indexOf("### Unreleased: questions a skill can ask"), notes.indexOf("### Unreleased: dated requests"));
+	const block = notes.slice(notes.indexOf("#### Questions a skill can ask"), notes.indexOf("#### Dated requests"));
 	assert.ok(block.length > 0);
 	assert.doesNotMatch(block, /the receiver \(its package floor\)|then the receiver and the poller \(package floor\)/);
 	assert.match(block, /The receiver and the poller have no change of their own/);
