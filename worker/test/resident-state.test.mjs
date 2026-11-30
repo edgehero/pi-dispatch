@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { RUN_BUDGET_TTL_MS } from "../src/run-budget-ledger.mjs";
-import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
+import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
 import { RESIDENT_TICK_MS } from "../src/resident-supervisor.mjs";
 import {
 	RESIDENT_BUDGET_DAYS_PREFIX,
@@ -31,9 +31,17 @@ import {
 	residentSegmentSummary,
 	residentSegmentsKey,
 	residentStatusKey,
+	RESIDENT_ELSEWHERE_PREFIX,
+	RESIDENT_ELSEWHERE_TTL_MS,
+	RESIDENT_TWIN_AFTER_MS,
+	parseResidentElsewhereNote,
 	residentEgressLostText,
+	residentElsewhereKey,
+	residentElsewhereOf,
+	residentTwinOf,
 	residentStatusRow,
 	setResidentPaused,
+	writeResidentElsewhereNote,
 	writeResidentStatus,
 } from "../src/resident-state.mjs";
 
@@ -101,6 +109,53 @@ test("a lost egress fact in words, the same for doctor, the CLI and the console:
 	for (const why of ["connect", "grant-folder-unreadable", "proxy-address-unread", "stale-grant-unremovable", "grant-unwritable", "grant-unreadable"]) assert.match(residentEgressLostText({ at, why }), /^[a-z]/, why);
 });
 
+const iso = (ms) => new Date(ms).toISOString();
+const note = (over = {}) => ({ host: "mini2", holder: "t-old", seenMs: 5_000, at: iso(T0 + 5_000), writer: "w-1", ...over });
+
+test("where a resident runs elsewhere, one rule for doctor, the CLI and the console: a lease another worker holds, or one whose host name two workers carry; never a status row (#1153)", () => {
+	const entry = { name: "triage", worker: "mini2" };
+	assert.equal(residentElsewhereOf({ entry, lease: null }), null, "no holder: it runs nowhere, which is no elsewhere");
+	assert.equal(residentElsewhereOf({ entry, lease: { generation: 4, host: "mini2" } }), null, "its own worker holds it");
+	assert.deepEqual(residentElsewhereOf({ entry, lease: { generation: 4, host: "mini3" } }), { host: "mini3", why: "lease", said: false });
+	assert.deepEqual(residentElsewhereOf({ entry, lease: { generation: 4, host: "mini2", twin: true } }), { host: "mini2", why: "twin", said: false });
+	assert.deepEqual(residentElsewhereOf({ entry, lease: { generation: 4, host: "mini3", twin: true } }), { host: "mini3", why: "lease", said: false }, "held by another name first");
+	assert.equal(residentElsewhereOf({ entry: null, lease: { generation: 4, host: "mini3" } }), null, "no entry to say whose it is");
+	// The holder writes the status, since it holds the lease: where it has, that status is the resident's state.
+	const held = { generation: 4, host: "mini3" };
+	const by = (host, at) => residentStatusRow(status({ host, at: new Date(at).toISOString() }));
+	assert.equal(residentElsewhereOf({ entry, lease: held, status: by("mini3", T0) }).said, true, "the holder's own, no age judged");
+	assert.equal(residentElsewhereOf({ entry, lease: held, status: by("mini3", T0), now: T0 + RESIDENT_STATUS_STALE_MS }).said, true);
+	assert.equal(residentElsewhereOf({ entry, lease: held, status: by("mini3", T0), now: T0 + RESIDENT_STATUS_STALE_MS + 1 }).said, false, "past its worker's cadence: said nothing now");
+	assert.equal(residentElsewhereOf({ entry, lease: held, status: by("mini2", T0), now: T0 }).said, false, "a row an earlier holder wrote");
+	assert.equal(residentElsewhereOf({ entry, lease: { ...held, host: "mini2", twin: true }, status: by("mini2", T0), now: T0 }).said, true);
+	// The supervisor's own word: a worker without the lease writes no status, so no row ever says it.
+	assert.ok(RESIDENT_STATES.includes("elsewhere"));
+	assert.throws(() => residentStatusRow(status({ state: "elsewhere" })), /elsewhere/);
+	assert.equal(parseResidentStatus(JSON.stringify({ ...residentStatusRow(status()), state: "elsewhere" })), null);
+});
+
+test("the duplicate-name note: two workers carry the lease's host name only once that host's holder token has held past the lease's TTL since the noting worker first saw it, by its monotonic clock, so a restart's stale lease never reads as one (#1153)", () => {
+	assert.equal(RESIDENT_TWIN_AFTER_MS, RESIDENT_LEASE_TTL_MS + RESIDENT_LEASE_RENEW_MS, "past the TTL, and one renew more");
+	assert.ok(RESIDENT_ELSEWHERE_TTL_MS >= RESIDENT_TWIN_AFTER_MS + RESIDENT_LEASE_RENEW_MS && RESIDENT_ELSEWHERE_TTL_MS <= 60_000, "a short note, refreshed every tick, that outlives the judgement it carries");
+	assert.equal(residentElsewhereKey("triage"), `${RESIDENT_ELSEWHERE_PREFIX}triage`);
+	const lease = { generation: 4, host: "mini2", token: "t-old" };
+	// A restart: its old lease lapses at most the TTL after its last renew, so the same token is never seen past it.
+	assert.equal(residentTwinOf({ lease, note: note({ seenMs: RESIDENT_LEASE_TTL_MS - 1 }) }), false);
+	assert.equal(residentTwinOf({ lease, note: note({ seenMs: RESIDENT_TWIN_AFTER_MS - 1 }) }), false);
+	// A second live worker of that name: its holder keeps renewing the same token.
+	assert.equal(residentTwinOf({ lease, note: note({ seenMs: RESIDENT_TWIN_AFTER_MS }) }), true);
+	// The note's wall-clock instant is a person's to read: no step of it, either way, changes the judgement.
+	assert.equal(residentTwinOf({ lease, note: note({ seenMs: RESIDENT_TWIN_AFTER_MS - 1, at: iso(T0 + 3_600_000) }) }), false);
+	assert.equal(residentTwinOf({ lease, note: note({ seenMs: RESIDENT_TWIN_AFTER_MS, at: iso(T0 - 3_600_000) }) }), true);
+	// The note names another holder (the restarted worker took the lease since), another host, or nothing.
+	assert.equal(residentTwinOf({ lease: { ...lease, token: "t-new" }, note: note({ seenMs: 60_000 }) }), false);
+	assert.equal(residentTwinOf({ lease: { ...lease, host: "mini3" }, note: note({ seenMs: 60_000 }) }), false);
+	assert.equal(residentTwinOf({ lease, note: null }), false);
+	assert.equal(residentTwinOf({ lease: null, note: note({ seenMs: 60_000 }) }), false);
+	assert.deepEqual(parseResidentElsewhereNote(JSON.stringify({ v: 1, ...note() })), note());
+	for (const bad of [{ ...note(), host: "a:b" }, { ...note(), seenMs: -1 }, { ...note(), seenMs: 1.5 }, { ...note(), holder: "" }, { ...note(), at: "now" }, { ...note(), writer: "a b" }]) assert.equal(parseResidentElsewhereNote(JSON.stringify({ v: 1, ...bad })), null, JSON.stringify(bad));
+});
+
 // ── live Valkey ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const url = process.env.VALKEY_TEST_URL;
@@ -124,7 +179,7 @@ async function live() {
 test.after(async () => {
 	if (!redis) return;
 	for (const name of names) {
-		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), residentBudgetDaysKey(name));
+		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), residentBudgetDaysKey(name), residentElsewhereKey(name));
 		await redis.hdel(RESIDENT_PAUSED_KEY, name);
 	}
 	await redis.quit();
@@ -223,6 +278,33 @@ test("live Valkey: readResidents gives each name's pause, status, holder and seg
 	assert.equal(ra.paused, null);
 	assert.deepEqual([rb.status, rb.lease, rb.segments, rb.paused.kind], [null, null, [], "person"]);
 	await lease.release();
+});
+
+test("live Valkey: the duplicate-name note is set-only and short, written outside the fence, and readResidents says two workers carry the holder's name only from a note naming that holder past the TTL (#1153)", { skip }, async () => {
+	const name = await live();
+	const holder = makeResidentLease({ redis, name, host: "mini2", token: "t-holder", now: () => T0 });
+	await holder.acquire();
+	// Written by a worker that holds no lease: nothing fences it.
+	assert.deepEqual(await writeResidentElsewhereNote(redis, name, note({ holder: "t-holder", writer: "w-a" })), { ok: true, written: true });
+	const ttl = await redis.pttl(residentElsewhereKey(name));
+	assert.ok(ttl > RESIDENT_ELSEWHERE_TTL_MS - 5_000 && ttl <= RESIDENT_ELSEWHERE_TTL_MS, String(ttl));
+	let read = await readResidents(redis, [name]);
+	assert.deepEqual(read.residents[0].lease, { generation: 1, host: "mini2" }, "seen 5 s: a restart's stale lease looks the same, so nothing is said");
+	// Its own refresh, the same holder past the TTL: two workers carry the name.
+	assert.deepEqual(await writeResidentElsewhereNote(redis, name, note({ holder: "t-holder", writer: "w-a", seenMs: RESIDENT_TWIN_AFTER_MS })), { ok: true, written: true });
+	read = await readResidents(redis, [name]);
+	assert.deepEqual(read.residents[0].lease, { generation: 1, host: "mini2", twin: true });
+	assert.equal(JSON.stringify(read).includes("t-holder"), false, "no lease token leaves the read");
+	// Another worker's note is never written over: only its own refresh, or the key's end.
+	assert.deepEqual(await writeResidentElsewhereNote(redis, name, note({ holder: "t-other", writer: "w-b" })), { ok: true, written: false });
+	assert.equal(parseResidentElsewhereNote(await redis.get(residentElsewhereKey(name))).writer, "w-a");
+	// The holder gone and another lease taken: the note names a token no lease holds.
+	await holder.release();
+	const next = makeResidentLease({ redis, name, host: "mini2", token: "t-next", now: () => T0 });
+	await next.acquire();
+	read = await readResidents(redis, [name]);
+	assert.deepEqual(read.residents[0].lease, { generation: 2, host: "mini2" });
+	await next.release();
 });
 
 test("readResidents never throws for Valkey: what it could not read is named, the rest is given (#1136)", async () => {

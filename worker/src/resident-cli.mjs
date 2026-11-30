@@ -3,12 +3,14 @@
  * residents and the two acts a person takes on one, from any host of the deployment.
  *
  *   list            every entry of the `residents` block, with what its worker last said (`resident:status:<name>`, a
- *                   grant that has not held since a check among it, issue #1152), who holds its lease, its stored pause
- *                   and, for a model-side resident, its spend today from its day ledger: the hold, what its segments
- *                   settled and what they still hold. `--json` prints the same as data.
+ *                   grant that has not held since a check among it, issue #1152), where it runs elsewhere by its lease
+ *                   (`residentElsewhereOf`, issue #1153), its stored pause and, for a model-side resident, its spend
+ *                   today from its day ledger: the hold, what its segments settled and what they still hold. `--json`
+ *                   prints the same as data.
  *   pause <name>    stores a `person` pause (`resident:paused`), which its supervisor reads on its next tick and stops the
  *                   resident for, withdrawing its credential first. A stop, so a pause whose audit row cannot be written
- *                   still happens, and says so. A resident already stopped by a stored pause is left as it is.
+ *                   still happens, and says so. A resident already stopped by a stored pause is left as it is, one stored
+ *                   between this command's read and its write too (set-if-absent, issue #1153).
  *   resume <name>   clears that resident's stored pause, whatever its kind, after a person confirms at a terminal or with
  *                   `--yes`, and only if the pause is still the one shown. It admits the resident again from the CURRENT
  *                   configuration, so a narrowed entry is narrow from its next container. Resuming starts spending again,
@@ -30,7 +32,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { formatMicros } from "./money.mjs";
 import { makeResidentAudit, currentResidentSegment, residentLogPath } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
-import { clearResidentPaused, readResidentPauses, readResidents, residentEgressLostText, setResidentPaused } from "./resident-state.mjs";
+import { clearResidentPaused, readResidentPause, readResidentPauses, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** The deployment keys this command reads beside the Valkey URL. */
@@ -91,7 +93,10 @@ function listLine(entry, row, now) {
 	const spend = spendPart(entry, row.spend);
 	if (spend !== null) parts.push(spend);
 	if (row.paused) parts.push(`paused: ${row.paused.kind}, by ${row.paused.by} at ${row.paused.at}`);
-	if (row.lease && row.status?.host !== row.lease.host) parts.push(`lease held by ${row.lease.host}`);
+	// Issue #1153: where it runs elsewhere, from the lease by the rule doctor and the console judge by.
+	const away = residentElsewhereOf({ entry, lease: row.lease });
+	if (away?.why === "lease") parts.push(`lease held by ${away.host}, not ${entry.worker}`);
+	else if (away?.why === "twin") parts.push(`lease held by ${away.host}, and two workers carry that name`);
 	return parts.join("  ");
 }
 
@@ -221,7 +226,20 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 				write(`${name} is already stopped by a stored pause (${stored.kind}, by ${stored.by} at ${stored.at}); nothing was changed\n`);
 				return 0;
 			}
-			const out = await setResidentPaused(redis, name, { by, kind: "person", now });
+			// Set-if-absent (issue #1153): a pause stored since the read above (its worker's crash loop or exit 2) is kept, never
+			// written over with this person's.
+			const out = await setResidentPaused(redis, name, { by, kind: "person", now, ifAbsent: true });
+			if (out.exists) {
+				// The row it lost to, read again: a pause, one gone again since (a resume), or one this release cannot read.
+				const after = await readResidentPause(redis, name);
+				if (after.row) {
+					write(`${name} is already paused (${after.row.kind} by ${after.row.by}): its pause was stored after this command read the pauses; nothing was changed\n`);
+					return 0;
+				}
+				if (after.unreadable) return fail(`a pause of ${name} was stored after this command read the pauses, and Valkey at ${urlShown(url)} did not answer the read of it (${after.unreadable}); nothing was changed: run pi-dispatch resident list to see`);
+				if (after.raw === null) return fail(`a pause of ${name} was stored after this command read the pauses, and it is gone again (resumed meanwhile): ${name} is not paused and nothing was changed; run pi-dispatch resident pause ${name} again`);
+				return fail(`a pause row of ${name} is stored that this release cannot read (a newer release may have written it), so a worker of this release does not stop it for that row, and nothing was changed`);
+			}
 			if (!out.ok) return fail(`Valkey at ${urlShown(url)} did not answer (${out.unreadable ?? "error"}), so ${name} was not paused`);
 			write(`paused ${name}: its worker stops it on its next tick, withdrawing its credential first, and it stays stopped until pi-dispatch resident resume ${name}\n`);
 			try {

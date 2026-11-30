@@ -331,9 +331,12 @@ pi-dispatch resident logs triage
 ```
 
 `list` shows each resident's state, segment, heartbeat and restarts; where a check found its egress grant not holding,
-since when and what it reaches meanwhile; and for a model-side resident its spend today, read from its day ledger: the
-hold, what its segments settled and what they still hold. A pause stops the resident on its
-worker's next tick and holds until its resume. Resume clears any stored stop (a
+since when and what it reaches meanwhile; where it runs elsewhere, who holds its lease ([below](#two-workers-one-name));
+and for a model-side resident its spend today, read from its day ledger: the hold, what its segments settled and what
+they still hold. A pause stops the resident on its worker's next tick and holds until its resume. It never writes over a
+pause stored meanwhile: one its worker stored since the command read the pauses (a crash loop or an exit 2) stands, and
+the command says it is already paused, with its kind and who stored it; where that pause is gone again by the time it
+looks (a resume), or is a row this release cannot read, it says which and exits 1, and nothing was changed. Resume clears any stored stop (a
 person's pause, an exit 2 or a crash loop) and starts it again from the current entry.
 
 The fleet's kill switch covers residents: while `pi-dispatch pause` holds (the `pi-jobs` queue), or this worker's own
@@ -347,9 +350,9 @@ The tab shows how many residents the triggers file declares and of which kind, h
 the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2, a
 spent hold) and one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
 today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, since
-when and what it reaches meanwhile where a check found its egress grant not holding, and Pause or Resume. A resident's
-page adds its newest segments and how each settled, what it holds, its egress hosts, its
-entry as read-only text, and on its own host its lifecycle feed copy and its audit rows (a console on another host
+when and what it reaches meanwhile where a check found its egress grant not holding, who holds its lease where it runs
+elsewhere, and Pause or Resume. A resident's page adds its newest segments and how each settled, what it holds, its
+egress hosts, its entry as read-only text, and on its own host its lifecycle feed copy and its audit rows (a console on another host
 names the host that has them). The status, the pause, the lease and the segments come from Valkey, so every console
 shows them; a Valkey that does not answer shows each resident it could not read as Not known, and a lease, a pause or a
 segment it could not read as not known, never as none. A status older than its worker's write cadence allows (a minute,
@@ -380,6 +383,19 @@ and writes nothing more. If two workers carry the same name by mistake, one
 runs it and the other shows `elsewhere`. A worker that dies leaves its container running until the next UTC midnight
 at most: the runner ends the segment itself a minute after midnight if no stop came.
 
+A worker without the lease writes no status, so `elsewhere` is never stored: doctor, `pi-dispatch resident list` and
+the console say it from the lease. A lease held by another worker name than the entry's (one whose own triggers file
+still names it there) reads "held by" that worker. A lease held under the entry's own worker name cannot say on its own
+whether a second worker carries that name, so a worker that finds the lease held under its own name by another process
+leaves a short note (`resident:elsewhere:<name>`, a minute, written again every tick while it does). A worker's own
+restart finds the same: its old lease, which nobody renews and which lapses within 30 seconds. So only a lease whose
+same holder the note has seen for 35 seconds or more, past the lease's life, reads as two workers carrying the name,
+timed on the noting worker's monotonic clock, so a step of its wall clock changes nothing. The holder writes the
+resident's status: where it has written a fresh one, that is the resident's state (it counts as running, its crash
+loop still needs a person), and the console, doctor and `list` say where its lease is beside it; only where the holder
+has said nothing fresh does the console show Runs elsewhere. A worker of an earlier release leaves no note, so a
+duplicate of it is not seen.
+
 When the worker starts again, before it takes any lease and whether or not an entry still names it, it lists every
 `pi-resident-*` container and network on its venues. A container lives on one host's runtime, so one whose lease
 another process on this host holds is left alone (a second worker carrying the same name on this host, or the dead
@@ -393,7 +409,8 @@ and no resident starts on that venue until one succeeds ([multi host](multi-host
 
 `pi-dispatch doctor` prints one line per resident this host serves: its state, its segment, its heartbeat's age (from
 its last beat, or from its container's start when there is none yet) and its restarts, or why it is refused and what
-to do; one more where its egress grant has not held since a check (since when, why, what it reaches meanwhile, and that
+to do, or, where another worker holds its lease, which ([two workers, one name](#two-workers-one-name)); one more where
+its egress grant has not held since a check (since when, why, what it reaches meanwhile, and that
 its container keeps running); for a model-side resident one more with its spend today against its day hold; and one
 line on whether the running proxy holds the residents' rules. Its host budget line and the jobs' CPU
 quota line are the budget less what the residents this host's worker serves set aside, the paused ones left out, and

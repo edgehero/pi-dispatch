@@ -1,6 +1,7 @@
 /**
  * Doctor's resident lines (issue #1136, `DES-RESIDENT-SUPERVISOR`): one line per resident the triggers file assigns to
- * this host, from the status its supervisor last wrote (`resident:status:<name>`, `readResidents`), and one line on
+ * this host, from the status its supervisor last wrote (`resident:status:<name>`, `readResidents`), or, where another
+ * worker holds its lease, from the lease (`residentElsewhereOf`, issue #1153), and one line on
  * whether the running egress proxy holds the residents' static rules. Nothing at all on a host that serves no resident.
  *
  * Words and counts only: the state and its closed reason, the segment, the heartbeat's age, the restarts inside the
@@ -10,7 +11,7 @@
  */
 
 import { formatMicros } from "./money.mjs";
-import { residentEgressLostText } from "./resident-state.mjs";
+import { residentEgressLostText, residentElsewhereOf } from "./resident-state.mjs";
 
 /** The next step for each closed refusal reason, as doctor's `fix`. A reason not listed points at docs/reasons.md. */
 const REFUSAL_FIX = Object.freeze({
@@ -68,6 +69,17 @@ function egressLine(entry, status) {
 	return { ok: false, warn: true, label: `Resident ${entry.name}: its egress grant has not held since ${lost.at}: ${residentEgressLostText(lost)}`, fix: `check the egress proxy and the deployment's grant folder: the worker checks again every 30 s and writes the grant where the proxy sits.${stayed}` };
 }
 
+/**
+ * Issue #1153: a resident another worker holds the lease of, from the lease (`residentElsewhereOf`), never from a status
+ * row, which a worker without the lease never writes: held by another worker name, or under this one by one of two live
+ * workers that carry it. Said before the holder's own status lines, which follow it where the holder wrote the status.
+ */
+function elsewhereLine(entry, away, workerName) {
+	const head = `Resident ${entry.name}`;
+	if (away.why === "lease") return { ok: false, warn: true, label: `${head}: its lease is held by ${away.host}, not by ${workerName}, the worker its entry names`, fix: `the worker named ${away.host} keeps it while its own triggers file names it there: give both workers the same triggers file, and ${away.host} lets it go on its next tick` };
+	return { ok: false, warn: true, label: `${head}: two workers carry the name ${away.host}, and the one without its lease starts nothing`, fix: "give each host its own PI_WORKER_NAME, then restart both workers" };
+}
+
 const ageWords = (ms) => (ms === null || ms === undefined ? null : ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
 const usd = (micros) => `$${formatMicros(micros)}`;
 
@@ -104,6 +116,16 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		}
 		const status = row?.status ?? null;
 		const paused = row?.paused ?? null;
+		const away = residentElsewhereOf({ entry, lease: row?.lease ?? null, status });
+		if (away !== null) {
+			checks.push(elsewhereLine(entry, away, workerName));
+			// The holder's own status stands beside the warning (its crash loop, its egress); a row its holder did not write
+			// says nothing of where it runs now.
+			if (!away.said) {
+				if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
+				continue;
+			}
+		}
 		if (status === null) {
 			checks.push({ ok: false, warn: true, label: `${head}: no status from its worker in the last day${paused ? ` (stored pause: ${paused.kind})` : ""}`, fix: `the worker named ${workerName} writes it every 5 s: check that it runs this release and reads this triggers file (PI_TRIGGERS_FILE)` });
 			if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
@@ -118,7 +140,6 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		else if (status.state === "refused") checks.push({ ok: false, warn: true, label: `${head}: refused (${status.reason ?? "no reason"})`, fix: REFUSAL_FIX[status.reason] ?? "docs/reasons.md#resident-refusal-reasons says what each reason means" });
 		else if (status.state === "crash-loop") checks.push({ ok: false, warn: true, label: `${head}: stopped as a crash loop (${facts})`, fix: `read its log (pi-dispatch resident logs ${entry.name}), fix the cause, then pi-dispatch resident resume ${entry.name}` });
 		else if (status.state === "paused") checks.push({ ok: false, warn: true, label: `${head}: stopped after exit 2`, fix: `read its log (pi-dispatch resident logs ${entry.name}), fix the cause, then pi-dispatch resident resume ${entry.name}` });
-		else if (status.state === "elsewhere") checks.push({ ok: false, warn: true, label: `${head}: another worker holds its lease`, fix: `two workers carry the name ${workerName}: give each host its own PI_WORKER_NAME` });
 		else checks.push({ ok: true, label: `${head}: ${what}, ${facts}` });
 		const egressLost = egressLine(entry, status);
 		if (egressLost !== null) checks.push(egressLost);

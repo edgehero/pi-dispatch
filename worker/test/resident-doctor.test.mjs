@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -9,6 +10,9 @@ import { grantsDirOf } from "../src/endpoint-grants.mjs";
 import { GRANTS_TARGET } from "../src/egress-proxy-state.mjs";
 import { renderPrivateInclude } from "../src/private-endpoints.mjs";
 import { residentDoctorChecks } from "../src/resident-doctor.mjs";
+import { makeResidentLease, readResidentLease } from "../src/resident-lease.mjs";
+import * as residentState from "../src/resident-state.mjs";
+import { RESIDENT_TICK_MS, makeResidentSupervisor } from "../src/resident-supervisor.mjs";
 import { RESIDENT_REFUSAL_REASONS, validateResidents } from "../src/residents.mjs";
 
 // Doctor's resident lines (issue #1136): one per resident this host serves, from its supervisor's status, refusals with
@@ -65,6 +69,26 @@ test("a running resident whose egress grant does not hold gets a line of its own
 	assert.match(blocked[1].fix, /pi-dispatch-netns-keeper/);
 	// No fact, no line: a status an older worker wrote, or one whose grant holds.
 	assert.equal(residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "running" }) }], unreadable: null }, egress: null }).length, 1);
+});
+
+test("a resident another worker holds the lease of is said from the lease, not from a status row: held by another worker name, or by one of two workers that carry this one, with the holder's own status lines beside it (#1153)", () => {
+	const at = (lease, over = {}) => residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "running", host: lease.host, ...over }), lease }], unreadable: null }, egress: null });
+	assert.deepEqual(at({ generation: 3, host: "mini3" })[0], { ok: false, warn: true, label: "Resident triage: its lease is held by mini3, not by mini2, the worker its entry names", fix: "the worker named mini3 keeps it while its own triggers file names it there: give both workers the same triggers file, and mini3 lets it go on its next tick" });
+	assert.deepEqual(at({ generation: 3, host: "mini2", twin: true })[0], { ok: false, warn: true, label: "Resident triage: two workers carry the name mini2, and the one without its lease starts nothing", fix: "give each host its own PI_WORKER_NAME, then restart both workers" });
+	assert.equal(at({ generation: 3, host: "mini2" })[0].ok, true, "its own worker holds it");
+	// The holder's own crash loop and lost egress grant are still said, after the warning.
+	const lost = { lost: { at: "2026-11-29T11:59:30.000Z", why: "grant-unwritable" } };
+	for (const lease of [{ generation: 3, host: "mini3" }, { generation: 3, host: "mini2", twin: true }]) {
+		const labels = at(lease, { state: "crash-loop", reason: "crash-loop", restarts: 3, egress: lost }).map((c) => c.label);
+		assert.equal(labels.length, 3, JSON.stringify(labels));
+		assert.match(labels[1], /^Resident triage: stopped as a crash loop/);
+		assert.match(labels[2], /^Resident triage: its egress grant has not held since/);
+	}
+	// No status row, or one the holder did not write: the lease alone says where it runs, and nothing else is said of it.
+	const unsaid = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: null, lease: { generation: 3, host: "mini3" } }], unreadable: null }, egress: null });
+	assert.deepEqual(unsaid.map((c) => c.label), ["Resident triage: its lease is held by mini3, not by mini2, the worker its entry names"]);
+	const earlier = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "running", host: "mini2" }), lease: { generation: 3, host: "mini3" } }], unreadable: null }, egress: null });
+	assert.equal(earlier.length, 1, "a row the earlier holder wrote says nothing of now");
 });
 
 test("every closed refusal reason has a fix; the proxy line says egress-off and egress-not-ready apart; a host serving none says nothing (#1136)", () => {
@@ -169,4 +193,175 @@ test("a model-side resident gets one more line: today's hold, what its segments 
 	assert.equal(unread[1].warn, true);
 	const none = residentDoctorChecks({ entries: model, workerName: "mini2", read: { residents: [], unreadable: null }, egress: null });
 	assert.equal(none.filter((l) => l.label.startsWith("Resident triage")).length, 2, "with no status from its worker, still its spend line");
+});
+
+// ── live Valkey: doctor through its own read (issue #1153) ──────────────────────────────────────────────────────────
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("resident-doctor tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; the lease and the note are read from real Valkey";
+const T0 = Date.parse("2026-11-30T12:00:00.000Z");
+
+/** A client on the suite's never-flushed database 0, its URL for doctor's own read, and a name of its own. */
+async function liveWorld() {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const liveUrl = new URL(url);
+	liveUrl.pathname = "/0";
+	const redis = makeRedisClient(liveUrl.toString());
+	redis.on("error", () => {});
+	const name = `d${randomBytes(6).toString("hex")}`;
+	const residents = validateResidents({ [name]: { purpose: "p", image: IMAGE, command: "/x", folder: "/srv/x", worker: "mini2", venue: "local", heartbeat: false } }, "t.json");
+	// Doctor on mini2, reading Valkey through its own default read.
+	const doctor = async () => (await doctorResidents({ seams: { residentEgressReady: async () => ({ ok: true }) }, env: {}, url: liveUrl.toString(), residents, localHost: "mini2" }))[0];
+	const done = async () => {
+		const keys = await redis.keys(`resident:*:${name}`);
+		if (keys.length > 0) await redis.del(...keys);
+		await redis.hdel("resident:paused", name);
+		await redis.quit();
+	};
+	return { redis, name, residents, doctor, done };
+}
+
+/**
+ * A supervisor of `host` for the world's resident, on the shared clock, its state wired as the worker wires it. `clock.t`
+ * is its wall clock and `clock.m`, where set, its monotonic one (the same as the wall clock otherwise).
+ */
+function supervisorOf(world, host, clock) {
+	const { redis } = world;
+	// A container that ends when it is stopped, with the runner's own SIGTERM exit.
+	const running = [];
+	const run = () => {
+		let end;
+		const done = new Promise((resolve) => {
+			end = resolve;
+		});
+		running.push(() => end({ code: 143, line: null, verified: false, error: null }));
+		return { done, kill() {} };
+	};
+	return makeResidentSupervisor({
+		entries: () => world.residents,
+		workerName: "mini2",
+		host,
+		venues: { local: { options: async () => ({}), run, stop: async () => (running.splice(0).forEach((end) => end()), { stopped: true }), listContainers: async () => [], listNetworks: async () => [] } },
+		leaseFor: (n) => makeResidentLease({ redis, name: n, host, now: () => clock.t }),
+		readLease: (n) => readResidentLease(redis, n),
+		state: {
+			readPauses: () => residentState.readResidentPauses(redis),
+			setPaused: (n, f) => residentState.setResidentPaused(redis, n, f),
+			writeStatus: residentState.writeResidentStatus,
+			pushSegment: residentState.pushResidentSegment,
+			noteElsewhere: (n, f) => residentState.writeResidentElsewhereNote(redis, n, f),
+		},
+		egress: { armed: true, ready: async () => ({ ok: true }), open: async () => ({ ok: true }), close: async () => {}, reattach: async () => ({ ok: true, reattached: false }) },
+		records: { open: () => ({ segment: 1 }), close() {}, current: () => null, read: () => null },
+		audit: { append() {} },
+		isPaused: async () => false,
+		residentsDir: tempDir("resident-doctor-live-"),
+		maxTurns: 30,
+		now: () => clock.t,
+		monotonic: () => clock.m ?? clock.t,
+		timers: { setInterval: () => null, clearInterval: () => {} },
+	});
+}
+
+test("live Valkey: doctor says a lease another worker name holds, read from the lease, while that worker runs it (#1153)", { skip }, async () => {
+	const w = await liveWorld();
+	try {
+		const other = makeResidentLease({ redis: w.redis, name: w.name, host: "mini3" });
+		await other.acquire();
+		await residentState.writeResidentStatus(other, w.name, { state: "running", host: "mini3", at: new Date().toISOString(), segment: { number: 2, startedAt: new Date().toISOString() }, heartbeatAgeMs: null, restarts: 0 });
+		const line = await w.doctor();
+		assert.equal(line.label, `Resident ${w.name}: its lease is held by mini3, not by mini2, the worker its entry names`);
+		assert.equal(line.warn, true);
+		await other.release();
+	} finally {
+		await w.done();
+	}
+});
+
+test("live Valkey: two live workers of one name, the holder renewing: doctor says so once the holder's token has held past the lease TTL, and not before (#1153)", { skip }, async () => {
+	const w = await liveWorld();
+	const clock = { t: T0 };
+	const a = supervisorOf(w, "mini2", clock);
+	const b = supervisorOf(w, "mini2", clock);
+	try {
+		await a.boot();
+		await b.boot();
+		assert.deepEqual([a.snapshot()[0].state, b.snapshot()[0].state], ["running", "elsewhere"]);
+		const seen = [];
+		for (let i = 1; i <= 8; i++) {
+			clock.t = T0 + i * RESIDENT_TICK_MS;
+			await a.tick();
+			await b.tick();
+			seen.push([i * RESIDENT_TICK_MS, /two workers carry the name mini2/.test((await w.doctor()).label)]);
+		}
+		// The note's first sight of the holder is b's boot: past 35 s of the same token renewed, it is a second worker.
+		assert.deepEqual(seen, [[5_000, false], [10_000, false], [15_000, false], [20_000, false], [25_000, false], [30_000, false], [35_000, true], [40_000, true]]);
+		const note = residentState.parseResidentElsewhereNote(await w.redis.get(residentState.residentElsewhereKey(w.name)));
+		assert.equal(note.host, "mini2");
+		assert.notEqual(await w.redis.get(residentState.residentStatusKey(w.name)), null, "the holder's status stands");
+	} finally {
+		await a.stop();
+		await b.stop();
+		await w.done();
+	}
+});
+
+test("live Valkey: a worker's own restart never reads as two workers: its old lease, never renewed, lapses inside the TTL and the new process takes it (#1153)", { skip }, async () => {
+	const w = await liveWorld();
+	const clock = { t: T0 };
+	try {
+		// The process that died: its lease was last renewed at T0, and nobody renews it again.
+		const old = makeResidentLease({ redis: w.redis, name: w.name, host: "mini2", now: () => clock.t });
+		await old.acquire();
+		const oldToken = old.value().split(":")[2];
+		const fresh = supervisorOf(w, "mini2", clock);
+		clock.t = T0 + 1_000;
+		await fresh.boot();
+		for (let t = T0 + 1_000 + RESIDENT_TICK_MS; t < T0 + 30_000; t += RESIDENT_TICK_MS) {
+			clock.t = t;
+			await fresh.tick();
+			assert.doesNotMatch((await w.doctor()).label, /two workers carry/, `at ${t - T0} ms`);
+		}
+		const note = residentState.parseResidentElsewhereNote(await w.redis.get(residentState.residentElsewhereKey(w.name)));
+		assert.equal(note.holder, oldToken, "the new process saw its old lease every tick and noted it");
+		// Its TTL runs out 30 s after that last renew (Valkey's own expiry, here at the shared clock's 30 s).
+		await w.redis.del(old.key);
+		clock.t = T0 + 31_000;
+		await fresh.tick();
+		assert.equal(fresh.snapshot()[0].state, "running");
+		assert.doesNotMatch((await w.doctor()).label, /two workers carry|held by/);
+		await fresh.stop();
+	} finally {
+		await w.done();
+	}
+});
+
+test("live Valkey: the noting worker's wall clock stepping never reads a restart as two workers, and never stops the note: the 35 s are its monotonic clock's (#1153)", { skip }, async () => {
+	for (const step of [40_000, -40_000]) {
+		const w = await liveWorld();
+		const clock = { t: T0, m: 0 };
+		try {
+			const old = makeResidentLease({ redis: w.redis, name: w.name, host: "mini2", now: () => clock.t });
+			await old.acquire();
+			const fresh = supervisorOf(w, "mini2", clock);
+			clock.t = T0 + 1_000;
+			clock.m = 1_000;
+			await fresh.boot();
+			clock.t = T0 + 6_000;
+			clock.m = 6_000;
+			await fresh.tick();
+			// The host's wall clock steps (NTP, a VM resumed) while 5 s pass: the old lease is still inside its 30 s.
+			clock.t = T0 + 6_000 + step + 5_000;
+			clock.m = 11_000;
+			await fresh.tick();
+			assert.doesNotMatch((await w.doctor()).label, /two workers carry/, `a restart is never two workers (step ${step} ms)`);
+			const note = residentState.parseResidentElsewhereNote(await w.redis.get(residentState.residentElsewhereKey(w.name)));
+			assert.deepEqual([note.at, note.seenMs], [new Date(clock.t).toISOString(), 10_000], `the note is written at every tick, its time seen the monotonic clock's (step ${step} ms)`);
+			await w.redis.del(old.key);
+			await fresh.stop();
+		} finally {
+			await w.done();
+		}
+	}
 });

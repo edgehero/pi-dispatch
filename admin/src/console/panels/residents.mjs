@@ -53,7 +53,7 @@ export const RESIDENT_STATE_MEANING = Object.freeze({
   "crash-loop": ["Stopped: a failure would have been one restart more than its window allows.", "Resume"],
   stopped: ["Not running for a planned reason: its worker is stopping, or its entry was removed.", "none"],
   refused: ["Its entry or this host cannot serve it now, for the closed reason it names.", "Pause, then fix what it names"],
-  elsewhere: ["Its lease is not this worker's: another worker of the same name holds it, or this worker lost it and stopped the resident, so this one starts nothing. Worker names must be unique.", "none"],
+  elsewhere: ["Its lease is held by a worker other than the one its entry names, or its holder's name is one two workers carry, and that holder has not reported it yet: the holder runs it, and a worker without its lease starts nothing. Once the holder reports, its own state shows, with who holds the lease. Worker names must be unique.", "none"],
 });
 
 /** What a resident's worker said, as a sentence, where its status is only what was last said (`residentLastSaid`). */
@@ -144,6 +144,19 @@ function segmentWords(r, view, unsure) {
   return html`<span class="faint">${r.state === "unknown" ? "not known" : "no segment running"}</span>`;
 }
 
+/**
+ * Where a resident runs elsewhere (issue #1153, the row's `elsewhere`, the worker's rule over its lease), in words: held
+ * by another worker name, or under its own by one of two workers carrying that name. Null where it does not.
+ */
+export const TWIN_TEXT = (host) => `Two workers carry the name ${host}: the one holding its lease runs it, and the other starts nothing. Give each host its own PI_WORKER_NAME.`;
+function elsewhereWords(r) {
+  const away = r.elsewhere;
+  if (!away) return null;
+  // The sentence is one flex item (`.rs-v` wraps its children), so it wraps as a sentence, never before its comma.
+  if (away.why === "twin") return html`<span class="rs-v"><span>held by <b>${away.host}</b></span><small>${TWIN_TEXT(away.host)}</small></span>`;
+  return html`<span class="rs-v"><span>held by <b>${away.host}</b>${r.host ? `, not ${r.host}, the worker its entry names` : ""}</span><small>${away.host} keeps it while its own triggers file names it there.</small></span>`;
+}
+
 /** A viewer's and an agent's words for a grant that does not hold: what the resident reaches meanwhile, not why. */
 export const EGRESS_OFF_TEXT = "its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running";
 export const EGRESS_STAYED_TEXT = "its proxy stayed on its network without its grant, so it may reach more than its own hosts until a check writes the grant again; its container keeps running";
@@ -174,6 +187,8 @@ function cardRows(r, view, unsure) {
   const said = residentLastSaid(r, { now: view.now, unknown: unsure });
   const beat = r.state === "unknown" ? html`<span class="faint">not known</span>` : said ? html`<span class="faint">not known now</span>` : r.heartbeatS === null && r.heartbeatAgeMs === null ? html`<span class="faint">${r.heartbeatS === null && operator ? "none declared" : "not reported"}</span>` : html`${r.heartbeatAgeMs === null ? html`<span class="faint">no beat read</span>` : html`<b>${ageText(r.heartbeatAgeMs)}</b> ago`}${Number.isSafeInteger(r.heartbeatS) ? html` <span class="faint">missed after ${ageText(r.heartbeatS * 1000)}</span>` : null}`;
   const rows = [["Segment", segmentWords(r, view, unsure)], ["Heartbeat", beat], ["Restarts", restartsWords(r, view, unsure)]];
+  const away = elsewhereWords(r);
+  if (away !== null) rows.push(["Lease", away]);
   const egress = egressLostWords(r, view, unsure);
   if (egress !== null) rows.push(["Egress", egress]);
   if (r.side === "model") {
@@ -451,7 +466,7 @@ export function residentHolds(view) {
     ["Restarts", Number.isSafeInteger(r.restartsMax) ? `${r.restartsMax} within ${r.restartsWithinMinutes} minutes are allowed; one more stops it` : "not known"],
     ...(r.project ? [["Project", ui.ptag(r.project)]] : []),
     ...paused,
-    ["Lease", r.lease ? `held by ${r.lease.host}, generation ${r.lease.generation}` : unsure ? "not known" : "not held"],
+    ["Lease", r.lease ? html`held by ${r.lease.host}, generation ${r.lease.generation}${r.elsewhere ? html`<small>${r.elsewhere.why === "twin" ? TWIN_TEXT(r.elsewhere.host) : `${r.host ? `Not ${r.host}, the worker its entry names: ` : ""}${r.elsewhere.host} keeps it while its own triggers file names it there.`}</small>` : null}` : unsure ? "not known" : "not held"],
   ];
   return ui.card({ title: "What it holds", sub: "from its entry and its worker", body: ui.facts(rows, { cols: 1 }) });
 }

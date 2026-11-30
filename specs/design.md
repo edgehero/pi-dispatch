@@ -21571,7 +21571,28 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   - `stopped`: not running for a planned reason (the worker stopping, the entry removed);
   - `refused`: its entry or this host cannot serve it now, with a closed reason (`host-budget`, `egress-not-ready`,
     `credentials-not-built`, `image-capability`, and the pre-start refusals of `INT-RESIDENTS-BLOCK`);
-  - `elsewhere`: another holder has the lease, so this worker starts nothing.
+  - `elsewhere`: another holder has the lease, so this worker starts nothing. AMENDED 2026-11-30 (#1153): the slot's own
+    word, never stored. A worker without the lease writes no status (the status write is fenced), so a status row never
+    says it (`residentStatusRow` refuses it, and the supervisor writes no status for a held slot still saying it), and
+    doctor, `pi-dispatch resident list` and the console say it from the lease by one rule, `residentElsewhereOf`
+    (`worker/src/resident-state.mjs`): a lease another worker name than the entry's `worker` holds (`lease`: that worker
+    keeps it while its own triggers file names it), or a lease whose holder's name two live workers carry (`twin`). The
+    holder writes the status, so where the row is the holder's own (written by the lease's host and, where the reader
+    judges age, inside `RESIDENT_STATUS_STALE_MS`: `said`) its state stands, for every count and list (Running now, Needs
+    a look, Overview's Needs you, doctor's lines and its egress line), with the fact beside it; only where the holder has
+    said nothing fresh is the resident `elsewhere`. The second case is seen only through the duplicate-name note: a slot
+    whose acquire finds the lease held under its own host name with another token writes `resident:elsewhere:<name>`
+    (`{ host, holder, seenMs, at, writer }`, `holder` the token it found, `seenMs` how long it has found that token by
+    its monotonic clock, `at` its wall clock for a person) every tick while it does, outside the fence, PX 60 s, set-only
+    (never over another writer's note, never deleted). A worker's own restart finds the same, its old lease, but nobody
+    renews that one and it lapses at most the TTL after its last renew, while a second live worker keeps renewing the
+    same token; so `residentTwinOf` says two workers only where the note has seen the token that holds the lease now for
+    `RESIDENT_TWIN_AFTER_MS` (the TTL plus one renew, 35 s) or more, timed on the noting worker's monotonic clock, so no
+    step of a wall clock and no second host's clock enters it. `readResidents` reads the note beside the lease and gives
+    `lease.twin`, never a token. A worker of an earlier release writes no note, so a duplicate of it stays unseen, as
+    before. REJECTED: writing `elsewhere` into the status row from outside the fence, which would let a worker without
+    the lease overwrite the holder's row; and timing the holder by the note's wall-clock instants, which a clock step
+    forward read as two workers and a step back stopped the note.
 - **The lease, specified fresh.** `DES-DISPATCHER-ADMISSION`'s fenced lease is not reused: it is unbuilt, and it fences
   input cursors, not where a container runs. This one is built from two idioms that ship: `worker/src/canary-lock.mjs`
   (compare-and-set renew and release on the exact value, and an unreadable store that never admits) and the generation
@@ -21580,7 +21601,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
     script: if the lease EXISTS it answers who holds it; otherwise it INCRs the generation and `SET`s the lease with
     `PX 30000`. Renew (`PEXPIRE`, every 5 s) and release (`DEL`) are compare-and-set on the exact value.
   - Only the worker named in the entry tries. A second worker carrying the same name by mistake finds the lease held and
-    shows `elsewhere`.
+    shows `elsewhere`, and leaves the duplicate-name note (AMENDED 2026-11-30, #1153, the states above).
   - **Self-fence.** After 15 s without a successful renew (half the TTL, so it acts while its lease may still be
     live), the holder withdraws the resident's forge credential, stops its container with a 5-second grace
     (`RESIDENT_FENCE_GRACE_S`), removes its grants and network, logs `resident_lease_lost`, and writes NOTHING else: no
@@ -21617,7 +21638,8 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 - **State keys**: `resident:paused`, one hash keyed by name whose value is `{by, at, kind}` (kinds `person`, `exit-2`
   and `crash-loop`; the kill switch is never stored), kept in backups because losing it would restart a resident a
   person paused (the console's `resident-pause` and `resident-resume` write and clear it by the worker's own code, the
-  pause set-if-absent);
+  pause set-if-absent, as `pi-dispatch resident pause`'s since #1153, so neither writes over a crash loop or an exit 2
+  stored after its read);
   `resident:status:<name>`, fenced, with a 1-day TTL, written once a tick, what the console reads (a row older than a
   minute, `RESIDENT_STATUS_STALE_MS`, is what its worker last said; since #1152 it carries `egress`, a running
   segment's grant that a check found not holding, "Egress" below); `resident:segments:<name>`,
@@ -21625,7 +21647,8 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   by the same fenced script when a segment closes (by the next holder for a crashed one) and kept 35 days, so a console
   on another host reads a resident's segments without its files; `resident:budget-days:<name>`, the set of UTC days
   whose ledger hash still holds a `held` hold (`DES-RUN-BUDGET-LEDGER`), kept in backups; `resident:gen:<name>`, safe to
-  lose (the lease value's random part still fences); the lease itself, ephemeral. Their shapes, writers and lifetimes
+  lose (the lease value's random part still fences); the lease itself, ephemeral; `resident:elsewhere:<name>` (#1153), the
+  duplicate-name note, 60 s, ephemeral. Their shapes, writers and lifetimes
   are `INT-RESIDENT-RUNTIME-CONTRACT`'s "Keys". The segment records, the resident's feed copy and its audit file stay on
   the resident's host; a console elsewhere shows the segments from Valkey and names the host that holds the rest.
 - **The kill switch is not a stored kind.** Built: a pause flag that cannot be read (an answer that is not a boolean
@@ -22333,6 +22356,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1153) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, its `elsewhere` state: never stored, said from the lease by one rule (`residentElsewhereOf`: another worker name holds it, or two live workers carry the holder's name), the holder's own fresh status standing beside that fact for every count and list (`said`), the duplicate-name note a slot without the lease writes every tick under its own name (outside the fence, PX 60 s, set-only), why a restart's lease never reads as two workers (`RESIDENT_TWIN_AFTER_MS`, timed on the noting worker's monotonic clock, `seenMs`), and writing `elsewhere` into the status row and timing by wall-clock instants REJECTED; "The lease" and "State keys" name the note. **Code evidence**: worker/src/resident-state.mjs -> `residentElsewhereOf`, `residentTwinOf`, `writeResidentElsewhereNote`, `readResidents`, `residentStatusRow`; worker/src/resident-supervisor.mjs -> `takeLease`, `leaveElsewhereNote`, `writeStatus`; worker/src/resident-doctor.mjs -> `elsewhereLine`; worker/src/resident-cli.mjs -> `listLine`, the pause (set-if-absent, "State keys"); admin/src/residents-view.mjs -> `residentStateOf`, `residentFilesHost`. |
 | 2026-11-30 (#1152) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, the "Egress" 30-second tick: its detach is `detachProxy` on the venue's admitted runtime (podman's kept `podman info`, local's job-user resolver's answer), each step bounded, its outcome read and a blocked or failed one logged; the run's `egressLost` carried in the status row as `egress.lost` until a check writes the grant again, audited `egress-lost` when it begins or changes, said by doctor, the CLI list and the console in one sentence; the container keeps running, stopping it not chosen, with why; "State keys" names the status's new field. **`DES-PRIVATE-ENDPOINT-GRANTS` CORRECTED**, the #1147 bullet's reattach paragraph: a resident's detach is `detachProxy` too, read by one rule (`detachStayed`). **`DES-PODMAN-NATIVE-ROOTLESS-BACKEND` CORRECTED**, the detach paragraph: `detachEndpoints` is the only `network disconnect` in `worker/src` again, held by a test. **Code evidence**: worker/src/resident-egress.mjs -> `reattach`; worker/src/endpoint-grants.mjs -> `detachStayed`, `REATTACH_LOST_REASONS`; worker/src/egress.mjs -> `detachProxy`, `boundedSpawn`; worker/src/resident-supervisor.mjs -> `noteEgressLost`, `writeStatus`; worker/src/resident-state.mjs -> `residentStatusRow`, `residentEgressLostText`; worker/src/start.mjs -> `residentRuntimes`. |
 | 2026-11-30 (#1149) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, a dated bullet at its head, "a run's hold is reserved and recorded in one step": `reserveHold`, one script that checks every window before it increments any (its value against the cap, and against Redis's own integer grammar, so no `INCRBY` fails part-way) and records the hold with the reserve, a taken seq reserving nothing, a fault answered with the hold for the caller's release, why one script and not a `reserving` record first, a give-back without the release's answer REJECTED; item 3 marked SUPERSEDED; **CORRECTED** its Code evidence (the scripts were six, not five, since #1136). **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, a dated paragraph at its head, "An armed run reserves through its ledger": the window plan, `dollarWindowPlan`, the per-window rule's one place, a refusal that writes nothing, and a resident's segment reserving the same way; its "Resident segments" paragraph names `reserveHold`. **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Segments", its "Reserve before start" bullet, a dated paragraph: the reservation and its record are the day ledger's `reserveHold`, the day still listed first and earlier holds floored first, a refusal of the arguments `budget-unreadable` with nothing to give back, a reserve that did not answer followed by the ledger's release with the windows given back only when it moved the hold, and what a release that does not answer either leaves. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`, `RESERVE_SCRIPT`; worker/src/dollar-budget.mjs -> `dollarWindowPlan`, `reserveDollars`; worker/src/processor.mjs -> the armed reserve, the never-started catch; worker/src/resident-segments.mjs -> `open`. |
 | 2026-11-30 (#1150) | **`DES-MODEL-ROLES` AMENDED**, a dated bullet after "One role step for the worker and the preview", "The model gates after the role step": runJob's free model gates are one export, `pickupModelGates`, called where and in the order they ran, with runJob's comments, logs and returns unchanged; the role edit preview asks it after the role step under each map; which jobs a later step picks a model for is one predicate, `modelPickedLater`, and a job the proposed map leaves to it is no refusal where the edit moves nothing the pick reads and is not judged otherwise; judging a fallback job's walk REJECTED; the image capability and credential gates not asked. **CORRECTED** in "One role step for the worker and the preview": its REJECTED paragraph's last sentence, the `model-not-allowed` case the preview did not name, marked SUPERSEDED. **Code evidence**: worker/src/model-catalog.mjs -> `pickupModelGates`; worker/src/model-roles.mjs -> `modelPickedLater`; worker/src/processor.mjs -> the model gates; worker/src/index.mjs -> the model selection; admin/src/model-role-plans.mjs -> `jobsRefused`. |

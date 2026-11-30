@@ -4,8 +4,9 @@
  *
  *   `resident:paused`               a hash, name -> `{"by","at","kind"}`, `kind` `person`, `exit-2` or `crash-loop`; no
  *                                   expiry; BACKED UP, since losing it restarts a resident a person paused. A person's
- *                                   pause and resume (the CLI, the console) are plain writes; the supervisor's `exit-2`
- *                                   and `crash-loop` go through its lease (`setResidentPaused` with a `lease`). The fleet
+ *                                   pause (the CLI, the console) is set-if-absent and its resume a compare-and-clear,
+ *                                   both unfenced; the supervisor's `exit-2` and `crash-loop` go through its lease
+ *                                   (`setResidentPaused` with a `lease`). The fleet
  *                                   kill switch is never stored here: it is read from the queues.
  *   `resident:status:<name>`        JSON, the supervisor's every tick, fenced, 1 day; derived, so not backed up. Its
  *                                   `egress` fact (issue #1152) says a running resident's grant has not held since a
@@ -17,6 +18,15 @@
  *                                   settlement walks it.
  *   `resident:budget:<name>:<day>`  the run budget ledger's hash under a key prefix (`RESIDENT_BUDGET_PREFIX`), written by
  *                                   the spend build through `makeRunBudgetLedger`; BACKED UP, as `run:budget:*` is.
+ *   `resident:elsewhere:<name>`     JSON, the duplicate-name note (issue #1153): written by a supervisor that finds the
+ *                                   lease held under its own worker name with another token, every tick while it does,
+ *                                   with how long it has seen that token (its monotonic clock), outside the fence (it
+ *                                   holds no lease) and set-only, 60 s; ephemeral, not backed up.
+ *
+ * WHERE A RESIDENT RUNS ELSEWHERE is said from the lease, never from a status row (issue #1153): a worker without the
+ * lease writes no status, so `elsewhere` is the supervisor's own word for its slot, and no row carries it. One rule,
+ * `residentElsewhereOf`, for doctor, `pi-dispatch resident list` and the console: a lease another worker name holds, or
+ * a lease whose host name two live workers carry, which only the note can show (`residentTwinOf`).
  *
  * Every read is bounded and answers what it could not read rather than throwing, for the CLI and the console. Every write
  * takes its clock from the caller.
@@ -24,7 +34,7 @@
 
 import { residentNameProblem } from "./container-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
-import { readResidentLease } from "./resident-lease.mjs";
+import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, readResidentLease } from "./resident-lease.mjs";
 import { RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS } from "./resident-records.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -33,6 +43,20 @@ export const RESIDENT_STATUS_PREFIX = "resident:status:";
 export const RESIDENT_SEGMENTS_PREFIX = "resident:segments:";
 export const RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:";
 export const RESIDENT_BUDGET_PREFIX = "resident:budget:";
+export const RESIDENT_ELSEWHERE_PREFIX = "resident:elsewhere:";
+/**
+ * The duplicate-name note's life: a supervisor that keeps finding its own worker name on another token's lease writes it
+ * again every tick (5 s), so a note outlives its last write by a minute and then goes, whoever wrote it.
+ */
+export const RESIDENT_ELSEWHERE_TTL_MS = 60_000;
+/**
+ * How long the note must have seen one holder token before two workers are said to carry its name (issue #1153). A
+ * worker's own restart finds its old lease under its own name too, but that lease is renewed by nobody and lapses at
+ * most the lease's TTL after its last renew; only a live process renewing it keeps the same token past the TTL. One
+ * renew interval more covers a note written a tick late. Timed on the noting worker's monotonic clock, so a step of its
+ * wall clock can neither make a restart read as two workers nor stop the note.
+ */
+export const RESIDENT_TWIN_AFTER_MS = RESIDENT_LEASE_TTL_MS + RESIDENT_LEASE_RENEW_MS;
 
 /** The status key's life: the next tick writes it again, and a resident nobody supervises drops out within a day. */
 export const RESIDENT_STATUS_TTL_MS = 86_400_000;
@@ -71,6 +95,7 @@ function keyFor(prefix, name) {
 export const residentStatusKey = (name) => keyFor(RESIDENT_STATUS_PREFIX, name);
 export const residentSegmentsKey = (name) => keyFor(RESIDENT_SEGMENTS_PREFIX, name);
 export const residentBudgetDaysKey = (name) => keyFor(RESIDENT_BUDGET_DAYS_PREFIX, name);
+export const residentElsewhereKey = (name) => keyFor(RESIDENT_ELSEWHERE_PREFIX, name);
 
 /** `resident:budget:<name>:<YYYY-MM-DD>`, one ledger hash per resident per UTC day. */
 export function residentBudgetKey(name, day) {
@@ -129,6 +154,21 @@ export async function setResidentPaused(redis, name, { by, kind, lease = null, i
 	}
 }
 
+/**
+ * One resident's stored pause, read alone (issue #1153, the CLI's pause that lost its set-if-absent): `{ row, raw }`,
+ * `raw` the stored text or null for none and `row` its pause, or null for none or for a row this release cannot read; or
+ * `{ unreadable: code }` when Valkey did not answer.
+ */
+export async function readResidentPause(redis, name, { boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+	if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
+	try {
+		const raw = (await bounded(redis.hget(RESIDENT_PAUSED_KEY, name), boundMs)) ?? null;
+		return { row: raw === null ? null : parsePausedRow(raw), raw };
+	} catch (error) {
+		return { unreadable: codeOf(error) };
+	}
+}
+
 // Clears one resident's field only while it still holds the row the person was shown: a pause written between the read
 // and the confirm is never cleared by a resume that did not see it.
 const CLEAR_PAUSED = "if redis.call('HGET', KEYS[1], ARGV[1]) == ARGV[2] then return redis.call('HDEL', KEYS[1], ARGV[1]) else return -1 end";
@@ -174,7 +214,7 @@ export async function readResidentPauses(redis, { boundMs = RESIDENT_STATE_BOUND
 /**
  * A status row from its fields, checked (a TypeError names what is wrong: a caller passing one is a defect):
  *
- *   state           one of `RESIDENT_STATES`
+ *   state           one of `RESIDENT_STATES` but `elsewhere`, which only the supervisor's slot says (issue #1153)
  *   reason          a closed word or null (a refusal's `RESIDENT_REFUSAL_REASONS` member, a stop's segment reason)
  *   host            the worker that wrote it
  *   at              when, an ISO UTC time
@@ -194,6 +234,8 @@ export async function readResidentPauses(redis, { boundMs = RESIDENT_STATE_BOUND
  */
 export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null }) {
 	if (!RESIDENT_STATES.includes(state)) throw new TypeError("state must be one of RESIDENT_STATES");
+	// Issue #1153: the supervisor's own word for a slot whose lease another holds, which writes no status.
+	if (state === "elsewhere") throw new TypeError("a status row never says elsewhere: a worker without the lease writes none");
 	if (reason !== null && (typeof reason !== "string" || reason.length > 64 || !WORD.test(reason))) throw new TypeError("reason must be a closed word or null");
 	if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) throw new TypeError("host must be a worker name");
 	if (typeof at !== "string" || !ISO.test(at)) throw new TypeError("at must be an ISO UTC time");
@@ -335,12 +377,96 @@ export async function listResidentBudgetDays(redis, name, { boundMs = RESIDENT_S
 	}).sort();
 }
 
+// ── where a resident runs elsewhere ─────────────────────────────────────────────────────────────────────────────────
+
+const TOKEN = /^[A-Za-z0-9-]{1,64}$/;
+
+/**
+ * A duplicate-name note, checked: `{ host, holder, seenMs, at, writer }`, or null. `host` is the noting worker's name,
+ * which is the lease's (it notes only a lease held under its own name), `holder` the token of the lease it found,
+ * `seenMs` how long it has found that token, by its monotonic clock, `at` when it wrote the note (its wall clock, for a
+ * person reading the key; nothing is judged by it), `writer` the noting process's own id.
+ */
+export function parseResidentElsewhereNote(value) {
+	let raw = value;
+	try {
+		if (typeof value === "string") raw = JSON.parse(value);
+	} catch {
+		return null;
+	}
+	if (!isPlainObject(raw) || raw.v !== 1) return null;
+	const { host, holder, seenMs, at, writer } = raw;
+	if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || typeof holder !== "string" || !TOKEN.test(holder) || typeof writer !== "string" || !TOKEN.test(writer)) return null;
+	if (!counted(seenMs) || typeof at !== "string" || !ISO.test(at)) return null;
+	return { host, holder, seenMs, at, writer };
+}
+
+// Set-only: the note is written when there is none, or over this writer's own (its refresh); another writer's stands
+// until its key ends. Never deleted.
+const NOTE_SCRIPT = `local cur = redis.call('GET', KEYS[1])
+if cur then
+  local ok, n = pcall(cjson.decode, cur)
+  if ok and type(n) == 'table' and n.writer ~= nil and n.writer ~= ARGV[2] then return 0 end
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[3])
+return 1`;
+
+/**
+ * The duplicate-name note (issue #1153), written by a supervisor whose acquire found the lease held under its own worker
+ * name with another token: `SET resident:elsewhere:<name>`, PX 60 s, outside the fence (it holds no lease), and only
+ * where no other writer's note stands. `{ ok: true, written }`, or `{ ok: false, unreadable: code }`; throws only for
+ * fields that are not a note.
+ */
+export async function writeResidentElsewhereNote(redis, name, { host, holder, seenMs, at, writer }, { boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+	const note = parseResidentElsewhereNote({ v: 1, host, holder, seenMs, at, writer });
+	if (note === null) throw new TypeError("a duplicate-name note is { host, holder, seenMs, at, writer }");
+	try {
+		const reply = await bounded(redis.eval(NOTE_SCRIPT, 1, residentElsewhereKey(name), JSON.stringify({ v: 1, ...note }), note.writer, String(RESIDENT_ELSEWHERE_TTL_MS)), boundMs);
+		return { ok: true, written: Number(reply) === 1 };
+	} catch (error) {
+		return { ok: false, unreadable: codeOf(error) };
+	}
+}
+
+/**
+ * Whether two live workers carry the lease holder's name (issue #1153): the note names that host and the very token
+ * holding the lease now, and its writer has seen that token hold for `RESIDENT_TWIN_AFTER_MS` or more by its monotonic
+ * clock (`seenMs`), which a restart's old lease, renewed by nobody, never does. No clock of the reader's is read. `lease`
+ * is `readResidentLease`'s holder (with its token), `note` `parseResidentElsewhereNote`'s.
+ */
+export function residentTwinOf({ lease, note }) {
+	if (!lease || typeof lease.token !== "string" || !note) return false;
+	return note.host === lease.host && note.holder === lease.token && note.seenMs >= RESIDENT_TWIN_AFTER_MS;
+}
+
+/**
+ * Where a resident runs elsewhere (issue #1153), the one rule doctor, `pi-dispatch resident list` and the console judge
+ * by, from the entry and its lease as `readResidents` gives it (`{ generation, host, twin? }`): `{ host, why: "lease",
+ * said }` when a worker of another name than the entry's `worker` holds it (that worker runs it while its own triggers
+ * file names it), `{ host, why: "twin", said }` when its holder's name is one two live workers carry (`residentTwinOf`),
+ * else null: no lease (it runs nowhere), its own worker's, or no entry to judge by.
+ *
+ * `said`: whether `status` is the holder's own, written by the lease's host, and, given `now`, inside
+ * `RESIDENT_STATUS_STALE_MS`. The holder holds the lease, so it writes the status, and where it has, that status is the
+ * resident's state (a crash loop is still a crash loop), with this fact beside it; only where the holder has said nothing
+ * yet is the resident shown as running elsewhere. Without `now` no age is judged (doctor's lines judge none).
+ */
+export function residentElsewhereOf({ entry, lease, status = null, now = null }) {
+	if (!lease || typeof lease.host !== "string" || typeof entry?.worker !== "string") return null;
+	const why = lease.host !== entry.worker ? "lease" : lease.twin === true ? "twin" : null;
+	if (why === null) return null;
+	const at = typeof status?.at === "string" ? Date.parse(status.at) : NaN;
+	const said = status?.host === lease.host && (now === null || (Number.isFinite(at) && now - at <= RESIDENT_STATUS_STALE_MS));
+	return { host: lease.host, why, said };
+}
+
 // ── one read for the CLI and the console ────────────────────────────────────────────────────────────────────────────
 
 /**
  * What the CLI and the console show of `names`: `{ residents: [{ name, paused, status, lease, segments, spend? }],
  * unreadable }`. `paused` is the stored pause row or null, `status` the last status row or null (none in a day, or none
- * yet), `lease` the holder (`{ generation, host }`) or null, `segments` the newest summaries. `unreadable` names the
+ * yet), `lease` the holder (`{ generation, host }`, with `twin: true` where the duplicate-name note says two live workers
+ * carry its name, `residentTwinOf`; never a token) or null, `segments` the newest summaries. `unreadable` names the
  * first read Valkey did not answer (the rows it could read are still given, the rest null), or is null. Never throws for
  * Valkey.
  *
@@ -367,10 +493,19 @@ export async function readResidents(redis, names, { boundMs = RESIDENT_STATE_BOU
 		}
 		const holder = await readResidentLease(redis, name, { boundMs });
 		if (holder?.unreadable) note(holder.unreadable);
+		// Issue #1153: the duplicate-name note, read only beside a lease it could name.
+		let twin = false;
+		if (holder !== null && !holder.unreadable) {
+			try {
+				twin = residentTwinOf({ lease: holder, note: parseResidentElsewhereNote(await bounded(redis.get(residentElsewhereKey(name)), boundMs)) });
+			} catch (error) {
+				note(codeOf(error));
+			}
+		}
 		const segments = await readResidentSegments(redis, name, { boundMs });
 		note(segments.unreadable);
 		const paused = pauses.pauses?.[name] ?? null;
-		const row = { name, paused: paused === null ? null : { by: paused.by, at: paused.at, kind: paused.kind }, status, lease: holder === null || holder.unreadable ? null : { generation: holder.generation, host: holder.host }, segments: segments.segments ?? [] };
+		const row = { name, paused: paused === null ? null : { by: paused.by, at: paused.at, kind: paused.kind }, status, lease: holder === null || holder.unreadable ? null : { generation: holder.generation, host: holder.host, ...(twin ? { twin: true } : {}) }, segments: segments.segments ?? [] };
 		if (spendFor.includes(name)) {
 			const { readResidentDaySpend } = await import("./resident-segments.mjs");
 			row.spend = await readResidentDaySpend(redis, name, { now, boundMs });

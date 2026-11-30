@@ -10,7 +10,7 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { capacityMemory } from "../src/console/panels/capacity-pulse.mjs";
-import { residentAudit, residentBeatKpi, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentsList, residentsReserved, residentsSpend, settledWords } from "../src/console/panels/residents.mjs";
+import { residentAudit, residentBeatKpi, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentsList, residentsReserved, residentsRunning, residentsSpend, settledWords } from "../src/console/panels/residents.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
@@ -116,6 +116,31 @@ test("a resident whose grant a check found not holding: every role reads since w
   const card = String(residentsList({ role: "viewer", now: NOW, data: { snapshot: { residents: off } } }));
   assert.match(card, /its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running/);
   assert.doesNotMatch(card, /connect/, "a viewer's card names no cause");
+});
+
+test("where another worker holds the lease, the holder's fresh status is the resident's state, with the fact beside it; Runs elsewhere only where the holder has said nothing fresh (#1153)", async () => {
+  const [triage, labeler] = RESIDENTS_READ.residents;
+  // triage: its holder, build3, is a name two live workers carry, and it reports a crash loop; labeler: mini1 holds it
+  // and runs it, its status mini1's own.
+  const said = { residents: [{ ...triage, status: { ...triage.status, state: "crash-loop", reason: "crash-loop" }, lease: { generation: 7, host: "build3", twin: true } }, { ...labeler, status: { ...labeler.status, host: "mini1" }, lease: { generation: 4, host: "mini1" } }], unreadable: null };
+  const view = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => said });
+  for (const role of ["operator", "viewer"]) {
+    assert.deepEqual(residentsForRole(view, role).rows.map((r) => [r.name, r.state, r.elsewhere]), [["triage", "crash-loop", { host: "build3", why: "twin" }], ["labeler", "running", { host: "mini1", why: "lease" }]], role);
+  }
+  for (const got of [agentResidents(view), agentResidents(residentsForRole(view, "operator"))]) assert.deepEqual(got.rows.map((r) => [r.state, r.elsewhere]), [["crash-loop", { host: "build3", why: "twin" }], ["running", { host: "mini1", why: "lease" }]]);
+  assert.deepEqual(residentsNeedingAPerson(view).map((n) => [n.name, n.state]), [["triage", "crash-loop"]], "its crash loop still needs a person");
+  assert.match(String(residentsRunning({ role: "operator", now: NOW, data: { snapshot: { residents: view } } })).replace(/<[^>]+>/g, " "), /\b1\b\s+now/, "labeler runs, on mini1");
+  const card = String(residentsList({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } }));
+  assert.match(card, /Two workers carry the name build3/);
+  assert.match(card, /held by <b>mini1<\/b>, not build3, the worker its entry names/);
+  // The holder has said nothing (no row yet, or one an earlier holder wrote, or one past its cadence): Runs elsewhere.
+  for (const status of [null, labeler.status, { ...labeler.status, host: "mini1", at: new Date(NOW - 61_000).toISOString() }]) {
+    const quiet = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [triage, { ...labeler, status, lease: { generation: 4, host: "mini1" } }], unreadable: null }) });
+    assert.deepEqual(residentsForRole(quiet, "operator").rows.map((r) => [r.state, r.elsewhere]), [["running", null], ["elsewhere", { host: "mini1", why: "lease" }]], JSON.stringify(status?.host ?? null));
+  }
+  assert.equal(agentResidents({ state: "read", rows: [{ name: "x1", state: "elsewhere", elsewhere: { host: "a b", why: "because" } }] }).rows[0].elsewhere, null, "nothing but an id and a closed word");
+  // Its own worker holding it, as in every other drawing: the status's state, and no fact.
+  assert.deepEqual(residentsForRole(await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ }), "operator").rows.map((r) => [r.state, r.elsewhere]), [["running", null], ["running", null]]);
 });
 
 test("a resident's page: a name that is not a resident's is refused before any read; a name the block lacks is the console's own 404 (#1136)", async () => {

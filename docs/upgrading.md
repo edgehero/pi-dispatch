@@ -448,6 +448,29 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)
+
+A worker without a resident's lease writes no status, so `elsewhere` never reached `resident:status:<name>`: doctor's
+"another worker holds its lease" line could never show, and the console never drew Runs elsewhere. Doctor,
+`pi-dispatch resident list` and the console of this release say it from the lease by one rule: a lease another worker
+name holds, or a lease whose holder's name two live workers carry. The holder writes the status, so where it has written
+a fresh one, that status stays the resident's state (it counts as running, its crash loop still needs a person) and the
+fact is said beside it; only where the holder has said nothing fresh does the console draw Runs elsewhere. The second
+case needs a note: a worker from this release that finds the lease held under its own name by another process writes
+`resident:elsewhere:<name>` every tick while it does, with how long it has seen that holder by its monotonic clock, and
+only a holder seen for 35 seconds or more, past the lease's 30, reads as two workers, so a worker's own restart never
+does, whatever its wall clock does ([residents](residents.md#two-workers-one-name)). Separately, `pi-dispatch resident
+pause` read the stored pauses and then wrote its own with a plain write, so a crash loop or an exit 2 its worker stored
+in between was overwritten as a person's pause. It now writes only where no pause is stored, and says "already paused
+(<kind> by <by>)" where one was stored meanwhile, or, where that pause is gone again (a resume) or cannot be read by this
+release, says so and exits 1.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | New `resident:elsewhere:<name>`: JSON (`host`, `holder`, `seenMs`, `at`, `writer`), written by a worker that does not hold the resident's lease, outside the lease's fence, never over another writer's, 60 s. Ephemeral: not backed up. |
+| `resident:status:<name>` | A worker of this release never writes `elsewhere` there, and a reader of this release refuses a row that says it. An older worker could, for one tick: a slot that took the lease while still saying `elsewhere`, its check for a lapsed holder's container failing as the worker stopped. |
+| Mixed versions | Release the worker and the console together: the console's build carries the rule and the read. An older worker writes no note, so a newer doctor, CLI or console sees no duplicate of its name, as before; a lease another worker name holds is seen whatever release holds it. An older console draws Runs elsewhere from a status row only, so at most for that one tick. |
+
 ### Unreleased: a resident's egress check takes the proxy off through the detach gate, and says when its grant does not hold (#1152)
 
 A worker from this release takes the egress proxy off a resident's network, when the resident's grant could not be
