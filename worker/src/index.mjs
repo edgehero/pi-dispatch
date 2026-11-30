@@ -1,4 +1,5 @@
-import { resolveModelRoles, roleMapFor } from "./model-roles.mjs";
+import { pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
+import { effectiveJobOf } from "./effective-job.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { selectRandomModelJob } from "./model-selection.mjs";
@@ -25,8 +26,7 @@ import { earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-h
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { endpointsForModel } from "./model-endpoints.mjs";
-import { splitModelEntry, auxiliaryModelsProblem } from "./model-ref.mjs";
-import { effectiveAllowanceMicros, effectiveCostCapMicros } from "./money.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDollarCapsFor, projectRowFor, rowScopeFor, scopedLedgers } from "./scoped-limits.mjs";
 import { memberScopeOf, projectOf } from "./projects.mjs";
@@ -293,42 +293,8 @@ export function mainModelEndpoints({ models, job, endpoints }) {
 	return set;
 }
 
-/**
- * The job runJob is handed: `job.data > overlay > env` precedence, field by field (INT-CONFIG-OVERLAY-CONTRACT).
- * ONE function for the two readers (the endpoint gate at pickup and the runJob call), so the gate can never lease
- * for a model other than the one the container is started with.
- */
-export function effectiveJobOf(data, settings, allowedModels = null, log = () => {}) {
-	// Issue #502: the allowed-model list is the trigger's, else the deployment's PI_ALLOWED_MODELS, else none. The
-	// env list arrives as its own argument and never through `settings`, which the overlay (and so `dispatch_set`)
-	// writes. Absent stays absent, so an unrestricted job's effective job has no `models` key at all.
-	const models = data.models ?? allowedModels ?? null;
-	// Issue #1008: `maxSubscriptionMicros` is this function's answer and never the queued data's, so a stray key of that
-	// name on the data is dropped here rather than spread into the job the container env is built from.
-	const { maxSubscriptionMicros: _stray, ...fields } = data;
-	const allowance = effectiveAllowanceMicros(data.maxSubscriptionUsd, (key) => log("job_subscription_allowance_malformed", { key }));
-	return {
-		...fields,
-		...(data.modelSelection === undefined ? { provider: data.provider ?? settings.provider, model: data.model ?? settings.model } : {}),
-		maxTurns: data.maxTurns ?? settings.maxTurns,
-		maxTokens: data.maxTokens ?? settings.maxTokens, // optional per-job token budget (issue #25); null => runner meter only
-		...(models !== null ? { models } : {}),
-		// Issue #501: the per-job dollar cap in integer micro-dollars, or null for none. NOT `??` like the fields
-		// above: a trigger's `run.maxCostUsd` may only NARROW, so this is the smaller of the trigger's and the
-		// deployment's, each counted only when set (`effectiveCostCapMicros` says why a trigger-only cap applies
-		// and what a malformed job value reads as). buildContainerEnv sends it as PI_MAX_COST_MICROS, and the
-		// image preflight requires `costCap` of any job that carries one.
-		// A malformed queued value is logged by KEY only (`job_cost_cap_malformed`), never by value.
-		maxCostMicros: effectiveCostCapMicros(data.maxCostUsd, settings.maxCostUsd, (key) => log("job_cost_cap_malformed", { key })),
-		// Issue #1008: the list-price allowance for the job's subscription calls in integer micro-dollars, the trigger's
-		// `run.maxSubscriptionUsd` alone (no deployment value narrows or supplies it), and only when the job carries one,
-		// so a job without it is the effective job it always was. A malformed queued value fails closed to 0
-		// (`effectiveAllowanceMicros`, logged `job_subscription_allowance_malformed` by key), which refuses the job's first
-		// subscription call. buildContainerEnv sends it as PI_SUBSCRIPTION_ALLOWANCE_MICROS, and the image preflight
-		// requires `subscriptionAllowance` of any job that carries one.
-		...(allowance !== null ? { maxSubscriptionMicros: allowance } : {}),
-	};
-}
+/** The effective job, in its own module since issue #1145 so the console can ask the model role step it feeds; still exported here. */
+export { effectiveJobOf };
 
 /**
  * The secrets resolver bound to one job start (REQ-TRIGGER-SECRETS): its abort `signal` and this job-start's overlay
@@ -1469,15 +1435,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		const subscriptionAttemptId = `${modelAttemptId}:${job.attemptsMade ?? 0}:${job.stalledCounter ?? 0}`;
 		if (!settingsThrew && !settings?.invalid) {
 			try {
-				// Defaults may narrow an authored grant, but cannot create its required explicit ceiling or cap.
-				if (job.data.auxiliaryModels !== undefined && (auxiliaryModelsProblem(job.data.auxiliaryModels, job.data.models) !== null || !(effectiveCostCapMicros(job.data.maxCostUsd, null) > 0))) {
-					const error = new Error("the auxiliary model grant is unbounded");
-					error.modelSelectionReason = "auth-route-unbounded";
-					throw error;
-				}
-				if (job.data.modelSelection !== undefined && ["provider", "model", "fallbackModels"].some((key) => job.data[key] !== undefined)) {
-					const error = new Error("random model policy conflicts with fixed fields");
-					error.modelSelectionReason = "model-selection-policy-changed";
+				// Defaults may narrow an authored grant, but cannot create its required explicit ceiling or cap; and a random pool
+				// cannot sit beside fixed model fields. One pure export (issue #1145), which the console's model role edit preview
+				// asks first too, so it never names a job these refuse.
+				const precheck = pickupModelPrecheck(job.data);
+				if (precheck.refused) {
+					const error = new Error(precheck.refused === "auth-route-unbounded" ? "the auxiliary model grant is unbounded" : "random model policy conflicts with fixed fields");
+					error.modelSelectionReason = precheck.refused;
 					throw error;
 				}
 				if (job.data.modelSelection !== undefined && deps?.checkModelSelectionPolicy) {
@@ -1485,10 +1449,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					if (policy?.newer) throw new NewerReleaseHold("the random model policy");
 					if (policy?.refused) { const error = new Error("the reviewed random policy changed"); error.modelSelectionReason = policy.refused; throw error; }
 				}
-				const base = effectiveJobOf(job.data, settings, deps?.allowedModels ?? null, (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }));
-				const roles = job.data.watch || job.data.answerDraft ? {} : await readModelRoles();
-				const aliases = roleMapFor(roles, project);
-				let effective = base.modelSelection === undefined ? resolveModelRoles(base, roles, project, { authoredProvider: job.data.provider }) : { ...base, ...(Object.keys(aliases).length ? { modelRoles: aliases } : {}) };
+				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
+				// line, so a role edit names the jobs this refuses by the reason this records.
+				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
+				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
+				let effective = roleStep.job;
 				selectedEffective = effective;
 				// Taken here, before a recovery pins the checkpoint's model below: the primary is the model the trigger, the
 				// deployment default or a model role names, which the job's data alone does not say (`provider` is absent when

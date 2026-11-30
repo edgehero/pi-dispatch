@@ -3502,6 +3502,13 @@ retained canary comparisons. The page is not live and says when it was drawn; Re
 Its candidate forecasts are conditional, not reservations. Unreadable, expired or partial evidence stays
 unknown. A no-fallback job starts on its primary; trigger-owned fallbacks are shown separately.
 
+A role edit's preview names the jobs in line the edit makes a worker refuse, each by the worker's reason, in the
+words of the trigger edit preview: *With this change, a host reading this file refuses 1 job in line, before it
+spends: gh-4f21 as model-role-provider-conflict (a provider that conflicts with its role model).* Where the jobs in
+line could not all be judged it says so, never that none is refused
+([editing in the console](model-roles.md#editing-in-the-console)). A trigger's Before you change it names no
+such job: a trigger edit does not move the role map.
+
 An operator can edit a role in its scope through the existing preview/diff/confirm flow and preview an Undo.
 The confirm names affected trigger rows and says that nothing runs now and recovery keeps its physical model.
 Adopt prefills that same form from a server-checked canary sample and requires choosing the scope. Run more

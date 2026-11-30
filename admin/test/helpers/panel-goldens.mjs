@@ -41,6 +41,7 @@ import { LIVE_STATES, loginCodePage, loginPage } from "../../src/console/shell.m
 import * as RM from "../../src/read-model.mjs";
 import * as WP from "../../src/write-plans.mjs";
 import { createTriggerEnvironmentActions } from "../../src/trigger-environment-plans.mjs";
+import { createModelRoleActions } from "../../src/model-role-plans.mjs";
 import { triggerEntryDigest } from "../../src/trigger-edit-core.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -190,7 +191,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -225,7 +226,7 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     sessions: { setFlash: () => true },
     writePauseWindows: RM.writePauseWindows,
     hub: null,
-    actionDeps: { ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -859,6 +860,30 @@ const TRIGGER_GETS_CONFIRM = Object.freeze({
 });
 export const TRIGGER_GETS_CONFIRM_STATES = Object.freeze(Object.keys(TRIGGER_GETS_CONFIRM));
 
+/**
+ * Issue #1145: the Models page's role edit, through the real planner and the real action table against a real triggers
+ * file holding the page's roles, and the real read of the jobs in line over two canned ones: gh-4f21 names the editor
+ * role with the provider the role has now, gh-c9e1 names it with none.
+ */
+function modelRoleWorld() {
+  const dir = tempDir("panel-goldens-roles-");
+  const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: null, globalPiDir: null };
+  nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify({ modelRoles: { default: { planner: "anthropic/claude-sonnet-4-5", editor: "anthropic/claude-sonnet-4-5" }, web: { planner: "openai/gpt-5" } }, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "frontend-fix", model: "role:editor" } }] }, null, 2)}\n`);
+  nodeFs.writeFileSync(paths.settingsFile, "{}");
+  const jobs = { "gh-4f21": { kind: "github", repo: "acme/web", provider: "anthropic", model: "role:editor" }, "gh-c9e1": { kind: "github", repo: "acme/web", model: "role:editor" } };
+  const waiting = { rows: Object.keys(jobs).map((jobId) => ({ queue: "pi-jobs", jobId })) };
+  return createModelRoleActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5" }, now: () => NOW, checkModelsKnown: () => ({ ok: true }),
+    readRoleSkew: (judge) => RM.readModelRoleSkew({ waiting, judge, lookupJob: async (_queue, id) => ({ data: jobs[id] }) }) });
+}
+const MODEL_ROLE_CONFIRM = Object.freeze({
+  // The editor role moved to another provider: the job in line that names the role's old provider, by the worker's reason.
+  "models-role-preview-jobs.operator": async () => {
+    const answer = await actionWorld({ modelRoles: modelRoleWorld() }).preview("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5" });
+    return openSlotAfter(String(await MODELS_DRAW["models-populated.operator"]()), "p-roles", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
+  },
+});
+export const MODEL_ROLE_CONFIRM_STATES = Object.freeze(Object.keys(MODEL_ROLE_CONFIRM));
+
 export const LONG_NAMES = Object.freeze({
   host: `build-${"x".repeat(51)}-gpu-03`,
   gone: `gone-${"y".repeat(51)}-node-07`,
@@ -1044,6 +1069,7 @@ const DRAW = {
   ...TRIGGER_GETS_DRAW,
   ...TRIGGER_GETS_CONFIRM,
   ...MODELS_DRAW,
+  ...MODEL_ROLE_CONFIRM,
   ...ZERO_TOUCH_DRAW,
   ...CONFIGURATION_DRAW,
   ...TRIGGER_LIST_DRAW,

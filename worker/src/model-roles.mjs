@@ -1,4 +1,6 @@
-import { modelListProblem, splitModelEntry } from "./model-ref.mjs";
+import { effectiveJobOf } from "./effective-job.mjs";
+import { auxiliaryModelsProblem, modelListProblem, splitModelEntry } from "./model-ref.mjs";
+import { effectiveCostCapMicros } from "./money.mjs";
 import { isProjectId } from "./project-id.mjs";
 
 export const MODEL_ROLE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -70,4 +72,43 @@ export function resolveModelRoles(job, roles, project = null, { authoredProvider
 	const models = [...new Set(refs)];
 	if (modelListProblem(models) !== null) throw failure("model-roles-invalid", "the role-expanded allowed-model list is invalid or exceeds 16 models");
 	return { ...resolved, models, modelRoles: map };
+}
+
+/**
+ * The checks the pickup makes on a job's own model fields before its model selection reads anything (index.mjs, issue
+ * #1145): an auxiliary model grant needs its own explicit ceiling and a job cap (defaults may narrow an authored grant,
+ * but cannot create either), `auth-route-unbounded`; and a random model pool cannot sit beside a fixed `provider`,
+ * `model` or `fallbackModels`, `model-selection-policy-changed`. Pure, of the queued data alone. The worker asks it
+ * first, in that order, and the console's model role edit preview asks it before the role step, so a job these refuse
+ * whatever the role map says is never named by a role reason. Answers `{ pass: true }` or `{ refused }`.
+ */
+export function pickupModelPrecheck(data) {
+	if (data.auxiliaryModels !== undefined && (auxiliaryModelsProblem(data.auxiliaryModels, data.models) !== null || !(effectiveCostCapMicros(data.maxCostUsd, null) > 0))) return { refused: "auth-route-unbounded" };
+	if (data.modelSelection !== undefined && ["provider", "model", "fallbackModels"].some((key) => data[key] !== undefined)) return { refused: "model-selection-policy-changed" };
+	return { pass: true };
+}
+
+/**
+ * The pickup's model role step (issue #1145): ONE function for the worker's model selection (index.mjs) and the console's
+ * model role edit preview, which asks it about every job in line under the role map as it stands and as proposed, so the
+ * jobs the preview names are the ones the worker refuses, by the reason it records. The effective job first
+ * (`effectiveJobOf`: the deployment default fills a job that names no model, a default that is a role included, and the
+ * deployment's allowed-model list one that names no list), then the live role map in the job's `project`. A watch job and
+ * an answer draft read no map (`readRoles` is not asked), so a role either names is refused whatever the map says; a
+ * random pool's job is never refused here, the map's aliases only join it.
+ *
+ * Answers `{ pass: true, job }`, the job every later step reads, or `{ refused }`, the reason a role refuses it with
+ * (`model-role-unknown`, `model-role-provider-conflict`, `model-roles-invalid`), a map the reader refuses with a reason
+ * included. Any other failure of the reader throws, for the caller to retry as before.
+ */
+export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {} } = {}) {
+	const base = effectiveJobOf(data, settings, allowedModels, log);
+	try {
+		const roles = data.watch || data.answerDraft ? {} : await readRoles();
+		const aliases = roleMapFor(roles, project);
+		return { pass: true, job: base.modelSelection === undefined ? resolveModelRoles(base, roles, project, { authoredProvider: data.provider }) : { ...base, ...(Object.keys(aliases).length ? { modelRoles: aliases } : {}) } };
+	} catch (error) {
+		if (typeof error?.modelSelectionReason === "string") return { refused: error.modelSelectionReason };
+		throw error;
+	}
 }

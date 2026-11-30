@@ -448,6 +448,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: the model role edit preview names the jobs in line it makes the worker refuse (#1145)
+
+A console from this release asks, in a model role edit's preview on the Models page, the worker's own model role step
+about every job in line, under the role map as it stands and as proposed, and names each job the edit makes the worker
+refuse at pickup as `model-role-unknown`, `model-role-provider-conflict` or `model-roles-invalid`
+([editing in the console](model-roles.md#editing-in-the-console)). It previewed such an edit as safe, and the job was
+refused when a worker picked it up. Workers resolve roles and refuse exactly as before.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job data, triggers file, Valkey keys | Nothing changes: the same shapes and keys. The preview reads the jobs in line and writes nothing; its confirm reads none of them. |
+| Mixed versions | The worker package's `@edgehero/pi-dispatch/model-roles` exports the step, `pickupModelRoles`, and the checks on a job's own model fields before it, `pickupModelPrecheck`, which the worker now calls, and the effective job it starts from moved to a module of its own, with the worker's behaviour unchanged. The console's build inlines both. Release the console and the worker together. An older worker resolves roles by the same rules, so it refuses what the preview names; an older console names none of these jobs. |
+
 ### Unreleased: a GitLab merge request trigger that matches by label keeps its questions and approvals (#1144)
 
 A worker from this release keeps the questions a GitLab merge request trigger asks when it matches by label (`on.any` or
