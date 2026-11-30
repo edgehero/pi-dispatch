@@ -2900,9 +2900,10 @@ adversarial passes did.
 - **Status**: **OPEN** (2026-11-29, issue #1136). The supervisor's build (residents that hold no credential: the
   supervisor, its lease and boot sweep, the container, the feed copy, the residents' egress rules, the host budget's
   reservations and doctor's lines) is LANDED, so the rows on the lease, the sweep, the proxy and the stop are now about
-  built code, and each says what was measured (where, and what) or that it is unmeasured. The rows on the key, the
-  forged line, a writer's token and subscriptions wait for the spend and credentials build. Each row is a residual the
-  resident design (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`) accepts or leaves open.
+  built code, and each says what was measured (where, and what) or that it is unmeasured. The spend and credentials
+  build (2026-11-30) is LANDED too, so the rows on the key, the forged line, a writer's token and subscriptions are about
+  built code, and its own rows below say what it measured and what it did not. Each row is a residual the resident
+  design (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`) accepts or leaves open.
 - **Question**: which of these does a later decision close, and which does the deployment accept?
   - **Residue within one population.** A resident keeps state in `/state` across restarts and days, so what one issue
     author's text left there is the next author's starting condition, inside the one population its entry's `reads`
@@ -2910,10 +2911,15 @@ adversarial passes did.
     choice of `reads`; pi-dispatch cannot tell what in the folder came from whom.
   - **The key in the container, and `OQ-003`'s adversarial half for days.** A model-side resident's provider key is in
     its container's environment, and its code runs inside the runner's process, so it can call the provider outside
-    the meter with that key, or forge an exit line that under-reports what it spent. The bounds are the provider
-    account's own limits, the segment's cap inside the process, and the settlement at the reservation whenever no
-    verified line arrives. The host-side model hop that would close it was rejected for its own failure modes
-    (`DES-RESIDENT-SUPERVISOR`, Rejected).
+    the meter with that key, or forge an exit line that under-reports what it spent. For those two the provider
+    account's own limit is the only bound: the segment's cap judges only the calls made through the runtime it meters,
+    and a forged line verifies like a true one. The cap bounds the meter's own calls, and the settlement at the
+    reservation a container that writes no verified line. The host-side model hop that would close it was rejected for
+    its own failure modes (`DES-RESIDENT-SUPERVISOR`, Rejected). Built (2026-11-30): the key is resolved at each start
+    and is a bare `-e NAME`, the cap is the segment's reservation, and the settlement is `residentSettlement`'s; the
+    residual is unchanged. A listed provider the entry declares no key for takes the worker's own key for it (the job
+    rule), which then sits in that container as well; declaring `secrets` for every listed provider keeps the worker's
+    own keys out.
   - **A crashed worker.** Its next boot's resident sweep lists every resident container and network on its runtime,
     before any lease and whether or not an entry still names it, and stops each one whose lease is not held by another
     process on the same host, recording its open segment `crashed` (with spend, that segment will settle at its
@@ -2948,12 +2954,17 @@ adversarial passes did.
     existing gate. A resident misled into labelling spends inside the caps; it cannot merge
     (`CONST-MERGE-NEVER-AUTOMATIC`).
   - **Subscriptions are refused** for residents: a subscription's quota admission, lease and renewal are per job
-    (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`), and a day-long holder of one is not designed.
+    (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`), and a day-long holder of one is not designed. Built (2026-11-30): an OAuth
+    token variable is never a resident's key, so a provider whose only credential on the host is a subscription login,
+    or a declared key holding a subscription token, refuses the start as `provider-unconfigured`.
   - **The lease against the stop.** Bounded by arithmetic: the self-fence starts at most 15 s plus one 5-second tick
     after the last successful renew and stops the container with a 5-second grace, so it is gone 25 s after that renew,
     inside the lease's 30 s (pinned by a test). Measured once (Docker 27.5 in a dind, a resident that ignores SIGTERM,
     its holder cut off from Valkey): the fence fired 16 s after the last renew, under the 30-second grace it then had.
-    Not measured with the 5-second grace, nor with a runtime slower to stop than its grace.
+    Not measured with the 5-second grace, nor with a runtime slower to stop than its grace. A writer's withdrawal leads
+    the fence's stop and waits at most 2 s for its revocations, so the bound is 27 s, still inside the 30 s (2026-11-30).
+    The renew and the fence run on their own 5-second timer and never wait for a resident's step, so the 27 s hold
+    whatever a step does (tested with a settlement and a status write that never answer; not measured on a runtime).
   - **The grant helper's load.** Unmeasured. The residents' static lines make the helper answer on every request of
     every job too, not only a private endpoint's: one more question per request, answered from a file read with no
     fork (`ttl=0`, `children-max=8`). What that costs a busy proxy is not known.
@@ -2985,6 +2996,32 @@ adversarial passes did.
     dead process whose lease lapses within 30 s. A live twin that keeps renewing is never touched, so its container
     runs on beside this worker for as long as it does; unique worker names are the operator's obligation, as
     `DES-CONCURRENCY-3`'s one worker per daemon already is.
+  - **The spend and credentials build: measured** (2026-11-30). The cost guard's per-call bound for a chat call and for
+    `classify` on `openrouter/nace-ai/drex-max` (input only), and its refusal before the call is sent, through the real
+    runner and the pinned pi 1.7.0 against a loopback provider stub; a spent hold ending the segment on its own signed
+    line; the settlement's arithmetic and the day's ledger against live Valkey, with a day's rollover on an injected
+    clock; the withdrawal ahead of the stop on every stop path, with the drop's `forge: null` written before the
+    revocation, through an injected transport. Measured on Docker 27.5 in a dind: the image check's resident
+    case (`image/verify-image.sh`) against a built image passed, its refused call metered 0 with both bounds and its
+    priced call under a small cap ending `resident-hold-spent`, exit 2; real 401s from api.anthropic.com and
+    openrouter.ai for fake keys were metered and settled by the rule, a refused chat call owing its bound and a failed
+    classify charged its own (C 502, U 10707, I 0 under a reservation of 50000 settled at 11209, which is
+    max(502, min(50000, 502 + 10707 + 0))); and GitHub answered `DELETE /installation/token` for fake `ghs_` tokens.
+  - **The spend and credentials build: not measured** (2026-11-30). Revoking a real GitHub installation token with
+    itself, and its effect on a token a process already holds. The keyless rest of a spent day as built here (the day's
+    `spent` mark read by a fresh worker, and the runner going on past each refused call under `PI_RESIDENT_KEYLESS`)
+    is tested against live Valkey and the real runner, not measured on a runtime.
+  - **A crashed worker's first token.** A writer's first token is in its container's environment only and never on
+    disk, so a worker that died and comes back withdraws the drop it finds and revokes the renewed token in it, but
+    cannot revoke the first one, nor an earlier renewed one still alive: each runs out on its own within 65 minutes of
+    being issued. The sweep's withdrawal row says `token-unknown` when the drop held none.
+  - **A revocation past its wait.** A withdrawal waits for its revocations at most 2 s, so the self-fence keeps its
+    container gone inside the lease. A request still out then goes on, and its end is logged; a worker that exits first
+    (its own stop) cuts it, and that token runs out on its own within the hour.
+  - **A renewable resolver that reads pi-dispatch's App key itself.** Its environment holds none of pi-dispatch's own
+    forge credentials, and an answer equal to one of them, or minted by the worker's own App auth, is refused; a script
+    that reads the App's key file from disk and mints from pi-dispatch's App is not caught. Which App a resolver uses is
+    the operator's obligation (`CONST-TOKEN-SCOPED-PER-JOB`, Acceptance (b)).
 - **What closes each**: a measured accounting channel the code in the runner's process cannot write (the key and the
   forged line); a cross-host feed with its own trust story (feeds per host); measurements on each venue (unmeasured
   venues); a subscription design for long holders (subscriptions); and, for the rest, a decision that the stated bound
@@ -3159,3 +3196,4 @@ adversarial passes did.
 | 2026-11-29 (#1136) | Spec only: nothing ships with this row; PRs for the feed, the supervisor, spend and the console amend these entries to LANDED. **NEW `OQ-062`** (PROPOSED, OPEN, spec only): resident services' residuals, numbered after #917's `OQ-059` to `OQ-061`: residue within one population; the key in the container and `OQ-003`'s adversarial half for a day per container; a crashed worker (the boot sweep, the segment paying its reservation, the runner's backstop past 00:00 UTC, and a second same-named worker starting a copy beside an orphan); the either/or rule judged on declarations; a writer's token scope; feeds per host (a compose receiver writes only as the host account's uid, and a line too long for its target carries none); OpenShell refused and OrbStack and Docker Desktop unmeasured; the exchange directory as a channel to operator code; delegated labels; subscriptions refused. **CORRECTED**: `OQ-020`, its "bots do not apply trigger labels" is not enforced by the code (the label arm refuses only a missing sender id and our own identity), another installed App's label is delegated approval under `CONST-TRIGGER-AUTHOR-GATE`'s clarification, and a bot account with write access passes the comment gate; status UNCHANGED. **CORRECTED and pointer**: `OQ-056`, its stale citations (`REQ-JOB-TIMEOUT-30M` is superseded by `REQ-JOB-ACTIVITY-LIMITS`: a job its activity watch covers has no 30-minute bound, one no watch covers or holding an expiring credential nothing renews keeps the wall clock as a fallback, and ordinary jobs renew credentials since #888; the dispatchers' own 30-minute bound stays), and a pointer: it has no resident part, `REQ-RESIDENT-SERVICES` answers its closing list for residents only, and a dispatcher never becomes a resident; still OPEN for dispatchers. **Pointer**: `OQ-053` still rejects a resident decision agent for watches and dispatchers; a resident's decision models are admitted before each start by the classifier rule. **UNCHANGED, checked**: `OQ-003` (its adversarial half is restated for residents in `OQ-062`, the entry itself unchanged), `OQ-057` (a dispatcher's authority is untouched; a resident's label is approval its App's installer delegated, not a new door), `OQ-041` (jobs and residents stay on `pi-coding-agent`), `OQ-037` (OrbStack stays unmeasured), `OQ-055`, `OQ-012` (a resident image is an operator-built image), `OQ-059`, `OQ-060`, `OQ-061`. |
 | 2026-11-29 (#1136) | The job lifecycle feed's build. **`OQ-062` CORRECTED**, the feeds-per-host bullet, status unchanged: a compose receiver without the documented override writes none of its lines to the host's feed, since they land in its own container's home when its `.env` names no `PI_LOGS_DIR` and fail with `lifecycle_feed_unwritable` when it names a host path the container cannot write (it said such a receiver "writes no lines"); a job removed from a console on another host has its removal's lines on that host's feed. **UNCHANGED, checked**: `OQ-056` (no resident reads the feed yet), `OQ-003`. **Code evidence**: receiver/src/start.mjs -> startReceiver; worker/src/config.mjs -> logsDirPath; admin/src/console/lifecycle-api.mjs -> operatorLifecycleFeed. |
 | 2026-11-29 (#1136) | The resident supervisor's build. **`OQ-062` AMENDED**, status OPEN: its Status says what the supervisor's build landed (residents that hold no credential) and what waits for the spend and credentials build. CORRECTED, the crashed-worker row: the boot sweep lists every resident container and network before any lease, whether or not an entry still names the worker, leaves a name whose lease another process on the same host holds, and stops every other one, recording its segment crashed (its settlement waits for spend), where it said the sweep left nothing unsupervised and settled at the reservation. NEW rows, each measured (where, and what) or unmeasured: the lease against the stop (bounded by the 5-second fence grace, measured once at 16 s); the grant helper's load (unmeasured; it now answers every job request); the rule order and squid's syntax (measured on Docker 27.5); Podman's log options and slice (unmeasured; Docker's slice measured); the proxy re-attach (measured on Docker, the Quadlet restart unmeasured); the worker's stop against several residents (one measured at 0.4 s); a helper error or timeout reading as not a resident (fails open to the job allowlist, bounded by it); the reload gap between a render and squid's reload; the twin exception of the boot sweep. The other rows UNCHANGED, checked. **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (sweepVenue, sweepName, clearOrphan, selfFence), RESIDENT_FENCE_GRACE_S; worker/src/resident-egress.mjs -> makeResidentEgress (ready, reattach), residentProbeAddress; worker/src/private-endpoints.mjs -> RESIDENT_INCLUDE_LINES; worker/src/resident-lease.mjs -> RESIDENT_SELF_FENCE_MS, RESIDENT_LEASE_TTL_MS. |
+| 2026-11-30 (#1136) | The spend and credentials build. **`OQ-062` AMENDED**, status OPEN: its Status says the spend and credentials build is LANDED. AMENDED rows, each now about built code: the key in the container (resolved at each start, a bare `-e NAME`, the cap the segment's reservation, settled by `residentSettlement`; the residual unchanged) and subscriptions (an OAuth variable is never a resident's key: `provider-unconfigured`). NEW rows: what this build measured (the guard's per-call bound for chat and for `classify` on drex max and its refusal before send, through the real runner and pi 1.7.0 against a loopback stub; a spent hold ending the segment; the settlement and the day's ledger against live Valkey with an injected day rollover; the withdrawal ahead of every stop through an injected transport) and what it did not (a real GitHub token's revocation with itself, a provider's real 401 for which the stub stands in, and the image check's resident case in a built image); a crashed worker's first token, never on disk, so not revoked; a revocation past its 2 s wait, cut by a worker that exits first; a renewable resolver that reads pi-dispatch's App key from disk itself. CORRECTED: the key row, for code that calls the provider outside the meter or forges a line the provider account's limit is the only bound (the cap bounds the meter's own calls), and a listed provider with no declared key takes the worker's own key; the lease row, the renew and the fence on their own timer, never waiting for a step; the measured row, the image check on Docker 27.5 in a dind, real provider 401s settled by the rule and GitHub's answers to fake tokens' revocations; the not-measured row, a real token's revocation and the keyless rest of a spent day on a runtime. The other rows UNCHANGED, checked. **Code evidence**: worker/src/resident-credentials.mjs -> makeResidentCredentials (withdraw, prepare, arm), renewableResolverEnv, revokeInstallationToken, RESIDENT_REVOKE_BOUND_MS; worker/src/secret-profiles.mjs -> judgeRenewableAnswer, parseRenewableProfiles; worker/src/resident-segments.mjs -> residentSettlement, makeResidentSegments; worker/src/resident-models.mjs -> resolveResidentModelKeys; worker/src/resident-supervisor.mjs -> makeResidentSupervisor (guardAll); image/runner/src/resident.mjs -> residentExitFields, createKeylessRefusals. |

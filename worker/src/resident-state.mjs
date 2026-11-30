@@ -167,7 +167,8 @@ export async function readResidentPauses(redis, { boundMs = RESIDENT_STATE_BOUND
  *   segment         `{ number, startedAt }` of the running segment, or null
  *   heartbeatAgeMs  the beat file's age when read, or null (no heartbeat, or none yet)
  *   restarts        the restarts inside the crash-loop window
- *   spend           `{ todayMicros, holdMicros }`, today's spend against the day hold, or null without models
+ *   spend           `{ todayMicros, holdMicros }`, today's spend against the day hold, or null without models;
+ *                   `todayMicros` is null while the day's spend is unknown (none read yet, or unreadable), never 0
  *   credentials     the names of what it holds (variables or a profile), never a value
  *   exchange        the partner's name, or null
  */
@@ -178,7 +179,7 @@ export function residentStatusRow({ state, reason = null, host, at, segment = nu
 	if (typeof at !== "string" || !ISO.test(at)) throw new TypeError("at must be an ISO UTC time");
 	if (segment !== null && (!isPlainObject(segment) || !Number.isSafeInteger(segment.number) || segment.number < 1 || typeof segment.startedAt !== "string" || !ISO.test(segment.startedAt))) throw new TypeError("segment must be { number, startedAt } or null");
 	if (!nullableCount(heartbeatAgeMs) || !counted(restarts)) throw new TypeError("heartbeatAgeMs and restarts are counts");
-	if (spend !== null && (!isPlainObject(spend) || !counted(spend.todayMicros) || !counted(spend.holdMicros))) throw new TypeError("spend must be { todayMicros, holdMicros } or null");
+	if (spend !== null && (!isPlainObject(spend) || !nullableCount(spend.todayMicros) || !counted(spend.holdMicros))) throw new TypeError("spend must be { todayMicros, holdMicros } or null");
 	if (!Array.isArray(credentials) || credentials.length > 16 || credentials.some((c) => typeof c !== "string" || !NAME.test(c))) throw new TypeError("credentials must be names only");
 	if (exchange !== null && residentNameProblem(exchange) !== null) throw new TypeError("exchange must be a resident's name or null");
 	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange };
@@ -285,12 +286,18 @@ export async function listResidentBudgetDays(redis, name, { boundMs = RESIDENT_S
 // ── one read for the CLI and the console ────────────────────────────────────────────────────────────────────────────
 
 /**
- * What the CLI and the console show of `names`: `{ residents: [{ name, paused, status, lease, segments }], unreadable }`.
- * `paused` is the stored pause row or null, `status` the last status row or null (none in a day, or none yet), `lease`
- * the holder (`{ generation, host }`) or null, `segments` the newest summaries. `unreadable` names the first read Valkey
- * did not answer (the rows it could read are still given, the rest null), or is null. Never throws for Valkey.
+ * What the CLI and the console show of `names`: `{ residents: [{ name, paused, status, lease, segments, spend? }],
+ * unreadable }`. `paused` is the stored pause row or null, `status` the last status row or null (none in a day, or none
+ * yet), `lease` the holder (`{ generation, host }`) or null, `segments` the newest summaries. `unreadable` names the
+ * first read Valkey did not answer (the rows it could read are still given, the rest null), or is null. Never throws for
+ * Valkey.
+ *
+ * Issue #1136, spend: each name in `spendFor` (the model-side residents: only they hold a day ledger) also gets `spend`,
+ * its UTC day of `now` read from the ledger itself (`readResidentDaySpend`): `{ day, settledMicros, heldMicros }`,
+ * `{ day, unknown: true }` or `{ day, unreadable }`. The ledger, not the status row, so a resident whose worker has not
+ * reported in a while still shows what its day holds. Loaded on first use: resident-segments.mjs reads this module's keys.
  */
-export async function readResidents(redis, names, { boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+export async function readResidents(redis, names, { boundMs = RESIDENT_STATE_BOUND_MS, spendFor = [], now = Date.now() } = {}) {
 	const valid = [...new Set(names)].filter((name) => residentNameProblem(name) === null);
 	let unreadable = null;
 	const note = (code) => {
@@ -311,7 +318,13 @@ export async function readResidents(redis, names, { boundMs = RESIDENT_STATE_BOU
 		const segments = await readResidentSegments(redis, name, { boundMs });
 		note(segments.unreadable);
 		const paused = pauses.pauses?.[name] ?? null;
-		residents.push({ name, paused: paused === null ? null : { by: paused.by, at: paused.at, kind: paused.kind }, status, lease: holder === null || holder.unreadable ? null : { generation: holder.generation, host: holder.host }, segments: segments.segments ?? [] });
+		const row = { name, paused: paused === null ? null : { by: paused.by, at: paused.at, kind: paused.kind }, status, lease: holder === null || holder.unreadable ? null : { generation: holder.generation, host: holder.host }, segments: segments.segments ?? [] };
+		if (spendFor.includes(name)) {
+			const { readResidentDaySpend } = await import("./resident-segments.mjs");
+			row.spend = await readResidentDaySpend(redis, name, { now, boundMs });
+			note(row.spend.unreadable);
+		}
+		residents.push(row);
 	}
 	return { residents, unreadable };
 }

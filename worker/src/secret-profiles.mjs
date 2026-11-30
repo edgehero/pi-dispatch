@@ -165,6 +165,99 @@ export function servableSecretProfiles({ envProfiles = {}, overlayProfiles = {},
 }
 
 /**
+ * Parse `PI_RENEWABLE_PROFILES`: `name:/abs/path,other:/abs/other` (issue #1136), the resolvers of a writer resident's
+ * renewable forge token (`INT-RESIDENTS-BLOCK`'s `forge.profile`). Returns `{ [name]: path }`, empty when unset. Throws
+ * (config-tagged, so the worker refuses to boot) on anything malformed, `parseSecretProfiles`' doctrine and grammar.
+ *
+ * ITS OWN NAMESPACE, for the reason `PI_SECRET_BUNDLES` has one: the script answers a different question. A secret
+ * profile prints one value for one reference; a renewable resolver prints one JSON object, `{ token, expiresAt }`, a
+ * GitHub App installation token of the OPERATOR'S own App and when it runs out (`judgeRenewableAnswer`). A profile
+ * reachable as the other would have its answer refused on every call, or worse, a JSON object handed to a job as a value.
+ *
+ * ENV ONLY, never the settings overlay, which `PI_SETTINGS_FILE` can point anywhere: a renewable resolver mints a forge
+ * WRITE token that a long-running container holds, and a door to name that script belongs beside the deployment's other
+ * forge credentials, in the file a person reviews, as `PI_SECRET_PROFILES`' own env half is.
+ */
+export function parseRenewableProfiles(raw) {
+	if (raw === undefined || raw === null || String(raw).trim() === "") return {};
+	const profiles = {};
+	for (const entry of String(raw).split(",")) {
+		const text = entry.trim();
+		if (text === "") continue;
+		const cut = text.indexOf(":");
+		if (cut <= 0) throw configError(`PI_RENEWABLE_PROFILES entries must be name:/absolute/path, got ${JSON.stringify(text)}`);
+		const name = text.slice(0, cut).trim();
+		const path = text.slice(cut + 1).trim();
+		if (!PROFILE_NAME.test(name) || name.length > 64) throw configError(`PI_RENEWABLE_PROFILES profile name ${JSON.stringify(name)} may use 1 to 64 letters, digits, dot, dash and underscore only`);
+		if (Object.hasOwn(profiles, name)) throw configError(`PI_RENEWABLE_PROFILES declares ${JSON.stringify(name)} twice -- one of the two is not the resolver you think is running`);
+		if (path === "" || !isAbsolutePath(path)) throw configError(`PI_RENEWABLE_PROFILES profile ${JSON.stringify(name)} needs an ABSOLUTE path to its resolver -- a service manager's working directory is not your shell's`);
+		defineProfile(profiles, name, path);
+	}
+	return profiles;
+}
+
+/**
+ * The longest a renewable token may still have to live when the worker takes it (`CONST-TOKEN-SCOPED-PER-JOB`): an
+ * installation token's hour plus five minutes for the clocks of two hosts. A longer one is not an installation token
+ * of an App, which is the short-lived bound the writer side is admitted on, so it is refused, never shortened.
+ */
+export const RENEWABLE_MAX_AHEAD_MS = 65 * 60_000;
+/**
+ * A GitHub App installation token: GitHub's `ghs_` prefix, then the credential drop's grammar (printable ASCII, the
+ * whole token 8 to 4096 bytes, `credentialDropTokenAllowed` in credential-refresh.mjs). A personal access token
+ * (`ghp_`, `github_pat_`), an OAuth or user token (`gho_`, `ghu_`) and anything else is refused: none of them is the
+ * hour-long installation token of the operator's own App.
+ */
+export const INSTALLATION_TOKEN_RE = /^ghs_[\x21-\x7e]{4,4092}$/;
+/** `expiresAt` as GitHub and `@octokit/auth-app` write it: an ISO 8601 UTC time, `Z`, seconds, optional milliseconds. */
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+/** The closed words a renewable answer is refused with (`judgeRenewableAnswer`), for logs and the docs. */
+export const RENEWABLE_REFUSALS = Object.freeze(["malformed", "not-installation", "expired", "too-far", "own-token"]);
+
+/**
+ * A renewable resolver's answer, judged (PURE): `{ token, expiresAt }` (`expiresAt` in epoch milliseconds) or
+ * `{ refused }`, one of `RENEWABLE_REFUSALS`:
+ *
+ *   malformed         not ONE JSON object holding exactly `token` (a string) and `expiresAt` (an ISO 8601 UTC time)
+ *   not-installation  a token that is not a GitHub App installation token (`INSTALLATION_TOKEN_RE`)
+ *   expired           `expiresAt` is not more than `minLeftMs` after `now` (0: already past)
+ *   too-far           `expiresAt` is more than `RENEWABLE_MAX_AHEAD_MS` after `now`
+ *   own-token         `isOwnToken(token)`: a credential pi-dispatch itself holds or minted, never a resident's (the
+ *                     caller's question: a value of the worker's own forge variables, a token its own App minted)
+ *
+ * One trailing newline is allowed, as every CLI prints one. The token is never in what this returns on a refusal.
+ */
+export function judgeRenewableAnswer(text, { now, minLeftMs = 0, isOwnToken = () => false } = {}) {
+	let value;
+	try {
+		value = JSON.parse(String(text ?? ""));
+	} catch {
+		return { refused: "malformed" };
+	}
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return { refused: "malformed" };
+	const keys = Object.keys(value);
+	if (keys.length !== 2 || !keys.includes("token") || !keys.includes("expiresAt")) return { refused: "malformed" };
+	const { token, expiresAt } = value;
+	if (typeof token !== "string" || !/^[\x21-\x7e]{8,4096}$/.test(token)) return { refused: "malformed" };
+	if (typeof expiresAt !== "string" || !ISO_UTC.test(expiresAt)) return { refused: "malformed" };
+	const at = Date.parse(expiresAt);
+	if (!Number.isSafeInteger(at)) return { refused: "malformed" };
+	if (!INSTALLATION_TOKEN_RE.test(token)) return { refused: "not-installation" };
+	if (!Number.isFinite(now)) throw new TypeError("judgeRenewableAnswer: now is an epoch in milliseconds");
+	if (at <= now + Math.max(0, minLeftMs)) return { refused: "expired" };
+	if (at - now > RENEWABLE_MAX_AHEAD_MS) return { refused: "too-far" };
+	let own = false;
+	try {
+		own = isOwnToken(token) === true;
+	} catch {
+		// A question that could not be answered is answered "own": a resident never takes a token on a guess.
+		own = true;
+	}
+	if (own) return { refused: "own-token" };
+	return { token, expiresAt: at };
+}
+
+/**
  * The output formats a bundle resolver may declare (issue #704). DECLARED, never sniffed: `{"A":"1"}` is one
  * malformed dotenv line and `A=1` is malformed JSON, so a sniffer would have to pick, and the pick would change
  * the day a manager prints a JSON-looking value. The operator says which one their script prints.

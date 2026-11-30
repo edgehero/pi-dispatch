@@ -1202,6 +1202,75 @@ echo "resident-check-exit $?"' sh "$3" 2>&1
 					|| fail "the image declares 'resident' but a stopped resident did not end on its own line, signed with the handed key, terminated, exit 143 (exit ${rs_code:-none}: $rs_exit)"
 				[ "$bs_code" = 0 ] && [ -n "$bs_mac" ] && [ "$bs_mac" = "$bs_want" ] && echo "$bs_exit" | grep -q '"reason":"resident-segment-backstop"' \
 					|| fail "the image declares 'resident' but a resident whose segment ended long ago did not end by itself, exit 0, on a signed resident-segment-backstop line (exit ${bs_code:-none}: $bs_exit)"
+				# Issue #1136, spend in segments: a MODEL-SIDE resident, offline. Its provider is a stub its own extension serves
+				# on the container's loopback (127.0.0.1:18765, no network beyond it under --network none), and its models.json,
+				# mounted read-only where the worker mounts a resident's own copy (/opt/pi-global/models.json), points openrouter
+				# and a priced chat model `stub/m1` there; the key is fake. Two claims, each on the runner's own signed line:
+				#   - a key the provider refuses (401): the chat call is metered 0 and counted unanswered, and the line carries
+				#     both bounds a segment settles by, the refused call owing its bound and nothing in flight;
+				#   - a priced answer and then no room: under a cap with room for one drex max classify's bound (about 500
+				#     micro-dollars) and not for it again after the first settled at 300, the next call is refused before it is
+				#     sent and the segment ends `resident-hold-spent`, exit 2.
+				sp_dir=$(mktemp -d)
+				mkdir -p "$sp_dir/extensions"
+				cat >"$sp_dir/extensions/spend-check.js" <<'SPCHECK'
+import { createServer } from "node:http";
+let mode = "refused";
+const server = createServer((req, res) => {
+	let body = "";
+	req.on("data", (chunk) => (body += chunk));
+	req.on("end", () => {
+		if (mode === "refused") return res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "invalid api key", code: "invalid_api_key" } }));
+		if (!req.url.endsWith("/systemone")) return res.writeHead(500).end();
+		const answers = Object.fromEntries(Object.keys(JSON.parse(body).questions).map((id) => [id, { type: "noul", noul: 0.9 }]));
+		res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ answers, usage: { input_tokens: 5000, output_tokens: 0 } }));
+	});
+});
+server.listen(18765, "127.0.0.1");
+server.unref();
+const ASK = { state: { text: "ship it" }, questions: { ok: { type: "bool", instructions: "Is it positive?", criteria: { true: "positive", false: "negative" } } } };
+export default function (pi) {
+	pi.registerCommand("spend-refused", { description: "one chat call the provider refuses", handler: async (args, ctx) => {
+		mode = "refused";
+		await ctx.modelRegistry.complete(ctx.modelRegistry.find("stub", "m1"), { messages: [{ role: "user", content: "hi", timestamp: 0 }] }, { maxTokens: 100 });
+	} });
+	pi.registerCommand("spend-priced", { description: "classifies until the hold is spent", handler: async (args, ctx) => {
+		mode = "priced";
+		const model = ctx.modelRegistry.getModelOfType("classifier", "openrouter", "nace-ai/drex-max");
+		for (;;) await ctx.modelRegistry.classify(model, ASK);
+	} });
+}
+SPCHECK
+				cat >"$sp_dir/models.json" <<'SPMODELS'
+{"providers":{"openrouter":{"baseUrl":"http://127.0.0.1:18765/api/v1"},"stub":{"baseUrl":"http://127.0.0.1:18765/v1","api":"openai-completions","apiKey":"$OPENROUTER_API_KEY","models":[{"id":"m1","name":"m1","api":"openai-completions","reasoning":false,"input":["text"],"cost":{"input":1,"output":2,"cacheRead":0,"cacheWrite":0},"contextWindow":100000,"maxTokens":1000,"compat":{"maxTokensField":"max_tokens"}}]}}}
+SPMODELS
+				chmod -R a+rX "$sp_dir"
+				# $1 the command, $2 the cap in micro-dollars.
+				sp_run() {
+					printf '%s\n' "$rs_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+						--read-only --tmpfs /tmp -e HOME=/home/pi \
+						-v "$sp_dir/extensions:/home/pi/.pi/agent/extensions:ro" -v "$sp_dir/models.json:/opt/pi-global/models.json:ro" \
+						-e PI_RESIDENT=1 -e PI_RESIDENT_NAME=check -e PI_RESIDENT_SEGMENT_END_MS="$(($(date +%s) * 1000 + 3600000))" \
+						-e PI_COMMAND="$1" -e PI_MAX_TURNS=1 -e PI_MAX_COST_MICROS="$2" \
+						-e PI_ALLOWED_MODELS=openrouter/nace-ai/drex-max,stub/m1 -e OPENROUTER_API_KEY=sk-or-test-not-a-real-key \
+						-e PI_EXIT_AUTH=stdin -e PI_JOB_ID=pi-resident-check "$IMAGE_REF" 2>&1
+				}
+				sr_out=$(sp_run spend-refused 1000000) && sr_code=0 || sr_code=$?
+				sr_exit=$(echo "$sr_out" | grep '"event":"exit"' | tail -1)
+				sr_mac=$(echo "$sr_exit" | sed -nE 's/.*,"auth":"([0-9a-f]{64})"\}$/\1/p')
+				sr_want=$(printf '%s' "$(echo "$sr_exit" | sed -E 's/,"auth":"[0-9a-f]{64}"\}$/}/')" | openssl dgst -sha256 -hmac "$rs_key" | awk '{print $NF}')
+				sh_out=$(sp_run spend-priced 600) && sh_code=0 || sh_code=$?
+				sh_exit=$(echo "$sh_out" | grep '"event":"exit"' | tail -1)
+				sh_mac=$(echo "$sh_exit" | sed -nE 's/.*,"auth":"([0-9a-f]{64})"\}$/\1/p')
+				sh_want=$(printf '%s' "$(echo "$sh_exit" | sed -E 's/,"auth":"[0-9a-f]{64}"\}$/}/')" | openssl dgst -sha256 -hmac "$rs_key" | awk '{print $NF}')
+				rm -rf "$sp_dir"
+				[ "$sr_code" = 0 ] && [ -n "$sr_mac" ] && [ "$sr_mac" = "$sr_want" ] && echo "$sr_exit" | grep -q '"reason":"command-completed"' \
+					&& echo "$sr_exit" | grep -Eq '"cost":0[,}]' && echo "$sr_exit" | grep -Eq '"costUnanswered":1[,}]' \
+					&& echo "$sr_exit" | grep -Eq '"unansweredBoundMicros":[1-9][0-9]*[,}]' && echo "$sr_exit" | grep -Eq '"inflightBoundMicros":0[,}]' \
+					|| fail "the image declares 'resident' but a model-side resident whose provider refused its key did not end on a signed line metered 0 with both bounds, the refused call owing its bound (exit ${sr_code:-none}: $sr_exit)"
+				[ "$sh_code" = 2 ] && [ -n "$sh_mac" ] && [ "$sh_mac" = "$sh_want" ] && echo "$sh_exit" | grep -q '"reason":"resident-hold-spent"' \
+					&& echo "$sh_exit" | grep -Eq '"costChargedMicros":300[,}]' && echo "$sh_exit" | grep -Eq '"costRefused":1[,}]' \
+					|| fail "the image declares 'resident' but a model-side resident under a small cap did not end its segment resident-hold-spent, exit 2, on a signed line after one priced answer (exit ${sh_code:-none}: $sh_exit)"
 				;;
 			display)
 				# The worker's own builder and doctor probe, not another hand-written set of isolation flags.

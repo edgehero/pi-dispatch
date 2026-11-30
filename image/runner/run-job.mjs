@@ -37,7 +37,7 @@ import {
 } from "./src/config.mjs";
 import { promptAdditionsOf } from "./src/prompt-additions.mjs";
 import { buildLoadedResourceLoader, buildRoleChildResourceLoader, GLOBAL_PI_DIR, JOB_PI_DIR, TRIGGER_SKILLS_DIR, WORKSPACE } from "./src/loader.mjs";
-import { assertOutsideResidentMounts, createResidentBackstop, readResidentMode, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
+import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
 import {
 	capExitMessage,
@@ -196,6 +196,13 @@ let stopMcp = async () => {};
  */
 let residentMode = false;
 let stopResidentBackstop = () => {};
+/**
+ * Issue #1136: the meter stop's `cause` (child-watch.mjs: the settled spend passed the cap), which the exit writer's
+ * resident shape reads to tell a spent hold from a cost-cap stop with no refusal of its own. Set by the meter's one stop.
+ */
+let meterStopCause = null;
+/** Issue #1136: a resident's own end of its segment on a stop, set in main once its command is about to run; a no-op before. */
+let endResidentSegment = () => {};
 
 async function main() {
 	// Issue #800: what this job loaded, noted through the #796 route, so whichever path ends the run carries the latest.
@@ -233,6 +240,12 @@ async function main() {
 	// Issue #686: whether the key came as frame 1 of the stdin frame channel, the one fact that admits PI_STEER on the
 	// sandbox layout (PI_EXIT_AUTH itself has already left the environment).
 	const cfg = parseRunnerEnv(process.env, { steerFrames: exitKey.frames === true, resident: resident !== null });
+	// Issue #1136: the keyless rest of a spent day (src/resident.mjs). A model call is refused and the segment goes on: the
+	// meter's stop is never this segment's outcome, and its refusals are counted. Keyless means nothing to spend and
+	// nothing to spend it with, so a cap above 0 or a session model beside it is a worker defect, refused before any load.
+	const keylessRest = resident?.keyless === true;
+	if (keylessRest && (cfg.maxCostMicros !== 0 || cfg.provider !== null)) throw configError(`${RESIDENT_KEYLESS_ENV} is set beside a cap above 0 or a session model`);
+	const keylessRefusals = keylessRest ? createKeylessRefusals({ log }) : null;
 	// Issue #888: the idle and stall limits the worker asked for, read and taken out of the environment here, before any
 	// extension or tool exists to inherit them. A broken value is refused now, free (exit 2).
 	const activityLimits = readActivityLimits(process.env);
@@ -343,6 +356,11 @@ async function main() {
 	// overlay is mounted -- this is how a CUSTOM provider/model becomes resolvable.
 	const GLOBAL_MODELS = `${GLOBAL_PI_DIR}/models.json`;
 	const modelsPath = existsSync(GLOBAL_MODELS) ? GLOBAL_MODELS : `${agentDir}/models.json`;
+	// Issue #1136: a resident's custom models reach it the way a job's do, at this same path: the worker's own copy of the
+	// overlay's models.json, rebuilt for each container and mounted read-only (no overlay, which is host-wide); with none,
+	// what the image baked. Never a file that resolves under one of its own mounts. Whichever it is, an apiKey in it picks
+	// no session model (hideSessionModelChoice below) and reaches no model the entry does not list (the model guard).
+	if (resident) assertOutsideResidentMounts([modelsPath]);
 	// The credentials are auth.json as it is NOW, held in memory (issue #587's review, src/model-runtime.mjs has the why).
 	const modelRuntime = await createJobModelRuntime({ ModelRuntime, AuthStorage: await loadPiAuthStorage(), agentDir, modelsPath, subscriptionAuth: subscriptionEntries });
 	const subscriptionCredentials = subscriptionEntries.length ? installSubscriptionCredentials({ ModelRuntime, entries: subscriptionEntries }) : null;
@@ -355,6 +373,8 @@ async function main() {
 		? createCredentialRefresher({
 				subscriptions: subscriptionCredentials,
 				log,
+				// Issue #1136: a writer resident's token is withdrawn by a drop whose forge is null (INT-CREDENTIAL-DROP).
+				withdraw: resident !== null,
 				onSubscriptions: () => {
 					process.env.PI_SUBSCRIPTION_AUTH = JSON.stringify(subscriptionEntries);
 				},
@@ -458,6 +478,8 @@ async function main() {
 		rootSessionId,
 		// Only with subscription entries, so every other exit line stays byte-identical.
 		notionalProviders: subscriptionEntries.length > 0 ? notional : null,
+		// Issue #1136: each call the brake answers on a keyless resident is one refusal of its count.
+		onBrake: keylessRefusals ? () => keylessRefusals.refused() : null,
 		// The meter's ONE stop (issues #501, #502): the token cap, the cost cap and the model list. Fires once,
 		// for the first stop only, whichever policy it was; only a token stop logs token_budget_exceeded
 		// (meterStopHandler). Same synchronous-abort discipline as attachTokenBudget's
@@ -466,6 +488,9 @@ async function main() {
 		onStop: (reason, detail) => {
 			stopHandler(reason, detail);
 			childWatch?.stopped(reason);
+			meterStopCause = typeof detail?.cause === "string" ? detail.cause : null;
+			// A keyless resident's refused call is answered and counted, and its segment goes on (src/resident.mjs).
+			if (!keylessRest) endResidentSegment();
 		},
 	});
 	// The allowed-model list (issue #502) and the per-job cost cap (issue #501): judged BEFORE every provider call by
@@ -483,7 +508,10 @@ async function main() {
 	childWatch = createChildWatch({ dir: childLedger.dir ?? null, meter, guard: () => policyGuard, log, notional: subscriptionEntries.length > 0 ? notional : null });
 	// Issue #1008: the subscription allowance is the guard's third part, only when the trigger set one. It judges the
 	// same notional set against the meter's own settled notional total, the number the exit line's costNotional carries.
-	const policyGuard = createPolicyGuard({ maxCostMicros: cfg.maxCostMicros, allowedModels: cfg.allowedModels, log, external: () => childWatch.external(), externalInflight: () => childWatch.externalInflight(), claim: (waited) => childWatch.claim(waited), outsideWaiting: () => childWatch.outsideWaiting(), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: () => credentialRefresher?.apply(), notional, allowanceMicros: cfg.subscriptionAllowanceMicros, settledNotional: () => meter.notionalMicros() });
+	// Issue #1136: a resident's guard carries the two bounds its segment settles by (`unansweredBoundMicros`,
+	// `inflightBoundMicros`), its own and, through guardFields, its children's; `unresolved` is the meter's own count of
+	// calls in flight, which every one of them must hold a ticket for. A job's line stays as it was.
+	const policyGuard = createPolicyGuard({ maxCostMicros: cfg.maxCostMicros, allowedModels: cfg.allowedModels, log, external: () => childWatch.external(), externalInflight: () => childWatch.externalInflight(), claim: (waited) => childWatch.claim(waited), outsideWaiting: () => childWatch.outsideWaiting(), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: () => credentialRefresher?.apply(), notional, allowanceMicros: cfg.subscriptionAllowanceMicros, settledNotional: () => meter.notionalMicros(), bounds: resident !== null ? { unresolved: () => meter.state.unresolved } : null });
 	// The job's first refusal (issue #985): a child's, when its refusal is what stopped the job (childWatch.refusal), else
 	// this guard's own, each a rule with its own numbers.
 	const jobRefusal = () => childWatch.refusal() ?? (policyGuard?.refusedWhy() ? { why: policyGuard.refusedWhy(), numbers: policyGuard.refusal() } : null);
@@ -509,11 +537,12 @@ async function main() {
 			// pending slot), and whether the warning at 70% was queued. Then, under a cap or not, whether the turn and time
 			// warnings were queued (issue #1055, limitWarnedFields).
 			const charged = policyGuard?.cost ? { ...childWatch.chargeFields(policyGuard.charges()), costWarned: costWarnings?.warned(COST_CAP) === true ? 1 : 0 } : {};
-			const fields = { tokens: { ...meter.snapshot(), ...(policyGuard ? childWatch.guardFields(policyGuard.snapshot()) : {}), ...charged, ...limitWarnedFields() }, ...(usage ? { usage } : {}) };
+			// Issue #1136: last, a keyless resident's count of refused calls (`keylessRefused`, the worker's TOKEN_KEYS order).
+			const fields = { tokens: { ...meter.snapshot(), ...(policyGuard ? childWatch.guardFields(policyGuard.snapshot()) : {}), ...charged, ...limitWarnedFields(), ...(keylessRefusals ? { keylessRefused: keylessRefusals.count() } : {}) }, ...(usage ? { usage } : {}) };
 			return { ...fields, ...roleExitFields() };
 		};
 		finishMeter = () => usageMeter.uninstall();
-		meterStopAtExit = () => (meter.state.stopReason === null ? null : decideExit({ budgetAborted: false, meterStop: meter.state.stopReason }));
+		meterStopAtExit = () => (meter.state.stopReason === null || keylessRest ? null : decideExit({ budgetAborted: false, meterStop: meter.state.stopReason }));
 	}
 	// A cost cap or a model list must be enforced BEFORE each call, so a runner that cannot do that refuses
 	// here, after the install it depends on and before any extension loads, while nothing has been spent
@@ -725,6 +754,10 @@ async function main() {
 	const isRetryable = await loadRetryPredicate({ module: usageMeter.ok ? usageMeter.module : null, candidates: resolvePiAiCompat() });
 	if (!isRetryable) log("retry_predicate_unavailable", {});
 
+	// Issue #1136: a resident with no session model (none pinned: keyless, after a spent hold, or a classifier-only entry)
+	// gets none from pi's own choice either (resident.mjs hideSessionModelChoice), so a turn it asks for is refused before
+	// anything is sent, and a key in the container or a baked models.json never picks one.
+	const restoreSessionModelChoice = resident !== null && cfg.provider === null ? hideSessionModelChoice(modelRuntime) : null;
 	// Resume uses the transcript's loadout, including tools activated during an earlier attempt. Passing
 	// an explicit tools set would discard it. Current exclusions still filter the registry (issue #693).
 	({ session } = await createAgentSession({
@@ -745,6 +778,7 @@ async function main() {
 		...(watchReadOnly && watchToolOptions(cfg.excludeTools, excludableToolNames(), watchTools?.names)),
 		...(answerTools && { tools: answerTools.names, excludeTools: [...excludableToolNames(), "codemode", "tool_search"] }),
 	}));
+	restoreSessionModelChoice?.();
 	try { subscriptionRegistration?.seal(modelRuntime); }
 	catch { throw configError("the subscription provider registration conflicts with its approved adapter"); }
 	if (cfg.fork) recordForkSettings(sessionManager, model, session.thinkingLevel);
@@ -871,8 +905,9 @@ async function main() {
 				"command-unregistered",
 			);
 		}
-		// Only when the command will run: after a stop at load the prompt is not sent (below), so nothing dispatches.
-		if (meter.state.stopReason === null) log("command_dispatch", { command: name });
+		// Only when the command will run: after a stop at load the prompt is not sent (below), so nothing dispatches. A
+		// keyless resident's command runs whatever was refused (issue #1136).
+		if (meter.state.stopReason === null || keylessRest) log("command_dispatch", { command: name });
 	}
 
 	// A throwing command handler is SWALLOWED by pi -- emitError, handled=true, prompt() resolves
@@ -908,7 +943,11 @@ async function main() {
 	});
 
 	budget = attachTurnBudget(session, cfg.maxTurns, {
-		onAbort: (turns) => log("turn_budget_exceeded", { turns, maxTurns: cfg.maxTurns }),
+		onAbort: (turns) => {
+			log("turn_budget_exceeded", { turns, maxTurns: cfg.maxTurns });
+			// Issue #1136: a resident's turn budget is its segment's, and spending it ends the segment (a restart).
+			endResidentSegment();
+		},
 	});
 	// Issue #888 (REQ-JOB-ACTIVITY-LIMITS): stop the job when it is idle or stalled, not when it is old. Only when the
 	// worker asked (a worker before #888 asks nothing, and this run is then exactly as before). A stop aborts the session
@@ -979,6 +1018,27 @@ async function main() {
 	liveExitFields = () => ({ turns: budget.state.turns, retryTurns: budget.state.retryTurns, session: { resumed: sessionResumed, reason: sessionReason }, toolsStarted: toolStarts.toolsStarted, ...recoveryField(), ...activityExitFields(), ...steerField({ closing: true }) });
 	// What this transcript already delivered (a resumed or recovered run) is never handed over again.
 	inbox?.seed(sessionManager);
+	// Issue #1136: a resident's command never returns to let the run decide, so from here, where its command is about to
+	// run, a stop that ends its segment (the meter's one stop, or the turn budget) ends it at once, the SIGTERM handler's
+	// way: the meter's teardown, the line written synchronously from what stands at the stop, shaped as a resident's
+	// (residentExitFields: `resident-hold-spent`, `resident-model-unlisted`, `resident-turns-spent`), and the exit with its
+	// code. The calls still in flight are on it as `inflightBoundMicros`. At once, and never on a later turn of the event
+	// loop: a resident's code that retries a braked call in a loop gets each answer on a resolved promise, so a later turn
+	// (and with it SIGTERM's handler) would never come. A line already written is left alone. A stop before here ends the
+	// run before its prompt, as a job's does (below).
+	if (resident !== null) {
+		endResidentSegment = () => {
+			if (exitWriter.written()) return;
+			try {
+				finishMeter();
+			} catch {
+				// the line is written whatever the teardown did
+			}
+			const outcome = decideExit({ budgetAborted: budget.state.aborted, budgetTurns: budget.state.turns, meterStop: keylessRest ? null : meter.state.stopReason, tokenAborted: false });
+			exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...liveExitFields(), ...meteredExitFields() });
+			process.exit(exitWriter.exitCode());
+		};
+	}
 
 	// FALLBACK ONLY. The process-wide meter is the single source of truth whenever it installed, so
 	// the per-session accumulator is attached only when it did NOT -- the two are never both counting
@@ -994,8 +1054,8 @@ async function main() {
 	try {
 		// A stop that came before the prompt (a call an extension made while it loaded, or while the session was
 		// built) found no session to abort, so it ends the job here instead: the prompt is never sent, and the exit
-		// line names the stop (issue #543).
-		if (meter.state.stopReason === null) {
+		// line names the stop (issue #543). Never on a keyless resident, whose refused calls end nothing (issue #1136).
+		if (meter.state.stopReason === null || keylessRest) {
 			if (cfg.recovering) {
 				// Issue #645: answer the interrupted batch first, then go on with the fixed recovery prompt instead of
 				// the task prompt, which the checkpoint transcript already holds. Here, after the shadow checks and the
@@ -1062,7 +1122,7 @@ async function main() {
 		// Whichever meter was actually counting, and never both: the process-wide meter reports its first
 		// stop by reason (token_budget, cost-cap, model-not-allowed), the fallback bus meter its token abort
 		// by flag. A token stop maps to the same reason:"token_budget" / exit 2 from either.
-		meterStop: usageMeter.ok ? meter.state.stopReason : null,
+		meterStop: usageMeter.ok && !keylessRest ? meter.state.stopReason : null,
 		tokenAborted: usageMeter.ok ? false : tokenBudget.state.aborted,
 		activityStop,
 		terminal,
@@ -1185,6 +1245,9 @@ if (!nestedRunner) {
 			writeAllSync(1, line);
 		},
 		exit: (code) => process.exit(code),
+		// Issue #1136: a resident's stops that end its segment, named with the resident's own reason and code on whichever
+		// path writes the line (resident.mjs residentExitFields). A job's line goes out as it was given.
+		shape: (fields) => (residentMode ? residentExitFields(fields, { stopCause: meterStopCause }) : fields),
 		// Issue #596: this container's cgroup counters, read by the writer just before each line (cgroup-usage.mjs).
 		resources: () => readCgroupUsage(),
 	});
@@ -1209,8 +1272,9 @@ if (!nestedRunner) {
 		.then((code) => {
 			stopResidentBackstop();
 			process.exitCode = code;
-			// Issue #1136: the decided line is out (written synchronously), and a resident's timers are not waited for.
-			if (residentMode) process.exit(code);
+			// Issue #1136: the decided line is out (written synchronously), and a resident's timers are not waited for. Its
+			// code is the line's, which the resident shape may have changed (exitWriter.exitCode).
+			if (residentMode) process.exit(exitWriter.exitCode());
 		})
 		.catch(async (error) => {
 			stopResidentBackstop();
@@ -1233,6 +1297,6 @@ if (!nestedRunner) {
 			const capped = capExitMessage(outcome);
 			exitWriter.writeExit({ code: capped.code, reason: capped.reason, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), message: capped.message, ...meteredExitFields(), ...activityExitFields() });
 			process.exitCode = outcome.code ?? EXIT_INFRA;
-			if (residentMode) process.exit(process.exitCode);
+			if (residentMode) process.exit(exitWriter.exitCode());
 		});
 }

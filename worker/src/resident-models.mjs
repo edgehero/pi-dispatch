@@ -1,0 +1,263 @@
+/**
+ * A model-side resident's models at each container start (issue #1136, `DES-RESIDENT-SUPERVISOR` "Decision models" and
+ * "Credentials", `INT-RESIDENT-RUNTIME-CONTRACT`):
+ *
+ *   `residentModelAdmission`     before a start, each listed model against the catalog and the operator's overlay: a
+ *                                model either knows (`checkModelsKnown`), a classifier held to the question-grouping
+ *                                model's rule, a chat model the runner's bound can price (`failoverModelStatus`). Radius's
+ *                                `pi-decision` models are refused first as unknown: the built-in catalog lists none. The
+ *                                session model is the first listed chat model (none for a classifier-only entry).
+ *   `resolveResidentModelKeys`   the provider keys, resolved again at every start from the entry's `secrets` and
+ *                                `secretsProfile` through the path a watch rule's `decide` model and an answer rule's
+ *                                `decisionModel` take (`declaredKeyFields`, then the secondary-provider rule of
+ *                                `buildContainerEnv`): a declared key is that provider's credential exclusively, and a
+ *                                provider with none takes the worker's own credential, as a decision model on another
+ *                                provider does. Never a subscription login. Passed as bare `-e NAME` (issue #1114).
+ *   `residentModelsJson`         the per-resident copy of the overlay's `models.json`: the listed models' providers only,
+ *                                each with its listed models' definitions and overrides, and no `apiKey`, rebuilt at each
+ *                                start and mounted read-only where a job's overlay puts it (`/opt/pi-global/models.json`),
+ *                                never the host-wide overlay folder.
+ *
+ * Every refusal is a closed word of `RESIDENT_REFUSAL_REASONS`; a log line names variables and closed words, never a
+ * value or a reference.
+ */
+
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { declaredKeyFields } from "./answerer-runtime.mjs";
+import { declaredProviderKey, providerKeyCandidates, resolveProviderCredential } from "./env-allowlist.mjs";
+import { builtinClassifier, builtinModel, checkModelsKnown, isBuiltinModel, isOverlayModel } from "./model-catalog.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
+import { failoverModelStatus, runnerPricesApi } from "./model-status.mjs";
+import { isOAuthTokenValue, nonApiKeyKind } from "./provider-key.mjs";
+import { residentPaths } from "./residents.mjs";
+
+/** The per-resident models file's name in `<residentsDir>/<name>/`, and where the container reads it. */
+export const RESIDENT_MODELS_FILE = "models.json";
+export const RESIDENT_MODELS_CONTAINER_PATH = "/opt/pi-global/models.json";
+/** The one `apiKey` the copy keeps: a keyless endpoint's fixed, non-secret reference, whose value the worker writes. */
+const KEYLESS_API_KEY = "$PI_DISPATCH_KEYLESS";
+
+const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const refused = (reason) => ({ refused: reason });
+
+/** `<residentsDir>/<name>/models.json`. */
+export function residentModelsPath(residentsDir, name) {
+	return join(residentPaths(residentsDir, name).dir, RESIDENT_MODELS_FILE);
+}
+
+/** The overlay read once, its error kept, so `checkModelsKnown` and the rules below judge one read. */
+function overlayOnce(readOverlay) {
+	let read = null;
+	return () => {
+		read ??= (() => {
+			try {
+				return { value: readOverlay() };
+			} catch (error) {
+				return { error };
+			}
+		})();
+		if (read.error) throw read.error;
+		return read.value;
+	};
+}
+
+/**
+ * Whether the classifier `ref` names passes the question-grouping model's rule (`worker/src/question-group-runtime.mjs`):
+ * the catalog files it as a classifier (a custom overlay model of that id replaces it and is a chat model), its api is
+ * one the runner's bound prices, its input rate is finite, its output rate 0 and its context window known, which makes
+ * the input-only ceiling. The overlay's `modelOverrides` compose over it, as the grouping model's lookup composes them.
+ */
+function classifierAdmitted({ provider, model }, overlay, classifierOf) {
+	const entry = overlay?.providers?.[provider];
+	if (isOverlayModel(overlay, provider, model)) return false;
+	const base = classifierOf(provider, model);
+	if (!base) return false;
+	const override = isPlainObject(entry?.modelOverrides) && Object.hasOwn(entry.modelOverrides, model) ? entry.modelOverrides[model] : null;
+	const selected = { ...base, ...override, cost: { ...base.cost, ...override?.cost } };
+	return selected.type === "classifier" && runnerPricesApi(selected.api) && Number.isFinite(selected.cost?.input) && selected.cost.input >= 0 && selected.cost.output === 0 && Number.isSafeInteger(selected.contextWindow) && selected.contextWindow > 0;
+}
+
+/**
+ * Whether `entry`'s models may run, and its session model. PURE over `readOverlay` (the overlay's `models.json`,
+ * `readOverlayModels`; it may throw as that does) and the catalog lookups. Returns `{ ok: true, sessionModel }`, with
+ * `sessionModel` `{ provider, model }` or null, or `{ refused: reason }`:
+ *   - `model-unknown`: a model neither the catalog nor the overlay knows (Radius's `pi-decision` models among them), or
+ *     an overlay pi would not load;
+ *   - `model-overlay-unreadable`: the overlay could not be read for a reason a later read may clear;
+ *   - `model-fallback-unlisted`: a listed model declares a server-side fallback the list does not name;
+ *   - `model-unpriced`: a classifier outside the rule above, a chat model the runner's bound cannot price, or a model
+ *     that is neither (an image model, whose call is refused under any cap).
+ * A reference the catalog files as both a classifier and a chat model is held to both rules.
+ */
+export function residentModelAdmission(entry, { readOverlay = () => null, lookup = builtinModel, classifierOf = builtinClassifier } = {}) {
+	const refs = (entry?.models ?? []).map((ref) => ({ ref, ...splitModelEntry(ref) }));
+	if (refs.length === 0 || refs.some((r) => typeof r.provider !== "string")) return refused("model-unknown");
+	const read = overlayOnce(readOverlay);
+	const known = checkModelsKnown(refs.map((r) => ({ provider: r.provider, id: r.model })), { readOverlay: read });
+	if (known.unavailable) return refused("model-overlay-unreadable");
+	if (known.unknown) return refused("model-unknown");
+	if (known.fallbackUnlisted) return refused("model-fallback-unlisted");
+	const overlay = read();
+	let sessionModel = null;
+	for (const r of refs) {
+		const classifier = classifierOf(r.provider, r.model) !== null && !isOverlayModel(overlay, r.provider, r.model);
+		const chat = isBuiltinModel(r.provider, r.model, { chatOnly: true }) || isOverlayModel(overlay, r.provider, r.model);
+		if (!classifier && !chat) return refused("model-unpriced");
+		if (classifier && !classifierAdmitted(r, overlay, classifierOf)) return refused("model-unpriced");
+		if (chat) {
+			const status = failoverModelStatus(r.ref, { models: overlay, lookup });
+			if (status.reason === "model-unknown") return refused("model-unknown");
+			if (status.reason === "model-not-allowed") return refused("model-fallback-unlisted");
+			if (status.reason !== null) return refused("model-unpriced");
+			sessionModel ??= { provider: r.provider, model: r.model };
+		}
+	}
+	return { ok: true, sessionModel };
+}
+
+/**
+ * The provider keys of `entry`'s models, resolved now: `{ ok: true, keys, names }` (`keys` variable -> value, `names`
+ * the variables, sorted) or `{ refused: reason }`. Arguments:
+ *
+ *   resolveSecrets   the deployment's resolver (`makeSecretsResolver`), asked once with the entry's declared keys of its
+ *                    own providers and its profile; never asked when the entry declares none
+ *   overlayProfiles  the settings overlay's secret profiles, as a job's resolve is handed them
+ *   hostEnv, authFromPi, agentDir, readFile, forwardEnv, modelEndpoints  the host credential's inputs, a job's
+ *   keyNames         pi's variable list for a provider (`providerKeyCandidates`)
+ *
+ * Refusals: the resolver's own answers by the job's words (`secret-profile-unknown`, `secret-profile-ambiguous`,
+ * `secret-name-reserved`, `secret-unresolved`, `secret-resolver-unreachable`); `provider-unconfigured` for a provider
+ * with no declared key and no credential on the host, or a declared key that holds a subscription token; and
+ * `model-overlay-unreadable` when a custom provider's keyless endpoint could not be judged on this read. A host
+ * credential is never a subscription login: an OAuth token variable is left out, and with nothing else the provider is
+ * unconfigured.
+ */
+export async function resolveResidentModelKeys({ entry, resolveSecrets, overlayProfiles = {}, hostEnv = {}, authFromPi = false, agentDir, readFile, forwardEnv = [], modelEndpoints = null, keyNames = providerKeyCandidates, log = () => {} }) {
+	const providers = [...new Set((entry?.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => typeof p === "string"))];
+	const declared = declaredKeyFields(entry, providers, keyNames);
+	if (declared.withheld.length > 0) log("declared_key_withheld", { resident: entry.name, names: declared.withheld });
+	let secrets = {};
+	if (declared.fields.secrets !== undefined) {
+		const resolved = await resolveSecrets({ secrets: declared.fields.secrets, ...(declared.fields.secretsProfile ? { secretsProfile: declared.fields.secretsProfile } : {}) }, { overlayProfiles });
+		if (resolved?.profileUnknown) return refused("secret-profile-unknown");
+		if (resolved?.ambiguous) return refused("secret-profile-ambiguous");
+		if (resolved?.reserved !== undefined) return refused("secret-name-reserved");
+		if (resolved?.unresolved) return refused("secret-unresolved");
+		if (resolved?.unreachable) return refused("secret-resolver-unreachable");
+		if (resolved?.ok !== true) return refused("secret-unresolved");
+		secrets = resolved.secrets ?? {};
+	}
+	const keys = {};
+	for (const provider of providers) {
+		const name = declaredProviderKey({ provider, secrets: declared.fields.secrets ?? {} }, { forwardEnv });
+		if (name !== null) {
+			const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
+			if (typeof value !== "string" || value === "") return refused("secret-unresolved");
+			if (isOAuthTokenValue(provider, value)) {
+				log("resident_key_refused", { resident: entry.name, provider, name, why: "subscription-token" });
+				return refused("provider-unconfigured");
+			}
+			keys[name] = value;
+			continue;
+		}
+		let env;
+		try {
+			env = resolveProviderCredential({ provider, hostEnv, authFromPi, agentDir, ...(readFile ? { readFile } : {}), forwardEnv: [], modelEndpoints });
+		} catch (error) {
+			if (error?.piDispatchTransient === true) return refused("model-overlay-unreadable");
+			if (error?.piDispatchConfig !== true) throw error;
+			log("resident_key_refused", { resident: entry.name, provider, why: "no-credential" });
+			return refused("provider-unconfigured");
+		}
+		const usable = Object.entries(env).filter(([variable]) => nonApiKeyKind(variable) !== "oauth");
+		if (usable.length === 0) {
+			log("resident_key_refused", { resident: entry.name, provider, why: "subscription-login" });
+			return refused("provider-unconfigured");
+		}
+		for (const [variable, value] of usable) keys[variable] = value;
+	}
+	return { ok: true, keys, names: Object.keys(keys).sort() };
+}
+
+/**
+ * The per-resident `models.json`, from the overlay's (`readOverlayModels`' value), PURE: an object of the listed models'
+ * providers only, each provider entry with every field but `apiKey`, its `models` narrowed to the listed ids and its
+ * `modelOverrides` to the listed ids, or null when the overlay has no entry for any listed model's provider. The one
+ * `apiKey` kept is a keyless endpoint's fixed reference (`$PI_DISPATCH_KEYLESS`), which names no secret; every other
+ * is left out, since the keys reach the container by env.
+ */
+export function residentModelsJson(entry, overlay) {
+	const providers = overlay?.providers;
+	if (!isPlainObject(providers)) return null;
+	const listed = new Map();
+	for (const ref of entry?.models ?? []) {
+		const split = splitModelEntry(ref);
+		if (!split) continue;
+		if (!listed.has(split.provider)) listed.set(split.provider, new Set());
+		listed.get(split.provider).add(split.model);
+	}
+	const out = {};
+	for (const [provider, ids] of listed) {
+		if (!Object.hasOwn(providers, provider) || !isPlainObject(providers[provider])) continue;
+		const source = providers[provider];
+		const copy = {};
+		for (const [field, value] of Object.entries(source)) {
+			if (field === "apiKey") {
+				if (value === KEYLESS_API_KEY) copy.apiKey = value;
+				continue;
+			}
+			if (field === "models" && Array.isArray(value)) copy.models = value.filter((m) => isPlainObject(m) && ids.has(m.id));
+			else if (field === "modelOverrides" && isPlainObject(value)) copy.modelOverrides = Object.fromEntries(Object.entries(value).filter(([id]) => ids.has(id)));
+			else copy[field] = value;
+		}
+		Object.defineProperty(out, provider, { value: copy, enumerable: true });
+	}
+	return Object.keys(out).length === 0 ? null : { providers: out };
+}
+
+/**
+ * Write the per-resident copy (`residentModelsJson`'s value) to `<residentsDir>/<name>/models.json`, 0600, by a temp
+ * file and a rename, and answer its host path; with `json` null, remove a copy an earlier start left and answer null.
+ * Throws on a failure of the disk: a start whose models cannot be written does not happen.
+ */
+export function writeResidentModelsFile({ residentsDir, name, json, fs = nodeFs }) {
+	const path = residentModelsPath(residentsDir, name);
+	if (json === null) {
+		fs.rmSync(path, { force: true });
+		return null;
+	}
+	fs.mkdirSync(residentPaths(residentsDir, name).dir, { recursive: true, mode: 0o700 });
+	const tmp = `${path}.${process.pid}.tmp`;
+	fs.writeFileSync(tmp, `${JSON.stringify(json, null, 2)}\n`, { mode: 0o600 });
+	fs.renameSync(tmp, path);
+	return path;
+}
+
+/**
+ * The supervisor's model seam: `prepare(entry, { keys })`, asked at every start of a model-side resident, before its
+ * reservation. Answers `{ keys, names, sessionModel, modelsFile }` (`modelsFile` the host path of the copy, null
+ * without one) or `{ refused: reason }`. With `keys: false` (a keyless start after a spent hold) no key is resolved and
+ * none is answered, while the admission and the copy are as for any start. `readOverlay` reads the overlay's
+ * `models.json` at each call, so a rotated key and an edited overlay both reach the next container.
+ */
+export function makeResidentModelStart({ residentsDir, readOverlay = () => null, resolveSecrets, overlayProfiles = () => ({}), hostEnv = {}, authFromPi = false, agentDir, readFile, forwardEnv = [], endpoints = () => [], fs = nodeFs, log = () => {} }) {
+	return {
+		async prepare(entry, { keys: withKeys = true } = {}) {
+			const read = overlayOnce(readOverlay);
+			const admitted = residentModelAdmission(entry, { readOverlay: read });
+			if (admitted.refused) return admitted;
+			const overlay = read();
+			const resolved = withKeys ? await resolveResidentModelKeys({ entry, resolveSecrets, overlayProfiles: overlayProfiles() ?? {}, hostEnv, authFromPi, agentDir, readFile, forwardEnv, modelEndpoints: { endpoints: endpoints() ?? [], models: overlay }, log }) : { keys: {}, names: [] };
+			if (resolved.refused) return resolved;
+			let modelsFile;
+			try {
+				modelsFile = writeResidentModelsFile({ residentsDir, name: entry.name, json: residentModelsJson(entry, overlay), fs });
+			} catch (error) {
+				log("resident_models_unwritable", { resident: entry.name, code: typeof error?.code === "string" ? error.code : "error" });
+				return refused("residents-dir-unwritable");
+			}
+			return { keys: resolved.keys, names: resolved.names, sessionModel: admitted.sessionModel, modelsFile };
+		},
+	};
+}

@@ -4,12 +4,15 @@
  * whether the running egress proxy holds the residents' static rules. Nothing at all on a host that serves no resident.
  *
  * Words and counts only: the state and its closed reason, the segment, the heartbeat's age, the restarts inside the
- * crash-loop window, the stored pause's kind. Never a path, a value, or anything a resident wrote.
+ * crash-loop window, the stored pause's kind, and for a model-side resident one more line with today's hold, settled and
+ * held amounts. Never a path, a value, or anything a resident wrote.
  */
+
+import { formatMicros } from "./money.mjs";
 
 /** The next step for each closed refusal reason, as doctor's `fix`. A reason not listed points at docs/reasons.md. */
 const REFUSAL_FIX = Object.freeze({
-	"credentials-not-built": "this release runs residents that hold no credential: remove models, secrets, secretsProfile, dayHoldUsd, forge and secretFiles from the entry until credentials and spend ship",
+	"credentials-not-built": "a worker built without residents' credentials refused it: run this release on the entry's worker",
 	"egress-host-not-allowed": "add each host of the entry's egress to egress-allowlist.conf, or remove it from the entry",
 	"egress-provider-host": "a writer holds no model key: remove the provider's host from the entry's egress",
 	"private-endpoint-unknown": "declare the endpoint in private-endpoints.json, or remove it from the entry",
@@ -30,9 +33,40 @@ const REFUSAL_FIX = Object.freeze({
 	"lease-unreadable": "the worker could not reach Valkey to take the resident's lease",
 	"runtime-unavailable": "the venue's runtime did not answer; `pi-dispatch doctor` above says why",
 	"run-args-refused": "the worker would not build this resident's container on its venue: on Podman, check the job-user lines above (a resident runs keep-id and needs a user to map); then check the entry's folder and exchange paths",
+	"model-unknown": "list models the catalog or the overlay's models.json knows (a Radius decision model is not in the catalog), or fix models.json if pi would not load it",
+	"model-unpriced": "list a chat model the runner's cost bound can price, or a classifier priced on input only with a known context window: every resident call runs under its segment's cap",
+	"model-fallback-unlisted": "add the server-side fallbacks the listed model declares to the entry's models, or list another model",
+	"model-overlay-unreadable": "the overlay's models.json could not be read just now; the worker asks again",
+	"secret-profile-unknown": "declare the entry's secretsProfile in PI_SECRET_PROFILES or the settings overlay, with an executable resolver",
+	"secret-profile-ambiguous": "the entry's secretsProfile is declared both in PI_SECRET_PROFILES and in the settings overlay: keep one",
+	"secret-name-reserved": "a key the entry declares is on PI_FORWARD_ENV, so the deployment already sets it: remove one of the two",
+	"secret-unresolved": "run the profile's resolver by hand against each reference the entry declares: it refused one or printed nothing",
+	"secret-resolver-unreachable": "the profile's resolver could not reach its store just now; the worker asks again",
+	"provider-unconfigured": "declare the provider's API key in the entry's secrets, or set it in the worker's environment: a resident never takes a subscription login",
+	"dollar-cap": "a dollar window would not take the segment's reservation: wait for the window, or raise PI_DAILY_COST_USD, the folder's scoped row, its project's row or the model's row",
+	"budget-unreadable": "the worker could not reserve the segment's hold in Valkey; it starts nothing until it can",
+	"forge-profile-unknown": "declare the entry's forge.profile in PI_RENEWABLE_PROFILES (env only), with an executable resolver of your own GitHub App",
+	"forge-resolver-unreachable": "the renewable profile's resolver did not answer (exit 1, a timeout or a spawn fault); the worker asks again",
+	"forge-token-refused": "run the renewable resolver by hand with the resident's name: it must print one JSON object, an installation token (ghs_) of your own App and an expiresAt at most 65 minutes ahead; the worker's log line resident_forge_refused says which rule refused it",
+	"credential-expired": "the writer's token could not be renewed before it ran out: run the renewable resolver by hand; the worker starts it again once a start's resolve answers",
 });
 
 const ageWords = (ms) => (ms === null || ms === undefined ? null : ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
+const usd = (micros) => `$${formatMicros(micros)}`;
+
+/**
+ * Issue #1136: a model-side resident's spend today, from its day ledger (`readResidentDaySpend`, `read.spend[name]`):
+ * its day hold, what its segments settled and what the running one holds. A ledger that could not be read is said, never
+ * guessed.
+ */
+function spendLine(entry, spend) {
+	const head = `Resident ${entry.name}`;
+	const hold = Number.isSafeInteger(entry.dayHoldMicros) ? entry.dayHoldMicros : 0;
+	if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
+		return { ok: false, warn: true, label: `${head}: today's spend against its ${usd(hold)} day hold could not be read`, fix: "check Valkey: the supervisor keeps each model-side resident's day in resident:budget:<name>:<day>" };
+	}
+	return { ok: true, label: `${head}: today (UTC ${spend.day}) hold ${usd(hold)}, settled ${usd(spend.settledMicros)}, held ${usd(spend.heldMicros)}` };
+}
 
 /**
  * The lines. `entries` is the `residents` block, `workerName` this host's worker name, `read` what `readResidents`
@@ -55,6 +89,7 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		const paused = row?.paused ?? null;
 		if (status === null) {
 			checks.push({ ok: false, warn: true, label: `${head}: no status from its worker in the last day${paused ? ` (stored pause: ${paused.kind})` : ""}`, fix: `the worker named ${workerName} writes it every 5 s: check that it runs this release and reads this triggers file (PI_TRIGGERS_FILE)` });
+			if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
 			continue;
 		}
 		const beat = ageWords(status.heartbeatAgeMs);
@@ -68,6 +103,7 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		else if (status.state === "paused") checks.push({ ok: false, warn: true, label: `${head}: stopped after exit 2`, fix: `read its log (pi-dispatch resident logs ${entry.name}), fix the cause, then pi-dispatch resident resume ${entry.name}` });
 		else if (status.state === "elsewhere") checks.push({ ok: false, warn: true, label: `${head}: another worker holds its lease`, fix: `two workers carry the name ${workerName}: give each host its own PI_WORKER_NAME` });
 		else checks.push({ ok: true, label: `${head}: ${what}, ${facts}` });
+		if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
 	}
 	if (egress) {
 		if (egress.ok) checks.push({ ok: true, label: "Residents: the running egress proxy holds the residents' rules (a CONNECT to 443 of each resident's own hosts only)" });

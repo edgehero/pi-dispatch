@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { configError } from "./outcome.mjs";
+import { configError, COST_CAP, EXIT_INFRA, EXIT_POLICY, MODEL_NOT_ALLOWED, OVER_CAP_CAUSE } from "./outcome.mjs";
 
 /**
  * Resident mode (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT): the runner hosting one long-running pi extension command
@@ -23,7 +23,18 @@ import { configError } from "./outcome.mjs";
  *   - no activity or time limit is armed: the worker's heartbeat stands in for them, so a resident handed one of their
  *     variables is refused rather than quietly stopped as idle a few minutes into its day;
  *   - the backstop (`createResidentBackstop`): the worker says when the segment ends, and if no SIGTERM came by a minute
- *     after that, the runner writes its signed line and exits by itself, so a container whose worker died ends then.
+ *     after that, the runner writes its signed line and exits by itself, so a container whose worker died ends then;
+ *   - spend in segments (`residentExitFields`): the cap's own stop, a call on a model the entry does not list and the
+ *     turn budget each END the segment, on the resident's own reason and code, rather than abort a turn the command
+ *     outlives (run-job.mjs ends it itself, since a resident's command never returns to let the run decide);
+ *   - the keyless rest of a spent day (PI_RESIDENT_KEYLESS, `createKeylessRefusals`): no key, no session model and a cap
+ *     of 0, and a model call is answered with its refusal (the meter's hard stop, an error to the caller) WITHOUT ending
+ *     the segment, so the resident's code that needs no model runs on until the worker stops it (its heartbeat, 00:00
+ *     UTC). The refusals are counted on the exit line (`keylessRefused`) and said at most once a minute;
+ *   - no session model chosen for it (`hideSessionModelChoice`): with no PI_PROVIDER, pi would pick the first model with
+ *     a key, which on a classifier-only entry, or with a key a baked models.json carries, is a model the entry may not
+ *     list. Hidden from that one choice, the session keeps pi's placeholder and a turn is refused by pi's own prompt
+ *     check before anything is sent, as for a keyless resident.
  *
  * Every refusal here is a config error (exit 2, not retried): the worker built this environment, so a value it should
  * not hold is a defect that a retry would only meet again. The name and the beat file's path stay in the environment,
@@ -34,12 +45,38 @@ export const RESIDENT_ENV = "PI_RESIDENT";
 export const RESIDENT_NAME_ENV = "PI_RESIDENT_NAME";
 export const RESIDENT_HEARTBEAT_ENV = "PI_RESIDENT_HEARTBEAT";
 export const RESIDENT_SEGMENT_END_ENV = "PI_RESIDENT_SEGMENT_END_MS";
+/** "1" on a keyless container, the rest of a UTC day whose hold was spent: a model call is refused, never the segment's end. */
+export const RESIDENT_KEYLESS_ENV = "PI_RESIDENT_KEYLESS";
+/** How often the keyless refusals are said in the log, at most: a resident's code may retry a refused call all day. */
+export const RESIDENT_KEYLESS_SAY_MS = 60_000;
 /** The heartbeat folder's mount (the worker's `<residentsDir>/<name>/heartbeat/`, read-write); the beat file is in it. */
 export const RESIDENT_HEARTBEAT_DIR = "/run/pi-dispatch/heartbeat";
 /** How long past the segment's end the runner waits for the worker's SIGTERM before it ends the segment itself. */
 export const RESIDENT_BACKSTOP_GRACE_MS = 60_000;
 /** The exit line's reason when the backstop ended the segment (code 0: a restart, if anyone is left to read it). */
 export const RESIDENT_SEGMENT_BACKSTOP = "resident-segment-backstop";
+/**
+ * The resident's reasons for the three stops that end a segment (INT-RUNNER-EXIT-CODE-PROTOCOL, issue #1136), each read
+ * by the supervisor (worker/src/resident-supervisor.mjs) on a verified line with its code:
+ *   - `resident-hold-spent`, code 2: the cap had no room for the next call (the cost guard's `over-cap` or
+ *     `final-payload` refusal, a child's, or the settled spend past the cap), a PLANNED end: the supervisor settles and,
+ *     for the rest of the UTC day, starts the next container without the model key and with a cap of 0;
+ *   - `resident-model-unlisted`, code 2: a call on a model the entry does not list, refused before it was sent, a stop
+ *     a person resumes (`exit-2`);
+ *   - `resident-turns-spent`, code 1: the segment's turn budget (PI_MAX_TURNS) ran out, a restart, counted toward a
+ *     crash loop, never an `exit-2` pause.
+ */
+export const RESIDENT_HOLD_SPENT = "resident-hold-spent";
+export const RESIDENT_MODEL_UNLISTED = "resident-model-unlisted";
+export const RESIDENT_TURNS_SPENT = "resident-turns-spent";
+/**
+ * The cost guard's refusals that mean the cap had no room (outcome.mjs COST_REFUSALS): `over-cap`, and `final-payload`,
+ * the same verdict on the request as finally built. The others keep `cost-cap` and its code 2: `unboundable` is a call
+ * no bound can be put on, `external` a children's spend that could not be read, `turn` a call that fitted but met a
+ * wait it could not take. None of them says the hold is spent, and each needs a person, as the cost-cap stop of a
+ * displaced compat entry or an unmetered child does.
+ */
+export const RESIDENT_HOLD_SPENT_WHYS = Object.freeze(["over-cap", "final-payload"]);
 /**
  * The resident's own mounts (INT-RESIDENT-RUNTIME-CONTRACT, "Mounts"). Each is data its code or the worker writes, so
  * no configuration may be read from under one: the agent dir pi reads its extensions, models and credentials from, and
@@ -95,10 +132,10 @@ export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Whether this runner hosts a resident, read from the worker's environment: null for a job (PI_RESIDENT unset or
- * empty), else `{ name, heartbeat, segmentEndMs }`. Throws a config error for anything else.
+ * empty), else `{ name, heartbeat, segmentEndMs, keyless }`. Throws a config error for anything else.
  */
 export function readResidentMode(env = process.env) {
-	// env-internal PI_RESIDENT, PI_RESIDENT_NAME, PI_RESIDENT_HEARTBEAT, PI_RESIDENT_SEGMENT_END_MS: written by the worker into a resident's closed env map (INT-RESIDENT-RUNTIME-CONTRACT), refused as a forwarded or secret name; never a deployment setting.
+	// env-internal PI_RESIDENT, PI_RESIDENT_NAME, PI_RESIDENT_HEARTBEAT, PI_RESIDENT_SEGMENT_END_MS, PI_RESIDENT_KEYLESS: written by the worker into a resident's closed env map (INT-RESIDENT-RUNTIME-CONTRACT), refused as a forwarded or secret name; never a deployment setting.
 	const flag = env.PI_RESIDENT;
 	if (flag === undefined || flag === "") return null;
 	if (flag !== "1") throw configError(`invalid ${RESIDENT_ENV}: ${JSON.stringify(flag)} (want 1 or unset)`);
@@ -112,9 +149,31 @@ export function readResidentMode(env = process.env) {
 	if (typeof end !== "string" || !EPOCH_MS_RE.test(end) || !Number.isSafeInteger(Number(end))) {
 		throw configError(`invalid ${RESIDENT_SEGMENT_END_ENV} (want the segment's end in epoch milliseconds)`);
 	}
+	const keyless = env.PI_RESIDENT_KEYLESS;
+	if (keyless !== undefined && keyless !== "1") throw configError(`invalid ${RESIDENT_KEYLESS_ENV}: ${JSON.stringify(keyless)} (want 1 or unset)`);
 	const refused = RESIDENT_REFUSED_ENV.filter((key) => env[key] !== undefined);
 	if (refused.length > 0) throw configError(`a resident takes no job input, and this one was handed ${refused.join(", ")}`);
-	return Object.freeze({ name, heartbeat: heartbeat ?? null, segmentEndMs: Number(end) });
+	return Object.freeze({ name, heartbeat: heartbeat ?? null, segmentEndMs: Number(end), keyless: keyless === "1" });
+}
+
+/**
+ * The keyless rest of a spent day's count of refused model calls (issue #1136): `refused()` once per call the meter
+ * answered with its hard stop, `count()` for the exit line's `keylessRefused`. The first refusal is said at once
+ * (`resident_keyless_refused`, the count only) and later ones at most once every `sayMs`, by `now()`.
+ */
+export function createKeylessRefusals({ log = () => {}, now = Date.now, sayMs = RESIDENT_KEYLESS_SAY_MS } = {}) {
+	let count = 0;
+	let saidAt = null;
+	return {
+		refused() {
+			count += 1;
+			const t = now();
+			if (saidAt !== null && t - saidAt < sayMs) return;
+			saidAt = t;
+			log("resident_keyless_refused", { refused: count });
+		},
+		count: () => count,
+	};
 }
 
 /**
@@ -169,4 +228,39 @@ export function assertOutsideResidentMounts(paths, { realpath = realpathSync } =
 		const root = RESIDENT_MOUNT_ROOTS.find((mount) => real === mount || real.startsWith(`${mount}/`));
 		if (root !== undefined) throw configError(`a resident reads its extensions and models only from its image, and one of them resolves under ${root}`);
 	}
+}
+
+/**
+ * The exit line's fields as a resident writes them (issue #1136): `fields` as the job's own paths decided them, with the
+ * three stops that end a segment given the resident's reason and code (RESIDENT_HOLD_SPENT and its siblings above), and
+ * everything else as it was, the cost guard's `why` and numbers included. `stopCause` is the meter stop's `cause`
+ * (OVER_CAP_CAUSE: the settled spend passed the cap, a stop with no refusal of its own). The exit writer applies it to
+ * every line it writes in resident mode (exit-line.mjs `shape`), so the decided line, the caught line and the segment's
+ * own end agree, and the process exits with the line's code. Pure.
+ */
+export function residentExitFields(fields, { stopCause = null } = {}) {
+	const reason = fields?.reason;
+	if (reason === COST_CAP && (RESIDENT_HOLD_SPENT_WHYS.includes(fields.why) || (fields.why === undefined && stopCause === OVER_CAP_CAUSE))) return { ...fields, code: EXIT_POLICY, reason: RESIDENT_HOLD_SPENT };
+	if (reason === MODEL_NOT_ALLOWED) return { ...fields, code: EXIT_POLICY, reason: RESIDENT_MODEL_UNLISTED };
+	if (reason === "turn_budget") return { ...fields, code: EXIT_INFRA, reason: RESIDENT_TURNS_SPENT };
+	return fields;
+}
+
+/**
+ * Hide every model from pi's choice of a session model while `createAgentSession` runs, for a resident with no
+ * PI_PROVIDER (issue #1136): pi's `findInitialModel` takes the first model whose provider has a key (`getAvailableSnapshot`),
+ * which on a classifier-only entry, or with an `apiKey` in a baked models.json, is a model the entry may not list. An
+ * own property shadows the runtime's method for that one call and the returned function takes it away, so the session
+ * keeps pi's placeholder model and the runtime answers as before. Nothing else is touched: the meter wraps only the
+ * five model-calling methods, and a call the resident's code makes on any model still meets the model list.
+ */
+export function hideSessionModelChoice(modelRuntime) {
+	if (modelRuntime === null || typeof modelRuntime !== "object" || typeof modelRuntime.getAvailableSnapshot !== "function") throw new TypeError("hideSessionModelChoice: a model runtime");
+	const had = Object.hasOwn(modelRuntime, "getAvailableSnapshot");
+	const own = had ? modelRuntime.getAvailableSnapshot : undefined;
+	Object.defineProperty(modelRuntime, "getAvailableSnapshot", { value: () => [], configurable: true, writable: true, enumerable: false });
+	return () => {
+		if (had) Object.defineProperty(modelRuntime, "getAvailableSnapshot", { value: own, configurable: true, writable: true, enumerable: false });
+		else delete modelRuntime.getAvailableSnapshot;
+	};
 }

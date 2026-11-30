@@ -15,7 +15,7 @@ import { MINTED_TOKEN_VARS, RECEIVER_ONLY_VARS } from "./forges.mjs";
 import { SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS } from "./retention-sweep.mjs";
 import { ARTIFACTS_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN } from "./retention.mjs";
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
-import { parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
+import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, parseWaitProfiles } from "./wait-for.mjs";
 import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
@@ -688,6 +688,10 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// the same PI_SECRET_RESOLVER_ROOTS below for its overlay half, and timed by PI_SECRET_RESOLVE_TIMEOUT_MS: one
 		// call per job, so one timeout, never a multiple of it.
 		secretBundleProfiles: parseSecretBundleProfiles(env.PI_SECRET_BUNDLES),
+		// Issue #1136. A writer resident's renewable forge token resolvers, `name:absolute-path`, each printing
+		// `{ token, expiresAt }` for the operator's own GitHub App (secret-profiles.mjs says why it is its own variable).
+		// Env-only, never the overlay. Unset = a writer resident refuses its start as forge-profile-unknown.
+		renewableProfiles: parseRenewableProfiles(env.PI_RENEWABLE_PROFILES),
 		// The directories a resolver may live in. Default [] FAILS CLOSED exactly as dispatchRunRoots does, and
 		// for a sharper version of its reason: this bounds paths that can arrive from the settings overlay,
 		// which is not the reviewed artifact `triggers.json` is. Unset means the panel can declare no profile

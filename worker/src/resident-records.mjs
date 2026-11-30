@@ -31,8 +31,9 @@ export const RESIDENT_AUDIT_SUBDIR = "audit";
 /**
  * Why the supervisor ended a segment: the record's `reason`. `crashed` is the boot sweep's or the next lease holder's,
  * for a segment whose holder wrote no end (a lost lease's among them: a holder that lost its lease writes no record).
+ * `credential-expired` (issue #1136) is a writer's whose forge token could not be renewed before it ran out.
  */
-export const RESIDENT_SEGMENT_REASONS = Object.freeze(["segment-end", "hold-spent", "restart", "missed-heartbeat", "crash-loop", "exit-2", "paused", "kill-switch", "entry-changed", "entry-removed", "worker-stop", "crashed"]);
+export const RESIDENT_SEGMENT_REASONS = Object.freeze(["segment-end", "hold-spent", "restart", "missed-heartbeat", "crash-loop", "exit-2", "paused", "kill-switch", "entry-changed", "entry-removed", "worker-stop", "crashed", "credential-expired"]);
 /** What the exit line said of itself: signed with the container's key and read (`verified`), or not. */
 export const RESIDENT_EXIT_AUTH = Object.freeze(["verified", "unverified"]);
 /** A hold's settlement basis: each call with a verified line, else the whole reservation. */

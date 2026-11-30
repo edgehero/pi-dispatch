@@ -32,6 +32,7 @@ import {
 } from "../src/usage-meter.mjs";
 import * as usageMeter from "../src/usage-meter.mjs";
 import { COST_CAP, MODEL_NOT_ALLOWED, TOKEN_BUDGET } from "../src/outcome.mjs";
+import { NO_MODELS_VALUE } from "../src/config.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Importing the preload runs its top level, which does nothing without PI_DISPATCH_CHILD_LEDGER in this environment.
@@ -416,6 +417,17 @@ test("startChildMeter: the policy guard still decides first; a refused call writ
 	const { read } = await startIn({ install: fake.install, env: { PI_ALLOWED_MODELS: "fake/other" } });
 	const { guard } = fake.calls[0];
 	assert.equal(guard.admit({ method: "streamSimple", model: { provider: "fake", id: "m1" }, args: [] }), MODEL_NOT_ALLOWED);
+	assert.equal(read().totals.calls, 0);
+});
+
+test("startChildMeter (issue #1136): a resident that lists no models hands its children PI_ALLOWED_MODELS=none, and the child's guard refuses every model on it", async () => {
+	const fake = fakeInstall();
+	const { read } = await startIn({ install: fake.install, env: { PI_ALLOWED_MODELS: NO_MODELS_VALUE, PI_MAX_COST_MICROS: "0" } });
+	const { guard } = fake.calls[0];
+	for (const model of [{ provider: "fake", id: "m1" }, { provider: "openrouter", id: "nace-ai/drex-max" }, { provider: "none", id: "none" }]) {
+		assert.equal(guard.admit({ method: "streamSimple", model, args: [] }), MODEL_NOT_ALLOWED, `${model.provider}/${model.id}`);
+	}
+	assert.equal(read().metered, true, "a list the child parses: metered, and held to no model, never unrestricted");
 	assert.equal(read().totals.calls, 0);
 });
 

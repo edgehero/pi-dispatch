@@ -64,6 +64,14 @@ export const PROVIDER_STOP_REFUSAL = "provider-stop-refusal";
 export const COST_REFUSALS = Object.freeze(["unboundable", "external", "over-cap", "final-payload", "turn"]);
 
 /**
+ * The meter stop's `cause` (issue #1136) when the children hook stops a capped job because the settled spend, the
+ * runner's own and its children's, passed the cap (child-watch.mjs `judge`): the cap had no room left, as the guard's
+ * own `over-cap` and `final-payload` refusals say. A resident's segment then ends as its hold spent (resident.mjs
+ * `residentExitFields`). A stop's cause is never on the exit line.
+ */
+export const OVER_CAP_CAUSE = "over-cap";
+
+/**
  * The numbers of the refusal a `costRefusal` carries (issue #985), in this order: what the job had spent, what other
  * calls held in flight, the spend outside the refusing process's guard (its pi children's, or for a child the rest of
  * the job's) and the refused call's bound, each whole micro-dollars. The worker restates them (run-history.mjs

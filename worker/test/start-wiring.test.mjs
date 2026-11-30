@@ -8471,9 +8471,18 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	assert.deepEqual(reaped.slice(1), ["records", "audit", "feeds"], "one boot pass of each reaper");
 	const names = sweeps[0].reapers.map((r) => r.name);
 	assert.deepEqual(names.slice(names.indexOf("lifecycle_feed") + 1, names.indexOf("lifecycle_feed") + 4), ["resident_records", "resident_audit", "resident_feed"]);
-	// A credential field is refused before anything else, until credentials and spend are built.
-	const withModels = { ...args.entries().triage, models: ["openai/gpt-5.5"], dayHoldMicros: 1_000_000, dayHoldUsd: "1.00" };
-	assert.deepEqual(await args.preStart(withModels), { reason: "credentials-not-built", field: "models" });
+	// Both sides are built: an entry with models passes the first refusal and is held to the catalog (a Radius decision
+	// model is unknown to it), and a writer's forge field passes it too, its token resolved at its start.
+	const withModels = { ...args.entries().triage, models: ["openrouter/nace-ai/drex-max"], dayHoldMicros: 1_000_000, dayHoldUsd: "1.00", side: "model" };
+	assert.deepEqual(await args.preStart(withModels), null);
+	assert.deepEqual(await args.preStart({ ...withModels, models: ["radius/pi-decision"] }), { reason: "model-unknown", field: "models" });
+	assert.deepEqual(await args.preStart({ ...args.entries().triage, forge: { profile: "app", host: "github.com" }, side: "writer" }), null, "credentials-not-built is lifted for the writer side");
+	assert.equal(typeof args.spend?.open, "function", "the segments are wired");
+	assert.equal(typeof args.models?.prepare, "function", "and the model seam");
+	for (const method of ["prepare", "arm", "withdraw", "remove"]) assert.equal(typeof args.credentials?.[method], "function", `and the writer's credentials seam: ${method}`);
+	assert.equal(args.withdraw, undefined, "the stop's withdrawal is the credentials seam's own");
+	// A writer whose profile this deployment does not declare is refused at its start, before any resolver runs.
+	assert.deepEqual(await args.credentials.prepare({ ...args.entries().triage, forge: { profile: "undeclared", host: "github.com" }, side: "writer" }), { refused: "forge-profile-unknown" });
 	assert.equal(typeof args.readLease, "function", "the boot sweep reads who holds a lease");
 });
 

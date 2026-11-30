@@ -1027,14 +1027,28 @@ function rebuildResources(r) {
  * counter) only when the trigger set `run.maxSubscriptionUsd`. On the list so the record says what the `costNotional`
  * beside it was held to; nothing settles from it.
  *
+ * And `unansweredBoundMicros` and `inflightBoundMicros` (issue #1136), right after `costUnanswered`, which the cost guard
+ * writes there only on a RESIDENT's line (image/runner/src/usage-meter.mjs, "THE TWO BOUNDS"): in integer micro-dollars,
+ * what the calls counted `costUnanswered` still owe of their pre-call bounds above what the cap charged them, and the
+ * bounds held in flight when the line was written (the calls a SIGTERM cut), the children's included. A resident's
+ * segment settles by them (`DES-RESIDENT-SUPERVISOR`, "Settlement"), so on this list for the reason the floor counters
+ * are: dropped, they would read as an honest zero. The runner leaves `inflightBoundMicros` out when a call in flight holds
+ * no bound it knows, and `unansweredBoundMicros` out when a child cannot say what its unanswered calls owe; absent means
+ * unknown, never 0. A job's line never carries them, and a worker before them drops both.
+ *
  * And last `turnsWarned` and `timeWarned` (issue #1055), after `costWarned`: 1 when the warning at 70% of the turn limit,
  * or of the time limit, was queued for the agent, else 0. The runner writes `turnsWarned` on every run that watched the
  * turn limit (every run that loads the warnings, under a cap or not) and `timeWarned` on one the worker handed a time
  * limit (PI_JOB_MAX_MS). Not billing, like `costWarned`: they ride this block because it is the record's closed list of
  * the runner's numbers, and a sibling block would need a parser of its own. No settlement reads them, and they are no
  * floor counters. A worker before them drops both.
+ *
+ * And after them `keylessRefused` (issue #1136), which the runner writes last and only on a RESIDENT's keyless container
+ * (the rest of a UTC day whose hold was spent, PI_RESIDENT_KEYLESS): how many model calls it answered with its refusal
+ * rather than send, while its segment went on. Not billing, and no floor counter: such a container holds no key and a
+ * cap of 0. On the list so the record says why a keyless segment's code saw its calls fail. A worker before it drops it.
  */
-export const TOKEN_KEYS = Object.freeze(["input", "output", "total", "cost", "metered", "rootTotal", "otherTotal", "looseTotal", "sessions", "calls", "unresolved", "unpriced", "childTotal", "childProcesses", "unmeteredChildren", "costUnreported", "costNotional", "unpricedNotional", "costUnreportedNotional", "costCapMicros", "costRefused", "boundExceeded", "longContext", "costUnjudged", "costUnanswered", "modelRefused", "allowanceMicros", "costChargedMicros", "costLiftedMicros", "costWaited", "costWarned", "turnsWarned", "timeWarned"]);
+export const TOKEN_KEYS = Object.freeze(["input", "output", "total", "cost", "metered", "rootTotal", "otherTotal", "looseTotal", "sessions", "calls", "unresolved", "unpriced", "childTotal", "childProcesses", "unmeteredChildren", "costUnreported", "costNotional", "unpricedNotional", "costUnreportedNotional", "costCapMicros", "costRefused", "boundExceeded", "longContext", "costUnjudged", "costUnanswered", "unansweredBoundMicros", "inflightBoundMicros", "modelRefused", "allowanceMicros", "costChargedMicros", "costLiftedMicros", "costWaited", "costWarned", "turnsWarned", "timeWarned", "keylessRefused"]);
 
 /**
  * Rebuild the billed totals from a closed key list rather than passing the container's object through.
@@ -1048,7 +1062,7 @@ export const TOKEN_KEYS = Object.freeze(["input", "output", "total", "cost", "me
  * did not, and the asymmetry was an oversight rather than a decision.
  *
  * A key the runner omitted stays OMITTED rather than becoming null: the fallback shape legitimately
- * carries only five of the thirty-three (six with issue #1055's `turnsWarned`), and a null there would read as
+ * carries only five of the thirty-five (six with issue #1055's `turnsWarned`), and a null there would read as
  * "measured zero" for a number nobody measured. `typeof === "number"` rather than `Number.isFinite`, deliberately, so this narrows WHICH
  * KEYS survive and never which objects are admitted -- the admission gate above is unchanged.
  */

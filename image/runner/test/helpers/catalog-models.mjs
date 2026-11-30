@@ -22,6 +22,8 @@ export const AZURE_GPT_5_4 = Object.freeze({"id":"gpt-5.4","api":"azure-openai-r
 export const SONNET_4_5 = Object.freeze({"id":"claude-sonnet-4-5-20250929","api":"anthropic-messages","provider":"anthropic","baseUrl":"https://api.anthropic.com","cost":{"input":3,"output":15,"cacheRead":0.3,"cacheWrite":3.75},"contextWindow":200000,"maxTokens":64000});
 /** anthropic.json anthropic-messages chat:claude-fable-5 */
 export const FABLE_5 = Object.freeze({"id":"claude-fable-5","api":"anthropic-messages","provider":"anthropic","baseUrl":"https://api.anthropic.com","cost":{"input":10,"output":50,"cacheRead":1,"cacheWrite":12.5},"contextWindow":1000000,"maxTokens":128000,"compat":{"allowedFallbackModels":[{"provider":"anthropic","model":"claude-opus-4-8","cost":{"input":5,"output":25,"cacheRead":0.5,"cacheWrite":6.25}},{"provider":"anthropic","model":"claude-opus-5","cost":{"input":5,"output":25,"cacheRead":0.5,"cacheWrite":6.25}}]}});
+/** openrouter.json typesafe-system-one classifier:nace-ai/drex-max */
+export const DREX_MAX = Object.freeze({"id":"nace-ai/drex-max","api":"typesafe-system-one","provider":"openrouter","baseUrl":"https://openrouter.ai/api/v1","cost":{"input":0.06,"output":0,"cacheRead":0.06,"cacheWrite":0},"contextWindow":262144});
 /** Each fixture's row in the pinned catalog, as [provider, api, id]. CATALOG_ROWS is hand-written: the input. */
 export const CATALOG_ROWS = Object.freeze({
 	GPT_5_4: ["openai", "openai-responses", "gpt-5.4"],
@@ -31,4 +33,5 @@ export const CATALOG_ROWS = Object.freeze({
 	AZURE_GPT_5_4: ["azure", "azure-openai-responses", "gpt-5.4"],
 	SONNET_4_5: ["anthropic", "anthropic-messages", "claude-sonnet-4-5-20250929"],
 	FABLE_5: ["anthropic", "anthropic-messages", "claude-fable-5"],
+	DREX_MAX: ["openrouter", "typesafe-system-one", "nace-ai/drex-max"],
 });

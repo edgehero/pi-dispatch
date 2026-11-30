@@ -45,7 +45,7 @@ test("one line per resident this host serves: running with its segment, beat and
 	assert.match(checks[1].fix, /pi-dispatch resident resume labeler/);
 	const refused = residentDoctorChecks({ entries, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "refused", reason: "credentials-not-built" }) }], unreadable: null }, egress: null });
 	assert.equal(refused[0].label, "Resident triage: refused (credentials-not-built)");
-	assert.match(refused[0].fix, /remove models, secrets, secretsProfile, dayHoldUsd, forge and secretFiles/);
+	assert.match(refused[0].fix, /run this release on the entry's worker/);
 	assert.match(refused[1].label, /^Resident labeler: no status from its worker in the last day$/);
 });
 
@@ -54,6 +54,10 @@ test("every closed refusal reason has a fix; the proxy line says egress-off and 
 		const [line] = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "refused", reason }) }], unreadable: null }, egress: null });
 		assert.doesNotMatch(line.fix, /docs\/reasons\.md/, `${reason} has its own fix`);
 	}
+	// dollar-cap names every window a segment's reservation goes through: the deployment's, the folder's scoped row, the
+	// project's row and the model's row.
+	const [capped] = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "refused", reason: "dollar-cap" }) }], unreadable: null }, egress: null });
+	for (const row of [/PI_DAILY_COST_USD/, /scoped row/, /project's row/, /model's row/]) assert.match(capped.fix, row);
 	const off = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [], unreadable: null }, egress: { ok: false, reason: "egress-off" } });
 	assert.equal(off.at(-1).label, "Residents: refused while PI_EGRESS=0");
 	const stale = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [], unreadable: null }, egress: { ok: false, reason: "egress-not-ready", why: "include-predates-residents" } });
@@ -134,4 +138,17 @@ test("doctor's residents' share: every assigned resident not stored as paused, e
 	assert.deepEqual(share, { memMiB: 1024, cpuCenti: 50, count: 1, names: ["triage"], assigned: 2, basis: "stored" });
 	assert.deepEqual(doctorResidentShare(entries, "mini2", null), { memMiB: 2048, cpuCenti: 100, count: 2, names: ["triage", "labeler"], assigned: 2, basis: "assigned" });
 	assert.equal(doctorResidentShare(entries, "mini9", null).assigned, 0);
+});
+
+test("a model-side resident gets one more line: today's hold, what its segments settled and what the running one holds; a ledger that could not be read is said (#1136)", () => {
+	const model = validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4" }, labeler: { purpose: "p", image: IMAGE, command: "/label", folder: "/srv/labeler", worker: "mini2", venue: "local", heartbeat: false } }, "t.json");
+	const read = (spend) => ({ residents: [{ name: "triage", paused: null, status: status({ state: "running" }) }, { name: "labeler", paused: null, status: status({ state: "running" }) }], unreadable: null, spend });
+	const lines = residentDoctorChecks({ entries: model, workerName: "mini2", read: read({ triage: { day: "2026-11-30", settledMicros: 1_250_000, heldMicros: 500_000 } }), egress: null });
+	assert.deepEqual(lines.map((l) => l.label), ["Resident triage: running, 0 restarts in the window", "Resident triage: today (UTC 2026-11-30) hold $4.00, settled $1.25, held $0.50", "Resident labeler: running, no heartbeat, 0 restarts in the window"], "one spend line, for the model side only");
+	assert.equal(lines[1].ok, true);
+	const unread = residentDoctorChecks({ entries: model, workerName: "mini2", read: read({ triage: { day: "2026-11-30", unreadable: "ETIMEDOUT" } }), egress: null });
+	assert.equal(unread[1].label, "Resident triage: today's spend against its $4.00 day hold could not be read");
+	assert.equal(unread[1].warn, true);
+	const none = residentDoctorChecks({ entries: model, workerName: "mini2", read: { residents: [], unreadable: null }, egress: null });
+	assert.equal(none.filter((l) => l.label.startsWith("Resident triage")).length, 2, "with no status from its worker, still its spend line");
 });

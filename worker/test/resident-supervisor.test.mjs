@@ -5,10 +5,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
-import { RESIDENT_LEASE_TTL_MS, RESIDENT_SELF_FENCE_MS } from "../src/resident-lease.mjs";
+import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, RESIDENT_SELF_FENCE_MS } from "../src/resident-lease.mjs";
 import { residentStatusRow } from "../src/resident-state.mjs";
 import { makeResidentRunner } from "../src/resident-container.mjs";
 import { validateResidents } from "../src/residents.mjs";
+import { EventEmitter } from "node:events";
+import { CREDENTIAL_STOP_BEFORE_MS } from "../src/credential-refresh.mjs";
+import { FIELD_SEP, makeImagePreflight } from "../src/image-preflight.mjs";
+import { RESIDENT_REVOKE_BOUND_MS, makeResidentCredentials } from "../src/resident-credentials.mjs";
 
 // The resident supervisor (issue #1136, DES-RESIDENT-SUPERVISOR) driven through fakes with an ordered call log: the start
 // order, the one stop order, the self-fence that writes nothing, restarts with backoff, the crash loop, exit 2, the kill
@@ -18,6 +22,8 @@ import { validateResidents } from "../src/residents.mjs";
 const T0 = Date.parse("2026-11-29T12:00:00.000Z");
 const IMAGE = `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`;
 const block = (over = {}, extra = {}) => validateResidents({ triage: { purpose: "triage the inbox", image: IMAGE, command: "/triage --watch", folder: "/srv/triage", worker: "mini2", venue: "local", ...over }, ...extra }, "triggers.json");
+/** A model-side entry (issue #1136): a decision model and a chat model under a $4 day hold. */
+const modelBlock = (over = {}) => block({ models: ["openrouter/nace-ai/drex-max", "anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" }, ...over });
 
 /** A container handle the test ends by hand: `finish(code, line)`. */
 function fakeHandle() {
@@ -32,9 +38,9 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null } = {}) {
 	const calls = [];
-	const h = { calls, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], segments: 0, reserved: null, openRecords: {} };
+	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null };
 	const lease = {
 		async acquire() {
 			calls.push(["lease-acquire"]);
@@ -68,21 +74,24 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		},
 		async pushSegment(l, name, fields) {
 			calls.push(["segment-push", fields.segment, fields.reason]);
+			h.pushed.push(fields);
 			return { ok: true };
 		},
 	};
 	const venue = {
 		venue: "local",
 		bin: "docker",
-		async options() {
+		async options(entry) {
 			calls.push(["options"]);
+			if (h.options) return h.options(entry);
 			return { user: null, relabel: false, cgroupParent: "piresident.slice" };
 		},
 		check() {
 			if (h.checkThrows) throw new Error("resident run: a podman resident runs keep-id, which needs a user");
 		},
-		run({ entry, segment, segmentEndMs }) {
+		run({ entry, segment, segmentEndMs, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null }) {
 			calls.push(["run", entry.name, segment, segmentEndMs]);
+			h.runArgs.push({ sessionModel, maxCostMicros, keys, modelsFile, ...(keyless ? { keyless } : {}), ...(forgeToken !== null ? { forgeToken } : {}) });
 			const handle = fakeHandle();
 			h.handles.push(handle);
 			return handle;
@@ -93,13 +102,13 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			h.handles.at(-1)?.finish(143, { event: "exit", code: 143, reason: "terminated" });
 			return { stopped: true };
 		},
-		listContainers: async () => [],
+		listContainers: async () => h.listed ?? [],
 		listNetworks: async () => [],
 	};
 	const egress = {
 		armed: true,
 		ready: async () => (calls.push(["egress-ready"]), { ok: true }),
-		open: async (v, entry) => (calls.push(["egress-open", entry.name]), { ok: true }),
+		open: async (v, entry) => (calls.push(["egress-open", entry.name]), { ok: h.egressOpenFails !== true }),
 		close: async (v, name) => calls.push(["egress-close", name]),
 		reattach: async () => (calls.push(["egress-reattach"]), { reattached: false, ok: true }),
 	};
@@ -107,15 +116,17 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		open: (fields) => {
 			h.segments += 1;
 			calls.push(["record-open", h.segments]);
+			h.recordFields.push(fields);
 			h.openRecords[h.segments] = { segment: h.segments, startedAt: fields.startedAt, stoppedAt: null };
 			return { segment: h.segments };
 		},
-		close: (name, segment, { reason, exitAuth }) => {
+		close: (name, segment, { reason, exitAuth, hold }) => {
 			calls.push(["record-close", segment, reason, exitAuth]);
+			h.closeFields.push({ segment, reason, hold });
 			h.openRecords[segment] = { ...h.openRecords[segment], stoppedAt: "x" };
 		},
 		current: () => (h.segments === 0 ? null : h.segments),
-		read: (name, segment) => h.openRecords[segment] ?? null,
+		read: (name, segment) => (h.openRecords[segment] ? { hold: null, ...h.openRecords[segment] } : null),
 		discard: (name, segment) => {
 			calls.push(["record-discard", segment]);
 			delete h.openRecords[segment];
@@ -133,7 +144,38 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		residentFits: (extra) => (calls.push(["budget-fits", extra?.memMiB ?? null]), budgetFits ? { fits: true } : { fits: false, why: "memory" }),
 		refresh: () => calls.push(["budget-refresh"]),
 	};
+	// The spend seams (issue #1136): a reservation of `h.remaining` per segment, its keys rotated at every start.
+	const moneySeams = {
+		spend: {
+			async open(entry, t) {
+				calls.push(["spend-open", new Date(t).toISOString().slice(0, 10)]);
+				if (h.openAnswer) return h.openAnswer(entry, t);
+				h.seq += 1;
+				return { hold: { day: new Date(t).toISOString().slice(0, 10), seq: h.seq, reservedMicros: h.remaining, dollarHold: { amountMicros: h.remaining, keys: [], ledgers: [] }, jobCost: [], models: [] }, cap: h.remaining, todayMicros: h.remaining };
+			},
+			async settle(name, hold, result) {
+				calls.push(["spend-settle", hold.seq, result === null ? null : result?.verified === true]);
+				return h.settleAnswer ?? { settledMicros: 400_000, basis: "per-call", state: "settled", day: hold.day, todayMicros: 400_000 };
+			},
+			async release(name, hold) {
+				calls.push(["spend-release", hold.seq]);
+			},
+			async walk() {
+				calls.push(["spend-walk"]);
+				return h.walkAnswer ?? { settled: [] };
+			},
+		},
+		models: {
+			async prepare(entry, { keys }) {
+				calls.push(["models-prepare", keys]);
+				if (h.prepareAnswer) return h.prepareAnswer;
+				if (keys) h.keyStart += 1;
+				return { keys: keys ? { OPENROUTER_API_KEY: `sk-test-start-${h.keyStart}` } : {}, names: keys ? ["OPENROUTER_API_KEY"] : [], sessionModel: keys ? { provider: "anthropic", model: "claude-sonnet-5-5" } : null, modelsFile: null };
+			},
+		},
+	};
 	const sup = makeResidentSupervisor({
+		...(money ? moneySeams : {}),
 		entries: () => h.entries,
 		workerName: "mini2",
 		venues: { local: venue },
@@ -148,7 +190,9 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			return h.kill;
 		},
 		preStart: async (entry) => (calls.push(["pre-start", entry.name]), h.preStart),
-		withdraw: async () => calls.push(["withdraw"]),
+		// The writer side (issue #1136): a credentials seam built over this harness's log, whose own withdrawal then leads
+		// every stop; without one, the fake withdrawal is logged.
+		...(credentials ? { credentials: credentials(h) } : { withdraw: async () => (calls.push(["withdraw"]), h.onWithdraw?.()) }),
 		residentsDir,
 		maxTurns: 30,
 		now: () => h.t,
@@ -251,14 +295,32 @@ test("a lost lease fences itself: withdraw, stop, grant and network, and NOTHING
 	assert.deepEqual(h.calls.find((c, i) => i >= from && c[0] === "stop"), ["stop", "pi-resident-triage", RESIDENT_FENCE_GRACE_S], "the fence's stop takes the short grace");
 	assert.equal(RESIDENT_FENCE_GRACE_S, 5);
 	assert.equal(h.sup.snapshot()[0].state, "elsewhere");
-	// A holder whose renews only stopped answering (no "lost") fences once `heldFor` says 15 s passed.
+	// A holder whose renews only stopped answering (no "lost") fences once `heldFor` says 15 s passed, at once and with
+	// no last renew, so the fence never waits a renew's bound.
 	const g = harness();
 	await g.sup.boot();
 	g.heldFor = false;
 	g.t += RESIDENT_TICK_MS;
 	const was = g.calls.length;
 	await g.sup.tick();
-	assert.deepEqual(g.names(was), ["lease-renew", "withdraw", "stop", "egress-close", "budget-refresh"]);
+	assert.deepEqual(g.names(was), ["withdraw", "stop", "egress-close", "budget-refresh"]);
+});
+
+test("a stop whose lease lapses part-way leaves the rest to the fence: the short grace, the network, and nothing written (#1136)", async () => {
+	const h = harness();
+	await h.sup.boot();
+	h.pauses.triage = { by: "cli@mini2", at: new Date(T0).toISOString(), kind: "person" };
+	// The withdrawal that leads the person's stop takes long enough for the lease to lapse.
+	h.onWithdraw = () => {
+		h.heldFor = false;
+		h.onWithdraw = null;
+	};
+	h.t += RESIDENT_TICK_MS;
+	const from = h.calls.length;
+	await h.sup.tick();
+	assert.deepEqual(h.names(from), ["lease-renew", "withdraw", "withdraw", "stop", "egress-close", "budget-refresh"], "the fence's steps, and no record, summary, audit or status");
+	assert.deepEqual(h.calls.find((c, i) => i >= from && c[0] === "stop"), ["stop", "pi-resident-triage", RESIDENT_FENCE_GRACE_S]);
+	assert.equal(h.sup.snapshot()[0].state, "elsewhere");
 });
 
 test("the next holder records a segment this host left open as crashed, once it holds the lease, before it starts fresh (#1136)", async () => {
@@ -353,7 +415,7 @@ test("exit 2 is stopped as exit-2 and never restarted until a person resumes it,
 		await h.sup.tick();
 		assert.equal(h.calls.filter((c) => c[0] === "run").length, 1, "not restarted");
 	}
-	const spent = harness();
+	const spent = harness({ entries: modelBlock(), money: true });
 	await spent.sup.boot();
 	spent.handles.at(-1).finish(2, { event: "exit", code: 2, reason: "resident-hold-spent" });
 	await flush();
@@ -744,9 +806,185 @@ test("a step that throws is logged with the error's class, never its message (#1
 	assert.deepEqual(failed, ["resident_step_failed", { name: "triage", code: "error", error: "TypeError" }]);
 });
 
-test("the self-fence's arithmetic: a fence starts at most 15 s plus one tick after the last renew, and its 5 s grace still ends inside the 30 s lease (#1136)", () => {
-	assert.ok(RESIDENT_SELF_FENCE_MS + RESIDENT_TICK_MS + RESIDENT_FENCE_GRACE_S * 1000 < RESIDENT_LEASE_TTL_MS, `${RESIDENT_SELF_FENCE_MS} + ${RESIDENT_TICK_MS} + ${RESIDENT_FENCE_GRACE_S * 1000} < ${RESIDENT_LEASE_TTL_MS}`);
-	assert.deepEqual([RESIDENT_SELF_FENCE_MS, RESIDENT_TICK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_LEASE_TTL_MS], [15_000, 5_000, 5, 30_000]);
+test("the self-fence's arithmetic: a fence starts at most 15 s plus one tick after the last renew, and with a writer's withdrawal's bounded wait its 5 s grace still ends inside the 30 s lease (#1136)", () => {
+	assert.ok(RESIDENT_SELF_FENCE_MS + RESIDENT_TICK_MS + RESIDENT_REVOKE_BOUND_MS + RESIDENT_FENCE_GRACE_S * 1000 < RESIDENT_LEASE_TTL_MS, `${RESIDENT_SELF_FENCE_MS} + ${RESIDENT_TICK_MS} + ${RESIDENT_REVOKE_BOUND_MS} + ${RESIDENT_FENCE_GRACE_S * 1000} < ${RESIDENT_LEASE_TTL_MS}`);
+	assert.deepEqual([RESIDENT_SELF_FENCE_MS, RESIDENT_TICK_MS, RESIDENT_REVOKE_BOUND_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_LEASE_TTL_MS], [15_000, 5_000, 2_000, 5, 30_000]);
+});
+
+/**
+ * THE GUARD's rig (issue #1136): two residents, `triage` (model side, its settlement the test's) and `sorter`, each with
+ * a lease of its own on the test's clock (`heldFor` counts from its last good acquire or renew), the supervisor's two
+ * timers captured so the test fires the guard's by hand, and an ordered log stamped with the clock.
+ */
+function guardRig({ settle = null, writeStatus = null } = {}) {
+	const r = { t: T0, calls: [], intervals: [], handles: {}, leases: {} };
+	const log = (...entry) => r.calls.push([...entry, r.t]);
+	const leaseFor = (name) =>
+		(r.leases[name] ??= (() => {
+			const l = { confirmedAt: null, renewFails: false };
+			return Object.assign(l, {
+				async acquire() {
+					log("acquire", name);
+					l.confirmedAt = r.t;
+					return { held: true, value: `1:mini2:${name}`, generation: 1 };
+				},
+				async renew() {
+					log("renew", name);
+					if (l.renewFails) return { ok: false, lost: false, unreadable: "ETIMEDOUT" };
+					l.confirmedAt = r.t;
+					return { ok: true };
+				},
+				async release() {
+					return { ok: true };
+				},
+				heldFor: (ms = RESIDENT_SELF_FENCE_MS) => l.confirmedAt !== null && r.t - l.confirmedAt < ms,
+				generation: () => 1,
+				value: () => `1:mini2:${name}`,
+			});
+		})());
+	const entries = validateResidents(
+		{
+			triage: { purpose: "triage the inbox", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false, models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } },
+			sorter: { purpose: "sort the queue", image: IMAGE, command: "/sorter", folder: "/srv/sorter", worker: "mini2", venue: "local", heartbeat: false },
+		},
+		"triggers.json",
+	);
+	r.sup = makeResidentSupervisor({
+		entries: () => entries,
+		workerName: "mini2",
+		venues: {
+			local: {
+				options: async () => ({}),
+				run: ({ entry }) => {
+					log("run", entry.name);
+					r.handles[entry.name] = fakeHandle();
+					return r.handles[entry.name];
+				},
+				async stop(container, { graceSeconds } = {}) {
+					log("stop", container, graceSeconds ?? null);
+					const name = container.replace("pi-resident-", "");
+					r.handles[name]?.finish(143, { event: "exit", code: 143, reason: "terminated" });
+					return { stopped: true };
+				},
+				listContainers: async () => [],
+				listNetworks: async () => [],
+			},
+		},
+		leaseFor,
+		state: {
+			readPauses: async () => ({ pauses: {}, unreadable: null }),
+			async writeStatus(l, name, fields) {
+				log("status", name, fields.state);
+				return writeStatus ? writeStatus(name, fields) : { ok: true };
+			},
+			async pushSegment(l, name) {
+				log("segment-push", name);
+				return { ok: true };
+			},
+			async setPaused(name, { kind }) {
+				log("set-paused", name, kind);
+				return { ok: true };
+			},
+		},
+		egress: { armed: true, ready: async () => ({ ok: true }), open: async () => ({ ok: true }), close: async (v, name) => log("egress-close", name), reattach: async () => ({ ok: true }) },
+		records: { open: () => ({ segment: 1 }), close: (name) => log("record-close", name), current: () => null, read: () => null, discard: () => true },
+		audit: { append: (row) => log("audit", row.name, row.event) },
+		isPaused: async () => false,
+		withdraw: async (slot) => log("withdraw", slot.name),
+		spend: {
+			open: async (entry, t) => ({ hold: { day: new Date(t).toISOString().slice(0, 10), seq: 1, reservedMicros: 1_000, dollarHold: { amountMicros: 1_000, keys: [], ledgers: [] }, jobCost: [], models: [] }, cap: 1_000, todayMicros: 1_000 }),
+			async settle(name, hold) {
+				log("spend-settle", name);
+				return settle ? settle(name, hold) : { settledMicros: 1_000, basis: "reservation", state: "settled", day: hold.day, todayMicros: 1_000 };
+			},
+			release: async () => {},
+			walk: async () => ({ settled: [] }),
+		},
+		models: { prepare: async () => ({ keys: { OPENROUTER_API_KEY: "sk-test-rig" }, names: ["OPENROUTER_API_KEY"], sessionModel: { provider: "openrouter", model: "nace-ai/drex-max" }, modelsFile: null }) },
+		residentsDir: tempDir("resident-guard-"),
+		maxTurns: 30,
+		now: () => r.t,
+		timers: { setInterval: (fn, ms) => (r.intervals.push({ fn, ms }), { unref() {} }), clearInterval: () => {} },
+	});
+	/** THE GUARD's own timer, fired by hand: the one the supervisor armed with the renew period. */
+	r.guard = async () => {
+		const timer = r.intervals.find((i) => i.ms === RESIDENT_LEASE_RENEW_MS && i === r.intervals[0]);
+		timer.fn();
+		for (let i = 0; i < 20; i++) await flush();
+	};
+	r.since = (from) => r.calls.slice(from);
+	return r;
+}
+
+test("THE GUARD runs on its own timer: a step hung in a settlement that never answers holds back no renew of another resident and no fence of its own; resumed, the step writes nothing (#1136)", async () => {
+	let answer;
+	const hung = new Promise((resolve) => (answer = resolve));
+	const r = guardRig({ settle: () => hung });
+	await r.sup.boot();
+	assert.equal(r.intervals[0].ms, RESIDENT_LEASE_RENEW_MS, "the guard's timer is armed first, before the first tick");
+	assert.deepEqual(r.calls.filter((c) => c[0] === "run").map((c) => c[1]).sort(), ["sorter", "triage"]);
+	// triage's container crashes; the next tick's step for it settles, and the settlement never answers.
+	r.handles.triage.finish(1, null, false);
+	await flush();
+	r.t += RESIDENT_TICK_MS;
+	const ticking = r.sup.tick();
+	for (let i = 0; i < 20; i++) await flush();
+	assert.ok(r.calls.some((c) => c[0] === "spend-settle" && c[1] === "triage"), "the step is in its settlement");
+	assert.equal(await Promise.race([ticking.then(() => "ended"), flush().then(() => "running")]), "running", "and the tick with it");
+	// From here triage's Valkey answers no renew, while sorter's does. Its last good renew was this tick's.
+	r.leases.triage.renewFails = true;
+	const lastGood = r.leases.triage.confirmedAt;
+	let fencedAt = null;
+	for (let i = 1; i <= 6; i++) {
+		r.t += RESIDENT_LEASE_RENEW_MS;
+		const from = r.calls.length;
+		await r.guard();
+		assert.ok(r.since(from).some((c) => c[0] === "renew" && c[1] === "sorter" && c.at(-1) === r.t), `sorter renewed at guard tick ${i}, the step still hung`);
+		if (fencedAt === null && r.since(from).some((c) => c[0] === "withdraw" && c[1] === "triage")) fencedAt = r.t;
+	}
+	assert.ok(fencedAt !== null, "triage was fenced while its step hung");
+	assert.ok(fencedAt - lastGood >= RESIDENT_SELF_FENCE_MS && fencedAt - lastGood <= RESIDENT_SELF_FENCE_MS + RESIDENT_LEASE_RENEW_MS, `the fence started ${fencedAt - lastGood} ms after the last good renew`);
+	assert.ok(r.calls.some((c) => c[0] === "egress-close" && c[1] === "triage" && c.at(-1) === fencedAt), "its egress closed by the fence");
+	assert.equal(r.sup.snapshot().find((row) => row.name === "triage").state, "elsewhere");
+	// The settlement answers at last: the step resumes behind the lapsed lease and writes nothing.
+	const resumed = r.calls.length;
+	answer({ settledMicros: 1_000, basis: "reservation", state: "settled", day: "2026-11-29", todayMicros: 1_000 });
+	await ticking;
+	const after = r.since(resumed).filter((c) => c[1] === "triage").map((c) => c[0]);
+	assert.deepEqual(after.filter((n) => ["record-close", "segment-push", "audit", "status", "set-paused", "run"].includes(n)), [], `nothing written after the fence: ${after}`);
+});
+
+test("THE GUARD fences a resident whose step is busy with its container running: withdraw, the container stopped with the fence's 5 s grace, egress closed, inside the 30 s lease; the other resident renews throughout (#1136)", async () => {
+	let hangTriage = false;
+	let release;
+	const hung = new Promise((resolve) => (release = resolve));
+	const r = guardRig({ writeStatus: (name) => (name === "triage" && hangTriage ? hung : { ok: true }) });
+	await r.sup.boot();
+	// triage's next status write never answers: its step hangs with its container running.
+	hangTriage = true;
+	r.t += RESIDENT_TICK_MS;
+	const ticking = r.sup.tick();
+	for (let i = 0; i < 20; i++) await flush();
+	assert.ok(r.calls.some((c) => c[0] === "status" && c[1] === "triage" && c.at(-1) === r.t), "triage's step is in its status write");
+	r.leases.triage.renewFails = true;
+	const lastGood = r.leases.triage.confirmedAt;
+	for (let i = 1; i <= 5; i++) {
+		r.t += RESIDENT_LEASE_RENEW_MS;
+		const from = r.calls.length;
+		await r.guard();
+		assert.ok(r.since(from).some((c) => c[0] === "renew" && c[1] === "sorter"), `sorter renewed at guard tick ${i}`);
+	}
+	const fence = r.calls.filter((c) => c[1] === "triage" || c[1] === "pi-resident-triage").filter((c) => ["withdraw", "stop", "egress-close"].includes(c[0]));
+	assert.deepEqual(fence.map((c) => c.slice(0, -1)), [["withdraw", "triage"], ["stop", "pi-resident-triage", RESIDENT_FENCE_GRACE_S], ["egress-close", "triage"]], "the fence's order, with its short grace");
+	const started = fence[0].at(-1);
+	assert.ok(started - lastGood <= RESIDENT_SELF_FENCE_MS + RESIDENT_LEASE_RENEW_MS, `started ${started - lastGood} ms after the last good renew`);
+	assert.equal(RESIDENT_SELF_FENCE_MS + RESIDENT_LEASE_RENEW_MS + RESIDENT_REVOKE_BOUND_MS + RESIDENT_FENCE_GRACE_S * 1000, 27_000, "15 + 5 + 2 + 5 whatever a step does");
+	assert.ok(27_000 < RESIDENT_LEASE_TTL_MS);
+	assert.ok(!r.calls.some((c) => c[0] === "stop" && c[1] === "pi-resident-sorter"), "sorter kept running");
+	const resumed = r.calls.length;
+	release({ ok: true });
+	await ticking;
+	assert.deepEqual(r.since(resumed).filter((c) => c[1] === "triage" && ["record-close", "segment-push", "audit", "run"].includes(c[0])), [], "the resumed step writes nothing");
 });
 
 test("no start row is written for a start a later step refused: a network that could not be made writes none (#1136)", async () => {
@@ -771,7 +1009,7 @@ test("no start row is written for a start a later step refused: a network that c
 	assert.equal(sup.snapshot()[0].reason, "egress-not-ready");
 });
 
-test("the lease is asked once more right before the container: a fence that lapsed since the step began starts nothing, and what was made is closed (#1136)", async () => {
+test("the lease is asked once more right before the container: a fence that lapsed since the step began starts nothing, writes nothing, and removes the network it made, the fence's way (#1136)", async () => {
 	const h = harness();
 	// The lease lapses while the record is being opened, after every earlier check passed.
 	const opened = [];
@@ -800,7 +1038,9 @@ test("the lease is asked once more right before the container: a fence that laps
 		timers: { setInterval: () => null, clearInterval: () => {} },
 	});
 	await sup.boot();
-	assert.deepEqual(h.names(), ["egress-open", "record-open", "egress-close", "record-discard"], "no start row and no container behind a lapsed fence");
+	// What was made goes the fence's way (the network), and nothing is written: no start row, no record discarded, no
+	// container. The record is the next holder's to close as crashed.
+	assert.deepEqual(h.names(), ["egress-open", "record-open", "egress-close"], "no start row and no container behind a lapsed fence");
 });
 
 test("one tick at a time: a tick while one runs is skipped; a stop waits for the tick in flight, and nothing starts or restarts once it began (#1136)", async () => {
@@ -1071,4 +1311,380 @@ test("every reason a resident is refused for, by the supervisor or the wiring, i
 	for (const m of wiring.matchAll(/"(image-missing|image-capability|runtime-unavailable)"/g)) words.add(m[1]);
 	assert.ok(words.size >= 10, [...words].join(" "));
 	for (const word of words) assert.ok(RESIDENT_REFUSAL_REASONS.includes(word), word);
+});
+
+// ── spend in segments (issue #1136, the model side) ──────────────────────────────────────────────────────────────────
+
+test("a model-side start resolves its keys and reserves its hold before anything is made for the container; the reservation is its cap and the keys go in its env (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	await h.sup.boot();
+	assert.deepEqual(h.names(), ["lease-acquire", "spend-walk", "pre-start", "egress-ready", "budget-fits", "budget-refresh", "options", "models-prepare", "spend-open", "egress-open", "record-open", "audit", "run", "status"]);
+	assert.deepEqual(h.runArgs[0], { sessionModel: { provider: "anthropic", model: "claude-sonnet-5-5" }, maxCostMicros: 1_500_000, keys: { OPENROUTER_API_KEY: "sk-test-start-1" }, modelsFile: null });
+	assert.deepEqual(h.recordFields[0].hold, { day: "2026-11-29", seq: 1, reservedMicros: 1_500_000, settledMicros: null, basis: null, state: "held" }, "the record carries the hold from its open");
+	assert.deepEqual(h.recordFields[0].credentials, ["OPENROUTER_API_KEY"], "names, never values");
+	const status = h.statusWrites.at(-1);
+	assert.deepEqual([status.state, status.reason, status.spend, status.credentials], ["running", null, { todayMicros: 1_500_000, holdMicros: 4_000_000 }, ["OPENROUTER_API_KEY"]]);
+});
+
+test("a refused reservation or key is a refused start with its closed reason, nothing made and no restart counted; a model-side entry with no spend wiring is credentials-not-built (#1136)", async () => {
+	const capped = harness({ entries: modelBlock(), money: true });
+	capped.openAnswer = () => ({ refused: "dollar-cap" });
+	await capped.sup.boot();
+	assert.deepEqual(capped.calls.at(-1), ["status", "refused", "dollar-cap"]);
+	assert.ok(!capped.names().some((n) => ["egress-open", "record-open", "run"].includes(n)));
+	assert.equal(capped.sup.snapshot()[0].restarts, 0);
+	const keyless = harness({ entries: modelBlock(), money: true });
+	keyless.prepareAnswer = { refused: "secret-unresolved" };
+	await keyless.sup.boot();
+	assert.deepEqual(keyless.calls.at(-1), ["status", "refused", "secret-unresolved"]);
+	assert.ok(!keyless.names().includes("spend-open"), "a key refused before anything is reserved");
+	const unwired = harness({ entries: modelBlock() });
+	await unwired.sup.boot();
+	assert.deepEqual(unwired.calls.at(-1), ["status", "refused", "credentials-not-built"]);
+	assert.ok(!unwired.names().includes("run"));
+});
+
+test("a start given up after its reservation gives the hold back: the network that could not be made, the audit row that could not be written (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	h.auditFails = true;
+	await h.sup.boot();
+	assert.deepEqual(h.names().slice(h.names().indexOf("spend-open")), ["spend-open", "egress-open", "record-open", "egress-close", "record-discard", "spend-release", "budget-refresh", "status"]);
+	assert.ok(!h.names().includes("run"));
+});
+
+test("every segment close settles its hold behind the fence, and the record and the summary carry it: a person's pause, the planned midnight end (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	await h.sup.boot();
+	h.pauses.triage = { by: "cli@mini2", at: new Date(T0).toISOString(), kind: "person" };
+	h.t += RESIDENT_TICK_MS;
+	const from = h.calls.length;
+	await h.sup.tick();
+	assert.deepEqual(h.names(from), ["lease-renew", "withdraw", "stop", "egress-close", "spend-settle", "record-close", "segment-push", "audit", "budget-refresh", "status"]);
+	assert.deepEqual(h.calls.find((c) => c[0] === "spend-settle"), ["spend-settle", 1, true], "the runner's line after the worker's SIGTERM is verified");
+	assert.deepEqual(h.closeFields[0].hold, { day: "2026-11-29", seq: 1, reservedMicros: 1_500_000, settledMicros: 400_000, basis: "per-call", state: "settled" });
+	assert.deepEqual([h.pushed[0].reservedMicros, h.pushed[0].settledMicros, h.pushed[0].basis], [1_500_000, 400_000, "per-call"]);
+	assert.deepEqual(h.statusWrites.at(-1).spend, { todayMicros: 400_000, holdMicros: 4_000_000 }, "today's figure after the settlement");
+	const night = harness({ entries: modelBlock(), money: true });
+	await night.sup.boot();
+	night.t = nextUtcMidnight(T0);
+	await night.sup.tick();
+	assert.deepEqual(night.calls.filter((c) => c[0] === "spend-settle"), [["spend-settle", 1, true]]);
+	assert.deepEqual(night.calls.filter((c) => c[0] === "spend-open"), [["spend-open", "2026-11-29"], ["spend-open", "2026-11-30"]], "the next segment reserves the new day");
+});
+
+test("a spent hold restarts keyless for the rest of the UTC day (no key, no session model, cap 0, shown hold-spent), and the next day reserves again with its keys (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	await h.sup.boot();
+	h.handles.at(-1).finish(2, { event: "exit", code: 2, reason: "resident-hold-spent" });
+	await flush();
+	h.t += 1_000;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.filter((c) => c[0] === "models-prepare"), [["models-prepare", true], ["models-prepare", false]]);
+	assert.equal(h.calls.filter((c) => c[0] === "spend-open").length, 1, "nothing reserved for the keyless container");
+	assert.deepEqual(h.runArgs[1], { sessionModel: null, maxCostMicros: 0, keys: {}, modelsFile: null, keyless: true }, "told it is keyless (PI_RESIDENT_KEYLESS)");
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason, h.statusWrites.at(-1).credentials], ["running", "hold-spent", []]);
+	assert.equal(h.recordFields[1].hold, undefined, "a keyless segment holds no hold");
+	// Still keyless on the same day, after a restart.
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual(h.statusWrites.at(-1).reason, "hold-spent");
+	// 00:00:00 UTC ends the keyless container, and the next one reserves the new day with its keys.
+	h.t = nextUtcMidnight(T0);
+	await h.sup.tick();
+	assert.deepEqual(h.calls.filter((c) => c[0] === "spend-open").map((c) => c[1]), ["2026-11-29", "2026-11-30"]);
+	assert.deepEqual(h.runArgs[2].keys, { OPENROUTER_API_KEY: "sk-test-start-2" });
+	assert.equal(h.runArgs[2].maxCostMicros, 1_500_000);
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason], ["running", null]);
+});
+
+test("nothing left of the day hold at a reserve is a keyless start too; a keyless container that still ends on a spent hold starts again after the backoff, counted toward no crash loop, still shown hold-spent (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	h.openAnswer = () => ({ keyless: true, todayMicros: 4_000_000 });
+	await h.sup.boot();
+	assert.deepEqual(h.runArgs[0], { sessionModel: null, maxCostMicros: 0, keys: {}, modelsFile: null, keyless: true });
+	assert.deepEqual(h.statusWrites.at(-1).spend, { todayMicros: 4_000_000, holdMicros: 4_000_000 });
+	h.handles.at(-1).finish(2, { event: "exit", code: 2, reason: "resident-hold-spent" });
+	await flush();
+	h.t += 1_000;
+	await h.sup.tick();
+	assert.equal(h.sup.snapshot()[0].restarts, 0, "never counted toward a crash loop");
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason], ["restarting", "hold-spent"]);
+	assert.deepEqual(h.closeFields.at(-1).reason, "hold-spent");
+	assert.equal(h.calls.filter((c) => c[0] === "run").length, 1, "and waits out its backoff");
+	h.t += RESIDENT_BACKOFF_MIN_MS;
+	await h.sup.tick();
+	assert.equal(h.calls.filter((c) => c[0] === "run").length, 2);
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason], ["running", "hold-spent"]);
+});
+
+test("an image that ends every keyless segment on a spent hold, all day: never a stored crash-loop, the backoff growing to its 300 s, shown hold-spent throughout (#1136)", async () => {
+	const h = harness({ entries: modelBlock({ restart: { maxRestarts: 2, withinMinutes: 60 } }), money: true });
+	h.openAnswer = () => ({ keyless: true, todayMicros: 4_000_000 });
+	await h.sup.boot();
+	const waits = [];
+	for (let i = 0; i < 12; i++) {
+		const was = h.t;
+		h.handles.at(-1).finish(2, { event: "exit", code: 2, reason: "resident-hold-spent" });
+		await flush();
+		h.t += 1_000;
+		await h.sup.tick();
+		assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason], ["restarting", "hold-spent"], `exit ${i + 1}`);
+		const runs = h.calls.filter((c) => c[0] === "run").length;
+		while (h.calls.filter((c) => c[0] === "run").length === runs) {
+			h.t += RESIDENT_TICK_MS;
+			await h.sup.tick();
+		}
+		waits.push(h.t - was);
+	}
+	assert.ok(!h.calls.some((c) => c[0] === "set-paused"), "no crash-loop (nor any pause) is ever stored");
+	assert.equal(h.sup.snapshot()[0].state, "running");
+	assert.equal(h.sup.snapshot()[0].restarts, 0);
+	assert.ok(waits.at(-1) >= RESIDENT_BACKOFF_MAX_MS && waits.at(-1) < RESIDENT_BACKOFF_MAX_MS + 2 * RESIDENT_TICK_MS, `the backoff grows to its ceiling: ${waits}`);
+});
+
+test("the status's day spend is null while no reservation or settlement of today has read it, never a guessed 0 (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	h.openAnswer = () => ({ refused: "budget-unreadable" });
+	await h.sup.boot();
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).reason, h.statusWrites.at(-1).spend], ["refused", "budget-unreadable", { todayMicros: null, holdMicros: 4_000_000 }]);
+	assert.deepEqual(residentStatusRow({ ...h.statusWrites.at(-1), host: "mini2" }).spend, { todayMicros: null, holdMicros: 4_000_000 }, "the row takes it");
+	h.openAnswer = null;
+	h.t += RESIDENT_BACKOFF_MIN_MS;
+	await h.sup.tick();
+	assert.deepEqual(h.statusWrites.at(-1).spend, { todayMicros: 1_500_000, holdMicros: 4_000_000 }, "a reservation read it");
+});
+
+test("keys are resolved again at every start, so a rotated key reaches the next container (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	await h.sup.boot();
+	h.handles.at(-1).finish(1, null, false);
+	await flush();
+	h.t += 1_000;
+	await h.sup.tick();
+	h.t += RESIDENT_BACKOFF_MIN_MS;
+	await h.sup.tick();
+	assert.deepEqual(h.runArgs.map((a) => a.keys.OPENROUTER_API_KEY), ["sk-test-start-1", "sk-test-start-2"]);
+	assert.deepEqual(h.calls.filter((c) => c[0] === "spend-settle"), [["spend-settle", 1, false]], "a crash with no line settles unverified");
+});
+
+test("the walk floors a resident's held holds right after the acquire, before any start; one that fails is a refused start, asked again on the next tick (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	h.walkAnswer = { error: "ETIMEDOUT" };
+	await h.sup.boot();
+	assert.deepEqual(h.names(), ["lease-acquire", "spend-walk", "status"]);
+	assert.deepEqual(h.calls.at(-1), ["status", "refused", "budget-unreadable"]);
+	h.walkAnswer = null;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.ok(h.names().includes("run"), "started once the walk answered");
+	const after = h.calls.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.ok(!h.names(after).includes("spend-walk"), "once per lease");
+});
+
+test("a lost lease settles nothing (the next holder's walk floors it); the next holder settles a segment this host left open with no line (#1136)", async () => {
+	const h = harness({ entries: modelBlock(), money: true });
+	await h.sup.boot();
+	h.renewLost = true;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.ok(!h.names().includes("spend-settle"), "the self-fence writes nothing");
+	const next = harness({ entries: modelBlock(), money: true });
+	next.segments = 4;
+	next.openRecords[4] = { segment: 4, startedAt: new Date(T0 - 60_000).toISOString(), stoppedAt: null, hold: { day: "2026-11-29", seq: 3, reservedMicros: 900_000, settledMicros: null, basis: null, state: "held" } };
+	next.settleAnswer = { settledMicros: 900_000, basis: "reservation", state: "settled-crashed", day: "2026-11-29", todayMicros: 900_000 };
+	await next.sup.boot();
+	assert.deepEqual(next.calls.find((c) => c[0] === "spend-settle"), ["spend-settle", 3, null]);
+	assert.deepEqual(next.closeFields[0], { segment: 4, reason: "crashed", hold: { day: "2026-11-29", seq: 3, reservedMicros: 900_000, settledMicros: 900_000, basis: "reservation", state: "settled-crashed" } });
+	assert.ok(next.names().indexOf("spend-settle") < next.names().indexOf("spend-walk"), "the record's own hold, then the walk");
+	assert.ok(next.names().indexOf("spend-walk") < next.names().indexOf("run"));
+});
+
+// ── the writer side (issue #1136): a renewable forge token through the drop, withdrawn before every stop ───────────────
+
+/** A writer entry: the operator's renewable profile, no heartbeat (so a test may move the clock an hour). */
+const writerBlock = (over = {}) => block({ forge: { profile: "acme-labeler-app", host: "github.com" }, heartbeat: false, ...over });
+const tokenOf = (n) => `ghs_issued_${n}_0123456789`;
+/** What the drop says of the forge token right now: the token, null once withdrawn, or "absent" with no drop. */
+const dropForge = (h) => {
+	try {
+		return JSON.parse(fs.readFileSync(join(h.residentsDir, "triage", "credentials", "current.json"), "utf8")).forge;
+	} catch {
+		return "absent";
+	}
+};
+/**
+ * A REAL credentials seam (`makeResidentCredentials`) over fakes writing into the harness's log: the resolver
+ * (`resolve`, answering a fresh hour-long token by default), the revocation (`revoke`, with what the drop said at that
+ * moment) and the audit rows.
+ */
+const writerSeam = ({ reply = null, resolveSecrets = null } = {}) => (h) => {
+	h.tokensIssued = 0;
+	h.refreshTicks = [];
+	return makeResidentCredentials({
+		residentsDir: h.residentsDir,
+		profiles: { "acme-labeler-app": "/opt/resolvers/acme" },
+		resolveSecrets,
+		spawnFn: (path, args) => {
+			h.calls.push(["resolve", args[0]]);
+			const child = new EventEmitter();
+			child.stdout = new EventEmitter();
+			child.stderr = new EventEmitter();
+			child.kill = () => {};
+			const out = reply ? reply(h) : { stdout: JSON.stringify({ token: tokenOf(++h.tokensIssued), expiresAt: new Date(h.t + 60 * 60_000).toISOString() }) };
+			setImmediate(() => {
+				if (out.stdout) child.stdout.emit("data", Buffer.from(out.stdout));
+				child.emit("close", out.code ?? 0);
+			});
+			return child;
+		},
+		realExecutablePath: (p) => p,
+		revoke: async (token) => (h.calls.push(["revoke", token, dropForge(h)]), { ok: true, status: 204 }),
+		audit: { append: (row) => h.calls.push(["audit", row.event, row.reason ?? row.kind ?? null]) },
+		host: "mini2",
+		now: () => h.t,
+		timers: { setInterval: (fn) => (h.refreshTicks.push(fn), h.refreshTicks.length), clearInterval: () => {} },
+		revokeBoundMs: 500,
+	});
+};
+
+test("a writer's start: its venue checked, then its token from the renewable profile and its drop folder, before the network; the container gets the token, and its renewals are armed (#1136)", async () => {
+	const h = harness({ entries: writerBlock(), credentials: writerSeam() });
+	await h.sup.boot();
+	assert.deepEqual(h.names(), ["lease-acquire", "pre-start", "egress-ready", "budget-fits", "budget-refresh", "options", "resolve", "egress-open", "record-open", "audit", "run", "status"]);
+	assert.deepEqual(h.calls.find((c) => c[0] === "resolve"), ["resolve", "triage"], "the resident's name is the resolver's one argument");
+	assert.equal(h.runArgs[0].forgeToken, tokenOf(1));
+	assert.equal(h.runArgs[0].maxCostMicros, 0, "a writer holds no model key and no cap above 0");
+	assert.deepEqual(h.recordFields[0].credentials, ["acme-labeler-app"], "the record names the profile, never the token");
+	assert.deepEqual(h.statusWrites.at(-1).credentials, ["acme-labeler-app"]);
+	assert.equal(h.refreshTicks.length, 1, "the drop is armed for the container's life, with no activity channel");
+	assert.equal(fs.statSync(join(h.residentsDir, "triage", "credentials")).mode & 0o777, 0o700);
+});
+
+test("every stop path withdraws a writer's token FIRST: the drop says forge null, then the token is revoked, and only then is the container stopped (#1136)", async () => {
+	const paths = {
+		paused: async (h) => {
+			h.pauses.triage = { by: "cli@mini2", at: "2026-11-30T12:00:05.000Z", kind: "person" };
+			await h.sup.tick();
+		},
+		"kill-switch": async (h) => {
+			h.kill = true;
+			await h.sup.tick();
+		},
+		"entry-changed": async (h) => {
+			h.entries = writerBlock({ purpose: "label issues, narrower" });
+			await h.sup.tick();
+		},
+		"worker-stop": async (h) => {
+			await h.sup.stop();
+		},
+		"lease-lost": async (h) => {
+			h.heldFor = false;
+			await h.sup.tick();
+		},
+	};
+	for (const [path, act] of Object.entries(paths)) {
+		const h = harness({ entries: writerBlock(), credentials: writerSeam() });
+		await h.sup.boot();
+		const from = h.calls.length;
+		h.t += RESIDENT_TICK_MS;
+		await act(h);
+		const after = h.calls.slice(from);
+		const revoke = after.findIndex((c) => c[0] === "revoke");
+		const stop = after.findIndex((c) => c[0] === "stop");
+		assert.ok(revoke >= 0 && stop >= 0, `${path}: withdrawn and stopped`);
+		assert.ok(revoke < stop, `${path}: the revocation comes before the container's stop`);
+		assert.deepEqual(after[revoke], ["revoke", tokenOf(1), null], `${path}: the drop already said forge null when the token was revoked with itself`);
+		assert.ok(after.slice(0, stop).some((c) => c[0] === "audit" && c[1] === "withdrawal" && c[2] === "revoked"), `${path}: the withdrawal is audited before the stop`);
+		if (path !== "entry-changed") assert.equal(fs.existsSync(join(h.residentsDir, "triage", "credentials")), false, `${path}: the drop folder goes once the container is gone`);
+		else assert.equal(h.runArgs.at(-1).forgeToken, tokenOf(2), "a changed entry starts again with a new token");
+	}
+});
+
+test("a writer whose token could not be renewed before it ran out is stopped, withdrawn first, and refused credential-expired: no restart counted (#1136)", async () => {
+	const h = harness({ entries: writerBlock(), credentials: writerSeam({ reply: (h) => (h.tokensIssued++ === 0 ? { stdout: JSON.stringify({ token: tokenOf(1), expiresAt: new Date(h.t + 60 * 60_000).toISOString() }) } : { code: 1 }) }) });
+	await h.sup.boot();
+	// The refresher's own check, at the stop margin with nothing newer delivered: its expiry is the supervisor's stop.
+	h.t = T0 + 60 * 60_000 - CREDENTIAL_STOP_BEFORE_MS;
+	h.refreshTicks[0]();
+	const from = h.calls.length;
+	await h.sup.tick();
+	const after = h.calls.slice(from);
+	assert.ok(after.findIndex((c) => c[0] === "revoke") < after.findIndex((c) => c[0] === "stop"));
+	assert.deepEqual(after.find((c) => c[0] === "record-close").slice(2), ["credential-expired", "verified"]);
+	assert.deepEqual(h.calls.at(-1), ["status", "refused", "credential-expired"]);
+	assert.equal(h.sup.snapshot()[0].restarts, 0, "a token that ran out is no crash");
+	assert.ok(!after.some((c) => c[0] === "set-paused"), "and never a crash loop");
+	// After the refusal's backoff a start asks the resolver again; while it cannot answer, the start is refused by it.
+	h.t += 5_000;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.at(-1), ["status", "refused", "forge-resolver-unreachable"]);
+	assert.equal(h.sup.snapshot()[0].restarts, 0);
+});
+
+test("a writer's start given up after its token (the network could not be made) withdraws and revokes that token; a writer with no credentials seam is credentials-not-built (#1136)", async () => {
+	const h = harness({ entries: writerBlock(), credentials: writerSeam() });
+	h.egressOpenFails = true;
+	await h.sup.boot();
+	assert.deepEqual(h.calls.at(-1), ["status", "refused", "egress-not-ready"]);
+	assert.ok(!h.names().includes("run"));
+	assert.ok(h.calls.some((c) => c[0] === "revoke" && c[1] === tokenOf(1)), "the token taken for a start that did not happen is revoked");
+	assert.equal(fs.existsSync(join(h.residentsDir, "triage", "credentials")), false);
+	const unwired = harness({ entries: writerBlock() });
+	await unwired.sup.boot();
+	assert.deepEqual(unwired.calls.at(-1), ["status", "refused", "credentials-not-built"]);
+	assert.ok(!unwired.names().includes("egress-open"));
+});
+
+test("the boot sweep withdraws a crashed worker's writer first: the drop on disk becomes forge null and its token is revoked before the container's stop (#1136)", async () => {
+	const h = harness({ entries: writerBlock(), credentials: writerSeam() });
+	const dir = join(h.residentsDir, "triage", "credentials");
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(join(dir, "current.json"), `${JSON.stringify({ v: 1, seq: 2, forge: { token: "ghs_left_by_a_crash_0123" }, subscriptions: [] })}\n`);
+	h.listed = [{ container: "pi-resident-triage", name: "triage" }];
+	await h.sup.boot();
+	const revoke = h.calls.findIndex((c) => c[0] === "revoke" && c[1] === "ghs_left_by_a_crash_0123");
+	const stop = h.calls.findIndex((c) => c[0] === "stop" && c[1] === "pi-resident-triage");
+	assert.ok(revoke >= 0 && revoke < stop, "withdrawn before the orphan is stopped");
+	assert.equal(h.calls[revoke][2], null, "the drop said forge null, at seq 3, before the revocation");
+	assert.ok(h.calls.some((c) => c[0] === "audit" && c[1] === "withdrawal" && c[2] === "revoked"));
+	assert.equal(h.runArgs.at(-1).forgeToken, tokenOf(1), "and the resident then starts with a token of its own");
+});
+
+test("the image check end to end through the supervisor: a writer needs credentialRefresh, and secretFiles for its file secrets, before any token is taken (#1136)", async () => {
+	const label = (caps) => `sha256:abc${FIELD_SEP}1.7.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
+	const docker = (stdout) => (cmd, args, opts) => {
+		const child = new EventEmitter();
+		if (opts?.stdio?.[1] === "pipe") {
+			const out = new EventEmitter();
+			out.setEncoding = () => {};
+			child.stdout = out;
+			queueMicrotask(() => out.emit("data", stdout));
+		}
+		queueMicrotask(() => child.emit("close", 0));
+		return child;
+	};
+	const files = { DEPLOY_KEY: "op://ci/deploy" };
+	const resolveSecrets = async () => ({ ok: true, secrets: {}, secretFiles: { DEPLOY_KEY: "key bytes" } });
+	const cases = [
+		["resident,exitAuth", writerBlock(), "image-capability"],
+		["resident,exitAuth,credentialRefresh", writerBlock(), null],
+		["resident,exitAuth,credentialRefresh", writerBlock({ secretFiles: files }), "image-capability"],
+		["resident,exitAuth,credentialRefresh,secretFiles", writerBlock({ secretFiles: files }), null],
+		["resident,exitAuth", block(), null],
+	];
+	for (const [caps, entries, refused] of cases) {
+		const h = harness({ entries, credentials: writerSeam({ resolveSecrets }) });
+		const preflight = makeImagePreflight({ image: "pi-job:v", spawnFn: docker(label(caps)) });
+		// The worker's own reading of the image check (start.mjs `residentImageReason`): ok, or the resident's refusal.
+		h.options = async (entry) => ((await preflight({ image: entry.image, resident: entry })).ok ? { user: null, relabel: false, cgroupParent: "piresident.slice" } : { refused: "image-capability" });
+		await h.sup.boot();
+		if (refused) {
+			assert.deepEqual(h.calls.at(-1), ["status", "refused", refused], caps);
+			assert.ok(!h.names().includes("resolve"), `${caps}: no token is taken for an image that could not renew it`);
+		} else {
+			assert.deepEqual(h.calls.at(-1), ["status", "running", null], caps);
+		}
+	}
 });
