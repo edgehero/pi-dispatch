@@ -176,6 +176,19 @@ cannot all be judged (their read failed, was cut or took too long, more than 200
 grouping job, whose model only its own runtime knows), it says so and names only the jobs it judged. Confirm
 still writes the edit; the named jobs are refused when a worker picks them up.
 
+A role's model also joins every job's allowed-model list in its scope, so the preview then asks the worker's own
+model checks after the role step, on the job the step resolved, and names a job they refuse under the edited map
+but not under the current one: `model-not-allowed` (a model its allowed-model list does not name), for example a
+job that names no model and runs on a deployment default `PI_ALLOWED_MODELS` does not list, where the removed or
+remapped role was all that listed it; `model-not-allowed` (a listed model whose server-side fallbacks its list
+does not name); or `model-unknown` (a malformed allowed-model list), where removing the last role leaves a job's
+own list read as it is. The worker picks the model of a random pool's job, a fallback job or a recovery between the
+role step and these checks, by cooldowns, spend windows, prices and the previous attempt, which the preview does not
+read. Where the edited map leaves such a job's model, fallbacks and allowed-model list as they are, it is not
+refused; where it moves any of them, the preview counts the job as not judged and says the jobs in line could not
+all be read. A job the edit takes off a fallback list, so that the checks read its one model, is judged like any
+other.
+
 A stale input file, changed comparison or reused confirmation refuses and asks for a fresh preview. Undo
 previews restoration of the previous entry and refuses if intervening edits made it stale. Other trigger
 content and document policy are preserved. Viewers, agents and read-only consoles can inspect the page but

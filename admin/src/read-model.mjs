@@ -3881,8 +3881,8 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
  * unreachable, longer than the bound, or a job whose lookup or judging failed or ran out of time) is `incomplete`, never an
  * empty answer. Every job in line is asked about, of any trigger, a schedule, the CLI or the console: the role map is no
  * trigger's. `judge(data)` is the caller's (the model role edit preview's `pickupModelRoles` under the map as it stands and
- * as proposed), answering `{ refused }` for a job to name or anything else for one to leave. Only ids and the reason leave
- * this function; job data can contain forge text.
+ * as proposed, then the model gates, issue #1150), answering `{ refused, why? }` for a job to name or anything else for one
+ * to leave. Only ids, the reason and its why (a fixed token) leave this function; job data can contain forge text.
  */
 export async function readModelRoleSkew({ waiting, lookupJob, judge, timeoutMs = 2500 } = {}) {
   if (!Array.isArray(waiting?.rows) || typeof lookupJob !== "function" || typeof judge !== "function") return { rows: [], incomplete: true };
@@ -3896,7 +3896,7 @@ export async function readModelRoleSkew({ waiting, lookupJob, judge, timeoutMs =
       if (!job?.data) { incomplete = true; return; }
       const said = await withTimeout(Promise.resolve().then(() => judge(job.data)), left(), { unknown: true });
       if (said?.unknown) { incomplete = true; return; }
-      if (typeof said?.refused === "string") rows.push({ jobId: row.jobId, queue: row.queue, reason: said.refused });
+      if (typeof said?.refused === "string") rows.push({ jobId: row.jobId, queue: row.queue, reason: said.refused, ...(typeof said.why === "string" ? { why: said.why } : {}) });
     } catch { incomplete = true; }
   }));
   rows.sort((a, b) => a.jobId.localeCompare(b.jobId));

@@ -863,21 +863,23 @@ export const TRIGGER_GETS_CONFIRM_STATES = Object.freeze(Object.keys(TRIGGER_GET
 
 /**
  * Issue #1145: the Models page's role edit, through the real planner and the real action table against a real triggers
- * file holding the page's roles, and the real read of the jobs in line over two canned ones: gh-4f21 names the editor
- * role with the provider the role has now, gh-c9e1 names it with none.
+ * file holding the page's roles, and the real read of the jobs in line over three canned ones: gh-4f21 names the editor
+ * role with the provider the role has now, gh-c9e1 names it with none, and (issue #1150) cli-7d02 names no model, so it
+ * runs on the deployment default, which PI_ALLOWED_MODELS does not list and only the editor role puts on its list.
  */
 function modelRoleWorld() {
   const dir = tempDir("panel-goldens-roles-");
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: null, globalPiDir: null };
-  nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify({ modelRoles: { default: { planner: "anthropic/claude-sonnet-4-5", editor: "anthropic/claude-sonnet-4-5" }, web: { planner: "openai/gpt-5" } }, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "frontend-fix", model: "role:editor" } }] }, null, 2)}\n`);
+  nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify({ modelRoles: { default: { planner: "anthropic/claude-opus-4-5", editor: "anthropic/claude-sonnet-4-5" }, web: { planner: "openai/gpt-5" } }, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "frontend-fix", model: "role:editor" } }] }, null, 2)}\n`);
   nodeFs.writeFileSync(paths.settingsFile, "{}");
-  const jobs = { "gh-4f21": { kind: "github", repo: "acme/web", provider: "anthropic", model: "role:editor" }, "gh-c9e1": { kind: "github", repo: "acme/web", model: "role:editor" } };
+  const jobs = { "gh-4f21": { kind: "github", repo: "acme/web", provider: "anthropic", model: "role:editor" }, "gh-c9e1": { kind: "github", repo: "acme/web", model: "role:editor" }, "cli-7d02": { kind: "github", repo: "acme/web" } };
   const waiting = { rows: Object.keys(jobs).map((jobId) => ({ queue: "pi-jobs", jobId })) };
-  return createModelRoleActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5" }, now: () => NOW, checkModelsKnown: () => ({ ok: true }),
+  return createModelRoleActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5", PI_ALLOWED_MODELS: "anthropic/claude-opus-4-5" }, now: () => NOW, checkModelsKnown: () => ({ ok: true }),
     readRoleSkew: (judge) => RM.readModelRoleSkew({ waiting, judge, lookupJob: async (_queue, id) => ({ data: jobs[id] }) }) });
 }
 const MODEL_ROLE_CONFIRM = Object.freeze({
-  // The editor role moved to another provider: the job in line that names the role's old provider, by the worker's reason.
+  // The editor role moved to another provider: the job in line that names the role's old provider, and the one whose
+  // default the move takes off its list, each by the worker's reason.
   "models-role-preview-jobs.operator": async () => {
     const answer = await actionWorld({ modelRoles: modelRoleWorld() }).preview("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5" });
     return openSlotAfter(String(await MODELS_DRAW["models-populated.operator"]()), "p-roles", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });

@@ -3511,9 +3511,12 @@ Its candidate forecasts are conditional, not reservations. Unreadable, expired o
 unknown. A no-fallback job starts on its primary; trigger-owned fallbacks are shown separately.
 
 A role edit's preview names the jobs in line the edit makes a worker refuse, each by the worker's reason, in the
-words of the trigger edit preview: *With this change, a host reading this file refuses 1 job in line, before it
-spends: gh-4f21 as model-role-provider-conflict (a provider that conflicts with its role model).* Where the jobs in
-line could not all be judged it says so, never that none is refused
+words of the trigger edit preview: *With this change, a host reading this file refuses 2 jobs in line, before they
+spend: cli-7d02 as model-not-allowed (a model its allowed-model list does not name), gh-4f21 as
+model-role-provider-conflict (a provider that conflicts with its role model).* It asks the worker's role step and
+then the model checks after it, so a job is named also where the edit takes its model off its allowed-model list,
+as when the role was all that listed the deployment default the job runs on. Where the jobs in line could not all
+be judged it says so, never that none is refused
 ([editing in the console](model-roles.md#editing-in-the-console)). A trigger's Before you change it names no
 such job: a trigger edit does not move the role map.
 

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeProcessor } from "../src/index.mjs";
-import { pickupModelRoles } from "../src/model-roles.mjs";
+import { pickupModelGates } from "../src/model-catalog.mjs";
+import { modelPickedLater, pickupModelRoles } from "../src/model-roles.mjs";
 
 /**
  * Issue #1145: the pickup's model role step is one export, `pickupModelRoles`, which the worker's model selection calls and
@@ -61,4 +62,47 @@ test("the processor records the step's own reason, and runs the job the step pas
 		assert.equal(result.reason ?? null, said.refused ?? null, JSON.stringify(fields));
 		assert.equal(result.outcome, said.refused ? "policy" : "completed", JSON.stringify(fields));
 	}
+});
+
+/**
+ * Issue #1150: the processor's free model gates after the role step are one export too, `pickupModelGates` (the worker
+ * package's `./model-catalog`), which the processor calls on the job the step resolved and the console's model role edit
+ * preview asks on the same job under each map. It answers what the processor records, in its order.
+ */
+test("the free model gates answer the reason and why the processor records, in its order", async () => {
+	const fable = { provider: "anthropic", id: "claude-fable-5" };
+	const cases = [
+		// [the job's fields, the catalog's answer, the gates' answer]
+		[{ provider: "openai", model: "plain", models: ["openai/plain", "openai/plain"] }, { unknown: { provider: "openai", id: "plain" }, why: "not-in-catalog" }, { refused: "model-unknown", why: "list-malformed" }],
+		[{ provider: "openai", model: "plain", models: ["openai/other"] }, { unknown: { provider: "openai", id: "plain" }, why: "not-in-catalog" }, { refused: "model-unknown", why: "not-in-catalog" }],
+		[{ provider: "openai", model: "plain", models: ["openai/other"] }, { fallbackUnlisted: fable, why: "fallback-unlisted" }, { refused: "model-not-allowed", why: null }],
+		[{ provider: "anthropic", model: "claude-fable-5", models: ["anthropic/claude-fable-5"] }, { fallbackUnlisted: fable, why: "fallback-unlisted" }, { refused: "model-not-allowed", why: "fallback-unlisted" }],
+		[{ provider: "openai", model: "plain", models: ["openai/plain"] }, { ok: true }, { pass: true }],
+		[{ provider: "openai", model: "plain" }, { ok: true }, { pass: true }],
+	];
+	for (const [fields, known, answer] of cases) {
+		const asked = [];
+		const gates = await pickupModelGates({ kind: "github", ...fields }, { checkModelsKnown: async (refs) => (asked.push(refs), known) });
+		assert.deepEqual({ refused: gates.refused, why: gates.why, pass: gates.pass }, { refused: undefined, why: undefined, pass: undefined, ...answer }, JSON.stringify(fields));
+		// A malformed list is refused before the catalog is asked; otherwise the main model first, then every listed one.
+		assert.deepEqual(asked, answer.why === "list-malformed" ? [] : [[{ provider: fields.provider, id: fields.model, main: true }, ...(fields.models ?? []).map((ref) => ({ provider: ref.split("/")[0], id: ref.split("/")[1] }))]]);
+		const records = [];
+		const processor = makeProcessor({ redis: { get: async () => null, set: async () => "OK", incr: async () => 1, decr: async () => 0, expire: async () => 1 }, cancelJob: () => {}, stopContainer: () => {}, now: () => NOW,
+			getSettings: () => SETTINGS, readModelRoles: () => ({}), recordRun: (row) => records.push(row),
+			deps: { now: new Date(NOW), imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelRoles"] }), subscriptionAuthRequired: async () => false, mintToken: async () => "token", isDefaultBranchProtected: async () => true,
+				prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j" }), stageModelRoleInputs: async () => {}, cleanup: async () => {}, comment: async () => {}, log: () => {}, runContainer: async () => ({ code: 0, aborted: false }),
+				checkModelsKnown: async () => known } });
+		const result = await processor({ id: "gates-1", moveToDelayed: async () => {}, attemptsMade: 0, name: "github", data: { kind: "github", repo: "org/repo", ...fields } }, "lock", new AbortController().signal);
+		assert.deepEqual([result.reason ?? null, result.why ?? null], [answer.refused ?? null, answer.why ?? null], JSON.stringify(fields));
+	}
+	// A catalog that cannot be read just now is no answer, which the processor retries.
+	assert.deepEqual(await pickupModelGates({ provider: "openai", model: "plain" }, { checkModelsKnown: () => ({ unavailable: "EIO" }) }), { unavailable: "EIO" });
+});
+
+test("a later step picks the model of a random pool's job, a fallback job's and a recovery's, and of no other", () => {
+	assert.equal(modelPickedLater({ modelSelection: { strategy: "random", candidates: ["openai/a"] } }), true);
+	assert.equal(modelPickedLater({ provider: "openai", model: "a", fallbackModels: ["openai/b"] }), true);
+	assert.equal(modelPickedLater({ provider: "openai", model: "a", recover: true, recoveryOf: "run-1" }), true);
+	assert.equal(modelPickedLater({ provider: "openai", model: "a", recover: true }), false, "a recovery with no run to recover runs as it is");
+	assert.equal(modelPickedLater({ provider: "openai", model: "a", models: ["openai/a"] }), false);
 });

@@ -29,7 +29,8 @@ import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as reset
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
 import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY } from "./image-preflight.mjs";
-import { modelListProblem, modelOnList, splitModelEntry, auxiliaryModelsProblem } from "./model-ref.mjs";
+import { splitModelEntry, auxiliaryModelsProblem } from "./model-ref.mjs";
+import { pickupModelGates } from "./model-catalog.mjs";
 import { ALLOCATION_CAP_REASON, ENVELOPE_MISMATCH_REASON } from "./allocation.mjs";
 
 /** The refusal of a local job whose resolved folder belongs to another project than the one decided at pickup (issue #504 part B). */
@@ -1418,31 +1419,30 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		//
 		// The model ids are operator configuration, so the log names them; the forge comment does not, for the
 		// terminal comments' reason: its reader may be an issue author, who can act on neither.
+		//
+		// The gates themselves are one export (issue #1150), `pickupModelGates` (model-catalog.mjs), which the console's
+		// model role edit preview asks too, on the job the model role step resolved; each answer keeps its own comment,
+		// log and return here.
 		{
+			const gates = await pickupModelGates(job, { checkModelsKnown });
 			// A list that is PRESENT but not a valid list (a string, `{}`, `0`, `false`, `""`, a bad entry) refuses here
 			// rather than reading as "no list": the loader and the env parser both refuse such a value, so it is a
 			// hand-built or foreign job, and treating it as absent would let it run unrestricted (or hide the
 			// deployment's own list behind it). Same refusal as an unknown model, with its own `why`.
-			if (job.models !== undefined && job.models !== null && modelListProblem(job.models) !== null) {
+			if (gates.refused === "model-unknown" && gates.known === undefined) {
 				await comment(job, MODEL_UNKNOWN_COMMENT);
 				log("refused_model_unknown", { provider: job.provider ?? null, model: job.model ?? null, why: "list-malformed" });
 				return { outcome: "policy", reason: "model-unknown", why: "list-malformed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			}
-			const refs = [{ provider: job.provider, id: job.model, main: true }];
-			for (const entry of Array.isArray(job.models) ? job.models : []) {
-				const ref = splitModelEntry(entry);
-				refs.push({ provider: ref.provider, id: ref.model });
-			}
-			const known = await checkModelsKnown(refs);
-			if (known?.unavailable) {
+			if (gates.unavailable) {
 				// The overlay models.json could not be READ just now (an errno, never file text). Retried, never
 				// refused, the credential gate's rule for the same file below.
-				log("model_catalog_unavailable", { provider: job.provider ?? null, model: job.model ?? null, reason: known.unavailable });
+				log("model_catalog_unavailable", { provider: job.provider ?? null, model: job.model ?? null, reason: gates.unavailable });
 				throw new InfraRetry("whether this job's models exist could not be decided", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
-			if (known?.unknown) {
+			if (gates.refused === "model-unknown") {
 				// An `overlay-*` why is the deployment's file, not the job's model: its own comment.
-				const why = typeof known.why === "string" ? known.why : null;
+				const { why, known } = gates;
 				await comment(job, modelUnknownComment(why));
 				// `why` is a fixed token: `overlay-unparseable` tells the operator the file is the problem, not the id.
 				log("refused_model_unknown", { provider: known.unknown.provider ?? null, model: known.unknown.id ?? null, why: known.why ?? null });
@@ -1452,7 +1452,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// what reaches here is a model or provider the overlay or the env supplied: a `PI_ALLOWED_MODELS` that
 			// does not list `PI_MODEL`, or a `dispatch_set model` that moved the default off a trigger's list. Both
 			// halves are compared, exact (`modelOnList`), the runner guard's rule.
-			if (Array.isArray(job.models) && !modelOnList(job.models, job.provider, job.model)) {
+			if (gates.refused === "model-not-allowed" && gates.known === undefined) {
 				await comment(job, MODEL_NOT_ALLOWED_COMMENTS.main);
 				log("refused_model_not_allowed", { provider: job.provider ?? null, model: job.model ?? null });
 				return { outcome: "policy", reason: "model-not-allowed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
@@ -1461,7 +1461,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// anthropic-messages pi sends them with every call, so the runner's guard would refuse every call to it after
 			// the container started; on any other api the worker is stricter than the runner, by decision. Refused here, free. The log names the listed model, the operator's own configuration; the
 			// comment names none.
-			if (known?.fallbackUnlisted) {
+			if (gates.refused === "model-not-allowed") {
+				const { known } = gates;
 				await comment(job, MODEL_NOT_ALLOWED_COMMENTS["fallback-unlisted"]);
 				log("refused_model_not_allowed", { provider: known.fallbackUnlisted.provider ?? null, model: known.fallbackUnlisted.id ?? null, why: "fallback-unlisted" });
 				return { outcome: "policy", reason: "model-not-allowed", why: "fallback-unlisted", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
