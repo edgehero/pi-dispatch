@@ -116,6 +116,17 @@ const EGRESS_LOST_READ = Object.freeze({
 });
 
 /**
+ * Issue #1153: where each runs elsewhere, from its lease: triage's holder, build3, is a name two live workers carry, and
+ * its own status stands (running, the warning beside it); labeler's lease mini1 took moments ago, whose triggers file
+ * still names it there, and mini1 has written no status yet, so the row build3 last wrote says nothing of now: Runs
+ * elsewhere.
+ */
+const ELSEWHERE_READ = Object.freeze({
+  residents: [{ ...RESIDENTS_READ.residents[0], lease: { generation: 7, host: "build3", twin: true } }, { ...RESIDENTS_READ.residents[1], lease: { generation: 4, host: "mini1" } }],
+  unreadable: null,
+});
+
+/**
  * A deployment folder with the triggers file, and a resident's own files on its host written by the worker's writers;
  * with `egressLost`, labeler's audit row for the check that found its grant not holding.
  */
@@ -190,6 +201,9 @@ export const RESIDENTS_DRAW = Object.freeze({
   "residents-egress-lost.operator": () => draw("residents", { read: EGRESS_LOST_READ }),
   "resident-egress-lost.operator": () => draw("resident", { name: "labeler", read: EGRESS_LOST_READ, egressLost: true }),
   "resident-egress-lost.viewer": () => draw("resident", { name: "labeler", role: "viewer", read: EGRESS_LOST_READ, egressLost: true }),
+  // Issue #1153: Runs elsewhere, from the lease: one held by another worker name, one whose holder's name two workers carry.
+  "residents-lease-elsewhere.operator": () => draw("residents", { read: ELSEWHERE_READ }),
+  "resident-lease-elsewhere.operator": () => draw("resident", { name: "labeler", read: ELSEWHERE_READ }),
   // Overview's Needs you with a resident in a crash loop and one refused, each drawn whole with its plain link.
   "overview-residents.operator": () => draw("overview", { read: NEEDS_READ, over: { failed: { rows: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } } }),
 });

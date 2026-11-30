@@ -40,11 +40,11 @@ function fakeHandle() {
  */
 function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null } = {}) {
 	const calls = [];
-	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null };
+	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null };
 	const lease = {
 		async acquire() {
 			calls.push(["lease-acquire"]);
-			return h.leaseHeld ? { held: true, value: "1:mini2:u", generation: 1 } : { held: false, holder: { generation: 1, host: "mini3", token: "x" } };
+			return h.leaseHeld ? { held: true, value: "1:mini2:u", generation: 1 } : { held: false, holder: h.holder ?? { generation: 1, host: "mini3", token: "x" } };
 		},
 		async renew() {
 			calls.push(["lease-renew"]);
@@ -77,6 +77,11 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			h.pushed.push(fields);
 			return { ok: true };
 		},
+		async noteElsewhere(name, fields) {
+			if (h.noteFails) throw Object.assign(new Error("no answer"), { code: "ETIMEDOUT" });
+			h.notes.push({ name, ...fields });
+			return { ok: true, written: true };
+		},
 	};
 	const venue = {
 		venue: "local",
@@ -102,7 +107,11 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			h.handles.at(-1)?.finish(143, { event: "exit", code: 143, reason: "terminated" });
 			return { stopped: true };
 		},
-		listContainers: async () => h.listed ?? [],
+		listContainers: async () => {
+			if (h.listGate) await h.listGate;
+			if (h.listFails) throw Object.assign(new Error("docker ps did not answer"), { code: "runtime-unavailable" });
+			return h.listed ?? [];
+		},
 		listNetworks: async () => [],
 	};
 	const egress = {
@@ -198,6 +207,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		maxTurns: 30,
 		now: () => h.t,
 		timers: { setInterval: () => null, clearInterval: () => {} },
+		monotonic: () => h.m ?? h.t,
 		log: (event, fields) => h.logs.push([event, fields]),
 	});
 	h.sup = sup;
@@ -272,6 +282,78 @@ test("the 30-second egress check: a grant that does not hold is in the status (l
 	h.t += RESIDENT_TICK_MS;
 	await h.sup.tick();
 	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).egress], ["paused", null]);
+});
+
+test("a lease another process of this worker's name holds: each tick leaves the duplicate-name note, outside the fence, kept from when that holder was first seen; another host's holder, or its own lease, leaves none (#1153)", async () => {
+	const iso = (ms) => new Date(ms).toISOString();
+	const h = harness();
+	h.leaseHeld = false;
+	h.holder = { generation: 4, host: "mini2", token: "t-old" };
+	await h.sup.boot();
+	for (let i = 0; i < 2; i++) {
+		h.t += RESIDENT_TICK_MS;
+		await h.sup.tick();
+	}
+	assert.equal(h.sup.snapshot()[0].state, "elsewhere");
+	assert.ok(!h.names().includes("status"), "no status row: a worker without the lease writes none");
+	assert.deepEqual(h.notes.map((n) => [n.name, n.host, n.holder, n.seenMs, n.at]), [0, 1, 2].map((i) => ["triage", "mini2", "t-old", i * RESIDENT_TICK_MS, iso(T0 + i * RESIDENT_TICK_MS)]));
+	assert.equal(new Set(h.notes.map((n) => n.writer)).size, 1, "one writer, this process");
+	assert.match(h.notes[0].writer, /^[A-Za-z0-9-]{1,64}$/);
+	// Another holder token of that name is counted from when it was first seen.
+	h.holder = { generation: 5, host: "mini2", token: "t-new" };
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual([h.notes.at(-1).holder, h.notes.at(-1).seenMs], ["t-new", 0]);
+	// Its wall clock steps back an hour while the monotonic one moves on a tick: the note is written, its time seen grows.
+	h.m = h.t + RESIDENT_TICK_MS;
+	h.t -= 3_600_000;
+	await h.sup.tick();
+	assert.deepEqual([h.notes.at(-1).seenMs, h.notes.at(-1).at], [RESIDENT_TICK_MS, iso(h.t)]);
+	h.t = h.m;
+	h.m = null;
+	// A note that cannot be written is said once, and the tick goes on.
+	h.noteFails = true;
+	for (let i = 0; i < 2; i++) {
+		h.t += RESIDENT_TICK_MS;
+		await h.sup.tick();
+	}
+	assert.deepEqual(h.logs.filter(([event]) => event === "resident_elsewhere_unwritten"), [["resident_elsewhere_unwritten", { name: "triage", code: "ETIMEDOUT" }]]);
+	h.noteFails = false;
+	// Another host's holder: its container runs on that host's runtime, and no note is left.
+	h.holder = { generation: 6, host: "mini3", token: "t-3" };
+	const before = h.notes.length;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	// Its own lease at last: nothing more is noted.
+	h.leaseHeld = true;
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.equal(h.notes.length, before);
+	assert.equal(h.sup.snapshot()[0].state, "running");
+});
+
+test("a slot that takes the lease while still saying elsewhere writes no status that says so: its orphan check failing as the worker stops (#1153)", async () => {
+	const h = harness();
+	h.leaseHeld = false;
+	await h.sup.boot();
+	assert.equal(h.sup.snapshot()[0].state, "elsewhere");
+	// The lease comes free; the check for a lapsed holder's container waits on its runtime, and the worker begins to stop.
+	h.leaseHeld = true;
+	h.listFails = true;
+	let answer;
+	h.listGate = new Promise((resolve) => {
+		answer = resolve;
+	});
+	h.t += RESIDENT_TICK_MS;
+	const ticking = h.sup.tick();
+	while (!h.calls.some((c) => c[0] === "lease-acquire") || h.calls.filter((c) => c[0] === "lease-acquire").length < 2) await flush();
+	const stopping = h.sup.stop();
+	await flush();
+	answer();
+	await ticking;
+	await stopping;
+	assert.deepEqual(h.statusWrites.map((f) => f.state).filter((state) => state === "elsewhere"), [], "a status row never says elsewhere");
+	assert.equal(h.statusWrites.at(-1).state, "stopped", "the stop's own status, once it holds the lease");
 });
 
 test("every stop path runs one order: withdraw, stop, grant and network, record, segment summary, audit (a person's pause) (#1136)", async () => {

@@ -8,6 +8,7 @@ import { runResident } from "../src/resident-cli.mjs";
 import { main } from "../src/cli.mjs";
 import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
 import { makeResidentRecords, residentAuditDir, residentLogPath } from "../src/resident-records.mjs";
+import * as residentState from "../src/resident-state.mjs";
 import { RESIDENT_PAUSED_KEY, residentSegmentsKey, residentStatusKey, setResidentPaused, writeResidentStatus } from "../src/resident-state.mjs";
 
 // `pi-dispatch resident <list|pause|resume|logs>` (issue #1136): a person's view of the residents and the two acts a
@@ -35,7 +36,7 @@ async function client() {
 test.after(async () => {
 	if (!redis) return;
 	for (const name of names) {
-		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name));
+		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), `resident:elsewhere:${name}`);
 		await redis.hdel(RESIDENT_PAUSED_KEY, name);
 	}
 	await redis.quit();
@@ -138,6 +139,94 @@ test("pause: stores a person's pause and its audit row; already paused or not in
 	const stranger = await d.run(["pause", "zz-not-there"]);
 	assert.equal(stranger.code, 1);
 	assert.match(stranger.err, /no resident is named zz-not-there in .*triggers\.json/);
+});
+
+test("list: where a resident runs elsewhere comes from its lease, by the rule doctor and the console use: held by another worker name, or two workers carrying this one (#1153)", { skip }, async () => {
+	const d = await deployment();
+	const other = makeResidentLease({ redis, name: d.a, host: "mini3", now: () => T0 });
+	await other.acquire();
+	await writeResidentStatus(other, d.a, { state: "running", host: "mini3", at: new Date(T0).toISOString(), segment: { number: 1, startedAt: "2026-11-29T11:00:00.000Z" }, heartbeatAgeMs: null, restarts: 0 });
+	assert.match((await d.run(["list"])).out.split("\n")[0], new RegExp(`^${d.a} +running on mini3  segment 1 since 2026-11-29T11:00:00.000Z  lease held by mini3, not mini2$`));
+	await other.release();
+	// Held by mini2, while a second process of that name has seen the same holder past the lease TTL.
+	const holder = makeResidentLease({ redis, name: d.a, host: "mini2", now: () => T0 });
+	await holder.acquire();
+	const token = holder.value().split(":")[2];
+	await residentState.writeResidentElsewhereNote(redis, d.a, { host: "mini2", holder: token, seenMs: 40_000, at: new Date(T0).toISOString(), writer: "w-twin" });
+	const { out } = await d.run(["list"]);
+	assert.match(out.split("\n")[0], /  lease held by mini2, and two workers carry that name$/);
+	const json = JSON.parse((await d.run(["list", "--json"])).out);
+	assert.deepEqual(json.residents.find((r) => r.name === d.a).lease, { generation: 2, host: "mini2", twin: true });
+	assert.ok(!JSON.stringify(json).includes(token), "no lease token is printed");
+	await holder.release();
+});
+
+test("pause: a pause its worker stores between this command's read and its write is kept, and said, never written over (#1153)", { skip }, async () => {
+	const d = await deployment();
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	// This command's own client, whose first read of the pauses is followed, before its write, by the supervisor's crash-loop stop.
+	const redisFn = (u) => {
+		const real = makeRedisClient(u);
+		let first = true;
+		return new Proxy(real, {
+			get(target, prop) {
+				if (prop !== "hgetall") return typeof target[prop] === "function" ? target[prop].bind(target) : target[prop];
+				return async (...args) => {
+					const answer = await target.hgetall(...args);
+					if (first) {
+						first = false;
+						await setResidentPaused(redis, d.a, { by: "mini2", kind: "crash-loop", now: () => T0 - 1_000 });
+					}
+					return answer;
+				};
+			},
+		});
+	};
+	const out = await d.run(["pause", d.a], { redisFn });
+	assert.equal(out.code, 0, out.err);
+	assert.equal(out.out, `${d.a} is already paused (crash-loop by mini2): its pause was stored after this command read the pauses; nothing was changed\n`);
+	assert.deepEqual(JSON.parse(await redis.hget(RESIDENT_PAUSED_KEY, d.a)), { by: "mini2", at: "2026-11-29T11:59:59.000Z", kind: "crash-loop" }, "the crash loop's row stands");
+	assert.deepEqual(d.auditRows(), [], "no row for a pause that did not happen");
+});
+
+test("pause: a row that beat this command's write and is gone again by its re-read, or one this release cannot read, is said for what it is, never as one Valkey did not answer (#1153)", { skip }, async () => {
+	const d = await deployment();
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	/** This command's own client: `between` runs after its read of the pauses, `afterWrite` after its set-if-absent. */
+	const seam = ({ between, afterWrite }) => (u) => {
+		const real = makeRedisClient(u);
+		let read = false;
+		return new Proxy(real, {
+			get(target, prop) {
+				if (prop === "hgetall" && !read) {
+					return async (...args) => {
+						const answer = await target.hgetall(...args);
+						read = true;
+						await between();
+						return answer;
+					};
+				}
+				if (prop === "hsetnx") {
+					return async (...args) => {
+						const answer = await target.hsetnx(...args);
+						await afterWrite();
+						return answer;
+					};
+				}
+				return typeof target[prop] === "function" ? target[prop].bind(target) : target[prop];
+			},
+		});
+	};
+	// Its worker's crash loop is stored after the read, and a person's resume clears it before the re-read.
+	const gone = await d.run(["pause", d.a], { redisFn: seam({ between: () => setResidentPaused(redis, d.a, { by: "mini2", kind: "crash-loop", now: () => T0 }), afterWrite: () => redis.hdel(RESIDENT_PAUSED_KEY, d.a) }) });
+	assert.equal(gone.code, 1);
+	assert.equal(gone.err, `error: a pause of ${d.a} was stored after this command read the pauses, and it is gone again (resumed meanwhile): ${d.a} is not paused and nothing was changed; run pi-dispatch resident pause ${d.a} again\n`);
+	assert.equal(await redis.hget(RESIDENT_PAUSED_KEY, d.a), null);
+	// A row a newer release wrote, which this release does not read as a pause.
+	const odd = await d.run(["pause", d.b], { redisFn: seam({ between: () => redis.hset(RESIDENT_PAUSED_KEY, d.b, JSON.stringify({ by: "mini3", at: "2026-11-29T12:00:00.000Z", kind: "maintenance" })), afterWrite: async () => {} }) });
+	assert.equal(odd.code, 1);
+	assert.equal(odd.err, `error: a pause row of ${d.b} is stored that this release cannot read (a newer release may have written it), so a worker of this release does not stop it for that row, and nothing was changed\n`);
+	assert.deepEqual(d.auditRows(), [], "no row for a pause that did not happen");
 });
 
 test("pause is a stop: an audit row that cannot be written still pauses, and says so (#1136)", { skip }, async () => {

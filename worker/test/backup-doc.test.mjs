@@ -192,6 +192,8 @@ const KEY_FAMILIES = new Map([
 	["resident:gen:*", [["worker/src/resident-lease.mjs", 'RESIDENT_GEN_PREFIX = "resident:gen:"']]],
 	["resident:status:*", [["worker/src/resident-state.mjs", 'RESIDENT_STATUS_PREFIX = "resident:status:"']]],
 	["resident:segments:*", [["worker/src/resident-state.mjs", 'RESIDENT_SEGMENTS_PREFIX = "resident:segments:"']]],
+	// Issue #1153: the duplicate-name note, ephemeral.
+	["resident:elsewhere:*", [["worker/src/resident-state.mjs", 'RESIDENT_ELSEWHERE_PREFIX = "resident:elsewhere:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
 	["run:checkpoint:*", [["worker/src/run-checkpoint.mjs", '"run:checkpoint:"']]],

@@ -18,7 +18,7 @@
 import * as nodeFs from "node:fs";
 import { builtinClassifier } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPauses, readResidents, residentEntryDigest, residentNameProblem, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { queueErrorsOf } from "./words.mjs";
 
@@ -104,8 +104,9 @@ function within(promise, ms, late) {
 /**
  * The residents as the snapshot carries them: `{ state, rows, unreadable }`. `state` is `none` (no block, or an empty
  * one: nothing read from Valkey), `read`, `file-unreadable` (`code`) or `file-invalid` (`newer`); `unreadable` the first
- * read Valkey did not answer, or null. Each row is `{ name, entry, status, paused, lease, segments, spend? }`: `entry`
- * the entry's facts (`residentEntryFacts`), the rest `readResidents`' own. `read` is a seam for a test. Never throws.
+ * read Valkey did not answer, or null. Each row is `{ name, entry, status, paused, lease, segments, elsewhere, spend? }`:
+ * `entry` the entry's facts (`residentEntryFacts`), `elsewhere` the worker's rule over the lease and the status at `now`
+ * (`residentElsewhereOf`, issue #1153), the rest `readResidents`' own. `read` is a seam for a test. Never throws.
  */
 export async function readResidentsView({ triggersPath, redis, fs = nodeFs, now = Date.now(), commandMs = RESIDENTS_COMMAND_MS, totalMs = RESIDENTS_READ_MS, read = readResidents } = {}) {
   const block = readResidentsBlock({ triggersPath, fs });
@@ -124,7 +125,11 @@ export async function readResidentsView({ triggersPath, redis, fs = nodeFs, now 
   const byName = new Map((got?.residents ?? []).map((row) => [row.name, row]));
   const rows = names.map((name) => {
     const row = byName.get(name) ?? { paused: null, status: null, lease: null, segments: [] };
-    return { name, entry: facts[name], status: row.status ?? null, paused: row.paused ?? null, lease: row.lease ?? null, segments: Array.isArray(row.segments) ? row.segments : [], ...(row.spend !== undefined ? { spend: row.spend } : {}) };
+    const status = row.status ?? null;
+    const lease = row.lease ?? null;
+    // Issue #1153: where it runs elsewhere, judged once, at the read, by the worker's rule, the status's age included.
+    const elsewhere = residentElsewhereOf({ entry: facts[name], lease, status, now });
+    return { name, entry: facts[name], status, paused: row.paused ?? null, lease, segments: Array.isArray(row.segments) ? row.segments : [], elsewhere, ...(row.spend !== undefined ? { spend: row.spend } : {}) };
   });
   return { state: "read", rows, unreadable: got?.unreadable ?? null };
 }
@@ -143,11 +148,15 @@ export async function readStoredPause(redis, name, { boundMs = RESIDENTS_COMMAND
 export const RESIDENT_CONSOLE_STATES = Object.freeze(["not-started", "no-word", "unknown"]);
 
 /**
- * What a row's state is, as the console says it: the status's closed word; where Valkey answered and holds no status row
- * (none written in the last day), `no-word` for a name with closed segments (its worker ran it and has said nothing
- * since) and `not-started` for one with none; or `unknown` where Valkey did not answer every read.
+ * What a row's state is, as the console says it: `elsewhere` where the worker's rule says another worker holds its lease
+ * and that holder has said nothing fresh (`residentElsewhereOf` at the read, the row's `elsewhere` with `said` false,
+ * issue #1153: a worker without the lease writes no status, so no row says it); else the status's closed word, the
+ * holder's own where it holds the lease elsewhere; where Valkey answered and holds no status row (none written in the
+ * last day), `no-word` for a name with closed segments (its worker ran it and has said nothing since) and `not-started`
+ * for one with none; or `unknown` where Valkey did not answer every read.
  */
 export function residentStateOf(row, view) {
+  if (row?.elsewhere && row.elsewhere.said !== true) return "elsewhere";
   if (row?.status && RESIDENT_STATES.includes(row.status.state)) return row.status.state;
   if (view?.unreadable) return "unknown";
   return Array.isArray(row?.segments) && row.segments.length > 0 ? "no-word" : "not-started";
@@ -232,6 +241,8 @@ export function residentsForRole(view, role) {
       restarts: s ? s.restarts : null,
       restartsMax: e.restart?.maxRestarts ?? null,
       restartsWithinMinutes: e.restart?.withinMinutes ?? null,
+      // Issue #1153: where it runs elsewhere, from its lease: the holder's name, and `lease` or `twin`.
+      elsewhere: row.elsewhere ? { host: row.elsewhere.host, why: row.elsewhere.why } : null,
       egressLost: egressLostOf(s?.egress?.lost, operator),
       spend: spendOf(row),
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
@@ -265,6 +276,7 @@ export function agentResidents(value) {
     const segment = entry ? status?.segment : row.segment;
     const spend = entry ? spendOf(row) : row.spend;
     const lost = entry ? egressLostOf(status?.egress?.lost, true) : row.egressLost;
+    const away = row.elsewhere;
     return {
       name: id(row.name),
       host: id(entry ? entry.worker : row.host),
@@ -284,6 +296,7 @@ export function agentResidents(value) {
       restarts: count(entry ? status?.restarts : row.restarts),
       restartsMax: count(entry ? entry.restart?.maxRestarts : row.restartsMax),
       restartsWithinMinutes: count(entry ? entry.restart?.withinMinutes : row.restartsWithinMinutes),
+      elsewhere: away && id(away.host) && (away.why === "lease" || away.why === "twin") ? { host: id(away.host), why: away.why } : null,
       // Issue #1152: closed words and a time only; a viewer's document carries no why, and none is made up here.
       egressLost: lost && time(lost.at) ? { at: time(lost.at), stayed: lost.stayed === true, why: word(lost.why ?? null), detach: lost.detach === "blocked" || lost.detach === "failed" ? lost.detach : null } : null,
       spend: spend ? { day: typeof spend.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(spend.day) ? spend.day : null, holdMicros: micros(spend.holdMicros ?? null), ...(spend.unknown ? { unknown: true } : { settledMicros: micros(spend.settledMicros ?? null), heldMicros: micros(spend.heldMicros ?? null) }), spent: typeof spend.spent === "boolean" ? spend.spent : null } : null,
@@ -539,7 +552,9 @@ export function residentFilesHost(r, local) {
   const status = r?.reportedBy ?? null;
   const self = local?.selfHost ?? null;
   if (local?.here === true && (lease === null || lease === self) && (status === null || status === self)) return { here: true };
-  if (lease !== null && lease !== local?.host) return { here: false, host: lease, why: "lease" };
+  // The worker's rule (issue #1153), judged against the host whose triggers file this page read.
+  const away = residentElsewhereOf({ entry: { worker: local?.host }, lease: r?.lease ?? null });
+  if (away?.why === "lease") return { here: false, host: away.host, why: "lease" };
   if (status !== null && status !== local?.host) return { here: false, host: status, why: "status" };
   return { here: false, host: local?.host ?? lease ?? status, why: "entry" };
 }

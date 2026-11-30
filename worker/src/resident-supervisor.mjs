@@ -6,7 +6,12 @@
  *
  * THE STATES are closed (`RESIDENT_STATES`): `starting`, `running`, `restarting` (inside a backoff), `paused` (a person's
  * pause, an exit 2, or the fleet kill switch, which is read from the queues and never stored), `crash-loop`, `stopped`,
- * `refused` (with a closed reason, `RESIDENT_REFUSAL_REASONS`) and `elsewhere` (another holder has the lease).
+ * `refused` (with a closed reason, `RESIDENT_REFUSAL_REASONS`) and `elsewhere` (another holder has the lease). The last is
+ * this slot's own word and is never stored (issue #1153): a worker without the lease writes no status, so a reader says
+ * it from the lease (`residentElsewhereOf`). A slot that finds the lease held under its own worker name with another
+ * token leaves the duplicate-name note instead, every tick while it does (`state.noteElsewhere`, outside the fence,
+ * set-only, 60 s), timing that token on its monotonic clock: with it, a second live worker carrying the name is told from
+ * this worker's own restart, whose old lease nobody renews and which lapses inside the lease's TTL (`residentTwinOf`).
  *
  * THE TICK, every 5 s, never two at once (a tick that comes while one runs is skipped): read the kill switch
  * (`isPaused`, which FAILS CLOSED: a flag that could not be read starts nothing) and the stored pauses, renew every lease
@@ -84,6 +89,7 @@
  * Everything outside this module comes in through its arguments, so a test drives it with fakes and an ordered call log.
  */
 
+import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { residentContainerName, residentNameProblem } from "./container-names.mjs";
 import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
@@ -235,7 +241,8 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   leaseFor      `(name) => lease` (`makeResidentLease` bound to the worker's Valkey client)
  *   readLease     `async (name) => holder`: who holds a resident's lease now (`readResidentLease`): `{ host, token }`,
  *                 null for nobody, `{ unreadable }` when Valkey did not answer. What the boot sweep judges a name by
- *   state         `{ readPauses, setPaused, writeStatus, pushSegment }`, `resident-state.mjs`'s, bound to the client
+ *   state         `{ readPauses, setPaused, writeStatus, pushSegment, noteElsewhere }`, `resident-state.mjs`'s, bound to
+ *                 the client (`noteElsewhere` is `writeResidentElsewhereNote`; without it no note is left)
  *   hostBudget    `() => budget | null`: `residentFits(extra)` and `refresh()` (`makeHostBudget`'s)
  *   egress        `makeResidentEgress`'s: `armed`, `ready`, `open`, `close`, `reattach`
  *   records       `makeResidentRecords`'s, with `current(name)`, the newest segment this host holds
@@ -254,11 +261,12 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   credentials   `makeResidentCredentials`'s (`prepare`, `arm`, `withdraw`, `remove`), or null: then a writer-side
  *                 entry is refused `credentials-not-built`
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
- *   now, timers, fs, log  seams
+ *   now, timers, fs, log  seams; `monotonic` the clock the duplicate-name note times a holder by (issue #1153), never
+ *                 stepped as the wall clock may be
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, residentsDir, maxTurns, now = () => Date.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -282,6 +290,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	};
 	/** name -> slot: what this worker knows of one resident it serves. */
 	const slots = new Map();
+	/** This process's own id on the duplicate-name notes it leaves: its refresh is the only rewrite a note takes. */
+	const noteWriter = randomUUID();
 	let interval = null;
 	/** THE GUARD's own timer, from boot until the stop has stopped every resident. */
 	let guardInterval = null;
@@ -301,7 +311,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -554,12 +564,41 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			slot.leaseLost = false;
 			slot.orphanChecked = false;
 			slot.walked = false;
+			slot.noteSeen = null;
 			return true;
 		}
 		if (answer.unreadable) set(slot, "refused", "lease-unreadable");
-		// Another process on this host holds it: that container runs on this host, so its room stays reserved here.
-		else set(slot, "elsewhere", null, { here: answer.holder?.host === host });
+		else {
+			// Another process on this host holds it: that container runs on this host, so its room stays reserved here.
+			const here = answer.holder?.host === host;
+			set(slot, "elsewhere", null, { here });
+			if (here && typeof answer.holder.token === "string") await leaveElsewhereNote(slot, answer.holder.token);
+			else slot.noteSeen = null;
+		}
 		return false;
+	};
+
+	/**
+	 * The duplicate-name note (issue #1153): the lease is held under this worker's own name with another token, which is
+	 * this worker's own old lease after a restart, or a second live worker carrying the name. Written every tick while it
+	 * holds, with how long this worker has seen that token (`seenMs`, by its monotonic clock, so a step of its wall clock
+	 * changes nothing), so a reader tells the two apart (`residentTwinOf`). Outside the fence (this worker holds no lease)
+	 * and never deleted: it ends 60 s after its last write. A write that fails is said once per run of failures, and
+	 * changes nothing else.
+	 */
+	const leaveElsewhereNote = async (slot, token) => {
+		const seenAt = monotonic();
+		if (slot.noteSeen?.token !== token) slot.noteSeen = { token, since: seenAt, failing: slot.noteSeen?.failing === true };
+		let out;
+		try {
+			out = await state.noteElsewhere?.(slot.name, { host, holder: token, seenMs: Math.max(0, Math.floor(seenAt - slot.noteSeen.since)), at: iso(now()), writer: noteWriter });
+		} catch (err) {
+			out = { ok: false, unreadable: codeOf(err) };
+		}
+		if (out?.ok === false) {
+			if (!slot.noteSeen.failing) log("resident_elsewhere_unwritten", { name: slot.name, code: out.unreadable ?? "error" });
+			slot.noteSeen.failing = true;
+		} else slot.noteSeen.failing = false;
 	};
 
 	/** Say a venue's failed listing, at most once a minute (`RESIDENT_SWEEP_SAY_MS`). */
@@ -1062,7 +1101,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	};
 
 	const writeStatus = async (slot, t) => {
-		if (!held(slot)) return;
+		// Issue #1153: `elsewhere` is never a status row; a slot that has just taken the lease says its next state first.
+		if (!held(slot) || slot.state === "elsewhere") return;
 		const run = slot.run;
 		// The status's `restarts` are those inside the crash-loop window (`residentStatusRow`), so the list is pruned to the
 		// window at every write: pruned only at the next failure, a restart hours old was still counted, and a reader showed

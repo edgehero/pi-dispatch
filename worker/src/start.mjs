@@ -98,7 +98,7 @@ import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
-import { pushResidentSegment, readResidentPauses, setResidentPaused, writeResidentStatus } from "./resident-state.mjs";
+import { pushResidentSegment, readResidentPauses, setResidentPaused, writeResidentElsewhereNote, writeResidentStatus } from "./resident-state.mjs";
 import { makeResidentCredentials } from "./resident-credentials.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
 import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch } from "./resident-supervisor.mjs";
@@ -3570,6 +3570,9 @@ export async function startWorker(
 			setPaused: (name, fields) => setResidentPaused(redis, name, { ...fields, now }),
 			writeStatus: writeResidentStatus,
 			pushSegment: pushResidentSegment,
+			// Issue #1153: the duplicate-name note, outside the fence, so a doctor or a console can tell two workers of one
+			// name from this worker's own restart.
+			noteElsewhere: (name, fields) => writeResidentElsewhereNote(redis, name, fields),
 		},
 		hostBudget: () => residentHostBudget,
 		egress: residentEgress,
