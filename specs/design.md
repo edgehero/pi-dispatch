@@ -6836,10 +6836,21 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 
 ## DES-DOLLAR-RESERVE-AND-SETTLE
 
+**An armed run reserves through its ledger (AMENDED 2026-11-30, #1149).** A `run.recover` run reserves the same windows
+from the same plan, `dollarWindowPlan`, the one place for the per-window rule (every active window of every ledger, in
+ledger order and day, week, month within each; the TTL set on a window's first write; a total equal to the cap fits),
+reserved together with its hold's record in one script (`reserveHold`, `DES-RUN-BUDGET-LEDGER`). That script checks
+every window before it increments any, so a refusal writes nothing, gives nothing back and strands nothing, where
+`reserveDollars` increments in turn and gives back what it touched; two reserves at a window's last room cannot both
+fit, as with INCRBY. Its answers are `reserveDollars`' own, so the refusal's comment, log and record are unchanged.
+A resident's segment reserves through its day ledger's `reserveHold` the same way (`DES-RESIDENT-SUPERVISOR`,
+"Segments"). Every other reservation (an unarmed job) is `reserveDollars`, unchanged, and so is every settlement.
+
 **Resident segments (AMENDED 2026-11-29, #1136, LANDED 2026-11-30: `makeResidentSegments` and `residentSettlement` in
 `worker/src/resident-segments.mjs`).** A resident's segment (one container lifetime,
 `DES-RESIDENT-SUPERVISOR`) reserves like a job: `reserveDollars(redis, { ledgers: dollarLedgers(caps, { scope, project,
-other, models }), amountMicros })`, the processor's own path, with the scoped rows (`budget:usd:s:`) and the model rows
+other, models }), amountMicros })`, the processor's own path (AMENDED 2026-11-30, #1149: the day ledger's `reserveHold`
+over the same ledgers, the windows from the same plan and the hold recorded in the same script), with the scoped rows (`budget:usd:s:`) and the model rows
 (`budget:usd:mdl:`) of the entry's models charged as a job's would be, before its container starts. The amount is the
 entry's `dayHoldUsd` less what its earlier segments of the same UTC day settled or still hold, and it is the container's
 `PI_MAX_COST_MICROS`. Each hold settles into exactly the window keys captured at its reserve, so a segment opened at
@@ -10328,6 +10339,31 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 
 ## DES-RUN-BUDGET-LEDGER
 
+- **AMENDED 2026-11-30 (#1149): a run's hold is reserved and recorded in one step.** `reserveHold(id, seq, { ledgers,
+  amountMicros, now })` runs ONE script over the hold's window keys and the run's hash, every key declared: a seq that
+  already has a state reserves nothing (`exists`); every window is checked against its cap BEFORE any is incremented, so
+  a refusal writes nothing and answers `reserveDollars`' refusal (`ledger`, `window`, `reservedMicros`, the total that
+  would have gone over, `capMicros`, and `stranded: 0`), and a window holding a value `INCRBY` would refuse errors before
+  any window moves, checked by Redis's own integer grammar (`0`, or an optional minus, a nonzero digit and digits, inside
+  the signed 64-bit range; a leading zero, `-0` and a value past that range included), so no later `INCRBY` can fail
+  part-way; otherwise every window is incremented, its TTL set on its first
+  write (`reserveDollars`' set-once rule), and `h<seq>`, `s<seq> = held`, `at` and the hash's TTL are written as
+  `recordHold` writes them. The window plan (the keys, caps and TTLs, and the grouping by ledger) is dollar-budget.mjs's
+  `dollarWindowPlan`, the one `reserveDollars` walks, and the hold is validated (`validHold`) before the script. A
+  Valkey fault or a reply that never came answers `{ error, hold }`: the script ran whole or not at all, so the processor
+  counts the hold as maybe recorded, and its never-started catch follows with `release(seq)`, which runs after the
+  script on the same connection if the script ran. Only "moved" gives the windows back; "not-held" is a script that
+  never ran, and the record then states nothing reserved; any other answer keeps the floor, and the record names no
+  window (doctor's dollar floor must not count money no one knows was reserved). A refusal of the arguments answers `{ error
+  }` with no hold, and nothing was sent. Item 3 below is SUPERSEDED by this; a resident's segment reserves through
+  `reserveHold` on its day ledger too (`DES-RESIDENT-SUPERVISOR`), and `recordHold` stays for a caller that reserved
+  the hold itself. An unarmed run keeps `reserveDollars`: it has no ledger, by
+  design since #645. **Why one script**: a worker that died between `reserveDollars` and `recordHold` left the
+  reservation counted in every window it touched, with no record naming it, until the windows expired, since every
+  settle path starts from a recorded hold. A record written first as `reserving` does not close the gap: after a crash
+  nobody can tell how many window keys the reserve moved, so the record can be neither released nor trusted.
+  **Rejected**: giving the windows back on a fault without the release's answer, since the script may never have run,
+  and giving back a reservation that was never made lowers a window below what was spent.
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-30 (`makeRunBudgetLedger`'s `keyPrefix` and `settle`'s amount in
   `worker/src/run-budget-ledger.mjs`): resident segments are holds in this ledger.** A resident's day is
   one ledger hash, and each segment's container is one `h<seq>` hold with its `s<seq>` state, one seq per container, so
@@ -10357,6 +10393,8 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   3. **The hold record**: after `reserveDollars`, `recordHold(seq, hold)` writes `h<seq>` (the validated hold JSON)
      and `s<seq> = held` only when that seq has no state yet. **Contract: an armed run never runs a container without a
      recorded hold.** Any error releases the hold just reserved and throws a never-started `InfraRetry` before tokens.
+     (SUPERSEDED by issue #1149, the bullet at this entry's head: `reserveHold` reserves and records in one script, and
+     the contract stands.)
   4. **Settle and release**: a recorded hold is settled after the exit only by the call that moved it `held` to
      `settled`, and only that call adjusts a window key; given back on a never-started exit only by the call that moved
      it to `released`. Anything else ("not-held", a ledger error) leaves the reservation in every window, the floor.
@@ -10381,8 +10419,9 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   - *A read, then a write.* That is the race the scripts exist to avoid; `read` is for doctor and tests only.
 - **Traces to**: `REQ-RUN-RECOVERY`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-RUN-BUDGET-LEDGER`,
   `DES-DOLLAR-RESERVE-AND-SETTLE`.
-- **Code evidence**: worker/src/run-budget-ledger.mjs (`makeRunBudgetLedger`, `validHold`, the five scripts);
-  worker/src/processor.mjs (`claimSlot`, `nextSeq`, `settleCrashed`, `recordHold`, `settle`, `release`);
+- **Code evidence**: worker/src/run-budget-ledger.mjs (`makeRunBudgetLedger`, `validHold`, the scripts, `reserveHold`'s
+  included); worker/src/dollar-budget.mjs (`dollarWindowPlan`); worker/src/processor.mjs (`claimSlot`, `nextSeq`,
+  `settleCrashed`, `reserveHold`, `settle`, `release`);
   worker/test/run-budget-ledger.test.mjs; worker/test/processor-durable.test.mjs.
 
 ## DES-RECOVERY-TRUST-PATHS-FROM-BASE
@@ -21785,7 +21824,17 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
     answer refuses as `budget-unreadable` and a settle that does not answer leaves the hold `held`, logged, for the walk
     or the next reserve to floor. A command given up on may still run once the server answers; each ledger move is a
     compare-and-set and a reservation's increments are followed by their own give-back, so a late one moves nothing
-    twice.
+    twice. AMENDED 2026-11-30 (#1149): the reservation and its record are ONE script, the day ledger's `reserveHold`
+    over the job's ledgers, in place of `reserveDollars` and then `recordHold`: a worker that died between those two
+    left the reservation in every window with no hold the walk could find, so nothing settled it until the windows
+    expired. The day is still listed before the script, and earlier holds still floored before the day is read. A
+    reserve the script refused on its arguments (a container number already recorded, more windows than a record takes)
+    reserved nothing and refuses as `budget-unreadable`, as a hold that could not be recorded did. A reserve Valkey did
+    not answer within the bound may have run, so the open follows it with the ledger's `release` on the same client,
+    which runs after the script if the script ran, gives the windows back only when that release moved the hold, and
+    refuses as `budget-unreadable`. A release that does not answer either leaves the hold to the walk or the next open:
+    one that never ran leaves it `held`, and it is floored there; one that runs after its bound leaves it `released`
+    while its windows keep the reservation until they expire, the money-safe side, with no record that names it.
   - **A spent hold.** When the guard refuses a call for the cap, the runner ends the segment with a signed exit line
     whose reason is `resident-hold-spent`. The supervisor settles it and, for the rest of that UTC day, starts the
     container WITHOUT the model key and with a cap of 0, so the resident's deterministic work goes on and the key is
@@ -22266,6 +22315,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-11-30 (#1149) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, a dated bullet at its head, "a run's hold is reserved and recorded in one step": `reserveHold`, one script that checks every window before it increments any (its value against the cap, and against Redis's own integer grammar, so no `INCRBY` fails part-way) and records the hold with the reserve, a taken seq reserving nothing, a fault answered with the hold for the caller's release, why one script and not a `reserving` record first, a give-back without the release's answer REJECTED; item 3 marked SUPERSEDED; **CORRECTED** its Code evidence (the scripts were six, not five, since #1136). **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, a dated paragraph at its head, "An armed run reserves through its ledger": the window plan, `dollarWindowPlan`, the per-window rule's one place, a refusal that writes nothing, and a resident's segment reserving the same way; its "Resident segments" paragraph names `reserveHold`. **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Segments", its "Reserve before start" bullet, a dated paragraph: the reservation and its record are the day ledger's `reserveHold`, the day still listed first and earlier holds floored first, a refusal of the arguments `budget-unreadable` with nothing to give back, a reserve that did not answer followed by the ledger's release with the windows given back only when it moved the hold, and what a release that does not answer either leaves. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`, `RESERVE_SCRIPT`; worker/src/dollar-budget.mjs -> `dollarWindowPlan`, `reserveDollars`; worker/src/processor.mjs -> the armed reserve, the never-started catch; worker/src/resident-segments.mjs -> `open`. |
 | 2026-11-30 (#1150) | **`DES-MODEL-ROLES` AMENDED**, a dated bullet after "One role step for the worker and the preview", "The model gates after the role step": runJob's free model gates are one export, `pickupModelGates`, called where and in the order they ran, with runJob's comments, logs and returns unchanged; the role edit preview asks it after the role step under each map; which jobs a later step picks a model for is one predicate, `modelPickedLater`, and a job the proposed map leaves to it is no refusal where the edit moves nothing the pick reads and is not judged otherwise; judging a fallback job's walk REJECTED; the image capability and credential gates not asked. **CORRECTED** in "One role step for the worker and the preview": its REJECTED paragraph's last sentence, the `model-not-allowed` case the preview did not name, marked SUPERSEDED. **Code evidence**: worker/src/model-catalog.mjs -> `pickupModelGates`; worker/src/model-roles.mjs -> `modelPickedLater`; worker/src/processor.mjs -> the model gates; worker/src/index.mjs -> the model selection; admin/src/model-role-plans.mjs -> `jobsRefused`. |
 | 2026-11-30 (#1136) | The console's build. **AMENDED: `DES-RESIDENT-SUPERVISOR`**, LANDED whole: the console reads the state keys through the worker's own reader and writes only a person's pause (set-if-absent) and its resume, and each worker's registry row publishes what its residents reserve; the status's restarts are pruned to the crash-loop window at every status write, and a status row older than a minute (`RESIDENT_STATUS_STALE_MS`, twelve ticks) is read as what its worker last said. **AMENDED: `DES-ADMIN-VIA-PI-EXTENSION`**, the writes name `dispatch_resident_pause` and `dispatch_resident_resume`. **UNCHANGED, checked**: `DES-HOST-BUDGET` (the snapshot's `residents` was already kept; the registry row now carries it), `DES-OPERATOR-CONSOLE` (the two pages are rows of its page table and the two actions entries of its one action table), `DES-SANDBOX-IS-A-FRESH-CONTAINER`, `DES-RUN-BUDGET-LEDGER` (read, never written, by the console, its day's `spent` mark included). **Code evidence**: worker/src/resident-view.mjs -> readResidents, setResidentPaused, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, RESIDENT_STATUS_STALE_MS; worker/src/resident-supervisor.mjs -> writeStatus; worker/src/resident-segments.mjs -> readResidentDaySpend; worker/src/start.mjs -> residentField; admin/src/residents-view.mjs -> readResidentsView, makeResidentsService, residentLastSaid, killSwitchOver; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS. |
 | 2026-11-30 (#1147) | **`DES-PRIVATE-ENDPOINT-GRANTS` AMENDED**, a dated bullet at its head, "a running job's grant follows its proxy": `watchJobEgress` runs the residents' check, now one function (`reattachProxy`, the detach passed in), on each running job's network every 30 s; a grant that does not hold is removed and the proxy detached through the detach gate (`detachProxy`), a blocked or failed detach logged and recorded, safe but for `stale-grant-unremovable`, said; an unreadable proxy kept as `unread`, never `lost`; stopped before the grant and the network go, a rejected run included; a worker-level tick REJECTED; the residual bound, 105 s. **`DES-PODMAN-NATIVE-ROOTLESS-BACKEND` CORRECTED**, the detach paragraph: `detachEndpoints` is the only `network disconnect` but the residents' reattach's, since issue #1146, and a running job's check uses it. **`DES-RESIDENT-SUPERVISOR` AMENDED**, the "Egress" 30-second tick: it is `reattachProxy` with its own ungated disconnect, behaviour unchanged. **Code evidence**: worker/src/endpoint-grants.mjs -> `reattachProxy`, `grantsHoldAt`; worker/src/egress.mjs -> `detachProxy`; worker/src/resident-egress.mjs -> `reattach`; worker/src/run-container.mjs -> `watchJobEgress`, `runContainer`. |

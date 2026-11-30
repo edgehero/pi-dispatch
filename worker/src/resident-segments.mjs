@@ -4,11 +4,12 @@
  * 00:00:00 UTC at the latest, so one segment is one hold, settled by that container's own signed exit line.
  *
  *   open(entry, t)        before the container starts: the reservation is the entry's day hold less what its segments
- *                         of the same UTC day settled or still hold. It is reserved through `reserveDollars` over the
- *                         job's own ledgers (`dollarLedgers`: the deployment's windows, the scoped rows of the
- *                         resident's folder and project, and the model rows of its models), recorded as hold `h<seq>`
- *                         in the day's ledger hash (`resident:budget:<name>:<YYYY-MM-DD>`), and becomes the container's
- *                         `PI_MAX_COST_MICROS`. Nothing left of the day hold is a keyless start (cap 0, no key).
+ *                         of the same UTC day settled or still hold. It is reserved over the job's own ledgers
+ *                         (`dollarLedgers`: the deployment's windows, the scoped rows of the resident's folder and
+ *                         project, and the model rows of its models) and recorded as hold `h<seq>` in the day's ledger
+ *                         hash (`resident:budget:<name>:<YYYY-MM-DD>`) in ONE script (the ledger's `reserveHold`, issue
+ *                         #1149), and becomes the container's `PI_MAX_COST_MICROS`. Nothing left of the day hold is a
+ *                         keyless start (cap 0, no key).
  *   settle(name, hold, result)  at every segment close: with a verified exit line at `max(C, min(R, C + U + I))` under
  *                         a rule per `FLOOR_COUNTERS` member (`residentSettlement`), without one at the reservation as
  *                         `settled-crashed`. Into the window keys captured at the reserve, so a segment opened at
@@ -28,8 +29,13 @@
  * client queues a command against an unreachable server forever (`maxRetriesPerRequest: null`), and the supervisor's
  * step awaits these calls. A call past its bound answers ETIMEDOUT: an open refuses `budget-unreadable`, a settle leaves
  * the hold `held` (logged) for the walk or the next open to floor. A command given up on may still run once the server
- * answers: each ledger move is a compare-and-set, and a reservation's increments are followed by their own give-back,
- * so a late one moves nothing twice.
+ * answers: each ledger move is a compare-and-set, so a late one moves nothing twice, and a reservation is one script with
+ * its record (issue #1149), so a late one leaves the windows and the record moving together. An open whose reserve did not
+ * answer follows it with the ledger's `release` on the same client, which runs after the script if the script ran at all,
+ * and gives the windows back only when that release answers "moved". A release that does not answer either leaves the
+ * hold to the walk or the next open: one that never ran leaves the hold `held`, and it is floored there. One that runs
+ * after its bound leaves the hold `released` while its windows keep the reservation until they expire, the money-safe
+ * side, which no record then names.
  *
  * A SPENT DAY (`spent` in the day's hash): the settle of a segment that ended on a spent hold (a verified line, reason
  * `resident-hold-spent`) marks its day in the same step as the move, and `open` answers keyless while the mark is
@@ -37,7 +43,7 @@
  * lease holder's included. The next day's hash has no mark.
  */
 
-import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, dollarLedgers, holdPart, meteredMicros, releaseDollars, reserveDollars, settleDollars } from "./dollar-budget.mjs";
+import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, dollarLedgers, holdPart, meteredMicros, releaseDollars, settleDollars } from "./dollar-budget.mjs";
 import { makeRunBudgetLedger } from "./run-budget-ledger.mjs";
 import { RESIDENT_BUDGET_PREFIX, RESIDENT_STATE_BOUND_MS, addResidentBudgetDay, listResidentBudgetDays, removeResidentBudgetDay } from "./resident-state.mjs";
 import { parseExitTokens, parseExitUsage } from "./run-history.mjs";
@@ -329,21 +335,22 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 			}
 			const inputs = dollarInputs(entry) ?? {};
 			const ledgers = dollarLedgers(inputs.caps ?? null, { scope: inputs.scope ?? null, project: inputs.project ?? null, other: inputs.other ?? null, models: inputs.models ?? [] });
-			let reservation;
-			try {
-				reservation = await reserveDollars(redis, { ledgers, amountMicros: remaining, now: new Date(t), log });
-			} catch (error) {
-				return unreadable("reserve", error?.code);
+			// Issue #1149: reserved and recorded in one script, so no crash leaves a reservation that no record names; a crash
+			// between `reserveDollars` and `recordHold` did, and every settle path (the walk included) starts from a record.
+			const reservation = await ledger.reserveHold(id, seq, { ledgers, amountMicros: remaining, now: new Date(t) });
+			if (typeof reservation?.allowed !== "boolean") {
+				// Refused before anything was reserved (a container number already recorded, a hold of more windows than a
+				// record takes): the same refused start as a hold that could not be recorded, with nothing to give back.
+				if (!reservation?.hold) return unreadable("record", reservation?.error);
+				// Valkey failed or did not answer within the bound, so the script may have run whole: only the ledger's
+				// compare-and-set release, sent after it on the same client, can say, and only "moved" gives the windows back.
+				if ((await ledger.release(id, seq)) === "moved") await releaseDollars(redis, reservation.hold, { log });
+				return unreadable("reserve", reservation.error);
 			}
 			if (!reservation.allowed) {
 				log("resident_dollar_refused", { name, ledger: reservation.ledger === DOLLAR_KEY_PREFIX ? "deployment" : (inputs.models ?? []).some((m) => m.keyPrefix === reservation.ledger) ? "model" : reservation.ledger === inputs.project?.keyPrefix ? "project" : reservation.ledger === inputs.other?.keyPrefix ? "other" : "scope", window: reservation.window });
 				await unlistIfDone(name, day);
 				return { refused: RESIDENT_DOLLAR_CAP_REASON };
-			}
-			const recorded = await ledger.recordHold(id, seq, reservation.hold);
-			if (recorded?.error) {
-				await releaseDollars(redis, reservation.hold, { log });
-				return unreadable("record", recorded.error);
 			}
 			const jobCost = [DOLLAR_KEY_PREFIX, inputs.scope?.keyPrefix, inputs.project?.keyPrefix, inputs.other?.keyPrefix].filter((p) => typeof p === "string");
 			const models = (inputs.models ?? []).map((m) => [m.keyPrefix, m.ref]);

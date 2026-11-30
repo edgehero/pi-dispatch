@@ -25,6 +25,10 @@
  * slot on purpose): one lost slot out of 25 is tolerable, while five refused $2 reservations would empty a $10
  * window with nothing run.
  *
+ * An armed run (issue #645) reserves through its budget ledger instead (run-budget-ledger.mjs `reserveHold`, issue
+ * #1149): the same windows, from the same plan (`dollarWindowPlan`), reserved together with the record of the hold in one
+ * script, so no crash can leave a reservation that no record names. Every other caller reserves here.
+ *
  * `redis` is any ioredis-compatible client, injected so the logic is testable without a server.
  */
 
@@ -117,6 +121,21 @@ async function giveBack(redis, touched, amountMicros, log) {
 }
 
 /**
+ * The windows a reservation of `amountMicros` touches, in reservation order (`activeWindows`; none for an amount of 0),
+ * each `{ ledger, window, key, cap, ttl }`, and the hold it leaves when every one of them fits (`{ amountMicros, keys,
+ * ledgers }`, the zero hold `{ amountMicros: 0, keys: [] }`). ONE place for the per-window rule (issue #1149): which keys,
+ * which caps, which TTLs and how the keys group by ledger, for `reserveDollars` below, which walks the windows one INCRBY
+ * at a time, and for the run budget ledger's `reserveHold` (run-budget-ledger.mjs), which reserves them and records the
+ * hold in one script. An amount that is not a non-negative safe integer throws, as `reserveDollars` always has.
+ */
+export function dollarWindowPlan({ ledgers, amountMicros, now = new Date() }) {
+	assertMicros(amountMicros, "amountMicros", { positive: false });
+	if (amountMicros === 0) return { windows: [], hold: { amountMicros: 0, keys: [] } };
+	const windows = activeWindows(ledgers, now);
+	return { windows, hold: { amountMicros, keys: windows.map((w) => w.key), ledgers: holdLedgers(windows) } };
+}
+
+/**
  * Reserve `amountMicros` in every active window of every ledger, or refuse.
  *
  * Per window: `INCRBY key amount`, the TTL set when the result equals the amount (the first write; budget.mjs's
@@ -139,12 +158,12 @@ async function giveBack(redis, touched, amountMicros, log) {
  * nothing it can avoid stranding. `ledgers` with no active window returns an empty hold.
  */
 export async function reserveDollars(redis, { ledgers, amountMicros, now = new Date(), log = () => {} }) {
-	assertMicros(amountMicros, "amountMicros", { positive: false });
-	if (amountMicros === 0) return { allowed: true, hold: { amountMicros: 0, keys: [] } };
+	const plan = dollarWindowPlan({ ledgers, amountMicros, now });
+	if (amountMicros === 0) return { allowed: true, hold: plan.hold };
 	const touched = [];
 	let refusal = null;
 	try {
-		for (const w of activeWindows(ledgers, now)) {
+		for (const w of plan.windows) {
 			const total = Number(await redis.incrby(w.key, amountMicros));
 			touched.push(w);
 			if (total === amountMicros) await redis.expire(w.key, w.ttl);
@@ -162,7 +181,8 @@ export async function reserveDollars(redis, { ledgers, amountMicros, now = new D
 		const stranded = await giveBack(redis, touched, amountMicros, log);
 		return { ...refusal, stranded };
 	}
-	return { allowed: true, hold: { amountMicros, keys: touched.map((w) => w.key), ledgers: holdLedgers(touched) } };
+	// Every window fitted, so `touched` is every planned window, and the hold is the planned one.
+	return { allowed: true, hold: plan.hold };
 }
 
 /**

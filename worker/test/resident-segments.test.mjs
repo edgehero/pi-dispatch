@@ -245,6 +245,109 @@ test("live Valkey: settleCrashed floors only the earlier held seqs of one day; a
 	assert.deepEqual(await redis.smembers(residentBudgetDaysKey(tight.name)), []);
 });
 
+/**
+ * `redis` seen through a watch: `check(label)` runs before and after every command `open` sends, as a worker that died
+ * just before or just after it would leave Valkey (issue #1149).
+ */
+function watched(check) {
+	let n = 0;
+	return new Proxy(redis, {
+		get(target, prop) {
+			const value = Reflect.get(target, prop, target);
+			if (typeof value !== "function") return value;
+			return async (...args) => {
+				const k = ++n;
+				await check(`before ${k} ${String(prop)}`);
+				const out = await value.apply(target, args);
+				await check(`after ${k} ${String(prop)}`);
+				return out;
+			};
+		},
+	});
+}
+/** What the held holds of `name`'s day name, in micro-dollars: every settle path starts from one. */
+async function heldOn(name, day) {
+	const hash = await redis.hgetall(residentBudgetKey(name, day));
+	return Object.keys(hash).filter((f) => /^s\d+$/.test(f) && hash[f] === "held").reduce((sum, f) => sum + JSON.parse(hash[`h${f.slice(1)}`]).amountMicros, 0);
+}
+
+test("live Valkey: a reserve stopped at any command leaves each window holding exactly what the day's held records name (#1149)", { skip }, async () => {
+	await live();
+	const r = resident();
+	const windows = [`${r.scope.keyPrefix}:2026-11-29`, `${r.model.keyPrefix}:2026-11-29`];
+	const gaps = [];
+	const check = async (at) => {
+		const held = await heldOn(r.name, "2026-11-29");
+		for (const key of windows) {
+			const counted = await num(key);
+			if (counted !== held) gaps.push(`${at}: a window holds ${counted}, the held records ${held}`);
+		}
+	};
+	const segs = makeResidentSegments({ redis: watched(check), dollarInputs: r.dollarInputs, now: () => T });
+	const opened = await segs.open(r.entry, T);
+	assert.equal(opened.cap, 4_000_000);
+	assert.deepEqual(gaps, [], "a worker that died there would leave a reservation no record names, which nothing settles");
+});
+
+/**
+ * `redis` with the reserve script's reply handled by `how` (issue #1149): "lost" runs it and answers after the bound, as a
+ * Valkey that ran the command and answered late; "unsent" rejects it without sending it. `releaseHangs`: the ledger's
+ * release that follows is never sent and never answers. Every other command goes through.
+ */
+function lossy(how, { releaseHangs = false } = {}) {
+	return new Proxy(redis, {
+		get(target, prop) {
+			const value = Reflect.get(target, prop, target);
+			if (prop !== "eval") return typeof value === "function" ? value.bind(target) : value;
+			return async (...args) => {
+				const reserve = String(args[0]).includes("HEXISTS") && String(args[0]).includes("INCRBY");
+				if (reserve && how === "unsent") throw Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
+				if (reserve && how === "lost") {
+					const out = await target.eval(...args);
+					await new Promise((resolve) => setTimeout(resolve, 600));
+					return out;
+				}
+				if (releaseHangs && args.includes("released")) return new Promise(() => {});
+				return target.eval(...args);
+			};
+		},
+	});
+}
+
+test("live Valkey: an open whose reserve did not answer within the bound releases through the ledger: windows given back if it ran, untouched if it did not (#1149)", { skip, timeout: 10_000 }, async () => {
+	await live();
+	for (const how of ["lost", "unsent"]) {
+		const r = resident();
+		// Spend the windows already hold, another reservation's, which no give-back of this open's may touch.
+		await redis.set(`${r.scope.keyPrefix}:2026-11-29`, "1000000");
+		await redis.set(`${r.model.keyPrefix}:2026-11-29`, "1000000");
+		const logged = [];
+		const segs = makeResidentSegments({ redis: lossy(how), dollarInputs: r.dollarInputs, now: () => T, boundMs: 200, log: (event, fields) => logged.push([event, fields]) });
+		assert.deepEqual(await segs.open(r.entry, T), { refused: "budget-unreadable" }, how);
+		assert.deepEqual(logged.find(([event]) => event === "resident_reserve_unreadable")?.[1], { name: r.name, op: "reserve", code: how === "lost" ? "ETIMEDOUT" : "ECONNRESET" });
+		assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 1_000_000, `${how}: the scoped window as it was`);
+		assert.equal(await num(`${r.model.keyPrefix}:2026-11-29`), 1_000_000, `${how}: and the model window`);
+		assert.equal((await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"))).s1 ?? null, how === "lost" ? "released" : null, "the script ran and its release moved it, or it never ran");
+		// The next open reserves the whole hold: nothing of the failed one counts against the day.
+		const next = await makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T }).open(r.entry, T + 1);
+		assert.deepEqual([next.cap, next.hold.seq], [4_000_000, 2], how);
+		assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 5_000_000);
+	}
+});
+
+test("live Valkey: a reserve and its release that both go unanswered leave the hold held and listed, and the next open floors it, the record naming what the windows keep (#1149)", { skip, timeout: 10_000 }, async () => {
+	await live();
+	const r = resident();
+	const segs = makeResidentSegments({ redis: lossy("lost", { releaseHangs: true }), dollarInputs: r.dollarInputs, now: () => T, boundMs: 200 });
+	assert.deepEqual(await segs.open(r.entry, T), { refused: "budget-unreadable" });
+	assert.equal(await heldOn(r.name, "2026-11-29"), 4_000_000, "recorded with the reserve");
+	assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 4_000_000, "never given back without a moved release");
+	assert.deepEqual(await redis.smembers(residentBudgetDaysKey(r.name)), ["2026-11-29"], "listed, so the walk or the next open finds it");
+	const next = await makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T }).open(r.entry, T + 1);
+	assert.deepEqual(next, { keyless: true, todayMicros: 4_000_000 }, "floored at its reservation, which the windows hold: the day is used up");
+	assert.equal((await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"))).s1, "settled-crashed");
+});
+
 test("a Valkey that does not answer: every call is bounded, so a reserve is a refused start (budget-unreadable) and a settle leaves the hold held, logged, never a hang or a throw (#1136)", { timeout: 5_000 }, async () => {
 	// A client whose every command waits for ever, as the worker's own client does against an unreachable server
 	// (`maxRetriesPerRequest: null`, the offline queue).
