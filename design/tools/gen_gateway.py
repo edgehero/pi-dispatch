@@ -89,6 +89,7 @@ STATES = [
     ('Idle logout', 'The browser disconnected after the configured interval without input. The original shell and kept workspace are unchanged.'),
     ('Connection lost', 'The gateway could not keep the connection. Nothing is replayed. Inspect the host, then authorize a new browser launch.'),
     ('Sandbox ended', 'The existing container stopped. The gateway starts no replacement container.'),
+    ('Shell no longer registered', 'The terminal that opened this shell stopped registering it, or a new container replaced it. The shell may still be running. Nothing is replayed. Open it in your terminal again, then reload Sandboxes.'),
     ('JavaScript is required', 'Reading this explanation works without JavaScript. Return to Sandboxes and copy the command for your own terminal.'),
     ('Browser coordination unavailable', 'Secure browser launch needs Web Locks to keep concurrent cookie binding safe. Use Open in Terminal or copy when this browser cannot provide them.'),
 ]
@@ -139,6 +140,7 @@ README = {
 - Read the state and follow its specific next step: enable an enrolled gateway, start a native shell, use the existing browser window, sign in again or inspect the host.
 - Phone and no-JavaScript states keep the native terminal/copy route. A stale public id or replayed authorization requires a fresh launch.
 - Session loss, idle timeout, connection loss and sandbox exit disconnect the browser and clear its terminal buffer. What was typed is not recorded.
+- Shell no longer registered (#1129): the terminal that opened the shell stopped registering it, or a new container replaced it. The shell may still be running; open it in your own terminal again, then reload Sandboxes.
 
 **Panels.** `p-gateway-states`.
 

@@ -40,6 +40,16 @@
         "gateway/test/frontend.test.mjs",
         "admin/test/console-gateway-broker.test.mjs"
       ]
+    },
+    {
+      "el": "Shell no longer registered (#1129): the terminal that opened the shell stopped registering it, or a new container replaced it. The shell may still be running; open it in your own terminal again, then reload Sandboxes.",
+      "kind": "readme",
+      "source": "gateway/src/browser.mjs#GATEWAY_END_WORDS",
+      "verification": [
+        "gateway/test/revocation.test.mjs",
+        "gateway/test/design.test.mjs",
+        "admin/test/console-gateway-broker.test.mjs"
+      ]
     }
   ],
   "fixture": "The pictured account, host, id and terminal text are illustrative. Behavior is tested against the actual gateway/controller and console broker."

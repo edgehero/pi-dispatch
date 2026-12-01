@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-12-01T22:40:40Z",
-    "note": "A resident's purpose is an operator's alone (#1176): ResidentsViewer draws no purpose on its cards, and the Residents cards say a viewer reads none."
+    "at": "2026-12-01T22:45:34Z",
+    "note": "SandboxGatewayStates draws the gateway's \"Shell no longer registered\" ending (#1134), in the gateway's own words, which #1129 added."
   }
 }
