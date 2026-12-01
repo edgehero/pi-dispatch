@@ -318,11 +318,20 @@ test("What a job gets says what the trigger's page does: the card by its name, t
   }
 });
 
+// Issue #1186: the admin README is the npm page of @edgehero/pi-dispatch-admin, where a link relative to the repository
+// points at nothing. Every link in it is absolute, or an anchor of its own page.
+test("every link in the admin README works on its npm page: none is relative to the repository", () => {
+  const links = [...read("admin/README.md").matchAll(/\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+  assert.ok(links.length > 10, "the page has links to check");
+  for (const link of links) assert.match(link, /^(?:https:\/\/|#)/, link);
+});
+
 test("both READMEs say what an exclusion is not, and every heading of the exclusions doc they link is one", () => {
   // `worker/test/exclude-extensions.test.mjs` holds the docs' own sentences of this boundary, and `image/runner/test/role-child-exclusions.integration.test.mjs` what a real job does. `write` is here beside commands because pi's write tool takes any path, and the settings file is writable in the image.
   const engineers = ROOT.slice(ROOT.indexOf("## For engineers\n"));
   const admin = read("admin/README.md");
-  for (const [path, text, link] of [["README.md", engineers, "docs/"], ["admin/README.md", admin, "../docs/"]]) {
+  // The admin README is an npm page too, so its links are absolute (issue #1186).
+  for (const [path, text, link] of [["README.md", engineers, "docs/"], ["admin/README.md", admin, "https://github.com/edgehero/pi-dispatch/blob/main/docs/"]]) {
     assert.ok(text.replace(/\s+/g, " ").includes("Neither stops what an agent that can run commands, write files or edit files can reach"), path);
     assert.ok(text.includes(`(${link}exclude-tools.md#what-exclusion-does-not-stop)`), path);
   }
@@ -336,7 +345,7 @@ test("both READMEs say what an exclusion is not, and every heading of the exclus
   assert.ok(engineerWords.includes("A release that cannot ignores them and runs the job with what the file turned off. The [upgrade notes](docs/upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out) say which release, and what to do until then. While a running worker cannot read them, the page refuses the change and names it."));
   const engineerParagraph = engineers.slice(engineers.indexOf("`excludeExtensions` keeps an extension's code"), engineers.indexOf("A whole project can get one environment"));
   const adminParagraphs = admin.slice(admin.indexOf("**What its jobs get**"), admin.indexOf("`dispatch_trigger_edit` also takes"));
-  assert.ok(adminParagraphs.replace(/\s+/g, " ").includes("Every running machine must run a release that can read these two settings: the [upgrade notes](../docs/upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out) say which release, and what to do until then. While a running worker cannot read them, the page refuses the change and names it."));
+  assert.ok(adminParagraphs.replace(/\s+/g, " ").includes("Every running machine must run a release that can read these two settings: the [upgrade notes](https://github.com/edgehero/pi-dispatch/blob/main/docs/upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out) say which release, and what to do until then. While a running worker cannot read them, the page refuses the change and names it."));
   for (const [path, paragraph] of [["README.md", engineerParagraph], ["admin/README.md", adminParagraphs]]) assert.doesNotMatch(paragraph, /\b\d+\.\d+\.\d+\b|reads less|job data version|comes after/, path);
   assert.equal(adminParagraphs.trim().split("\n\n").length, 4, "what it says, what a person changes, what that does not stop, and who reads it: one paragraph held all four");
   assert.ok(ROOT.includes("[excluded tools and extensions](docs/exclude-tools.md)"), "the docs index says what that file covers");
