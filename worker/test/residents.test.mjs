@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { TRIGGERS_FILE_VERSION, parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 import {
+	RESIDENT_MODELS_MAX,
 	RESIDENT_REFUSAL_REASONS,
 	directoriesOverlap,
 	isResidentsNearMiss,
@@ -14,6 +15,7 @@ import {
 	residentFolderRefusal,
 	residentPaths,
 	residentStartRefusal,
+	residentsBlockVersion,
 	validateResidents,
 } from "../src/residents.mjs";
 
@@ -50,7 +52,7 @@ test("a minimal entry normalizes with its defaults, frozen, on no side, and its 
 });
 
 test("the block is stamped 14: a file holding it, even empty, needs version 14, and a file without it keeps its version (#1136)", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 14);
+	assert.equal(TRIGGERS_FILE_VERSION, 15, "issue #1163: an entry listing more than four models needs 15");
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: {} }), 14);
 	assert.equal(triggersFileVersionFor({ triggers: [] }), 1, "no existing file moves");
 	assert.deepEqual(parseTriggersDocument(doc({}), "/t.json").residents, {});
@@ -58,8 +60,26 @@ test("the block is stamped 14: a file holding it, even empty, needs version 14, 
 		const text = JSON.stringify({ ...(version ? { version } : {}), triggers: [], residents: {} });
 		assert.throws(() => parseTriggersDocument(text, "/t.json"), /top-level "residents" needs triggers file version 14, and the file declares/, String(version));
 	}
-	assert.throws(() => parseTriggersDocument(JSON.stringify({ version: 15, triggers: [] }), "/t.json"), (error) => error.newer === true, "a newer file is newer, not broken");
+	assert.throws(() => parseTriggersDocument(JSON.stringify({ version: TRIGGERS_FILE_VERSION + 1, triggers: [] }), "/t.json"), (error) => error.newer === true, "a newer file is newer, not broken");
 	assert.equal(parseTriggersDocument(JSON.stringify({ triggers: [] }), "/t.json").residents, undefined, "no residents key when the file has none");
+});
+
+test("an entry listing more than four models stamps the file 15, which an earlier loader waits on rather than refusing as broken; four or fewer keep 14 (#1163)", () => {
+	const pool = ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1"];
+	const entry = (models) => base({ models, dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://ci/openrouter" } });
+	const four = { triage: entry(pool.slice(0, 4)) };
+	const five = { triage: entry(pool) };
+	assert.equal(triggersFileVersionFor({ triggers: [], residents: four }), 14, "four models move nothing");
+	assert.equal(triggersFileVersionFor({ triggers: [], residents: five }), 15);
+	assert.equal(triggersFileVersionFor({ triggers: [], residents: { triage: entry([...pool, "openrouter/anthropic/claude-sonnet-5.5"]), other: base() } }), 15, "one such entry stamps the whole file");
+	assert.equal(residentsBlockVersion(five), 15);
+	for (const odd of [null, [], "x", { triage: null }, { triage: { models: "a/1,a/2,a/3,a/4,a/5" } }]) assert.equal(residentsBlockVersion(odd), 1, JSON.stringify(odd));
+	assert.equal(parseTriggersDocument(doc(five, 15), "/t.json").residents.triage.models.length, 5);
+	assert.equal(parseTriggersDocument(doc(four, 14), "/t.json").residents.triage.models.length, 4);
+	assert.throws(() => parseTriggersDocument(doc(five, 14), "/t.json"), (error) => error.newer === undefined && /top-level "residents" holds a value that needs triggers file version 15, and the file declares 14/.test(error.message));
+	assert.throws(() => parseTriggersDocument(doc(five, 1), "/t.json"), /top-level "residents" needs triggers file version 15, and the file declares 1/, "the sentence names the larger of the two");
+	// What a loader of issue #1136 meets: a file stamped 15 is newer, so it waits for an upgrade instead of refusing it.
+	assert.throws(() => parseTriggersDocument(doc(five, 15), "/t.json", { supported: 14 }), (error) => error.newer === true);
 });
 
 test("a near miss of the block's name is refused at the top level, the exact name read, an unrelated key still ignored (#1136)", () => {
@@ -208,12 +228,15 @@ test("exchange: symmetric between two residents of one worker, out and in swappe
 	refusesOne({ exchange: { with: "pi-x", out: "/a" } }, /exchange\.with must name another resident/);
 });
 
-test("models: 1 to 4 provider/id references on at most 2 providers, with a day hold (#1136)", () => {
+test("models: 1 to 6 provider/id references on at most 2 providers, with a day hold (#1136, #1163)", () => {
 	const model = (models) => ({ models, dayHoldUsd: "4" });
 	assert.equal(one(model(["openrouter/nace-ai/drex-max", "openai/gpt-5.5"])).side, "model");
+	assert.equal(RESIDENT_MODELS_MAX, 6);
+	assert.deepEqual(one(model(["a/1", "a/2", "a/3", "a/4", "a/5", "b/6"])).models, ["a/1", "a/2", "a/3", "a/4", "a/5", "b/6"], "six, on two providers");
 	refusesOne(model([]), /models must not be empty/);
-	refusesOne(model(["a/1", "a/2", "a/3", "a/4", "a/5"]), /models names 5, more than 4/);
+	refusesOne(model(["a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "a/7"]), /models names 7, more than 6/);
 	refusesOne(model(["a/1", "b/2", "c/3"]), /models are on 3 providers, more than 2/);
+	refusesOne(model(["a/1", "a/2", "a/3", "a/4", "b/5", "c/6"]), /models are on 3 providers, more than 2/);
 	refusesOne(model(["openai/x", "OpenAI/X"]), /models entry 2 repeats an earlier entry/);
 	refusesOne(model(["no-slash"]), /models entry 1 must be provider\/model/);
 	refusesOne({ models: ["openai/x"], dayHoldUsd: 0 }, /dayHoldUsd must be a dollar amount above 0/);

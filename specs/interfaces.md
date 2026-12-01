@@ -5571,6 +5571,13 @@ loader ignored would run nothing while the file reads as declaring a resident. E
 block through by value and never writes it. A file without the block keeps the version it has, so no existing file
 moves.
 
+**A resident's decision pool (AMENDED 2026-12-01, #1163).** A resident entry may list up to six models (`INT-RESIDENTS-BLOCK`),
+where a loader of #1136 took four and refuses a fifth as a broken entry, the whole file with it. The block gains a
+value rule, `TRIGGERS_BLOCK_VALUE_VERSIONS.residents`, that answers 15 when any entry lists more than four models
+(`residentsBlockVersion`, read off the raw block, so a malformed one answers 1 and is refused for what it is), and
+`TRIGGERS_FILE_VERSION` is 15. A block whose every entry lists four or fewer keeps the 14 its row gives it, so no
+existing file moves. A file declaring 14 with a fifth model is refused naming 15, as any value under its version is.
+
 **Questions (#917).** `run.awaitInput: true` without `run.resume: true` is fresh mode on the four forge types: allowed
 beside `run.secrets`, `run.secretFiles` and a project bundle, refused on cron (and a local event) and beside `run.command`
 and `run.replicas`. A file with such an entry needs version 13 (`TRIGGER_VALUE_VERSIONS.run`, read off the whole `run`,
@@ -7413,7 +7420,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `heartbeat` | Optional, `{missedAfterSeconds}` from 15 to 3600 (default 120), or `false` for none |
   | `restart` | Optional, `{maxRestarts, withinMinutes}`, 1 to 20 (default 5) and 1 to 1440 (default 10) |
   | `exchange` | Optional, `{with, out?, in?}`: `with` names one other resident on the same worker, whose entry names this one back with `out` and `in` swapped; `out` and `in` are absolute directories in their normal form with no `:` or `,`, at least one of them, never the same one |
-  | `models` | Model side: 1 to 4 `provider/id` references, chat or classifier models, on at most 2 providers |
+  | `models` | Model side: 1 to 6 `provider/id` references, chat or classifier models, on at most 2 providers (6 since 2026-12-01, #1163, where it was 4; more than 4 stamps the file 15, below) |
   | `secrets`, `secretsProfile` | Model side: the models' provider keys, validated as `run.secrets` and `run.secretsProfile` are and as an answer rule's are (issue #1013) |
   | `dayHoldUsd` | Model side, required with `models`, the exact dollar grammar |
   | `forge` | Writer side: `{profile, host}`, a renewable operator secret profile and `"github.com"` |
@@ -7466,7 +7473,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `forge-resolver-unreachable` or `forge-token-refused` (`DES-RESIDENT-SUPERVISOR`, "Credentials"), its file secrets by
   the job's secret words, and its image without `credentialRefresh` (and `secretFiles` for file secrets) as
   `image-capability`; and a running writer whose token could not be renewed before it ran out is stopped and shown
-  `refused` with `credential-expired`, never a restart. docs/reasons.md
+  `refused` with `credential-expired`, never a restart. AMENDED 2026-12-01 (#1163): a model-side reservation whose hold
+  would cover more dollar windows than its record carries (`RUN_BUDGET_MAX_KEYS`, `INT-RUN-BUDGET-LEDGER`) refuses as
+  `dollar-windows-too-many`, nothing reserved; a resident's own windows come to at most 27 of the 60 (three windows of
+  the deployment's, the folder row's and the project row's ledgers and of six model rows), held by a test, so only a
+  ledger kind added later without raising the bound meets it. docs/reasons.md
   lists each one with what to do; a refused start is asked again after 5 s, doubling to at most a minute.
 - **The version, and what it costs.** The block is the first row of `TRIGGERS_BLOCK_VERSIONS`, `{ residents: 14 }`
   (`INT-TRIGGERS-FILE-CONTRACT`). **Why**: an older worker IGNORES an unknown top-level block; after a rollback it
@@ -7476,7 +7487,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   its last good file on a live reload but refuses to boot on a restart (`receiver/src/config.mjs`,
   `parseTriggersDocument`); and an older console's writers refuse and write nothing (`worker/src/triggers-file.mjs`,
   `newer: true`). **The order**: every worker first, then every receiver, then the console, and only then does a person
-  add the block.
+  add the block. AMENDED 2026-12-01 (#1163): an entry listing more than four models is a value a loader of #1136 refuses
+  as broken (`models names 5, more than 4`), so the block's value rule (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`,
+  `INT-TRIGGERS-FILE-CONTRACT`) stamps such a file 15, with the same cost and the same order as the 14 above: every older
+  worker holds every job, an older receiver keeps its last good file on a reload and refuses to boot on a restart, an
+  older console writes nothing, so every worker, then every receiver, then the console, and only then a fifth model.
 - **Who may change it**: only a person widens an entry, by editing the reviewed file. No console form, model-callable
   tool or worker path writes the block, and every path that rewrites the file carries it through by value: both
   writers in `worker/src/triggers-file.mjs` (`writeTriggers`, and `disarmTrigger`, the worker's one-shot disarm) and
@@ -10651,7 +10666,8 @@ never touches it.
   slot      "held"                                    set once, when the run's job-count slots are reserved
   seq       <int>                                     the last container number handed out (1, 2, 3, ...)
   h<seq>    {"amountMicros":<int>,"keys":[...],        the hold container <seq> ran under, as reserveDollars returned
-             "ledgers":[{"keyPrefix":..,"keys":[..]}]}  it: at most 16 distinct budget:usd:* keys, ledgers optional
+             "ledgers":[{"keyPrefix":..,"keys":[..]}]}  it: at most 60 distinct budget:usd:* keys (16 before #1163),
+                                                       ledgers optional
   s<seq>    held | settled | released | settled-crashed   that hold's state
   at        <ms>                                      the injected clock at the last write; for doctor, never a decision
   c<seq>    <int>                                     residents only (#1136): what that hold settled at, written by the
@@ -10673,6 +10689,10 @@ never touches it.
     TTL set on its first write) and the record written as `recordHold` writes it. The windows are dollar-budget.mjs's
     `dollarWindowPlan`, the record the same fields. A fault or a lost reply answers `{ error, hold }`, and the caller
     follows with `release(seq)`, refunding the windows only on `moved`. The one script here that moves a window key.
+    AMENDED 2026-12-01 (#1163): more windows than `RUN_BUDGET_MAX_KEYS` answers `{ error: "too-many-windows",
+    windows }` before anything is asked of Valkey, never `bad-hold`: the processor refuses such a run as configuration
+    (`config-refused`, logged `run_budget_too_many_windows` with the two counts), since a retry meets the same windows, and a
+    resident's open refuses as `dollar-windows-too-many`.
   - `recordHold(seq, hold)`: writes `h<seq>` and `s<seq> = held` only when `s<seq>` is absent; answers `ok` or
     `exists`. The hold is validated first (`validHold`: a non-negative safe integer amount, the keys and the ledgers'
     flattened keys equal and under their prefixes).
@@ -10683,6 +10703,20 @@ never touches it.
     `spent` in that script, only when it moved the hold, and `read` answers `spent: true` while the field is there.
   - `settleCrashed(belowSeq)`: every `s<k> = held` with `k < belowSeq` to `settled-crashed` in one script, answering
     the seqs it moved; nothing written (and the TTL untouched) when none moved, so an expired ledger is not revived.
+- **The key bound (AMENDED 2026-12-01, #1163)**: `RUN_BUDGET_MAX_KEYS` is 60, measured: three windows (day, week, month)
+  for each ledger `dollarLedgers` builds, at most the four that settle to a job's cost (the deployment's, the repo or
+  folder row's, the project row's and `_other`'s) and one per model row reserved in, at most one per listed model, so
+  3 x (4 + 16) for a job with a model list, and 3 x (3 + 6) = 27 for a resident, which has no `_other` ledger. It was
+  16, which a resident with three model rows and every window set already passed (18, refused `budget-unreadable`), as
+  did any job with six ledgers and every window set. Only `validHold` (on `recordHold` and `reserveHold`) reads the bound: no script reads a record's keys,
+  and `settle`, `release` and `settleCrashed` move the state alone, the windows moved by the caller from the hold it holds
+  in memory. A job with no model list reserves in every model row of scoped-limits.json and can still pass it (the
+  answer above). **The downgrade residual**: a worker from before #1163 never reads a stored record's keys back either,
+  so a hold of more than 16 keys that a newer worker left `held` is floored by an older one (its boot walk or a
+  recovery's `settleCrashed`, bookkeeping only), the money-safe side; what the older worker cannot do is reserve such a
+  hold itself: its `validHold` refuses those windows before anything is reserved, so its resident start reads
+  `budget-unreadable` and its armed run retries as never started, until the worker is upgraded again. The triggers
+  file's version 15 keeps an older worker from serving a pool of more than four models at all.
 - **TTL**: 35 days (`RUN_BUDGET_TTL_MS`), past the longest dollar window a hold sits in, refreshed by every write.
   Deleted at the run's final outcome (`remove`).
 - **Failure**: every method returns `{ error }` on a Valkey fault or a bad argument and never throws, and logs
@@ -17520,6 +17554,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1163) | **`INT-RESIDENTS-BLOCK` AMENDED**: `models` takes 1 to 6 references, still on at most 2 providers; a dated paragraph under the version, an entry listing more than four stamps the file 15 with the same cost and order as 14; a dated sentence under the refusals, `dollar-windows-too-many`, which a resident's own windows (27 at most) never reach. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a dated paragraph, the block's value rule `TRIGGERS_BLOCK_VALUE_VERSIONS.residents` and `TRIGGERS_FILE_VERSION` 15. **`INT-RUN-BUDGET-LEDGER` AMENDED**: `RUN_BUDGET_MAX_KEYS` 60, measured, with the bullet that says which readers hold it and the downgrade residual; `reserveHold`'s `too-many-windows` answer and what the processor and a resident's open do with it; the `h<seq>` row. UNCHANGED, checked: `INT-RESIDENT-RUNTIME-CONTRACT` (the model list a container gets is the entry's, whatever its length, and `PI_ALLOWED_MODELS` takes 16), `INT-RUN-HISTORY-FILE-CONTRACT` (a refused run's record is the existing `config-refused`). **Code evidence**: worker/src/residents.mjs -> RESIDENT_MODELS_MAX, RESIDENT_MODELS_MAX_V14, residentsBlockVersion, RESIDENT_REFUSAL_REASONS; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION, TRIGGERS_BLOCK_VALUE_VERSIONS; worker/src/run-budget-ledger.mjs -> RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS, reserveHold; worker/src/processor.mjs; worker/src/resident-segments.mjs -> RESIDENT_WINDOWS_TOO_MANY, open; worker/src/resident-doctor.mjs. |
 | 2026-11-30 (#1165) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the leaf's third option `choice`, its bounds and its helpers; a dated paragraph under "Record": `choices` and `answer.choice`, the labels private like the question, record version 2 only where the options need it (`QUESTION_OPTION_VERSIONS`, `questionRecordVersionFor`), the larger of the two on every publish and never lowered, `QUESTION_RECORD_VERSION` 2, and why (one option an older console does not know fails its whole read of the store, where a higher version is skipped, so its question counts become floors); `publicQuestion`'s `choiceKeys`, `questionChoicesOf` for an operator's reads alone; the `answer` transition's `choice` and `question-choice-invalid`; `QUESTION_OPEN_CHOICE_COMMENT`; a new bullet, a forge reply's `/choose <key>` and the console's answer job. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**, its Questions bullet: `choice` and `choices` offered under `PI_QUESTION_CHOICE=1` alone, the tool otherwise byte for byte as it was, the file still version 1. **`INT-CONTAINER-JOB-INPUTS` AMENDED**, its Questions bullet: `PI_QUESTION_CHOICE` beside every `PI_AWAIT_INPUT`, and event.json's `question.choice`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `PI_QUESTION_CHOICE` entry of the env list, reserved and structural, gated by no image capability. **`INT-ANSWER-DRAFT-STORE` AMENDED**, its metadata bullet: `passReason` gains `choice-question`, and what an older reader does with it. UNCHANGED, checked: job data (`questionAnswer` and `questionContinuation` keep their fields and version 15), `INT-RUN-HISTORY-FILE-CONTRACT` (the run record's `question` fact and its reasons), `INT-TRIGGERS-FILE-CONTRACT` (no field and no version). **Code evidence**: worker/src/question-contract.mjs -> QUESTION_OPTIONS, normalizeChoices, questionChoiceLabel, normalizeAsk; worker/src/question-record.mjs -> QUESTION_RECORD_VERSION, QUESTION_OPTION_VERSIONS, questionRecordVersionFor, exposedQuestion, publicQuestion, questionChoicesOf, makeQuestionStore; worker/src/question-runtime.mjs -> readReply, decideQuestionPickup, readQuestionHandoff, questionEventBlock, chosenOf; worker/src/comment-tables.mjs -> QUESTION_OPEN_CHOICE_COMMENT, questionOpenComment; worker/src/env-allowlist.mjs -> buildContainerEnvAndSource; worker/src/reserved-env.mjs -> CONTAINER_ENV_NAMES; worker/src/redact-secrets.mjs -> NON_SECRET_ENV_KEYS; worker/src/prepare-github.mjs; worker/src/prompt-fence.mjs -> withQuestion; image/runner/src/await-input.mjs -> parametersFor, AWAIT_INPUT_CHOICE_DESCRIPTIONS; image/runner/src/config.mjs -> parseRunnerEnv; image/runner/src/resident.mjs -> RESIDENT_REFUSED_ENV; worker/src/answerer.mjs -> ANSWER_REASONS; worker/src/answerer-runtime.mjs -> makeAnswerDraftRuntime (afterPark). |
 | 2026-11-30 (#1153) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": the new `resident:elsewhere:<name>`, its shape (`seenMs` on the writer's monotonic clock), writer, 60 s life, set-only and unfenced; `resident:status:<name>` never says `elsewhere`; `resident:paused`, a person's pause is set-if-absent from the CLI too. **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: the row carries `elsewhere`, `{ host, why }`, for every role, by the worker's rule over its lease, and its state is `elsewhere` only where the holder has written no fresh status. **Code evidence**: worker/src/resident-state.mjs -> `writeResidentElsewhereNote`, `residentElsewhereOf`, `residentTwinOf`, `readResidents`, `residentStatusRow`; worker/src/resident-cli.mjs -> the pause; admin/src/residents-view.mjs -> `residentStateOf`, `residentsForRole`, `agentResidents`. |
 | 2026-11-30 (#1152) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": `resident:status:<name>` gains `egress`, null or `{ lost: { at, why, detach? } }`, which an older reader ignores. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, the resident audit file: a new event, `egress-lost`, with its `reason` and `kind`, which a reader from before drops. **`INT-EGRESS-POLICY-CONTRACT` CORRECTED**, "EVERY DETACH GOES THROUGH ONE GATE": the residents' exception is gone. **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: `egressLost`, `{ at, stayed }` for every role, `why` and `detach` for an operator and an agent. **Code evidence**: worker/src/resident-state.mjs -> `residentStatusRow`; worker/src/resident-records.mjs -> `RESIDENT_AUDIT_EVENTS`; worker/src/resident-egress.mjs -> `reattach`; admin/src/residents-view.mjs -> `residentsForRole`, `agentResidents`. |

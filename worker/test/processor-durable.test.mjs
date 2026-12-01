@@ -6,6 +6,7 @@ import { InfraRetry, NewerReleaseHold, RECOVERY_CAP, RECOVERY_COMMENTS, RECOVERY
 import { makeRunningJobs } from "../src/index.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { dollarWindowPlan } from "../src/dollar-budget.mjs";
+import { RUN_BUDGET_MAX_KEYS, makeRunBudgetLedger } from "../src/run-budget-ledger.mjs";
 
 // Issue #645, durable runs (wave 2, part B2a): the processor's half. Every collaborator is a hand-rolled fake: the
 // checkpoint store, the run budget ledger (with the compare-and-set semantics of run-budget-ledger.mjs), the pointer and
@@ -432,6 +433,23 @@ test("issue #1149: a reserve that does not answer is a never-started retry, and 
 	await assert.rejects(runJob({ ...job, maxCostMicros: 2 * USD }, t.deps), (e) => e instanceof InfraRetry && e.reason === "container-never-started");
 	assert.ok(!taken.calls.some((c) => c[0] === "release"), "never released: the record under that number is not this attempt's");
 	assert.ok(t.logs.some(([event, fields]) => event === "run_budget_hold_unrecorded" && fields.code === "exists"));
+});
+
+test("issue #1163: an armed run whose hold would cover more windows than its record carries is refused as configuration, named in the log, with nothing reserved and no retry", async () => {
+	// The ledger's own reserveHold, which answers before Valkey is asked; the rest of the ledger is the fake's.
+	const ledger = fakeLedger();
+	ledger.reserveHold = makeRunBudgetLedger({ redis: { eval: async () => assert.fail("never asked") }, now: () => NOW.getTime() }).reserveHold;
+	const every = { day: 10 * USD, week: 10 * USD, month: 10 * USD };
+	// A job with no model list reserves in every model row: twenty rows, three windows each, beside the deployment's three.
+	const modelDollars = Array.from({ length: 20 }, (_, i) => ({ ref: `anthropic/m${i}`, keyPrefix: `budget:usd:mdl:${String(i).padStart(16, "0")}`, caps: every }));
+	const { deps: d, calls, logs, redis } = deps({ dollarCaps: every, modelDollars, runBudgetLedger: ledger });
+	const r = await runJob({ ...job, maxCostMicros: 2 * USD }, d);
+	assert.deepEqual([r.outcome, r.reason], ["policy", "config-refused"], "returned, never thrown: a retry would meet the same windows");
+	assert.ok(!names(calls).includes("run-container"));
+	assert.deepEqual(logs.find(([event]) => event === "run_budget_too_many_windows")?.[1], { windows: 63, max: RUN_BUDGET_MAX_KEYS });
+	assert.equal(logs.some(([event]) => event === "run_budget_hold_unrecorded"), false, "not read as a hold that could not be recorded");
+	assert.deepEqual(redis.ops.filter((o) => o[0] === "incrby"), [], "no dollar window moved");
+	assert.ok(!ledger.calls.some((c) => c[0] === "release"), "nothing to release");
 });
 
 test("issue #1149: an armed run's refused reserve wrote nothing and gives nothing back; an unarmed run still reserves through reserveDollars", async () => {

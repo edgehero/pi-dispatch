@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomBytes } from "node:crypto";
 import { DAY_TTL_SECONDS, MONTH_TTL_SECONDS, WEEK_TTL_SECONDS } from "../src/budget.mjs";
-import { dollarWindowPlan, releaseDollars, reserveDollars } from "../src/dollar-budget.mjs";
+import { DOLLAR_KEY_PREFIX, dollarLedgers, dollarWindowPlan, holdPart, releaseDollars, reserveDollars, settleDollars } from "../src/dollar-budget.mjs";
+import { MAX_ALLOWED_MODELS } from "../src/model-ref.mjs";
+import { RESIDENT_MODELS_MAX } from "../src/residents.mjs";
 import { sanitizeJobId } from "../src/run-history.mjs";
 import {
 	RUN_BUDGET_KEY_PREFIX,
 	RUN_BUDGET_MAX_KEYS,
 	RUN_BUDGET_STATES,
+	RUN_BUDGET_TOO_MANY_WINDOWS,
 	RUN_BUDGET_TTL_MS,
 	makeRunBudgetLedger,
 	runBudgetKeyFor,
@@ -41,8 +44,38 @@ test("the key is the run mirror's sanitized id under run:budget:, and the consta
 	assert.equal(runBudgetKeyFor("repeat:abc:17"), `run:budget:${sanitizeJobId("repeat:abc:17")}`);
 	assert.equal(runBudgetKeyFor("repeat:abc:17"), "run:budget:repeat_abc_17");
 	assert.equal(RUN_BUDGET_TTL_MS, 35 * 24 * 3600 * 1000);
-	assert.equal(RUN_BUDGET_MAX_KEYS, 16);
+	assert.equal(RUN_BUDGET_MAX_KEYS, 60, "issue #1163: three windows for each of four job-cost ledgers and sixteen model rows");
 	assert.deepEqual([...RUN_BUDGET_STATES], ["held", "settled", "released", "settled-crashed"]);
+});
+
+/** A ledger of every window, under a prefix of its own. */
+const everyWindow = (keyPrefix) => ({ keyPrefix, caps: { day: 9_000_000, week: 9_000_000, month: 9_000_000 } });
+const modelRows = (n) => Array.from({ length: n }, (_, i) => everyWindow(`budget:usd:mdl:${String(i).padStart(16, "0")}`));
+
+test("the bound is measured, not guessed: the most windows a job with a model list or a resident can reserve in fit it, and one model row more than a list takes does not (#1163)", () => {
+	const plan = (ledgers) => dollarWindowPlan({ ledgers, amountMicros: 1, now: new Date(AT_MS) }).windows.length;
+	// A job: the four ledgers that settle to its cost, each with every window, and a model row per listed model.
+	const job = dollarLedgers(everyWindow(DOLLAR_KEY_PREFIX).caps, { scope: everyWindow("budget:usd:s:0000000000000001"), project: everyWindow("budget:usd:s:0000000000000002"), other: everyWindow("budget:usd:s:0000000000000003"), models: modelRows(MAX_ALLOWED_MODELS) });
+	assert.equal(plan(job), RUN_BUDGET_MAX_KEYS, "a job with the longest model list and every window set fills it exactly");
+	// A resident: no `_other` ledger (residents are outside an envelope's split), and at most six model rows.
+	const resident = dollarLedgers(everyWindow(DOLLAR_KEY_PREFIX).caps, { scope: everyWindow("budget:usd:s:0000000000000001"), project: everyWindow("budget:usd:s:0000000000000002"), models: modelRows(RESIDENT_MODELS_MAX) });
+	assert.equal(plan(resident), 27);
+	assert.ok(plan(resident) <= RUN_BUDGET_MAX_KEYS, "every resident fits");
+	assert.ok(plan(dollarLedgers(everyWindow(DOLLAR_KEY_PREFIX).caps, { scope: everyWindow("budget:usd:s:0000000000000001"), project: everyWindow("budget:usd:s:0000000000000002"), models: modelRows(4) })) > 16, "the premise: the old bound of 16 refused a resident with four model rows");
+	// A job with no list reserves in every model row the file has: one more than a list takes passes the bound.
+	assert.ok(plan([...job, ...modelRows(MAX_ALLOWED_MODELS + 1).slice(MAX_ALLOWED_MODELS)]) > RUN_BUDGET_MAX_KEYS);
+});
+
+test("reserveHold refuses more windows than a record carries by its own word, before Valkey is asked, and never as bad-hold (#1163)", async () => {
+	let asked = 0;
+	const l = makeRunBudgetLedger({ redis: { eval: async () => (asked++, [1]) }, now: clock });
+	const wide = [everyWindow(DOLLAR_KEY_PREFIX), ...modelRows(20)];
+	assert.deepEqual(await l.reserveHold("r", 1, { ledgers: wide, amountMicros: 1, now: new Date(AT_MS) }), { error: RUN_BUDGET_TOO_MANY_WINDOWS, windows: 63 });
+	assert.equal(RUN_BUDGET_TOO_MANY_WINDOWS, "too-many-windows");
+	assert.equal(asked, 0, "nothing reserved and nothing recorded");
+	const fits = [everyWindow(DOLLAR_KEY_PREFIX), ...modelRows(19)];
+	assert.equal((await l.reserveHold("r", 1, { ledgers: fits, amountMicros: 1, now: new Date(AT_MS) })).allowed, true, "60 windows reach the script");
+	assert.equal(asked, 1);
 });
 
 test("validHold keeps reserveDollars' shape and refuses everything else", () => {
@@ -52,7 +85,8 @@ test("validHold keeps reserveDollars' shape and refuses everything else", () => 
 	assert.deepEqual(Object.keys(validHold({ amountMicros: 3, keys: ["budget:usd:2026-10-17"], extra: "x" })), ["amountMicros", "keys"]);
 	assert.deepEqual(validHold({ amountMicros: 5, keys: [], ledgers: [] }), { amountMicros: 5, keys: [], ledgers: [] }, "no active window");
 	assert.deepEqual(validHold({ ...HOLD, extra: "x" }), { amountMicros: HOLD.amountMicros, keys: HOLD.keys, ledgers: HOLD.ledgers }, "unknown fields are dropped, not stored");
-	const many = Array.from({ length: 17 }, (_, i) => `budget:usd:s:${String(i).padStart(16, "0")}:2026-10-17`);
+	const many = Array.from({ length: RUN_BUDGET_MAX_KEYS + 1 }, (_, i) => `budget:usd:s:${String(i).padStart(16, "0")}:2026-10-17`);
+	assert.deepEqual(validHold({ amountMicros: 1, keys: many.slice(1) })?.keys.length, RUN_BUDGET_MAX_KEYS, "issue #1163: as many keys as the bound are a hold");
 	for (const [why, bad] of [
 		["null", null],
 		["an array", []],
@@ -66,7 +100,7 @@ test("validHold keeps reserveDollars' shape and refuses everything else", () => 
 		["a bare prefix", { amountMicros: 1, keys: ["budget:usd:"] }],
 		["a non-string key", { amountMicros: 1, keys: [7] }],
 		["a duplicate key", { amountMicros: 1, keys: ["budget:usd:2026-10-17", "budget:usd:2026-10-17"] }],
-		["seventeen keys", { amountMicros: 1, keys: many }],
+		["one key more than the bound", { amountMicros: 1, keys: many }],
 		["ledgers not flattening to keys", { ...HOLD, ledgers: HOLD.ledgers.slice(1) }],
 		["ledgers out of order", { ...HOLD, ledgers: [...HOLD.ledgers].reverse() }],
 		["a ledger key under another prefix", { amountMicros: 1, keys: [`${SCOPE}:2026-10-17`], ledgers: [{ keyPrefix: MODEL, keys: [`${SCOPE}:2026-10-17`] }] }],
@@ -532,6 +566,36 @@ test("live Valkey: reserveHold reserves every window and records the hold in one
 	assert.equal(await l.release(id, 2), "moved");
 	await releaseDollars(r, got.hold);
 	assert.equal(await r.get(got.hold.keys[0]), "1500000");
+});
+
+test("live Valkey: a decision pool's segment, six model rows of three windows beside the folder's and the project's, reserves and records its 24 keys in one step (27 with the deployment's), and settles each ledger to its own amount (#1163)", { skip: live }, async () => {
+	const r = await client();
+	const l = makeRunBudgetLedger({ redis: r, now: clock, keyPrefix: "resident:budget:" });
+	const fresh = () => ({ keyPrefix: freshScope(), caps: { day: 9_000_000, week: 9_000_000, month: 9_000_000 } });
+	const models = Array.from({ length: RESIDENT_MODELS_MAX }, () => ({ ...fresh(), keyPrefix: `budget:usd:mdl:${randomBytes(8).toString("hex")}` }));
+	const [scope, project] = [fresh(), fresh()];
+	// The deployment's own windows are shared by the whole database, so this test gives it none and counts its keys apart.
+	const ledgers = dollarLedgers(null, { scope, project, models });
+	const id = `pool${++runs}:2026-10-17`;
+	const got = await l.reserveHold(id, 1, { ledgers, amountMicros: 2_000_000, now: NOW_DATE });
+	assert.equal(got.allowed, true, JSON.stringify(got));
+	assert.equal(got.hold.keys.length, 24, "eight ledgers of three windows");
+	assert.deepEqual((await windowsOf(r, got.hold.keys)).map(([v]) => v), Array(24).fill("2000000"));
+	assert.deepEqual(JSON.parse((await r.hgetall(`resident:budget:${id}`)).h1), got.hold, "the record carries every key");
+	// With the deployment's three windows too, a 27-key hold is recorded as well (validHold holds the stored shape).
+	assert.deepEqual(validHold({ amountMicros: 1, keys: [...got.hold.keys, "budget:usd:2026-10-17", "budget:usd:w:2026-10-12", "budget:usd:m:2026-10"] })?.keys.length, 27);
+	// The settle: the ledger's move first, then the job-cost part to the segment's cost and each model row to its own.
+	assert.equal(await l.settle(id, 1, { settledMicros: 500_000 }), "moved");
+	const jobCost = new Set([scope.keyPrefix, project.keyPrefix]);
+	assert.deepEqual(await settleDollars(r, holdPart(got.hold, (p) => jobCost.has(p)), 500_000), { applied: 6, of: 6 });
+	for (const [i, part] of got.hold.ledgers.filter((p) => !jobCost.has(p.keyPrefix)).entries()) {
+		assert.deepEqual(await settleDollars(r, { amountMicros: 2_000_000, keys: part.keys }, i === 0 ? 500_000 : 0), { applied: 3, of: 3 });
+	}
+	const after = (await windowsOf(r, got.hold.keys)).map(([v]) => v);
+	assert.deepEqual(after.slice(0, 6), Array(6).fill("500000"), "the folder's and the project's windows hold the segment's cost");
+	assert.deepEqual(after.slice(6, 9), Array(3).fill("500000"), "the model that was called holds its own");
+	assert.deepEqual(after.slice(9), Array(15).fill("0"), "the pool's other members, never called, hold nothing");
+	assert.deepEqual((await l.read(id)).holds, [{ seq: 1, state: "settled", amountMicros: 2_000_000, settledMicros: 500_000 }]);
 });
 
 test("live Valkey: a refused reserve writes nothing, a later window's refusal included, and answers reserveDollars' refusal with nothing stranded (#1149)", { skip: live }, async () => {

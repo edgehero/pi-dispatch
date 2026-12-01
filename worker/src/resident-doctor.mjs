@@ -48,6 +48,7 @@ const REFUSAL_FIX = Object.freeze({
 	"provider-unconfigured": "declare the provider's API key in the entry's secrets, or set it in the worker's environment: a resident never takes a subscription login",
 	"dollar-cap": "a dollar window would not take the segment's reservation: wait for the window, or raise PI_DAILY_COST_USD, the folder's scoped row, its project's row or the model's row",
 	"budget-unreadable": "the worker could not reserve the segment's hold in Valkey; it starts nothing until it can",
+	"dollar-windows-too-many": "the segment's hold would cover more dollar windows than a hold's record keeps; a resident's own windows always fit, so report it with the worker's resident_reserve_too_wide log line",
 	"forge-profile-unknown": "declare the entry's forge.profile in PI_RENEWABLE_PROFILES (env only), with an executable resolver of your own GitHub App",
 	"forge-resolver-unreachable": "the renewable profile's resolver did not answer (exit 1, a timeout or a spawn fault); the worker asks again",
 	"forge-token-refused": "run the renewable resolver by hand with the resident's name: it must print one JSON object, an installation token (ghs_) of your own App and an expiresAt at most 65 minutes ahead; the worker's log line resident_forge_refused says which rule refused it",

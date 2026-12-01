@@ -44,13 +44,19 @@
  */
 
 import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, dollarLedgers, holdPart, meteredMicros, releaseDollars, settleDollars } from "./dollar-budget.mjs";
-import { makeRunBudgetLedger } from "./run-budget-ledger.mjs";
+import { RUN_BUDGET_TOO_MANY_WINDOWS, makeRunBudgetLedger } from "./run-budget-ledger.mjs";
 import { RESIDENT_BUDGET_PREFIX, RESIDENT_STATE_BOUND_MS, addResidentBudgetDay, listResidentBudgetDays, removeResidentBudgetDay } from "./resident-state.mjs";
 import { parseExitTokens, parseExitUsage } from "./run-history.mjs";
 
 /** The refusal of a reservation a dollar window would not take, and of one Valkey did not answer (`RESIDENT_REFUSAL_REASONS`). */
 export const RESIDENT_DOLLAR_CAP_REASON = DOLLAR_CAP_REASON;
 export const RESIDENT_BUDGET_UNREADABLE = "budget-unreadable";
+/**
+ * Issue #1163: the refusal of a segment whose hold would cover more dollar windows than its record carries
+ * (`RUN_BUDGET_MAX_KEYS`). A resident's own ledgers come to at most 27 of the 60 (a test holds it), so only a ledger
+ * kind added later without raising that bound meets it; named, so it never reads as Valkey not answering.
+ */
+export const RESIDENT_WINDOWS_TOO_MANY = "dollar-windows-too-many";
 /**
  * The verified exit line's reason for a segment the runner ended on a spent hold (`INT-RUNNER-EXIT-CODE-PROTOCOL`, code
  * 2): its settle marks the day spent, and the supervisor reads it as a planned end.
@@ -301,8 +307,9 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 		 *                                 amounts with it;
 		 *   `{ keyless: true, todayMicros }`  nothing is left of the day hold, or the day is marked spent: the container
 		 *                                 starts with no key and cap 0;
-		 *   `{ refused: reason }`          `dollar-cap` (a dollar window would not take it) or `budget-unreadable`
-		 *                                 (Valkey did not answer): a refused start, never a restart.
+		 *   `{ refused: reason }`          `dollar-cap` (a dollar window would not take it), `budget-unreadable`
+		 *                                 (Valkey did not answer) or `dollar-windows-too-many` (more windows than a hold's
+		 *                                 record carries): a refused start, never a restart.
 		 * The day is listed before any hold can be held in it, so a crash at any step leaves no hold the boot walk cannot
 		 * find; holds of earlier segments still `held` (a settlement that did not reach Valkey) are floored first.
 		 */
@@ -339,8 +346,14 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 			// between `reserveDollars` and `recordHold` did, and every settle path (the walk included) starts from a record.
 			const reservation = await ledger.reserveHold(id, seq, { ledgers, amountMicros: remaining, now: new Date(t) });
 			if (typeof reservation?.allowed !== "boolean") {
-				// Refused before anything was reserved (a container number already recorded, a hold of more windows than a
-				// record takes): the same refused start as a hold that could not be recorded, with nothing to give back.
+				// Issue #1163: more windows than a record takes, nothing reserved: its own word, since asking again meets it again.
+				if (reservation?.error === RUN_BUDGET_TOO_MANY_WINDOWS && !reservation.hold) {
+					log("resident_reserve_too_wide", { name, windows: reservation.windows });
+					await unlistIfDone(name, day);
+					return { refused: RESIDENT_WINDOWS_TOO_MANY };
+				}
+				// Refused before anything was reserved (a container number already recorded, a malformed hold): the same refused
+				// start as a hold that could not be recorded, with nothing to give back.
 				if (!reservation?.hold) return unreadable("record", reservation?.error);
 				// Valkey failed or did not answer within the bound, so the script may have run whole: only the ledger's
 				// compare-and-set release, sent after it on the same client, can say, and only "moved" gives the windows back.

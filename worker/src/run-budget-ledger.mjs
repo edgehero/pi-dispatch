@@ -66,8 +66,19 @@ import { sanitizeJobId } from "./run-history.mjs";
 export const RUN_BUDGET_KEY_PREFIX = "run:budget:";
 /** The default TTL: 35 days, past a month window (the longest a hold's keys live), refreshed on every write. */
 export const RUN_BUDGET_TTL_MS = 35 * 24 * 3600 * 1000;
-/** The most window keys a recorded hold may carry: every ledger reserveDollars can be handed today fits well inside. */
-export const RUN_BUDGET_MAX_KEYS = 16;
+/**
+ * The most window keys a recorded hold may carry (issue #1163, measured): three windows (day, week, month) for each ledger
+ * `dollarLedgers` builds, which is at most the four that settle to the job's cost (the deployment's, the repo or folder
+ * row's, the project row's and `_other`'s) and one per model row reserved in, at most one per listed model, so
+ * 3 x (4 + `MAX_ALLOWED_MODELS`) = 60 for a job with a model list. A resident has no `_other` ledger and at most
+ * `RESIDENT_MODELS_MAX` model rows, 3 x (3 + 6) = 27, so every resident fits (a test holds both). It was 16, which a
+ * resident with three model rows and every window set already passed (18, and 27 at six), as did any job with six
+ * ledgers and every window set. What can still pass it is a job with NO model list, which reserves in every model row of scoped-limits.json: `reserveHold` refuses those
+ * windows by name (`too-many-windows`) before anything is reserved, and the processor refuses the job as configuration.
+ */
+export const RUN_BUDGET_MAX_KEYS = 60;
+/** `reserveHold`'s answer for more window keys than a record may carry: nothing reserved, nothing recorded. */
+export const RUN_BUDGET_TOO_MANY_WINDOWS = "too-many-windows";
 /** A hold's states. `held` is the only one a transition starts from; the other three are terminal. */
 export const RUN_BUDGET_STATES = Object.freeze(["held", "settled", "released", "settled-crashed"]);
 
@@ -277,7 +288,9 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		 *     window the amount would take over its cap, and the total it would have reached. Nothing was written, so
 		 *     nothing is given back and nothing is stranded;
 		 *   - `{ error }` with no hold: nothing was reserved or recorded (`"bad-seq"`, `"bad-amount"`, `"bad-plan"`,
-		 *     `"bad-hold"`, `"bad-id"`, or `"exists"`: the seq already has a record, which is left as it was);
+		 *     `"bad-hold"`, `"bad-id"`, or `"exists"`: the seq already has a record, which is left as it was), or
+		 *     `{ error: "too-many-windows", windows }` (issue #1163): the windows to reserve are more than a record carries
+		 *     (`RUN_BUDGET_MAX_KEYS`), a refusal the caller names, since asking again meets the same windows;
 		 *   - `{ error, hold }`: Valkey failed or did not answer, so the script may have run whole or not at all. The caller
 		 *     must then treat the hold as maybe recorded: it calls `release(runId, seq)`, which runs after the script on the
 		 *     same connection if the script ran at all, and gives `hold` back in its windows (`releaseDollars`) only on
@@ -293,6 +306,9 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 			} catch {
 				return { error: "bad-plan" };
 			}
+			// Issue #1163: more windows than a record carries is a determinate answer of its own, never `bad-hold`, so the
+			// caller names it rather than reading it as a hold that could not be recorded.
+			if (plan.windows.length > RUN_BUDGET_MAX_KEYS) return { error: RUN_BUDGET_TOO_MANY_WINDOWS, windows: plan.windows.length };
 			const stored = validHold(plan.hold);
 			if (!stored) return { error: "bad-hold" };
 			const key = keyOf(runId);

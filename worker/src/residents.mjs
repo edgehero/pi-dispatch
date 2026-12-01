@@ -60,8 +60,15 @@ export const RESIDENT_CPUS_DEFAULT = "0.5";
  */
 export const RESIDENT_EGRESS_MAX = 8;
 export const RESIDENT_PRIVATE_ENDPOINTS_MAX = 4;
-/** One to four models, on at most two providers (`INT-RESIDENTS-BLOCK`). */
-export const RESIDENT_MODELS_MAX = 4;
+/**
+ * One to six models, on at most two providers (`INT-RESIDENTS-BLOCK`). Six since issue #1163, for a decision pool beside
+ * a chat model (five classifiers and one chat model on one provider). An entry listing more than four is a value an
+ * earlier loader refuses as broken, so it stamps the file 15 (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`). The hold's
+ * window keys grow with the count, three per listed model's dollar row, and stay inside `RUN_BUDGET_MAX_KEYS`.
+ */
+export const RESIDENT_MODELS_MAX = 6;
+/** The count an earlier loader (issue #1136) takes, and above which an entry needs the triggers file's version 15. */
+export const RESIDENT_MODELS_MAX_V14 = 4;
 export const RESIDENT_PROVIDERS_MAX = 2;
 /** The heartbeat's window, in seconds: 15 to 3600, 120 when the entry names none. */
 export const HEARTBEAT_MISSED_MIN_S = 15;
@@ -91,7 +98,8 @@ export const RESIDENT_FORGE_HOST = "github.com";
  * resident-models.mjs), the job's secret words when its provider keys cannot be resolved (`secret-profile-unknown`,
  * `secret-profile-ambiguous`, `secret-name-reserved`, `secret-unresolved`, `secret-resolver-unreachable`) and
  * `provider-unconfigured`, and, at its reservation, `dollar-cap` (a dollar window would not take it) and
- * `budget-unreadable` (Valkey did not answer the reserve or the day's ledger). A writer's start refuses
+ * `budget-unreadable` (Valkey did not answer the reserve or the day's ledger), and `dollar-windows-too-many` (issue
+ * #1163: the hold would cover more dollar windows than its record carries, `RUN_BUDGET_MAX_KEYS`). A writer's start refuses
  * `forge-profile-unknown` (its `forge.profile` is not in `PI_RENEWABLE_PROFILES`, or its resolver is not an executable
  * file), `forge-resolver-unreachable` (the resolver could not answer: exit 1, a timeout, a spawn fault) and
  * `forge-token-refused` (exit 2, or an answer `judgeRenewableAnswer` refuses: malformed, not an installation token,
@@ -134,6 +142,7 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"provider-unconfigured",
 	"dollar-cap",
 	"budget-unreadable",
+	"dollar-windows-too-many",
 	"forge-profile-unknown",
 	"forge-resolver-unreachable",
 	"forge-token-refused",
@@ -439,6 +448,18 @@ export function isResidentsNearMiss(key) {
 		return i === needle.length;
 	};
 	return normalized.length >= 6 && targets.some((t) => isSubsequence(normalized, t));
+}
+
+/**
+ * The triggers file version a RAW `residents` block needs beyond its row's 14 (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`
+ * in triggers.mjs): 15 when any entry lists more than four models (issue #1163), which a loader of issue #1136 refuses
+ * as broken, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
+ * by the loader for what it is.
+ */
+export function residentsBlockVersion(block) {
+	if (!isPlainObject(block)) return 1;
+	const entries = Object.values(block).filter(isPlainObject);
+	return entries.some((entry) => Array.isArray(entry.models) && entry.models.length > RESIDENT_MODELS_MAX_V14) ? 15 : 1;
 }
 
 /** JSON with every object's keys sorted, `undefined` members left out: the same text for the same value in any order. */

@@ -5,7 +5,7 @@ import { MODEL_ENDPOINT_ID_RE } from "./model-endpoints.mjs";
 import { validateAnswerRules, validateStandingAnswers } from "./answerer.mjs";
 import { validateZeroTouchConfig } from "./question-groups.mjs";
 // Issue #1136: the residents block's own shape, from its module; the keys it declares are judged here, by `run.secrets`' code.
-import { isResidentsNearMiss, validateResidents } from "./residents.mjs";
+import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from "./residents.mjs";
 // Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
 export { isResidentsNearMiss };
 /**
@@ -366,7 +366,7 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 14;
+export const TRIGGERS_FILE_VERSION = 15;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -387,7 +387,8 @@ export const TRIGGERS_FILE_VERSION = 14;
  *
  * Version 12 is a value rule's, not a row here (issue #1013): `secrets` and `secretsProfile` on an answer rule or on the
  * `zeroTouch` block (`TRIGGERS_BLOCK_VALUE_VERSIONS`). So is version 13 (issue #917): an entry's `run` that arms fresh
- * mode, `run.awaitInput: true` without `run.resume` (`TRIGGER_VALUE_VERSIONS.run`).
+ * mode, `run.awaitInput: true` without `run.resume` (`TRIGGER_VALUE_VERSIONS.run`). And version 15 (issue #1163): a
+ * resident entry listing more than four models (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`).
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 
@@ -442,6 +443,10 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	// field as undeclared, the whole file with it; the version makes it keep what it had and wait for an upgrade instead.
 	answerRules: (rules) => Array.isArray(rules) && rules.some(declaresKey) ? 12 : 1,
 	zeroTouch: (block) => declaresKey(block) ? 12 : 1,
+	// Issue #1163: an entry listing more than four models, which a loader of issue #1136 refuses as broken (its count was
+	// four), so the whole file with it; stamped 15, that loader holds and waits for an upgrade instead. A block whose every
+	// entry lists four or fewer keeps the 14 its row above gives it.
+	residents: (block) => residentsBlockVersion(block),
 });
 
 /**

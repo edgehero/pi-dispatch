@@ -2393,6 +2393,7 @@ then longer, at most a minute apart.
 | `provider-unconfigured` | A listed model's provider has no declared key and no API key in the worker's environment, or its key is a subscription login. | Declare its API key in `secrets`, or set it for the worker. |
 | `dollar-cap` | A dollar window would not take the segment's reservation. | Wait for the window, or raise the cap that refused it. |
 | `budget-unreadable` | The segment's hold could not be reserved because Valkey did not answer. | Check Valkey. |
+| `dollar-windows-too-many` | The segment's hold would cover more dollar windows than one hold's record keeps (60). A resident's own windows come to at most 27, so this is a defect. | Report it, with the worker's `resident_reserve_too_wide` log line. |
 | `forge-profile-unknown` | A writer's `forge.profile` is not in `PI_RENEWABLE_PROFILES`, or its resolver is not an executable file. | Declare it there, with the path of your own App's resolver. |
 | `forge-resolver-unreachable` | The renewable resolver did not answer: it exited 1, timed out or could not be started. | Nothing: the worker asks again. |
 | `forge-token-refused` | The renewable resolver exited 2, or printed what the worker refuses: not one JSON object of `token` and `expiresAt`, not an installation token (`ghs_`), one that runs out within two minutes or more than 65 minutes ahead, or a credential pi-dispatch itself holds. | Run the resolver by hand with the resident's name; the worker's `resident_forge_refused` log line names the rule. |
