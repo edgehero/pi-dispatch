@@ -20,6 +20,7 @@
  *                                validated (issue #1162)
  *   its living page              `readResidentPage` (Valkey, judged again) and `residentPageItemOf`, an item cell's
  *                                repository, which the card links only where the entry reads it (issue #1164)
+ *   its page's questions         `residentPageQuestions`, each question block as its record asks it (issue #1166)
  */
 
 export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
@@ -28,4 +29,4 @@ export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS, r
 export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
 export { RESIDENT_PAUSE_KINDS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, parsePausedRow, readResidentPage, readResidentPauses, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 export { readResidentPagesManifest } from "./resident-pages.mjs";
-export { RESIDENT_PAGE_REFUSALS, residentPageItemOf } from "./resident-page.mjs";
+export { RESIDENT_PAGE_REFUSALS, residentPageItemOf, residentPageQuestions } from "./resident-page.mjs";

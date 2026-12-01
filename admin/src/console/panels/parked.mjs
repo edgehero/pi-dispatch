@@ -25,6 +25,12 @@
  * The form follows an ok alone: a pull request's park, expired job data or a comment trigger without `run.resume` is
  * refused by the planner whatever the page draws, and a box that refuses after the answer is typed wastes the typing.
  *
+ * A RESIDENT'S QUESTION (issue #1166) is a card of its own: the resident asks (its name linked to its page), the cue's
+ * fixed words, and where its answer goes. A resident asked it on its living page, so there is no run page to read it on:
+ * an operator's card shows the question's own words, escaped, read on this load alone (`parkedResidentIds`, beside the
+ * choices' labels), and its answer forms, which post `question-answer` and start nothing; a viewer sees the state, the
+ * time and the cue's words, never the resident's. No withdraw form: it goes when the resident takes it off its page.
+ *
  * THE BANNER'S SENTENCE IS THE PLANNER'S, whole. Each of `parkedAnswerRefusalOf`'s sentences already says what to do
  * where something can be done ("answer on the forge instead"), and for the trigger's refusals (no comment trigger, a
  * command, no `run.resume`) a reply on the forge would not resume the run either (the receiver's rule), so the banner
@@ -61,6 +67,17 @@ export const QUESTION_ANSWER_HINT = "Nothing is sent until you confirm. The answ
 /** The line under a choice question's buttons (issue #1165), in fresh mode and in resume mode. */
 export const QUESTION_CHOICE_HINT = "Nothing is sent until you confirm. The choice starts a new run of the flow that asked, with the question and your choice, and is posted on its item as a comment.";
 export const PARKED_CHOICE_HINT = "Nothing is sent until you confirm. The run continues its saved conversation with your choice, which is posted on its item as a comment.";
+/**
+ * Issue #1166: where a resident's question is from and where its answer goes, for both roles; and the line under its
+ * answer forms, an operator's.
+ */
+export const RESIDENT_QUESTION_WHERE = "A resident asked this on its living page. Its answer reaches the resident as a file in its read-only /inbox: within seconds while it runs, or when it next starts.";
+export const RESIDENT_ANSWER_HINT = "Nothing is sent until you confirm. The answer starts no run and spends nothing.";
+/** Before a resident's question's own words, on an operator's card. */
+export const RESIDENT_QUESTION_WORDS = "The question as the resident wrote it on its page (an operator's view only):";
+/** The words of a resident's question that this load could not read: its forms are still drawn, by its cue's words. */
+export const RESIDENT_QUESTION_UNREAD = "Its words could not be read here: reload the page to read them before you answer.";
+
 /** A choice question whose choices this page could not read (issue #1165): its buttons are not drawn. */
 export const QUESTION_CHOICES_UNREAD = "Its choices could not be read here: reload the page, or answer on its item with the comment phrase, /choose and a key.";
 
@@ -134,6 +151,16 @@ function choicesOf(q, view) {
 }
 
 /**
+ * Issue #1166: the open resident's questions among the snapshot's parked rows, by record id, whose own words an
+ * operator's load reads (`data.questionChoices.words`, the same read as the choices' labels). ONE rule, so the page reads
+ * the words for exactly the cards that show them.
+ */
+export function parkedResidentIds(snapshot) {
+  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
+  return [...new Set(rows.filter((p) => typeof p?.resident === "string" && p.question?.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "")).map((p) => p.question.id))];
+}
+
+/**
  * The rows whose planner check the page reads (`data.parkedChecks`): the snapshot's parked rows that could take an
  * answer now (a run id, and `parkedVerdictOf` says reply), in its order, at most `PARKED_CHECKS_MAX`. ONE rule, so the
  * page reads a check for exactly the rows whose card asks for one.
@@ -203,6 +230,47 @@ function questionAnswerOf(p, i, view) {
   return html`${ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, id: `question-${i + 1}`, hint: QUESTION_ANSWER_HINT })}${withdraw}`;
 }
 
+/**
+ * Issue #1166: a resident's question's card body: its cue's words, where it is from, and for an operator its own words,
+ * escaped, where this load read them.
+ */
+function residentBodyOf(p, view) {
+  const q = p.question;
+  const read = view.data?.questionChoices?.words;
+  const words = canAct(view) && read !== null && typeof read === "object" && Object.hasOwn(read, q?.id ?? "") ? read[q.id] : null;
+  // Quoted inside the card's own tinted body, which already sets it apart: no style of its own.
+  const text = typeof words?.text === "string" ? html`<p class="card__sub">${RESIDENT_QUESTION_WORDS}</p><blockquote><p>${words.text}</p></blockquote>` : canAct(view) && q?.state === "open" ? html`<p class="muted">${RESIDENT_QUESTION_UNREAD}</p>` : null;
+  return html`${questionLineOf(p)}${text}<p>${RESIDENT_QUESTION_WHERE}</p>`;
+}
+
+/**
+ * Issue #1166: a resident's question's answer slot: its forms (approve or decline, a choice, or text), posting
+ * `question-answer`, which starts nothing; no withdraw. Nothing for a viewer, a console that takes no changes, or a
+ * record that could not be read.
+ */
+function residentAnswerOf(p, i, view) {
+  const q = p.question;
+  if (!canAct(view) || q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
+  if (q.options === "choice") {
+    const choices = choicesOf(q, view);
+    if (choices.length === 0) return html`<p class="muted">${QUESTION_CHOICES_UNREAD}</p>`;
+    return ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, choices, id: `question-${i + 1}`, hint: RESIDENT_ANSWER_HINT });
+  }
+  return ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, id: `question-${i + 1}`, hint: RESIDENT_ANSWER_HINT });
+}
+
+/** Issue #1166: a resident's question as its card: the resident asks, linked to its page. */
+function residentCardOf(p, i, view) {
+  return ui.questionCard({
+    jobId: p.resident,
+    runHref: hrefTo(view, "resident", { name: p.resident }),
+    waited: Number.isFinite(p?.ageMs) && p.ageMs >= 0 ? ageText(p.ageMs) : null,
+    where: "resident",
+    body: residentBodyOf(p, view),
+    answer: residentAnswerOf(p, i, view),
+  });
+}
+
 /** A row's question line (issue #917): its cue's fixed words, how often it was asked, or the state its record is in. */
 function questionLineOf(p) {
   const q = p.question;
@@ -239,6 +307,7 @@ function answerOf(p, i, view) {
 
 /** One parked row as its card (`ui.questionCard`). */
 function cardOf(p, i, view) {
+  if (typeof p?.resident === "string") return residentCardOf(p, i, view);
   const jobId = typeof p?.jobId === "string" && p.jobId !== "" ? p.jobId : "-";
   return ui.questionCard({
     jobId,

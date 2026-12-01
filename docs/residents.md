@@ -35,9 +35,11 @@ root and a memory-backed `/tmp`. Its mounts are its own, none host-wide:
 | `/run/pi-dispatch/credentials` | read-only | writer side: the drop its renewed token arrives in |
 | `/run/secrets` | read-only | writer side, with `secretFiles` only: its file secrets |
 | `/pages` | read-write | with `pages` only: the files it shows a person ([its pages](#its-pages)), kept across restarts |
+| `/inbox` | read-only | with `pages.questions` only: the answers a person gave its page's questions ([its questions](#its-questions)), kept across restarts |
 
-There is no workspace, no `/job`, no overlay, no run record, no logs folder and no daemon socket. Nothing can steer it:
-no published port, no terminal, no exec. Its standard input carries only the exit key, then closes, as a job's does.
+There is no workspace, no `/job`, no overlay, no run record, no logs folder and no daemon socket. Nothing steers it but
+answers to its own questions, when its entry says so: no published port, no terminal, no exec. Its standard input
+carries only the exit key, then closes, as a job's does.
 
 It reaches the network only through the egress proxy, and from its own network the proxy admits a CONNECT to port 443
 of a host its entry lists, and nothing else: no plain HTTP, no other port, no other host, even one the allowlist holds
@@ -373,10 +375,12 @@ same page. Replace it whole: write a temporary name, then rename it to `page.jso
 | `table` | `title` (at most 80), 1 to 6 `columns` (at most 40 each) and at most 50 `rows`, each as long as the columns. A cell is a text of at most 80 characters, an integer, `{"item": "github:owner/repo#n"}` (on `github`, `gitlab`, `forgejo` or `azure`), `{"job": "<run id>"}`, `{"time": "<UTC time>"}` or `{"status": "<tone>", "text": "<at most 40>"}` |
 | `list` | `title` and at most 20 items of at most 2,000 characters |
 | `text` | at most 2,000 characters, the one place a line break may go |
+| `question` | with `pages.questions` only: a question a person answers ([its questions](#its-questions)) |
 
-No field may hold a control character but a text block's line breaks. A page outside these rules is refused whole, with
-its reason, and the last good page stays: `page-too-big` past 64 KiB (it is not read), `page-invalid` for every other
-rule, and `page-question-unsupported` for a `question` block, which a later release reads. Every string is cleaned of
+No field may hold a control character but a text block's or a question's line breaks. A page outside these rules is
+refused whole, with its reason, and the last good page stays: `page-too-big` past 64 KiB (it is not read),
+`page-question-unsupported` for a `question` block where the entry does not ask questions, `page-questions-too-many` for
+more than three, and `page-invalid` for every other rule. Every string is cleaned of
 the secret values the container holds before the page is checked, so a key's value never reaches a console; a run id or
 an item a value landed in no longer fits its rule, and the page is refused. HTML in a field is text: the page is data,
 never served as a file, so none of the resident's markup, styles or scripts is ever rendered.
@@ -387,6 +391,86 @@ counts per kind and, after a refusal, the reason; an operator's row also carries
 the resident's words, and an agent token's only the counts, times and tone. No console page draws the page or its
 blocks. The key is kept 35 days from its last write (a page that stays the same is written again once a day while the
 resident runs) and deleted when the entry or its `pages` goes.
+
+## Its questions
+
+A resident that is unsure can ask a person, on its living page, and get the answer back as a file. Switch it on in its
+entry:
+
+```json
+"pages": { "questions": true }
+```
+
+The worker then makes the folder `<PI_RESIDENTS_DIR>/<name>/inbox` at each start and mounts it read-only at `/inbox`.
+Only the worker writes it; it is never under `/state`, it overlaps no other mount, it is kept across restarts, and
+nothing in it is read as configuration. Switching `questions` on or off restarts the resident from the new entry, and
+switching it off withdraws its open and answered questions.
+
+Each `question` block on `page.json` asks one question, as a skill's question does ([questions](questions.md)):
+
+```json
+{ "type": "question", "key": "api-140-route", "cue": "decision", "options": "choice",
+  "item": "github:acme/api#140",
+  "question": "acme/api#140 reads as both a bug and a feature request. Which queue should it go to?",
+  "choices": [{ "key": "fix", "label": "Queue a fix" }, { "key": "review", "label": "Queue a review" }, { "key": "skip", "label": "Leave it" }] }
+```
+
+| Field | Rule |
+|---|---|
+| `key` | names the question: lowercase letters, digits and `-`, a letter first, at most 48; one block per key on a page |
+| `cue` | `input`, `decision`, `owner-decision` or `information`: the fixed words every console shows |
+| `options` | `free-text`, `approve-decline` or `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters) |
+| `question` | the question, 1 to 4,000 characters |
+| `item` | optional: the item it is about, as a table cell names one |
+
+At most three question blocks: a fourth refuses the page (`page-questions-too-many`), and the last good page stays.
+
+**What the worker does with it.** Each time the page changes, and once an hour while it stays the same, the resident's
+worker writes each question block to a question record, behind the resident's lease. A page read again changes nothing.
+A block whose words change asks again: an answer to the earlier words is refused, and the person answers the question as
+it stands. A block taken off the page ends its question: an open one is withdrawn; one answered, or already in `/inbox`,
+is closed, and its file goes from `/inbox` at the next pass. A block put back after it left asks again. An unanswered
+question expires 30 days after it was asked; an answer not delivered within 30 days expires too. An expired question,
+and a delivered one whose block stays on the page, are kept 32 days; after that, if the block is still on the page, it
+asks again as a new question within the hour, while the resident runs.
+
+**Answered in the console.** The question shows on the Parked page, counts in Overview's Needs you, and the Residents
+tab's Needs a look names the resident. An operator answers it with the same action as a skill's question,
+`question-answer`: a person only, never a tool, audited. It starts no run and spends nothing, so its confirm is not a
+paid one. The question cannot be withdrawn from the console: it goes when the resident takes it off its page, or when
+its entry stops asking or goes. Pausing the resident does not end it: the question stays open, and an answer given
+meanwhile waits for its next start. A viewer sees each question's state, time and cue words, never the resident's words;
+an agent token reads its ids, states and counts.
+
+**Delivered by its own worker.** Every few seconds while the resident runs, and right before each start, its worker
+writes each answer into its `/inbox` as `<seq:06d>-<id>.json`, under a temporary name with a leading dot, then renamed,
+read-only to everyone. Then, and only then, the question is marked delivered. A stopped resident's answer waits for its
+next start, its question `answered` until then; the Parked page lists open questions only, so an answered one leaves it
+at once. The file:
+
+```json
+{"v":1,"id":"5bb1b3e0c985d3d14e4cdb9fdc20b259","mode":"answer","source":"console","content":{"key":"api-140-route","generation":1,"answer":{"choice":"fix"}}}
+```
+
+`answer` is `{"choice": "<key>"}`, `{"approve": true}`, `{"decline": "<reason, maybe empty>"}` or `{"text": "<the
+answer>"}`, cleaned of control characters and at most 8 KiB. `generation` counts the times the block's words changed, so
+an answer is to the words with that generation. The sequence number comes from a counter the worker keeps beside the
+folder (`inbox.seq`, never mounted): no number is ever used twice, even for a file that was removed.
+
+How a resident reads its inbox:
+
+- List `/inbox` and take only the names `^\d{6}-[0-9a-f]{32}\.json$`, in the order of their numbers. Skip names that
+  start with a dot: a file being written.
+- Keep the highest number it has acted on in `/state`, so a restart does not act twice.
+- Match `content.key` to its question block. Act on the answer, then take the block off its page; the worker then closes
+  the question and removes the file.
+
+The folder and its counter live on the host that runs the resident. An answer already delivered is never written again,
+on that host or another: its question is marked delivered, so a worker that takes the resident over writes only the
+answers still waiting. To move the resident to another worker, move its own `folder` (its `/state`) and
+`<PI_RESIDENTS_DIR>/<name>/inbox.seq` with `inbox/` together, as one, before that worker starts it, so the files it was
+given go with it and the numbers go on: a counter left behind starts again at 1 on the new host, and a resident whose
+`/state` keeps the highest number it acted on would skip every new answer numbered at or below it.
 
 ## Before a start
 
@@ -475,8 +559,8 @@ pause flag the worker cannot read starts nothing.
 
 Residents is a tab of Fleet (`/fleet/residents`), and each resident has its own page (`/fleet/resident?name=triage`).
 The tab shows how many residents the triggers file declares and of which kind, how many run now, today's spend against
-the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2, a
-spent hold) and one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
+the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2,
+questions it asks on its page, a spent hold) and one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
 today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, since
 when and what it reaches meanwhile where a check found its egress grant not holding, who holds its lease where it runs
 elsewhere, and Pause or Resume. A resident's page adds its newest segments and how each settled, what it holds, its
@@ -555,4 +639,7 @@ listed models and withdraws a writer's token from its environment.
 
 An entry with `pages`, or one listing more than four models, needs file version 15: upgrade every worker, then every
 receiver, then the console, and only then add either. A resident's image built from this release's job image reads no
-configuration from under `/pages`; one built earlier still runs with the outlet.
+configuration from under `/pages` or `/inbox`; one built earlier still runs with the outlet.
+
+Questions on a living page (`pages.questions`) need the worker, the console and the job image of this release together:
+an earlier console does not show a resident's question at all, so release them before an entry asks one.

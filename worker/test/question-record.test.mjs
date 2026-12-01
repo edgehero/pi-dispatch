@@ -14,7 +14,15 @@ import {
 	questionChoicesOf,
 	questionKeys,
 	questionRecordVersionFor,
+	questionResidentOf,
+	questionSubjectKey,
+	QUESTION_CAP_PER_FLOW,
+	QUESTION_CLOSE_CAUSES,
+	QUESTION_RECORD_MODES,
+	residentQuestionId,
+	residentQuestionWordsOf,
 } from "../src/question-record.mjs";
+import { semanticItemOf } from "../src/forges.mjs";
 import { FORGE_JOB_RETENTION_MS } from "../src/retention.mjs";
 
 // This file's own key prefix: the store's indexes are global by design, so another suite's records never meet these.
@@ -332,4 +340,156 @@ test("issue #1165: the public shape carries the choice keys alone, an operator's
 	};
 	for (const [why, over] of Object.entries(broken)) assert.equal(exposedQuestion(JSON.stringify({ ...base, ...over })), null, why);
 	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 3 })), { newer: true, id: base.id }, "a version above 2 is newer");
+});
+
+// --- issue #1166: a resident's question, asked by its living page and answered on a console into its /inbox ---
+
+const DIGEST = (n) => String(n).repeat(64).slice(0, 64);
+const residentAsk = (name, over = {}) => ({ resident: name, key: "route", cue: "decision", options: "approve-decline", text: "Queue acme/api#140 as a fix?", item: "github:acme/api#140", mode: "page", runId: DIGEST("a"), at: AT, worker: "mini2", ...over });
+const residentName = () => `tri-${randomBytes(4).toString("hex")}`;
+const operator = (by = "rob") => ({ actor: { kind: "operator", id: "h-op" }, by });
+
+test("issue #1166: a resident's question is keyed by its name and key, in a subject set of its own, mode page and version 2; its public shape names the resident and carries no words", () => {
+	const id = residentQuestionId("triage", "route");
+	assert.match(id, /^[a-f0-9]{64}$/);
+	assert.notEqual(residentQuestionId("triage", "other"), id);
+	assert.notEqual(residentQuestionId("labeler", "route"), id);
+	for (const [name, key] of [["Triage", "route"], ["pi-x", "route"], ["triage", "Route"], ["triage", ""]]) assert.equal(residentQuestionId(name, key), null, `${name} ${key}`);
+	assert.deepEqual(questionResidentOf({ mode: "page", resident: "triage" }), { resident: "triage" });
+	assert.equal(questionResidentOf({ mode: "fresh", resident: "triage" }), null, "only a record of the page mode has a resident");
+	assert.match(questionSubjectKey({ mode: "page", resident: "triage" }), /^run:question:item:[a-f0-9]{64}$/);
+	assert.notEqual(questionSubjectKey({ mode: "page", resident: "triage" }), questionItemKey({ kind: "github", repo: "o/r", target: { type: "issue", number: 1 } }));
+	assert.deepEqual([...QUESTION_RECORD_MODES], ["resume", "fresh", "page"]);
+	assert.equal(questionRecordVersionFor({ options: "free-text", resident: "triage" }), 2);
+	assert.equal(questionRecordVersionFor({ options: "choice", resident: "triage" }), 2);
+	assert.ok(QUESTION_CLOSE_CAUSES.withdrawn.includes("page") && QUESTION_CLOSE_CAUSES.closed.includes("page"));
+	const record = { version: 2, id, state: "claimed", mode: "page", resident: "triage", key: "route", cue: "decision", options: "approve-decline", generation: 2, askCount: 1, askedRunId: DIGEST("a"), askedAt: AT, expiresAt: AT + 1, runs: [], text: "PRIVATE question", item: "github:acme/api#140", worker: "mini2", answer: { decisionId: "console-1", actor: { kind: "operator", id: "h" }, by: "rob", text: "PRIVATE reason", decision: "declined", at: AT, claimBy: AT + 2, delivered: { seq: 3, at: AT + 5 } } };
+	const exposed = exposedQuestion(JSON.stringify(record));
+	assert.equal(exposed.resident, "triage");
+	const shown = publicQuestion(exposed);
+	assert.deepEqual(shown.answer, { at: AT, actorKind: "operator", decision: "declined", deliveredAt: AT + 5 });
+	assert.equal(shown.resident, "triage");
+	for (const secret of ["PRIVATE", "rob", "acme/api", "\"seq\"", "kind\":\"github"]) assert.equal(JSON.stringify(shown).includes(secret), false, secret);
+	assert.deepEqual(residentQuestionWordsOf(exposed), { resident: "triage", text: "PRIVATE question", item: "github:acme/api#140", choices: null, answer: { by: "rob", at: AT, decision: "declined", choice: null, text: "PRIVATE reason", deliveredAt: AT + 5 } }, "who answered, what and when: an operator's read");
+	assert.equal(residentQuestionWordsOf({ ...exposed, mode: "fresh" }), null);
+	for (const [why, over] of Object.entries({ "version 1": { version: 1 }, "an item's fields": { kind: "github" }, "a flow": { flow: "f" }, "no resident": { resident: undefined }, "a name that is not one": { resident: "Tri" }, "an item that is not one": { item: "acme" }, "an answerer that is not a token's name": { answer: { ...record.answer, by: "Rob Boerman" } } })) assert.equal(exposedQuestion(JSON.stringify({ ...record, ...over })), null, why);
+	assert.equal(exposedQuestion(JSON.stringify({ ...record, mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", resident: "triage" })), null, "an item's record with a resident is no record");
+});
+
+test("issue #1166: a page read every minute changes nothing in any state; a changed block asks again with a new generation and an answer to the older one is refused; a block back after it left opens again; every write is behind the holder's lease", { skip }, async () => {
+	const { store, clock } = await setup();
+	const name = residentName();
+	const fenceKey = `${PREFIX}lease:${name}`;
+	await redis.set(fenceKey, "1:mini2:u");
+	const fence = { key: fenceKey, value: "1:mini2:u" };
+	assert.deepEqual(await store.publish(residentAsk(name)), { refused: "question-fenced" }, "a resident's ask comes from its holder only");
+	assert.deepEqual(await store.publish(residentAsk(name), { fence: { ...fence, value: "2:mini3:v" } }), { refused: "question-fenced" }, "a holder that lost its lease writes nothing");
+	assert.deepEqual((await store.onResident(name)).records, []);
+	const first = await store.publish(residentAsk(name), { fence });
+	assert.equal(first.role, "opened");
+	assert.deepEqual([first.record.version, first.record.generation, first.record.mode, first.record.askedRunId, first.record.runs, first.record.worker, first.record.expiresAt], [2, 1, "page", DIGEST("a"), [], "mini2", AT + QUESTION_EXPIRY_MS]);
+	assert.equal(first.record.id, residentQuestionId(name, "route"));
+	clock.set(AT + 60_000);
+	assert.equal((await store.publish(residentAsk(name, { at: AT + 60_000 }), { fence })).role, "unchanged", "the same block a minute later");
+	assert.equal((await store.read(first.record.id)).record.askedAt, AT, "nothing moved");
+	const answered = await store.answer({ id: first.record.id, generation: 1, decisionId: "console-a1", decision: "approved", ...operator() });
+	assert.equal(answered.record.state, "answered");
+	assert.equal(answered.record.answer.by, "rob");
+	assert.deepEqual((await store.onResident(name)).records.map((r) => r.state), ["answered"], "an answered question stays in the resident's set for its delivery");
+	assert.equal((await store.publish(residentAsk(name), { fence })).role, "unchanged", "answered, the same block changes nothing");
+	// A changed block asks again: the answer was to another question.
+	const changed = await store.publish(residentAsk(name, { text: "Queue acme/api#140 as a review?", runId: DIGEST("b") }), { fence });
+	assert.deepEqual([changed.role, changed.record.generation, changed.record.state, changed.record.answer], ["reopened", 2, "open", undefined]);
+	assert.deepEqual(await store.answer({ id: first.record.id, generation: 1, decisionId: "console-a2", decision: "approved", ...operator() }), { refused: "question-stale" }, "an answer drawn on the older question is refused");
+	const reasked = await store.publish(residentAsk(name, { runId: DIGEST("c") }), { fence });
+	assert.deepEqual([reasked.role, reasked.record.generation, reasked.record.askCount], ["re-asked", 3, 2]);
+	// Left the page, then back with the same words: opened again; withdrawn by its entry, likewise.
+	assert.equal((await store.withdraw({ id: first.record.id, cause: "page", fence })).record.closed.cause, "page");
+	assert.deepEqual((await store.onResident(name)).records, [], "a withdrawn question leaves the set");
+	const back = await store.publish(residentAsk(name, { runId: DIGEST("c") }), { fence });
+	assert.deepEqual([back.role, back.record.generation, back.record.state], ["reopened", 4, "open"]);
+	assert.equal((await store.withdraw({ id: first.record.id, cause: "policy", fence })).ok, true);
+	assert.equal((await store.publish(residentAsk(name, { runId: DIGEST("c") }), { fence })).role, "reopened", "its entry asking again opens it again");
+	// Expired: the same block changes nothing (it is not asked again every minute for 30 days more).
+	clock.set(AT + 60_000 + QUESTION_EXPIRY_MS);
+	assert.equal((await store.expire(first.record.id)).record.state, "expired");
+	assert.equal((await store.publish(residentAsk(name, { runId: DIGEST("c"), at: clock.now() }), { fence })).role, "unchanged");
+});
+
+test("issue #1166: only an operator answers a resident's question, by its options, once; it is delivered once behind the lease, closed when its block leaves; an operator's or a flow's withdraw is refused", { skip }, async () => {
+	const { store, clock } = await setup();
+	const name = residentName();
+	const fenceKey = `${PREFIX}lease:${name}`;
+	await redis.set(fenceKey, "1:mini2:u");
+	const fence = { key: fenceKey, value: "1:mini2:u" };
+	const { record } = await store.publish(residentAsk(name), { fence });
+	const id = record.id;
+	for (const actor of [{ kind: "forge", id: "h" }, { kind: "panel", id: "h" }]) assert.deepEqual(await store.answer({ id, generation: 1, decisionId: `x-${actor.kind}`, decision: "approved", actor, by: "rob" }), { refused: "question-actor" }, `a ${actor.kind} answer is refused`);
+	assert.deepEqual(await store.answer({ id, generation: 1, decisionId: "x-nobody", decision: "approved", actor: { kind: "operator", id: "h" } }), { refused: "question-actor" }, "an answer with no console name is refused");
+	assert.deepEqual(await store.answer({ id, generation: 1, decisionId: "x-text", text: "yes", ...operator() }), { refused: "answer-invalid" }, "approve-decline takes a decision");
+	assert.deepEqual(await store.answer({ id, generation: 1, decisionId: "x-by", decision: "approved", actor: { kind: "operator", id: "h" }, by: "Not A Name" }), { refused: "answer-invalid" });
+	for (const cause of ["operator", "flow"]) assert.deepEqual(await store.withdraw({ id, cause, by: "x", ...(cause === "flow" ? { flow: "f", startedAt: AT + 1 } : {}) }), { refused: "question-resident" }, `${cause}: a resident's question goes when it leaves its page`);
+	assert.deepEqual(await store.close({ id, cause: "page", fence }), { refused: "question-closed" }, "an open one leaving is withdrawn, never closed");
+	assert.deepEqual(await store.deliver({ id, generation: 1, seq: 1, fence }), { refused: "question-not-answered" });
+	clock.set(AT + 1000);
+	const answered = await store.answer({ id, generation: 1, decisionId: "console-1", decision: "declined", text: "  no steps to reproduce \u0007", ...operator() });
+	assert.deepEqual([answered.record.answer.decision, answered.record.answer.text, answered.record.answer.by, answered.record.answer.continuation], ["declined", "  no steps to reproduce ", "rob", undefined]);
+	assert.equal((await store.answer({ id, generation: 1, decisionId: "console-1", decision: "declined", text: "no", ...operator() })).ok, true, "the same confirm again is the same answer");
+	assert.deepEqual(await store.answer({ id, generation: 1, decisionId: "console-2", decision: "approved", ...operator("ann") }), { refused: "question-already-answered" }, "a replayed answer is refused");
+	assert.deepEqual(await store.deliver({ id, generation: 1, seq: 1 }), { refused: "question-fenced" }, "a delivery needs the lease");
+	assert.deepEqual(await store.deliver({ id, generation: 1, seq: 1, fence: { ...fence, value: "2:mini3:v" } }), { refused: "question-fenced" });
+	assert.deepEqual(await store.deliver({ id, generation: 2, seq: 1, fence }), { refused: "question-stale" });
+	clock.set(AT + 2000);
+	const delivered = await store.deliver({ id, generation: 1, seq: 1, fence });
+	assert.deepEqual([delivered.record.state, delivered.record.answer.delivered], ["claimed", { seq: 1, at: AT + 2000 }]);
+	assert.equal((await store.deliver({ id, generation: 1, seq: 1, fence })).ok, true, "the same file again is the same delivery");
+	assert.deepEqual(await store.deliver({ id, generation: 1, seq: 2, fence }), { refused: "question-closed" }, "never delivered twice");
+	assert.ok((await redis.pttl(keys.record(id))) > 0, "a delivered record keeps the finished life");
+	assert.deepEqual((await store.onResident(name)).records.map((r) => r.state), ["claimed"], "and stays in the set until its block leaves");
+	assert.deepEqual(await store.withdraw({ id, cause: "policy", fence }), { refused: "question-already-answered" }, "its entry stopping does not take a delivered answer back");
+	const closed = await store.close({ id, cause: "page", fence });
+	assert.deepEqual([closed.record.state, closed.record.closed.cause, closed.record.answer.by], ["closed", "page", "rob"], "closed by the page, who answered still readable");
+	assert.deepEqual((await store.onResident(name)).records, []);
+	// A forge record takes none of these moves.
+	const forge = await store.publish(ask(`org/q-${randomBytes(4).toString("hex")}`));
+	assert.deepEqual(await store.withdraw({ id: forge.record.id, cause: "page", fence }), { refused: "question-mode" });
+	assert.deepEqual(await store.close({ id: forge.record.id, cause: "page", fence }), { refused: "question-closed" });
+	assert.deepEqual(await store.answer({ id: forge.record.id, generation: 1, decisionId: "x-nocont", decision: "approved", actor: { kind: "operator", id: "h" } }), { refused: "answer-invalid" }, "a fresh record still needs its continuation");
+});
+
+test("issue #1166: an answered resident's question not delivered within 30 days expires unclaimed; a free-text and a choice question take their answers; the open cap is never reached by one page", { skip }, async () => {
+	const { store, clock } = await setup();
+	const name = residentName();
+	const fenceKey = `${PREFIX}lease:${name}`;
+	await redis.set(fenceKey, "1:mini2:u");
+	const fence = { key: fenceKey, value: "1:mini2:u" };
+	const text = await store.publish(residentAsk(name, { key: "why", options: "free-text", item: undefined }), { fence });
+	const choice = await store.publish(residentAsk(name, { key: "queue", options: "choice", choices: [{ key: "fix", label: "Queue a fix" }, { key: "skip", label: "Leave it" }] }), { fence });
+	const third = await store.publish(residentAsk(name, { key: "third" }), { fence });
+	assert.deepEqual([text.superseded, choice.superseded, third.superseded], [[], [], []], "three open questions of one resident supersede none");
+	assert.ok(QUESTION_CAP_PER_FLOW >= 3);
+	assert.deepEqual(await store.answer({ id: text.record.id, generation: 1, decisionId: "c-empty", text: "", ...operator() }), { refused: "answer-invalid" }, "a free-text answer has words");
+	assert.deepEqual(await store.answer({ id: choice.record.id, generation: 1, decisionId: "c-bad", choice: "later", ...operator() }), { refused: "question-choice-invalid" });
+	assert.equal((await store.answer({ id: choice.record.id, generation: 1, decisionId: "c-ok", choice: "skip", ...operator() })).record.answer.choice, "skip");
+	assert.equal((await store.answer({ id: text.record.id, generation: 1, decisionId: "c-t", text: "Because the label is wrong.", ...operator() })).record.state, "answered");
+	clock.set(AT + QUESTION_EXPIRY_MS - 1);
+	assert.deepEqual(await store.expire(text.record.id), { refused: "question-not-expired" });
+	clock.set(AT + QUESTION_EXPIRY_MS);
+	const expired = await store.expire(text.record.id);
+	assert.deepEqual([expired.record.state, expired.record.closed.cause], ["expired", "unclaimed"]);
+	assert.deepEqual((await store.onResident(name)).records.map((r) => r.key).sort(), ["queue", "third"]);
+});
+
+test("issue #1166: status --target's read skips a resident's question, so an item's questions are listed beside one, never failed by it", { skip }, async () => {
+	const { store, repo } = await setup();
+	const name = residentName();
+	const fenceKey = `${PREFIX}lease:${name}`;
+	await redis.set(fenceKey, "1:mini2:u");
+	await store.publish(residentAsk(name), { fence: { key: fenceKey, value: "1:mini2:u" } });
+	const forge = await store.publish(ask(repo));
+	const item = semanticItemOf("github", repo, { type: "pull_request", number: 1360 });
+	const got = await store.openForItemName(item, { itemName: (record) => semanticItemOf(record.kind, record.repo, record.target) });
+	assert.equal(got.ok, true, JSON.stringify(got));
+	assert.deepEqual(got.questions.map((q) => q.id), [forge.record.id]);
+	assert.equal(got.unreadable, 0);
 });

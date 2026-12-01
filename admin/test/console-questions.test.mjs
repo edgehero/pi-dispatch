@@ -287,8 +287,8 @@ test("issue #1165: the fleet reader hands a choice question's keys to every view
     const plain = await fleet.question(QID);
     assert.deepEqual([plain.question.choiceKeys, plain.question.choices], [["fix", "review"], undefined]);
     assert.deepEqual((await fleet.question(QID, { withText: true })).question.choices, CHOICES, "an operator's load reads the labels");
-    assert.deepEqual(await fleet.questionChoices([QID, "0".repeat(64), "not-an-id"]), { choices: { [QID]: CHOICES } });
-    assert.deepEqual(await fleet.questionChoices([]), { choices: {} });
+    assert.deepEqual(await fleet.questionChoices([QID, "0".repeat(64), "not-an-id"]), { choices: { [QID]: CHOICES }, words: {} }, "a skill's question has no resident's words");
+    assert.deepEqual(await fleet.questionChoices([]), { choices: {}, words: {} });
   } finally {
     await fleet.dispose();
   }
@@ -310,4 +310,41 @@ test("issue #1165: an older console's read of a version 2 record skips it as new
   assert.equal(got.unreachable, null);
   assert.deepEqual(got.open.map((q) => [q.id, q.choiceKeys]), [[QID, ["fix", "review"]]]);
   assert.deepEqual(got.records.get(other), { newer: true, id: other });
+});
+
+// ---- issue #1166: a resident's question in the store's reads and the snapshot's rows ----
+
+const RQID = "a".repeat(64);
+const residentRaw = (over = {}) => ({ version: 2, id: RQID, state: "open", mode: "page", resident: "triage", key: "route", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: T0 - 12 * MIN, expiresAt: T0 + 30 * 86_400_000, runs: [], text: "PRIVATE resident words", item: "github:acme/api#140", worker: "mini2", ...over });
+
+test("issue #1166: a resident's open question is a row of its own on Parked and Needs you, its resident named, with no target, run or project, and no words", async () => {
+  const redis = { async get() { return null; }, async zrevrange() { return [RQID, QID]; }, async zcard() { return 2; }, async mget(...keys) { return keys.map((k) => JSON.stringify(k.endsWith(RQID) ? residentRaw() : { version: 1, ...record(), key: "owner-decision", continueJobJson: "{}" })); } };
+  const questions = await readOpenQuestions({ redis });
+  assert.equal(questions.unreachable, null);
+  assert.equal(JSON.stringify([...questions.records.values()]).includes("PRIVATE"), false, "no words leave the store read");
+  const rows = readParkedRuns({ runs: [], now: T0, unansweredOnly: true, questions });
+  const mine = rows.find((r) => r.resident === "triage");
+  assert.deepEqual([mine.target, mine.kind, mine.jobId, mine.project, mine.answered, mine.parkedAt, mine.ageMs], [null, null, null, null, false, T0 - 12 * MIN, 12 * MIN]);
+  assert.deepEqual([mine.question.id, mine.question.resident, mine.question.mode, mine.question.cueWords, mine.question.runs], [RQID, "triage", "page", "Awaiting decision", []]);
+  assert.equal(rows.length, 2, "beside the skill's question");
+  assert.equal(JSON.stringify(rows).includes("acme/api#140"), false, "its item is the resident's words too");
+  assert.equal(questionViewOf({ ...residentRaw(), choiceKeys: undefined }).resident, "triage");
+  const needs = String(overviewNeeds({ role: "viewer", now: T0, pages: PAGES, data: { snapshot: { parked: rows, failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } } } }));
+  assert.match(needs, /<a href="\/fleet\/resident\?name=triage"><b title="triage">triage<\/b><\/a><span>Awaiting decision<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=triage">Open<\/a>/);
+});
+
+test("issue #1166: the fleet reader reads a resident's question by id with no item, and its words for an operator's Parked card alone", async () => {
+  const logsDir = tempDir("pd-1166-fold-");
+  const keys = { "run:question:open": { zset: [[RQID, T0 - 12 * MIN]] }, [`run:question:q:${RQID}`]: JSON.stringify(residentRaw()) };
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  try {
+    const row = (await fleet.snapshot()).parked.find((p) => p.question?.id === RQID);
+    assert.equal(row.resident, "triage");
+    assert.equal(JSON.stringify(row).includes("PRIVATE"), false);
+    const read = await fleet.question(RQID);
+    assert.deepEqual([read.question.kind, read.question.target, read.question.flow, read.question.resident], [null, null, null, "triage"]);
+    assert.deepEqual(await fleet.questionChoices([RQID]), { choices: {}, words: { [RQID]: { text: "PRIVATE resident words", item: "github:acme/api#140" } } });
+  } finally {
+    await fleet.dispose();
+  }
 });

@@ -10,11 +10,11 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { capacityMemory } from "../src/console/panels/capacity-pulse.mjs";
-import { residentAudit, residentBeatKpi, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentsList, residentsReserved, residentsRunning, residentsSpend, settledWords } from "../src/console/panels/residents.mjs";
+import { residentNeeds, residentsNeeds, residentAudit, residentBeatKpi, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentsList, residentsReserved, residentsRunning, residentsSpend, settledWords } from "../src/console/panels/residents.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
-import { RESIDENT_PAGE_STALE_MS, agentResidents, killSwitchOver, makeResidentsService, readResidentLivingPage, readResidentLocal, readResidentsView, residentEntryText, residentFilesHost, residentLastSaid, residentPageHeadFor, residentPageState, residentPageView, residentPagesOf, residentPagesView, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
+import { RESIDENT_PAGE_STALE_MS, agentResidents, killSwitchOver, makeResidentsService, readResidentLivingPage, readResidentLocal, readResidentQuestions, readResidentsView, residentAsks, residentPageQuestionsView, residentQuestionStateText, residentEntryText, residentFilesHost, residentLastSaid, residentPageHeadFor, residentPageState, residentPageView, residentPagesOf, residentPagesView, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
 import { judgeResidentPage } from "../../worker/src/resident-page.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
@@ -586,7 +586,7 @@ test("the state carries a page's head for an operator with its summary, for a vi
   assert.deepEqual(seen, [["triage"]], "the head is asked for the entries with pages alone");
   const op = residentsForRole(view, "operator").rows[0].page;
   const viewer = residentsForRole(view, "viewer").rows[0].page;
-  assert.deepEqual(op, { tone: "attention", updatedAt: "2026-10-08T15:38:40Z", readAt: READ_AT, counts: { blocks: 2, numbers: 1, tables: 1, rows: 2, lists: 0, texts: 0 }, refusal: null, summary: "Two wait on you <b>now</b>." });
+  assert.deepEqual(op, { tone: "attention", updatedAt: "2026-10-08T15:38:40Z", readAt: READ_AT, counts: { blocks: 2, numbers: 1, tables: 1, rows: 2, lists: 0, texts: 0, questions: 0 }, refusal: null, summary: "Two wait on you <b>now</b>." });
   assert.equal(viewer.summary, undefined, "a viewer never reads the resident's words");
   assert.deepEqual({ ...viewer }, { tone: op.tone, updatedAt: op.updatedAt, readAt: op.readAt, counts: op.counts, refusal: null });
   assert.equal(residentsForRole(view, "operator").rows[1].page, null, "no pages, no page");
@@ -636,4 +636,63 @@ test("the page card's read: an operator gets the blocks numbers first, an item l
   assert.deepEqual(asked, [["triage", true]]);
   assert.deepEqual(await readResidentLivingPage({}, "pi-x"), { unreadable: "unavailable" });
   assert.deepEqual(await readResidentLivingPage(null, "triage"), { unreadable: "unavailable" });
+});
+
+// ---- issue #1166: a resident's questions: Needs a look, and what its page's card reads ----
+
+const askedRow = (name, id, over = {}) => ({ target: null, kind: null, jobId: null, resident: name, project: null, parkedAt: NOW - 600_000, ageMs: 600_000, answered: false, chainCount: null, question: { id: id.repeat(64), state: "open", resident: name, mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 600_000, expiresAt: NOW + 1, runs: [] }, ...over });
+
+test("issue #1166: Needs a look names a resident that asks questions on its page, counted from the parked rows, after exits 2 and before holds spent, opening its page; one whose parked list was not read is not counted", () => {
+  const asks = residentAsks({ parked: [askedRow("labeler", "e"), askedRow("labeler", "f"), askedRow("triage", "a", { answered: true }), { jobId: "gh-1", answered: false }] });
+  assert.deepEqual([asks.read, [...asks.counts]], [true, [["labeler", 2]]]);
+  assert.deepEqual(residentAsks({ parked: [askedRow("labeler", "e")], parkedUnreachable: "x" }), { read: false, counts: new Map() });
+  assert.deepEqual(residentAsks(null).read, false);
+  const rows = [{ name: "triage", state: "crash-loop" }, { name: "labeler", state: "running" }];
+  const needs = residentNeeds(rows, asks);
+  assert.deepEqual(needs.map((n) => [n.r.name, n.icon, n.act]), [["triage", "failed", "resume"], ["labeler", "parked", "open"]]);
+  assert.equal(needs[1].said, "asks 2 questions on its page, which a person answers on the Parked page");
+  assert.equal(residentNeeds([{ name: "labeler", state: "running" }], { read: true, counts: new Map([["labeler", 1]]) })[0].said, "asks a question on its page, which a person answers on the Parked page");
+  assert.deepEqual(residentNeeds(rows), residentNeeds(rows, { read: false, counts: new Map() }), "no asks given, none counted");
+  const card = (parked, extra = {}) => String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: { state: "read", rows: [], unreadable: null }, parked, ...extra } } }));
+  assert.match(card(undefined), /whether one asks a question is not known, since the parked questions could not be read/);
+  assert.match(card([]), /Nothing: no resident is in a crash loop, refused, stopped after an exit 2, asking a question or past its hold\./);
+});
+
+const PAGE_Q = (blocks) => judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "attention", summary: "Two wait on you.", blocks })), { questions: true }).page;
+const ROUTE_BLOCK = { type: "question", key: "route", cue: "decision", options: "choice", item: "github:acme/api#140", question: "Which <queue>?", choices: [{ key: "fix", label: "Queue a fix" }, { key: "skip", label: "Leave it" }] };
+const REPRO_BLOCK = { type: "question", key: "repro", cue: "owner-decision", options: "approve-decline", question: "Label needs-repro?" };
+
+test("issue #1166: what the page's card reads of its questions: each block's state and times for every role; its words, its choices and who answered what and when for an operator; ids and closed words for an agent", async () => {
+  const page = PAGE_Q([{ type: "numbers", items: [{ label: "Sorted", value: 18 }] }, ROUTE_BLOCK, REPRO_BLOCK]);
+  const { residentPageQuestions } = await import("@edgehero/pi-dispatch/resident-view");
+  const [route, repro] = residentPageQuestions(page);
+  const { residentQuestionId } = await import("@edgehero/pi-dispatch/question-record");
+  const answered = { id: residentQuestionId("triage", "route"), state: "claimed", mode: "page", resident: "triage", key: "route", cue: "decision", options: "choice", choices: ROUTE_BLOCK.choices, generation: 2, askCount: 1, askedRunId: route.digest, askedAt: Date.parse("2026-10-08T15:00:00Z"), expiresAt: 1, runs: [], text: "Which <queue>?", item: "github:acme/api#140", answer: { decisionId: "c-1", actor: { kind: "operator", id: "h" }, by: "rob", choice: "fix", text: "", at: Date.parse("2026-10-08T15:10:00Z"), delivered: { seq: 4, at: Date.parse("2026-10-08T15:10:03Z") } } };
+  const older = { ...answered, id: residentQuestionId("triage", "repro"), key: "repro", state: "answered", askedRunId: "0".repeat(64), options: "approve-decline", choices: undefined };
+  const records = new Map([["route", answered], ["repro", older]]);
+  const op = residentPageQuestionsView(page, records, { role: "operator", name: "triage" });
+  assert.deepEqual(op[0], { id: answered.id, state: "claimed", generation: 2, key: "route", cue: "decision", cueWords: "Awaiting decision", options: "choice", stateText: "answered, and in triage's /inbox", askedAt: answered.askedAt, answeredAt: answered.answer.at, deliveredAt: answered.answer.delivered.at, question: "Which <queue>?", item: "github:acme/api#140", choices: ROUTE_BLOCK.choices, answer: { by: "rob", at: answered.answer.at, decision: null, choice: "fix", text: "" } });
+  assert.deepEqual([op[1].state, op[1].stateText, op[1].answer, op[1].generation], ["not-asked", residentQuestionStateText(null, "triage"), null, null], "a record of an earlier block is not this question yet");
+  const viewer = residentPageQuestionsView(page, records, { role: "viewer", name: "triage" });
+  assert.deepEqual(Object.keys(viewer[0]), ["id", "state", "generation", "cue", "cueWords", "options", "stateText", "askedAt", "answeredAt", "deliveredAt"], "no key: the block's key is the resident's own text, and its id names it");
+  for (const secret of ["queue", "rob", "Queue a fix", "acme/api", "route", "repro"]) assert.equal(JSON.stringify(viewer).includes(secret), false, secret);
+  assert.deepEqual(residentPageQuestionsView(page, records, { role: "agent", name: "triage" }), [{ id: answered.id, state: "claimed", generation: 2 }, { id: older.id, state: "not-asked", generation: null }]);
+  assert.deepEqual(residentPageQuestionsView(page, null, { role: "viewer", name: "triage" }).map((q) => [q.state, q.stateText]), [["unknown", "not known: the question store could not be read"], ["unknown", "not known: the question store could not be read"]]);
+  assert.deepEqual(residentPageQuestionsView(PAGE_Q([]), records, { role: "operator", name: "triage" }), []);
+  assert.equal(residentQuestionStateText({ state: "answered" }, "triage"), "answered, waiting for triage", "a stopped resident's answer waits");
+  assert.equal(residentQuestionStateText({ state: "withdrawn", closed: { cause: "policy" } }, "triage"), "withdrawn: triage's entry no longer asks questions");
+  assert.equal(residentQuestionStateText({ state: "expired", closed: { cause: "unclaimed" } }, "triage"), "expired: answered, and triage did not start within 30 days to take it");
+  assert.equal(residentQuestionStateText({ newer: true }, "triage"), "written by a newer release");
+  // The read: one read of the records by the page's keys, or why not.
+  const got = [];
+  const redis = { async get() { return null; }, async mget(...keys) { got.push(keys); return keys.map((k) => (k.endsWith(answered.id) ? JSON.stringify({ version: 2, ...answered, worker: "mini2" }) : null)); } };
+  const read = await readResidentQuestions(redis, "triage", page);
+  assert.ok(read.records, JSON.stringify(read));
+  assert.deepEqual([...read.records.keys()], ["route", "repro"]);
+  assert.equal(read.records.get("route").answer.by, "rob");
+  assert.equal(read.records.get("repro"), null);
+  assert.deepEqual(got.length, 1);
+  assert.deepEqual(await readResidentQuestions({ async get() { return null; }, async mget() { throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); } }, "triage", page), { unreadable: "ECONNREFUSED" });
+  assert.deepEqual(await readResidentQuestions(redis, "Not A Name", page), { unreadable: "unavailable" });
+  assert.deepEqual((await readResidentQuestions(redis, "triage", PAGE_Q([]))).records.size, 0);
 });

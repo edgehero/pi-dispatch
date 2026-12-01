@@ -1,0 +1,344 @@
+/**
+ * A resident's questions (issue #1166, `INT-RESIDENT-RUNTIME-CONTRACT` "Its questions", `INT-STEER-INBOX-CONTRACT` "A
+ * resident's answers"): what the resident's lease holder does with the `question` blocks of its living page, and with
+ * the answers a person gives them on a console. Every write is the question store's (question-record.mjs), behind the
+ * holder's lease, so a holder that lost its lease changes nothing; the supervisor asks this module only while it holds
+ * the lease, and only for an entry whose `pages.questions` is true.
+ *
+ *   - `sync`: on each page read whose page changed, the page's questions to their records. A record whose block left the
+ *     page goes first (an open one withdrawn, an answered or delivered one closed, both with cause `page`), so the store's
+ *     open cap never takes one question for another; then every block is published, its digest the record's
+ *     `askedRunId`, so a block read again changes nothing and a changed one asks again with a new generation.
+ *   - `deliver`: on every tick while the container runs, and right before each start (so a stopped resident's answer
+ *     waits for its next start, its record `answered` until then), each answered record becomes a file in the resident's
+ *     `/inbox` folder, then the record moves to claimed (`deliver`, `{ seq, at }`). The file first: written under a
+ *     temporary name, mode 0444, and renamed, so the resident never reads half of one; a file of the same answer already
+ *     there (a crash between the rename and the move, or a move the lease refused) counts as written, and only the move
+ *     runs. Its sequence comes from a counter file beside the folder (`inbox.seq`, never mounted), raised before the
+ *     file is written, so no number is ever used twice, a removed file's included. After each pass the folder holds the
+ *     files of the answers still owed or delivered to a question on the page, and nothing else: every file whose id
+ *     names no answered or delivered record of the resident goes (a closed, withdrawn, expired or asked-again
+ *     question's, and one an earlier life of the same key left).
+ *   - `withdrawAll`: the entry lost `questions`, or went: its open and answered records are withdrawn with cause
+ *     `policy` (a delivered one stays, with its file).
+ *
+ * THE FILE, `<seq:06d>-<id>.json` (the job inbox's name rule, inbox.mjs `INBOX_FILE_PATTERN`): `{"v":1,"id","mode":
+ * "answer","source":"console","content":{"key","generation","answer"}}`, `id` the first 32 hex of
+ * `sha256("<record id>:<firstAskedAt>:<generation>")` (`residentAnswerId`) and `answer` one of `{"choice": key}`,
+ * `{"approve": true}`, `{"decline": reason}` and `{"text": text}`, the text and the reason cleaned as every answer is
+ * (`scrubAnswerText`) and at most `ANSWER_TEXT_MAX_BYTES` (8 KiB). The runner's steer reader never reads it: a
+ * resident's container refuses `PI_STEER`, and only the resident's own code reads its `/inbox`.
+ *
+ * Never throws for the store or the disk: a pass that fails is logged with a closed code and tried again on the next.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { residentQuestionId } from "./question-record.mjs";
+import { residentPaths } from "./residents.mjs";
+
+/** An answer's file name in a resident's `/inbox`: the job inbox's rule, a six-digit sequence and a 32-hex id. */
+export const RESIDENT_ANSWER_FILE_RE = /^(\d{6})-([0-9a-f]{32})\.json$/;
+/** The file's own version, and the highest sequence its six digits hold. */
+export const RESIDENT_ANSWER_FILE_VERSION = 1;
+export const RESIDENT_ANSWER_SEQ_MAX = 999_999;
+const COUNTER_RE = /^(\d{1,6})\n?$/;
+/** The counter's temporary name beside it (`nextSeq`), as a crash between its write and its rename leaves it. */
+const COUNTER_LEFTOVER_RE = /^\.inbox\.seq\.[0-9a-f]{12}$/;
+const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
+
+/**
+ * The answer's id in its file: the first 32 hex of `sha256("<record id>:<firstAskedAt>:<generation>")`, one per record,
+ * life and generation, or null for a record without them. The record's id is a digest of the resident's name and the
+ * block's key, and its generation starts at 1 again when an expired record is gone and the block asks once more;
+ * `firstAskedAt`, set when the record is made and kept for as long as it lives, keeps that new life's file from being
+ * taken for a file an earlier life left.
+ */
+export function residentAnswerId(recordId, firstAskedAt, generation) {
+	if (typeof recordId !== "string" || recordId === "" || !Number.isSafeInteger(firstAskedAt) || !Number.isSafeInteger(generation)) return null;
+	return createHash("sha256").update(`${recordId}:${firstAskedAt}:${generation}`).digest("hex").slice(0, 32);
+}
+
+/** `<seq:06d>-<id>.json`. */
+export function residentAnswerFileName(seq, id) {
+	return `${String(seq).padStart(6, "0")}-${id}.json`;
+}
+
+/**
+ * The answer an answered record carries, as its file says it, or null where the record holds none this release writes:
+ * `{ choice }` on a choice question, `{ approve: true }` or `{ decline: reason }` on an approve-decline one, `{ text }`
+ * on a free-text one. The text and the reason cleaned (`scrubAnswerText`) and at most `ANSWER_TEXT_MAX_BYTES`: one past
+ * it is refused, never cut, since a cut answer is one the person did not give.
+ */
+export function residentAnswerOf(record) {
+	const a = record?.answer;
+	if (!a || typeof a !== "object") return null;
+	const bounded = (text) => {
+		const clean = scrubAnswerText(typeof text === "string" ? text : "");
+		return Buffer.byteLength(clean, "utf8") <= ANSWER_TEXT_MAX_BYTES ? clean : null;
+	};
+	if (record.options === "choice") return typeof a.choice === "string" && a.choice !== "" ? { choice: a.choice } : null;
+	if (record.options === "approve-decline") {
+		if (a.decision === "approved") return { approve: true };
+		if (a.decision !== "declined") return null;
+		const reason = bounded(a.text);
+		return reason === null ? null : { decline: reason.trim() };
+	}
+	const text = bounded(a.text);
+	return text === null || text.trim() === "" ? null : { text };
+}
+
+/** The file of an answered record: `{ id, text }` (its bytes, one JSON line), or null where `residentAnswerOf` has none. */
+export function residentAnswerFile(record) {
+	const answer = residentAnswerOf(record);
+	const id = answer === null ? null : residentAnswerId(record.id, record.firstAskedAt, record.generation);
+	if (id === null) return null;
+	return { id, text: `${JSON.stringify({ v: RESIDENT_ANSWER_FILE_VERSION, id, mode: "answer", source: "console", content: { key: record.key, generation: record.generation, answer } })}\n` };
+}
+
+/** A lease's fence as the store takes it, `{ key, value }`, or null for a lease that holds nothing now. */
+function fenceOf(lease) {
+	const value = typeof lease?.value === "function" ? lease.value() : null;
+	return typeof lease?.key === "string" && typeof value === "string" && value !== "" ? { key: lease.key, value } : null;
+}
+
+/**
+ * The holder's seam (start.mjs wires it; the supervisor asks it). `store` is `makeQuestionStore`'s, `residentsDir`
+ * `PI_RESIDENTS_DIR`; `onAsked()` is called when a question opens or is asked again (the worker arms its question sweep).
+ * Every method answers counts, `{ fenced: true }` where the lease was no longer held, or `{ failed: code }`.
+ */
+export function makeResidentQuestions({ store, residentsDir, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+	if (!store || typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("makeResidentQuestions needs the question store and the residents directory");
+	/** The answer files in a folder, id -> `{ seq, name }`, and the temporary names a crash left; none for a folder not made. */
+	const listInbox = (dir) => {
+		let names;
+		try {
+			names = fs.readdirSync(dir);
+		} catch (error) {
+			if (error?.code === "ENOENT") return { files: new Map(), leftovers: [] };
+			throw error;
+		}
+		const files = new Map();
+		const leftovers = [];
+		for (const name of names) {
+			const m = RESIDENT_ANSWER_FILE_RE.exec(name);
+			if (m) files.set(m[2], { seq: Number(m[1]), name });
+			else if (name.startsWith(".") && name.endsWith(".tmp")) leftovers.push(name);
+		}
+		return { files, leftovers };
+	};
+	/**
+	 * The next sequence: one past the larger of the counter and every file's, written to the counter (a temporary name,
+	 * then a rename) before any file takes it. A counter that is not one stops delivery (a person looks): guessing from the
+	 * files alone could use a removed file's number again.
+	 */
+	const nextSeq = (paths, files) => {
+		let counted = 0;
+		try {
+			const raw = fs.readFileSync(paths.inboxSeq, "utf8");
+			const m = COUNTER_RE.exec(raw);
+			if (!m) throw Object.assign(new Error("the answer counter is not a number"), { code: "counter-invalid" });
+			counted = Number(m[1]);
+		} catch (error) {
+			if (error?.code !== "ENOENT") throw error;
+		}
+		const seq = Math.max(counted, ...[...files.values()].map((f) => f.seq)) + 1;
+		if (seq > RESIDENT_ANSWER_SEQ_MAX) throw Object.assign(new Error("the answer counter is full"), { code: "counter-full" });
+		const tmp = join(paths.dir, `.inbox.seq.${randomBytes(6).toString("hex")}`);
+		try {
+			fs.writeFileSync(tmp, `${seq}\n`, { mode: 0o600, flag: "wx" });
+			fs.renameSync(tmp, paths.inboxSeq);
+		} catch (error) {
+			try {
+				fs.rmSync(tmp, { force: true });
+			} catch {
+				// what is left is a counter leftover, which the next process's first pass removes
+			}
+			throw error;
+		}
+		return seq;
+	};
+	/** The residents whose counter leftovers this process removed. */
+	const counterSwept = new Set();
+	/**
+	 * A counter's temporary name that a crash left between its write and its rename, removed at this process's first
+	 * pass for each resident (the first pass after any such crash); one that cannot be removed is tried again next pass.
+	 */
+	const sweepCounterLeftovers = (paths, name) => {
+		if (counterSwept.has(name)) return;
+		let names;
+		try {
+			names = fs.readdirSync(paths.dir);
+		} catch (error) {
+			log("resident_answer_unremoved", { code: codeOf(error) });
+			return;
+		}
+		let all = true;
+		for (const leftover of names) if (COUNTER_LEFTOVER_RE.test(leftover) && !removeQuietly(join(paths.dir, leftover))) all = false;
+		if (all) counterSwept.add(name);
+	};
+	/** Write one answer's file: a temporary name with a leading dot, mode 0444, then renamed into place. */
+	const writeAnswer = (paths, name, text) => {
+		const tmp = join(paths.inbox, `.${randomBytes(6).toString("hex")}.tmp`);
+		try {
+			fs.writeFileSync(tmp, text, { mode: 0o444, flag: "wx" });
+			fs.chmodSync(tmp, 0o444);
+			fs.renameSync(tmp, join(paths.inbox, name));
+		} catch (error) {
+			try {
+				fs.rmSync(tmp, { force: true });
+			} catch {
+				// what is left has a leading dot and a .tmp end, and the next pass removes it
+			}
+			throw error;
+		}
+	};
+	const removeQuietly = (path) => {
+		try {
+			fs.rmSync(path, { force: true });
+			return true;
+		} catch (error) {
+			log("resident_answer_unremoved", { code: codeOf(error) });
+			return false;
+		}
+	};
+
+	return {
+		/**
+		 * The page's questions (`residentPageQuestions` of a judged page) to their records, `worker` the entry's. `{ opened,
+		 * asked, withdrawn, closed, failed }`, or `{ fenced: true }` / `{ failed }`.
+		 */
+		async sync({ name, lease, worker, questions = [] } = {}) {
+			const fence = fenceOf(lease);
+			if (fence === null) return { fenced: true };
+			const listed = await store.onResident(name);
+			if (!listed.ok) return { failed: listed.error ?? listed.refused ?? "question-store-error" };
+			const wanted = new Map();
+			for (const q of questions) {
+				const id = residentQuestionId(name, q.key);
+				if (id !== null) wanted.set(id, q);
+			}
+			const counts = { opened: 0, asked: 0, withdrawn: 0, closed: 0, failed: 0 };
+			// The questions that left the page first, so the store's open cap never supersedes one for a new block.
+			for (const record of listed.records) {
+				if (wanted.has(record.id)) continue;
+				const open = record.state === "open";
+				const out = open ? await store.withdraw({ id: record.id, cause: "page", fence }) : await store.close({ id: record.id, cause: "page", fence });
+				if (out.refused === "question-fenced") return { ...counts, fenced: true };
+				if (out.ok) counts[open ? "withdrawn" : "closed"]++;
+				else counts.failed++;
+			}
+			let asked = false;
+			for (const q of questions) {
+				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
+				if (out.refused === "question-fenced") return { ...counts, fenced: true };
+				if (!out.ok) {
+					counts.failed++;
+					log("resident_question_unpublished", { name, code: out.error ?? out.refused ?? "unknown" });
+				} else if (out.role === "opened" || out.role === "reopened") {
+					counts.opened++;
+					asked = true;
+				} else if (out.role === "re-asked") {
+					counts.asked++;
+					asked = true;
+				}
+			}
+			if (asked) {
+				try {
+					onAsked();
+				} catch {
+					// arming the sweep never decides anything here
+				}
+			}
+			return counts;
+		},
+
+		/**
+		 * Each answered record of `name` into its `/inbox`, then claimed behind the lease. `held()` is asked before each file
+		 * is written, so a holder whose lease lapsed writes none. `{ delivered, removed, failed }`, or `{ fenced: true }` /
+		 * `{ failed }`.
+		 */
+		async deliver({ name, lease, held = () => true } = {}) {
+			const fence = fenceOf(lease);
+			if (fence === null || !held()) return { fenced: true };
+			const listed = await store.onResident(name);
+			if (!listed.ok) return { failed: listed.error ?? listed.refused ?? "question-store-error" };
+			let paths;
+			let inbox;
+			try {
+				paths = residentPaths(residentsDir, name);
+				fs.mkdirSync(paths.inbox, { recursive: true, mode: 0o700 });
+				inbox = listInbox(paths.inbox);
+			} catch (error) {
+				log("resident_inbox_unwritable", { name, code: codeOf(error) });
+				return { failed: codeOf(error) };
+			}
+			for (const leftover of inbox.leftovers) removeQuietly(join(paths.inbox, leftover));
+			sweepCounterLeftovers(paths, name);
+			const counts = { delivered: 0, removed: 0, failed: 0 };
+			// The files this pass keeps: each answered or delivered record's, by its id in this life at its generation. Every
+			// other file goes below: a closed, withdrawn, expired or asked-again question's, and one an earlier life left.
+			const keep = new Set(listed.records.filter((r) => r.state === "answered" || r.state === "claimed").map((r) => residentAnswerId(r.id, r.firstAskedAt, r.generation)).filter((id) => id !== null));
+			// In the order the answers were given, so the files' numbers follow the person's answers.
+			const answered = listed.records.filter((r) => r.state === "answered").sort((a, b) => (a.answer?.at ?? 0) - (b.answer?.at ?? 0) || (a.id < b.id ? -1 : 1));
+			for (const record of answered) {
+				const file = residentAnswerFile(record);
+				if (file === null) {
+					counts.failed++;
+					log("resident_answer_unwritable", { name, code: "answer-invalid" });
+					continue;
+				}
+				let seq = inbox.files.get(file.id)?.seq;
+				if (seq === undefined) {
+					if (!held()) return { ...counts, fenced: true };
+					try {
+						seq = nextSeq(paths, inbox.files);
+						const fileName = residentAnswerFileName(seq, file.id);
+						writeAnswer(paths, fileName, file.text);
+						inbox.files.set(file.id, { seq, name: fileName });
+					} catch (error) {
+						counts.failed++;
+						log("resident_answer_unwritable", { name, code: codeOf(error) });
+						continue;
+					}
+				}
+				const out = await store.deliver({ id: record.id, generation: record.generation, seq, fence });
+				if (out.refused === "question-fenced") {
+					// The lease lapsed between the check and the claim (a stalled worker, say): the file stays, since the resident
+					// may have read it already. The next holder on this host finds it by its id and only claims it, as after a
+					// crash, so the answer never reaches the resident twice under two numbers.
+					return { ...counts, fenced: true };
+				}
+				if (out.ok) counts.delivered++;
+				else if (out.error) counts.failed++;
+				else keep.delete(file.id); // the record moved since it was read (asked again, closed): its file answers nothing now
+			}
+			// A record this build could not read, or one past the read's bound, may own a file: nothing is removed on such a pass.
+			if (listed.unreadable === 0 && listed.complete !== false) {
+				for (const [id, f] of inbox.files) {
+					if (!keep.has(id) && removeQuietly(join(paths.inbox, f.name))) counts.removed++;
+				}
+			}
+			if (counts.delivered > 0) log("resident_answers_delivered", { name, count: counts.delivered });
+			return counts;
+		},
+
+		/** `name`'s open and answered records, withdrawn with cause `policy`: its entry stopped asking, or went. */
+		async withdrawAll({ name, lease } = {}) {
+			const fence = fenceOf(lease);
+			if (fence === null) return { fenced: true };
+			const listed = await store.onResident(name);
+			if (!listed.ok) return { failed: listed.error ?? listed.refused ?? "question-store-error" };
+			const counts = { withdrawn: 0, failed: 0 };
+			for (const record of listed.records) {
+				if (record.state !== "open" && record.state !== "answered") continue;
+				const out = await store.withdraw({ id: record.id, cause: "policy", fence });
+				if (out.refused === "question-fenced") return { ...counts, fenced: true };
+				if (out.ok) counts.withdrawn++;
+				else counts.failed++;
+			}
+			return counts;
+		},
+	};
+}

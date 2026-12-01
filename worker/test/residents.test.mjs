@@ -90,12 +90,23 @@ test("pages: an optional { maxFiles?, maxFileMb? } in the store's ranges, presen
 	// The digest of a minimal entry as issue #1136 computed it: an entry that never names pages restarts nobody at the upgrade.
 	assert.equal(residentEntryDigest(one()), "7efa15751e9df577ff91c740574e96a67f133b50b021068019cb9ad10da2cfec");
 	assert.notEqual(residentEntryDigest(one({ pages: {} })), residentEntryDigest(one()), "switching it on restarts the resident from the new entry");
-	for (const [pages, pattern] of [[true, /pages must be \{ maxFiles\?, maxFileMb\? \}/], [[], /pages must be/], [{ maxFiles: 0 }, /pages\.maxFiles must be a whole number from 1 to 200/], [{ maxFiles: 201 }, /from 1 to 200/], [{ maxFileMb: 1.5 }, /pages\.maxFileMb must be a whole number from 1 to 1024/], [{ maxFileMb: 1025 }, /from 1 to 1024/], [{ questions: true }, /pages\.questions is not a field \(pages holds maxFiles and maxFileMb\)/]]) refusesOne({ pages }, pattern);
+	for (const [pages, pattern] of [[true, /pages must be \{ maxFiles\?, maxFileMb\?, questions\? \}/], [[], /pages must be/], [{ maxFiles: 0 }, /pages\.maxFiles must be a whole number from 1 to 200/], [{ maxFiles: 201 }, /from 1 to 200/], [{ maxFileMb: 1.5 }, /pages\.maxFileMb must be a whole number from 1 to 1024/], [{ maxFileMb: 1025 }, /from 1 to 1024/], [{ ask: true }, /pages\.ask is not a field \(pages holds maxFiles, maxFileMb and questions\)/]]) refusesOne({ pages }, pattern);
 	assert.equal(residentsBlockVersion({ triage: base({ pages: {} }) }), 15);
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: { triage: base({ pages: {} }) } }), 15);
 	assert.throws(() => parseTriggersDocument(doc({ triage: base({ pages: {} }) }, 14), "/t.json"), /top-level "residents" holds a value that needs triggers file version 15, and the file declares 14/);
 	assert.deepEqual(parseTriggersDocument(doc({ triage: base({ pages: { maxFiles: 5 } }) }, 15), "/t.json").residents.triage.pages, { maxFiles: 5, maxFileMb: null });
 	assert.equal(residentPaths("/r", "triage").pages, "/r/triage/pages");
+});
+
+test("pages.questions: true or false, kept only as true, so an entry that does not ask keeps its digest; the inbox and its counter beside the other folders (#1166)", () => {
+	assert.deepEqual(one({ pages: { questions: true } }).pages, { maxFiles: null, maxFileMb: null, questions: true });
+	assert.deepEqual(one({ pages: { questions: false, maxFiles: 3 } }).pages, { maxFiles: 3, maxFileMb: null });
+	assert.equal(residentEntryDigest(one({ pages: { questions: false } })), residentEntryDigest(one({ pages: {} })), "false is no change, and restarts nobody");
+	assert.notEqual(residentEntryDigest(one({ pages: { questions: true } })), residentEntryDigest(one({ pages: {} })), "switching questions on restarts the resident with its /inbox");
+	for (const questions of ["true", 1, null, {}]) refusesOne({ pages: { questions } }, /pages\.questions must be true or false/);
+	assert.equal(residentsBlockVersion({ triage: base({ pages: { questions: true } }) }), 15, "the pages key stamps 15 already");
+	assert.equal(residentPaths("/r", "triage").inbox, "/r/triage/inbox");
+	assert.equal(residentPaths("/r", "triage").inboxSeq, "/r/triage/inbox.seq", "beside the folder, never inside the mount");
 });
 
 test("a near miss of the block's name is refused at the top level, the exact name read, an unrelated key still ignored (#1136)", () => {
@@ -409,7 +420,7 @@ test("residentFolderRefusal: a folder or exchange directory that is, contains or
 
 test("residentPaths and residentDirectories: the host layout from an admitted name only, and every directory a job may not use (#1136)", () => {
 	const paths = residentPaths("/var/tmp/pi-dispatch-501/residents", "triage");
-	assert.deepEqual({ ...paths }, { dir: "/var/tmp/pi-dispatch-501/residents/triage", heartbeat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat", beat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat/beat", feed: "/var/tmp/pi-dispatch-501/residents/triage/feed", credentials: "/var/tmp/pi-dispatch-501/residents/triage/credentials", secretFiles: "/var/tmp/pi-dispatch-501/residents/triage/secret-files", pages: "/var/tmp/pi-dispatch-501/residents/triage/pages" });
+	assert.deepEqual({ ...paths }, { dir: "/var/tmp/pi-dispatch-501/residents/triage", heartbeat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat", beat: "/var/tmp/pi-dispatch-501/residents/triage/heartbeat/beat", feed: "/var/tmp/pi-dispatch-501/residents/triage/feed", credentials: "/var/tmp/pi-dispatch-501/residents/triage/credentials", secretFiles: "/var/tmp/pi-dispatch-501/residents/triage/secret-files", pages: "/var/tmp/pi-dispatch-501/residents/triage/pages", inbox: "/var/tmp/pi-dispatch-501/residents/triage/inbox", inboxSeq: "/var/tmp/pi-dispatch-501/residents/triage/inbox.seq" });
 	for (const name of ["../x", "pi-x", "", null]) assert.throws(() => residentPaths("/r", name), /not a resident name/, String(name));
 	assert.throws(() => residentPaths("", "triage"), /residentsDir is required/);
 	const residents = block({

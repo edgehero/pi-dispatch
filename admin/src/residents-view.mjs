@@ -18,7 +18,9 @@
 import * as nodeFs from "node:fs";
 import { builtinClassifier } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
+import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { queueErrorsOf } from "./words.mjs";
@@ -325,7 +327,7 @@ export function agentResidents(value) {
 export const RESIDENT_PAGE_STALE_MS = 10 * 60_000;
 const PAGE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 const PAGE_TONES = new Set(["ok", "attention", "failed", "idle"]);
-const countsOf = (c) => (c && typeof c === "object" ? Object.fromEntries(["blocks", "numbers", "tables", "rows", "lists", "texts"].map((k) => [k, count(c[k])])) : null);
+const countsOf = (c) => (c && typeof c === "object" ? Object.fromEntries(["blocks", "numbers", "tables", "rows", "lists", "texts", "questions"].map((k) => [k, count(c[k] ?? (k === "questions" ? 0 : undefined))])) : null);
 
 /**
  * A row's living page head as `role` reads it (`/api/state`), from the worker's read (`readResidents`' `page`): null for an
@@ -424,6 +426,89 @@ export function residentPageView(read, { role, reads = null, runExists = () => f
   };
   const blocks = page.blocks.map((b) => (b.type === "table" ? { ...b, rows: b.rows.map((r) => r.map(cell)) } : b));
   return { ...base, summary: page.summary, blocks: [...blocks.filter((b) => b.type === "numbers"), ...blocks.filter((b) => b.type !== "numbers")] };
+}
+
+// ── Issue #1166: a resident's questions ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * How many open questions each resident asks now, from the snapshot's parked rows (`readParkedRuns`' resident rows):
+ * `{ read, counts }`, `counts` a Map of name to its count, `read` false where the parked list was not read (then no
+ * count is known, never 0). For Needs a look.
+ */
+export function residentAsks(snapshot) {
+  const read = Array.isArray(snapshot?.parked) && !snapshot.parkedUnreachable;
+  const counts = new Map();
+  if (read) for (const p of snapshot.parked) if (typeof p?.resident === "string" && p.answered !== true) counts.set(p.resident, (counts.get(p.resident) ?? 0) + 1);
+  return { read, counts };
+}
+
+/**
+ * A resident's question records for its page (issue #1166, a read no console page makes): the records of the page's
+ * question blocks, by the block's key (`residentQuestionId`), read by id in one read: `{ records }`, a Map of key to the
+ * record as the store hands it (null for none yet, `{ newer: true }` for one a newer release wrote), or `{ unreadable }`.
+ * An operator's read: the records hold the words. Never throws.
+ */
+export async function readResidentQuestions(redis, name, page, { boundMs = RESIDENTS_COMMAND_MS, prefix } = {}) {
+  if (!redis || residentNameProblem(name) !== null) return { unreadable: "unavailable" };
+  const keys = residentPageQuestions(page).map((q) => q.key);
+  if (keys.length === 0) return { records: new Map() };
+  try {
+    const store = makeQuestionStore({ redis, ...(typeof prefix === "string" ? { prefix } : {}) });
+    const ids = keys.map((key) => residentQuestionId(name, key));
+    const got = await within(store.readMany(ids), boundMs, () => ({ error: "ETIMEDOUT" }));
+    if (!got?.ok) return { unreadable: got?.error ?? got?.refused ?? "error" };
+    return { records: new Map(keys.map((key, i) => [key, got.records.get(ids[i]) ?? null])) };
+  } catch (error) {
+    return { unreadable: codeOf(error) };
+  }
+}
+
+/** A question's state in a person's words (issue #1166), `name` the resident's, `stopped` whether it runs now. */
+export function residentQuestionStateText(record, name) {
+  if (record === null || record === undefined) return "not asked yet: the resident's worker reads its page within a minute";
+  if (record.newer === true) return "written by a newer release";
+  switch (record.state) {
+    case "open": return "waiting for an answer";
+    case "answered": return `answered, waiting for ${name}`;
+    case "claimed": return `answered, and in ${name}'s /inbox`;
+    case "withdrawn": return record.closed?.cause === "policy" ? `withdrawn: ${name}'s entry no longer asks questions` : "withdrawn";
+    case "expired": return record.closed?.cause === "unclaimed" ? `expired: answered, and ${name} did not start within 30 days to take it` : "expired after 30 days with no answer";
+    case "closed": return "closed: it left the page";
+    case "superseded": return "set aside for a newer question";
+    default: return "not known";
+  }
+}
+
+/**
+ * A resident's page questions per role (issue #1166), which no console page draws, PURE over the full page
+ * (`readResidentLivingPage`'s `page`), its records (`readResidentQuestions`' Map of key to record) and the role, one
+ * entry per question block in page order:
+ *   - an agent: `{ id, state, generation }` and nothing else (ids, closed words and counts);
+ *   - a viewer: those, `cue`, `cueWords` (the cue's fixed words), `options`, `stateText`, `askedAt`, `answeredAt`,
+ *     `deliveredAt`: never the resident's words (its block's `key` among them: `id` names the block), a choice's label
+ *     or who answered;
+ *   - an operator: those, `key`, `question` and `item` (the resident's words, drawn escaped), `choices` with their
+ *     labels, and `answer`: who answered (the console token's name), when, and what (`{ by, at, decision, choice, text }`).
+ * `records` null (the read failed) gives each block the state `unknown`. A page with no question is `[]`.
+ */
+export function residentPageQuestionsView(page, records, { role, name } = {}) {
+  return residentPageQuestions(page).map((q) => {
+    const read = records instanceof Map;
+    const record = read ? records.get(q.key) ?? null : null;
+    const id = residentQuestionId(name, q.key);
+    // A record asks this very block where its digest is the block's; one of an earlier block is not this question yet
+    // (the resident changed it, and its worker reads the page within a minute).
+    const current = record !== null && record.newer !== true && record.askedRunId === q.digest ? record : null;
+    const state = !read ? "unknown" : record?.newer === true ? "newer" : current === null ? "not-asked" : current.state;
+    const base = { id, state, generation: current?.generation ?? null };
+    if (role === "agent") return base;
+    const answer = current?.answer ?? null;
+    const stateText = state === "unknown" ? "not known: the question store could not be read" : residentQuestionStateText(state === "newer" ? record : current, name);
+    const viewer = { ...base, cue: q.cue, cueWords: questionCueWords(q.cue), options: q.options, stateText, askedAt: current?.askedAt ?? null, answeredAt: answer?.at ?? null, deliveredAt: Number.isSafeInteger(answer?.delivered?.at) ? answer.delivered.at : null };
+    if (role !== "operator") return viewer;
+    const words = current ? residentQuestionWordsOf(record) : null;
+    return { ...viewer, key: q.key, question: q.question, item: q.item ?? null, choices: Array.isArray(q.choices) ? q.choices.map((c) => ({ ...c })) : null, answer: words?.answer ? { by: words.answer.by, at: words.answer.at, decision: words.answer.decision, choice: words.answer.choice, text: words.answer.text } : null };
+  });
 }
 
 /** Whether `name` is a resident's name by the worker's rule: the page and the actions refuse any other before a read. */
@@ -729,7 +814,9 @@ export function residentFilesHost(r, local) {
  * The residents that need a person (issue #1136, Overview's Needs you): one stopped in a crash loop, one refused, and one
  * stopped after an exit 2, each `{ name, state, reason, stored }` (`stored`, whether a pause of its own is stored, which
  * its Resume clears). Takes the snapshot's residents or an agent's (`agentResidents`), whichever it is handed. A row
- * Valkey did not answer for is not counted here: the residents' own page says it is not known.
+ * Valkey did not answer for is not counted here: the residents' own page says it is not known. A resident's open question
+ * (issue #1166) needs a person too, and is counted once, among Needs you's questions (the parked rows, `residentAsks`):
+ * never here as well, so one question is never also one to fix.
  */
 export function residentsNeedingAPerson(view) {
   const rows = Array.isArray(view?.rows) ? view.rows : [];

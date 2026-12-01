@@ -45,8 +45,10 @@ export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "fo
 /**
  * `pages` (issue #1162): the fields of the outlet's limits, each optional, and their ranges, the artifacts store's own
  * (`PI_ARTIFACTS_MAX_FILES` and `PI_ARTIFACTS_MAX_FILE_MB`): the worker keeps the smaller of the entry's and the host's.
+ * `questions` (issue #1166): `true` lets the living page ask a person questions, whose answers reach the resident as
+ * files in a read-only `/inbox`.
  */
-export const RESIDENT_PAGES_FIELDS = Object.freeze(["maxFiles", "maxFileMb"]);
+export const RESIDENT_PAGES_FIELDS = Object.freeze(["maxFiles", "maxFileMb", "questions"]);
 export const RESIDENT_PAGES_MAX_FILES = 200;
 export const RESIDENT_PAGES_MAX_FILE_MB = 1024;
 /** The venues a resident runs on. OpenShell's are refused by name (`RESIDENT_REFUSED_VENUES`). */
@@ -334,19 +336,22 @@ function normalizeEntry(name, entry, path) {
 }
 
 /**
- * `pages` (issue #1162): `{ maxFiles?, maxFileMb? }`, strict, each a whole number in the store's own range, `{}` for the
- * host's limits. Normalized with both fields, null where the entry leaves one to the host.
+ * `pages` (issue #1162): `{ maxFiles?, maxFileMb?, questions? }`, strict, each limit a whole number in the store's own
+ * range, `{}` for the host's limits. Normalized with both limits, null where the entry leaves one to the host, and
+ * `questions: true` only where the entry asks questions (issue #1166): left out otherwise, `false` included, so an entry
+ * that does not ask keeps the digest it had and its resident does not restart.
  */
 function pagesOf(value, refuse) {
-	if (!isPlainObject(value)) throw refuse("pages must be { maxFiles?, maxFileMb? }, or {} for this host's artifacts limits");
-	for (const key of Object.keys(value)) if (!RESIDENT_PAGES_FIELDS.includes(key)) throw refuse(`pages.${key} is not a field (pages holds ${RESIDENT_PAGES_FIELDS.join(" and ")})`);
+	if (!isPlainObject(value)) throw refuse("pages must be { maxFiles?, maxFileMb?, questions? }, or {} for this host's artifacts limits");
+	for (const key of Object.keys(value)) if (!RESIDENT_PAGES_FIELDS.includes(key)) throw refuse(`pages.${key} is not a field (pages holds ${RESIDENT_PAGES_FIELDS.slice(0, -1).join(", ")} and ${RESIDENT_PAGES_FIELDS.at(-1)})`);
 	const bounded = (field, max) => {
 		const n = value[field];
 		if (n === undefined) return null;
 		if (!Number.isSafeInteger(n) || n < 1 || n > max) throw refuse(`pages.${field} must be a whole number from 1 to ${max}`);
 		return n;
 	};
-	return Object.freeze({ maxFiles: bounded("maxFiles", RESIDENT_PAGES_MAX_FILES), maxFileMb: bounded("maxFileMb", RESIDENT_PAGES_MAX_FILE_MB) });
+	if (value.questions !== undefined && typeof value.questions !== "boolean") throw refuse("pages.questions must be true or false");
+	return Object.freeze({ maxFiles: bounded("maxFiles", RESIDENT_PAGES_MAX_FILES), maxFileMb: bounded("maxFileMb", RESIDENT_PAGES_MAX_FILE_MB), ...(value.questions === true ? { questions: true } : {}) });
 }
 
 /** A non-empty list of distinct values, each held to `check` (a clause on failure, else null), or [] when absent. */
@@ -614,13 +619,16 @@ export const RESIDENT_HEARTBEAT_CONTAINER_PATH = `${RESIDENT_HEARTBEAT_MOUNT}/${
  * worker's), `heartbeat` (mounted read-write, the only one the resident writes) and its `beat` file, `feed` (its copy of
  * the lifecycle feed, mounted read-only), `credentials` (the writer's drop, mounted read-only) and `secretFiles` (the
  * writer's granted file secrets, mounted read-only at `/run/secrets`) and `pages` (issue #1162: its pages outlet, mounted
- * read-write at `/pages` for an entry with `pages`, made by the worker and kept across restarts). Built from a name that
- * passes the name rule only, so a path is never built from a key the loader did not admit; anything else throws.
+ * read-write at `/pages` for an entry with `pages`, made by the worker and kept across restarts), and `inbox` (issue
+ * #1166: the answers to its page's questions, mounted read-only at `/inbox` for an entry with `pages.questions`, written
+ * only by the worker and kept across restarts) beside its counter file `inboxSeq`, which numbers the answers and is never
+ * mounted. Built from a name that passes the name rule only, so a path is never built from a key the loader did not
+ * admit; anything else throws.
  */
 export function residentPaths(residentsDir, name) {
 	if (typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("residentPaths: residentsDir is required");
 	if (residentNameProblem(name) !== null) throw new TypeError("residentPaths: not a resident name");
 	const dir = join(residentsDir, name);
 	const heartbeat = join(dir, "heartbeat");
-	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials"), secretFiles: join(dir, "secret-files"), pages: join(dir, "pages") });
+	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials"), secretFiles: join(dir, "secret-files"), pages: join(dir, "pages"), inbox: join(dir, "inbox"), inboxSeq: join(dir, "inbox.seq") });
 }

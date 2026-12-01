@@ -276,6 +276,28 @@ test("the pages outlet: an entry with pages gets its own folder read-write at /p
 	assert.throws(() => buildResidentRunArgs(spec({ mounts: { ...spec().mounts, pages: "rel/pages" } })), /refusing pages/);
 });
 
+test("the inbox: an entry with pages.questions gets its own folder read-only at /inbox, relabelled as the worker's own; one with pages alone, or none, gets no such mount (#1166)", () => {
+	const dir = tempDir("resident-runner-inbox-");
+	const base = { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false };
+	const seen = [];
+	const runner = makeResidentRunner({ venue: "local", bin: "docker", spawnFn: (bin, args) => (seen.push(args), fakeChild()), logsDir: join(dir, "logs"), residentsDir: join(dir, "residents"), options: async () => ({}), hostEnv: {} });
+	const run = (entry, relabel) => runner.run({ entry, segment: seen.length + 1, segmentEndMs: SEGMENT_END, maxTurns: 30, options: { user: null, relabel, cgroupParent: RESIDENT_CGROUP_PARENT } }).kill();
+	run(validateResidents({ triage: { ...base, pages: { questions: true } } }, "t.json").triage, false);
+	run(validateResidents({ triage: { ...base, pages: { questions: true } } }, "t.json").triage, true);
+	run(validateResidents({ triage: { ...base, pages: { questions: false } } }, "t.json").triage, false);
+	run(validateResidents({ triage: { ...base, pages: {} } }, "t.json").triage, false);
+	run(validateResidents({ triage: base }, "t.json").triage, false);
+	const inbox = join(dir, "residents", "triage", "inbox");
+	assert.ok(mountsOf(seen[0]).includes(`${inbox}:/inbox:ro`), "read-only");
+	assert.ok(mountsOf(seen[1]).includes(`${inbox}:/inbox:ro,Z`), "the worker's own folder carries the relabel");
+	assert.ok(mountsOf(seen[0]).includes(`${join(dir, "residents", "triage", "pages")}:/pages`), "beside its pages");
+	for (const args of seen.slice(2)) assert.ok(!mountsOf(args).some((m) => m.includes("/inbox")), "no questions, no mount");
+	assert.ok(!mountsOf(seen[0]).some((m) => m.includes("inbox.seq")), "the counter file beside it is never mounted");
+	assert.ok(!mountsOf(seen[0]).some((m) => m.startsWith(`${inbox}:/state`) || m.endsWith(":/state/inbox")), "never under /state");
+	assert.equal(RESIDENT_MOUNTS.inbox, "/inbox");
+	assert.throws(() => buildResidentRunArgs(spec({ mounts: { ...spec().mounts, inbox: "rel/inbox" } })), /refusing inbox/);
+});
+
 test("every mount a resident's container gets but its models file is one the runner reads no configuration from: the worker's mounts and the runner's roots agree (#1162)", () => {
 	for (const [field, path] of Object.entries(RESIDENT_MOUNTS)) {
 		if (field === "models") continue;

@@ -2317,6 +2317,7 @@ refactor apart.
   | `/run/pi-dispatch/credentials` | read-only | writer side only: the credential drop (`INT-CREDENTIAL-DROP`) |
   | `/run/secrets` | read-only | writer side only: its granted file secrets (issue #919's per-container directory) |
   | `/pages` | read-write | AMENDED 2026-12-01 (#1162), an entry with `pages` only: `<residentsDir>/<name>/pages`, the pages outlet, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are; the worker reads it (`INT-ARTIFACTS-STORE-CONTRACT`, "A resident's pages") and the runner counts it among `RESIDENT_MOUNT_ROOTS`, so no configuration is read from under it |
+  | `/inbox` | read-only | AMENDED 2026-12-01 (#1166), an entry with `pages.questions` only: `<residentsDir>/<name>/inbox`, the answers a person gave its page's questions, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are, written only by the worker (`INT-STEER-INBOX-CONTRACT`, "A resident's answers") with its counter `inbox.seq` beside it, never mounted; the runner counts it among `RESIDENT_MOUNT_ROOTS`, and `PI_STEER` stays refused, so the job inbox's reader never reads it |
   | `/opt/pi-global/models.json` | read-only | model side only, when there is one: `<residentsDir>/<name>/models.json`, the worker's copy of the overlay's `models.json` with the listed models' providers, definitions and overrides and no `apiKey`, rebuilt at each start (a job reads its custom models at this path from the overlay folder the worker mounts) |
 - **Its living page (AMENDED 2026-12-01, #1164)**: `page.json` in `/pages` (`RESIDENT_PAGE_FILE`) is never kept as a file;
   the worker reads it beside the other pages, whatever the file limits say, by the same rules (a plain file, never
@@ -2327,7 +2328,17 @@ refactor apart.
   a text of at most 80, an integer, `{ item }` on one of `FORGE_KINDS`, `{ job }`, `{ time }` or `{ status, text? }`).
   Every string is cleaned of the container's secret values before the rules, so a structured field a value landed in
   refuses. A refusal is the whole page's, with its reason (`page-too-big`, `page-invalid`, `page-question-unsupported` for
-  a `question` block), the last good page kept. Links are the console's, at draw time, from the raw ids.
+  a `question` block where the entry does not ask questions, `page-questions-too-many` for more than three), the last
+  good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); no console page draws the page.
+- **Its questions (AMENDED 2026-12-01, #1166)**: with `pages.questions`, a page may hold up to three `question` blocks
+  (`RESIDENT_PAGE_QUESTIONS_MAX`), each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
+  (`QUESTION_CUES`), `options` (`QUESTION_OPTIONS`, `choices` with `choice` and only with it, `normalizeChoices`),
+  `question` (1 to 4,000 characters, no control character but a line break) and an optional `item` (an item cell's
+  shape); `head.counts` gains `questions`. Each is a question record (`INT-QUESTION-STATE-CONTRACT`, "A resident's
+  question"), its `askedRunId` the block's digest (`residentPageQuestions`: sha256 of its key, cue, options, normalized
+  choices, question and item), published by the lease holder behind the fence whenever the page changed, and once an
+  hour while it stays the same (a record whose life ended under a block still on the page is asked again). Its answer
+  reaches `/inbox` (`INT-STEER-INBOX-CONTRACT`, "A resident's answers").
 
   Plus a tmpfs `/tmp` on a read-only root. No workspace, `/job`, `/session`, `/outbox`, overlay folder, run-record,
   jobs, sessions or logs directory: the models.json row is one file the worker wrote for this resident, never the
@@ -5590,6 +5601,8 @@ value rule, `TRIGGERS_BLOCK_VALUE_VERSIONS.residents`, that answers 15 when any 
 `TRIGGERS_FILE_VERSION` is 15. A block whose every entry lists four or fewer keeps the 14 its row gives it, so no
 existing file moves. A file declaring 14 with a fifth model is refused naming 15, as any value under its version is.
 AMENDED 2026-12-01 (#1162): the same rule answers 15 for an entry holding `pages`, a field that loader refuses by name.
+AMENDED 2026-12-01 (#1166): `pages.questions` lives under `pages`, so an entry that asks questions is 15 by the same rule
+and needs no rule of its own; `questions: false` is no field in the normalized entry.
 
 **Questions (#917).** `run.awaitInput: true` without `run.resume: true` is fresh mode on the four forge types: allowed
 beside `run.secrets`, `run.secretFiles` and a project bundle, refused on cron (and a local event) and beside `run.command`
@@ -7439,7 +7452,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `forge` | Writer side: `{profile, host}`, a renewable operator secret profile and `"github.com"` |
   | `secretFiles` | Writer side only, as `run.secretFiles` |
   | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
-  | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below) |
+  | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?, questions?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below). AMENDED 2026-12-01 (#1166): `questions`, `true` or `false`, kept in the normalized entry only as `true` (so `false` keeps the digest): the page may ask questions, answered into a read-only `/inbox` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its questions"); under `pages`, so it needs no stamp of its own |
 
   The caps on `egress` and `privateEndpoints` keep a resident's grant file inside the grant helper's 16-line read
   (`DES-PRIVATE-ENDPOINT-GRANTS`).
@@ -13613,6 +13626,33 @@ panel read (part 3): never the text.
   dropped, logged as `steer_withdrawn_held {id, mode, source}` and never handed over, and the close's last read drops
   such an entry too. `content` is the framing (`frameSteerMessage`, `DES-STEER-VIA-READONLY-INBOX-MOUNT`), the text
   inside `fenceBlock`.
+- **A resident's answers (AMENDED 2026-12-01, issue #1166).** The same file discipline in a persistent per-resident
+  folder, for the answers a person gave a resident's page questions (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its questions"),
+  read only by the resident's own code: a resident refuses `PI_STEER`, so the runner's reader above never opens it, and
+  none of the keys, scripts, caps or acks of this contract apply. Written by the resident's lease holder
+  (`worker/src/resident-questions.mjs`) into `<residentsDir>/<name>/inbox`, mode 0700, made at each start of an entry
+  with `pages.questions` and kept across restarts, mounted at `/inbox` read-only. A file is written as `.<random>.tmp`
+  with mode 0444 (`flag: "wx"`), renamed to `<seq>-<id>.json` (the reader's name rule above), and only then is its
+  record claimed (`deliver`, behind the lease); a file of that id already there counts as written. A claim the lease
+  refuses leaves its file in place, since the resident may have read it, and the next holder finds it by its id and only
+  claims it, so one answer never reaches the resident under two numbers. `<seq>` is six digits
+  from a counter beside the folder (`inbox.seq`, never mounted), raised before the file is written and never lowered, so
+  no number is used twice, a removed file's included; `<id>` is the first 32 hex of
+  `sha256("<record id>:<firstAskedAt>:<generation>")`, `firstAskedAt` the record's own time of its first ask (set when
+  the record is made, kept while it lives), so an id never repeats across the record's lives: the record id is the
+  resident's and the key's, and an expired record that is gone starts again at generation 1 when its block asks again.
+  The body is exactly `{"v":1,"id":"<id>","mode":"answer","source":"console","content":{"key":"<key>","generation":<n>,
+  "answer":<answer>}}`, `<answer>` one of `{"choice":"<key>"}`, `{"approve":true}`, `{"decline":"<reason>"}` and
+  `{"text":"<text>"}`, the text and the reason cleaned (`scrubAnswerText`) and at most 8 KiB, so a file is under 17 KiB.
+  The folder holds the files of the questions still on the resident's page, answered or delivered, and nothing else:
+  every file whose id names no answered or delivered record of the resident (a closed, withdrawn, expired or asked-again
+  question's, or one an earlier life of the record left) is removed at the next pass that read every record of the
+  resident, and a leftover temporary name too: an answer's in the folder at the next pass, and the counter's beside it
+  (`.inbox.seq.<hex>`, left by a crash between its write and its rename) at the worker's first pass after a restart.
+  The folder and its counter are the host's that runs the resident: a claimed record is never written again, so a
+  worker that takes the resident over (a move to another worker) writes only the answers still waiting, numbered from
+  the counter it finds; the folder and `inbox.seq` move with the resident's own `folder`, as one, or the numbers start
+  again at 1 under a resident that kept the highest it acted on.
 - **The ack.** The runner hands a message to pi as `{ customType: "pi-dispatch-inbox", content: [{ type: "text",
   text: <content> }], display: true, details: { id, mode, source, ack } }` with `deliverAs: "steer"` (issue #670:
   mid-run only steers go, and a follow-up is handed over at the settle boundary as a pi steer, `details.mode` still
@@ -15059,6 +15099,9 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     "failed": { "unreachable": false, "rows": [ { "jobId": "...", "queue": "pi-jobs", "attemptsMade": 3, "endedAt": 1760432400000, "supersededBy": null, "failedReason": "..." } ], "more": 0 } }
   ```
   `parkedUnknown` true means the parked list could not be read, so an empty `parked` is not "nobody waiting".
+  A `parked` row may carry `resident` (since 2026-12-01, #1166; an added key within `version: 1`), the name of the
+  resident that asked its question on its living page, beside a `target` and a `jobId` of null: such a row has no item
+  and no run, and its `question` holds the same public facts as any row's (id, state, mode `page`, cue, ask count).
   `activeUnknown` (since 2026-11-21, #962; an added key within `version: 1`) true means the active list is not whole
   (a queue's read failed, or the host registry was never read, so the hosts' own queues were not asked): `active` then
   holds what was read, and an empty `active` is not "nothing is running". `schedulersReadInPart` (since 2026-11-23,
@@ -16516,6 +16559,28 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `choice` record binds nothing else, so `/approve`, `/decline`, an unlisted key or any other comment runs as the
   ordinary comment job it is. The console's answer job carries `/choose <key>` as its comment, bound the same way at the
   generation it names (else `question-superseded`).
+- **A resident's question (AMENDED 2026-12-01, issue #1166)**: its subject is a resident and a key
+  (`questionResidentOf`; its id `residentQuestionId`, sha256 of `["resident", name, key]`, a tuple of three where an
+  item's has six; its subject set `questionSubjectKey`, `run:question:item:` and sha256 of `["resident", name]`), in the
+  record-only mode `page` (`QUESTION_RECORD_MODES`, the shared `QUESTION_MODES` untouched). The record is always
+  `version: 2` (`QUESTION_SUBJECT_VERSIONS.resident`), with `resident`, `key`, `cue`, `options`, `choices`, `text`, an
+  optional `item` (the page's item, the resident's words) and `worker` (the worker whose holder last published it), and
+  no `kind`, `repo`, `target`, `flow`, continuation data or run ids (`runs: []`, `askedRunId` the block's digest). Its
+  moves: `publish` (with the holder's fence, `KEYS[6]` the lease and `lease` its value, `question-fenced` otherwise):
+  the same digest changes nothing in any state but `withdrawn` and `closed`, which open it again, apart from `worker`,
+  set to the holder's when it differs (`KEEPTTL`, so a resident moved to another worker is judged by that worker's
+  sweep and never withdrawn by the one that first asked), and a changed digest re-asks an open record and opens any
+  other again (its answer cleared); `answer` by an `operator` actor with `by` (a console token's
+  name) only, else `question-actor`, with no continuation, `approve-decline` taking a decision and `free-text` its text,
+  queuing nothing; `deliver` (new, fenced), answered to claimed with `answer.delivered: { seq, at }`, the same `seq` again
+  `ok`; `withdraw` by `page` (fenced, an open record) or `policy` (open or answered), every other cause refused as
+  `question-resident`; `close` by `page` (fenced, new, an answered or claimed record: the claimed-to-closed move); and
+  `expire` as any record's (an answer past `claimBy`, 30 days, `unclaimed`). Its subject set keeps its open, answered and
+  claimed ids (`onResident` reads them); a terminal move removes it. The public shape (`publicQuestion`) carries
+  `resident` and, once delivered, `answer.deliveredAt`, and never its text, item, choices' labels or who answered; an
+  operator's read (`residentQuestionWordsOf`) adds those. Every reader of the open, due and check indexes branches on
+  it: `openForItemName` skips it, the sweep judges it by `checkResidentPolicy` only (no continuation, no item read, no
+  comment), and the console's readers draw it by its resident.
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`.
 
@@ -17632,6 +17697,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1166) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row (read-only, `pages.questions` only, the worker's folder, its counter beside it never mounted, a runner mount root, `PI_STEER` still refused), and a dated bullet "Its questions": the question block's fields and limit, `head.counts.questions`, the block's digest as the record's `askedRunId`, published behind the fence; the living page's refusals gain `page-questions-too-many`. **`INT-STEER-INBOX-CONTRACT` AMENDED**, a dated bullet "A resident's answers": the same file discipline in a persistent per-resident folder read only by the resident's own code, the file before the claim, the counter, the id, the body and its answer variants, and what the folder keeps. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, a dated bullet "A resident's question": the subject, its id and set, version 2, the `page` mode, the record's fields, the fenced `publish`, `deliver` (new), `withdraw` and `close` by `page`, the operator-only `answer`, the public and the operator's shapes, and every index reader. **`INT-RESIDENTS-BLOCK` AMENDED**: `pages.questions` in the `pages` row. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `pages.questions` stamps nothing of its own. **`INT-CONSOLE-STATE-API` AMENDED**: a `parked` row may carry `resident`, with no target or run, its question's public facts as any row's. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (a job's `/inbox` is as it was). **Code evidence**: worker/src/residents.mjs -> pagesOf, residentPaths; worker/src/resident-container.mjs -> RESIDENT_MOUNTS.inbox; image/runner/src/resident.mjs -> RESIDENT_MOUNT_ROOTS; worker/src/resident-page.mjs -> residentPageQuestions; worker/src/resident-questions.mjs -> residentAnswerFile, makeResidentQuestions; worker/src/question-record.mjs -> residentQuestionId, questionSubjectKey, residentQuestionWordsOf, makeQuestionStore; admin/src/console/live.mjs -> the parked rows' resident. |
 | 2026-12-01 (#1164) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a new bullet after "Mounts", its living page (the reserved `page.json`, how it is read, the format's rules, the cleaning before the rules, the refusals and the last good page, links left to the console); "Keys" gains `resident:page:<name>`, its fields, writer, fence, 35 days and deletion. **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: the row's `page` per role, the full page as the resident page's own read, the states and the card's read per role. UNCHANGED, checked: `INT-RESIDENTS-BLOCK` (no field: `page.json` lives in #1162's outlet), `INT-ARTIFACTS-STORE-CONTRACT` (`page.json` is never in the store, as #1162 already says). **Code evidence**: worker/src/resident-page.mjs -> judgeResidentPage, residentPageItemOf, residentPageCounts, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_CAPS; worker/src/resident-pages.mjs -> readResidentPageFile; worker/src/resident-state.mjs -> RESIDENT_PAGE_PREFIX, writeResidentPage, refuseResidentPage, clearResidentPage, readResidentPage, readResidents; worker/src/resident-supervisor.mjs -> readPages, publishPage, clearPage; worker/src/start.mjs; admin/src/residents-view.mjs -> residentPageHeadFor, residentPageState, residentPageView, readResidentLivingPage. |
 | 2026-12-01 (#1162) | **`INT-RESIDENTS-BLOCK` AMENDED**: the `pages` row, and a dated sentence under the version, an entry with `pages` stamps 15. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: the residents value rule also answers 15 for `pages`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Mounts": the `/pages` row. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**: a new bullet, a resident's pages: the `.residents/<name>/` folder and why no run's sweep touches it, the producer and its rules for a live writer (temporary names, `page.json`, a file changed mid-read, unchanged files not read again), the limits, the version 1 manifest, the writes and its own sweep. **`INT-ARTIFACTS-CHANNEL` AMENDED**: the resident kind, and an earlier host's `invalid-request` as `host-earlier`. **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: `pagesOn` for an operator and a viewer, nothing for an agent, and the resident page's own `pages` read. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a resident writes no run record, and its segment records hold nothing of its pages), `INT-CONSOLE-AUDIT-LOG` (a read is not audited). **Code evidence**: worker/src/residents.mjs -> RESIDENT_FIELDS, RESIDENT_PAGES_FIELDS, pagesOf, residentsBlockVersion, residentPaths; worker/src/resident-container.mjs -> RESIDENT_MOUNTS, buildResidentRunArgs; image/runner/src/resident.mjs -> RESIDENT_MOUNT_ROOTS; worker/src/resident-pages.mjs -> keepResidentPages, makeResidentPagesRuntime, makeResidentPagesReaper, readResidentPagesManifest, residentPagesLimits; worker/src/artifacts-record.mjs -> RESIDENT_PAGES_STORE, RESIDENT_PAGE_FILE, residentPagesDirOf, residentPagesManifestOf; worker/src/artifacts-channel.mjs -> requestOf, manifestOf, readHostArtifactsManifest, openHostArtifactTransfer; worker/src/resident-credentials.mjs -> secretValues; worker/src/resident-supervisor.mjs; worker/src/start.mjs; admin/src/read-model.mjs -> residentPageFile, hostResidentPageFile, residentPages; admin/src/residents-view.mjs -> residentEntryFacts, residentsForRole, readResidentLocal, residentPagesOf, residentPagesView. |
 | 2026-12-01 (#1163) | **`INT-RESIDENTS-BLOCK` AMENDED**: `models` takes 1 to 6 references, still on at most 2 providers; a dated paragraph under the version, an entry listing more than four stamps the file 15 with the same cost and order as 14; a dated sentence under the refusals, `dollar-windows-too-many`, which a resident's own windows (27 at most) never reach. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a dated paragraph, the block's value rule `TRIGGERS_BLOCK_VALUE_VERSIONS.residents` and `TRIGGERS_FILE_VERSION` 15. **`INT-RUN-BUDGET-LEDGER` AMENDED**: `RUN_BUDGET_MAX_KEYS` 60, measured, with the bullet that says which readers hold it and the downgrade residual; `reserveHold`'s `too-many-windows` answer and what the processor and a resident's open do with it; the `h<seq>` row. UNCHANGED, checked: `INT-RESIDENT-RUNTIME-CONTRACT` (the model list a container gets is the entry's, whatever its length, and `PI_ALLOWED_MODELS` takes 16), `INT-RUN-HISTORY-FILE-CONTRACT` (a refused run's record is the existing `config-refused`). **Code evidence**: worker/src/residents.mjs -> RESIDENT_MODELS_MAX, RESIDENT_MODELS_MAX_V14, residentsBlockVersion, RESIDENT_REFUSAL_REASONS; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION, TRIGGERS_BLOCK_VALUE_VERSIONS; worker/src/run-budget-ledger.mjs -> RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS, reserveHold; worker/src/processor.mjs; worker/src/resident-segments.mjs -> RESIDENT_WINDOWS_TOO_MANY, open; worker/src/resident-doctor.mjs. |

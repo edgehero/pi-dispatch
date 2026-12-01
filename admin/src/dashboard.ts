@@ -2375,10 +2375,13 @@ function chainText(n: any): string {
  * One parked row: `◇ acme/web#7 · github · waiting 2h0m · chain 1`, and in the view a cursor and the job id. Every cell
  * through `cellOf`: a target and a job id are derived from forge data (issue #367's rule).
  */
+/** What a parked row is about: its item, else the resident that asked (issue #1166: a resident's question has no item or run), else its run. */
+const parkedSubject = (r: any): string => cellOf(r?.target ?? (typeof r?.resident === "string" ? `resident ${r.resident}` : r?.jobId));
+
 function parkedRow(r: any, inView: boolean, sel: boolean, inner: number, styler: any): string {
   const lead = inView ? (sel ? styler.fg("accent", "›") : " ") : styler.fg("warning", "◇");
   const bits = [
-    `${lead} ${styler.fg("accent", cellOf(r?.target ?? r?.jobId))}`,
+    `${lead} ${styler.fg("accent", parkedSubject(r))}`,
     styler.fg("muted", cellOf(r?.kind)),
     styler.fg("dim", `waiting ${fmtDuration(r?.ageMs)}`),
     styler.fg("dim", `chain ${chainText(r?.chainCount)}`),
@@ -2389,7 +2392,7 @@ function parkedRow(r: any, inView: boolean, sel: boolean, inner: number, styler:
 
 /** The degraded LIST's plain twin of `parkedRow`. */
 function parkedPlain(r: any): string {
-  return `${cellOf(r?.target ?? r?.jobId)} · ${cellOf(r?.kind)} · waiting ${fmtDuration(r?.ageMs)} · chain ${chainText(r?.chainCount)}`;
+  return `${parkedSubject(r)} · ${cellOf(r?.kind)} · waiting ${fmtDuration(r?.ageMs)} · chain ${chainText(r?.chainCount)}`;
 }
 
 /**

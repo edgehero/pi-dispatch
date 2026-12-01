@@ -524,6 +524,21 @@ has no change beyond #1162's version 15, and the job image none.
 | Valkey keys | A new key family, `resident:page:<name>`, a hash of the page, its head, the time the worker first read it, its digest and, after a refusal, the reason. Written behind the resident's lease, 35 days from each write, and deleted when the entry or its `pages` goes. Derived: the next read writes it again. Nothing to move. |
 | Mixed versions | Release the workers, then the consoles. A worker of an earlier release reads no `page.json` and writes no key, so the residents rows of a console of this release carry no page for it (`page` says none was published). A console of an earlier release reads none of the key. A console of this release reading a head in a shape it cannot take (a later release's) carries its times and its refusal, and no tone or counts. |
 
+### Unreleased: a resident asks questions on its living page, answered into a read-only /inbox (#1166)
+
+A resident whose entry says `"pages": {"questions": true}` may put up to three `question` blocks on its `page.json`; a
+person answers them in the console, and the resident's worker writes each answer into its read-only `/inbox`
+([residents](residents.md#its-questions), [questions](questions.md#questions-a-resident-asks)). Release the worker, the
+console and the job image together, and only then switch questions on. The receiver has no change beyond #1162's
+version 15.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `pages.questions`, under #1162's `pages`, so the file is `version: 15` already. `questions: false` is kept as no field, so an entry that does not ask keeps its digest and no resident restarts at the upgrade. |
+| Residents folder | `<PI_RESIDENTS_DIR>/<name>/inbox`, made at each start of a resident that asks and kept across restarts, and the counter `inbox.seq` beside it, which numbers the answers and must never go back ([backup](backup.md)). Nothing to move. |
+| Valkey keys | A resident's question is a record in `run:question:q:<id>`, keyed by the resident's name and the block's key, always `version: 2`, in the record-only mode `page`, with no item, flow or run; its subject set (`run:question:item:<id>`) holds its open, answered and delivered records. Its answer keeps the console token's name for an operator's read, and its delivery `{ seq, at }`. A record may end `withdrawn` or `closed` with the new cause `page`. Nothing to move. |
+| Mixed versions | An earlier console skips a version 2 record as one a newer release wrote: its Parked page and Needs you leave a resident's question out without saying so, and its trigger edit preview's question counts become floors while one is open. An earlier worker reads no `page.json` at all, so it opens no record and delivers no answer; its sweep skips a resident's record as newer. A resident image built from an earlier job image reads configuration from `/inbox` as from any path; rebuild it from this release's job image, whose runner counts `/inbox` among a resident's mounts. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)

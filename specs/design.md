@@ -22023,6 +22023,33 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   the key's 35 days start over under a page that stays the same), and the script keeps the stored time for a page whose
   digest is the stored one. Rejected too: deciding links in the worker, since `reads` and the runs can change after the
   read; the page keeps raw ids and the console decides when it draws.
+- **Questions (AMENDED 2026-12-01, #1166).** An entry with `pages.questions` gets `<residentsDir>/<name>/inbox`, made at
+  each start, kept, and mounted read-only at `/inbox` (a runner mount root). Its page's `question` blocks become
+  question records (`REQ-QUESTION-LIFECYCLE`) through `questions.sync`, behind the lease, on a page read whose page
+  changed since the last sync that took, or that comes an hour after it (`RESIDENT_QUESTIONS_RESYNC_MS`: an unchanged
+  page's sync writes nothing, and a block whose record expired and went, or was delivered and kept its time, asks
+  again): the blocks that left first (an open one withdrawn, an answered or delivered one closed, cause `page`), so the
+  store's open cap never supersedes one for a new block (the cap is at least the page's three), then each block
+  published with its digest as `askedRunId`, so a minute's re-read writes nothing. Its answers reach the folder through
+  `questions.deliver`, every tick while the container runs and right before each start (after the folders, before
+  anything reserves), never while it is stopped: so a stopped resident's answer waits, and its container sees every
+  answer at start. The file is written first (a temporary name with a leading dot, mode 0444, a rename), numbered from a
+  counter beside the folder raised before the file, then the record is claimed behind the lease; a file of that answer
+  already there is claimed as written, so a crash between the two writes nothing twice, and a claim the lease refuses
+  leaves its file for the next holder to claim (taking it back could not undo a read the resident already made, and the
+  next holder on the same host would write the same answer again under a new number). The file's id names the record's
+  life as well as its generation (`firstAskedAt`), since a record that expired and went starts again at generation 1.
+  After each pass the folder holds the files of the questions still on the page, answered or delivered, and nothing
+  else. An entry that stops asking, or goes, has its open and answered records withdrawn by `policy` once per slot,
+  before its page is deleted; the question sweep's own policy check (`makeCheckResidentQuestionPolicy`) catches an entry
+  removed while its worker was down, judged only by the worker the record names (its holder's, kept on every publish, an
+  unchanged one included, so a moved resident's question is never withdrawn by the worker it left), since on a fleet of
+  per-host files another host's file need not name the resident. Rejected: the job inbox's per-attempt folder and its
+  runner reader (a resident never ends to be read once, and its own code reads its answers); a seq from the files alone
+  (a removed file's number would come back, and a resident that keeps the highest number it acted on would skip an
+  answer); delivering to a stopped resident's folder (issue #1166 keeps such an answer `answered` until the resident can
+  act, at its next start); the item set's open-only membership for a resident (its holder must find answered and
+  delivered records without the page, after a crash between a sync and the page's write).
 - **Credentials.** Model side: provider keys resolved from `secrets` or `secretsProfile` at each container start and
   passed as bare `-e NAME` (issue #1114), so a rotation reaches it at least daily; they leave with the container;
   subscriptions refused. Built (2026-11-30, #1136, `resolveResidentModelKeys` in `worker/src/resident-models.mjs`): the
@@ -22402,6 +22429,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1166) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a dated bullet after "Pages", "Questions": the inbox folder and its read-only mount, the page's question blocks synced behind the lease on a changed page and hourly on an unchanged one (leavers first, the cap above the page's three, the digest as `askedRunId`), the delivery every running tick and before each start and never while stopped, the file before the claim with the counter beside the folder, a crash and a lapsed lease, the folder holding only the page's questions' files, the policy withdraw by the holder and by the sweep of the worker the record names (refreshed on every publish), and what was rejected. UNCHANGED, checked: `DES-QUESTION-RECORD-IS-THE-TRUTH` (a resident's question is the same store's record, read the same way), `DES-STORE-VERSION-WHEN-NEEDED` (the record's version rule gains its subject row, `QUESTION_SUBJECT_VERSIONS`, beside the options'). **Code evidence**: worker/src/resident-supervisor.mjs -> deliverAnswers, withdrawQuestions, publishPage; worker/src/resident-questions.mjs -> makeResidentQuestions; worker/src/question-runtime.mjs -> makeCheckResidentQuestionPolicy; worker/src/question-record.mjs -> QUESTION_SUBJECT_VERSIONS. |
 | 2026-12-01 (#1164) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, its "Pages" bullet: the living page judged in the worker and published as data, the rules after the cleaning, why only a changed page or refusal is written and the stored time kept, and why links are the console's. **Code evidence**: worker/src/resident-supervisor.mjs -> publishPage, clearPage; worker/src/resident-page.mjs -> judgeResidentPage; worker/src/resident-state.mjs -> writeResidentPage. |
 | 2026-12-01 (#1162) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a new bullet "Pages": the cadence and the last pass after the halt, why the store is `.residents/<name>/` and a mirror of now, the two rules a live writer needs, unchanged files not read again, and the HTML decision left to the console. UNCHANGED, checked: `DES-FORGE-JOB-ARTIFACTS` (a job's folder is still read once after its exit; the HTML rule is `REQ-CONSOLE-SECURITY`'s), `DES-OPERATOR-CONSOLE` (no card is drawn). **Code evidence**: worker/src/resident-supervisor.mjs -> readPages, stopRun, step; worker/src/resident-pages.mjs. |
 | 2026-12-01 (#1163) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Decision models": one to six models, and a dated paragraph, a decision pool: admission unchanged and per member, what the count costs (calls bounded under the segment's cap, so the day hold bounds the pool; one model row each reserved in; three window keys each inside `RUN_BUDGET_MAX_KEYS`, raised to 60), pinned ids over moving aliases, a decision model after the pinned pi waits for a bump and an overlay copy of one is read as a chat model. **`DES-RUN-BUDGET-LEDGER` UNCHANGED, checked**: the record and its scripts are the same; the bound and its residual are `INT-RUN-BUDGET-LEDGER`'s. **Code evidence**: worker/src/residents.mjs -> RESIDENT_MODELS_MAX; worker/src/resident-models.mjs -> residentModelAdmission (unchanged); worker/src/run-budget-ledger.mjs -> RUN_BUDGET_MAX_KEYS. |

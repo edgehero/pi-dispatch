@@ -526,12 +526,22 @@ const questionRow = (over = {}) => ({ jobId: "gh-pulse", kind: "github", target:
 /** A parked row as the snapshot's `parked` list holds one, `over` setting what it is about. */
 const parkedRow = (over) => ({ jobId: "gh-2f6a", kind: "github", target: "acme/api#131", project: "api", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: 1, pendingScan: { jobId: null }, ...over });
 
+/**
+ * Issue #1166: a resident's open question on the Parked page and Needs you, as `readParkedRuns` adds it: no target, run or
+ * project, its resident named. A choice question; its words and labels are what an operator's load reads.
+ */
+const RESIDENT_QUESTION_ID = "e".repeat(64);
+const residentQuestionRow = (over = {}) => ({ target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: RESIDENT_QUESTION_ID, state: "open", resident: "triage", runs: [], mode: "page", cue: "decision", cueWords: "Awaiting decision", options: "choice", choiceKeys: ["fix", "review", "skip"], askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * HOUR, ...over } });
+const RESIDENT_QUESTION_LABELS = Object.freeze([{ key: "fix", label: "Queue a fix" }, { key: "review", label: "Queue a <review>" }, { key: "skip", label: "Leave it" }]);
+const RESIDENT_QUESTION_WORDS = Object.freeze({ text: "acme/api#140 reads as both a bug and a feature request. Which queue should it go to? <b>Not bold</b>", item: "github:acme/api#140" });
+
 /** The parked page with the stream open, over a snapshot whose `parked` list is `rows` and a planner check answering `check`. */
-async function parkedLive(rows, { check = { ok: true }, session = OPERATOR, down = false, choices = null } = {}) {
+async function parkedLive(rows, { check = { ok: true }, session = OPERATOR, down = false, choices = null, words = null } = {}) {
   const snapshot = { ...SNAPSHOT, parked: rows };
   // `down` (issue #844): Valkey does not answer, so neither the snapshot nor the answer store is read. `choices` (issue
-  // #1165): the labels the operator's load reads for every choice question listed.
-  const fleet = down ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedAnswerCheck: async () => check, ...(choices ? { questionChoices: async (ids) => ({ choices: Object.fromEntries(ids.map((id) => [id, choices])) }) } : {}) };
+  // #1165): the labels the operator's load reads for every choice question listed; `words` (issue #1166) a resident's
+  // question's own words, read in the same call.
+  const fleet = down ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedAnswerCheck: async () => check, ...(choices || words ? { questionChoices: async (ids) => ({ choices: choices ? Object.fromEntries(ids.map((id) => [id, choices])) : {}, words: words ? Object.fromEntries(ids.map((id) => [id, words])) : {} }) } : {}) };
   const data = await loadPageData("parked", {}, { fleet, now: () => NOW, ...(down ? { answerer: { read: async () => { throw new Error("Valkey does not answer"); } } } : {}) }, down ? { role: session.role } : {});
   const ctx = { query: {}, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("parked", ctx);
@@ -1238,6 +1248,10 @@ const DRAW = {
   // item, and on Runs by project as the parked item beside the green completed run that asked it.
   "overview-question.operator": async () => overviewLive(overviewSnapshot({ parked: [...overviewSnapshot().parked, { ...questionRow(), jobId: "gh-91aa", parkedAt: at(15, 20), ageMs: NOW - at(15, 20), question: { ...QUESTION_VIEW, askedRunId: "gh-91aa", askedAt: at(15, 20) } }] })),
   "overview-question.viewer": async () => overviewLive(overviewSnapshot({ parked: [...overviewSnapshot().parked, { ...questionRow(), jobId: "gh-91aa", parkedAt: at(15, 20), ageMs: NOW - at(15, 20), question: { ...QUESTION_VIEW, askedRunId: "gh-91aa", askedAt: at(15, 20) } }] }), { session: VIEWER }),
+  // Issue #1166: Needs you with a resident's question: one more question, its row naming the resident, linked to its page,
+  // answered on the Parked page by an operator; a viewer opens the resident's page.
+  "overview-question-resident.operator": async () => overviewLive(overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] })),
+  "overview-question-resident.viewer": async () => overviewLive(overviewSnapshot({ parked: [residentQuestionRow({ askedAt: at(15, 32) }), ...overviewSnapshot().parked] }), { session: VIEWER }),
   "setup-nothing-ready.operator": async () => overviewLive(firstRun()),
   "setup-partial.operator": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR)),
   "setup-partial.viewer": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR), { session: VIEWER }),
@@ -1285,6 +1299,10 @@ const DRAW = {
   // Issue #1165: a choice question: a button per choice, its label escaped, for an operator; the cue's words for a viewer.
   "parked-question-choice.operator": async () => parkedLive([questionRow(CHOICE_VIEW)], { choices: CHOICE_LABELS }),
   "parked-question-choice.viewer": async () => parkedLive([questionRow(CHOICE_VIEW)], { session: VIEWER, choices: CHOICE_LABELS }),
+  // Issue #1166: a resident's question beside a skill's: its card names the resident, linked to its page; an operator reads
+  // its words, escaped, and answers with one button per choice, which starts nothing; a viewer sees the cue's words alone.
+  "parked-question-resident.operator": async () => parkedLive([residentQuestionRow(), questionRow()], { choices: RESIDENT_QUESTION_LABELS, words: RESIDENT_QUESTION_WORDS }),
+  "parked-question-resident.viewer": async () => parkedLive([residentQuestionRow(), questionRow()], { session: VIEWER, choices: RESIDENT_QUESTION_LABELS, words: RESIDENT_QUESTION_WORDS }),
   "parked-no-snapshot.operator": async () => parkedLive([], { down: true }),
   "parked-no-snapshot.viewer": async () => parkedLive([], { session: VIEWER, down: true }),
   // ErrorPage: a run id the console looked for everywhere and did not find, the search holding it.

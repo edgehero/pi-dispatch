@@ -86,7 +86,7 @@ export const OVERVIEW_UNREAD_HEADLINE = "Valkey could not be read; the next refr
 export const OVERVIEW_UNREAD_TEXT = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
 /** Needs you's definition, under its numbers: drawn with them, so not under "0 nothing needs you" (the card's). */
-export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, a registered host whose doctor fails, or a resident stopped in a crash loop, refused, or stopped after an exit 2.";
+export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill or a resident asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, a registered host whose doctor fails, or a resident stopped in a crash loop, refused, or stopped after an exit 2.";
 
 /**
  * Issue #897: the failed jobs Needs you leaves out because a later run of the same work completed (`supersededBy`,
@@ -516,11 +516,15 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
     // the run's id (a row this narrow holds one of them: the run is on the Parked page and behind Open); a fresh one is
     // answered on the Parked page, since its run completed.
     const words = typeof p?.question?.cueWords === "string" ? p.question.cueWords : null;
-    const fresh = p?.question?.mode === "fresh";
-    const items = words === null ? idItems(project, String(p.jobId ?? "-")) : [...(project === null ? [] : [ui.ptag(project)]), itemLinkOf(p, view?.env, words)];
+    // Issue #1166: a resident's question is answered on the Parked page too; its row names the resident, linked to its page.
+    const fresh = p?.question?.mode === "fresh" || typeof p?.resident === "string";
+    const items = typeof p?.resident === "string"
+      ? [html`<a href="${hrefTo(view, "resident", { name: p.resident }, "fleet")}"><b title="${p.resident}">${p.resident}</b></a>`, html`<span>${words ?? "Awaiting input"}</span>`]
+      : words === null ? idItems(project, String(p.jobId ?? "-")) : [...(project === null ? [] : [ui.ptag(project)]), itemLinkOf(p, view?.env, words)];
     // Answer where this page can take the answer (an operator on a console that takes changes); else the run's page.
-    const action = fresh && act ? { label: "Answer", href: hrefTo(view, "parked") } : href === null ? null : { label: act ? "Answer" : "Open", href };
-    rows.push({ pill: ui.rowPill({ icon: "parked", status: "parked", items, action }), tagless: project === null });
+    const opened = typeof p?.resident === "string" ? hrefTo(view, "resident", { name: p.resident }, "fleet") : href;
+    const action = fresh && act ? { label: "Answer", href: hrefTo(view, "parked") } : opened === null ? null : { label: act ? "Answer" : "Open", href: opened };
+    rows.push({ pill: ui.rowPill({ icon: "parked", status: "parked", items, action }), tagless: project === null && typeof p?.resident !== "string" });
   }
   for (const j of need.failedRows) {
     const id = typeof j?.jobId === "string" ? j.jobId : null;
