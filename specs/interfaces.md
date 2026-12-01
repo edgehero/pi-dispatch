@@ -10752,7 +10752,9 @@ never touches it.
     any is incremented; answers `reserveDollars`' refusal with `stranded: 0`), otherwise every window incremented (its
     TTL set on its first write) and the record written as `recordHold` writes it. The windows are dollar-budget.mjs's
     `dollarWindowPlan`, the record the same fields. A fault or a lost reply answers `{ error, hold }`, and the caller
-    follows with `release(seq)`, refunding the windows only on `moved`. The one script here that moves a window key.
+    follows with `release(seq)`, refunding the windows only on `moved` (AMENDED 2026-12-01, #1156: `releaseHold(seq,
+    hold)`, which refunds them in its own script, only when it finds the hold `held`). The one script here that moved a
+    window key until issue #1156; `releaseHold` and `settleHold` below move them too.
     AMENDED 2026-12-01 (#1163): more windows than `RUN_BUDGET_MAX_KEYS` answers `{ error: "too-many-windows",
     windows }` before anything is asked of Valkey, never `bad-hold`: the processor refuses such a run as configuration
     (`config-refused`, logged `run_budget_too_many_windows` with the two counts), since a retry meets the same windows, and a
@@ -10760,11 +10762,20 @@ never touches it.
   - `recordHold(seq, hold)`: writes `h<seq>` and `s<seq> = held` only when `s<seq>` is absent; answers `ok` or
     `exists`. The hold is validated first (`validHold`: a non-negative safe integer amount, the keys and the ledgers'
     flattened keys equal and under their prefixes).
-  - `settle(seq)` and `release(seq)`: `held` to `settled` or `released`, only from `held`; answers `moved` or
-    `not-held`. Only `moved` licenses the caller to adjust or refund a window key. Built for residents (2026-11-30,
-    #1136): `settle(seq, { settledMicros })` writes `c<seq>` in the same script as the move, and a run's settle, which
-    passes no amount, runs the move script it always did; `settle(seq, { settledMicros, spent: true })` also writes
-    `spent` in that script, only when it moved the hold, and `read` answers `spent: true` while the field is there.
+  - `releaseHold(seq, hold)` and `settleHold(seq, hold, { deltas, settledMicros?, spent? })` (AMENDED 2026-12-01,
+    #1156, in place of `settle(seq)` and `release(seq)`, which moved the state alone and left the caller to adjust or
+    refund the windows after a `moved`): `held` to `released` or `settled`, only from `held`, and in the same script
+    every window of `hold` moved, KEYS the hold's window keys then the hash, ARGV the seq, the state, the TTL, `at`, the
+    settled amount (`''` for none), the `spent` flag (`1` or `0`) and one delta per window: a release gives each window
+    the whole `amountMicros` back, a settle moves each by its own delta (a safe integer, one per key in `hold.keys`
+    order; anything else is `bad-deltas`, and a hold `validHold` refuses `bad-hold`, before Valkey is asked). Answers
+    `{ moved: true, statuses }`, one status per window (0 moved, 1 missing and skipped, 2 clamped at 0), or `not-held`,
+    which moves no window. Each window takes dollar-budget.mjs's `SETTLE_KEY_LUA` (a missing key never recreated, a
+    result below 0 clamped, a delta of 0 nothing); every window a delta moves is read first, and a value `INCRBY` would
+    refuse, or one past 18 digits, errors before anything is written. `settledMicros` writes `c<seq>` and `spent: true`
+    (with an amount only) writes `spent`, both in the same script, only when it moved the hold, as for residents since
+    #1136; a run's settle passes neither, and `read` answers `spent: true` while the field is there. A fault or a lost
+    reply answers `{ error }`: the script ran whole or not at all.
   - `settleCrashed(belowSeq)`: every `s<k> = held` with `k < belowSeq` to `settled-crashed` in one script, answering
     the seqs it moved; nothing written (and the TTL untouched) when none moved, so an expired ledger is not revived.
 - **The key bound (AMENDED 2026-12-01, #1163)**: `RUN_BUDGET_MAX_KEYS` is 60, measured: three windows (day, week, month)
@@ -10774,7 +10785,8 @@ never touches it.
   16, which a resident with three model rows and every window set already passed (18, refused `budget-unreadable`), as
   did any job with six ledgers and every window set. Only `validHold` (on `recordHold` and `reserveHold`) reads the bound: no script reads a record's keys,
   and `settle`, `release` and `settleCrashed` move the state alone, the windows moved by the caller from the hold it holds
-  in memory. A job with no model list reserves in every model row of scoped-limits.json and can still pass it (the
+  in memory (AMENDED 2026-12-01, #1156: `releaseHold` and `settleHold` take that hold, held to `validHold` and so to the
+  bound, and move its windows in their own script; `settleCrashed` still moves the state alone). A job with no model list reserves in every model row of scoped-limits.json and can still pass it (the
   answer above). **The downgrade residual**: a worker from before #1163 never reads a stored record's keys back either,
   so a hold of more than 16 keys that a newer worker left `held` is floored by an older one (its boot walk or a
   recovery's `settleCrashed`, bookkeeping only), the money-safe side; what the older worker cannot do is reserve such a
@@ -10787,7 +10799,8 @@ never touches it.
   `run_budget_ledger_error` with the operation and the error code only (never a run id, a key or a value). The
   processor turns a failed `claimSlot`, `nextSeq` or `reserveHold` (`recordHold` before issue #1149) into a never-started
   `InfraRetry` before tokens, a `reserveHold` that answered with its hold counted as maybe recorded; a failed
-  `settleCrashed` is logged and the run goes on with the holds at the floor.
+  `settleCrashed` is logged and the run goes on with the holds at the floor. A failed `settleHold` or `releaseHold` (since
+  #1156) may have run whole, so its record keeps the floor and names no window.
 - **Acceptance**: `REQ-RUN-RECOVERY` (e); `worker/test/run-budget-ledger.test.mjs`.
 
 ## INT-RECOVERY-JOB
@@ -17716,6 +17729,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1156) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `releaseHold(seq, hold)` and `settleHold(seq, hold, { deltas, settledMicros?, spent? })` replace the move-only `settle(seq)` and `release(seq)`: one script each over the hold's window keys and the hash, `held` to `released` or `settled` with every window moved in the same script (a release by the whole hold, a settle by one delta per key), `c<seq>` and `spent` as before, answers `{ moved: true, statuses }`, `not-held` (no window moved) or `{ error }` (`bad-hold`, `bad-deltas`, or a fault after which the script ran whole or not at all); `reserveHold`'s unanswered reply followed by `releaseHold`; the key bound paragraph and Failure amended to match. **Code evidence**: worker/src/run-budget-ledger.mjs -> HOLD_MOVE_SCRIPT, releaseHold, settleHold; worker/src/dollar-budget.mjs -> SETTLE_KEY_LUA, holdDeltas. |
 | 2026-12-01 (#1168) | **`INT-CONSOLE-STATE-API` AMENDED**, the `parked` rows: an agent's row keeps `resident`, the name of the resident that asked, an id its `residents` rows carry already, so an agent's Overview and Needs a look count a resident's questions where they counted none; an operator's and a viewer's rows, the `question` fact left out of an agent's, and every other field UNCHANGED, checked. Overview's Residents card reads the snapshot the overview already loads, so no read is added. **Code evidence**: admin/src/agent-read.mjs -> agentReadProjection (STRINGS); admin/src/console/panels/residents.mjs -> overviewResidentsView; admin/src/residents-view.mjs -> residentAsks. |
 | 2026-12-01 (#1167) | **`INT-CONSOLE-STATE-API` AMENDED**, its residents passage: what a resident's page reads beside the snapshot (the fleet reader's `residentLivingPage`, the page and its questions' records under the page's deadline, never for an agent; `readResidentLocal`'s `entryPages` and an operator's `reads`; another host's pages, never asked on a live tick; each named run checked by `runById`, at most twelve a load, kept a minute), and its "no panel draws them" sentences now say which card draws them; `/api/state` itself unchanged. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its page": the resident page draws it, where it said no console page did. **Code evidence**: admin/src/read-model.mjs -> createFleetReader (residentLivingPage); admin/src/residents-view.mjs -> readResidentLocal, residentModelRate; admin/src/console/pages.mjs -> PAGE_READS, loadPageData, RESIDENT_RUN_CHECKS_MAX. |
 | 2026-12-01 (#1157) | **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: every role's row carries `exit2`, whether the resident is stopped after an exit 2, a boolean, so both Needs lists judge a viewer's row, which holds no reason code, by one rule. UNCHANGED, checked: `INT-RESIDENT-RUNTIME-CONTRACT` (no key or status field changes). **Code evidence**: admin/src/residents-view.mjs -> stoppedOnExit2, residentsForRole, agentResidents, residentNeedKinds. |

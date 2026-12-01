@@ -38,7 +38,7 @@ import { ALLOCATION_CAP_REASON, ENVELOPE_MISMATCH_REASON } from "./allocation.mj
 export const LOCAL_FOLDER_PROJECT_CHANGED = "local-folder-project-changed";
 // Issue #505: a portfolio cron job refused before it spends, because this host could not apply the plan it would write.
 export const PORTFOLIO_NO_ENVELOPE = "portfolio-no-envelope";
-import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, deploymentWindowsOf, dollarLedgers, dollarSettlement, dollarsRecord, holdPart, meteredMicros, modelDollarSettlement, notionalMicros, releaseDollars, reserveDollars, settleDollars } from "./dollar-budget.mjs";
+import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, deploymentWindowsOf, dollarLedgers, dollarSettlement, dollarsRecord, holdDeltas, holdPart, logSettledKeys, meteredMicros, modelDollarSettlement, notionalMicros, releaseDollars, reserveDollars, settleDollars } from "./dollar-budget.mjs";
 import { billedModelRows, callableModelRefs, notionalSnapshotProviders, reserveVerdict } from "./reserve-estimate.mjs";
 import { outputCapView } from "./output-cap.mjs";
 import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
@@ -2822,8 +2822,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (armed && typeof reservation?.allowed !== "boolean") {
 					// The ledger did not reserve. With a `hold`, Valkey failed or did not answer, so the script may have run whole:
 					// the hold is MAYBE RECORDED, and goes to the never-started catch below as a recorded one (`holdRecorded`),
-					// whose compare-and-set `release` runs after the script on the same connection and gives the windows back only
-					// on "moved". Without one, nothing was reserved or recorded, and nothing is given back.
+					// whose compare-and-set `releaseHold` runs after the script on the same connection and gives the windows back,
+					// in its own step, only if it finds the hold held. Without one, nothing was reserved or recorded, and nothing is
+					// given back.
 					const code = typeof reservation?.error === "string" ? reservation.error : "unknown";
 					if (code === RUN_BUDGET_TOO_MANY_WINDOWS && !reservation.hold) {
 						// Issue #1163: more dollar windows than a hold's record carries (`RUN_BUDGET_MAX_KEYS`), which only a job with
@@ -3183,23 +3184,33 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const { settledMicros, basis } = dollarSettlement({ tokens, usage: usage ?? null, reservedMicros, trusted });
 			// The deployment, the repo or folder and the project windows settle to the job's cost; each model window to its
 			// own row of the usage ledger (`modelDollarSettlement`), never to the job's total.
-			// Issue #645: a recorded hold is settled through the run's ledger first, `held` -> `settled`, and only the call
-			// that MOVED it adjusts a window key. Anything else ("not-held": someone already finished it; a ledger error)
-			// leaves the reservation in every window, the floor, which is the safe side and what the record then says.
-			let ledgerMoved = true;
-			if (holdRecorded) {
-				const moved = await runBudgetLedger.settle(runId, durable.seq);
-				ledgerMoved = moved === "moved";
-				if (!ledgerMoved) log("run_budget_settle_skipped", { result: typeof moved === "string" ? moved : typeof moved?.error === "string" ? moved.error : "unknown" });
-			}
-			const jobPart = holdPart(dollarHold, (prefix) => jobCostPrefixes.has(prefix));
-			const { applied, of } = ledgerMoved ? await settleDollars(redis, jobPart, settledMicros, { log }) : { applied: 0, of: 1 };
-			let modelBasis = null;
-			for (const part of ledgerMoved ? (dollarHold.ledgers ?? []) : []) {
+			const models = new Map();
+			for (const part of dollarHold.ledgers ?? []) {
 				const ref = modelPrefixes.get(part.keyPrefix);
-				if (ref === undefined) continue;
-				const m = modelDollarSettlement({ ref, basis, tokens, usage: usage ?? null, reservedMicros, trusted });
-				const done = await settleDollars(redis, { amountMicros: reservedMicros, keys: part.keys }, m.settledMicros, { log });
+				if (ref !== undefined) models.set(part.keyPrefix, { ref, part, m: modelDollarSettlement({ ref, basis, tokens, usage: usage ?? null, reservedMicros, trusted }) });
+			}
+			// Issue #645: a recorded hold is settled through the run's ledger, `held` -> `settled`, and only the call that
+			// MOVED it adjusts a window key. Since issue #1156 that call is one script that moves every window of the hold by
+			// its own delta too (`settleHold`), so no crash between the two leaves a settled hold whose windows keep the
+			// reservation. Anything else leaves the reservation in every window, the floor, which is the safe side and what
+			// the record then says: "not-held" (someone already finished it), or a ledger error, after which the script may
+			// have run whole, so the record names no window as holding it (`unanswered`), as an unanswered reserve's does.
+			let ledgerMoved = true;
+			let unanswered = false;
+			if (holdRecorded) {
+				const moved = await runBudgetLedger.settleHold(runId, durable.seq, dollarHold, { deltas: holdDeltas(dollarHold, (prefix) => (jobCostPrefixes.has(prefix) ? settledMicros : models.get(prefix)?.m.settledMicros ?? null)) });
+				ledgerMoved = moved?.moved === true;
+				unanswered = !ledgerMoved && moved !== "not-held";
+				if (ledgerMoved) logSettledKeys(dollarHold.keys, moved.statuses, log);
+				else log("run_budget_settle_skipped", { result: typeof moved === "string" ? moved : typeof moved?.error === "string" ? moved.error : "unknown" });
+			}
+			// A part the ledger's script settled moved whole with the hold; an unrecorded hold settles part by part here.
+			const settlePart = (part, target) => (holdRecorded ? { applied: part.keys.length, of: part.keys.length } : settleDollars(redis, part, target, { log }));
+			const jobPart = holdPart(dollarHold, (prefix) => jobCostPrefixes.has(prefix));
+			const { applied, of } = ledgerMoved ? await settlePart(jobPart, settledMicros) : { applied: 0, of: 1 };
+			let modelBasis = null;
+			for (const { ref, part, m } of ledgerMoved ? models.values() : []) {
+				const done = await settlePart({ amountMicros: reservedMicros, keys: part.keys }, m.settledMicros);
 				// The deployment rule below, per model window: a fault that adjusted none of its keys left the reservation.
 				const mBasis = done.applied === 0 && done.of > 0 && m.settledMicros !== reservedMicros ? "floor" : m.basis;
 				modelBasis = modelBasis === "floor" || mBasis === "floor" ? "floor" : "metered";
@@ -3213,7 +3224,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const kept = applied === 0 && of > 0 && (settledMicros !== reservedMicros || !ledgerMoved);
 			// Issue #761: the deployment windows whose keys hold what this record states, along the keys the settle walked
 			// (`jobPart`, the deployment's first): a key it moved holds the settled amount, one it did not the reservation.
-			const reservedIn = deploymentWindowsOf(jobPart, { applied, target: settledMicros, recorded: kept ? reservedMicros : settledMicros, valkey: valkeyTag });
+			const reservedIn = unanswered ? null : deploymentWindowsOf(jobPart, { applied, target: settledMicros, recorded: kept ? reservedMicros : settledMicros, valkey: valkeyTag });
 			dollars = kept ? dollarsRecord({ reservedMicros, settledMicros: reservedMicros, basis: "floor", modelBasis, reservedIn }) : dollarsRecord({ reservedMicros, settledMicros, basis, modelBasis, reservedIn });
 			dollarHold = null;
 			publishDollarHold(null);
@@ -3540,18 +3551,23 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// ledger; any other answer means someone else finished it or the ledger cannot say, and giving it back again
 				// could refund money twice, so it stays at the floor. An unrecorded hold (an unarmed run's) is given back
 				// directly, as every hold was before: no one else can see it. Issue #1149: a reserve that did not answer may
-				// have run, so its hold counts as recorded too, and "moved" proves the script ran and gives the windows back.
-				const moved = holdRecorded ? await runBudgetLedger.release(runId, durable.seq) : null;
+				// have run, so its hold counts as recorded too, and a release that finds it held proves the script ran. Since
+				// issue #1156 that release gives the windows back in its own script (`releaseHold`), so no crash between the
+				// two leaves a released hold whose windows keep it.
+				const answer = holdRecorded ? await runBudgetLedger.releaseHold(runId, durable.seq, hold) : null;
+				const moved = answer?.moved === true ? "moved" : answer;
 				const releasable = !holdRecorded || moved === "moved";
 				if (!releasable) log("run_budget_release_skipped", { seq: durable.seq });
-				const { applied, of } = releasable ? await releaseDollars(redis, hold, { log }) : { applied: 0, of: 1 };
+				if (moved === "moved") logSettledKeys(hold.keys, answer.statuses, log);
+				const { applied, of } = !holdRecorded ? await releaseDollars(redis, hold, { log }) : releasable ? { applied: hold.keys.length, of: hold.keys.length } : { applied: 0, of: 1 };
 				const heldModel = (hold.ledgers ?? []).some((l) => modelPrefixesOf(modelDollars).has(l.keyPrefix));
-				if (holdUnanswered && !releasable) {
-					// The reserve did not answer and the release moved nothing, so the record may not name a window as holding
-					// this hold (doctor sums those as a floor the counters must reach). "not-held": the script never ran, nothing
-					// was reserved, and the record says so. Any other answer: nobody can say whether it ran, so the record keeps
-					// the floor, the money-safe statement, and names no window, which only lowers doctor's floor.
-					dollars = moved === "not-held"
+				if (!releasable && (holdUnanswered || moved !== "not-held")) {
+					// The release moved nothing it can vouch for, so the record may not name a window as holding this hold
+					// (doctor sums those as a floor the counters must reach). After a reserve that did not answer, "not-held"
+					// means the script never ran: nothing was reserved, and the record says so. Any other answer (since issue
+					// #1156 a release that errored may have run whole, every window given back with it): nobody can say, so the
+					// record keeps the floor, the money-safe statement, and names no window, which only lowers doctor's floor.
+					dollars = holdUnanswered && moved === "not-held"
 						? dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: 0, basis: "refunded", modelBasis: heldModel ? "refunded" : null })
 						: dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: hold.amountMicros, basis: "floor", modelBasis: heldModel ? "floor" : null });
 				} else {
