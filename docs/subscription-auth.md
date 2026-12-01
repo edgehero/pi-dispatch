@@ -94,7 +94,11 @@ pi-dispatch auth usage claude-main
 ```
 
 `auth usage` reads usage only through an adapter that has a usage read, which today means the Claude adapters. On a
-ChatGPT connection it answers `auth-usage-unsupported`, so the console does not offer it there.
+ChatGPT connection it answers `auth-usage-unsupported`, so the console does not offer it there. When another write to
+the connection's quota record lands during the read (a job's admission reading usage at the same moment, say), it
+prints the record's reading if that one is fresh, with `reason` `subscription-stale-state` or
+`subscription-stale-evidence`; otherwise it writes its own reading once more, unless the record asks for a probe after
+a provider's refusal, when it answers unavailable.
 
 Login follows the selected adapter's browser authorization. The browser console does not receive credentials
 or perform renewal. Logout disconnects future snapshots and prints `logout.remoteRevocationConfirmed` separately. A false value means remote revocation is unconfirmed, including when an adapter was removed or changed.

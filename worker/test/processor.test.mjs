@@ -3028,6 +3028,21 @@ test("subscription refresh infrastructure failures retry without a paid containe
 	assert.deepEqual(calls, []);
 });
 
+// Issue #1172: `job_failed` logs the retry's message alone, so the message says which answer it was, as a token only.
+test("an unavailable subscription answer names its branch in the retry's message, never text that is no token", async () => {
+	for (const [answer, message] of [
+		[{ reason: "auth-usage-unavailable", why: "subscription-stale-state" }, "subscription authentication unavailable (usage: subscription-stale-state)"],
+		[{ reason: "auth-usage-unavailable", why: "auth-binding-changed" }, "subscription authentication unavailable (usage: auth-binding-changed)"],
+		[{ reason: "auth-store-unavailable" }, "subscription authentication unavailable (auth-store-unavailable)"],
+		[{ reason: "auth-usage-unavailable", why: "Usage endpoint answered 500" }, "subscription authentication unavailable (auth-usage-unavailable)"],
+		[{ reason: "The store at /home/op said no" }, "subscription authentication unavailable"],
+	]) {
+		const { deps: d, calls } = deps({ prepareSubscriptionAuth: async () => ({ ok: false, managed: true, unavailable: true, ...answer }) });
+		await assert.rejects(() => runJob(ghJob, d), error => error instanceof InfraRetry && error.message === message && error.reason === "container-never-started" && error.budgetReserved === false);
+		assert.deepEqual(calls, []);
+	}
+});
+
 // Issue #800: what a job loaded rides the same two ways out as the canary's word (`runJob`), so no InfraRetry list knows it.
 const LOADED_IMAGE = { ok: true, image: "pi-job:4.3.1", imageDigest: `sha256:${"a".repeat(64)}`, piVersion: "1.5.0", capabilities: ["exitAuth"] };
 const reportedLoaded = (over = {}) => ({ v: 1, runner: "reported", at: "session", cut: null, image: null, imageDigest: null, imagePi: null, pi: "1.5.0", flow: null, sources: [], mcp: [{ name: "linear", state: "timeout", tools: 0 }], tools: { active: 4, own: ["read"], job: [] }, problems: { failed: 0, dropped: 0, mcp: 1 }, leftOut: { tools: [], packages: false, overlayExtensions: false, restricted: false }, ...over });

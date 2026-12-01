@@ -23,7 +23,7 @@ import { isReservedEnvName } from "./triggers.mjs";
 import { imageFactsOf, loadedWithBase, loadedWithImage } from "./loaded-record.mjs";
 import { mcpRefusalComment } from "./mcp-preflight.mjs";
 import { EXIT_COMPLETED, EXIT_INFRA, EXIT_POLICY } from "./exit-code.mjs";
-import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
+import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT, RECORD_REASON_RE } from "./record-reason.mjs";
 import { COST_CAP_WHYS, EXIT_OOM_KILLED, RECORD_CLOCK_SKEW_MS, RUNNER_POLICY_REASONS, recoveryCounts, recoveryCountsFromProgress } from "./run-history.mjs";
 import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as resetTrustPathsDefault } from "./trust-paths.mjs";
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
@@ -1610,7 +1610,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const preparedAuth = await prepareSubscriptionAuth(job, { renewable });
 			if (!preparedAuth.ok) {
 				if (preparedAuth.wait) throw new SubscriptionWait(preparedAuth);
-				if (preparedAuth.unavailable) throw new InfraRetry("subscription authentication unavailable", { reason: "container-never-started", budgetReserved: false });
+				if (preparedAuth.unavailable) {
+					// Issue #1172: `job_failed` logs this message alone, so it names which answer it was: the usage read's
+					// branch (`why`) or the answer's own reason. Tokens only, so no adapter text reaches the log; the record's
+					// reason stays `container-never-started`.
+					const token = (value) => typeof value === "string" && RECORD_REASON_RE.test(value);
+					const why = token(preparedAuth.why) ? ` (usage: ${preparedAuth.why})` : token(preparedAuth.reason) ? ` (${preparedAuth.reason})` : "";
+					throw new InfraRetry(`subscription authentication unavailable${why}`, { reason: "container-never-started", budgetReserved: false });
+				}
 				return { outcome: "policy", reason: preparedAuth.reason ?? "subscription-quota", exitCode: null, budgetReserved: false };
 			}
 			subscriptionAuth = preparedAuth.snapshots;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { makeSubscriptionQuotaStore, normalizeClaudeQuota } from "../src/subscription-quota.mjs";
+import { makeSubscriptionQuotaStore, normalizeClaudeQuota, normalizeSubscriptionQuotaError, subscriptionQuotaKey } from "../src/subscription-quota.mjs";
 import { makeSubscriptionRuntime, subscriptionIdentity } from "../src/subscription-runtime.mjs";
 
 const NOW = 1_800_000_000_000;
@@ -13,10 +14,11 @@ const job = { provider: "anthropic", model: "sonnet", models: ["anthropic/sonnet
 const available = () => ({ five_hour: { utilization: 20 }, seven_day: { utilization: 30 }, extra_usage: { is_enabled: false } });
 const throttled = { code: 1, exitLineCode: 1, exitAuth: "verified", providerFailure: { kind: "rate-limited", subscriptionProvider: "anthropic" } };
 
-function fixture() {
+// `redis` a live client (the real Lua compare-and-set) or none for the in-memory one; `row` the connection.
+function fixture({ redis: live = null, row = connection } = {}) {
 	const records = new Map();
 	let writes = 0;
-	const redis = {
+	const redis = live ?? {
 		async get(key) { return records.get(key) ?? null; },
 		async eval(_script, count, key, before, after) {
 			assert.equal(count, 1);
@@ -27,18 +29,20 @@ function fixture() {
 		},
 	};
 	const quota = makeSubscriptionQuotaStore({ redis, now: () => NOW });
-	const identity = subscriptionIdentity(connection);
+	const identity = subscriptionIdentity(row);
 	const calls = [];
-	let current = { ...connection };
+	let current = { ...row };
 	let fetchUsage = async () => available();
+	let usageAt = NOW;
 	const auth = {
 		check: async provider => provider === current.provider ? { ok: true, managed: true, ...current } : { ok: true, managed: false },
 		status: async () => [current],
 		async usage() {
 			calls.push("usage");
-			const bound = { ...current };
+			// Stamped before the fetch, as auth-connections.mjs `usage` stamps a reading.
+			const bound = { ...current }, observedAt = usageAt;
 			const payload = await fetchUsage();
-			return payload?.kind === "unavailable" ? payload : { kind: "observation", observedAt: NOW, ...bound, payload };
+			return payload?.kind === "unavailable" ? payload : { kind: "observation", observedAt, ...bound, payload };
 		},
 		async prepareSnapshot() { calls.push("snapshot"); return { ok: true, snapshot: { ...current } }; },
 	};
@@ -51,6 +55,7 @@ function fixture() {
 		auth, quota, runtime, identity, calls,
 		get writes() { return writes; },
 		setUsage(fn) { fetchUsage = fn; },
+		setUsageAt(at) { usageAt = at; },
 		changeBinding(patch) { current = { ...current, ...patch }; },
 		seed: raw => quota.record(identity, normalizeClaudeQuota(raw ?? available(), { observedAt: NOW })),
 	};
@@ -159,4 +164,112 @@ test("mixed subscription and API routes refuse before usage or credentials; two 
 	const both = await f.runtime.check(mixed);
 	assert.deepEqual([both.ok, both.managed.map(row => row.provider)], [true, ["anthropic", "openai"]]);
 	assert.equal(f.writes, 1, "candidate inspection is read-only for both connections");
+});
+
+// Issue #1172: a fetch held until `open()`, the first call only. `started` settles once that call has read the record's
+// version and is fetching, so another write can land between its read and its write.
+function held(answer) {
+	let open, entered, holding = false;
+	const opened = new Promise(resolve => { open = resolve; });
+	const started = new Promise(resolve => { entered = resolve; });
+	return { started, open, fetch: async () => { if (!holding) { holding = true; entered(); await opened; } return answer(); } };
+}
+
+test("a reading older than the stored fresh one answers with the stored reading and writes nothing (issue #1172)", async () => {
+	const f = fixture();
+	await f.seed();
+	f.setUsageAt(NOW - 1_000);
+	const answer = await f.runtime.usage(connection.id);
+	assert.deepEqual([answer.kind, answer.reason, answer.quota.version, answer.quota.observedAt, answer.quota.fresh, f.writes], ["observation", "subscription-stale-evidence", 1, NOW, true, 1]);
+});
+
+test("only a lost race answers from the stored reading: a stale binding stays unavailable, however fresh the record (issue #1172)", async () => {
+	const f = fixture();
+	// The record is bound to a newer credential generation than this connection's: a fresh reading, but not this binding's.
+	await f.quota.record({ ...f.identity, generation: 3 }, normalizeClaudeQuota(available(), { observedAt: NOW }));
+	const answer = await f.runtime.usage(connection.id);
+	assert.deepEqual([answer.kind, answer.reason, answer.quota.fresh, answer.quota.bindingValid], ["unavailable", "subscription-stale-binding", true, false]);
+	assert.deepEqual([f.writes, f.calls], [1, ["usage"]], "nothing written over it, and no second write tried");
+});
+
+test("an unavailable usage read names its branch to the processor as a token, never the adapter's text (issue #1172)", async () => {
+	for (const [fetch, why] of [
+		[async f => { await f.quota.invalidate(f.identity, { observedAt: NOW }); return available(); }, "subscription-stale-state"],
+		[async f => { f.changeBinding({ generation: 3 }); return available(); }, "auth-binding-changed"],
+		[async () => ({ kind: "unavailable", reason: "auth-usage-unsupported" }), "auth-usage-unsupported"],
+		[async () => ({ kind: "unavailable", reason: "Usage endpoint answered 500 for /api/oauth/usage" }), "unavailable"],
+	]) {
+		const f = fixture();
+		await f.seed();
+		await f.quota.invalidate(f.identity, { observedAt: NOW });
+		f.setUsage(() => fetch(f));
+		const result = await f.runtime.prepare(job, { deadlineAt: NOW + 60_000, attemptId: "names-its-branch" });
+		assert.deepEqual(result, { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, why });
+		assert.deepEqual(f.calls, ["usage"], "no access snapshot is prepared");
+	}
+});
+
+// Issue #1172, through the real Lua compare-and-set: two admissions on one connection, or an admission beside another
+// write to its quota record, so the version a usage read started from has moved when it writes.
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("subscription-usage REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
+async function liveFixture(t) {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const redis = makeRedisClient(url, {});
+	const id = `claude-${randomUUID()}`;
+	const f = fixture({ redis, row: { ...connection, id, connectionId: id } });
+	t.after(async () => { try { await redis.del(subscriptionQuotaKey(f.identity)); } finally { redis.disconnect(); } });
+	// A reading older than the freshness bound, so admission asks for usage.
+	await f.quota.record(f.identity, normalizeClaudeQuota(available(), { observedAt: NOW - 600_000 }));
+	return f;
+}
+
+test("real Valkey: of two admissions racing on one connection, the one whose write lost is admitted on the fresh reading the other stored (issue #1172)", { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 30_000 }, async t => {
+	const f = await liveFixture(t);
+	const gate = held(available);
+	f.setUsage(gate.fetch);
+	const first = f.runtime.prepare(job, { deadlineAt: NOW + 60_000, attemptId: "first-admission" });
+	await gate.started;
+	const second = await f.runtime.usage(f.identity.connectionId);
+	assert.deepEqual([second.kind, second.reason, second.quota.version, second.quota.fresh], ["observation", null, 2, true]);
+	gate.open();
+	const admitted = await first;
+	assert.deepEqual([admitted.ok, admitted.reason, admitted.snapshots?.length], [true, undefined, 1]);
+	assert.deepEqual(f.calls, ["usage", "usage", "snapshot"]);
+	const stored = await f.quota.read(f.identity);
+	assert.deepEqual([stored.version, stored.observedAt, stored.state], [2, NOW, "available"], "the losing read wrote nothing over the stored one");
+});
+
+test("real Valkey: a provider error recorded between a usage read and its write still answers unavailable and keeps the probe, at the same millisecond too (issue #1172)", { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 30_000 }, async t => {
+	for (const takenAt of [NOW - 1_000, NOW]) {
+		const f = await liveFixture(t);
+		const gate = held(available);
+		f.setUsage(gate.fetch);
+		f.setUsageAt(takenAt);
+		const reading = f.runtime.usage(f.identity.connectionId);
+		await gate.started;
+		assert.equal((await f.quota.invalidate(f.identity, { observedAt: NOW })).ok, true);
+		gate.open();
+		const answer = await reading;
+		assert.deepEqual([answer.kind, answer.reason], ["unavailable", "subscription-stale-state"], `a reading taken at ${takenAt - NOW} ms`);
+		const stored = await f.quota.read(f.identity);
+		assert.deepEqual([stored.version, stored.probeRequired, stored.invalidatedAt], [2, true, NOW], "the reading taken before the error cleared no probe");
+		assert.deepEqual(f.calls, ["usage"]);
+	}
+});
+
+test("real Valkey: a trial claim between a usage read and its write leaves a stale record, so the same reading is written once more on the claim's version (issue #1172)", { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 30_000 }, async t => {
+	const f = await liveFixture(t);
+	await f.quota.record(f.identity, normalizeSubscriptionQuotaError({ provider: "anthropic", code: "usage_limit_reached", status: 429 }, { observedAt: NOW - 400_000 }));
+	assert.equal((await f.quota.grantOneTrial(f.identity, { expectedVersion: 2, actorKind: "person" })).ok, true);
+	const gate = held(available);
+	f.setUsage(gate.fetch);
+	const reading = f.runtime.usage(f.identity.connectionId);
+	await gate.started;
+	const claim = await f.quota.admit(f.identity, { attemptId: "claims-the-trial" });
+	assert.deepEqual([claim.ok, claim.reason, claim.status.version, claim.status.fresh], [true, "subscription-trial", 4, false]);
+	gate.open();
+	const answer = await reading;
+	assert.deepEqual([answer.kind, answer.reason, answer.quota.version, answer.quota.state, answer.quota.observedAt], ["observation", null, 5, "available", NOW]);
+	assert.deepEqual(f.calls, ["usage"], "the same reading, no second fetch");
 });

@@ -7,6 +7,7 @@ import { auxiliaryModelsProblem, subscriptionRoutes } from "./model-ref.mjs";
 import { notionalConnection } from "./reserve-estimate.mjs";
 import { normalizeClaudeQuota, normalizeOpenAIQuota, normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS } from "./subscription-quota.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
+import { RECORD_REASON_RE } from "./record-reason.mjs";
 
 /**
  * Issue #1008: how soon a job the quota reserve holds asks again. A reading's freshness bound, so a fresh reading over
@@ -167,7 +168,9 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		if (!preview.ok) return preview;
 		for (const row of preview.managed) if (row.needsUsage) {
 			const result = await usage(row.id, { signal });
-			if (result.kind !== "observation") return { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true };
+			// Issue #1172: `why` says which answer it was for the processor's retry message: the record's refusal,
+			// `auth-binding-changed`, or the adapter's own reason or kind. A token only, so no adapter text reaches a log.
+			if (result.kind !== "observation") return { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, why: [result.reason, result.kind].find((value) => typeof value === "string" && RECORD_REASON_RE.test(value)) ?? "unknown" };
 		}
 		const checked = await check(job, { attemptId, consumeTrial: true });
 		if (!checked.ok) return checked;
@@ -308,7 +311,16 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		const row = (await auth.status()).find((entry) => entry.id === id && entry.active);
 		if (!row || row.provider !== result.provider || row.ownerHost !== result.ownerHost || row.accountGroup !== result.accountGroup || row.generation !== result.generation || expectedBinding && !sameBinding(row, expectedBinding)) return { kind: "unavailable", reason: "auth-binding-changed" };
 		const observation = (row.provider === "anthropic" ? normalizeClaudeQuota : normalizeOpenAIQuota)(result.payload, { observedAt: result.observedAt });
-		const written = await quota.record(subscriptionIdentity(row), observation, { expectedVersion: version });
+		let written = await quota.record(subscriptionIdentity(row), observation, { expectedVersion: version });
+		// Issue #1172: a write that lost to another write on the record (another usage read on the connection, a trial
+		// claim) says nothing of the connection. When the record holds a fresh reading, that one answers and nothing is
+		// written: admission asked for a fresh reading, and `check` judges the record, which it reads again. Else the same
+		// reading is written ONCE more on the version that won, never with a second fetch, and never over a probe: a probe
+		// set during the fetch (a provider's refusal, `observe`) is cleared only by a reading whose fetch started from it,
+		// and only the version says so when both carry the same millisecond. Anything else stays unavailable.
+		const lost = (answer) => !answer.ok && (answer.reason === "subscription-stale-state" || answer.reason === "subscription-stale-evidence");
+		if (lost(written) && written.status?.fresh !== true && written.status?.probeRequired === false && Number.isSafeInteger(written.status.version)) written = await quota.record(subscriptionIdentity(row), observation, { expectedVersion: written.status.version });
+		if (lost(written) && written.status?.fresh === true) return { kind: "observation", reason: written.reason, quota: written.status };
 		return { kind: written.ok ? "observation" : "unavailable", reason: written.reason ?? null, quota: written.status };
 	}
 	async function status() {
