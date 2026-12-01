@@ -708,7 +708,9 @@ that consumer's own unpaused queue also has work over two minutes overdue. This 
 the process automatically. Inspect the worker service logs and restart that host if it has not recovered.
 An empty queue, a busy processor or an intentional pause is not diagnosed from the age of its last job.
 
-Older workers, stale rows, an unreadable registry and unrecognised observations report unknown. Doctor warns
+Older workers, stale rows, an unreadable registry and unrecognised observations report unknown. Where the registry
+was read whole and has no row for the host doctor runs on (no worker has started there yet, or its row expired after it
+stopped), doctor says no worker on the host reports, with how to start one. Either way doctor warns
 and says that configuration was checked but consumer health was not confirmed; a known failed or stalled
 consumer fails doctor even on a single host. The heartbeat cannot override that failure. The console reads
 these facts with its existing polling; status and doctor read them when invoked.

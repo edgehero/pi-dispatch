@@ -157,6 +157,7 @@ export const NAMED_CHECK_IDS = Object.freeze([
 	"fleet.store-versions",
 	"fleet.versions",
 	"fleet.consumers",
+	"fleet.consumers-none",
 	"dollars.window-reset",
 	"state.older",
 	"egress.proxy",

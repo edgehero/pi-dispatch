@@ -34,6 +34,7 @@ import { appliedSplitChecks, envelopeChecks, fleetEnvelopeChecks, loadEnvelopeAs
 import { doctorJobSize, fleetSizeChecks, jobSizeChecks } from "../src/doctor.mjs";
 import { mcpOnlyEndpoints } from "../src/doctor.mjs";
 import { newerFileFix } from "../src/doctor.mjs";
+import { DOCTOR_NO_WORKER_FIX, DOCTOR_NO_WORKER_TEXT } from "../src/doctor.mjs";
 import { egressRefusalFor } from "../src/egress-allowlist.mjs";
 import { envelopeDigest, parseEnvelope } from "../src/envelope.mjs";
 import { parseScopedLimits } from "../src/scoped-limits.mjs";
@@ -14839,7 +14840,7 @@ test("doctor --live fails a declared display that cannot start, and plain doctor
 
 // Older venue output pins exclude only #924's separately tested health diagnosis and readiness qualification.
 function withoutConsumerHealth(text) {
-	return text.replace(/^[⚠✓✗] [^\n]*Queue consumer[^\n]*\n(?:    → check the worker service[^\n]*\n)?/gm, "")
+	return text.replace(/^[⚠✓✗] [^\n]*(?:Queue consumer|no worker on this host reports)[^\n]*\n(?:    → (?:check the worker service|start this host's worker)[^\n]*\n)?/gm, "")
 		.replace("doctor: configuration checked; queue consumer health is not confirmed.", "doctor: ready.");
 }
 
@@ -14851,6 +14852,29 @@ test("consumer health fails doctor despite a fresh process row, and an older row
 		assert.equal(await runDoctor({ ...seamEnv(), PI_WORKER_NAME: "build3" }, deps), code, c.text());
 		assert.ok(c.text().includes(words), c.text());
 		if (state !== "healthy") assert.doesNotMatch(c.text(), /doctor: ready/);
+	}
+});
+
+// Issue #1184: a fresh deployment's doctor (no worker started yet, so this host has no registry row) said "a process
+// heartbeat alone does not prove consumption" and sent the operator to upgrade older workers. It says no worker reports
+// here, and how to start one; the verdict stays not confirmed. A host whose row says nothing of its consumers keeps #924's.
+test("issue #1184: a host with no registry row is told no worker reports on it, never to upgrade older workers; a row that says nothing keeps #924's words", async () => {
+	const absent = capture();
+	assert.equal(await runDoctor({ ...seamEnv(), PI_WORKER_NAME: "build3" }, seamDeps(absent.out, { readHosts: async () => ({ hosts: [], consumerStatus: [] }) })), 0, absent.text());
+	assert.ok(absent.text().includes(`⚠ build3: ${DOCTOR_NO_WORKER_TEXT}\n    → ${DOCTOR_NO_WORKER_FIX}\n`), absent.text());
+	assert.doesNotMatch(absent.text(), /heartbeat alone|older workers need an upgrade/);
+	assert.match(absent.text(), /\ndoctor: configuration checked; queue consumer health is not confirmed\./);
+	const silent = capture();
+	await runDoctor({ ...seamEnv(), PI_WORKER_NAME: "build3" }, seamDeps(silent.out, { readHosts: async () => ({ hosts: [], consumerStatus: [{ name: "build3", state: "unknown", rows: [] }] }) }));
+	assert.match(silent.text(), /⚠ build3: Queue consumer health is unknown; a process heartbeat alone does not prove consumption\./);
+	assert.ok(!silent.text().includes(DOCTOR_NO_WORKER_TEXT), "a host with a row is not called absent");
+	// A registry that did not answer, or was read in part, or answered this host's row with an error does not say the
+	// row is absent: #924's unknown, never "no worker reports".
+	for (const fleet of [{ hosts: [], unreachable: "ETIMEDOUT" }, { hosts: [], consumerStatus: [], incomplete: "2 rows not read in time" }, { hosts: [], consumerStatus: [], hostErrors: { build3: "WRONGTYPE" } }]) {
+		const c = capture();
+		await runDoctor({ ...seamEnv(), PI_WORKER_NAME: "build3" }, seamDeps(c.out, { readHosts: async () => fleet }));
+		assert.match(c.text(), /⚠ build3: Queue consumer health is unknown/, JSON.stringify(fleet));
+		assert.ok(!c.text().includes(DOCTOR_NO_WORKER_TEXT), JSON.stringify(fleet));
 	}
 });
 
