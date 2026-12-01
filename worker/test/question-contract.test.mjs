@@ -60,3 +60,60 @@ test("the two modes map to the runner's two env values", () => {
 	assert.deepEqual([...worker.QUESTION_MODES], ["resume", "fresh"]);
 	assert.deepEqual({ ...worker.AWAIT_INPUT_ENV_VALUES }, { resume: "1", fresh: "fresh" });
 });
+
+// --- issue #1165: the `choice` option and its named choices ---
+
+const CHOICES = [{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a review" }, { key: "skip", label: "Leave it" }];
+
+test("issue #1165: a choice ask carries 2 to 4 named choices, each label trimmed, and only a choice ask carries any", () => {
+	assert.deepEqual([...worker.QUESTION_OPTIONS], ["free-text", "approve-decline", "choice"]);
+	assert.deepEqual([worker.QUESTION_CHOICES_MIN, worker.QUESTION_CHOICES_MAX, worker.QUESTION_CHOICE_LABEL_MAX, worker.QUESTION_CHOICE_KEY_RE.source], [2, 4, 40, "^[a-z][a-z0-9-]{0,23}$"]);
+	assert.deepEqual(worker.normalizeAsk({ key: "triage", options: "choice", choices: CHOICES, question: "Fix, review or skip?" }), { key: "triage", cue: "input", options: "choice", choices: CHOICES, question: "Fix, review or skip?" });
+	assert.deepEqual(worker.normalizeAsk({ options: "choice", choices: [{ label: " Fix it now  ", key: "fix" }, { key: "a".repeat(24), label: "x".repeat(40) }] }).choices, [{ key: "fix", label: "Fix it now" }, { key: "a".repeat(24), label: "x".repeat(40) }], "trimmed, and the bounds are inclusive");
+	assert.equal(worker.normalizeAsk({ options: "choice", choices: [...CHOICES, { key: "later", label: "Later" }] }).choices.length, 4);
+	const refused = {
+		"one choice": { options: "choice", choices: CHOICES.slice(0, 1) },
+		"five choices": { options: "choice", choices: [...CHOICES, { key: "d", label: "d" }, { key: "e", label: "e" }] },
+		"no choices": { options: "choice" },
+		"choices without choice": { options: "free-text", choices: CHOICES },
+		"choices beside approve-decline": { options: "approve-decline", choices: CHOICES },
+		"choices with the default option": { choices: CHOICES },
+		"a key in capitals": { options: "choice", choices: [{ key: "Fix", label: "Fix" }, CHOICES[1]] },
+		"a key that starts with a digit": { options: "choice", choices: [{ key: "1st", label: "First" }, CHOICES[1]] },
+		"a key with an underscore": { options: "choice", choices: [{ key: "a_b", label: "A" }, CHOICES[1]] },
+		"a key of 25 characters": { options: "choice", choices: [{ key: "a".repeat(25), label: "A" }, CHOICES[1]] },
+		"two choices of one key": { options: "choice", choices: [CHOICES[0], { key: "fix", label: "Fix it later" }] },
+		"a label of 41 characters": { options: "choice", choices: [{ key: "fix", label: "x".repeat(41) }, CHOICES[1]] },
+		"a blank label": { options: "choice", choices: [{ key: "fix", label: "   " }, CHOICES[1]] },
+		"an empty label": { options: "choice", choices: [{ key: "fix", label: "" }, CHOICES[1]] },
+		"a label on two lines": { options: "choice", choices: [{ key: "fix", label: "Fix\nnow" }, CHOICES[1]] },
+		"a label with a line separator": { options: "choice", choices: [{ key: "fix", label: "Fix now" }, CHOICES[1]] },
+		"a label with a control byte": { options: "choice", choices: [{ key: "fix", label: "Fix\u0007" }, CHOICES[1]] },
+		"a label ending in a tab": { options: "choice", choices: [{ key: "fix", label: "Fix\t" }, CHOICES[1]] },
+		"a label with a bidirectional override": { options: "choice", choices: [{ key: "fix", label: "Fix‮now" }, CHOICES[1]] },
+		"a label that is not well formed": { options: "choice", choices: [{ key: "fix", label: "\ud800" }, CHOICES[1]] },
+		"a label that is not text": { options: "choice", choices: [{ key: "fix", label: 7 }, CHOICES[1]] },
+		"a choice without a label": { options: "choice", choices: [{ key: "fix" }, CHOICES[1]] },
+		"another field in a choice": { options: "choice", choices: [{ ...CHOICES[0], hint: "x" }, CHOICES[1]] },
+		"a choice that is a list": { options: "choice", choices: [["fix", "Fix"], CHOICES[1]] },
+		"choices that are not a list": { options: "choice", choices: { fix: "Fix", review: "Review" } },
+	};
+	for (const [why, ask] of Object.entries(refused)) assert.equal(worker.normalizeAsk(ask), null, why);
+	assert.equal(worker.normalizeChoices(null), null);
+	assert.equal(worker.questionChoiceLabel(" Fix "), "Fix");
+});
+
+test("issue #1165: the question file carries the choices through its digest, and the parser refuses a choice outside the contract", () => {
+	const ask = { key: "triage", cue: "decision", options: "choice", choices: CHOICES, question: "Fix, review or skip?" };
+	const text = worker.questionFileText({ ask, withdraw: [] });
+	assert.deepEqual(worker.parseQuestionFile(text), { version: 1, ask, withdraw: [] });
+	const relabelled = worker.questionFileText({ ask: { ...ask, choices: [CHOICES[0], CHOICES[1], { key: "skip", label: "Skip it" }] }, withdraw: [] });
+	assert.notEqual(worker.askDigestOf(relabelled), worker.askDigestOf(text), "the signed digest covers every label");
+	for (const choices of [CHOICES.slice(0, 1), [CHOICES[0], CHOICES[0]], [{ key: "fix", label: "x".repeat(41) }, CHOICES[1]]]) {
+		assert.equal(worker.parseQuestionFile(JSON.stringify({ version: 1, ask: { ...ask, choices }, withdraw: [] })), null, JSON.stringify(choices));
+	}
+	assert.equal(worker.parseQuestionFile(JSON.stringify({ version: 1, ask: { key: "k", options: "free-text", choices: CHOICES }, withdraw: [] })), null);
+	// A file of today's options is the same bytes it was before the option existed.
+	assert.equal(worker.questionFileText({ ask: { key: "k", cue: "decision", options: "free-text", question: "Which?" }, withdraw: [] }), '{"version":1,"ask":{"key":"k","cue":"decision","options":"free-text","question":"Which?"},"withdraw":[]}');
+	assert.equal(runner.normalizeAsk(ask) !== null && JSON.stringify(runner.normalizeAsk(ask)) === JSON.stringify(worker.normalizeAsk(ask)), true, "the runner's copy reads it the same");
+});

@@ -11,7 +11,9 @@ import {
 	QUESTION_PREFIX,
 	questionId,
 	questionItemKey,
+	questionChoicesOf,
 	questionKeys,
+	questionRecordVersionFor,
 } from "../src/question-record.mjs";
 import { FORGE_JOB_RETENTION_MS } from "../src/retention.mjs";
 
@@ -39,7 +41,7 @@ test("the id is a digest of the item, flow and key: the repository's case does n
 });
 
 test("a newer record reads as newer, a broken one as nothing, and the public shape carries no text or private field", () => {
-	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 2, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
+	assert.deepEqual(exposedQuestion(JSON.stringify({ version: 3, id: "a".repeat(64) })), { newer: true, id: "a".repeat(64) });
 	assert.equal(exposedQuestion("{"), null);
 	assert.equal(exposedQuestion(JSON.stringify({ version: 1, id: "x" })), null);
 	const record = { version: 1, id: "b".repeat(64), state: "open", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", key: "k", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "run-1", askedAt: AT, expiresAt: AT + 1, runs: ["run-1"], text: "PRIVATE", commentId: "42", continueJobJson: "{\"kind\":\"github\"}", sessionKey: "s" };
@@ -242,10 +244,92 @@ test("item checks are claimed across a fleet: a claimed id is not handed out aga
 test("a record of a newer version is read as newer and never changed", { skip }, async () => {
 	const { store, repo } = await setup();
 	const id = questionId(ask(repo));
-	await redis.set(keys.record(id), JSON.stringify({ version: 2, id, state: "open" }));
+	await redis.set(keys.record(id), JSON.stringify({ version: 3, id, state: "open" }));
 	assert.deepEqual(await store.read(id), { ok: true, newer: true, record: null });
 	assert.deepEqual(await store.publish(ask(repo)), { refused: "question-newer" });
 	assert.deepEqual(await store.withdraw({ id, cause: "operator", by: "h" }), { refused: "question-newer" });
 	await redis.set(keys.record(id), "{");
 	assert.deepEqual(await store.read(id), { refused: "state-invalid" });
+});
+
+// --- issue #1165: a choice question's record ---
+
+const CHOICES = [{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a review" }, { key: "skip", label: "Leave it" }];
+const choiceAsk = (repo, over = {}) => ask(repo, { key: "triage", cue: "decision", options: "choice", choices: CHOICES, text: "Fix, review or skip?", ...over });
+
+test("issue #1165: a choice record is written at version 2 and every other one stays at 1, never lowered once raised", { skip }, async () => {
+	const { store, clock, repo } = await setup();
+	assert.equal(questionRecordVersionFor({ options: "choice" }), 2);
+	assert.equal(questionRecordVersionFor({ options: "free-text" }), 1);
+	const plain = await store.publish(ask(repo));
+	assert.equal(plain.record.version, 1, "a record of today's content stays at 1, so an older console reads it");
+	assert.equal(JSON.parse(await redis.get(keys.record(plain.record.id))).version, 1);
+	// A version 1 record asked again as a choice question becomes version 2, with its choices.
+	const first = await store.publish(choiceAsk(repo, { options: "free-text", choices: undefined }));
+	assert.equal(first.record.version, 1);
+	clock.set(AT + 60_000);
+	const again = await store.publish(choiceAsk(repo, { runId: "run-2" }));
+	assert.equal(again.role, "re-asked");
+	assert.equal(again.record.version, 2);
+	assert.deepEqual(again.record.choices, CHOICES);
+	const stored = JSON.parse(await redis.get(keys.record(again.record.id)));
+	assert.equal(stored.version, 2);
+	assert.deepEqual(stored.choices, CHOICES);
+	// Asked once more without a choice: its choices go, its version stays (an older console never reads it again).
+	const plainAgain = await store.publish(choiceAsk(repo, { runId: "run-3", options: "free-text", choices: undefined }));
+	assert.equal(plainAgain.record.version, 2);
+	assert.equal(plainAgain.record.choices, undefined);
+	assert.equal(JSON.parse(await redis.get(keys.record(again.record.id))).choices, undefined);
+	// A record that opens as a choice question is version 2 from the start, and reads back.
+	const opened = await store.publish(choiceAsk(repo, { key: "second" }));
+	assert.equal(opened.role, "opened");
+	assert.equal(opened.record.version, 2);
+	assert.deepEqual((await store.read(opened.record.id)).record.choices, CHOICES);
+	assert.equal((await store.readMany([opened.record.id, plain.record.id])).ok, true, "a console of this release reads both");
+});
+
+test("issue #1165: a choice question is answered with a key it lists at that generation, and only it takes a choice", { skip }, async () => {
+	const { store, clock, repo } = await setup();
+	const { record } = await store.publish(choiceAsk(repo));
+	const answer = (decisionId, over = {}) => store.answer({ id: record.id, generation: 1, decisionId, actor: { kind: "forge", id: "h1" }, choice: "fix", text: "/choose fix", continuation: `cont-${decisionId}`, ...over });
+	assert.deepEqual(await answer("j-1", { choice: "later" }), { refused: "question-choice-invalid" }, "a key the question does not list");
+	assert.deepEqual(await answer("j-1", { choice: null, text: "fix it" }), { refused: "question-choice-invalid" }, "text alone does not answer a choice question");
+	assert.deepEqual(await answer("j-1", { choice: "Fix" }), { refused: "answer-invalid" }, "a key outside the pattern never reaches the script");
+	assert.deepEqual(await answer("j-1", { decision: "approved" }), { refused: "answer-invalid" }, "a decision and a choice together");
+	clock.set(AT + 60_000);
+	await store.publish(choiceAsk(repo, { runId: "run-2", choices: [CHOICES[1], CHOICES[2]] }));
+	assert.deepEqual(await answer("j-1"), { refused: "question-stale" }, "the generation the page drew");
+	assert.deepEqual(await answer("j-1", { generation: 2 }), { refused: "question-choice-invalid" }, "fix was dropped when it was asked again");
+	const answered = await answer("j-1", { generation: 2, choice: "review", text: "/choose review" });
+	assert.equal(answered.ok, true);
+	assert.equal(answered.record.answer.choice, "review");
+	assert.equal(answered.record.answer.decision, undefined);
+	assert.equal(JSON.parse(await redis.get(keys.record(record.id))).answer.choice, "review");
+	// An approve-decline record takes no choice, a free-text one neither.
+	for (const options of ["approve-decline", "free-text"]) {
+		const other = await store.publish(ask(repo, { key: `other-${options}`, options }));
+		assert.deepEqual(await store.answer({ id: other.record.id, generation: 1, decisionId: `j-${options}`, actor: { kind: "forge", id: "h1" }, choice: "fix", text: "/choose fix", continuation: "c" }), { refused: "question-choice-invalid" }, options);
+	}
+});
+
+test("issue #1165: the public shape carries the choice keys alone, an operator's read the labels, and a record that breaks the rule reads as nothing", () => {
+	const base = { version: 2, id: "c".repeat(64), state: "answered", mode: "fresh", kind: "github", repo: "o/r", target: { type: "issue", number: 1 }, flow: "f", key: "triage", cue: "decision", options: "choice", choices: CHOICES, generation: 1, askCount: 1, askedRunId: "run-1", askedAt: AT, expiresAt: AT + 1, runs: ["run-1"], text: "PRIVATE", answer: { decisionId: "d", actor: { kind: "forge", id: "h" }, text: "/choose fix", choice: "fix", at: AT, continuation: "c" } };
+	const exposed = exposedQuestion(JSON.stringify(base));
+	assert.deepEqual(exposed.choices, CHOICES);
+	const shown = publicQuestion(exposed);
+	assert.deepEqual(shown.choiceKeys, ["fix", "review", "skip"]);
+	assert.equal(shown.answer.choice, "fix");
+	for (const label of CHOICES.map((c) => c.label)) assert.equal(JSON.stringify(shown).includes(label), false, label);
+	assert.deepEqual(questionChoicesOf(exposed), CHOICES);
+	assert.equal(questionChoicesOf({ ...exposed, options: "free-text" }), null);
+	assert.equal(publicQuestion(exposedQuestion(JSON.stringify({ ...base, options: "free-text", choices: undefined, answer: undefined }))).choiceKeys, undefined);
+	const broken = {
+		"a choice record at version 1": { version: 1 },
+		"a choice record without choices": { choices: undefined },
+		"choices on a free-text record": { options: "free-text", answer: undefined },
+		"one choice": { choices: CHOICES.slice(0, 1), answer: undefined },
+		"an answer naming a key it does not list": { answer: { ...base.answer, choice: "later" } },
+	};
+	for (const [why, over] of Object.entries(broken)) assert.equal(exposedQuestion(JSON.stringify({ ...base, ...over })), null, why);
+	assert.deepEqual(exposedQuestion(JSON.stringify({ ...base, version: 3 })), { newer: true, id: base.id }, "a version above 2 is newer");
 });

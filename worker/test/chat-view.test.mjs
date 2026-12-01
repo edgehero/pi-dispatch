@@ -419,6 +419,32 @@ test("issue #917: an open fresh question is answered on its record through quest
 	}
 });
 
+test("issue #1165: an open choice question takes /choose and one of its keys, on its record in fresh mode and as the parked run's answer in resume mode", async () => {
+	const QID = "b".repeat(64);
+	for (const [mode, want] of [["fresh", ["question-answer", { questionId: QID, generation: 3, decision: "choice", choice: "review" }]], ["resume", ["parked-answer", { jobId: "j1", choice: "review" }]]]) {
+		const client = fakeClient({ act: async (_name, _body, { confirm }) => (await confirm()) ? { ok: true, result: { jobIds: ["gh-console-1"] } } : { declined: true } });
+		let screen;
+		const terminal = new FakeTerminal(160, 24);
+		const info = { run: { jobId: "j1" }, state: "finished", mode: "reply", question: { id: QID, mode, state: "open", options: "choice", choiceKeys: ["fix", "review", "skip"], generation: 3, cue: "decision" } };
+		const view = runReplyView({ proc: fakeProc(), client, info, who: { role: "operator" }, question: { pointer: "Read the question on its issue." }, pi, terminal, theme: plain, onScreen: (s) => (screen = s) });
+		assert.match(drawn(screen, 160).join("\n"), /Type \/choose and one of the question's keys \(fix, review, skip\)/);
+		for (const typed of ["review it", "/choose later", "/approve"]) {
+			screen.editor.setText(typed);
+			terminal.type("\r");
+			await tick();
+			assert.match(drawn(screen, 160).join("\n"), /This question takes \/choose and one of its keys: fix, review, skip\./, typed);
+			assert.equal(client.calls.act.length, 0, `${mode}: nothing is sent for ${typed}`);
+			screen.editor.setText("");
+		}
+		screen.editor.setText("/choose review");
+		terminal.type("\r");
+		await tick();
+		terminal.type("y");
+		assert.equal((await view).answered, true);
+		assert.deepEqual(client.calls.act.map((c) => [c.name, c.body]), [want], mode);
+	}
+});
+
 test("questionOf: a viewer or a missing transcript points at the forge; an operator gets the last assistant entry", async () => {
 	const info = { run: { jobId: "j1" }, forgeLink: "https://github.com/o/r/issues/7", transcript: { exists: true } };
 	assert.deepEqual(await questionOf({ client: fakeClient(), info, who: { role: "viewer" } }), { pointer: "The question is on https://github.com/o/r/issues/7" });

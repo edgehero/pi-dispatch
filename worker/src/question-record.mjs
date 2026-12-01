@@ -20,7 +20,8 @@
  * Asking again (`publish`) updates the same record: a new generation, one more ask, the newest run and text. Nothing
  * piles up, and the fixed "how to answer" comment is the caller's to post only when a record OPENS.
  *
- * Text and the commented question's id are private: stored here, scrubbed, and never in a run record, a log or an index.
+ * Text, a choice's label (issue #1165) and the commented question's id are private: stored here, scrubbed, and never in
+ * a run record, a log or an index.
  * `continueJob` (fresh mode) is the asking job's data, worker-authored, kept as a JSON string so the script's JSON codec
  * never rewrites a number or an empty list in it, bounded at 128 KiB. Methods return `{ ok, ... }`, `{ refused }` or
  * `{ error }`; a read of a missing record is `{ ok: true, record: null }`. A record of a newer version reads as
@@ -28,10 +29,23 @@
  */
 import { createHash } from "node:crypto";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
-import { QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
+import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 
-export const QUESTION_RECORD_VERSION = 1;
+/**
+ * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
+ * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
+ */
+export const QUESTION_RECORD_VERSION = 2;
+/**
+ * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
+ * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
+ */
+export const QUESTION_OPTION_VERSIONS = Object.freeze({ choice: 2 });
+/** The version a record of these fields needs: the highest its options need, else 1. */
+export function questionRecordVersionFor({ options } = {}) {
+	return typeof options === "string" && Object.hasOwn(QUESTION_OPTION_VERSIONS, options) ? QUESTION_OPTION_VERSIONS[options] : 1;
+}
 export const QUESTION_PREFIX = "run:question:";
 export const QUESTION_RECORD_PREFIX = `${QUESTION_PREFIX}q:`;
 export const QUESTION_ITEM_PREFIX = `${QUESTION_PREFIX}item:`;
@@ -124,7 +138,15 @@ function normalizedAsk(ask) {
 	if (ask.commentId !== undefined && !/^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$/.test(ask.commentId)) return null;
 	if (ask.triggerIndex !== undefined && (!Number.isSafeInteger(ask.triggerIndex) || ask.triggerIndex < 0)) return null;
 	if (ask.configDigest !== undefined && !ID.test(ask.configDigest)) return null;
-	const out = { ...item, flow: ask.flow, key: ask.key, cue: ask.cue, options: ask.options, mode: ask.mode, runId: ask.runId, at: ask.at };
+	// Issue #1165: a `choice` question's choices come with it and only with it; each label is model text, scrubbed as the
+	// question is.
+	const choices = ask.options === "choice" ? normalizeChoices(ask.choices) : null;
+	if ((ask.options === "choice") !== (choices !== null) || (ask.options !== "choice" && ask.choices !== undefined)) return null;
+	const out = { ...item, flow: ask.flow, key: ask.key, cue: ask.cue, options: ask.options, mode: ask.mode, runId: ask.runId, at: ask.at, needed: questionRecordVersionFor(ask) };
+	if (choices !== null) {
+		out.choices = normalizeChoices(choices.map((choice) => ({ key: choice.key, label: scrubAnswerText(choice.label) })));
+		if (out.choices === null) return null;
+	}
 	if (ask.projectId !== undefined) out.projectId = ask.projectId;
 	if (ask.azure !== undefined) out.azure = ask.azure;
 	if (typeof ask.text === "string") out.text = scrubAnswerText(ask.text);
@@ -155,8 +177,8 @@ local function decode(raw)
  if not raw then return nil, nil end
  local valid, v = pcall(cjson.decode, raw)
  if not valid or type(v) ~= 'table' then return nil, 'state-invalid' end
- if type(v.version) == 'number' and v.version > 1 then return nil, 'question-newer' end
- if v.version ~= 1 then return nil, 'state-invalid' end
+ if type(v.version) == 'number' and v.version > ${QUESTION_RECORD_VERSION} then return nil, 'question-newer' end
+ if type(v.version) ~= 'number' or v.version < 1 or v.version ~= math.floor(v.version) then return nil, 'state-invalid' end
  return v, nil
 end
 local function unindex(id)
@@ -190,7 +212,11 @@ if op == 'publish' then
  else
   r = {version = 1, id = p.id, state = 'open', generation = 1, askCount = 1, runs = {}, firstAskedAt = at, openedAt = at}; role = 'opened'
  end
- for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue'}) do r[f] = p[f] end
+ -- The version the ask needs (issue #1165), never lowered: a record a choice made 2 stays 2 when it is asked again
+ -- without one, so a release reads the same record the same way whatever its latest ask was.
+ local needed = tonumber(p.needed) or 1
+ if r.version < needed then r.version = needed end
+ for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
  local runs = {p.runId}
  for _, id in ipairs(r.runs or {}) do if #runs < keep and id ~= p.runId then table.insert(runs, id) end end
@@ -236,8 +262,16 @@ if op == 'answer' then
  if r.state ~= 'open' then return {'refused', 'question-closed'} end
  if r.generation ~= p.generation then return {'refused', 'question-stale'} end
  if r.mode ~= 'fresh' then return {'refused', 'question-mode'} end
+ -- Issue #1165: a choice question takes one of the choices it lists at this generation, and only it takes a choice.
+ local chosen = type(p.choice) == 'string' and p.choice ~= '' and p.choice or nil
+ if r.options == 'choice' then
+  local listed = false
+  for _, c in ipairs(type(r.choices) == 'table' and r.choices or {}) do if c.key == chosen then listed = true end end
+  if not listed then return {'refused', 'question-choice-invalid'} end
+ elseif chosen then return {'refused', 'question-choice-invalid'} end
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
+ if chosen then r.answer.choice = chosen end
  -- Waiting for its continuation: due at claimBy (then 'unclaimed'), and on the check schedule, where the sweep queues
  -- the continuation again under its own id. The decision key finds the record from the answering job's id on a retry.
  unindex(r.id); redis.call('ZADD', KEYS[4], r.answer.claimBy, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
@@ -304,9 +338,15 @@ export function exposedQuestion(raw) {
 	}
 	if (!record || typeof record !== "object") return null;
 	if (Number.isSafeInteger(record.version) && record.version > QUESTION_RECORD_VERSION) return { newer: true, id: ID.test(record.id ?? "") ? record.id : null };
-	if (record.version !== QUESTION_RECORD_VERSION || !ID.test(record.id ?? "") || !QUESTION_STATES.includes(record.state) || !questionItemOf(record) || !word(record.flow, 200) || !QUESTION_KEY_RE.test(record.key ?? "") || !QUESTION_CUES.includes(record.cue) || !QUESTION_OPTIONS.includes(record.options) || !QUESTION_MODES.includes(record.mode)) return null;
+	// A version below what the record's own content needs was not written by this build's publish (issue #1165).
+	if (!Number.isSafeInteger(record.version) || record.version < questionRecordVersionFor(record) || !ID.test(record.id ?? "") || !QUESTION_STATES.includes(record.state) || !questionItemOf(record) || !word(record.flow, 200) || !QUESTION_KEY_RE.test(record.key ?? "") || !QUESTION_CUES.includes(record.cue) || !QUESTION_OPTIONS.includes(record.options) || !QUESTION_MODES.includes(record.mode)) return null;
 	if (!Number.isSafeInteger(record.generation) || record.generation < 1 || !Number.isSafeInteger(record.askCount) || record.askCount < 1 || !RUN_ID.test(record.askedRunId ?? "") || !instant(record.askedAt) || !instant(record.expiresAt)) return null;
+	// Issue #1165: a choice record's choices as the contract holds them, its answer one of them; no other record has either.
+	const choices = record.options === "choice" ? normalizeChoices(record.choices) : null;
+	if ((record.options === "choice") !== (choices !== null) || (record.options !== "choice" && record.choices !== undefined)) return null;
+	if (record.answer?.choice !== undefined && !choices?.some((c) => c.key === record.answer.choice)) return null;
 	const out = { ...record, runs: Array.isArray(record.runs) ? record.runs.filter((id) => RUN_ID.test(id ?? "")) : [] };
+	if (choices !== null) out.choices = choices;
 	delete out.continueJobJson;
 	if (typeof record.continueJobJson === "string") {
 		try {
@@ -318,15 +358,30 @@ export function exposedQuestion(raw) {
 	return out;
 }
 
-/** The fields a console may show: no text, no comment id, no continuation data, no session key. */
+/**
+ * The fields a console may show: no text, no comment id, no continuation data, no session key. A choice question's
+ * choices by their keys alone (`choiceKeys`, issue #1165): a label is model text, private like the question, and only an
+ * operator's read carries it (`questionChoicesOf`).
+ */
 export function publicQuestion(record) {
 	if (!record || record.newer === true) return record?.newer === true ? { newer: true, id: record.id ?? null } : null;
 	return {
 		id: record.id, state: record.state, mode: record.mode, kind: record.kind, repo: record.repo, target: { ...record.target }, flow: record.flow, cue: record.cue, options: record.options,
+		...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
 		generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [...record.runs],
-		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
+		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
 	};
+}
+
+/**
+ * A choice question's choices with their labels (issue #1165), `[{ key, label }]`, or null for any other record: an
+ * operator's read only (the run page's private copy, Parked's buttons), never a viewer's, an agent's or a log's.
+ */
+export function questionChoicesOf(record) {
+	if (!record || record.newer === true || record.options !== "choice") return null;
+	const choices = normalizeChoices(record.choices);
+	return choices === null ? null : choices.map((choice) => ({ ...choice }));
 }
 
 /** Methods return `{ ok, ... }`, `{ refused }` or `{ error }` (a code only, never a value). */
@@ -386,9 +441,13 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			} catch {}
 			return { ...out, role: result[2], superseded: Array.isArray(superseded) ? superseded.filter((x) => ID.test(x)) : [] };
 		}),
-		answer: ({ id, generation, decisionId, actor, decision = null, text = "", continuation } = {}) => {
-			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || !RUN_ID.test(continuation ?? "") || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
-			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", text: scrubAnswerText(text), continuation, decisionKey: keys.decision(decisionId) });
+		/**
+		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one
+		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation), else text alone.
+		 */
+		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", continuation } = {}) => {
+			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || !RUN_ID.test(continuation ?? "") || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
+			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), continuation, decisionKey: keys.decision(decisionId) });
 		},
 		/**
 		 * The record a job already answered (`answer.decisionId === decisionId`), found by the answering job's id even though

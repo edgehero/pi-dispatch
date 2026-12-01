@@ -473,6 +473,18 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a question can offer named choices, answered by a button or `/choose` (#1165)
+
+A skill's question can take `options: "choice"` with 2 to 4 named choices, answered by a console button or by
+`/choose <key>` on the forge ([questions](questions.md#worked-example-fix-review-or-skip)). The worker and the job image
+release together, and the console with them for the buttons. The receiver and the poller have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job image | No new capability. A runner of this release offers `choice` only where its worker sets `PI_QUESTION_CHOICE=1`, which a worker of this release writes beside every `PI_AWAIT_INPUT`; an older runner ignores the variable and offers the two options it knows, so a derived image offers the choice once it is rebuilt. |
+| Valkey keys | A `choice` question's record in `run:question:q:<id>` is `version: 2`, with its `choices` and, once answered, `answer.choice`; every other record stays at 1. A record once at 2 stays at 2 when it is asked again without a choice. An answer rule's row for a resume-mode choice question's park (`answerer:meta:*`) holds the new pass reason `choice-question`, and no draft job is started for it. Nothing to move. |
+| Mixed versions | Release the worker and the job image together, then the console. An older console does not show a `choice` question: it skips a version 2 record as one a newer release wrote, so its Parked page and Needs you leave the question out, and its trigger edit preview's question counts become floors while one is open. An older worker picks up a `/choose <key>` comment as an ordinary comment job, and holds a console answer to a choice question as `newer-release` until a worker of this release takes it. An older console does not read an answer rule's row holding `choice-question`: it leaves that row out of its answer-rule results and reads them as partial. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)

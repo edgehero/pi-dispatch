@@ -3355,9 +3355,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// a newer release's record) is logged, the park completes as it always did, and the run record names no question,
 				// so every surface judges the park by the later-run rule.
 				let questionFacts = null;
+				// Issue #1165: the answer option the run's verified ask named, which the answer rule reads below (a choice
+				// question takes no draft). Null where no verified file was handed over.
+				let askedOptions = null;
 				if (job.awaitInput === true && deps.questionRuntime) {
 					const handoff = typeof askDigest === "string" ? readQuestionHandoff({ dir: prepared.session?.hostDir ?? prepared.live?.hostDir ?? join(prepared.jobDir, "session"), digest: askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined }) : null;
 					if (handoff?.refused && handoff.refused !== "question-file-missing") log("question_file_refused", { reason: handoff.refused });
+					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
 					questionFacts = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
 					if (questionFacts.failed && askMode === "resume") {
@@ -3395,7 +3399,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (parked) await Promise.resolve().then(releaseParkedWindow).catch(() => {});
 				const taken = parked ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
 				if (parked && !approvalParked && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
-					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }).catch(() => log("answer_draft_enqueue_unavailable", {}));
+					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
 				}
 				// `taken` "other": a reply that got in between the release and the take already is the resumed job, so the
 				// comment says the run continues there too, never "Reply here" (review round 2).

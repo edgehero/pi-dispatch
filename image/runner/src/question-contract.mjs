@@ -9,7 +9,8 @@
  *
  * WHY CLOSED WORDS. What the console shows for a question (its cue, "Awaiting owner decision") is fixed per cue here, so
  * no model text ever reaches a console surface: a skill picks one of four cues, never a sentence. The question itself is
- * model text, kept private (a scrubbed copy in the worker's store, shown escaped to an operator on the run page only).
+ * model text, kept private (a scrubbed copy in the worker's store, shown escaped to an operator on the run page only),
+ * and so is a choice's label (issue #1165: an operator's buttons and run page show it escaped, a viewer never).
  */
 import { createHash } from "node:crypto";
 
@@ -27,9 +28,23 @@ export const QUESTION_CUE_WORDS = Object.freeze({
 });
 export const QUESTION_DEFAULT_CUE = "input";
 
-/** How a person answers: any text, or only `/approve` and `/decline [reason]`. The first is the default. */
-export const QUESTION_OPTIONS = Object.freeze(["free-text", "approve-decline"]);
+/**
+ * How a person answers: any text, only `/approve` and `/decline [reason]`, or one of the question's named choices
+ * (`/choose <key>`, issue #1165). The first is the default. A member added here is a value an older build refuses in the
+ * question record, so it needs a record version rule (`questionRecordVersionFor`, DES-STORE-VERSION-WHEN-NEEDED).
+ */
+export const QUESTION_OPTIONS = Object.freeze(["free-text", "approve-decline", "choice"]);
 export const QUESTION_DEFAULT_OPTIONS = "free-text";
+
+/**
+ * A `choice` question's named choices (issue #1165): 2 to 4, each a key a person answers with (`/choose <key>`, or the
+ * console's button) and a label of one line. The label is model text, kept private like the question; the key is what
+ * binds. Widening any bound is a value an older build refuses, so it needs a record version rule too.
+ */
+export const QUESTION_CHOICE_KEY_RE = /^[a-z][a-z0-9-]{0,23}$/;
+export const QUESTION_CHOICES_MIN = 2;
+export const QUESTION_CHOICES_MAX = 4;
+export const QUESTION_CHOICE_LABEL_MAX = 40;
 
 /** The question's private copy, in characters, and the most keys one run may withdraw. */
 export const QUESTION_TEXT_MAX = 4000;
@@ -45,6 +60,8 @@ export const QUESTION_FILE_VERSION = 1;
 export const QUESTION_FILE_MAX_BYTES = 65536;
 
 const COMMENT_ID_RE = /^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$/;
+// A label is one line a button shows: no control character, no line or paragraph separator, no bidirectional override.
+const LABEL_REFUSED_RE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
 const has = (list, value) => typeof value === "string" && list.includes(value);
 
 /** The words a cue shows, or null for one outside the list (a newer release's cue reads as unknown, never as text). */
@@ -58,20 +75,49 @@ export function questionTextValid(text) {
 }
 
 /**
- * One ask, normalized: `{ key, cue, options, question?, questionCommentId? }` with each default filled in, or null when
- * any field is outside the contract or an unknown field is present. `question` is required when `requireQuestion`.
+ * A choice's label, trimmed, or null when it is not one: 1 to QUESTION_CHOICE_LABEL_MAX characters once trimmed, on one
+ * line, with no control or bidirectional character, well formed. Trimmed as the question is judged (blank is refused).
+ */
+export function questionChoiceLabel(label) {
+	if (typeof label !== "string" || (typeof label.isWellFormed === "function" && !label.isWellFormed()) || LABEL_REFUSED_RE.test(label)) return null;
+	const trimmed = label.trim();
+	return trimmed !== "" && trimmed.length <= QUESTION_CHOICE_LABEL_MAX ? trimmed : null;
+}
+
+/**
+ * A `choice` question's list, normalized: QUESTION_CHOICES_MIN to QUESTION_CHOICES_MAX `{ key, label }` with distinct
+ * keys and each label trimmed, or null for anything else (another field in a choice, a key outside the pattern).
+ */
+export function normalizeChoices(list) {
+	if (!Array.isArray(list) || list.length < QUESTION_CHOICES_MIN || list.length > QUESTION_CHOICES_MAX) return null;
+	const out = [];
+	for (const choice of list) {
+		if (choice === null || typeof choice !== "object" || Array.isArray(choice) || Object.keys(choice).some((field) => field !== "key" && field !== "label")) return null;
+		const label = questionChoiceLabel(choice.label);
+		if (typeof choice.key !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice.key) || label === null || out.some((c) => c.key === choice.key)) return null;
+		out.push({ key: choice.key, label });
+	}
+	return out;
+}
+
+/**
+ * One ask, normalized: `{ key, cue, options, choices?, question?, questionCommentId? }` with each default filled in, or
+ * null when any field is outside the contract or an unknown field is present. `question` is required when
+ * `requireQuestion`. `choices` comes with `options: "choice"` and only with it (issue #1165).
  */
 export function normalizeAsk(ask, { requireQuestion = false } = {}) {
 	if (ask === null || typeof ask !== "object" || Array.isArray(ask)) return null;
-	if (Object.keys(ask).some((key) => !["key", "cue", "options", "question", "questionCommentId"].includes(key))) return null;
+	if (Object.keys(ask).some((key) => !["key", "cue", "options", "choices", "question", "questionCommentId"].includes(key))) return null;
 	const key = ask.key ?? QUESTION_DEFAULT_KEY;
 	const cue = ask.cue ?? QUESTION_DEFAULT_CUE;
 	const options = ask.options ?? QUESTION_DEFAULT_OPTIONS;
 	if (typeof key !== "string" || !QUESTION_KEY_RE.test(key) || !has(QUESTION_CUES, cue) || !has(QUESTION_OPTIONS, options)) return null;
+	const choices = options === "choice" ? normalizeChoices(ask.choices) : null;
+	if ((options === "choice") !== (choices !== null) || (options !== "choice" && ask.choices !== undefined)) return null;
 	if (ask.question !== undefined && !questionTextValid(ask.question)) return null;
 	if (requireQuestion && ask.question === undefined) return null;
 	if (ask.questionCommentId !== undefined && (typeof ask.questionCommentId !== "string" || !COMMENT_ID_RE.test(ask.questionCommentId))) return null;
-	return { key, cue, options, ...(ask.question !== undefined ? { question: ask.question } : {}), ...(ask.questionCommentId !== undefined ? { questionCommentId: ask.questionCommentId } : {}) };
+	return { key, cue, options, ...(choices !== null ? { choices } : {}), ...(ask.question !== undefined ? { question: ask.question } : {}), ...(ask.questionCommentId !== undefined ? { questionCommentId: ask.questionCommentId } : {}) };
 }
 
 /** The withdraw list, normalized (distinct, each a key, at most QUESTION_WITHDRAW_MAX), or null when it is not one. */

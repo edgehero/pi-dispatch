@@ -1036,4 +1036,9 @@ test("issue #917: a park that names a question is answered by its record, never 
   // terminal chat and an agent's read) as on the run page.
   const again = await runConsole(withQuestion({ question: { id: QID, state: "open", mode: "resume", cue: "input", options: "free-text", generation: 2, askCount: 1, runs: ["gh-later", "gh-q"] } }));
   assert.equal((await again.get("/api/run?id=gh-q")).json().question.state, "asked-again");
+  // Issue #1165: a choice question's keys ride the run API, so the terminal's reply view names what `/choose` takes; its
+  // labels never do, even where the read handed them over.
+  const choice = await runConsole(withQuestion({ question: { id: QID, state: "open", mode: "resume", cue: "decision", options: "choice", choiceKeys: ["fix", "skip"], choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], generation: 1, askCount: 1 } }));
+  const said = (await choice.get("/api/run?id=gh-q")).json().question;
+  assert.deepEqual(said, { id: QID, role: "ask", mode: "resume", cue: "decision", options: "choice", choiceKeys: ["fix", "skip"], state: "open", generation: 1, askCount: 1 });
 });

@@ -5,7 +5,7 @@ The question shows in the console, purple, with fixed words ("Awaiting owner dec
 the flow withdraws it, the item closes or merges, it expires after 30 days, or the trigger that asked changes.
 
 This page is the whole feature: the two modes, how to arm them, what the agent calls, how a person answers on each
-forge and in the console, and a worked example for a review skill.
+forge and in the console, and two worked examples: a review skill that asks the owner, and a choice between three paths.
 
 ## Two modes
 
@@ -36,12 +36,15 @@ it. Then it calls `await_human_input` on its own, as the only tool call in its m
 |---|---|
 | `key` | The question's name: lower case letters, digits and dashes, 48 at most, `default` when left out. Asking again under the same key updates the open question rather than adding another. |
 | `cue` | The words the console shows: `input` (Awaiting input), `decision` (Awaiting decision), `owner-decision` (Awaiting owner decision) or `information` (Awaiting information). |
-| `options` | `free-text`, or `approve-decline` when only `/approve` or `/decline [reason]` answers it. |
+| `options` | `free-text`; `approve-decline` when only `/approve` or `/decline [reason]` answers it; or `choice` when one of the named choices in `choices` answers it. |
+| `choices` | With `options: "choice"` only: 2 to 4 choices, each `{ key, label }`. A key is lower case letters, digits and dashes, 24 at most, and no two are the same; a label is one line of at most 40 characters, the words a console button shows. A worker of this release offers the option; on an older worker's job the agent is not offered it. |
 | `question` | A private copy of the question, at most 4,000 characters. Required in fresh mode: the next run knows only what it says. |
 | `questionCommentId` | The posted comment's id, when the forge returned one (see below). |
 
-The console never shows model text: it shows the cue's fixed words. The private copy is kept in the worker's store,
-cleaned of the job's secrets, and shown escaped to an operator on the run page of the run that asked.
+The console never shows model text to a viewer: it shows the cue's fixed words. The private copy is kept in the
+worker's store, cleaned of the job's secrets, and shown escaped to an operator on the run page of the run that asked. A
+choice's label is model text too: kept and cleaned the same way, and shown escaped to an operator only, on the Parked
+page's buttons and the run page.
 
 `withdraw_question({ key })` says the item no longer needs a question this flow asked in an earlier run, for example
 because the change it asked about was fixed. It does not end the run, and it counts only when the run ends normally: a
@@ -73,6 +76,9 @@ An answer is an ordinary comment that starts the item's comment trigger, so it p
   Its text without the phrase becomes the new run's input.
 - **Approve or decline**: only `<phrase> /approve` or `<phrase> /decline [reason]` answers it. Any other request on the
   item runs as it would have.
+- **Choice**: only `<phrase> /choose <key>`, alone, with a key the question lists, answers it. `/approve`, `/decline`, a
+  key it does not list and any other request on the item run as they would have, and `/choose` never answers a question
+  of another option.
 
 The first answer wins. Once a question is answered it is no longer open, so a later reply on the item answers nothing:
 it runs as the ordinary comment job it is, like any other request. Only a true race gets the fixed comment
@@ -96,7 +102,7 @@ withdraw or its expiry.
 ## Answering in the console and the terminal
 
 The Parked page lists every open question with its cue, how often it was asked, the run that asked and the item. An
-operator answers it there (an answer box, or Preview approval and Preview decline) or withdraws it, each through a
+operator answers it there (an answer box, Preview approval and Preview decline, or a button per choice) or withdraws it, each through a
 preview and a Confirm, recorded in the audit log. The preview shows the cap of the run the answer starts. A viewer sees
 the questions and cannot answer. No agent tool can answer or withdraw a question.
 
@@ -107,8 +113,8 @@ so before Confirm. Leave anything private out of a console answer, as you would 
 The console reads the newest 200 open questions. Past that, the Parked page and Needs you say how many more are open and
 not shown, and count them.
 
-`pi-dispatch chat <run-id>` on the run that asked opens the reply view for an open fresh question; type the answer, or
-`/approve` or `/decline [reason]`, and Enter previews it ([chat.md](chat.md)).
+`pi-dispatch chat <run-id>` on the run that asked opens the reply view for an open fresh question; type the answer,
+`/approve` or `/decline [reason]`, or `/choose <key>` for a choice question, and Enter previews it ([chat.md](chat.md)).
 
 Where a question shows ([console.md](console.md)):
 
@@ -118,7 +124,7 @@ Where a question shows ([console.md](console.md)):
 - **The Parked page**: as above.
 - **The run page**: a Question card says what the question's record says now (open; answered and continued as a run;
   replaced by a newer one; withdrawn and by whom; closed because the item merged or closed; expired), and the private
-  copy for an operator.
+  copy for an operator, with a choice question's choices and the one taken.
 
 `pi-dispatch status --target owner/repo#12` lists the item's open questions beside its jobs.
 
@@ -204,6 +210,59 @@ In the skill:
 A push while the owner thinks re-runs the review: it asks again under the same key, which updates the one question
 and posts no comment. A merge closes the question within half an hour: the worker reads each open question's item at
 most that often.
+
+## Worked example: fix, review or skip
+
+A review skill finds that a migration fails and lets the owner pick what happens next. It runs under a fresh-mode
+trigger like the one above. It posts what it found on the pull request, naming each choice's key so a reply can use it,
+then calls:
+
+```
+await_human_input({
+  key: "next-step",
+  cue: "decision",
+  options: "choice",
+  choices: [
+    { key: "fix", label: "Fix it in this pull request" },
+    { key: "review", label: "Ask for a review first" },
+    { key: "skip", label: "Leave it for now" }
+  ],
+  question: "The migration fails on the payments table. Fix it in this pull request, ask for a review first, or leave it for now?"
+})
+```
+
+The worker posts the fixed comment for a choice question: reply with the comment phrase, `/choose` and one of the keys
+the question names.
+
+- **In the console**: the Parked page shows the question, "Awaiting decision", with three buttons: "Fix it in this pull
+  request", "Ask for a review first" and "Leave it for now". Each opens a preview that names the choice and the cap of the
+  run it starts; Confirm queues the answer, which is posted on the pull request as `/choose fix`, under the operator's
+  token name. A viewer sees "Awaiting decision" and no buttons.
+- **On the forge**: a comment `@pi /choose fix` answers it. `@pi /approve`, `@pi /choose later` (no choice of that
+  key) or any other comment runs as the ordinary comment job it is.
+- **The new run** reads the answer in `/job/event.json` (trimmed here):
+
+  ```json
+  {
+    "comment": { "body": "/choose fix" },
+    "question": {
+      "key": "next-step",
+      "cue": "decision",
+      "options": "choice",
+      "text": "The migration fails on the payments table. Fix it in this pull request, ask for a review first, or leave it for now?",
+      "choice": { "key": "fix", "label": "Fix it in this pull request" },
+      "askedRunId": "gh-review-2f6a"
+    }
+  }
+  ```
+
+  and acts on `question.choice.key`. Read the key, not the label: the key is what the person chose, the label only the
+  words the button showed. The prompt's question block says the same, the label fenced as the question is.
+
+In resume mode the same question resumes the saved conversation: a console button sends `Chosen: fix (Fix it in this
+pull request)` as the reply, and on the forge any reply resumes it, `/choose fix` among them. An answer rule
+([answer-rules](answer-rules.md)) starts no draft for a choice question in either mode: the pick is a person's, and
+its park passes as `choice-question` before anything is spent.
 
 ## Reasons
 

@@ -6,7 +6,9 @@ import { parseUsdMicros } from "./money.mjs";
 
 export const ANSWER_CATEGORIES = Object.freeze(["convention", "how-to", "decided"]);
 export const ANSWER_CLASSIFICATIONS = Object.freeze([...ANSWER_CATEGORIES, "product", "security", "money", "scope", "approval", "uncovered"]);
-export const ANSWER_REASONS = Object.freeze(["approval", "outside-projects", "source-unavailable", "source-oversize", "category-disallowed", "low-confidence", "uncovered", "classify-only", "config-changed", "output-invalid", "failed", "cap-refused"]);
+// Issue #1165: `choice-question`, a park whose question asks a person to pick one of its named choices, which no draft
+// answers: the worker records the pass at the park and starts no job.
+export const ANSWER_REASONS = Object.freeze(["approval", "outside-projects", "source-unavailable", "source-oversize", "category-disallowed", "low-confidence", "uncovered", "classify-only", "config-changed", "output-invalid", "failed", "cap-refused", "choice-question"]);
 export const ANSWER_STATUSES = Object.freeze(["pending", "queued", "running", "drafted", "passed", "failed", "dropped", "sent"]);
 export const ANSWER_ID_RE = /^[a-z][a-z0-9_-]{0,63}$/;
 export const ANSWER_RUN_RE = /^[A-Za-z0-9._:-]{1,200}$/;

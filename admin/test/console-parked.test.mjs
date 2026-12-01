@@ -7,6 +7,7 @@ import { OVERVIEW_UNREAD_TEXT } from "../src/console/panels/overview.mjs";
 import {
   PARKED_ANSWERING, PARKED_ANSWER_HINT, PARKED_CHECKS_MAX, PARKED_CHECK_SKIPPED, PARKED_CHECK_UNREAD, PARKED_ELSEWHERE_TITLE,
   PARKED_EMPTY, PARKED_FRESH_QUESTION_WHERE, PARKED_HOW, PARKED_QUESTION_WHERE, QUESTION_ANSWER_HINT, askedText, parkedCheckRows, parkedQuestions, parkedUnreadText,
+  PARKED_CHOICE_HINT, QUESTION_CHOICE_HINT, QUESTION_CHOICES_UNREAD, parkedChoiceIds,
 } from "../src/console/panels/parked.mjs";
 
 /**
@@ -146,11 +147,11 @@ test("the form's fields are the parked-answer action's own, as the script and th
   const snap = { parked: [row("gh-1"), row("gh-2")] };
   const out = draw("operator", snap, { parkedChecks: { "gh-1": OK, "gh-2": OK } });
   const fields = ACTIONS.find((a) => a.name === "parked-answer").fields;
-  assert.deepEqual([...fields], ["jobId", "text", "decision", "draftRunId", "draftDigest"]);
+  assert.deepEqual([...fields], ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"]);
   const ids = [];
   for (const [i, form] of forms(out).entries()) {
     const names = [...form.matchAll(/\sname="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(names.sort(), [...fields].filter((f) => !["decision", "draftRunId", "draftDigest"].includes(f)).sort(), "a manual answer carries text and source job; approval and retained-draft provenance are optional branches");
+    assert.deepEqual(names.sort(), [...fields].filter((f) => !["decision", "choice", "draftRunId", "draftDigest"].includes(f)).sort(), "a manual answer carries text and source job; approval, a choice (issue #1165) and retained-draft provenance are optional branches");
     assert.match(form, new RegExp(`<input type="hidden" name="jobId" value="gh-${i + 1}">`));
     const area = /<textarea[^>]*>/.exec(form)?.[0] ?? "";
     assert.ok(/\sname="text"/.test(area) && /\srequired/.test(area) && /\smaxlength="8192"/.test(area), area);
@@ -259,4 +260,52 @@ test("issue #917: a resume-mode park with a question says its cue and keeps its 
   const unread = draw("operator", { parked: [row("gh-park", { answered: null, question: { id: QID, state: "unreachable", mode: "resume", cue: "input", cueWords: "Awaiting input" } })] }, { parkedChecks: { "gh-park": OK } });
   assert.match(unread, /<b>Awaiting input<\/b>, its question&#39;s state could not be read\./);
   assert.ok(!unread.includes('data-action="question-withdraw"'), "nothing is withdrawn on a state nobody could read");
+});
+
+// Issue #1165: a choice question. An operator's card draws one button per choice, each its label escaped (the operator's
+// load reads the labels), or its key where they could not be read; a viewer's card says the cue's words and nothing of
+// the choices, labels or keys.
+const CHOICE_LABELS = [{ key: "fix", label: "Fix <it> now" }, { key: "review", label: "Ask for a review" }, { key: "skip", label: "Leave it" }];
+const choiceQuestion = (over = {}) => ({ options: "choice", choiceKeys: CHOICE_LABELS.map((c) => c.key), cue: "decision", cueWords: "Awaiting decision", askCount: 1, generation: 2, ...over });
+
+test("issue #1165: an operator answers a fresh choice question with one button per choice, each its label escaped, posting the key", () => {
+  const out = draw("operator", { parked: [freshRow(choiceQuestion())] }, { questionChoices: { choices: { [QID]: CHOICE_LABELS } } });
+  const buttons = out.match(/<form class="act qform" data-action="question-answer"[^]*?<\/form>/g) ?? [];
+  assert.equal(buttons.length, 3, "one form per choice");
+  for (const [i, form] of buttons.entries()) {
+    assert.ok(form.includes(`name="questionId" value="${QID}"`) && form.includes('name="generation" value="2" data-type="int"') && form.includes('name="decision" value="choice"'), form);
+    assert.ok(form.includes(`name="choice" value="${CHOICE_LABELS[i].key}"`), form);
+    assert.ok(form.includes(`>${esc(CHOICE_LABELS[i].label)}</button>`), form);
+    assert.doesNotMatch(form, /<textarea/);
+  }
+  assert.ok(!out.includes("Fix <it> now"), "a label is text, never markup");
+  assert.ok(out.includes(esc(QUESTION_CHOICE_HINT)));
+  assert.match(out, /data-action="question-withdraw"/);
+  // The labels unread: the buttons read the keys; nothing known at all: a sentence instead of a form.
+  const keys = draw("operator", { parked: [freshRow(choiceQuestion())] }, { questionChoices: { unreachable: true } });
+  assert.deepEqual((keys.match(/<button class="btn btn--answer" type="submit">([^<]*)<\/button>/g) ?? []).map((b) => b.replace(/<[^>]*>/g, "")), ["fix", "review", "skip"]);
+  const none = draw("operator", { parked: [freshRow(choiceQuestion({ choiceKeys: undefined }))] });
+  assert.ok(none.includes(esc(QUESTION_CHOICES_UNREAD)) && !none.includes('data-action="question-answer"'));
+  assert.deepEqual(parkedChoiceIds({ parked: [freshRow(choiceQuestion()), freshRow(), row("gh-x")] }), [QID], "the rows whose labels the page reads");
+});
+
+test("issue #1165: a viewer's choice question card says the cue's words alone: no form, no label, no key", () => {
+  const out = draw("viewer", { parked: [freshRow(choiceQuestion())] }, { questionChoices: { choices: { [QID]: CHOICE_LABELS } } });
+  assert.match(out, /<b>Awaiting decision<\/b>, asked once\./);
+  assert.ok(!out.includes("<form"), "a viewer answers nothing");
+  for (const word of ["Fix &lt;it&gt; now", "Ask for a review", "Leave it", ">fix<", ">review<", ">skip<", "choice"]) assert.ok(!out.includes(word), word);
+});
+
+test("issue #1165: a resume-mode choice question is answered through its parked run, one button per choice posting parked-answer with the key", () => {
+  const resume = row("gh-park", { question: question(choiceQuestion({ mode: "resume", generation: 1 })) });
+  const out = draw("operator", { parked: [resume] }, { parkedChecks: { "gh-park": OK }, questionChoices: { choices: { [QID]: CHOICE_LABELS } } });
+  const buttons = forms(out);
+  assert.equal(buttons.length, 3, "a button per choice, no answer box");
+  for (const [i, form] of buttons.entries()) {
+    assert.ok(form.includes('name="jobId" value="gh-park"') && form.includes(`name="choice" value="${CHOICE_LABELS[i].key}"`) && !form.includes('name="decision"'), form);
+    assert.ok(form.includes(`>${esc(CHOICE_LABELS[i].label)}</button>`), form);
+    assert.doesNotMatch(form, /<textarea/);
+  }
+  assert.ok(out.includes(esc(PARKED_CHOICE_HINT)));
+  assert.match(out, /data-action="question-withdraw"/);
 });

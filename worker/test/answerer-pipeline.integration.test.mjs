@@ -91,6 +91,30 @@ test("scope/config changes and legacy missing question references never buy a dr
 	assert.equal(await f.runtime.afterPark({ job: f.parent, prepared: {}, runId: "outside", project: "another", startedAt: CLOCK - 60000 }), null);
 });
 
+// Issue #1165: a choice question asks a person to pick one of its named choices, which no draft answers. Its park passes
+// `choice-question` before any identity read, job or reserve, under a `draft` rule and a `classify` one alike, even with
+// a complete, signed question source.
+test("a choice question's park passes choice-question, starting no job and reading no identity, in draft and classify modes", { skip }, async t => {
+	const f = await fixture(t);
+	let waiting = await f.queue.getJobCountByTypes("waiting");
+	for (const mode of ["draft", "classify"]) {
+		f.doc.answerRules[0] = { ...rule, mode }; writeFileSync(f.triggersPath, JSON.stringify(f.doc));
+		let identityReads = 0, parkRun = `choice-${mode}`;
+		const runtime = makeAnswerDraftRuntime({ store: f.store, triggersPath: f.triggersPath, now: () => CLOCK, readParkedInfo: () => ({ runId: parkRun, at: CLOCK }), readApproval: () => f.current.approval, identity: async () => (identityReads++, f.current.identity), enqueue: fields => enqueueAnswerDraftJob(f.queue, fields) });
+		const meta = await runtime.afterPark({ job: f.parent, prepared: { session: { hostDir: f.parentSession }, questionRefDigest: answerConfigDigest({ version: 1, commentId: "123" }) }, runId: `choice-${mode}`, project: "web", startedAt: CLOCK - 60000, options: "choice" });
+		assert.deepEqual([meta.status, meta.passReason], ["passed", "choice-question"], mode);
+		assert.equal(identityReads, 0, `${mode}: decided before any read`);
+		assert.equal(await f.queue.getJobCountByTypes("waiting"), waiting, `${mode}: no draft job`);
+		assert.deepEqual([(await f.store.readMeta(`choice-${mode}`))?.status, (await f.store.readMeta(`choice-${mode}`))?.passReason], ["passed", "choice-question"], `${mode}: the pass is stored and readable`);
+		// The same park with any other option buys its job as before.
+		parkRun = `free-${mode}`;
+		const other = await runtime.afterPark({ job: f.parent, prepared: { session: { hostDir: f.parentSession }, questionRefDigest: answerConfigDigest({ version: 1, commentId: "123" }) }, runId: `free-${mode}`, project: "web", startedAt: CLOCK - 60000, options: "free-text" });
+		assert.equal(other.passReason, undefined, mode);
+		assert.equal(await f.queue.getJobCountByTypes("waiting"), waiting + 1, `${mode}: its job queued`);
+		waiting += 1;
+	}
+});
+
 test("a missing reviewed draft flow refuses without leaving its disposable clone or buying a container", { skip }, async t => {
 	const f = await fixture(t), queued = await f.queue.getJob(f.meta.draftRunId), job = (await f.runtime.resolve(queued.data, queued.id)).data;
 	const prepare = makePrepareWorkspace({ jobsDir: f.jobsDir, forgeFor: () => ({ host: {} }), preparers: { github: async (_job, _token, { jobDir }) => { const workspace = join(jobDir, "workspace"); mkdirSync(workspace); return { jobDir, workspace, sha: SHA }; } } });

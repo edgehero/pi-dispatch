@@ -141,8 +141,9 @@ Ctrl+C leaves without answering. After an answer, `chat` prints the new job and 
 
 A run that asked an open question without a saved conversation ([questions.md](questions.md)) opens this same reply view,
 whatever its own state: the answer goes to the question's record through the console's question answer, and for a
-question that takes a decision only `/approve` or `/decline [reason]` is sent. The new run of the flow that asked is on
-the question's run page once it starts.
+question that takes a decision only `/approve` or `/decline [reason]` is sent. A choice question takes `/choose` and one
+of the keys the view names, in either mode: in resume mode it answers the parked run with the key and its label. The new
+run of the flow that asked is on the question's run page once it starts.
 
 ## Fork: continue a finished run in your own pi
 

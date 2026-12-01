@@ -7,7 +7,10 @@ run’s transcript. After posting a question, the source flow should pass the fo
 `await_human_input({questionCommentId: "123"})`. The signed park binds that exact reference. A missing or tampered
 reference passes as source-unavailable rather than guessing from a transcript or buying a draft. The id is a comment's:
 a skill that asked in a pull request review has no comment id to pass, and leaves it out. Answer rules follow
-resume-mode parks only; a question asked in fresh mode ([questions](questions.md)) starts no draft job.
+resume-mode parks only; a question asked in fresh mode ([questions](questions.md)) starts no draft job. A choice
+question (`options: "choice"`) asks a person to pick one of its named choices, which no draft answers: its park passes
+as `choice-question` before anything is read or reserved, under a `classify` rule as under a `draft` one, and the Parked
+page says so.
 
 Write rules by hand in the deployment’s `triggers.json`. The console shows them read only at `/parked/rules`.
 No model tool accepts either `answerRules` or `standingAnswers`, including nested or alternate spellings.
@@ -73,7 +76,7 @@ unsaved. You may also add standing guidance directly. Adoption is audited as `st
 body appears in an audit row.
 
 The worker records named passes for absent/oversized sources, legacy parks lacking an exact question reference,
-low confidence, disallowed categories and changed configuration. The private store expires with retention,
+choice questions, low confidence, disallowed categories and changed configuration. The private store expires with retention,
 capped at 90 days even on keep-forever deployments. A pending scheduling failure can retry; a determinate pass
 does not buy another job. The image must declare `answerDraft`; older images refuse before spend. Draft helpers
 have ordinary metered run records but do not supersede the parked workload or inflate Zero touch counts.

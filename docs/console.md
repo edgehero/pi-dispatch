@@ -2257,12 +2257,14 @@ the fleet at most 10 seconds, as a held job's cancel does, then says the fleet d
 A question a skill asked ([questions.md](questions.md)) is purple on Runs by project, in Needs you and on the Parked page,
 under its cue's fixed words ("Awaiting owner decision"), never the question itself. Each surface reads the question's
 record: a later run on the item does not clear it, and a record the console could not read says so. On the Parked page
-an operator answers a fresh-mode question there (an answer box, or Preview approval and Preview decline for one that
-takes a decision), through a preview that shows the cap of the run the answer starts, and can withdraw any open
-question; both are recorded in the audit log, and no agent tool can do either. A question asked again since the page was
-drawn refuses the answer, so reload and answer it as it stands. The run page of the run that asked keeps its own outcome
-and shows a Question card: the record's state, how often it was asked, the item, and for an operator the private copy of
-the question the skill handed over.
+an operator answers a fresh-mode question there (an answer box, Preview approval and Preview decline for one that
+takes a decision, or a button per choice for a choice question, each showing its label), through a preview that shows
+the cap of the run the answer starts, and can withdraw any open question; both are recorded in the audit log, and no
+agent tool can do either. A resume-mode choice question's buttons answer its parked run with the key and its label. A
+viewer sees the cue's words and no label. A question asked again since the page was drawn refuses the answer, so reload
+and answer it as it stands. The run page of the run that asked keeps its own outcome and shows a Question card: the
+record's state, how often it was asked, the item, and for an operator the private copy of the question the skill handed
+over, with a choice question's choices and the one taken.
 
 **Stopping the run an answer started.** Once a fresh-mode question is answered, its new run is queued. Cancelling that
 queued run does not hold: until the new run takes the answer, the worker queues it again every half hour, for up to 30

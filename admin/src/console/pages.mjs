@@ -111,6 +111,7 @@ import {
   overviewWaiting,
   overviewWaitlists,
   parkedCheckRows,
+  parkedChoiceIds,
   parkedQuestions,
   runChain, runHeadline, runRecord, runRest, runTranscriptState, runTerminal, runActionsPanel, runSandbox, runSecrets, runModels, runTail, runRecovery, runWhy, runHost, runViewer,
   runChat,
@@ -677,7 +678,7 @@ export const PAGE_READS = Object.freeze({
   overview: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts"],
-  parked: ["snapshot", "parkedChecks"],
+  parked: ["snapshot", "parkedChecks", "questionChoices"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
   "insights-budget-split": ["insights", "parkedCount"],
@@ -1443,6 +1444,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.parkedChecks = Object.fromEntries(rows.map((p, i) => [p.jobId, got[i]]));
     }
   };
+  const questionChoicesRead = async () => {
+    // Issue #1165: the labels of the open choice questions Parked lists, for an operator's buttons alone (`formsDrawn`,
+    // the planner checks' rule): a label is model text, and a viewer's or a read-only console's load never holds one.
+    // One read of the store, made only where such a question is listed; a read that fails draws the buttons by key.
+    if (!reads.includes("questionChoices") || !data.snapshot || !formsDrawn(who) || typeof deps.fleet?.questionChoices !== "function") return;
+    const ids = parkedChoiceIds(data.snapshot);
+    if (ids.length > 0) data.questionChoices = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
+  };
   const parkedCountRead = async () => {
     if (reads.includes("parkedCount")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);
   };
@@ -1464,7 +1473,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead]);
+    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

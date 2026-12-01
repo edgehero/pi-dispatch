@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, runJob } from "../src/processor.mjs";
-import { PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT } from "../src/comment-tables.mjs";
+import { PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, questionOpenComment } from "../src/comment-tables.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { makeQuestionStore, questionId } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
@@ -373,4 +373,52 @@ test("a continuation still queued after an operator withdrew its answered questi
 	assert.equal(out.budgetReserved, false);
 	assert.equal(d.calls.some(([name]) => ["mint", "prepare", "container"].includes(name)), false, "no spend");
 	assert.deepEqual(comments(d.calls), [QUESTION_COMMENTS["question-superseded"]]);
+});
+
+// Issue #1165: a choice question through the processor: its own opening comment, a `/choose` reply bound before any
+// spend, and a continuation whose question carries the choice taken with its label.
+test("issue #1165: a choice question opens with its fixed comment, /choose answers it before any spend, and the continuation reads the choice", { skip }, async () => {
+	const d = await deployment();
+	const choices = [{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a review" }, { key: "skip", label: "Leave it" }];
+	d.setExit({ reason: "awaiting-input", file: { ask: { key: "triage", cue: "decision", options: "choice", choices, question: "Fix, review or skip?" }, withdraw: [] } });
+	const asked = await runJob(review(d.repo), d.deps());
+	assert.equal(asked.outcome, "completed");
+	assert.deepEqual(comments(d.calls), [QUESTION_OPEN_CHOICE_COMMENT]);
+	assert.equal(questionOpenComment("choice"), QUESTION_OPEN_CHOICE_COMMENT);
+	assert.match(QUESTION_OPEN_CHOICE_COMMENT, /\/choose and one of the keys the question names/);
+	for (const label of choices.map((c) => c.label)) assert.equal(QUESTION_OPEN_CHOICE_COMMENT.includes(label), false, "the comment names no label");
+	assert.equal(JSON.stringify(asked).includes("Fix it now"), false, "a label never reaches the run's result");
+	d.calls.length = 0;
+	d.clock.set(AT + 60_000);
+	const reply = (body, deliveryId) => ({ kind: "github", repo: d.repo, target: { type: "pull_request", number: 1360, title: "t", body: "b" }, flow: "fix", provider: "anthropic", model: "m", maxTurns: 20, trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body } } });
+	// `/approve` on a choice question is an ordinary comment job.
+	const stray = await runJob(reply("@pi /approve", "c-0"), d.deps({ queuedAt: AT + 60_000 }));
+	assert.equal(stray.reason, undefined);
+	assert.equal(d.calls.some(([name]) => name === "container"), true);
+	d.calls.length = 0;
+	const answered = await runJob(reply("@pi /choose review", "c-1"), d.deps({ queuedAt: AT + 60_000 }));
+	assert.equal(answered.reason, "question-answered");
+	assert.equal(d.calls.some(([name]) => ["mint", "prepare", "container"].includes(name)), false, "no container and no spend");
+	d.calls.length = 0;
+	d.setExit({ reason: null, file: null });
+	const { jobId, fields } = d.enqueued[0];
+	const cont = await runJob(fields, d.deps({ queueJobId: jobId }));
+	assert.equal(cont.outcome, "completed");
+	assert.equal(d.seen().trigger.comment.body, "/choose review");
+	assert.deepEqual(d.seen().questionInput, { key: "triage", cue: "decision", options: "choice", text: "Fix, review or skip?", choice: { key: "review", label: "Ask for a review" }, askedRunId: (await d.store.read(asked.question.id)).record.askedRunId });
+});
+
+// Issue #1165: a resume-mode park whose verified ask is a choice question hands its option to the answer rule's park
+// step, which passes it without a draft; a free-text park hands its own.
+test("issue #1165: a resume-mode park hands the answer rule the option its verified ask named", { skip }, async () => {
+	for (const options of ["choice", "free-text"]) {
+		const r = await deployment();
+		const ask = { key: "triage", cue: "decision", options, ...(options === "choice" ? { choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }] } : {}), question: "Fix it or leave it?" };
+		const parks = [];
+		const answerDraftRuntime = { afterPark: async (args) => (parks.push(args), null) };
+		const out = await runJob(review(r.repo, { resume: true }), r.deps({ answerDraftRuntime, prepareWorkspace: async () => { const jobDir = tempDir("processor-question-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, session: { key: "sess-1", hostDir: join(jobDir, "session"), resume: false } }; }, runContainer: async ({ prepared }) => { const text = questionFileText({ ask, withdraw: [] }); writeFileSync(join(prepared.session.hostDir, "question.json"), text); return { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", askDigest: askDigestOf(text) }; } }));
+		assert.equal(out.reason, "awaiting-input", options);
+		assert.equal(parks.length, 1, options);
+		assert.equal(parks[0].options, options);
+	}
 });

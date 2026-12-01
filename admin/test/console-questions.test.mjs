@@ -255,3 +255,59 @@ test("the run page offers an operator Withdraw on an answered question, saying a
   assert.ok(!String(runQuestion(view("operator", "answered", true))).includes('data-action="question-withdraw"'), "nor on a read-only console");
   assert.ok(!String(runQuestion(view("operator", "claimed"))).includes('data-action="question-withdraw"'), "a claimed question ran");
 });
+
+// ---- issue #1165: a choice question on the console ----
+
+const CHOICES = [{ key: "fix", label: "Fix <it> now" }, { key: "review", label: "Ask for a review" }];
+const choiceRaw = (over = {}) => JSON.stringify({ version: 2, ...record({ cue: "decision", options: "choice", ...over }), key: "triage", choices: CHOICES, text: "PRIVATE", continueJobJson: "{}" });
+
+test("issue #1165: the run page's Question card lists a choice question's choices, labels escaped, the one taken marked, for an operator alone", () => {
+  const view = (role, question) => ({ page: "run", role, readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "decision" } }) }, question } });
+  const answered = { ...questionViewOf(record({ cue: "decision", options: "choice", choiceKeys: ["fix", "review"], state: "answered", answer: { at: T0, actorKind: "forge", choice: "review", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" };
+  const operator = String(runQuestion(view("operator", { question: { ...answered, choices: CHOICES } })));
+  assert.match(operator, /The choices it offered \(an operator's view only\):/);
+  assert.ok(operator.includes('<li><span class="mono">fix</span> Fix &lt;it&gt; now</li>'), operator);
+  assert.ok(operator.includes('<li><span class="mono">review</span> Ask for a review, <b>chosen</b></li>'), operator);
+  // A viewer's card says nothing of the choices, even from a load that holds the labels (one load can serve both roles).
+  for (const question of [answered, { ...answered, choices: CHOICES }]) {
+    const viewer = String(runQuestion(view("viewer", { question })));
+    assert.match(viewer, /<b>Awaiting decision<\/b>/);
+    for (const word of ["Fix &lt;it&gt; now", "Ask for a review", "choices it offered", ">fix<", ">review<"]) assert.ok(!viewer.includes(word), word);
+  }
+});
+
+test("issue #1165: the fleet reader hands a choice question's keys to every view and its labels to an operator's reads alone", async () => {
+  const logsDir = tempDir("pd-1165-fold-");
+  const keys = { "run:question:open": { zset: [[QID, T0 - 20 * MIN]] }, [`run:question:q:${QID}`]: choiceRaw() };
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  try {
+    const row = (await fleet.snapshot()).parked.find((p) => p.question?.id === QID);
+    assert.deepEqual([row.question.options, row.question.choiceKeys], ["choice", ["fix", "review"]]);
+    assert.equal(JSON.stringify(row).includes("Ask for a review"), false, "the snapshot holds no label");
+    const plain = await fleet.question(QID);
+    assert.deepEqual([plain.question.choiceKeys, plain.question.choices], [["fix", "review"], undefined]);
+    assert.deepEqual((await fleet.question(QID, { withText: true })).question.choices, CHOICES, "an operator's load reads the labels");
+    assert.deepEqual(await fleet.questionChoices([QID, "0".repeat(64), "not-an-id"]), { choices: { [QID]: CHOICES } });
+    assert.deepEqual(await fleet.questionChoices([]), { choices: {} });
+  } finally {
+    await fleet.dispose();
+  }
+  const down = keyedRedis(keys);
+  down.mget = async () => { throw new Error("ECONNREFUSED"); };
+  const blind = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async close() {} }), parseConnectionFn: () => ({}), redisFn: () => down, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  try {
+    assert.deepEqual(await blind.questionChoices([QID]), { unreachable: true });
+  } finally {
+    await blind.dispose();
+  }
+});
+
+test("issue #1165: an older console's read of a version 2 record skips it as newer, never failing the whole read", async () => {
+  // A console of this release reads it; a record of a version above what it reads is skipped, and the rest still read.
+  const other = "1".repeat(64);
+  const redis = { async get() { return null; }, async zrevrange() { return [QID, other]; }, async zcard() { return 2; }, async mget(...names) { return names.map((key) => (key.endsWith(QID) ? choiceRaw({ id: QID }) : JSON.stringify({ version: 3, id: other }))); } };
+  const got = await readOpenQuestions({ redis });
+  assert.equal(got.unreachable, null);
+  assert.deepEqual(got.open.map((q) => [q.id, q.choiceKeys]), [[QID, ["fix", "review"]]]);
+  assert.deepEqual(got.records.get(other), { newer: true, id: other });
+});
