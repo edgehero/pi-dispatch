@@ -473,6 +473,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a usage read that lost a race with another write to its quota record no longer fails the job (#1172)
+
+Two jobs admitted on one Claude connection within seconds, or one admission beside another write to the connection's
+quota record, could fail the one whose write came second with `subscription authentication unavailable`, retried as
+never started behind its scope lock. Such a job is now admitted on the fresh reading the record holds, or its own
+reading is written once more when the other write left the record stale. A usage read that is still unavailable says
+why in the worker log's `job_failed` line, for example `subscription authentication unavailable (usage:
+subscription-stale-state)`, and another unavailable subscription answer says its reason. `pi-dispatch auth usage`
+prints such a race as an observation, the record's reading, with the refusal as its `reason`. The worker alone; the
+receiver, the console and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | Nothing changes: the same `dispatch:subscription-quota:` record, under the same rules. Nothing to move. |
+| Mixed versions | Nothing to order: the worker alone. An older worker keeps failing such a job and retrying it. |
+
 ### Unreleased: a question can offer named choices, answered by a button or `/choose` (#1165)
 
 A skill's question can take `options: "choice"` with 2 to 4 named choices, answered by a console button or by

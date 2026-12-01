@@ -21157,6 +21157,27 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
+- **A usage read that lost a write race (2026-12-01, #1172)**: admission reads usage (`prepare` calls `usage`) when
+  the record is stale or asks for a probe, and writes that reading on the version it read before the fetch
+  (`expectedVersion`). Any other write to the connection's record in between (a second admission's usage read, a trial
+  claim, a refusal `observe` records) made that write answer `subscription-stale-state` or
+  `subscription-stale-evidence`, so the job was retried as `container-never-started` and queued behind its scope lock
+  again, the connection healthy. Now a lost write answers with the record's own reading when that one is fresh, and
+  writes nothing (admission asked for a fresh reading, and `check` reads the record again before it admits; a reading
+  of this fetch newer than the record's is then dropped, as the retry did before). Else, when the record asks for no
+  probe, the same reading is written once more on the version that won, with no second fetch, and the store's rules
+  judge it as any write. Else it stays unavailable. Never over a probe: `clearsProbe` takes a reading stamped at or
+  after the refusal (`observedAt >= invalidatedAt`, a reading stamped as its fetch starts), so of a refusal and a
+  reading in the same millisecond only the version tells which came first, and a probe set during the fetch is cleared
+  only by a reading whose fetch started from it. An unavailable answer carries `why` (the record's refusal,
+  `auth-binding-changed`, or the adapter's own reason or kind, held to `RECORD_REASON_RE`, else `unknown`), and the
+  processor's retry message names it, `subscription authentication unavailable (usage: <why>)`, or another unavailable
+  answer's reason, so the worker log's `job_failed` line says which branch answered. The record's reason stays
+  `container-never-started`. `pi-dispatch auth usage` prints such an answer as an observation, the record's reading,
+  with the refusal as its `reason`. Rejected: a second fetch on a lost write (a provider call where the record holds a
+  fresh answer); a write over a probe on the version that won (it would clear a refusal that landed in the fetch's own
+  millisecond). **Code evidence**: worker/src/subscription-runtime.mjs -> usage, prepare; worker/src/processor.mjs ->
+  the `preparedAuth.unavailable` retry; worker/test/subscription-usage.test.mjs; worker/test/processor.test.mjs.
 - **Quota reserve (2026-11-22, #1008)**: `check()` judges `PI_QUOTA_RESERVE_PERCENT` right after `quota.admit`
   succeeds, on Claude routes, against the status admission returned (already narrowed to the route's windows by
   `statusForModel`), through one exported rule, `quotaReserveBlock`, which doctor's lines use too. After admission, so
@@ -22487,6 +22508,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1172) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: NEW bullet **A usage read that lost a write race**: a usage write refused `subscription-stale-state` or `subscription-stale-evidence` answers with the record's reading when it is fresh, else writes the same reading once more on the winning version when no probe is required, never with a second fetch, else stays unavailable; an unavailable usage answer carries a token `why`, and the processor's retry message names it (or another unavailable answer's reason), the record's reason staying `container-never-started`. A second fetch and a write over a probe REJECTED. UNCHANGED, checked: `INT-SUBSCRIPTION-QUOTA-KEY` (the store, its rules and its stored shape). **Code evidence**: worker/src/subscription-runtime.mjs -> usage, prepare; worker/src/processor.mjs -> the `preparedAuth.unavailable` retry. |
 | 2026-12-01 (#1168) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated sub-bullet after "Each fact once on the residents pages", "Every resident on Overview": one card of chips under the four numbers from the snapshot the overview already reads, the tab card's words on each, the order, six chips then a count, drawn under the first run's checklist while it stands in for the other cards, an agent's parked rows keeping the resident's name; a panel per resident, a second read of the question records and a card without a snapshot REJECTED. UNCHANGED, checked: `DES-RESIDENT-SUPERVISOR` (nothing the worker writes changes). **Code evidence**: admin/src/console/panels/overview.mjs -> overviewResidents; admin/src/console/panels/residents.mjs -> overviewResidentOrder, overviewResidentChip, overviewResidentsView; admin/src/agent-read.mjs -> agentReadProjection. |
 | 2026-12-01 (#1167) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated sub-bullet after "One rule for what needs the person", "Each fact once on the residents pages": a problem said in Needs a look alone, the status line's spent hold, the egress and lease facts outside the fold, Resume's preview under the cards through one `data-slot-after` stack, a named run linked only where `runById` finds it (twelve a load, a minute each), a model's rate from the pinned catalog at render time; rejected a slot inside the card, a panel per resident and the per-row settle sentence. CORRECTED in the #1157 passage: an unconfirmed grant is said at once by its status and its resident page, no longer its card. **`DES-RESIDENT-SUPERVISOR` AMENDED**, its living page passage: the resident page draws the page, where it said no panel did. UNCHANGED, checked: how the worker reads, judges and publishes a page and its questions. **Code evidence**: admin/src/console/panels/residents.mjs -> residentNeeds, residentsList, residentStatus, residentGets, residentLivingPage; admin/src/console/pages.mjs -> PAGE_LAYOUT, loadPageData, RESIDENT_RUN_CHECKS_MAX; admin/src/residents-view.mjs -> residentModelRate. |
 | 2026-12-01 (#1157) | **`DES-OPERATOR-CONSOLE` AMENDED**, "One rule for what needs the person": a resident counts to fix once per need, by the rule Needs a look keeps too, in one order, every role's row carrying what the rule reads (an exit 2 as `exit2`), its egress facts judged at the view's clock by the card's guard, an unconfirmed grant only once it lasts longer than `RESIDENT_EGRESS_UNREAD_NEED_MS` (60 s), and its shared name from the lease; one row per resident with its first need REJECTED, as is naming an unconfirmed grant from its first check. UNCHANGED, checked: `DES-RESIDENT-SUPERVISOR` (nothing the worker writes changes). **Code evidence**: admin/src/residents-view.mjs -> RESIDENT_NEED_KINDS, RESIDENT_EGRESS_UNREAD_NEED_MS, RESIDENT_KEEPING_STATES, stoppedOnExit2, residentsForRole, agentResidents, residentNeedKinds, residentsNeedingAPerson; admin/src/console/panels/overview.mjs -> needsOf, overviewNeeds; admin/src/console/panels/residents.mjs -> residentNeeds. |
