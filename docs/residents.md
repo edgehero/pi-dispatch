@@ -568,13 +568,20 @@ pause flag the worker cannot read starts nothing.
 Residents is a tab of Fleet (`/fleet/residents`), and each resident has its own page (`/fleet/resident?name=triage`).
 The tab shows how many residents the triggers file declares and of which kind, how many run now, today's spend against
 the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2,
-questions it asks on its page, a spent hold) and one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
+an egress grant a check found not holding with what it reaches meanwhile, an egress proxy no check has read for more
+than a minute (two of its worker's checks; its card says it from the first), a worker name two workers carry with "give
+each host its own `PI_WORKER_NAME`", questions it asks on its page, a spent hold of one that runs) and
+one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
 today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, since
 when and what it reaches meanwhile where a check found its egress grant not holding, since when no check could read its
 egress proxy where none could, who holds its lease where it runs elsewhere, and Pause or Resume. A resident's page adds
 its newest segments and how each settled, what it holds, its
 egress hosts, its entry as read-only text, and on its own host its lifecycle feed copy and its audit rows (a console on another host
-names the host that has them). The status, the pause, the lease and the segments come from Valkey, so every console
+names the host that has them). Overview's Needs you counts the same residents to fix, each need its own row, with Open
+to the resident's page (Resume, for an operator on a console that takes changes, over a crash loop's or an exit 2's
+stored pause); a resident's question counts among its questions instead, and a spent hold, which only Needs a look
+names, is not counted. An egress fact comes from the resident's status, so neither list names one from a status that is
+only what its worker last said. The status, the pause, the lease and the segments come from Valkey, so every console
 shows them; a Valkey that does not answer shows each resident it could not read as Not known, and a lease, a pause or a
 segment it could not read as not known, never as none. A status older than its worker's write cadence allows (a minute,
 twelve of its ticks) is shown as what its worker last said, with no live heartbeat or uptime. Today's spend is what the
