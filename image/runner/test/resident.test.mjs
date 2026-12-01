@@ -210,11 +210,11 @@ test("nothing under a resident's own mounts is read as configuration: the agent 
 	]);
 	const realpath = (path) => links.get(path) ?? path;
 	assert.doesNotThrow(() => assertOutsideResidentMounts(["/home/pi/.pi/agent", "/home/pi/.pi/agent/extensions/own.js"], { realpath }));
-	for (const path of ["/state", "/state/.pi/agent", "/feed/x", "/exchange/in/x.js", "/run/pi-dispatch/credentials", "/run/secrets", ...links.keys()]) {
+	for (const path of ["/state", "/state/.pi/agent", "/feed/x", "/exchange/in/x.js", "/run/pi-dispatch/credentials", "/run/secrets", "/pages/ext.js", "/pages", ...links.keys()]) {
 		assert.throws(() => assertOutsideResidentMounts([path], { realpath }), (error) => policy(error) && RESIDENT_MOUNT_ROOTS.some((root) => error.message.endsWith(root)), path);
 	}
 	// By path segment, not by prefix: a folder whose name only starts like a mount is not one.
-	assert.doesNotThrow(() => assertOutsideResidentMounts(["/stateful/x", "/feeds", "/run/pi-dispatchx", "/run/user"], { realpath }));
+	assert.doesNotThrow(() => assertOutsideResidentMounts(["/stateful/x", "/feeds", "/run/pi-dispatchx", "/run/user", "/pagesx"], { realpath }));
 	// A path that does not exist is judged as written: nothing is read from it, and it cannot be a link.
 	const missing = () => {
 		throw Object.assign(new Error("no such file"), { code: "ENOENT" });

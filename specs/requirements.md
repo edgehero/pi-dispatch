@@ -758,6 +758,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   shall stay for a host that cannot be asked now, and shall say why: it is not running, it did not answer in time (or
   runs an earlier version), or it is busy. Tests: `admin/test/console-artifacts.test.mjs`,
   `worker/test/artifacts-channel.test.mjs`.
+- **AMENDED 2026-12-01 (#1162), HTML pages**: where the console's host sets `PI_ARTIFACTS_RENDER_HTML=1`, a kept file
+  that is text and opens, after an optional byte order mark and whitespace, with `<!doctype html` in any case shall open
+  as a page, judged at serve time on the bytes (this host's file, or the first chunk another host sent), never by its
+  name, and shown under a sandbox that runs no script and loads, posts and opens nothing (`REQ-CONSOLE-SECURITY`). The
+  store shall keep recording such a file as `text/plain`, so an older console reads the same store, and with the
+  setting off nothing shall change. Tests: `admin/test/console-artifacts.test.mjs`,
+  `.github/scripts/console-html-artifact-browser.mjs` (a real browser).
 - **Why**: a job that tests more than code (it starts an application with a virtual display, runs an end to end suite,
   talks to a test device) proves its result with files, and without a home for them a reviewer reads only the job's
   own sentence that it passed, while the evidence sits in a folder on the worker host that is swept within a day.
@@ -1778,6 +1785,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
   live in the registry and not this host's, and a host shall be asked only where this host's store does not hold the
   run or the file. Each refusal before the headers shall be a fixed sentence naming nothing from the request; a read
   shall stay unaudited; nothing shall be kept on the console's disk. Tests: `admin/test/console-artifacts.test.mjs`.
+- **AMENDED 2026-12-01 (#1162), an HTML page and a resident's pages**: the one answer of `/api/artifact` shown in the
+  browser beyond the four image types and plain text shall be an HTML page, and only where the console's host sets
+  `PI_ARTIFACTS_RENDER_HTML=1` and the file was kept as text and opens with an HTML doctype (`htmlDocument`): sent as
+  `text/html; charset=utf-8`, inline, with `nosniff`, under `ARTIFACT_HTML_CSP` (`sandbox; default-src 'none';
+  style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`), a sandbox with
+  no `allow-*` token, so the page draws itself with its own inline styles and `data:` images and runs no script, loads
+  nothing by address, submits no form and opens no window; every other answer keeps `ARTIFACT_CSP` and the inline list
+  is unchanged. `artifactHeaders` takes the decision as an argument, so the route alone makes it. A real browser loads
+  such a page with a script, a meta refresh, a stylesheet, an image, a form, a frame and an outside link in it, and
+  nothing but the page reaches the server and no script runs, beside a control without the policy that runs and loads
+  (`.github/scripts/console-html-artifact-browser.mjs`, in CI). `resident=<name>` in place of `id` shall serve a
+  resident's pages by every guarantee above, an operator or a viewer, never an agent token, a page of another host asked
+  over the channel's resident kind and one from a host of an earlier release refused with a sentence that says so.
+  Tests: `admin/test/console-artifacts.test.mjs`.
 - **AMENDED 2026-11-14 (#882, part 7), the console on the local network, opt-in**: given `PI_CONSOLE_LAN=1` (off by
   default; any other value but unset refuses `serve`, as does a `PI_CONSOLE_LAN_PORT` that is not a whole number from
   1 to 65535), `serve` keeps its loopback listener as (a) says and adds a SECOND listener on the host's first
@@ -10684,6 +10705,18 @@ instead of drifting.
   the dispatchers' own engines (#776, #1097); jobs running on pi-durable (`OQ-041`); an inbound port, steering or a
   chat into a resident; merging (`CONST-MERGE-NEVER-AUTOMATIC`); remote venues and MicroVMs; the OpenShell venues;
   subscription credentials for a resident.
+- **A pages outlet (AMENDED 2026-12-01, #1162)**: an entry with `pages` (`{ maxFiles?, maxFileMb? }`, a file of version
+  15) shall get a folder of its own, read-write at `/pages`, kept across restarts and never under `/state`, which the
+  worker reads into the artifacts store once a minute while it runs and once at each segment end, by the artifacts rules
+  (plain files and names, the smaller of the entry's limits and the host's, text cleaned of the resident's own secrets,
+  a binary holding one dropped), skipping a temporary name and `page.json` unsaid and keeping a file's earlier copy while
+  it changes under the read. The store shall keep the latest copy of each name, and a name the resident no longer keeps
+  for `PI_ARTIFACTS_RETENTION_DAYS` after it left, apart from every run's folder and its sweep. An operator and a viewer
+  shall read a kept page through `/api/artifact` (`resident=`), from the host that keeps it, and an agent token none; no
+  console page lists them. Acceptance:
+  `worker/test/resident-pages.test.mjs`, `worker/test/resident-supervisor.test.mjs` ("the pages outlet: ..."),
+  `worker/test/residents.test.mjs` ("pages: ..."), `worker/test/resident-container.test.mjs` ("the pages outlet: ..."),
+  `admin/test/console-artifacts.test.mjs`, `admin/test/console-residents.test.mjs` (issue #1162's tests).
 - **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TOKEN-SCOPED-PER-JOB`,
   `CONST-TRIGGER-AUTHOR-GATE`, `CONST-EGRESS-POLICY-IN-THE-ARGV`, `REQ-JOB-ACTIVITY-LIMITS`, `REQ-HOST-BUDGET`,
   `REQ-SCOPED-LIMITS`, `REQ-EGRESS-ALLOWLIST`, `REQ-MULTI-HOST-COORDINATION`, `REQ-DURABLE-RUN-HISTORY`,
@@ -10694,6 +10727,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1162) | **`REQ-RESIDENT-SERVICES` AMENDED**, a dated bullet before its traces, "A pages outlet": the entry's `pages`, the folder at `/pages`, the reads and their rules, the store's latest copies and retention, who reads them. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, a dated bullet, "HTML pages": opened as a page only with `PI_ARTIFACTS_RENDER_HTML=1`, judged at serve time by content, the store's type unchanged. **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet: the HTML answer, `ARTIFACT_HTML_CSP` with no `allow-*` token, `nosniff`, the route's decision, the browser check and its control, and `resident=` served by every guarantee. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no card is drawn by this change; the resident page's data carries the pages for one), `REQ-AWAIT-INPUT`. **Code evidence**: worker/src/resident-pages.mjs; worker/src/residents.mjs -> pagesOf; worker/src/resident-supervisor.mjs; admin/src/console/artifact-api.mjs -> ARTIFACT_HTML_CSP, htmlDocument, artifactHeaders, getArtifact, HOST_ARTIFACT_REFUSALS; admin/src/console/config.mjs -> renderHtml; .github/scripts/console-html-artifact-browser.mjs. |
 | 2026-11-30 (#1165) | **`REQ-QUESTION-LIFECYCLE` AMENDED**, a dated bullet after the statement, "A choice between named paths": `options: "choice"` with 2 to 4 named choices and their bounds, offered only under the worker's `PI_QUESTION_CHOICE=1`; answered on the forge by `/choose <key>` alone (never `/approve` or `/decline`, an unlisted key or any other comment running as usual), in the console by one button per choice for an operator through `question-answer`, and in the terminal chat; what the continuation reads in fresh mode and the `Chosen: <key> (<label>)` reply in resume mode; a label private like the question; the record at version 2 so an older console skips it. Its acceptance names the tests. **`REQ-PARKED-ANSWERER` AMENDED**, a dated bullet after its #917 extension, "A choice question takes no draft": a resume-mode park whose verified ask is a choice question passes `choice-question` at the park, before any identity read, job or reserve, in `classify` and `draft` modes alike, and the Parked page names it. UNCHANGED, checked: `REQ-AWAIT-INPUT` (a forge reply in resume mode resumes the transcript as before; `options` is still not enforced there), `REQ-CONSOLE-SECURITY` (a label is model text and reaches an operator's page alone, escaped). **Code evidence**: worker/src/question-contract.mjs -> normalizeAsk, normalizeChoices; worker/src/question-runtime.mjs -> readReply, decideQuestionPickup, questionEventBlock; worker/src/question-record.mjs -> questionRecordVersionFor, publicQuestion; image/runner/src/await-input.mjs -> createAwaitInput; admin/src/job-actions.mjs -> planQuestionAnswer, planParkedAnswer; admin/src/console/kit.mjs -> questionAnswerForms, parkedChoiceForms; admin/src/console/panels/parked.mjs -> parkedChoiceIds; worker/src/chat-view.mjs -> runReplyView; worker/src/answerer-runtime.mjs -> makeAnswerDraftRuntime (afterPark); worker/src/answerer.mjs -> ANSWER_REASONS; worker/src/processor.mjs -> runJobInner; admin/src/console/panels/answerer.mjs -> ANSWERER_PASS_WORDS. |
 | 2026-11-30 (#1152) | **`REQ-EGRESS-ALLOWLIST` AMENDED**, a dated bullet at its head, "a resident whose grant does not hold is taken off through the detach gate, and said": the detach through the gate, a job's reach where the gate refuses or the disconnect fails, never shown held to its own hosts meanwhile, the container kept running, all said by its status, doctor, the CLI list and the console. **UNCHANGED, checked**: `REQ-RESIDENT-SERVICES` (it names no egress check), `REQ-DURABLE-RUN-HISTORY` (its audit rows still include each it lists; `egress-lost` is `INT-RUN-HISTORY-FILE-CONTRACT`'s). **Code evidence**: worker/src/resident-egress.mjs -> `reattach`; worker/src/resident-supervisor.mjs -> `noteEgressLost`; worker/src/resident-doctor.mjs -> `egressLine`; worker/src/resident-cli.mjs -> `listLine`; admin/src/console/panels/residents.mjs -> `egressLostWords`. |
 | 2026-11-30 (#1150) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet after "The jobs in line a role edit refuses", "The later model gates a role edit reaches": the preview asks the worker's free model gates after the role step under each map and names the jobs the edit makes them refuse, by reason and why; a job whose model a later step picks under the proposed map is no refusal where the edit moves nothing the pick reads and is not judged otherwise; the incomplete sentence's reasons; the image capability and credential gates not asked. **CORRECTED** in "The jobs in line a role edit refuses": its last sentence, the later gates not asked, marked SUPERSEDED. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (the Models bullet's words for the preview stay true; its golden `models-role-preview-jobs.operator` also names a job as `model-not-allowed`) and `REQ-MODEL-POLICY` (the gates refuse what they refused, in the same order). **Code evidence**: worker/src/model-catalog.mjs -> `pickupModelGates`; worker/src/model-roles.mjs -> `modelPickedLater`; admin/src/model-role-plans.mjs -> `jobsRefused`, `jobLines`; admin/src/read-model.mjs -> `readModelRoleSkew`; admin/src/words.mjs -> `MODEL_GATE_REFUSAL_WHY`, `modelRefusalWhy`. |

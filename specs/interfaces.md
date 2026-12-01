@@ -2316,6 +2316,7 @@ refactor apart.
   | `/exchange/in` | read-only | its partner's exchange directory to read, only with a declared exchange |
   | `/run/pi-dispatch/credentials` | read-only | writer side only: the credential drop (`INT-CREDENTIAL-DROP`) |
   | `/run/secrets` | read-only | writer side only: its granted file secrets (issue #919's per-container directory) |
+  | `/pages` | read-write | AMENDED 2026-12-01 (#1162), an entry with `pages` only: `<residentsDir>/<name>/pages`, the pages outlet, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are; the worker reads it (`INT-ARTIFACTS-STORE-CONTRACT`, "A resident's pages") and the runner counts it among `RESIDENT_MOUNT_ROOTS`, so no configuration is read from under it |
   | `/opt/pi-global/models.json` | read-only | model side only, when there is one: `<residentsDir>/<name>/models.json`, the worker's copy of the overlay's `models.json` with the listed models' providers, definitions and overrides and no `apiKey`, rebuilt at each start (a job reads its custom models at this path from the overlay folder the worker mounts) |
 
   Plus a tmpfs `/tmp` on a read-only root. No workspace, `/job`, `/session`, `/outbox`, overlay folder, run-record,
@@ -5577,6 +5578,7 @@ value rule, `TRIGGERS_BLOCK_VALUE_VERSIONS.residents`, that answers 15 when any 
 (`residentsBlockVersion`, read off the raw block, so a malformed one answers 1 and is refused for what it is), and
 `TRIGGERS_FILE_VERSION` is 15. A block whose every entry lists four or fewer keeps the 14 its row gives it, so no
 existing file moves. A file declaring 14 with a fifth model is refused naming 15, as any value under its version is.
+AMENDED 2026-12-01 (#1162): the same rule answers 15 for an entry holding `pages`, a field that loader refuses by name.
 
 **Questions (#917).** `run.awaitInput: true` without `run.resume: true` is fresh mode on the four forge types: allowed
 beside `run.secrets`, `run.secretFiles` and a project bundle, refused on cron (and a local event) and beside `run.command`
@@ -7426,6 +7428,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `forge` | Writer side: `{profile, host}`, a renewable operator secret profile and `"github.com"` |
   | `secretFiles` | Writer side only, as `run.secretFiles` |
   | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
+  | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below) |
 
   The caps on `egress` and `privateEndpoints` keep a resident's grant file inside the grant helper's 16-line read
   (`DES-PRIVATE-ENDPOINT-GRANTS`).
@@ -7492,6 +7495,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `INT-TRIGGERS-FILE-CONTRACT`) stamps such a file 15, with the same cost and the same order as the 14 above: every older
   worker holds every job, an older receiver keeps its last good file on a reload and refuses to boot on a restart, an
   older console writes nothing, so every worker, then every receiver, then the console, and only then a fifth model.
+  AMENDED 2026-12-01 (#1162): an entry with `pages`, a field that loader refuses by name, stamps 15 by the same rule
+  and costs the same.
 - **Who may change it**: only a person widens an entry, by editing the reviewed file. No console form, model-callable
   tool or worker path writes the block, and every path that rewrites the file carries it through by value: both
   writers in `worker/src/triggers-file.mjs` (`writeTriggers`, and `disarmTrigger`, the worker's one-shot disarm) and
@@ -7723,6 +7728,40 @@ validator rather than a second copy of it.
   name, the sweep with an injected clock), `worker/test/artifacts-processor.test.mjs` (staged, collected and recorded
   through the processor; never after an abort), `worker/test/run-container.test.mjs` (the mount on a binding venue,
   none on a copying one), `worker/test/sandbox-store.test.mjs` (no second copy in a kept sandbox).
+- **A resident's pages (NEW 2026-12-01, #1162)**: the files a resident with `pages` writes into `/pages`
+  (`INT-RESIDENT-RUNTIME-CONTRACT`), kept under `<PI_ARTIFACTS_DIR>/.residents/<name>/` (`RESIDENT_PAGES_STORE`,
+  `residentPagesDirOf`), laid out as a run's folder (`files/<name>` 0600, `manifest.json`, 0700 folders), with the
+  folder's own `.tmp-<name>-<hex>` and `.reap-<name>-<hex>` beside them under `.residents/`. The leading dot keeps it out
+  of the runs: `artifactRunDirOf` refuses a leading dot and `ARTIFACT_RUN_DIR_RE` does not match it, so no run id names
+  it and no sweep of runs, an older release's included, touches it. **Producer**: the worker
+  (`worker/src/resident-pages.mjs`, `keepResidentPages`, through `makeResidentPagesRuntime`), asked by the supervisor
+  once a minute while the container runs and once at each segment end after the halt, behind the lease's fence. It reads
+  the folder's top level by the run rules (`lstat`, `O_NOFOLLOW`, the open file held to the checked inode and size, the
+  type by content, text cleaned with `makeRedactor` over the resident's own secret values: its provider keys and a
+  writer's tokens and file secrets, `credentials.secretValues`; a binary holding one dropped as `secret`), and three
+  more rules for a writer that is alive: a name with a leading dot is skipped and not counted (a temporary name);
+  `page.json` (`RESIDENT_PAGE_FILE`) is never kept as a file; and a file whose size or modification time changed between
+  the check and the end of its read keeps its earlier copy and is read again at the next pass (`changed`). A file whose
+  source inode, size and time are those of its last good read is not read again. **Limits**: the smaller of the entry's
+  `pages` and the host's `PI_ARTIFACTS_MAX_FILES` and `PI_ARTIFACTS_MAX_FILE_MB`, the total the host's
+  `PI_ARTIFACTS_MAX_RUN_MB` (`residentPagesLimits`); `PI_ARTIFACTS_MAX_FILES=0` keeps no file and the manifest says so.
+  **`manifest.json`**, version 1 (`residentPagesManifestOf`, the one validator the console and the channel read through):
+  ```
+  { "v": 1, "resident": "<name>", "readAt": "<ISO 8601>", "maxFiles": <int>,
+    "files": [ { "name", "size", "sha256", "type", "scrubbed", "changedAt": "<ISO>", "leftAt": "<ISO>" | null,
+                 "keepUntil": "<ISO>" | null } ],
+    "dropped": { "<reason>": <int> } }
+  ```
+  `type` is the runs' closed list, so an HTML page is `text/plain` (the console decides at serve time,
+  `REQ-CONSOLE-SECURITY`); `changedAt` is when this copy's content was first read, `leftAt` when the folder stopped
+  holding the name (null while it holds it), `keepUntil` `leftAt` plus `PI_ARTIFACTS_RETENTION_DAYS` (null for 0).
+  The folder's files come first in name order, then the names that left, the most recently left first, within the
+  count and total. A pass that changes a file builds the folder beside it and renames it over the old one; a pass that
+  changes nothing rewrites the manifest alone, by a temporary name and a rename. **Retention**, its own sweep
+  (`makeResidentPagesReaper`, `resident_pages` on the retention timer, after the runs' sweep): a name that left goes at
+  its `keepUntil`; the folder of a resident this host keeps no pages for now (its entry gone, moved or without `pages`)
+  goes `PI_ARTIFACTS_RETENTION_DAYS` after its manifest's `readAt` (0 keeps it), and never while the residents block
+  could not be read; a leftover after an hour. **Acceptance**: `worker/test/resident-pages.test.mjs`.
 
 ## INT-RUN-HISTORY-FILE-CONTRACT
 
@@ -14770,7 +14809,16 @@ proxy stayed on its network without the grant), with `why` and `detach` for an o
 AMENDED 2026-11-30 (#1153): the row carries `elsewhere`, `{ host, why }` (`lease`: a worker of another name holds it;
 `twin`: two live workers carry its holder's name) or null, for every role, by the worker's rule over its lease
 (`residentElsewhereOf`, judged at the read); its state is the status's own where the holder wrote a fresh one, and
-`elsewhere` only where the holder has said nothing fresh; no status row says `elsewhere`.
+`elsewhere` only where the holder has said nothing fresh; no status row says `elsewhere`. AMENDED 2026-12-01 (#1162):
+an operator's and a viewer's row carries `pagesOn`, whether its entry has `pages`, and an agent's carries nothing of the
+pages. What the pages hold is the resident page's own read, never `/api/state`'s, and no panel draws them: on the
+resident's host, `readResidentLocal`'s `pages` (the store's manifest as `residentPagesOf` shapes it: `{ state: "kept", readAt,
+maxFiles, files, dropped, host }`, each file's name, size, type, `changedAt`, `leftAt` and `keepUntil` and no digest,
+`{ state: "none" }`, `{ state: "unreadable" }`, or `{ state: "off" }` for an entry without `pages`), read for an
+operator's and a viewer's load alike and never for an agent's; from another host, the fleet reader's `residentPages`
+(this host's store first, then the host its entry names over the artifacts channel, `elsewhere` with `not-running`,
+`no-answer`, `busy` or `earlier`, never asked on a live tick). `residentPagesView` is the card's pure read of either, null
+for an agent. A file opens at `/api/artifact?resident=<name>&name=<file>[&host=<host>]` (`REQ-CONSOLE-SECURITY`).
 `/api/state` carries no path for any role; a
 viewer's rows carry no credential name, egress host, reason code (the status's, a segment's stop reason, or why a grant
 does not hold) or who paused it, and keep the state word and a stored pause's kind; an agent's rows are rebuilt by name from ids, times,
@@ -17475,6 +17523,15 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 - **Status**: NEW 2026-11-25, issue #942 (`REQ-FORGE-JOB-ARTIFACTS`, `DES-FORGE-JOB-ARTIFACTS`): a console reads a run's
   kept files from the worker host that kept them (`INT-ARTIFACTS-STORE-CONTRACT`), so the one console address the
   closing comment links works for every host of a fleet. Beside the history channel above, and modelled on it.
+- **A resident's kind (AMENDED 2026-12-01, #1162)**: a request names `resident` (a resident's name, `residentPagesDirOf`)
+  in place of `run`, exactly one of the two, with the same keys otherwise (`{ id, resident, op: "manifest" }`, `{ id,
+  resident, op: "chunk", name, sha256, offset }`). The host answers it from `.residents/<name>/` by every rule a run's
+  folder is held to, the store folder itself a plain folder too, its manifest the pages one (`residentPagesManifestOf`)
+  and naming that resident, else `artifacts-unreadable`. A host of an earlier release knows no `resident` and answers
+  `invalid-request`; both readers (`readHostArtifactsManifest`, `openHostArtifactTransfer`, each taking `resident` in
+  place of `jobId`) answer that as `{ error: "host-earlier" }` for a resident's request, since a request they built is
+  one every host of this release takes, and the console says "that host runs an earlier version". A run's request and
+  its answers are byte for byte what they were.
 - **Producer**: the worker (`serveArtifacts`, `worker/src/artifacts-channel.mjs`), started by `start.mjs` beside the
   history service, on the channel of its name (`PI_WORKER_NAME`, else the name the worker gives itself) and reading
   `PI_ARTIFACTS_DIR`. Boot never waits for it: a subscription that fails or takes over five seconds logs
@@ -17554,6 +17611,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1162) | **`INT-RESIDENTS-BLOCK` AMENDED**: the `pages` row, and a dated sentence under the version, an entry with `pages` stamps 15. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: the residents value rule also answers 15 for `pages`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Mounts": the `/pages` row. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**: a new bullet, a resident's pages: the `.residents/<name>/` folder and why no run's sweep touches it, the producer and its rules for a live writer (temporary names, `page.json`, a file changed mid-read, unchanged files not read again), the limits, the version 1 manifest, the writes and its own sweep. **`INT-ARTIFACTS-CHANNEL` AMENDED**: the resident kind, and an earlier host's `invalid-request` as `host-earlier`. **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: `pagesOn` for an operator and a viewer, nothing for an agent, and the resident page's own `pages` read. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a resident writes no run record, and its segment records hold nothing of its pages), `INT-CONSOLE-AUDIT-LOG` (a read is not audited). **Code evidence**: worker/src/residents.mjs -> RESIDENT_FIELDS, RESIDENT_PAGES_FIELDS, pagesOf, residentsBlockVersion, residentPaths; worker/src/resident-container.mjs -> RESIDENT_MOUNTS, buildResidentRunArgs; image/runner/src/resident.mjs -> RESIDENT_MOUNT_ROOTS; worker/src/resident-pages.mjs -> keepResidentPages, makeResidentPagesRuntime, makeResidentPagesReaper, readResidentPagesManifest, residentPagesLimits; worker/src/artifacts-record.mjs -> RESIDENT_PAGES_STORE, RESIDENT_PAGE_FILE, residentPagesDirOf, residentPagesManifestOf; worker/src/artifacts-channel.mjs -> requestOf, manifestOf, readHostArtifactsManifest, openHostArtifactTransfer; worker/src/resident-credentials.mjs -> secretValues; worker/src/resident-supervisor.mjs; worker/src/start.mjs; admin/src/read-model.mjs -> residentPageFile, hostResidentPageFile, residentPages; admin/src/residents-view.mjs -> residentEntryFacts, residentsForRole, readResidentLocal, residentPagesOf, residentPagesView. |
 | 2026-12-01 (#1163) | **`INT-RESIDENTS-BLOCK` AMENDED**: `models` takes 1 to 6 references, still on at most 2 providers; a dated paragraph under the version, an entry listing more than four stamps the file 15 with the same cost and order as 14; a dated sentence under the refusals, `dollar-windows-too-many`, which a resident's own windows (27 at most) never reach. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a dated paragraph, the block's value rule `TRIGGERS_BLOCK_VALUE_VERSIONS.residents` and `TRIGGERS_FILE_VERSION` 15. **`INT-RUN-BUDGET-LEDGER` AMENDED**: `RUN_BUDGET_MAX_KEYS` 60, measured, with the bullet that says which readers hold it and the downgrade residual; `reserveHold`'s `too-many-windows` answer and what the processor and a resident's open do with it; the `h<seq>` row. UNCHANGED, checked: `INT-RESIDENT-RUNTIME-CONTRACT` (the model list a container gets is the entry's, whatever its length, and `PI_ALLOWED_MODELS` takes 16), `INT-RUN-HISTORY-FILE-CONTRACT` (a refused run's record is the existing `config-refused`). **Code evidence**: worker/src/residents.mjs -> RESIDENT_MODELS_MAX, RESIDENT_MODELS_MAX_V14, residentsBlockVersion, RESIDENT_REFUSAL_REASONS; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION, TRIGGERS_BLOCK_VALUE_VERSIONS; worker/src/run-budget-ledger.mjs -> RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS, reserveHold; worker/src/processor.mjs; worker/src/resident-segments.mjs -> RESIDENT_WINDOWS_TOO_MANY, open; worker/src/resident-doctor.mjs. |
 | 2026-11-30 (#1165) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: the leaf's third option `choice`, its bounds and its helpers; a dated paragraph under "Record": `choices` and `answer.choice`, the labels private like the question, record version 2 only where the options need it (`QUESTION_OPTION_VERSIONS`, `questionRecordVersionFor`), the larger of the two on every publish and never lowered, `QUESTION_RECORD_VERSION` 2, and why (one option an older console does not know fails its whole read of the store, where a higher version is skipped, so its question counts become floors); `publicQuestion`'s `choiceKeys`, `questionChoicesOf` for an operator's reads alone; the `answer` transition's `choice` and `question-choice-invalid`; `QUESTION_OPEN_CHOICE_COMMENT`; a new bullet, a forge reply's `/choose <key>` and the console's answer job. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**, its Questions bullet: `choice` and `choices` offered under `PI_QUESTION_CHOICE=1` alone, the tool otherwise byte for byte as it was, the file still version 1. **`INT-CONTAINER-JOB-INPUTS` AMENDED**, its Questions bullet: `PI_QUESTION_CHOICE` beside every `PI_AWAIT_INPUT`, and event.json's `question.choice`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `PI_QUESTION_CHOICE` entry of the env list, reserved and structural, gated by no image capability. **`INT-ANSWER-DRAFT-STORE` AMENDED**, its metadata bullet: `passReason` gains `choice-question`, and what an older reader does with it. UNCHANGED, checked: job data (`questionAnswer` and `questionContinuation` keep their fields and version 15), `INT-RUN-HISTORY-FILE-CONTRACT` (the run record's `question` fact and its reasons), `INT-TRIGGERS-FILE-CONTRACT` (no field and no version). **Code evidence**: worker/src/question-contract.mjs -> QUESTION_OPTIONS, normalizeChoices, questionChoiceLabel, normalizeAsk; worker/src/question-record.mjs -> QUESTION_RECORD_VERSION, QUESTION_OPTION_VERSIONS, questionRecordVersionFor, exposedQuestion, publicQuestion, questionChoicesOf, makeQuestionStore; worker/src/question-runtime.mjs -> readReply, decideQuestionPickup, readQuestionHandoff, questionEventBlock, chosenOf; worker/src/comment-tables.mjs -> QUESTION_OPEN_CHOICE_COMMENT, questionOpenComment; worker/src/env-allowlist.mjs -> buildContainerEnvAndSource; worker/src/reserved-env.mjs -> CONTAINER_ENV_NAMES; worker/src/redact-secrets.mjs -> NON_SECRET_ENV_KEYS; worker/src/prepare-github.mjs; worker/src/prompt-fence.mjs -> withQuestion; image/runner/src/await-input.mjs -> parametersFor, AWAIT_INPUT_CHOICE_DESCRIPTIONS; image/runner/src/config.mjs -> parseRunnerEnv; image/runner/src/resident.mjs -> RESIDENT_REFUSED_ENV; worker/src/answerer.mjs -> ANSWER_REASONS; worker/src/answerer-runtime.mjs -> makeAnswerDraftRuntime (afterPark). |
 | 2026-11-30 (#1153) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": the new `resident:elsewhere:<name>`, its shape (`seenMs` on the writer's monotonic clock), writer, 60 s life, set-only and unfenced; `resident:status:<name>` never says `elsewhere`; `resident:paused`, a person's pause is set-if-absent from the CLI too. **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: the row carries `elsewhere`, `{ host, why }`, for every role, by the worker's rule over its lease, and its state is `elsewhere` only where the holder has written no fresh status. **Code evidence**: worker/src/resident-state.mjs -> `writeResidentElsewhereNote`, `residentElsewhereOf`, `residentTwinOf`, `readResidents`, `residentStatusRow`; worker/src/resident-cli.mjs -> the pause; admin/src/residents-view.mjs -> `residentStateOf`, `residentsForRole`, `agentResidents`. |

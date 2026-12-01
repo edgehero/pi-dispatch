@@ -33,7 +33,7 @@ import { GIT_READ_FLAGS } from "@edgehero/pi-dispatch/git-hardening";
 import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, artifactRunDirOf, artifactsManifestOf, recordedArtifacts } from "@edgehero/pi-dispatch/artifacts-record";
+import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf } from "@edgehero/pi-dispatch/artifacts-record";
 import { ARTIFACTS_READ_MS, openHostArtifactTransfer, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
@@ -5608,6 +5608,65 @@ export function createFleetReader(
     return { state: "unreadable", counts, host };
   };
 
+  // A resident's pages manifest on this host's disk (issue #1162): `{ manifest }`, `{ absent: true }` (no store, no
+  // folder or no manifest), or `{ unreadable: true }`. The store's folder and the resident's are each `lstat`ed and must be
+  // plain folders, the manifest read without following a link, bounded, and named for the resident. Never throws.
+  const localResidentPages = (resident) => {
+    const rel = residentPagesDirOf(resident);
+    if (rel === null || typeof paths.artifactsDir !== "string") return { absent: true };
+    try {
+      if (!nodeFs.lstatSync(join(paths.artifactsDir, RESIDENT_PAGES_STORE)).isDirectory() || !nodeFs.lstatSync(join(paths.artifactsDir, rel)).isDirectory()) return { unreadable: true };
+      const text = readBoundedFile(join(paths.artifactsDir, rel, ARTIFACTS_MANIFEST), ARTIFACTS_MANIFEST_MAX_BYTES);
+      const manifest = text === null ? null : residentPagesManifestOf(text);
+      return manifest !== null && manifest.resident === resident ? { manifest } : { unreadable: true };
+    } catch (error) {
+      return error?.code === "ENOENT" ? { absent: true } : { unreadable: true };
+    }
+  };
+
+  // One kept file from `host`'s store over its artifacts channel, for `hostArtifactFile` (a run's, `{ jobId }`) and
+  // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162): their answers, a resident's manifest held to
+  // naming the resident, and a host from before the channel's resident kind `{ unavailable: "earlier" }`.
+  const hostFile = async (subject, name, host) => {
+    if (typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { missing: true };
+    const resident = typeof subject.resident === "string";
+    let self;
+    try { self = doctorSelfName(dollarEnvFn() ?? {}); } catch { return { unreadable: true }; }
+    if (host === self) return { missing: true };
+    if (!(await takeTransferSlot())) return { unavailable: "full" };
+    let transfer = null;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      releaseTransferSlot();
+      try { if (typeof transfer?.close === "function") Promise.resolve(transfer.close()).catch(() => {}); } catch { /* closed either way */ }
+    };
+    try {
+      if (!(await hostLive(host))) { close(); return { unavailable: "not-running" }; }
+      const got = await askHost(() => readHostArtifactsManifestFn({ redis, host, ...subject }), HOST_ARTIFACT_BUSY_WAITS_MS);
+      const manifest = got?.manifest;
+      const named = resident ? manifest?.resident === subject.resident : manifest?.jobId === subject.jobId;
+      if (!manifest || !named || !Array.isArray(manifest.files)) {
+        close();
+        if (got?.missing === true) return { missing: true };
+        if (got?.error === "host-busy") return { unavailable: "busy" };
+        if (got?.error === "host-unavailable") return { unavailable: "no-answer" };
+        if (got?.error === "host-earlier") return { unavailable: "earlier" };
+        return { unreadable: true };
+      }
+      const entry = manifest.files.find((f) => f?.name === name);
+      if (!entry) { close(); return { missing: true }; }
+      transfer = await openHostArtifactTransferFn({ redis, host, ...subject });
+      if (typeof transfer?.chunk !== "function") { close(); return { unavailable: "no-answer" }; }
+      const chunk = (offset) => askHost(() => transfer.chunk({ name: entry.name, sha256: entry.sha256, offset }), HOST_ARTIFACT_BUSY_WAITS_MS, () => closed);
+      return { entry: { name: entry.name, type: entry.type, size: entry.size, sha256: entry.sha256 }, chunk, close };
+    } catch {
+      close();
+      return { unreadable: true };
+    }
+  };
+
   // One job by id across the fleet's queues (the first that knows it): the Job, null when no queue holds it, or undefined
   // when that cannot be said. Its `.data` stays with the caller in this file. The queues are the by-id lookup's
   // (`lookUp`: the registry's and the queues that exist), never the per-tick registry set, so a host that left the
@@ -7043,39 +7102,69 @@ export function createFleetReader(
     // to `entry`. `close()` ends the subscription and frees the count, and the caller calls it on every path, once.
     // Never throws.
     async hostArtifactFile(jobId, name, host) {
-      if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId) || typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { missing: true };
-      let self;
-      try { self = doctorSelfName(dollarEnvFn() ?? {}); } catch { return { unreadable: true }; }
-      if (host === self) return { missing: true };
-      if (!(await takeTransferSlot())) return { unavailable: "full" };
-      let transfer = null;
-      let closed = false;
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        releaseTransferSlot();
-        try { if (typeof transfer?.close === "function") Promise.resolve(transfer.close()).catch(() => {}); } catch { /* closed either way */ }
-      };
+      if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { missing: true };
+      return hostFile({ jobId }, name, host);
+    },
+    // A resident's kept page (issue #1162, `INT-ARTIFACTS-STORE-CONTRACT`, "A resident's pages"), for `/api/artifact`'s
+    // `resident`: `artifactFile`'s answers, from `<artifactsDir>/.residents/<name>/`, its manifest the pages one and
+    // naming the resident. Never throws.
+    residentPageFile(resident, name) {
       try {
-        if (!(await hostLive(host))) { close(); return { unavailable: "not-running" }; }
-        const got = await askHost(() => readHostArtifactsManifestFn({ redis, host, jobId }), HOST_ARTIFACT_BUSY_WAITS_MS);
-        const manifest = got?.manifest;
-        if (!manifest || manifest.jobId !== jobId || !Array.isArray(manifest.files)) {
-          close();
-          if (got?.missing === true) return { missing: true };
-          if (got?.error === "host-busy") return { unavailable: "busy" };
-          if (got?.error === "host-unavailable") return { unavailable: "no-answer" };
-          return { unreadable: true };
+        const rel = residentPagesDirOf(resident);
+        if (rel === null || typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof paths.artifactsDir !== "string") return { missing: true };
+        const got = localResidentPages(resident);
+        if (got.absent) return { missing: true };
+        if (!got.manifest) return { unreadable: true };
+        const entry = got.manifest.files.find((f) => f.name === name);
+        if (!entry) return { missing: true };
+        let bytes;
+        try {
+          bytes = readBoundedFile(join(paths.artifactsDir, rel, ARTIFACTS_FILES_DIR, entry.name), entry.size, { raw: true });
+        } catch (error) {
+          return error?.code === "ENOENT" ? { missing: true } : { unreadable: true };
         }
-        const entry = manifest.files.find((f) => f?.name === name);
-        if (!entry) { close(); return { missing: true }; }
-        transfer = await openHostArtifactTransferFn({ redis, host, jobId });
-        if (typeof transfer?.chunk !== "function") { close(); return { unavailable: "no-answer" }; }
-        const chunk = (offset) => askHost(() => transfer.chunk({ name: entry.name, sha256: entry.sha256, offset }), HOST_ARTIFACT_BUSY_WAITS_MS, () => closed);
-        return { entry: { name: entry.name, type: entry.type, size: entry.size, sha256: entry.sha256 }, chunk, close };
+        if (bytes === null || bytes.length !== entry.size) return { unreadable: true };
+        return { bytes, type: entry.type, name: entry.name };
       } catch {
-        close();
         return { unreadable: true };
+      }
+    },
+    // One of a resident's pages from `host`'s store (issue #1162), for `/api/artifact` where this host's store does not
+    // hold it: `hostArtifactFile`'s answers, and `{ unavailable: "earlier" }` where that host runs a release from before
+    // the channel's resident kind. Never throws.
+    async hostResidentPageFile(resident, name, host) {
+      if (residentPagesDirOf(resident) === null) return { missing: true };
+      return hostFile({ resident }, name, host);
+    },
+    // A resident's pages for its page (issue #1162): this host's store first, then the host `host` names over the
+    // artifacts channel. `{ state, ... }`, `state` one of:
+    //   - `kept`: a manifest, `files` (name, size, type, changedAt, leftAt, keepUntil) and `dropped`, `readAt` its last
+    //     pass, `maxFiles` the count that host keeps (0: none), `host` where it was read;
+    //   - `none`: no store holds the resident's pages (nothing read yet, or all gone with the retention);
+    //   - `elsewhere` with `why`: `not-running`, `no-answer`, `busy`, or `earlier` (a host from before the resident kind);
+    //   - `unreadable`: a manifest this reader cannot take.
+    // `within` and `ask` as `artifacts` takes them: a live tick never asks another host (`{ unasked: true }`). Never throws.
+    async residentPages(resident, host, { within = null, ask = true } = {}) {
+      try {
+        if (residentPagesDirOf(resident) === null) return { state: "unreadable" };
+        const self = doctorSelfName(dollarEnvFn() ?? {});
+        const local = localResidentPages(resident);
+        const keptOf = (manifest, where) => ({ state: "kept", readAt: manifest.readAt, maxFiles: manifest.maxFiles, files: manifest.files.map((f) => ({ name: f.name, size: f.size, type: f.type, changedAt: f.changedAt, leftAt: f.leftAt, keepUntil: f.keepUntil })), dropped: manifest.dropped, host: where });
+        if (local.manifest) return keptOf(local.manifest, self);
+        if (!local.absent) return { state: "unreadable", host: self };
+        if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || host === self) return { state: "none" };
+        if (ask === false) return { unasked: true };
+        const bounded = typeof within === "function";
+        if (!(await hostLive(host, bounded ? within(Infinity) : null))) return { state: "elsewhere", host, why: "not-running" };
+        const got = await askHost(() => readHostArtifactsManifestFn({ redis, host, resident, ...(bounded ? { timeoutMs: within(ARTIFACTS_READ_MS) } : {}) }), !bounded || within(Infinity) > HOST_ARTIFACT_BUSY_WAITS_MS[0] ? HOST_ARTIFACT_BUSY_WAITS_MS.slice(0, 1) : []);
+        if (got?.manifest && got.manifest.resident === resident) return keptOf(got.manifest, host);
+        if (got?.missing === true) return { state: "none", host };
+        if (got?.error === "host-busy") return { state: "elsewhere", host, why: "busy" };
+        if (got?.error === "host-unavailable") return { state: "elsewhere", host, why: "no-answer" };
+        if (got?.error === "host-earlier") return { state: "elsewhere", host, why: "earlier" };
+        return { state: "unreadable", host };
+      } catch {
+        return { state: "unreadable" };
       }
     },
     // The kill switch (issue #642): ONE funnel with the tools' `killSwitchSet`, so a resume across two disagreeing

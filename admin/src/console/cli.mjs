@@ -977,7 +977,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
       // Issue #1136: a resident's page's own reads: the triggers file's block, and on the resident's own host its feed copy
       // and audit rows (files alone; `readResidentLocal` says which host has them when this is not it).
-      residentLocal: (name, { operator = false, now: at = now() } = {}) => readResidentLocal({ name, triggersPath: side.paths.triggersPath, logsDir: config.logsDir, residentsDir: residentsDirPath(side.env), selfHost: m.readModel.doctorSelfName?.(side.env) ?? null, operator, fs, now: at }),
+      residentLocal: (name, { operator = false, now: at = now() } = {}) => readResidentLocal({ name, triggersPath: side.paths.triggersPath, logsDir: config.logsDir, residentsDir: residentsDirPath(side.env), artifactsDir: side.paths.artifactsDir ?? null, selfHost: m.readModel.doctorSelfName?.(side.env) ?? null, operator, fs, now: at }),
       setup: async ({ role, snapshot, within } = {}) => {
         const state = setup?.state(role ?? "operator", snapshot) ?? { enabled: false, reason: "host-setup-disabled", actions: [], providerKey: null, progress: [], allowlistCount: null };
         // Connections owns the allowlist reader; setup copies only its count, never a sample or secret.

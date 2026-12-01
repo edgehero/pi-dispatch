@@ -444,8 +444,9 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	answerRules: (rules) => Array.isArray(rules) && rules.some(declaresKey) ? 12 : 1,
 	zeroTouch: (block) => declaresKey(block) ? 12 : 1,
 	// Issue #1163: an entry listing more than four models, which a loader of issue #1136 refuses as broken (its count was
-	// four), so the whole file with it; stamped 15, that loader holds and waits for an upgrade instead. A block whose every
-	// entry lists four or fewer keeps the 14 its row above gives it.
+	// four), so the whole file with it; stamped 15, that loader holds and waits for an upgrade instead. Issue #1162: an
+	// entry with `pages`, a field that loader refuses by name, the same way. A block with neither keeps the 14 its row
+	// above gives it.
 	residents: (block) => residentsBlockVersion(block),
 });
 

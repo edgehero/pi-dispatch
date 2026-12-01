@@ -21,12 +21,18 @@
  * stateless: the manifest is read again for every request and nothing stays open between requests, so there is no
  * cursor to expire and no handle to leak.
  *
+ * A RESIDENT'S PAGES (issue #1162): a request names `resident` in place of `run`, and is answered from that resident's
+ * folder of the same store (`.residents/<name>`, `residentPagesDirOf`) by the same rules, its manifest the pages one
+ * (`residentPagesManifestOf`) and naming that resident. A host of an earlier release knows no `resident` and answers
+ * `invalid-request`; the readers say so as `host-earlier`, since a request they built is one every host of this release
+ * takes.
+ *
  * A LEAF: node builtins and `artifacts-record.mjs` only, so the console imports the readers without the worker.
  */
 import { constants, promises as fsPromises } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, artifactRunDirOf, artifactsManifestOf } from "./artifacts-record.mjs";
+import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGES_STORE, artifactRunDirOf, artifactsManifestOf, residentPagesDirOf, residentPagesManifestOf } from "./artifacts-record.mjs";
 
 /** The channel a host listens on (`<prefix><host>`) and the one a reader waits on (`<prefix><nonce>`). */
 export const ARTIFACTS_REQUEST_PREFIX = "artifacts:request:";
@@ -55,14 +61,20 @@ const objectOf = (v) => (v !== null && typeof v === "object" && !Array.isArray(v
 const keysAre = (m, keys) => Object.keys(m).length === keys.length && keys.every((k) => Object.hasOwn(m, k));
 const isMissing = (e) => e?.code === "ENOENT";
 
-/** The request `m` as a host takes it, or null when it breaks a rule. Its `id` is the caller's to check. */
+/**
+ * The request `m` as a host takes it, or null when it breaks a rule. Its `id` is the caller's to check. It names a run
+ * (`run`) or, since issue #1162, a resident (`resident`), exactly one of them, its key in the subject's place.
+ */
 function requestOf(m) {
-	if (typeof m.run !== "string" || !RUN.test(m.run) || artifactRunDirOf(m.run) === null) return null;
-	if (m.op === "manifest") return keysAre(m, ["id", "run", "op"]) ? { op: "manifest", run: m.run } : null;
-	if (m.op !== "chunk" || !keysAre(m, ["id", "run", "op", "name", "sha256", "offset"])) return null;
+	const subject = typeof m.resident === "string" && !Object.hasOwn(m, "run") ? "resident" : "run";
+	if (subject === "run" && (typeof m.run !== "string" || !RUN.test(m.run) || artifactRunDirOf(m.run) === null)) return null;
+	if (subject === "resident" && residentPagesDirOf(m.resident) === null) return null;
+	const of = { [subject]: m[subject] };
+	if (m.op === "manifest") return keysAre(m, ["id", subject, "op"]) ? { op: "manifest", ...of } : null;
+	if (m.op !== "chunk" || !keysAre(m, ["id", subject, "op", "name", "sha256", "offset"])) return null;
 	if (typeof m.name !== "string" || !ARTIFACT_NAME_RE.test(m.name) || typeof m.sha256 !== "string" || !SHA256.test(m.sha256)) return null;
 	if (!Number.isSafeInteger(m.offset) || m.offset < 0 || m.offset % ARTIFACTS_CHUNK_BYTES !== 0) return null;
-	return { op: "chunk", run: m.run, name: m.name, sha256: m.sha256, offset: m.offset };
+	return { op: "chunk", ...of, name: m.name, sha256: m.sha256, offset: m.offset };
 }
 
 /** Whether `path` is a plain folder: true, false for anything else (a link included), null when nothing is there. */
@@ -87,9 +99,17 @@ async function readAt(file, length, position) {
 	return got === length ? buffer : buffer.subarray(0, got);
 }
 
-/** The run's manifest and folder, `{ missing }` when either is not there, or `{ error }`. */
-async function manifestOf(fs, storeDir, run) {
-	const runDir = join(storeDir, artifactRunDirOf(run));
+/**
+ * The subject's manifest and folder, `{ missing }` when either is not there, or `{ error }`: a run's (`req.run`), or a
+ * resident's pages (`req.resident`, issue #1162), whose store folder must be a plain folder too.
+ */
+async function manifestOf(fs, storeDir, req) {
+	if (typeof req.resident === "string") {
+		const store = await plainFolder(fs, join(storeDir, RESIDENT_PAGES_STORE));
+		if (store === null) return { missing: true };
+		if (!store) return { error: "artifacts-unreadable" };
+	}
+	const runDir = join(storeDir, typeof req.resident === "string" ? residentPagesDirOf(req.resident) : artifactRunDirOf(req.run));
 	const folder = await plainFolder(fs, runDir);
 	if (folder === null) return { missing: true };
 	if (!folder) return { error: "artifacts-unreadable" };
@@ -101,9 +121,13 @@ async function manifestOf(fs, storeDir, run) {
 		// One byte past what `fstat` said, so a manifest that grew since is caught at the bound rather than cut.
 		const bytes = await readAt(file, st.size + 1, 0);
 		if (bytes.length > ARTIFACTS_MANIFEST_MAX_BYTES) return { error: "artifacts-unreadable" };
+		if (typeof req.resident === "string") {
+			const manifest = residentPagesManifestOf(bytes.toString("utf8"));
+			return manifest !== null && manifest.resident === req.resident ? { manifest, runDir } : { error: "artifacts-unreadable" };
+		}
 		const manifest = artifactsManifestOf(bytes.toString("utf8"));
 		// Two job ids can share a folder (`a:b` and `a_b`), so the manifest must name this one.
-		return manifest !== null && manifest.jobId === run ? { manifest, runDir } : { error: "artifacts-unreadable" };
+		return manifest !== null && manifest.jobId === req.run ? { manifest, runDir } : { error: "artifacts-unreadable" };
 	} catch (e) {
 		return isMissing(e) ? { missing: true } : { error: "artifacts-unreadable" };
 	} finally {
@@ -113,7 +137,7 @@ async function manifestOf(fs, storeDir, run) {
 
 /** One chunk of a listed file, by the manifest's entry and never by the request's name. */
 async function chunkOf(fs, storeDir, req) {
-	const found = await manifestOf(fs, storeDir, req.run);
+	const found = await manifestOf(fs, storeDir, req);
 	if (!found.manifest) return found;
 	const entry = found.manifest.files.find((f) => f.name === req.name);
 	if (!entry) return { missing: true };
@@ -168,7 +192,7 @@ export async function serveArtifacts({ redis, host, storeDir, fs = fsPromises, t
 			try {
 				if (req.op === "chunk") result = await chunkOf(fs, storeDir, req);
 				else {
-					const found = await manifestOf(fs, storeDir, req.run);
+					const found = await manifestOf(fs, storeDir, req);
 					result = found.manifest ? { manifest: found.manifest } : found;
 				}
 			} catch {
@@ -215,19 +239,30 @@ function commonOf(r) {
 	return null;
 }
 
+/** The request's subject: `{ resident }` for a resident's pages (issue #1162), else `{ run }`. */
+const subjectOf = ({ jobId, resident }) => (typeof resident === "string" ? { resident } : { run: jobId });
+
 /**
- * Ask `host` for run `jobId`'s manifest. Resolves to `{ manifest }` (rebuilt by `artifactsManifestOf` and naming
- * `jobId`, else `{ error: "artifacts-unreadable" }`), `{ missing: true }`, or `{ error }`: `host-unavailable` when no
- * answer comes within `timeoutMs` or the subscription fails. A reply in no shape the contract names is ignored. Never
- * throws, and closes its own subscription.
+ * A host's `invalid-request` to a request this reader built and its own rule took: with a resident's request, the host
+ * runs a release from before issue #1162, which knows no `resident` (`host-earlier`); with a run's, the word as it came.
  */
-export async function readHostArtifactsManifest({ redis, host, jobId, timeoutMs = ARTIFACTS_READ_MS, random = token } = {}) {
+const hostAnswerOf = (common, subject) => (common?.error === "invalid-request" && typeof subject.resident === "string" ? { error: "host-earlier" } : common);
+
+/**
+ * Ask `host` for run `jobId`'s manifest, or with `resident` (issue #1162) for that resident's pages manifest. Resolves to
+ * `{ manifest }` (rebuilt by `artifactsManifestOf` and naming `jobId`, or by `residentPagesManifestOf` and naming
+ * `resident`, else `{ error: "artifacts-unreadable" }`), `{ missing: true }`, or `{ error }`: `host-unavailable` when no
+ * answer comes within `timeoutMs` or the subscription fails, `host-earlier` for a resident's request a host of an earlier
+ * release refused. A reply in no shape the contract names is ignored. Never throws, and closes its own subscription.
+ */
+export async function readHostArtifactsManifest({ redis, host, jobId, resident, timeoutMs = ARTIFACTS_READ_MS, random = token } = {}) {
 	if (!redis || typeof host !== "string" || !HOST.test(host)) return { error: "host-unavailable" };
 	let sub;
 	let timer;
+	const subject = subjectOf({ jobId, resident });
 	try {
 		const id = random();
-		const request = { id, run: jobId, op: "manifest" };
+		const request = { id, ...subject, op: "manifest" };
 		if (requestOf(request) === null) return { error: "invalid-request" };
 		const channel = ARTIFACTS_REPLY_PREFIX + id;
 		sub = redis.duplicate();
@@ -239,10 +274,12 @@ export async function readHostArtifactsManifest({ redis, host, jobId, timeoutMs 
 				const r = replyOf(body);
 				if (r === null) return;
 				const common = commonOf(r);
-				if (common !== null) return resolve(common);
+				if (common !== null) return resolve(hostAnswerOf(common, subject));
 				if (!keysAre(r, ["manifest"])) return;
-				const manifest = artifactsManifestOf(JSON.stringify(r.manifest) ?? "");
-				resolve(manifest !== null && manifest.jobId === jobId ? { manifest } : { error: "artifacts-unreadable" });
+				const text = JSON.stringify(r.manifest) ?? "";
+				const manifest = typeof subject.resident === "string" ? residentPagesManifestOf(text) : artifactsManifestOf(text);
+				const named = manifest !== null && (typeof subject.resident === "string" ? manifest.resident === subject.resident : manifest.jobId === jobId);
+				resolve(named ? { manifest } : { error: "artifacts-unreadable" });
 			});
 			Promise.resolve()
 				.then(() => sub.subscribe(channel))
@@ -266,10 +303,12 @@ export async function readHostArtifactsManifest({ redis, host, jobId, timeoutMs 
  * `last` is a boolean; or `{ missing: true }`, `{ changed: true }` or `{ error }`. A reply over `ARTIFACTS_REPLY_MAX`, for
  * another offset or in no shape the contract names is ignored, and the wait then ends as `host-unavailable`. It never
  * throws. The caller holds each chunk's length and the whole file's digest to the manifest IT validated: this reader
- * does not know the size.
+ * does not know the size. With `resident` (issue #1162) in place of `jobId`, the file is one of that resident's pages,
+ * and a host of an earlier release answers `host-earlier`.
  */
-export async function openHostArtifactTransfer({ redis, host, jobId, random = token, timeoutMs = ARTIFACTS_READ_MS } = {}) {
+export async function openHostArtifactTransfer({ redis, host, jobId, resident, random = token, timeoutMs = ARTIFACTS_READ_MS } = {}) {
 	if (!redis || typeof host !== "string" || !HOST.test(host)) return { error: "host-unavailable" };
+	const subject = subjectOf({ jobId, resident });
 	let sub;
 	let id;
 	let waiting = null;
@@ -289,7 +328,7 @@ export async function openHostArtifactTransfer({ redis, host, jobId, random = to
 			const r = replyOf(body);
 			if (r === null) return;
 			const common = commonOf(r) ?? (keysAre(r, ["changed"]) && r.changed === true ? { changed: true } : null);
-			if (common !== null) return settle(common);
+			if (common !== null) return settle(hostAnswerOf(common, subject));
 			if (!keysAre(r, ["offset", "data", "last"]) || r.offset !== waiting.offset || typeof r.last !== "boolean" || typeof r.data !== "string") return;
 			// Strict: Buffer's decoder skips what is not base64, so only a string that encodes back to itself is taken.
 			const data = Buffer.from(r.data, "base64");
@@ -309,7 +348,7 @@ export async function openHostArtifactTransfer({ redis, host, jobId, random = to
 	const one = async (args) => {
 		const { name, sha256, offset, timeoutMs: wait = ARTIFACTS_READ_MS } = objectOf(args) ?? {};
 		if (closed) return { error: "host-unavailable" };
-		const request = { id, run: jobId, op: "chunk", name, sha256, offset };
+		const request = { id, ...subject, op: "chunk", name, sha256, offset };
 		if (requestOf(request) === null) return { error: "invalid-request" };
 		let timer;
 		try {

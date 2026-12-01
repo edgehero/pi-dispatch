@@ -7,9 +7,10 @@ import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { ISOLATION_FLAGS, PODMAN_PINNED_FLAGS } from "../src/docker-run.mjs";
-import { RESIDENT_CGROUP_PARENT, RESIDENT_DOCKER_LOG_FLAGS, RESIDENT_NO_MODELS_VALUE, buildResidentRunArgs, listResidentContainers, listResidentNetworks, makeResidentRunner, residentEnv, residentExitOf, runResidentContainer, stopResidentContainer } from "../src/resident-container.mjs";
+import { RESIDENT_CGROUP_PARENT, RESIDENT_DOCKER_LOG_FLAGS, RESIDENT_MOUNTS, RESIDENT_NO_MODELS_VALUE, buildResidentRunArgs, listResidentContainers, listResidentNetworks, makeResidentRunner, residentEnv, residentExitOf, runResidentContainer, stopResidentContainer } from "../src/resident-container.mjs";
 import { allowedModelsFrom } from "../src/config.mjs";
 import { NO_MODELS, NO_MODELS_VALUE, parseAllowedModels } from "../../image/runner/src/config.mjs";
+import { RESIDENT_MOUNT_ROOTS } from "../../image/runner/src/resident.mjs";
 import { validateResidents } from "../src/residents.mjs";
 
 // A resident's container (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT): the argv holds every isolation flag a job's does,
@@ -257,6 +258,29 @@ test("spend: the per-resident models.json copy is mounted read-only as a file wh
 	const relabelled = buildResidentRunArgs(spec({ relabel: true, mounts: { ...spec().mounts, models: "/var/r/triage/models.json" } }));
 	assert.ok(mountsOf(relabelled).includes("/var/r/triage/models.json:/opt/pi-global/models.json:ro,Z"));
 	assert.throws(() => buildResidentRunArgs(spec({ mounts: { ...spec().mounts, models: "relative/models.json" } })), /refusing models/);
+});
+
+test("the pages outlet: an entry with pages gets its own folder read-write at /pages, relabelled as the worker's own; one without gets no such mount (#1162)", () => {
+	const dir = tempDir("resident-runner-pages-");
+	const base = { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false };
+	const seen = [];
+	const runner = makeResidentRunner({ venue: "local", bin: "docker", spawnFn: (bin, args) => (seen.push(args), fakeChild()), logsDir: join(dir, "logs"), residentsDir: join(dir, "residents"), options: async () => ({}), hostEnv: {} });
+	const run = (entry, relabel) => runner.run({ entry, segment: seen.length + 1, segmentEndMs: SEGMENT_END, maxTurns: 30, options: { user: null, relabel, cgroupParent: RESIDENT_CGROUP_PARENT } }).kill();
+	run(validateResidents({ triage: { ...base, pages: { maxFiles: 10 } } }, "t.json").triage, false);
+	run(validateResidents({ triage: { ...base, pages: {} } }, "t.json").triage, true);
+	run(validateResidents({ triage: base }, "t.json").triage, false);
+	assert.ok(mountsOf(seen[0]).includes(`${join(dir, "residents", "triage", "pages")}:/pages`), "read-write: no ro");
+	assert.ok(mountsOf(seen[1]).includes(`${join(dir, "residents", "triage", "pages")}:/pages:Z`), "the worker's own folder carries the relabel");
+	assert.ok(!mountsOf(seen[2]).some((m) => m.includes("/pages")), "no pages, no mount");
+	assert.equal(RESIDENT_MOUNTS.pages, "/pages");
+	assert.throws(() => buildResidentRunArgs(spec({ mounts: { ...spec().mounts, pages: "rel/pages" } })), /refusing pages/);
+});
+
+test("every mount a resident's container gets but its models file is one the runner reads no configuration from: the worker's mounts and the runner's roots agree (#1162)", () => {
+	for (const [field, path] of Object.entries(RESIDENT_MOUNTS)) {
+		if (field === "models") continue;
+		assert.ok(RESIDENT_MOUNT_ROOTS.some((root) => path === root || path.startsWith(`${root}/`)), `${field} (${path}) is under one of the runner's mount roots`);
+	}
 });
 
 test("the writer side: its token bare as GH_TOKEN and GITHUB_TOKEN with PI_CREDENTIAL_REFRESH, its drop and file secrets mounted read-only, never a value on the argv (#1136)", () => {

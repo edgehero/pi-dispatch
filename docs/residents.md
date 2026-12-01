@@ -34,6 +34,7 @@ root and a memory-backed `/tmp`. Its mounts are its own, none host-wide:
 | `/opt/pi-global/models.json` | read-only | model side, when the overlay defines a listed model's provider: the worker's copy of those providers' definitions, without any `apiKey`, made again at each start |
 | `/run/pi-dispatch/credentials` | read-only | writer side: the drop its renewed token arrives in |
 | `/run/secrets` | read-only | writer side, with `secretFiles` only: its file secrets |
+| `/pages` | read-write | with `pages` only: the files it shows a person ([its pages](#its-pages)), kept across restarts |
 
 There is no workspace, no `/job`, no overlay, no run record, no logs folder and no daemon socket. Nothing can steer it:
 no published port, no terminal, no exec. Its standard input carries only the exit key, then closes, as a job's does.
@@ -85,7 +86,7 @@ resident until a person resumes it.
 ## The entry
 
 Residents live in the `residents` block of `triggers.json`, keyed by name. The block needs file version 14, and 15
-when an entry lists more than four models ([triggers](triggers.md#residents)).
+when an entry lists more than four models or has `pages` ([triggers](triggers.md#residents)).
 
 ```json
 {
@@ -293,6 +294,47 @@ file 0600) and mounted read-only at `/run/secrets`; each variable holds its file
 **The image** must declare `credentialRefresh` beside `resident` and `exitAuth`, and `secretFiles` when the entry grants
 file secrets; the job image of this release declares all of them.
 
+## Its pages
+
+A resident shows a person what it does by writing files into `/pages`: an HTML overview, a report, a chart. Switch the
+outlet on in its entry (this needs file version 15):
+
+```json
+"pages": { "maxFiles": 10, "maxFileMb": 2 }
+```
+
+Both fields are optional (`"pages": {}` takes this host's limits), from 1 to 200 files and 1 to 1024 MiB a file. The
+worker makes the folder `<PI_RESIDENTS_DIR>/<name>/pages` at each start, mounts it read-write at `/pages` and never
+removes it at a stop, so what the resident wrote survives a restart. It is the worker's folder, never under `/state`,
+and nothing in it is read as configuration.
+
+While the resident runs, the worker reads the folder once a minute, and once more each time a segment ends, after the
+container has stopped, under [the artifacts rules](artifacts.md#what-is-kept):
+
+- Only plain files at its top, with plain names (a letter or digit first, then letters, digits, dot, dash or
+  underscore, at most 64 characters). A link, a folder or another name is dropped and counted.
+- A name that starts with a dot is skipped, unsaid. Write a page under a temporary name such as `.overview.html.tmp`,
+  then rename it into place, so the worker never reads half of it. A file that changed while it was being read keeps its
+  earlier copy, and the next pass reads it again.
+- `page.json` is reserved for its living page and never kept as a file.
+- At most the smaller of the entry's limits and this host's (`PI_ARTIFACTS_MAX_FILES`, `PI_ARTIFACTS_MAX_FILE_MB`),
+  and `PI_ARTIFACTS_MAX_RUN_MB` in all. With `PI_ARTIFACTS_MAX_FILES=0` this host keeps no file of any resident.
+- Text is cleaned of every secret its container was handed (its provider keys, a writer's token and file secrets); a
+  binary file that holds one is dropped.
+
+The worker keeps the latest copy of each name in `PI_ARTIFACTS_DIR/.residents/<name>/`, with when it last changed, and a
+name the resident no longer keeps for `PI_ARTIFACTS_RETENTION_DAYS` after it left (0 keeps it). A resident removed from
+the block, or moved to another worker, or whose `pages` goes, keeps its pages on this host for that long after their
+last read. A file the worker did not change is not read again, so a resident with quiet pages costs a folder listing a
+minute.
+
+A console serves a kept page at `/api/artifact?resident=<name>&name=<file>` (with `&host=<host>` for a page another host
+keeps), to a person who signs in, an operator or a viewer alike; an agent token reads none. No console page lists or
+links a resident's pages: open one by that address. An HTML page opens as a page only where the console's host sets
+`PI_ARTIFACTS_RENDER_HTML=1`, under a policy that runs no script and loads nothing
+([artifacts](artifacts.md#on-the-console)). Asked for a page that a worker of an earlier release keeps, the console
+answers that the host runs an earlier version.
+
 ## Before a start
 
 Each start is judged again. A refused resident shows `refused` with one of these reasons and waits (5 seconds, then
@@ -457,3 +499,7 @@ stamped 14, an older receiver keeps its last good file on a live reload and refu
 older console refuses to write the file ([upgrading](upgrading.md)). The job image moves with the worker: a resident's
 image is built from it, and only this release's job image ends a segment on a spent hold, restricts a resident to its
 listed models and withdraws a writer's token from its environment.
+
+An entry with `pages`, or one listing more than four models, needs file version 15: upgrade every worker, then every
+receiver, then the console, and only then add either. A resident's image built from this release's job image reads no
+configuration from under `/pages`; one built earlier still runs with the outlet.
