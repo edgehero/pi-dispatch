@@ -6,6 +6,7 @@ import { GATEWAY_CSS, GATEWAY_PAGE_CSS, GATEWAY_PAGE_CSS_SHA256, WORKBENCH_CSS, 
 import { GATEWAY_CONSOLE_CSS, GATEWAY_CONSOLE_CSS_SHA256 } from "../../admin/src/console/gateway-css.mjs";
 import { PAGE_CSS, pageCss } from "../../admin/src/console/page-css.mjs";
 import { gatewayLanding } from "../../admin/src/console/gateway.mjs";
+import { GATEWAY_END_WORDS } from "../src/browser.mjs";
 import { gatewayPage } from "../src/page.mjs";
 import { GATEWAY_LIMITS } from "../src/terminal-protocol.mjs";
 import { PAGES } from "../../admin/src/console/pages.mjs";
@@ -54,6 +55,14 @@ test("every gateway reference panel and README requirement has an element ledger
 	// input, output, revocation, races and fixed refusals. A new card cannot merely acquire headings to claim support.
 	assert.match(source("gateway/test/frontend.test.mjs"), /term\.input\(/);
 	assert.match(source("admin/test/console-gateway-broker.test.mjs"), /different|same|revok/i);
+});
+
+// Issue #1134: the states card draws the ending #1129 added in the gateway's own words, title and sentence.
+test("the states card draws \"Shell no longer registered\" as the gateway says it", () => {
+	const preview = source("design/system/components/SandboxGatewayStates/preview.html").replaceAll("&#x27;", "'").replaceAll("&#39;", "'");
+	const [title, sentence] = GATEWAY_END_WORDS["shell-unregistered"];
+	assert.ok(preview.includes(`${title}</h2>`), title);
+	assert.ok(preview.includes(sentence), sentence);
 });
 
 test("generic arrival markup has only its expected own-origin resources and an enrolled console return", () => {
