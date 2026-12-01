@@ -45,6 +45,35 @@ test("admission: the overlay's own models and overrides are judged as the job pa
 	for (const reason of ["model-unknown", "model-unpriced", "model-fallback-unlisted", "model-overlay-unreadable"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
 });
 
+/** Six OpenRouter decision models of the pinned pi 1.7.0 catalog, each a classifier priced on input only (issue #1163). */
+const POOL = ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/baseten/bison-1"];
+const OR_SONNET = "openrouter/anthropic/claude-sonnet-5.5";
+
+test("a decision pool: six OpenRouter decision models are admitted, each held to the classifier rule, with no session model; five and one chat model make the chat model the session model (#1163)", () => {
+	assert.deepEqual(admit(POOL), { ok: true, sessionModel: null });
+	assert.deepEqual(admit([...POOL.slice(0, 5), OR_SONNET]), { ok: true, sessionModel: { provider: "openrouter", model: "anthropic/claude-sonnet-5.5" } });
+	assert.deepEqual(admit([OR_SONNET, ...POOL.slice(0, 5)]).sessionModel, { provider: "openrouter", model: "anthropic/claude-sonnet-5.5" }, "wherever it is listed");
+	// Every member is judged: one whose output an override prices leaves the input-only rule, and refuses the pool.
+	const priced = { providers: { openrouter: { modelOverrides: { "baseten/bison-1": { cost: { output: 1 } } } } } };
+	assert.deepEqual(admit(POOL, () => priced), { refused: "model-unpriced" });
+	// A free model and a moving alias are classifiers of the catalog too, admitted like any other.
+	assert.deepEqual(admit(["openrouter/perplexity/pplx-decider-v1.3:free", "openrouter/~perplexity/pplx-decider-latest"]), { ok: true, sessionModel: null });
+	// Radius's decision models are still refused, inside a pool as alone.
+	assert.deepEqual(admit([...POOL.slice(0, 5), "radius/pi-decision"]), { refused: "model-unknown" });
+});
+
+test("a decision model the pinned catalog does not list is refused; one defined in the overlay is read as a chat model, never a classifier, and refused only where the bound cannot price its api (#1163)", () => {
+	const later = "openrouter/acme/decider-2";
+	assert.deepEqual(admit([later]), { refused: "model-unknown" }, "added after pi 1.7.0: waits for a pi bump");
+	// The overlay copy of a decision listing: pi reads every overlay model as a chat model, so the entry takes it as one,
+	// and it becomes the session model ahead of nothing else; a classify call never reaches it. The docs say to leave it out.
+	const copied = { providers: { openrouter: { models: [{ id: "acme/decider-2", api: "typesafe-system-one", cost: { input: 0.05, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 65536 }] } } };
+	assert.deepEqual(admit([...POOL.slice(0, 5), later], () => copied), { ok: true, sessionModel: { provider: "openrouter", model: "acme/decider-2" } });
+	// On an api the runner's bound does not price (Radius's), it is refused as unpriced, as any chat model would be.
+	const radius = { providers: { openrouter: { models: [{ id: "acme/decider-2", api: "pi-decision", cost: { input: 0.05, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 65536 }] } } };
+	assert.deepEqual(admit([...POOL.slice(0, 5), later], () => radius), { refused: "model-unpriced" });
+});
+
 /** A resolver that answers the declared names with values that change at every call: the rotation. */
 function resolver() {
 	const asked = [];

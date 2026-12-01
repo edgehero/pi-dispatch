@@ -84,8 +84,8 @@ resident until a person resumes it.
 
 ## The entry
 
-Residents live in the `residents` block of `triggers.json`, keyed by name. The block needs file version 14
-([triggers](triggers.md#residents)).
+Residents live in the `residents` block of `triggers.json`, keyed by name. The block needs file version 14, and 15
+when an entry lists more than four models ([triggers](triggers.md#residents)).
 
 ```json
 {
@@ -121,7 +121,9 @@ Residents live in the `residents` block of `triggers.json`, keyed by name. The b
 
 ## The model side: keys and a day hold
 
-A model-side entry lists one to four models (`provider/id`, on at most two providers), the keys for them and a day hold:
+A model-side entry lists one to six models (`provider/id`, on at most two providers), the keys for them and a day hold.
+An entry that lists more than four needs file version 15 ([triggers](triggers.md#residents)), since an earlier release
+takes four at most:
 
 ```json
 "triage": {
@@ -151,6 +153,36 @@ cannot price (`model-unpriced`). The container may call the listed models and no
 before it is sent and stops the resident as `exit-2` (`resident-model-unlisted`). Its session model, for agent turns, is
 the first listed chat model; an entry that lists only classifiers has none. The resident must list its provider's host
 in `egress`, since it reaches nothing else.
+
+**A decision pool.** Six models leave room for a pool of decision models beside one chat model, for example five
+OpenRouter classifiers asked every question in shadow mode and one chat model for the agent turns, all on one provider,
+one key and one egress host:
+
+```json
+"models": [
+  "openrouter/nace-ai/drex-max",
+  "openrouter/nace-ai/drex-v2.0",
+  "openrouter/perplexity/pplx-decider-v1.2",
+  "openrouter/upstage/solar-decide",
+  "openrouter/google/gemini-decision-1",
+  "openrouter/anthropic/claude-sonnet-5.5"
+]
+```
+
+- Every decision model is checked as above, one by one: it must be a classifier in pi's catalog, priced on its input
+  only (its output rate 0), with a known context window, so each call's bound is known from its input alone. Six
+  decision models and no chat model is a valid pool too; it has no session model.
+- List pinned ids. An alias such as `~perplexity/pplx-decider-latest` is admitted, but the model behind it moves when
+  OpenRouter moves it, so a pool you compare in shadow mode stops comparing what you think it does.
+- A decision model OpenRouter added after the pinned pi 1.7.0 is not in pi's catalog, so it is refused
+  (`model-unknown`) until a pi-dispatch release moves pi past it. Defining it in your overlay's `models.json` does not
+  make it a decision model: pi reads every overlay model as a chat model, so a decision call cannot reach it, and the
+  entry takes it as a chat model (the first listed chat model is the session model). Leave it out of the pool until
+  then.
+- Shadow mode multiplies the calls: every member answers every question. Each call stays bounded under the segment's
+  cap, so the day hold is what bounds the pool's spend, whatever the count.
+- Each listed model with a dollar row in `scoped-limits.json` reserves the segment in that row too, so a pool of six
+  reserves in up to six model rows, and a full one refuses the start (`dollar-cap`) more often than one model would.
 
 **Keys.** Resolved again at every start, so a rotated key reaches the next container. A key the entry declares in
 `secrets` is resolved through `secretsProfile` (`default` when it names none), as a trigger's `run.secrets` is, and is
@@ -286,6 +318,7 @@ longer, at most a minute between tries). [Reasons](reasons.md#resident-refusal-r
 | `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-name-reserved`, `secret-unresolved`, `secret-resolver-unreachable` | Fix the keys or file secrets the entry declares, as for a trigger's `run.secrets` |
 | `provider-unconfigured` | Declare the provider's API key in `secrets`, or set it for the worker |
 | `day-hold-above-cap`, `dollar-cap`, `budget-unreadable` | Lower `dayHoldUsd`, wait for the window, or check Valkey |
+| `dollar-windows-too-many` | A defect: a resident's dollar windows always fit its hold's record. Report it with the `resident_reserve_too_wide` log line |
 | `forge-profile-unknown`, `forge-resolver-unreachable`, `forge-token-refused` | Declare `forge.profile` in `PI_RENEWABLE_PROFILES` and run its resolver by hand with the resident's name |
 | `credential-expired` | The writer's token could not be renewed in time: run its resolver by hand |
 

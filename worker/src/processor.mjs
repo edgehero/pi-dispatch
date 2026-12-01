@@ -27,6 +27,7 @@ import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT } from "./record-reason.mj
 import { COST_CAP_WHYS, EXIT_OOM_KILLED, RECORD_CLOCK_SKEW_MS, RUNNER_POLICY_REASONS, recoveryCounts, recoveryCountsFromProgress } from "./run-history.mjs";
 import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as resetTrustPathsDefault } from "./trust-paths.mjs";
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
+import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
 import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY } from "./image-preflight.mjs";
 import { splitModelEntry, auxiliaryModelsProblem } from "./model-ref.mjs";
@@ -2817,6 +2818,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// whose compare-and-set `release` runs after the script on the same connection and gives the windows back only
 					// on "moved". Without one, nothing was reserved or recorded, and nothing is given back.
 					const code = typeof reservation?.error === "string" ? reservation.error : "unknown";
+					if (code === RUN_BUDGET_TOO_MANY_WINDOWS && !reservation.hold) {
+						// Issue #1163: more dollar windows than a hold's record carries (`RUN_BUDGET_MAX_KEYS`), which only a job with
+						// no model list meets, since it reserves in every model row of scoped-limits.json. Nothing was reserved or
+						// recorded, and asking again meets the same windows, so it is refused as configuration, named in the log: a retry
+						// as never-started would only meet it again.
+						log("run_budget_too_many_windows", { windows: reservation.windows, max: RUN_BUDGET_MAX_KEYS });
+						throw configError(`this run's dollar hold would cover ${reservation.windows} windows, more than the ${RUN_BUDGET_MAX_KEYS} a recoverable run's budget ledger records: give its trigger a model list (run.models), or remove model rows from scoped-limits.json`);
+					}
 					if (reservation?.hold) {
 						dollarHold = reservation.hold;
 						holdRecorded = true;

@@ -335,6 +335,23 @@ test("live Valkey: an open whose reserve did not answer within the bound release
 	}
 });
 
+test("live Valkey: a hold wider than its record carries is refused by its own word, dollar-windows-too-many, with nothing reserved and the day unlisted, never as Valkey not answering (#1163)", { skip, timeout: 10_000 }, async () => {
+	await live();
+	const r = resident();
+	const every = { day: 9_000_000, week: 9_000_000, month: 9_000_000 };
+	// More model rows than a resident can hold (six at most): only a ledger kind added later could reach this many windows.
+	const models = Array.from({ length: 20 }, (_, i) => ({ ref: `openrouter/m${i}`, keyPrefix: `budget:usd:mdl:${randomBytes(8).toString("hex")}`, caps: every }));
+	const logged = [];
+	const segs = makeResidentSegments({ redis, dollarInputs: () => ({ caps: null, scope: { ...r.scope, caps: every }, project: null, other: null, models }), now: () => T, log: (event, fields) => logged.push([event, fields]) });
+	assert.deepEqual(await segs.open(r.entry, T), { refused: "dollar-windows-too-many" });
+	assert.ok(RESIDENT_REFUSAL_REASONS.includes("dollar-windows-too-many"));
+	assert.deepEqual(logged.find(([event]) => event === "resident_reserve_too_wide")?.[1], { name: r.name, windows: 63 });
+	assert.equal(logged.some(([event]) => event === "resident_reserve_unreadable"), false, "not read as Valkey failing");
+	assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 0, "nothing reserved");
+	assert.equal((await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"))).s1, undefined, "nothing recorded");
+	assert.deepEqual(await redis.smembers(residentBudgetDaysKey(r.name)), [], "and the day is not left listed");
+});
+
 test("live Valkey: a reserve and its release that both go unanswered leave the hold held and listed, and the next open floors it, the record naming what the windows keep (#1149)", { skip, timeout: 10_000 }, async () => {
 	await live();
 	const r = resident();

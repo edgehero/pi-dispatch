@@ -98,7 +98,9 @@ async function systemOneStub({ mode = "priced", inputTokens = 5000 } = {}) {
  *     list, and runs until stopped;
  *   - `turns` asks for a turn and runs until stopped;
  *   - `classify-many <n>` classifies ASK on drex max n times, waiting a turn of the event loop between calls, then once
- *     on a classifier the entry does not list, records every answer's stopReason, and runs until stopped.
+ *     on a classifier the entry does not list, records every answer's stopReason, and runs until stopped;
+ *   - `classify-pool <id> <id> ...` classifies ASK on each openrouter classifier named, in order, recording the
+ *     stopReasons so far before each call, and returns.
  * Each holds a timer from the first moment, as a resident's heartbeat does.
  */
 function spendTree({ overlay = null, baked = null } = {}) {
@@ -163,6 +165,14 @@ function spendTree({ overlay = null, baked = null } = {}) {
 			`		mark("classify-many", seen);`,
 			`		await forever();`,
 			`	} });`,
+			`	pi.registerCommand("classify-pool", { description: "one classify per named member", handler: async (args, ctx) => {`,
+			`		const seen = [];`,
+			`		for (const id of args.split(" ")) {`,
+			`			mark("classify-pool", seen);`,
+			`			seen.push((await ctx.modelRegistry.classify(drex(ctx, id), ASK)).stopReason);`,
+			`		}`,
+			`		mark("classify-pool", seen);`,
+			`	} });`,
 			`}`,
 		].join("\n"),
 	);
@@ -224,6 +234,31 @@ test("a fake key the provider refuses with 401: metered 0, the line verifies and
 		const chatBound = callCostBound("stream", { ...CHAT, provider: JOB_PROVIDER, baseUrl: stub.base }, CHAT_CONTEXT, { maxTokens: 100 }, {}, stub.chatBodies()[0]);
 		assert.ok(chatBound > 200, `the premise: a bound worth owing (${chatBound})`);
 		assert.deepEqual({ unpriced: t.unpriced, costUnanswered: t.costUnanswered, costChargedMicros: t.costChargedMicros, unansweredBoundMicros: t.unansweredBoundMicros, inflightBoundMicros: t.inflightBoundMicros }, { unpriced: 1, costUnanswered: 1, costChargedMicros: classifyBound, unansweredBoundMicros: chatBound, inflightBoundMicros: 0 }, "the worker kept both keys");
+	} finally {
+		await stub.close();
+	}
+});
+
+test("a decision pool of six (issue #1163): with a fake key the provider refuses, each member's classify reaches the loopback stub, is charged its bound on its input alone, and the line verifies at a metered 0; a seventh classifier the entry does not list is refused before it is sent", { skip, timeout: 60_000 }, async () => {
+	const stub = await systemOneStub({ mode: "401" });
+	try {
+		const pool = ["nace-ai/drex-max", "nace-ai/drex-v2.0", "perplexity/pplx-decider-v1.2", "upstage/solar-decide", "google/gemini-decision-1", "baseten/bison-1"];
+		const { getAllBuiltinModels } = await import("@earendil-works/pi-ai/providers/all");
+		const rows = pool.map((id) => getAllBuiltinModels("openrouter").find((m) => m.type === "classifier" && m.id === id));
+		assert.ok(rows.every((row) => row?.api === "typesafe-system-one" && row.cost.output === 0), "the premise: six classifiers of the pinned catalog, priced on input only");
+		const root = spendTree({ overlay: { providers: { openrouter: { baseUrl: stub.base } } } });
+		const listed = pool.map((id) => `openrouter/${id}`).join(",");
+		const { code, exit, stdout, stderr } = await runRealJob(root, residentEnv({ PI_ALLOWED_MODELS: listed, PI_COMMAND: `classify-pool ${[...pool, "typesafe/jev-1.13"].join(" ")}` }), { key: KEY });
+		assert.deepEqual([code, exit.reason], [2, "resident-model-unlisted"], `${JSON.stringify(exit)}\n${stderr}`);
+		assert.deepEqual(JSON.parse(readFileSync(join(root, "marks", "classify-pool"), "utf8")), Array(6).fill("error"), "each member answered with the provider's refusal");
+		assert.deepEqual(stub.bodies().map((body) => body.model), pool, "the six members reached the provider, in order, and the seventh never did");
+		const sink = await read(stdout);
+		assert.equal(sink.exitAuth, "verified");
+		// Each refused classify carries no usage, so each is charged its whole bound: its request's bytes and the 8192-token
+		// overhead at its dearest input-side rate, with no output term at all.
+		const bounds = stub.bodies().map((body, i) => callCostBound("classify", { ...rows[i], provider: "openrouter" }, ASK, {}, {}, body));
+		bounds.forEach((bound, i) => assert.equal(bound, Math.ceil((Buffer.byteLength(JSON.stringify(stub.bodies()[i])) + 8192) * Math.max(rows[i].cost.input, rows[i].cost.cacheRead)), pool[i]));
+		assert.deepEqual([sink.tokens.cost, sink.tokens.unpriced, sink.tokens.costChargedMicros, sink.tokens.modelRefused], [0, 6, bounds.reduce((a, b) => a + b, 0), 1]);
 	} finally {
 		await stub.close();
 	}

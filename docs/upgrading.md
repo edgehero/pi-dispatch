@@ -485,6 +485,18 @@ release together, and the console with them for the buttons. The receiver and th
 | Valkey keys | A `choice` question's record in `run:question:q:<id>` is `version: 2`, with its `choices` and, once answered, `answer.choice`; every other record stays at 1. A record once at 2 stays at 2 when it is asked again without a choice. An answer rule's row for a resume-mode choice question's park (`answerer:meta:*`) holds the new pass reason `choice-question`, and no draft job is started for it. Nothing to move. |
 | Mixed versions | Release the worker and the job image together, then the console. An older console does not show a `choice` question: it skips a version 2 record as one a newer release wrote, so its Parked page and Needs you leave the question out, and its trigger edit preview's question counts become floors while one is open. An older worker picks up a `/choose <key>` comment as an ordinary comment job, and holds a console answer to a choice question as `newer-release` until a worker of this release takes it. An older console does not read an answer rule's row holding `choice-question`: it leaves that row out of its answer-rule results and reads them as partial. |
 
+### Unreleased: a resident may list six models, room for a decision pool (#1163)
+
+A model-side resident may list up to six models, still on at most two providers, so a pool of decision models fits
+beside a chat model ([residents](residents.md#the-model-side-keys-and-a-day-hold)). The worker, the receiver and the
+console release together. The job image has no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | An entry listing more than four models needs `version: 15`, which a writer of this release stamps. A file whose entries list four or fewer keeps 14. A release from before refuses a fifth model as a broken entry, so the stamp makes it wait instead: an older worker holds every job (`newer_release_hold`), an older receiver keeps its last good file on a reload and refuses to start on a restart, and an older console writes nothing to the file. Upgrade every worker first, then every receiver, then the console, and only then list a fifth model. |
+| Valkey keys | A dollar hold's record (`run:budget:<run>` and `resident:budget:<name>:<day>`) may now name up to 60 window keys, where it took 16: three per ledger, for the deployment, the folder or repository row, the project row, the work outside a budget split's projects and each listed model's row. A resident with three model rows and every window set passed 16 and was refused `budget-unreadable`; it now starts. A recoverable run (`run.recover`) with no model list reserves in every model row, and one whose hold would still pass 60 is refused as configuration, named in the worker's log (`run_budget_too_many_windows`), where it was retried as never started. A worker from before never reads a record's keys back: a hold it finds held (after a downgrade, or as a new lease holder) it settles at the floor, as before, and a hold wider than 16 that it would take itself it still refuses before reserving anything. Nothing to move. |
+| Mixed versions | Release the workers before the receivers and the console, then list a fifth model. A segment of an older worker reserves as before; a hold a newer worker recorded is floored by an older one, never read for its keys. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)
