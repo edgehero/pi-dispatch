@@ -1656,6 +1656,8 @@ const jobActions = [
     kind: "parked-answer",
     paid: true,
     bulk: false,
+    // Issue #1175: its write changes what a question count reads, so the fleet reader drops its question reads.
+    forgetsQuestions: true,
     needs: JOB_NEEDS,
     async preview(body, ctx) {
       if (body.decision !== undefined && !["approve", "decline"].includes(body.decision)) return { refusal: "approval decision must be approve or decline; nothing was queued" };
@@ -1718,6 +1720,8 @@ const jobActions = [
     paid: true,
     mayBeFree: true,
     bulk: false,
+    // Issue #1175: its write changes what a question count reads, so the fleet reader drops its question reads.
+    forgetsQuestions: true,
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
@@ -1764,6 +1768,8 @@ const jobActions = [
     kind: "question-withdraw",
     paid: false,
     bulk: false,
+    // Issue #1175: its write changes what a question count reads, so the fleet reader drops its question reads.
+    forgetsQuestions: true,
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
@@ -3498,6 +3504,8 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
     );
   } catch (e) {
     deps.log(`console: the ${action.name} write threw (${codeOf(e)})`);
+    // Issue #1175: a write that threw may have landed; dropping the question reads costs one read.
+    if (action.forgetsQuestions === true && started) forgetQuestions(deps);
     if (action.name.startsWith("setup-")) { deps.actionDeps?.setup?.discard?.(entry.payload?.setupRef); return refuse(ctx, "confirm", 500, "Host setup did not return a complete result. Some effects may have landed; inspect the host before retrying.", "partial"); }
     // It reached a Valkey that then stopped answering. Whether it ran is not known here, and may not be decided yet, so
     // neither "nothing was changed" nor "it will be made" is true.
@@ -3514,6 +3522,9 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   // A refusal the apply marks `partial` came after part of the write was made (the kill switch reached some queues), so
   // its bar says what may have changed and offers Look again; any other was refused before anything was written.
   if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed");
+  // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered and one whose answer is
+  // not known ("whether the answer was taken is not known"), which may have landed.
+  if (action.forgetsQuestions === true) forgetQuestions(deps);
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
   const change = changeOf(ctx, entry, action, { auditSeq: audit.first(), count: 1, result });
   tickHub(deps);
@@ -3602,6 +3613,24 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
   }
   const shown = actor.role === "agent" ? results.map(r => ({ jobId: r.jobId, ok: r.ok, ...(r.queue ? { queue: r.queue } : {}), ...(r.partial ? { partial: true } : {}), ...(!r.ok ? { reason: agentFailure(r) } : {}) })) : results;
   return ctx.json(200, { ok: true, action: action.name, kind: action.kind, count, done, results: shown, change, ...(trackingIncomplete ? { warning: "tracking-incomplete" } : {}), html: String(bulkResultsHtml({ kind: action.kind, results: shown, count, done, auditSeq })) });
+}
+
+/**
+ * Issue #1175: after an answer or a withdrawal this console wrote, or one whose outcome is not known, the fleet reader's
+ * question reads are dropped (`forgetQuestions`) and so are the live hub's kept page loads (`forget`), so the redraw that
+ * follows (`tickHub`) and the page the browser reloads count the question as its record now stands, on every page.
+ */
+function forgetQuestions(deps) {
+  try {
+    deps.actionDeps?.fleet?.forgetQuestions?.();
+  } catch {
+    // the reads run out within DOLLAR_RECORDS_TTL_MS anyway
+  }
+  try {
+    deps.hub?.forget?.();
+  } catch {
+    // a kept load runs out within its page's pageMinMs anyway
+  }
 }
 
 /** Ask the live hub for a tick now, so open tabs show the change; a hub that fails is the hub's own business. */

@@ -323,6 +323,45 @@ test("a runs view is loaded at most every pageMinMs (5 s), not every tick; other
   assert.equal(count("runs"), 3, "5 s after its last load, zz1 is read again (zz2 is not yet)");
 });
 
+// Issue #1175: an answer this console wrote drops every kept load, so Parked (5 s), a run's page and a resident's page
+// (2 s) read again at the next tick instead of redrawing, over the page the browser reloads, what they held before it;
+// and a load in flight across the drop is drawn by its tick but never kept.
+test("forget drops every kept page load: the next tick reads Parked again, and a load in flight across it is not kept", async () => {
+  const now = clock();
+  let value = "before", reads = 0, release = null, started = null;
+  const h = hubOn({ now, pageMinMs: { parked: 5000 }, load: async () => {
+    reads++;
+    if (started) { const s = started; started = null; s(); await new Promise((r) => { release = r; }); }
+    return { value };
+  }, pagePanels: async (_page, { data }) => [{ id: "p-pk", html: data.value }] });
+  try {
+    h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "parked" });
+    await h.hub.tick();
+    now.advance(1000);
+    await h.hub.tick();
+    assert.equal(reads, 1, "kept for its pageMinMs");
+    value = "after";
+    h.hub.forget();
+    now.advance(1000);
+    await h.hub.tick();
+    assert.equal(reads, 2, "read again at once after the drop");
+    // A load in flight as the drop lands: drawn by its tick, never kept for the next one.
+    now.advance(5000);
+    value = "in flight";
+    const begun = new Promise((r) => { started = r; });
+    const ticking = h.hub.tick();
+    await begun;
+    h.hub.forget();
+    value = "after the second drop";
+    release();
+    await ticking;
+    assert.equal(reads, 3);
+    now.advance(1000);
+    await h.hub.tick();
+    assert.equal(reads, 4, "the load begun before the drop was not kept");
+  } finally { h.hub.close(); }
+});
+
 test("a load says who will see it and that it is the hub's: viewers alone are told as a viewer, a load an operator's stream shows names no role, every one is marked live, and the console's readOnly rides along (#737)", async () => {
   const now = clock();
   const whos = [];

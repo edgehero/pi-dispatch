@@ -3422,6 +3422,43 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer"], "the one action that opts in");
 });
 
+// Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
+// asks for, so Overview, Needs you, Needs a look and Parked count the question as its record now stands; a refused write
+// drops nothing, and no other action touches the question store.
+test("issue #1175: a confirmed answer or withdrawal drops the question reads and the hub's kept loads, then redraws; one not known to have landed drops them too; a refused one does not", async () => {
+  const { paths } = deployment();
+  const rid = "e".repeat(64);
+  const seen = [];
+  const plan = { kind: "question-answer", resident: "triage", id: rid, generation: 3, decisionId: "console-0303030303030303", cue: "owner-decision", options: "approve-decline", decision: "approved", text: "", by: "alice", target: null, free: true };
+  let refuse = false;
+  let unknown = false;
+  const rm = {
+    ...RM,
+    planQuestionAnswer: async () => ({ plan }),
+    enqueueQuestionAnswer: async () => (refuse ? { invalid: "the question was asked again; preview it again" } : unknown ? { unreachable: "whether the answer was taken is not known" } : { ok: true, jobIds: [] }),
+    planQuestionWithdraw: async () => ({ plan: { kind: "question-withdraw", id: rid, generation: 3, target: "acme/web#1360", cue: "owner-decision" } }),
+    withdrawQuestion: async () => ({ ok: true }),
+  };
+  const fleet = { snapshot: async () => ({}), forgetQuestions: () => seen.push("forget") };
+  const c = await start({ paths, a: { rm, fleet }, hub: { tick: () => seen.push("tick"), forget: () => seen.push("hub-forget"), endSession() {} } });
+  const answer = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
+  assert.equal((await c.confirm("question-answer", answer.ticket)).status, 200);
+  assert.deepEqual(seen, ["forget", "hub-forget", "tick"], "both dropped before the redraw");
+  const withdraw = (await c.act("question-withdraw", { questionId: rid, generation: 3 })).json();
+  assert.equal((await c.confirm("question-withdraw", withdraw.ticket)).status, 200);
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick", "forget", "hub-forget", "tick"]);
+  unknown = true;
+  const maybe = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
+  assert.equal((await c.confirm("question-answer", maybe.ticket)).status, 503);
+  assert.deepEqual(seen.splice(0), ["forget", "hub-forget"], "an answer that may have landed drops them too");
+  unknown = false;
+  refuse = true;
+  const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
+  assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
+  assert.deepEqual(seen, [], "a refused write drops nothing");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["parked-answer", "question-answer", "question-withdraw"], "the actions that answer or withdraw a question");
+});
+
 test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
   assert.equal(previewPaid({ paid: true }, { free: true }), true, "no opt-in: still paid");
   assert.equal(previewPaid({ paid: true, mayBeFree: true }, { free: true }), false);

@@ -5128,7 +5128,7 @@ async function heldJobs(redis, { prune = true } = {}) {
  * read every tick (they are what the next job is admitted against), the records' side at most this often. The local
  * run index below (issue #641) is cached for the same span and the same reason.
  */
-const DOLLAR_RECORDS_TTL_MS = 15_000;
+export const DOLLAR_RECORDS_TTL_MS = 15_000;
 
 /**
  * How long a cache of the console's keeps an answer that says a read failed, or one a deadline cut, where it keeps a
@@ -5145,6 +5145,15 @@ const DOLLAR_RECORDS_TTL_MS = 15_000;
  * Valkey refuses.
  */
 export const FAILED_READ_KEEP_MS = 5_000;
+
+/**
+ * Issue #1175: how long the fleet reader keeps a read of the question store, and a parked row's pending-answer scan, for
+ * DOLLAR_RECORDS_TTL_MS after an answer or a withdrawal this console wrote (`forgetQuestions`), in place of that TTL. A
+ * skill's question asked without a saved conversation stays open until the worker takes the queued answer, seconds
+ * later: a read kept whole would show it open for up to 15 s after that. Read again every second, it shows within about
+ * a second of the worker taking it, at the cost of one read a second for those 15 s while a page is open.
+ */
+export const QUESTION_READ_AFTER_WRITE_MS = 1_000;
 
 /**
  * A registry row as the snapshot carries it (issue #596 phase 3, issue #599 phase 3): the budget pair and what its jobs
@@ -5909,13 +5918,20 @@ export function createFleetReader(
   // Issue #917: the last read of the question store (`readOpenQuestions`), `{ at, key, got, until }`, at the same rhythm:
   // reused for DOLLAR_RECORDS_TTL_MS for the same questions, and a store that did not answer for FAILED_READ_KEEP_MS.
   let questionsCache = null;
+  // Issue #1175: moved on by `forgetQuestions`, an answer or a withdrawal this console wrote. A read begun before it is
+  // handed to its caller and never kept, so no count read before the write outlives it.
+  let questionsEpoch = 0;
+  // Issue #1175: until when a question read is kept QUESTION_READ_AFTER_WRITE_MS, not DOLLAR_RECORDS_TTL_MS.
+  let questionsQuickUntil = 0;
+  const questionsKeepUntil = (at, unreachable) => (unreachable ? Math.min(at + DOLLAR_RECORDS_TTL_MS, nowFn() + FAILED_READ_KEEP_MS) : at + (at < questionsQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : DOLLAR_RECORDS_TTL_MS));
   const questionsRead = async (windowRuns) => {
     const ids = [...new Set((Array.isArray(windowRuns) ? windowRuns : []).filter((r) => r?.reason === "awaiting-input").map((r) => questionRecordOf(r.question)?.id).filter(Boolean))].slice(0, OPEN_QUESTIONS_MAX);
     const key = ids.join(",");
     const at = nowFn();
     if (questionsCache && questionsCache.key === key && at >= questionsCache.at && at < questionsCache.until) return questionsCache.got;
+    const epoch = questionsEpoch;
     const got = await readOpenQuestions({ redis, ids });
-    questionsCache = { at, key, got, until: got.unreachable ? Math.min(at + DOLLAR_RECORDS_TTL_MS, nowFn() + FAILED_READ_KEEP_MS) : at + DOLLAR_RECORDS_TTL_MS };
+    if (epoch === questionsEpoch) questionsCache = { at, key, got, until: questionsKeepUntil(at, Boolean(got.unreachable)) };
     return got;
   };
   // The wide window from this host's records (`local`, the index's answer) and the mirror's (`readMirroredRuns`').
@@ -6177,6 +6193,17 @@ export function createFleetReader(
 
   return {
     watch,
+    // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
+    // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
+    // Needs you, Needs a look, Parked) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps
+    // each new read QUESTION_READ_AFTER_WRITE_MS, so an answer the worker takes from its queue a few seconds later shows
+    // within about a second. Another host's console keeps its own reads as before.
+    forgetQuestions() {
+      questionsEpoch += 1;
+      questionsCache = null;
+      parkedPending = null;
+      questionsQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
+    },
     // `waiting` (issue #737): true reads the waiting jobs into the snapshot's `waiting` (see the header); anything else
     // reads none, so a caller that draws no waiting job pays nothing for one.
     // `freshWaiting` bypasses the display cache for a setup preview/confirm that must observe the current IDs and
@@ -6519,11 +6546,14 @@ export function createFleetReader(
       for (const p of fold.parked) if (onRecord(p)) p.answering = false;
       if (scanned.length > 0) {
         const parkKey = scanned.map((p) => `${p.kind}\u0000${p.target}\u0000${p.jobId}`).join("\n");
-        if (!parkedPending || parkedPending.key !== parkKey || nowMs < parkedPending.at || nowMs >= parkedPending.until) {
+        let pending = parkedPending;
+        if (!pending || pending.key !== parkKey || nowMs < pending.at || nowMs >= pending.until) {
+          const epoch = questionsEpoch;
           const got = await readPendingOnTargets({ queues, targets: scanned.map((p) => ({ kind: p.kind, target: p.target, runId: typeof p.jobId === "string" ? p.jobId : null })), timeoutMs: FLEET_READ_TIMEOUT_MS });
-          parkedPending = { at: nowMs, key: parkKey, got, until: got?.unreachable ? Math.min(nowMs + DOLLAR_RECORDS_TTL_MS, nowFn() + FAILED_READ_KEEP_MS) : nowMs + DOLLAR_RECORDS_TTL_MS };
+          pending = { at: nowMs, key: parkKey, got, until: questionsKeepUntil(nowMs, Boolean(got?.unreachable)) };
+          if (epoch === questionsEpoch) parkedPending = pending;
         }
-        const got = parkedPending.got;
+        const got = pending.got;
         for (const p of scanned) {
           p.pendingScan = pendingScanFor(got, targetKeyOf(p.kind, p.target));
           const facts = pendingFactsOf(p.pendingScan);

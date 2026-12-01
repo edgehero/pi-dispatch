@@ -5,10 +5,11 @@ import { PAGES } from "../src/console/pages.mjs";
 import { overviewNeeds } from "../src/console/panels/overview.mjs";
 import { QUESTION_STATE_WORDS, runQuestion } from "../src/console/panels/run.mjs";
 import { collect, TIMELINE_WORDS } from "../src/console/timeline.mjs";
-import { createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
+import { DOLLAR_RECORDS_TTL_MS, QUESTION_READ_AFTER_WRITE_MS, createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { parkedQuestions } from "../src/console/panels/parked.mjs";
 import { chatFactsOf } from "../src/console/run-api.mjs";
+import { residentAsks } from "../src/residents-view.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
@@ -344,6 +345,78 @@ test("issue #1166: the fleet reader reads a resident's question by id with no it
     const read = await fleet.question(RQID);
     assert.deepEqual([read.question.kind, read.question.target, read.question.flow, read.question.resident], [null, null, null, "triage"]);
     assert.deepEqual(await fleet.questionChoices([RQID]), { choices: {}, words: { [RQID]: { text: "PRIVATE resident words", item: "github:acme/api#140" } } });
+  } finally {
+    await fleet.dispose();
+  }
+});
+
+// Issue #1175: the fleet reader keeps its read of the question store for DOLLAR_RECORDS_TTL_MS. An answer this console
+// wrote drops it (`forgetQuestions`, called by the confirm), so the next snapshot counts the question as its record now
+// stands; and a read begun before the answer, handed back after it, is never kept for the next one.
+test("issue #1175: forgetQuestions drops the fleet reader's question read, and a read begun before it is never kept", async () => {
+  const logsDir = tempDir("pd-1175-fold-");
+  const keys = { "run:question:open": { zset: [[RQID, T0 - 12 * MIN]] }, [`run:question:q:${RQID}`]: JSON.stringify(residentRaw()) };
+  const base = keyedRedis(keys);
+  // Holds the question records' read, once armed, until released: `reached` says it has read them.
+  let held = null;
+  const redis = { ...base, async mget(...names) { const got = await base.mget(...names); if (held && names.includes(`run:question:q:${RQID}`)) { held.reached(); await held.released; } return got; } };
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => T0, readOnly: true });
+  const asks = async () => residentAsks(await fleet.snapshot()).counts.get("triage") ?? 0;
+  const answer = () => { keys[`run:question:q:${RQID}`] = JSON.stringify(residentRaw({ state: "answered", answeredAt: T0, answer: { text: "yes" } })); keys["run:question:open"] = { zset: [] }; };
+  try {
+    assert.equal(await asks(), 1, "the question is asked");
+    answer();
+    assert.equal(await asks(), 1, "the read is kept: the same instant reads it again");
+    fleet.forgetQuestions();
+    assert.equal(await asks(), 0, "once dropped, the next snapshot reads the record as it now stands");
+    // A read in flight across the drop: it read the open question, the answer lands and drops the reads, then it returns.
+    keys["run:question:open"] = { zset: [[RQID, T0 - 12 * MIN]] };
+    keys[`run:question:q:${RQID}`] = JSON.stringify(residentRaw());
+    fleet.forgetQuestions();
+    let release;
+    let reached;
+    const readIt = new Promise((r) => { reached = r; });
+    held = { reached, released: new Promise((r) => { release = r; }) };
+    const inFlight = fleet.snapshot();
+    await readIt;
+    held = null;
+    answer();
+    fleet.forgetQuestions();
+    release();
+    assert.equal(residentAsks(await inFlight).counts.get("triage"), 1, "the read in flight answers what it read");
+    assert.equal(await asks(), 0, "and is not kept: the next snapshot reads the answer");
+  } finally {
+    await fleet.dispose();
+  }
+});
+
+// Issue #1175: a skill's question asked without a saved conversation stays open until the worker takes the queued
+// answer, seconds after the confirm. For DOLLAR_RECORDS_TTL_MS after an answer this console wrote, a read of the store is
+// kept QUESTION_READ_AFTER_WRITE_MS, so the record moving shows within about a second; after that window, 15 s again.
+test("issue #1175: after forgetQuestions a question read is kept a second for 15 s, so an answer the worker takes later shows within about a second", async () => {
+  const logsDir = tempDir("pd-1175-quick-");
+  const keys = { "run:question:open": { zset: [[RQID, T0 - 12 * MIN]] }, [`run:question:q:${RQID}`]: JSON.stringify(residentRaw()) };
+  let at = T0;
+  const fleet = createFleetReader({ valkeyUrl: "redis://unused", logsDir }, { makeQueueFn: () => ({ name: "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return {}; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getFailed() { return []; }, async getJobs() { return []; }, async close() {} }), parseConnectionFn: () => ({}), redisFn: () => keyedRedis(keys), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => at, readOnly: true });
+  const asks = async () => residentAsks(await fleet.snapshot()).counts.get("triage") ?? 0;
+  const taken = () => { keys[`run:question:q:${RQID}`] = JSON.stringify(residentRaw({ state: "answered", answeredAt: at, answer: { text: "yes" } })); keys["run:question:open"] = { zset: [] }; };
+  const reopen = () => { keys["run:question:open"] = { zset: [[RQID, T0 - 12 * MIN]] }; keys[`run:question:q:${RQID}`] = JSON.stringify(residentRaw()); };
+  try {
+    assert.equal(await asks(), 1);
+    fleet.forgetQuestions();
+    assert.equal(await asks(), 1, "the confirm's redraw: still open, the worker has not taken it yet");
+    taken();
+    at += QUESTION_READ_AFTER_WRITE_MS - 1;
+    assert.equal(await asks(), 1, "kept for a second");
+    at += 1;
+    assert.equal(await asks(), 0, "a second later it is read again and shows taken");
+    // Past the window, a read is kept DOLLAR_RECORDS_TTL_MS again.
+    reopen();
+    at = T0 + DOLLAR_RECORDS_TTL_MS + 1;
+    assert.equal(await asks(), 1);
+    taken();
+    at += QUESTION_READ_AFTER_WRITE_MS;
+    assert.equal(await asks(), 1, "outside the window the read is kept its whole TTL");
   } finally {
     await fleet.dispose();
   }
