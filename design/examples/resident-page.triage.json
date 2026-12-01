@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "updatedAt": "2026-10-08T15:38:40Z",
+  "tone": "attention",
+  "summary": "Sorting stopped at 14:52: today's model money is spent. 18 issues sorted today, 2 questions wait on you.",
+  "blocks": [
+    {
+      "type": "numbers",
+      "items": [
+        { "label": "Sorted today", "value": 18 },
+        { "label": "Sent to labeler", "value": 17 },
+        { "label": "Labeler has not taken", "value": 1, "tone": "attention" },
+        { "label": "Waiting for 00:00 UTC", "value": 1, "tone": "attention" }
+      ]
+    },
+    {
+      "type": "question",
+      "key": "api-140-route",
+      "cue": "decision",
+      "options": "choice",
+      "item": "github:acme/api#140",
+      "question": "acme/api#140 reads as both a bug and a feature request. Which queue should it go to?",
+      "choices": [
+        { "key": "fix", "label": "Queue a fix" },
+        { "key": "review", "label": "Queue a review" },
+        { "key": "skip", "label": "Leave it" }
+      ]
+    },
+    {
+      "type": "question",
+      "key": "needs-repro",
+      "cue": "owner-decision",
+      "options": "approve-decline",
+      "question": "Label issues that have no steps to reproduce as needs-repro? 4 open issues would get it today."
+    },
+    {
+      "type": "table",
+      "title": "Latest decisions",
+      "columns": ["Issue or run", "Sorted as", "Why", "Labeler", "At"],
+      "rows": [
+        [{ "item": "github:acme/api#145" }, "waiting", "sorted after 00:00 UTC", { "status": "idle", "text": "not sent" }, { "time": "2026-10-08T15:30:02Z" }],
+        [{ "item": "github:acme/api#144" }, "bug, queue fix", "a stack trace in the report", { "status": "attention", "text": "not taken" }, { "time": "2026-10-08T14:49:10Z" }],
+        [{ "item": "github:acme/api#143" }, "docs", "asks how to set retries", { "status": "ok", "text": "taken" }, { "time": "2026-10-08T14:40:55Z" }],
+        [{ "item": "github:acme/api#142" }, "bug, queue fix", "names a failing test", { "status": "ok", "text": "taken" }, { "time": "2026-10-08T14:21:31Z" }],
+        [{ "item": "github:acme/api#141" }, "duplicate", "same as acme/api#118", { "status": "ok", "text": "taken" }, { "time": "2026-10-08T13:55:07Z" }],
+        [{ "job": "gh-03a9" }, "fix done, needs review", "fix run completed", { "status": "ok", "text": "taken" }, { "time": "2026-10-08T12:44:02Z" }]
+      ]
+    },
+    {
+      "type": "list",
+      "title": "How it sorts",
+      "items": [
+        "A stack trace or a failing test makes a bug: queue fix.",
+        "A question about setup goes to docs.",
+        "A finished fix run gets needs-review.",
+        "Anything it is unsure of becomes a question here."
+      ]
+    }
+  ]
+}

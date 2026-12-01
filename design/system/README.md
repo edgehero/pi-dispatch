@@ -24,9 +24,9 @@ Start with **Start here**: the concept map shows how the pieces connect, the glo
 | Group | Screens |
 |---|---|
 | Start here | How pi-dispatch fits together (concept map), Glossary, The sample deployment, Journeys: a run asks a question, a run fails, set up a new deployment |
-| Overview | Overview, Overview all clear, First run setup (in the browser, after one command) |
+| Overview | Overview, Overview all clear, Overview with a Residents card (proposed, #1160), First run setup (in the browser, after one command) |
 | Runs | Runs, Sandboxes (#771, operator only; optional separate gateway #754), Sandbox workbench with tabs and splits, Sandbox terminal, Sandbox gateway sign-in and states, a run's workspace on its page and outcome by outcome with per-terminal run context (#793), watching a shell (observer mode, #792), what a run loaded and the same record by run, in a sandbox and under a trigger's rows (#800), Zero touch with its viewer view (#770), Parked with answer rules and its viewer view (#772), Run live, Run ended, Run refused, Run parked, Run recovered (durable run), Run in a sandbox (openshell-bind), Run chat states, Run as a viewer, Approval request (#649), Fork a run (#648) |
-| Fleet | Fleet, Fleet part paused (bulk actions, held, delayed), Host detail (registry row, budget, capacity, doctor), Venue detail (14 properties), Fleet as a viewer, Residents as a tab of Fleet, Resident detail, Residents as a viewer (#1136) |
+| Fleet | Fleet, Fleet part paused (bulk actions, held, delayed), Host detail (registry row, budget, capacity, doctor), Venue detail (14 properties), Fleet as a viewer, Residents as a tab of Fleet, Resident detail, Residents as a viewer (#1136), and proposed (#1160): Residents calmer, a resident's page with its living page, its states, how it fits |
 | Spend | Spend, Budget split, Capacity, Breakdown, Flows map, as tabs of one page; Models: roles, cooldowns and canary (#773) |
 | Triggers | Triggers (every rule as "when this happens, run that", a week of schedules, and which rule an event would start), Trigger detail, what a trigger's jobs get on each host, changed in place, and its preview (#800), Add a trigger, Triggers as a viewer, Watch and a finding (#735, a tab of Triggers), Watch board: why each finding did what it did, every query and decision, Jev in the job and in shadow at the gate, and a board jobs propose and you adopt (#735, #743) |
 | Configuration | Configuration, Secrets, Connections, Project detail, what a project's runs load by host (#800), Updates |
@@ -100,6 +100,7 @@ Every page, panel, state and write of the console has a place here.
 | Every write: preview, reserve sentences, ticket expiry, refusals, bulk results, audit row, undo | Actions and confirm, Confirm states |
 | Live updates: the live pill, panels kept still while in use, read failures, stale data, the transcript stream, stream limits | Live states |
 | `/fleet/residents` and `/fleet/resident` (#1136): each resident's state, segment, heartbeat, restarts, spend or credential and partner; what needs a look; its segments and how each settled; its lifecycle feed copy and audit rows on its own host; its entry as read-only text; pause, and resume with Confirm; a crash-looping resident in Overview's needs you, the reservation on Fleet and Host detail, the kill switch covering residents, and their share of memory on Spend capacity | Residents, Resident detail, Residents as a viewer, Residents on a phone, Overview, Fleet, Host detail, Capacity |
+| A resident's living page: what it did and what it asks, answered into its inbox; a Residents card on Overview (proposed, #1160) | Resident page, Resident page states, Residents calmer, Overview residents, How a resident's page fits |
 
 What this design asks the repo for, because the repo cannot do it yet:
 - why a session ended on `/login` (#711);
@@ -115,6 +116,7 @@ What this design asks the repo for, because the repo cannot do it yet:
 - Triggers as a page of its own, with Watch as its second tab;
 - delivery health for webhooks, which the receiver does not publish;
 - what a trigger's jobs get, resolved per host, and a person-only edit of it from the trigger page, with `run.excludeExtensions` and `run.excludeExtensionTools` (#800);
+- a resident's living page: `page.json` in the `/pages` folder of #1162, checked and published to every console (#1164); a `choice` answer option (#1165); its questions in the question store, answered into a read-only `/inbox` as a steer message reaches a job (#1166); calmer Residents pages (#1167); a Residents card on Overview (#1168). Tracking: #1160;
 
 The original #753 proposals are implemented by #770 (Zero touch), #771 (native sandbox handoff and preparation) and #772 (cited answer drafts a person sends). Their integration counts a confirmed draft, including an edited one, once on its source workload run in the selected covered interval. Unsent drafts and helper runs add none.
 
