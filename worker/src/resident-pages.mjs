@@ -37,6 +37,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGE_FILE, RESIDENT_PAGES_MANIFEST_VERSION, RESIDENT_PAGES_STORE, residentPagesDirOf, residentPagesManifestOf } from "./artifacts-record.mjs";
 import { artifactTypeOf } from "./artifacts.mjs";
+import { RESIDENT_PAGE_MAX_BYTES } from "./resident-page.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { residentPaths } from "./residents.mjs";
 
@@ -95,6 +96,45 @@ export function readResidentPagesManifest(artifactsDir, name, { fs = nodeFs } = 
 		return manifest !== null && manifest.resident === name ? { manifest } : { unreadable: "not-a-manifest" };
 	} catch (error) {
 		return error?.code === "ENOENT" ? { absent: true } : { unreadable: codeOf(error) };
+	} finally {
+		if (fd !== null) try { fs.closeSync(fd); } catch {}
+	}
+}
+
+/**
+ * The living page's bytes (issue #1164): `page.json` at the top of `dir`, read by the same rules as every other file (a
+ * plain file, never through a link, the open file the checked one), whatever the file limits say, since the page is
+ * not a kept file. `{ bytes }`, `{ tooBig: true }` past `RESIDENT_PAGE_MAX_BYTES` (not read), `{ absent: true }`,
+ * `{ changing: true }` when it changed while it was read (the next pass reads it again), or `{ unreadable: code }`.
+ */
+export function readResidentPageFile(dir, { fs = nodeFs } = {}) {
+	const path = join(dir, RESIDENT_PAGE_FILE);
+	let st;
+	try {
+		st = fs.lstatSync(path);
+	} catch (error) {
+		return error?.code === "ENOENT" ? { absent: true } : { unreadable: codeOf(error) };
+	}
+	if (!st.isFile() || st.isSymbolicLink()) return { unreadable: "not-a-file" };
+	if (st.size > RESIDENT_PAGE_MAX_BYTES) return { tooBig: true };
+	let fd = null;
+	try {
+		fd = fs.openSync(path, nodeFs.constants.O_RDONLY | nodeFs.constants.O_NOFOLLOW | (nodeFs.constants.O_NONBLOCK ?? 0));
+		const open = fs.fstatSync(fd);
+		if (!open.isFile()) return { unreadable: "not-a-file" };
+		if (open.ino !== st.ino || open.size !== st.size) return { changing: true };
+		const bytes = Buffer.alloc(open.size);
+		let read = 0;
+		while (read < bytes.length) {
+			const n = fs.readSync(fd, bytes, read, bytes.length - read, read);
+			if (n === 0) break;
+			read += n;
+		}
+		const after = fs.fstatSync(fd);
+		if (read !== bytes.length || after.size !== st.size || after.mtimeMs !== st.mtimeMs) return { changing: true };
+		return { bytes };
+	} catch (error) {
+		return { unreadable: codeOf(error) };
 	} finally {
 		if (fd !== null) try { fs.closeSync(fd); } catch {}
 	}
@@ -282,9 +322,9 @@ function writeStore(fs, root, storeDir, name, manifest, files, { manifestOnly })
 /**
  * The worker's pages runtime (start.mjs wires it; the supervisor asks it): `read(entry, { secretValues })` keeps what the
  * resident's `/pages` holds now (`keepResidentPages`), under `residentPagesLimits(entry.pages, limits)`, with the source
- * facts of each resident's last good reads kept in memory, and answers its counts (`keepResidentPages`'s answer, null
- * where the files could not be kept); `forget(name)` drops what it remembers. An entry without `pages`, or a runtime
- * without a store, reads nothing. Never throws.
+ * facts of each resident's last good reads kept in memory, and answers its counts with `page`, the living page's bytes
+ * (`readResidentPageFile`, issue #1164), or `{ failed: true, page }` where the files could not be kept; `forget(name)`
+ * drops what it remembers. An entry without `pages`, or a runtime without a store, reads nothing. Never throws.
  */
 export function makeResidentPagesRuntime({ residentsDir, storeDir, limits = {}, retentionDays = 0, now = Date.now, fs = nodeFs, log = () => {} } = {}) {
 	const seenOf = new Map();
@@ -300,7 +340,9 @@ export function makeResidentPagesRuntime({ residentsDir, storeDir, limits = {}, 
 				return null;
 			}
 			if (!seenOf.has(entry.name)) seenOf.set(entry.name, new Map());
-			return keepResidentPages({ dir, artifactsDir: storeDir, name: entry.name, limits: residentPagesLimits(entry.pages, limits), secretValues, retentionDays, seen: seenOf.get(entry.name), now, fs, log });
+			const kept = keepResidentPages({ dir, artifactsDir: storeDir, name: entry.name, limits: residentPagesLimits(entry.pages, limits), secretValues, retentionDays, seen: seenOf.get(entry.name), now, fs, log });
+			// Issue #1164: the living page beside them, read whatever the store kept, `PI_ARTIFACTS_MAX_FILES=0` included.
+			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs }) };
 		},
 		forget(name) {
 			seenOf.delete(name);

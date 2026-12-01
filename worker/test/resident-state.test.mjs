@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { RUN_BUDGET_TTL_MS } from "../src/run-budget-ledger.mjs";
 import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
@@ -43,7 +43,14 @@ import {
 	setResidentPaused,
 	writeResidentElsewhereNote,
 	writeResidentStatus,
+	RESIDENT_PAGE_PREFIX,
+	clearResidentPage,
+	readResidentPage,
+	refuseResidentPage,
+	residentPageKey,
+	writeResidentPage,
 } from "../src/resident-state.mjs";
+import { judgeResidentPage } from "../src/resident-page.mjs";
 
 // A resident's Valkey state (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT "Keys"): the pause hash, the fenced status and
 // segments, the budget days, and the one read the CLI and the console share. The shapes are pure; the scripts run on
@@ -179,7 +186,7 @@ async function live() {
 test.after(async () => {
 	if (!redis) return;
 	for (const name of names) {
-		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), residentBudgetDaysKey(name), residentElsewhereKey(name));
+		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), residentBudgetDaysKey(name), residentElsewhereKey(name), residentPageKey(name));
 		await redis.hdel(RESIDENT_PAUSED_KEY, name);
 	}
 	await redis.quit();
@@ -305,6 +312,62 @@ test("live Valkey: the duplicate-name note is set-only and short, written outsid
 	read = await readResidents(redis, [name]);
 	assert.deepEqual(read.residents[0].lease, { generation: 2, host: "mini2" });
 	await next.release();
+});
+
+const PAGE_TEXT = JSON.stringify({ version: 1, updatedAt: "2026-11-30T09:00:00Z", tone: "attention", summary: "Two wait on you.", blocks: [{ type: "numbers", items: [{ label: "Sorted", value: 18 }] }] });
+const pageSha = (page) => createHash("sha256").update(JSON.stringify(page)).digest("hex");
+
+test("live Valkey: the living page is written behind the fence, 35 days on each write; the same page keeps its time, a refusal keeps the last good page, and the key is deleted behind the fence (#1164)", { skip }, async () => {
+	const name = await live();
+	assert.equal(RESIDENT_PAGE_PREFIX, "resident:page:");
+	assert.equal(residentPageKey(name), `resident:page:${name}`);
+	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: 300, now: () => T0 });
+	await lease.acquire();
+	const judged = judgeResidentPage(Buffer.from(PAGE_TEXT));
+	const sha = pageSha(judged.page);
+	assert.deepEqual(await readResidentPage(redis, name), { absent: true });
+	assert.deepEqual(await writeResidentPage(lease, name, { ...judged, sha, at: iso(T0) }), { ok: true, written: true });
+	const ttl = await redis.pttl(residentPageKey(name));
+	assert.ok(ttl > RESIDENT_STATE_TTL_MS - 60_000 && ttl <= RESIDENT_STATE_TTL_MS, String(ttl));
+	assert.deepEqual(await readResidentPage(redis, name), { head: { tone: "attention", summary: "Two wait on you.", updatedAt: "2026-11-30T09:00:00Z", counts: { blocks: 1, numbers: 1, tables: 0, rows: 0, lists: 0, texts: 0 } }, readAt: iso(T0), refusal: null }, "the head and its time, never the page, unless asked");
+	assert.deepEqual((await readResidentPage(redis, name, { full: true })).page, judged.page);
+	// The same page again, from a worker that started again: its time is kept, so it never looks fresher than it is.
+	assert.deepEqual(await writeResidentPage(lease, name, { ...judged, sha, at: iso(T0 + 600_000) }), { ok: true, written: false });
+	assert.equal((await readResidentPage(redis, name)).readAt, iso(T0));
+	// A refusal beside the last good page, and cleared by the next good write, even of the same page.
+	assert.deepEqual(await refuseResidentPage(lease, name, { reason: "page-invalid", at: iso(T0 + 60_000) }), { ok: true });
+	const refused = await readResidentPage(redis, name, { full: true });
+	assert.deepEqual([refused.refusal, refused.page], [{ reason: "page-invalid", at: iso(T0 + 60_000) }, judged.page]);
+	await writeResidentPage(lease, name, { ...judged, sha, at: iso(T0 + 120_000) });
+	assert.equal((await readResidentPage(redis, name)).refusal, null);
+	await assert.rejects(() => refuseResidentPage(lease, name, { reason: "dollar-cap", at: iso(T0) }), /closed reason/);
+	// A page a newer release wrote in a shape this one cannot take is not drawn as one.
+	await redis.hset(residentPageKey(name), "page", JSON.stringify({ ...JSON.parse(PAGE_TEXT), blocks: [{ type: "chart" }] }));
+	assert.deepEqual(await readResidentPage(redis, name, { full: true }).then((r) => [r.page, r.unknown]), [null, true]);
+	// Expired and taken by another holder: the old holder's writes land nowhere, its delete included.
+	await new Promise((resolve) => setTimeout(resolve, 450));
+	const next = makeResidentLease({ redis, name, host: "mini3", now: () => T0 });
+	assert.equal((await next.acquire()).held, true);
+	assert.deepEqual(await writeResidentPage(lease, name, { ...judged, sha: "f".repeat(64), at: iso(T0) }), { ok: false, fenced: true });
+	assert.deepEqual(await clearResidentPage(lease, name), { ok: false, fenced: true });
+	assert.equal(await redis.exists(residentPageKey(name)), 1);
+	assert.deepEqual(await clearResidentPage(next, name), { ok: true });
+	assert.equal(await redis.exists(residentPageKey(name)), 0);
+	await next.release();
+});
+
+test("live Valkey: readResidents carries the page's head for the names it is asked to, and nothing of a page for the rest (#1164)", { skip }, async () => {
+	const [a, b] = [await live(), await live()];
+	const lease = makeResidentLease({ redis, name: a, host: "mini2", now: () => T0 });
+	await lease.acquire();
+	const judged = judgeResidentPage(Buffer.from(PAGE_TEXT));
+	await writeResidentPage(lease, a, { ...judged, sha: pageSha(judged.page), at: iso(T0) });
+	const read = await readResidents(redis, [a, b], { pageFor: [a, b] });
+	assert.equal(read.residents[0].page.head.summary, "Two wait on you.");
+	assert.equal("page" in read.residents[0].page, false, "the head alone");
+	assert.deepEqual(read.residents[1].page, { absent: true });
+	assert.equal("page" in (await readResidents(redis, [a])).residents[0], false, "not asked, not read");
+	await lease.release();
 });
 
 test("readResidents never throws for Valkey: what it could not read is named, the rest is given (#1136)", async () => {

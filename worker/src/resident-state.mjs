@@ -18,6 +18,12 @@
  *                                   settlement walks it.
  *   `resident:budget:<name>:<day>`  the run budget ledger's hash under a key prefix (`RESIDENT_BUDGET_PREFIX`), written by
  *                                   the spend build through `makeRunBudgetLedger`; BACKED UP, as `run:budget:*` is.
+ *   `resident:page:<name>`          a hash, the resident's living page (issue #1164): `page` (its JSON, judged and cleaned,
+ *                                   resident-page.mjs), `head` (tone, summary, its time and counts, what a live state
+ *                                   reads), `readAt` (when the worker first read this page), `sha` (its digest) and, after a
+ *                                   refusal, `refusal` (`{ reason, at }`) beside the last good page; fenced, 35 days on
+ *                                   each write, deleted behind the fence when the entry or its `pages` goes; derived (the
+ *                                   resident writes it again into `/pages`), not backed up.
  *   `resident:elsewhere:<name>`     JSON, the duplicate-name note (issue #1153): written by a supervisor that finds the
  *                                   lease held under its own worker name with another token, every tick while it does,
  *                                   with how long it has seen that token (its monotonic clock), outside the fence (it
@@ -35,6 +41,7 @@
 import { residentNameProblem } from "./container-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, readResidentLease } from "./resident-lease.mjs";
+import { judgeResidentPage, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES } from "./resident-page.mjs";
 import { RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS } from "./resident-records.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -44,6 +51,7 @@ export const RESIDENT_SEGMENTS_PREFIX = "resident:segments:";
 export const RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:";
 export const RESIDENT_BUDGET_PREFIX = "resident:budget:";
 export const RESIDENT_ELSEWHERE_PREFIX = "resident:elsewhere:";
+export const RESIDENT_PAGE_PREFIX = "resident:page:";
 /**
  * The duplicate-name note's life: a supervisor that keeps finding its own worker name on another token's lease writes it
  * again every tick (5 s), so a note outlives its last write by a minute and then goes, whoever wrote it.
@@ -96,6 +104,7 @@ export const residentStatusKey = (name) => keyFor(RESIDENT_STATUS_PREFIX, name);
 export const residentSegmentsKey = (name) => keyFor(RESIDENT_SEGMENTS_PREFIX, name);
 export const residentBudgetDaysKey = (name) => keyFor(RESIDENT_BUDGET_DAYS_PREFIX, name);
 export const residentElsewhereKey = (name) => keyFor(RESIDENT_ELSEWHERE_PREFIX, name);
+export const residentPageKey = (name) => keyFor(RESIDENT_PAGE_PREFIX, name);
 
 /** `resident:budget:<name>:<YYYY-MM-DD>`, one ledger hash per resident per UTC day. */
 export function residentBudgetKey(name, day) {
@@ -299,6 +308,91 @@ export async function writeResidentStatus(lease, name, fields) {
 	return out.ok ? { ok: true, row } : out;
 }
 
+// ── the living page (issue #1164) ──────────────────────────────────────────────────────────────────────────────────
+
+// Write a judged page behind the fence: the same digest as stored keeps the page and its `readAt` (a worker that starts
+// again reads the same page as new to it, and must not make it look fresh) and only clears a refusal; another writes the
+// page, its head, its time and its digest. The TTL is set again either way.
+const PAGE_WRITE = `if redis.call('HGET', KEYS[2], 'sha') == ARGV[2] then
+	redis.call('HDEL', KEYS[2], 'refusal')
+	redis.call('PEXPIRE', KEYS[2], ARGV[6])
+	return 0
+end
+redis.call('HSET', KEYS[2], 'page', ARGV[3], 'head', ARGV[4], 'readAt', ARGV[5], 'sha', ARGV[2])
+redis.call('HDEL', KEYS[2], 'refusal')
+redis.call('PEXPIRE', KEYS[2], ARGV[6])
+return 1`;
+
+/**
+ * Publish `name`'s page behind `lease`'s fence: `{ page, head }` as `judgeResidentPage` answered, `sha` its digest, `at`
+ * the worker's time of this read. `{ ok: true, written }` (`written` false where the stored page was this one, whose time
+ * is kept), or the fence's refusal. 35 days on each write (`RESIDENT_STATE_TTL_MS`).
+ */
+export async function writeResidentPage(lease, name, { page, head, sha, at }) {
+	if (typeof sha !== "string" || !/^[a-f0-9]{64}$/.test(sha) || typeof at !== "string" || !ISO.test(at)) throw new TypeError("a page is written with its digest and an ISO UTC time");
+	const out = await lease.fenced(PAGE_WRITE, [residentPageKey(name)], [sha, JSON.stringify(page), JSON.stringify(head), at, String(RESIDENT_STATE_TTL_MS)]);
+	return out.ok ? { ok: true, written: Number(out.result) === 1 } : out;
+}
+
+/** Say behind the fence that `name`'s page was refused, `{ reason, at }`, keeping the last good page: `{ ok: true }` or the fence's refusal. */
+export async function refuseResidentPage(lease, name, { reason, at }) {
+	if (!RESIDENT_PAGE_REFUSALS.includes(reason) || typeof at !== "string" || !ISO.test(at)) throw new TypeError("a refusal is a closed reason and an ISO UTC time");
+	const body = "redis.call('HSET', KEYS[2], 'refusal', ARGV[2])\nreturn redis.call('PEXPIRE', KEYS[2], ARGV[3])";
+	const out = await lease.fenced(body, [residentPageKey(name)], [JSON.stringify({ reason, at }), String(RESIDENT_STATE_TTL_MS)]);
+	return out.ok ? { ok: true } : out;
+}
+
+/** Delete `name`'s page behind the fence, when its entry or its `pages` goes: `{ ok: true }` or the fence's refusal. */
+export async function clearResidentPage(lease, name) {
+	const out = await lease.fenced("return redis.call('DEL', KEYS[2])", [residentPageKey(name)], []);
+	return out.ok ? { ok: true } : out;
+}
+
+/** A stored head, checked: `{ tone, summary, updatedAt, counts }`, or null. */
+function pageHeadOf(text) {
+	let raw;
+	try { raw = JSON.parse(text); } catch { return null; }
+	if (!isPlainObject(raw) || !RESIDENT_PAGE_TONES.includes(raw.tone) || typeof raw.summary !== "string" || typeof raw.updatedAt !== "string" || !isPlainObject(raw.counts)) return null;
+	const counts = {};
+	for (const key of ["blocks", "numbers", "tables", "rows", "lists", "texts"]) {
+		if (!counted(raw.counts[key])) return null;
+		counts[key] = raw.counts[key];
+	}
+	return { tone: raw.tone, summary: raw.summary, updatedAt: raw.updatedAt, counts };
+}
+
+/** A stored refusal, checked: `{ reason, at }`, or null. A reason this release does not know is kept as a word. */
+function pageRefusalOf(text) {
+	let raw;
+	try { raw = JSON.parse(text); } catch { return null; }
+	return isPlainObject(raw) && typeof raw.reason === "string" && WORD.test(raw.reason) && typeof raw.at === "string" && ISO.test(raw.at) ? { reason: raw.reason, at: raw.at } : null;
+}
+
+/**
+ * `name`'s page from Valkey: `{ head, readAt, refusal, page? }` (`page` only with `full`, the resident page's own read,
+ * judged again by this release's rules, so a page a newer release wrote in a shape this one cannot take is `page: null`
+ * with `unknown: true`), `{ absent: true }` when there is none, or `{ unreadable: code }`. Bounded; never throws.
+ */
+export async function readResidentPage(redis, name, { full = false, boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+	try {
+		const fields = full ? ["head", "readAt", "refusal", "page"] : ["head", "readAt", "refusal"];
+		const got = await bounded(redis.hmget(residentPageKey(name), ...fields), boundMs);
+		if (!Array.isArray(got) || got.every((v) => v === null)) return { absent: true };
+		const [headText, readAt, refusalText, pageText] = got;
+		const head = headText === null ? null : pageHeadOf(headText);
+		const refusal = refusalText === null ? null : pageRefusalOf(refusalText);
+		const out = { head, readAt: typeof readAt === "string" && ISO.test(readAt) ? readAt : null, refusal };
+		if (full) {
+			const judged = typeof pageText === "string" ? judgeResidentPage(Buffer.from(pageText, "utf8")) : null;
+			out.page = judged?.page ?? null;
+			if (typeof pageText === "string" && !judged?.page) out.unknown = true;
+		}
+		return out;
+	} catch (error) {
+		return { unreadable: codeOf(error) };
+	}
+}
+
 // ── the segments list ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -475,7 +569,7 @@ export function residentElsewhereOf({ entry, lease, status = null, now = null })
  * `{ day, unknown: true }` or `{ day, unreadable }`. The ledger, not the status row, so a resident whose worker has not
  * reported in a while still shows what its day holds. Loaded on first use: resident-segments.mjs reads this module's keys.
  */
-export async function readResidents(redis, names, { boundMs = RESIDENT_STATE_BOUND_MS, spendFor = [], now = Date.now() } = {}) {
+export async function readResidents(redis, names, { boundMs = RESIDENT_STATE_BOUND_MS, spendFor = [], pageFor = [], now = Date.now() } = {}) {
 	const valid = [...new Set(names)].filter((name) => residentNameProblem(name) === null);
 	let unreadable = null;
 	const note = (code) => {
@@ -510,6 +604,11 @@ export async function readResidents(redis, names, { boundMs = RESIDENT_STATE_BOU
 			const { readResidentDaySpend } = await import("./resident-segments.mjs");
 			row.spend = await readResidentDaySpend(redis, name, { now, boundMs });
 			note(row.spend.unreadable);
+		}
+		// Issue #1164: the living page's head, its time and a refusal, for an entry with `pages`; never the page itself.
+		if (pageFor.includes(name)) {
+			row.page = await readResidentPage(redis, name, { boundMs });
+			note(row.page.unreadable);
 		}
 		residents.push(row);
 	}

@@ -18,7 +18,7 @@
 import * as nodeFs from "node:fs";
 import { builtinClassifier } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPagesManifest, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { queueErrorsOf } from "./words.mjs";
@@ -121,7 +121,7 @@ export async function readResidentsView({ triggersPath, redis, fs = nodeFs, now 
   const empty = () => ({ residents: names.map((name) => ({ name, paused: null, status: null, lease: null, segments: [] })), unreadable: "ETIMEDOUT" });
   let got;
   try {
-    got = redis ? await within(read(redis, names, { boundMs: commandMs, spendFor: names.filter((n) => facts[n].side === "model"), now }), totalMs, empty) : { ...empty(), unreadable: "unavailable" };
+    got = redis ? await within(read(redis, names, { boundMs: commandMs, spendFor: names.filter((n) => facts[n].side === "model"), pageFor: names.filter((n) => facts[n].pages !== null), now }), totalMs, empty) : { ...empty(), unreadable: "unavailable" };
   } catch (error) {
     got = { ...empty(), unreadable: codeOf(error) };
   }
@@ -132,7 +132,7 @@ export async function readResidentsView({ triggersPath, redis, fs = nodeFs, now 
     const lease = row.lease ?? null;
     // Issue #1153: where it runs elsewhere, judged once, at the read, by the worker's rule, the status's age included.
     const elsewhere = residentElsewhereOf({ entry: facts[name], lease, status, now });
-    return { name, entry: facts[name], status, paused: row.paused ?? null, lease, segments: Array.isArray(row.segments) ? row.segments : [], elsewhere, ...(row.spend !== undefined ? { spend: row.spend } : {}) };
+    return { name, entry: facts[name], status, paused: row.paused ?? null, lease, segments: Array.isArray(row.segments) ? row.segments : [], elsewhere, ...(row.spend !== undefined ? { spend: row.spend } : {}), ...(row.page !== undefined ? { page: row.page } : {}) };
   });
   return { state: "read", rows, unreadable: got?.unreadable ?? null };
 }
@@ -253,6 +253,8 @@ export function residentsForRole(view, role) {
       exchange: e.exchange ? { with: e.exchange.with } : null,
       // Issue #1162: whether its entry switches the pages outlet on; what it holds is the resident page's own read.
       pagesOn: e.pages !== null && e.pages !== undefined,
+      // Issue #1164: its living page's head as this role reads it (`residentPageHeadFor`), null without `pages`.
+      page: residentPageHeadFor(row, operator ? "operator" : "viewer"),
       paused: row.paused ? { kind: row.paused.kind, at: row.paused.at, ...(operator ? { by: row.paused.by } : {}) } : null,
       lease: row.lease ? { host: row.lease.host, generation: row.lease.generation } : null,
       segments: row.segments.map((seg) => segmentOf(seg, operator)),
@@ -310,9 +312,118 @@ export function agentResidents(value) {
       paused: row.paused ? { kind: RESIDENT_PAUSE_KINDS.includes(row.paused.kind) ? row.paused.kind : null, at: time(row.paused.at) } : null,
       lease: row.lease ? { host: id(row.lease.host), generation: count(row.lease.generation) } : null,
       segments: (Array.isArray(row.segments) ? row.segments : []).map((s) => ({ segment: count(s.segment), host: id(s.host), startedAt: time(s.startedAt), endedAt: time(s.stoppedAt ?? s.endedAt), reason: RESIDENT_SEGMENT_REASONS.includes(s.reason) ? s.reason : null, reservedMicros: micros(s.reservedMicros ?? null), settledMicros: micros(s.settledMicros ?? null), basis: word(s.basis) })),
+      // Issue #1164: its living page as ids, times, counts and closed words, never the resident's words.
+      page: agentPageOf(entry ? residentPageHeadFor(row, "operator") : row.page),
     };
   });
   return { state: word(value?.state) ?? "none", unknown: Boolean(value?.unreadable ?? value?.unknown), rows };
+}
+
+// ── Issue #1164: a resident's living page ────────────────────────────────────────────────────────────────────────────
+
+/** How long a running resident's page may go without changing before its state reads stale. */
+export const RESIDENT_PAGE_STALE_MS = 10 * 60_000;
+const PAGE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+const PAGE_TONES = new Set(["ok", "attention", "failed", "idle"]);
+const countsOf = (c) => (c && typeof c === "object" ? Object.fromEntries(["blocks", "numbers", "tables", "rows", "lists", "texts"].map((k) => [k, count(c[k])])) : null);
+
+/**
+ * A row's living page head as `role` reads it (`/api/state`), from the worker's read (`readResidents`' `page`): null for an
+ * entry without `pages`; `{ unknown: true }` where Valkey did not answer; `{ absent: true }` where no page was published;
+ * else `{ tone, updatedAt, readAt, counts, refusal }` (`refusal` `{ reason, at }` or null), and for an operator alone the
+ * resident's `summary`, its words. A viewer reads the state, the times and the closed words, never the resident's words.
+ */
+export function residentPageHeadFor(row, role) {
+  if (!row?.entry?.pages && row?.page === undefined) return null;
+  const p = row?.page;
+  if (!p) return row?.entry?.pages ? { absent: true } : null;
+  if (p.unreadable) return { unknown: true };
+  if (p.absent) return { absent: true };
+  const head = p.head ?? null;
+  return {
+    tone: PAGE_TONES.has(head?.tone) ? head.tone : null,
+    updatedAt: typeof head?.updatedAt === "string" && PAGE_ISO.test(head.updatedAt) ? head.updatedAt : null,
+    readAt: typeof p.readAt === "string" && PAGE_ISO.test(p.readAt) ? p.readAt : null,
+    counts: countsOf(head?.counts),
+    refusal: p.refusal && typeof p.refusal.reason === "string" ? { reason: p.refusal.reason, at: p.refusal.at ?? null } : null,
+    ...(role === "operator" ? { summary: typeof head?.summary === "string" ? head.summary : null } : {}),
+  };
+}
+
+/** A head as an agent reads it: the counts, the times and the closed words, rebuilt by name, or null. */
+function agentPageOf(head) {
+  if (!head || typeof head !== "object") return null;
+  if (head.unknown) return { unknown: true };
+  if (head.absent) return { absent: true };
+  const at = (v) => (typeof v === "string" && PAGE_ISO.test(v) ? v : null);
+  return { tone: PAGE_TONES.has(head.tone) ? head.tone : null, updatedAt: at(head.updatedAt), readAt: at(head.readAt), counts: countsOf(head.counts), refusal: head.refusal && word(head.refusal.reason) ? { reason: word(head.refusal.reason), at: at(head.refusal.at) } : null };
+}
+
+/**
+ * Which of the seven states a resident's page is in (issue #1164), PURE over its row as a page or `/api/state` holds it
+ * (`residentsForRole`'s or `agentResidents`', whose `page` is a head and whose `state` is the resident's) and `now`:
+ *   - `off`: its entry has no `pages`;  `unknown`: Valkey did not answer;  `none`: switched on, no page published yet;
+ *   - `refused`: the last read was refused (`refusal`), the last good page still there beside the reason;
+ *   - `stopped`: the resident does not run now, its page as of the stop;
+ *   - `stale`: it runs and its page has not changed for `RESIDENT_PAGE_STALE_MS` (the worker's time of its last change);
+ *   - `live`: otherwise.
+ * Answers `{ state, ...the head }`, never blank.
+ */
+export function residentPageState(row, { now } = {}) {
+  const head = row?.page;
+  if (!head) return { state: row?.pagesOn === false || head === null ? "off" : "unknown" };
+  if (head.unknown) return { state: "unknown" };
+  if (head.absent) return { state: "none" };
+  if (head.refusal) return { state: "refused", ...head };
+  if (!["starting", "running", "restarting"].includes(row?.state)) return { state: "stopped", ...head };
+  const read = typeof head.readAt === "string" ? Date.parse(head.readAt) : NaN;
+  if (!Number.isFinite(read) || (Number.isFinite(now) && now - read > RESIDENT_PAGE_STALE_MS)) return { state: "stale", ...head };
+  return { state: "live", ...head };
+}
+
+/**
+ * A resident's full page from Valkey, for its own page (issue #1164): the worker's reader with the page itself
+ * (`readResidentPage`, judged again by this release's rules), or `{ unreadable }`. Never for an agent's load.
+ */
+export async function readResidentLivingPage(redis, name, { boundMs = RESIDENTS_COMMAND_MS, read = readResidentPage } = {}) {
+  if (!redis || residentNameProblem(name) !== null) return { unreadable: "unavailable" };
+  try {
+    return await read(redis, name, { full: true, boundMs });
+  } catch (error) {
+    return { unreadable: codeOf(error) };
+  }
+}
+
+/** Whether `repo` (`<forge>:<owner>/<name>`) is one the entry `reads`, compared as the feed compares a repository. */
+const readsRepo = (reads, repo) => (reads?.repos ?? []).some((r) => typeof r === "string" && r.toLowerCase() === repo.toLowerCase());
+
+/**
+ * A resident's full page per role (issue #1164), PURE over the full page (`readResidentLivingPage`'s), the entry's facts
+ * and the role, beside `residentPageState`'s state; no console page draws it:
+ *   - an agent: null (its `/api/state` row has the head's ids and counts);
+ *   - a viewer: `{ tone, updatedAt, readAt, refusal }`, never a word the resident wrote;
+ *   - an operator: those, `summary`, and `blocks` in the console's order (numbers first, then the rest as the resident
+ *     ordered them), each cell as it was written and, for an item or a run, `link`: an item's link only for a repository
+ *     the entry `reads` (`{ item, repo, number, href: null, linked }`, the console builds the forge's address), a run's
+ *     only where `runExists(id)` says it exists (`{ job, linked }`). The words are the resident's, to be drawn escaped.
+ * A page the reader could not take (`unknown`) has no block.
+ */
+export function residentPageView(read, { role, reads = null, runExists = () => false } = {}) {
+  if (role === "agent") return null;
+  const page = read?.page ?? null;
+  const base = { tone: page?.tone ?? read?.head?.tone ?? null, updatedAt: page?.updatedAt ?? read?.head?.updatedAt ?? null, readAt: read?.readAt ?? null, refusal: read?.refusal ?? null };
+  if (role !== "operator") return base;
+  if (!page) return { ...base, summary: read?.head?.summary ?? null, blocks: [] };
+  const cell = (c) => {
+    if (c && typeof c === "object" && typeof c.item === "string") {
+      const item = residentPageItemOf(c.item);
+      return { item: c.item, repo: item?.repo ?? null, number: item?.number ?? null, linked: item !== null && readsRepo(reads, item.repo) };
+    }
+    if (c && typeof c === "object" && typeof c.job === "string") return { job: c.job, linked: runExists(c.job) === true };
+    return c;
+  };
+  const blocks = page.blocks.map((b) => (b.type === "table" ? { ...b, rows: b.rows.map((r) => r.map(cell)) } : b));
+  return { ...base, summary: page.summary, blocks: [...blocks.filter((b) => b.type === "numbers"), ...blocks.filter((b) => b.type !== "numbers")] };
 }
 
 /** Whether `name` is a resident's name by the worker's rule: the page and the actions refuse any other before a read. */

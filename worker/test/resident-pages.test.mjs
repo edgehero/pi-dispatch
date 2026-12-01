@@ -8,7 +8,8 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { ARTIFACTS_REPLY_PREFIX, ARTIFACTS_REQUEST_PREFIX, openHostArtifactTransfer, readHostArtifactsManifest, serveArtifacts } from "../src/artifacts-channel.mjs";
 import { ARTIFACT_RUN_DIR_RE, RESIDENT_PAGES_STORE, artifactRunDirOf, residentPagesDirOf, residentPagesManifestOf } from "../src/artifacts-record.mjs";
 import { makeArtifactsReaper } from "../src/artifacts.mjs";
-import { RESIDENT_PAGES_LEFTOVER_MS, RESIDENT_PAGES_READ_MS, keepResidentPages, makeResidentPagesReaper, makeResidentPagesRuntime, readResidentPagesManifest, residentPagesLimits, residentPagesStoreOf } from "../src/resident-pages.mjs";
+import { RESIDENT_PAGES_LEFTOVER_MS, RESIDENT_PAGES_READ_MS, keepResidentPages, makeResidentPagesReaper, makeResidentPagesRuntime, readResidentPageFile, readResidentPagesManifest, residentPagesLimits, residentPagesStoreOf } from "../src/resident-pages.mjs";
+import { RESIDENT_PAGE_MAX_BYTES } from "../src/resident-page.mjs";
 
 // A resident's pages (issue #1162, INT-ARTIFACTS-STORE-CONTRACT "A resident's pages"): its /pages folder read on a
 // cadence into a store of its own under the artifacts store, by the artifacts rules, with the rules a live writer needs
@@ -306,4 +307,29 @@ test("a request naming both a run and a resident, or a resident's with a run's k
 	} finally {
 		await service.close();
 	}
+});
+
+test("the living page's file is read whatever the store keeps: absent, too big unread, a link refused, written while read waits, and the runtime hands it back (#1164)", () => {
+	const s = setup();
+	assert.deepEqual(readResidentPageFile(s.dir), { absent: true });
+	fs.writeFileSync(join(s.dir, "page.json"), "{}");
+	assert.deepEqual(readResidentPageFile(s.dir), { bytes: Buffer.from("{}") });
+	fs.writeFileSync(join(s.dir, "page.json"), "x".repeat(RESIDENT_PAGE_MAX_BYTES + 1));
+	let opened = 0;
+	assert.deepEqual(readResidentPageFile(s.dir, { fs: { ...fs, openSync: (...a) => (opened++, fs.openSync(...a)) } }), { tooBig: true });
+	assert.equal(opened, 0, "a page past the limit is never read");
+	fs.rmSync(join(s.dir, "page.json"));
+	fs.symlinkSync("/etc/hosts", join(s.dir, "page.json"));
+	assert.deepEqual(readResidentPageFile(s.dir), { unreadable: "not-a-file" });
+	fs.rmSync(join(s.dir, "page.json"));
+	fs.writeFileSync(join(s.dir, "page.json"), "{}");
+	let fstats = 0;
+	const moving = { ...fs, fstatSync: (fd) => { const st = fs.fstatSync(fd); fstats += 1; return fstats === 2 ? { ...st, isFile: () => true, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs + 1 } : st; } };
+	assert.deepEqual(readResidentPageFile(s.dir, { fs: moving }), { changing: true });
+	// The runtime reads it beside the files, also on a host that keeps none.
+	const residentsDir = tempDir("pi-resident-page-residents-");
+	fs.mkdirSync(join(residentsDir, "triage", "pages"), { recursive: true });
+	fs.writeFileSync(join(residentsDir, "triage", "pages", "page.json"), "{}");
+	const off = makeResidentPagesRuntime({ residentsDir, storeDir: tempDir("pi-resident-page-store-"), limits: { maxFiles: 0, maxFileMb: 10, maxRunMb: 25 }, now: () => NOW });
+	assert.deepEqual(off.read({ name: "triage", pages: {} }).page, { bytes: Buffer.from("{}") });
 });

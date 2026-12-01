@@ -40,7 +40,7 @@ function fakeHandle() {
  */
 function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false } = {}) {
 	const calls = [];
-	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null };
+	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [] };
 	const lease = {
 		async acquire() {
 			calls.push(["lease-acquire"]);
@@ -83,6 +83,25 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			return { ok: true, written: true };
 		},
 	};
+	// Issue #1164: the living page's three writes, each logged with the lease it was handed, where the test asks for pages.
+	if (pages) {
+		Object.assign(state, {
+			async writePage(l, name, fields) {
+				calls.push(["page-write", name, fields.head?.summary ?? null, l === lease]);
+				h.pageWrites.push(fields);
+				return { ok: true, written: true };
+			},
+			async refusePage(l, name, fields) {
+				calls.push(["page-refuse", name, fields.reason, l === lease]);
+				h.pageRefusals.push(fields);
+				return { ok: true };
+			},
+			async clearPage(l, name) {
+				calls.push(["page-clear", name, l === lease]);
+				return { ok: true };
+			},
+		});
+	}
 	const venue = {
 		venue: "local",
 		bin: "docker",
@@ -204,7 +223,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		// every stop; without one, the fake withdrawal is logged.
 		...(credentials ? { credentials: credentials(h) } : { withdraw: async () => (calls.push(["withdraw"]), h.onWithdraw?.()) }),
 		// Issue #1162: the pages seam, logging each read with the secret values it was handed.
-		...(pages ? { pages: { read: (entry, { secretValues }) => (calls.push(["pages-read", entry.name, secretValues]), h.pagesThrow ? (() => { throw new Error("disk"); })() : { kept: 0 }) } } : {}),
+		...(pages ? { pages: { read: (entry, { secretValues }) => (calls.push(["pages-read", entry.name, secretValues]), h.pagesThrow ? (() => { throw new Error("disk"); })() : { kept: 0, ...(h.pageFile ? { page: h.pageFile } : {}) }) } } : {}),
 		residentsDir,
 		maxTurns: 30,
 		now: () => h.t,
@@ -319,6 +338,90 @@ test("the pages outlet: its folder is made at the start and kept, read once a mi
 	await none.sup.tick();
 	assert.equal(fs.existsSync(join(none.residentsDir, "triage", "pages")), false);
 	assert.equal(none.calls.some((c) => c[0] === "pages-read"), false);
+});
+
+test("the living page's key outlives a page that stays the same: the same page, or the same refusal, is written again behind the fence once its last write is a day old, the refusal with the time it was first said and said in the log once (#1164)", async () => {
+	const h = harness({ entries: block({ heartbeat: false, pages: {} }), pages: true });
+	await h.sup.boot();
+	const DAY = 86_400_000;
+	const page = { bytes: Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-11-29T12:00:00Z", tone: "ok", summary: "Quiet.", blocks: [] })) };
+	const tickAt = async (ms) => { h.t += ms; await h.sup.tick(); };
+	const of = (kind, from = 0) => h.calls.slice(from).filter((c) => c[0] === kind);
+	h.pageFile = page;
+	await tickAt(60_000);
+	assert.equal(of("page-write").length, 1);
+	let from = h.calls.length;
+	await tickAt(DAY - 60_000);
+	assert.deepEqual(of("page-write", from), [], "not before a day");
+	await tickAt(60_000);
+	assert.deepEqual(of("page-write", from), [["page-write", "triage", "Quiet.", true]], "a day after its last write, the same page again");
+	assert.equal(h.pageWrites[1].sha, h.pageWrites[0].sha, "the same digest, so the stored page keeps the time it was first read");
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("page-write", from), [], "and then not for another day");
+	// A refusal that stays: written again a day on, with the time it was first said, and logged once.
+	h.pageFile = { bytes: Buffer.from("{ broken") };
+	await tickAt(60_000);
+	const refusedAt = new Date(h.t).toISOString();
+	from = h.calls.length;
+	await tickAt(DAY - 60_000);
+	assert.deepEqual(of("page-refuse", from), []);
+	await tickAt(60_000);
+	assert.deepEqual(of("page-refuse", from), [["page-refuse", "triage", "page-invalid", true]]);
+	assert.deepEqual(h.pageRefusals.map((r) => r.at), [refusedAt, refusedAt], "the time it was first said, kept");
+	assert.equal(h.logs.filter(([event]) => event === "resident_page_refused").length, 1);
+	// The good page back: written at once, clearing the refusal.
+	h.pageFile = page;
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.equal(of("page-write", from).length, 1);
+});
+
+test("the living page: each read judges page.json and publishes it behind the fence, cleaned of the container's secrets; an unchanged page writes nothing, a refused one says why, an entry without pages or gone deletes it (#1164)", async () => {
+	const h = harness({ entries: modelBlock({ heartbeat: false, pages: {} }), money: true, pages: true });
+	await h.sup.boot();
+	const page = (summary) => ({ bytes: Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-11-29T12:00:00Z", tone: "ok", summary, blocks: [] })) });
+	const tickAt = async (ms) => { h.t += ms; await h.sup.tick(); };
+	const of = (kind, from = 0) => h.calls.slice(from).filter((c) => c[0] === kind);
+	assert.deepEqual(of("page-clear"), [], "an entry with pages has its page kept");
+	h.pageFile = page("Holds sk-test-start-1 here");
+	await tickAt(60_000);
+	assert.deepEqual(of("page-write"), [["page-write", "triage", "Holds [redacted] here", true]], "behind this resident's lease, the key cleaned out");
+	assert.match(h.pageWrites[0].sha, /^[a-f0-9]{64}$/);
+	assert.equal(h.pageWrites[0].at, new Date(h.t).toISOString());
+	let from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("page-write", from), [], "the same page again writes nothing");
+	h.pageFile = { bytes: Buffer.from("{ broken") };
+	await tickAt(60_000);
+	assert.deepEqual(of("page-refuse"), [["page-refuse", "triage", "page-invalid", true]]);
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("page-refuse", from), [], "said once while it stays refused");
+	h.pageFile = { tooBig: true };
+	await tickAt(60_000);
+	assert.deepEqual(of("page-refuse").at(-1), ["page-refuse", "triage", "page-too-big", true]);
+	h.pageFile = page("Holds sk-test-start-1 here");
+	await tickAt(60_000);
+	assert.equal(of("page-write").length, 2, "a good page after a refusal is written again, which clears the refusal");
+	for (const file of [{ absent: true }, { changing: true }, { unreadable: "EACCES" }]) {
+		from = h.calls.length;
+		h.pageFile = file;
+		await tickAt(60_000);
+		assert.deepEqual([...of("page-write", from), ...of("page-refuse", from)], [], JSON.stringify(file));
+	}
+	assert.equal(h.logs.filter(([event]) => event === "resident_page_unread").length, 1);
+	// Its pages taken off the entry: the page goes, behind the fence, once.
+	h.entries = modelBlock({ heartbeat: false });
+	await tickAt(RESIDENT_TICK_MS);
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(of("page-clear"), [["page-clear", "triage", true]]);
+	// Gone from the block: deleted before the lease is given up.
+	h.entries = {};
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	const order = h.names(from).filter((n) => n === "page-clear" || n === "lease-release");
+	assert.deepEqual(order, ["page-clear", "lease-release"]);
 });
 
 test("a lease another process of this worker's name holds: each tick leaves the duplicate-name note, outside the fence, kept from when that holder was first seen; another host's holder, or its own lease, leaves none (#1153)", async () => {
