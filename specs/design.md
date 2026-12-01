@@ -6836,6 +6836,18 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 
 ## DES-DOLLAR-RESERVE-AND-SETTLE
 
+**An armed run settles and releases through its ledger too (AMENDED 2026-12-01, #1156).** A recorded hold (a
+`run.recover` run's, a resident segment's) is settled or given back by its ledger's `settleHold` or `releaseHold`, one
+script that moves the hold and every one of its windows together (`DES-RUN-BUDGET-LEDGER`), where it was the ledger's
+move and then `settleDollars` or `releaseDollars`. The amounts are the same: the job's windows to the job's cost, each
+model window to its own (`modelDollarSettlement`, or a resident's `residentModelSettlement`), a release the whole hold,
+as per-key deltas (`holdDeltas`). So is the per-key rule: `SETTLE_KEY_LUA`, the one Lua function `SETTLE_SCRIPT` and
+both ledger scripts carry, a missing key skipped and never recreated, a result below 0 clamped, a delta of 0 nothing,
+each logged as before. A settle the ledger moved counts every key adjusted (`applied` equals `of`); one it did not move
+keeps the reservation (`floor`), and one that errored or went unanswered, which may have run whole, names no window in
+`reservedIn`, and its release likewise. The paragraph below's "and so is every settlement" now holds for an unarmed
+job only.
+
 **An armed run reserves through its ledger (AMENDED 2026-11-30, #1149).** A `run.recover` run reserves the same windows
 from the same plan, `dollarWindowPlan`, the one place for the per-window rule (every active window of every ledger, in
 ledger order and day, week, month within each; the TTL set on a window's first write; a total equal to the cap fits),
@@ -10339,6 +10351,32 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 
 ## DES-RUN-BUDGET-LEDGER
 
+- **AMENDED 2026-12-01 (#1156): a hold's settle or release moves its windows in the same step.** `releaseHold(id, seq,
+  hold)` and `settleHold(id, seq, hold, { deltas, settledMicros?, spent? })` each run ONE script over the hold's window
+  keys and the ledger hash (the windows first, as `reserveHold` takes them), in place of the move-only `release` and
+  `settle` (MOVE_SCRIPT, SETTLE_AMOUNT_SCRIPT), which nothing calls any more and are removed. Only from `held`: the hold
+  moves to `released` (every window given back the whole `amountMicros`) or `settled` (each window moved by its own
+  delta, one safe integer per key: the job's windows to the job's cost and each model's to its own, less the
+  reservation, computed by the callers' existing rules through dollar-budget.mjs `holdDeltas`), with `c<seq>` and
+  `spent` written in the same step exactly as before and only when given; a hold that is not held answers "not-held"
+  and moves no window. Each window takes dollar-budget.mjs's per-key rule, one Lua function every settling script
+  carries (`SETTLE_KEY_LUA`, which `SETTLE_SCRIPT` runs on one key): a missing key skipped and never recreated, a result
+  below 0 clamped back to 0, a delta of 0 writing nothing; each key's status comes back, so the callers still log
+  `dollar_settle_key_missing` and `dollar_settle_clamped` (`logSettledKeys`). Every window a delta moves is read first,
+  and a value `INCRBY` would refuse (Redis's integer grammar, the one `reserveHold` reads with) or one past 18 digits
+  (where a safe-integer delta could take `INCRBY` past the signed 64-bit range) errors before anything is written, so
+  the script runs whole or not at all. The hold and the deltas are validated before the script (`validHold`,
+  `bad-deltas`). Callers: the processor's settle of an armed run and its never-started release, and a resident's
+  settle, release and unanswered reserve (`DES-RESIDENT-SUPERVISOR`, "Segments"); an unarmed run keeps
+  `settleDollars` and `releaseDollars`. A call that errors or does not answer may have run whole: its record keeps the
+  floor and names no window (`reservedIn` empty), as an unanswered reserve's does, and a hold still `held` is floored by
+  the next recovery's `settleCrashed` or the residents' walk while its windows still hold it, so the two agree. Item 4
+  below is SUPERSEDED by this. **Why one script**: the move first and the windows second left a gap at the other end of
+  #1149's: a worker that died between them, or a resident's release that ran after its 2 s bound gave up on it, left
+  the hold `released` or `settled` while its windows kept the whole reservation until they expired, with no record
+  naming that money, so jobs and residents could be refused `dollar-cap` meanwhile. **Rejected**: keeping the
+  move-only methods beside the new ones (a caller could take them and reopen the gap); reading the window keys from the
+  record inside the script (a script declares every key it touches, and the caller holds the hold it recorded).
 - **AMENDED 2026-11-30 (#1149): a run's hold is reserved and recorded in one step.** `reserveHold(id, seq, { ledgers,
   amountMicros, now })` runs ONE script over the hold's window keys and the run's hash, every key declared: a seq that
   already has a state reserves nothing (`exists`); every window is checked against its cap BEFORE any is incremented, so
@@ -10351,7 +10389,8 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   `recordHold` writes them. The window plan (the keys, caps and TTLs, and the grouping by ledger) is dollar-budget.mjs's
   `dollarWindowPlan`, the one `reserveDollars` walks, and the hold is validated (`validHold`) before the script. A
   Valkey fault or a reply that never came answers `{ error, hold }`: the script ran whole or not at all, so the processor
-  counts the hold as maybe recorded, and its never-started catch follows with `release(seq)`, which runs after the
+  counts the hold as maybe recorded, and its never-started catch follows with `release(seq)` (`releaseHold(seq, hold)`
+  since issue #1156, which gives the windows back in its own script), which runs after the
   script on the same connection if the script ran. Only "moved" gives the windows back; "not-held" is a script that
   never ran, and the record then states nothing reserved; any other answer keeps the floor, and the record names no
   window (doctor's dollar floor must not count money no one knows was reserved). A refusal of the arguments answers `{ error
@@ -10398,6 +10437,7 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   4. **Settle and release**: a recorded hold is settled after the exit only by the call that moved it `held` to
      `settled`, and only that call adjusts a window key; given back on a never-started exit only by the call that moved
      it to `released`. Anything else ("not-held", a ledger error) leaves the reservation in every window, the floor.
+     (SUPERSEDED by issue #1156, the bullet at this entry's head: the move and the windows are one script.)
   5. **Crashed holds**: a recovery, before its own reserve, moves every hold of an earlier container still `held` to
      `settled-crashed` in one script (`settleCrashed`), bookkeeping only: no `INCRBY`, no refund, the window keys keep
      the whole reservation. The caller has confirmed those containers dead (the wait hold keeps a recovery from
@@ -10419,9 +10459,10 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   - *A read, then a write.* That is the race the scripts exist to avoid; `read` is for doctor and tests only.
 - **Traces to**: `REQ-RUN-RECOVERY`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-RUN-BUDGET-LEDGER`,
   `DES-DOLLAR-RESERVE-AND-SETTLE`.
-- **Code evidence**: worker/src/run-budget-ledger.mjs (`makeRunBudgetLedger`, `validHold`, the scripts, `reserveHold`'s
-  included); worker/src/dollar-budget.mjs (`dollarWindowPlan`); worker/src/processor.mjs (`claimSlot`, `nextSeq`,
-  `settleCrashed`, `reserveHold`, `settle`, `release`);
+- **Code evidence**: worker/src/run-budget-ledger.mjs (`makeRunBudgetLedger`, `validHold`, the scripts, `reserveHold`'s,
+  `releaseHold`'s and `settleHold`'s included); worker/src/dollar-budget.mjs (`dollarWindowPlan`, `SETTLE_KEY_LUA`,
+  `holdDeltas`, `logSettledKeys`); worker/src/processor.mjs (`claimSlot`, `nextSeq`, `settleCrashed`, `reserveHold`,
+  `settleHold`, `releaseHold`); worker/src/resident-segments.mjs (`open`, `settle`, `release`);
   worker/test/run-budget-ledger.test.mjs; worker/test/processor-durable.test.mjs.
 
 ## DES-RECOVERY-TRUST-PATHS-FROM-BASE
@@ -21954,6 +21995,11 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
     refuses as `budget-unreadable`. A release that does not answer either leaves the hold to the walk or the next open:
     one that never ran leaves it `held`, and it is floored there; one that runs after its bound leaves it `released`
     while its windows keep the reservation until they expire, the money-safe side, with no record that names it.
+    AMENDED 2026-12-01 (#1156): a release and a settlement are ONE script each too, the day ledger's `releaseHold` and
+    `settleHold`, which move the hold and its windows together (each window to its own share, `c<seq>` and `spent` in
+    the same step), for the open's unanswered reserve, a start given up and every segment close. A release or a settle
+    that runs after its bound now leaves the hold `released` or `settled` with its windows given back or settled in the
+    same step, and one that never ran leaves it `held` with its windows still holding it, for the walk to floor.
   - **A spent hold.** When the guard refuses a call for the cap, the runner ends the segment with a signed exit line
     whose reason is `resident-hold-spent`. The supervisor settles it and, for the rest of that UTC day, starts the
     container WITHOUT the model key and with a cap of 0, so the resident's deterministic work goes on and the key is
@@ -22508,6 +22554,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1156) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, a dated bullet at its head, "a hold's settle or release moves its windows in the same step": `releaseHold` and `settleHold`, one script each over the hold's window keys and the ledger hash, `held` to `released` (every window given back the whole hold) or `settled` (each window by its own delta, `c<seq>` and `spent` as before), "not-held" moving no window, every moved window read before any write (a value `INCRBY` would refuse, or one past 18 digits, errors first), each window under dollar-budget.mjs's one per-key rule (`SETTLE_KEY_LUA`) with its status returned; the move-only `settle` and `release` removed, item 4 SUPERSEDED; an errored or unanswered call names no window in its record. Keeping the move-only methods and reading the keys from the record REJECTED. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a new head paragraph, an armed run and a resident segment settle and release through the ledger with the same amounts (`holdDeltas`) and the same per-key rule, `settleDollars` and `releaseDollars` kept for an unarmed job. **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Segments": a segment's release, settlement and unanswered reserve's release are one script each, so one that runs after its bound leaves the hold and its windows moved together. UNCHANGED, checked: `CONST-BUDGET-BEFORE-TOKENS` (the ordering and the floor), `DES-STORE-VERSION-WHEN-NEEDED` (no stored shape changes). **Code evidence**: worker/src/run-budget-ledger.mjs -> ISINT_LUA, HOLD_MOVE_SCRIPT, releaseHold, settleHold, moveHold; worker/src/dollar-budget.mjs -> SETTLE_KEY_LUA, SETTLE_SCRIPT, logSettledKeys, holdDeltas; worker/src/processor.mjs -> the armed settle and the never-started release; worker/src/resident-segments.mjs -> open, settle, release. |
 | 2026-12-01 (#1172) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: NEW bullet **A usage read that lost a write race**: a usage write refused `subscription-stale-state` or `subscription-stale-evidence` answers with the record's reading when it is fresh, else writes the same reading once more on the winning version when no probe is required, never with a second fetch, else stays unavailable; an unavailable usage answer carries a token `why`, and the processor's retry message names it (or another unavailable answer's reason), the record's reason staying `container-never-started`. A second fetch and a write over a probe REJECTED. UNCHANGED, checked: `INT-SUBSCRIPTION-QUOTA-KEY` (the store, its rules and its stored shape). **Code evidence**: worker/src/subscription-runtime.mjs -> usage, prepare; worker/src/processor.mjs -> the `preparedAuth.unavailable` retry. |
 | 2026-12-01 (#1168) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated sub-bullet after "Each fact once on the residents pages", "Every resident on Overview": one card of chips under the four numbers from the snapshot the overview already reads, the tab card's words on each, the order, six chips then a count, drawn under the first run's checklist while it stands in for the other cards, an agent's parked rows keeping the resident's name; a panel per resident, a second read of the question records and a card without a snapshot REJECTED. UNCHANGED, checked: `DES-RESIDENT-SUPERVISOR` (nothing the worker writes changes). **Code evidence**: admin/src/console/panels/overview.mjs -> overviewResidents; admin/src/console/panels/residents.mjs -> overviewResidentOrder, overviewResidentChip, overviewResidentsView; admin/src/agent-read.mjs -> agentReadProjection. |
 | 2026-12-01 (#1167) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated sub-bullet after "One rule for what needs the person", "Each fact once on the residents pages": a problem said in Needs a look alone, the status line's spent hold, the egress and lease facts outside the fold, Resume's preview under the cards through one `data-slot-after` stack, a named run linked only where `runById` finds it (twelve a load, a minute each), a model's rate from the pinned catalog at render time; rejected a slot inside the card, a panel per resident and the per-row settle sentence. CORRECTED in the #1157 passage: an unconfirmed grant is said at once by its status and its resident page, no longer its card. **`DES-RESIDENT-SUPERVISOR` AMENDED**, its living page passage: the resident page draws the page, where it said no panel did. UNCHANGED, checked: how the worker reads, judges and publishes a page and its questions. **Code evidence**: admin/src/console/panels/residents.mjs -> residentNeeds, residentsList, residentStatus, residentGets, residentLivingPage; admin/src/console/pages.mjs -> PAGE_LAYOUT, loadPageData, RESIDENT_RUN_CHECKS_MAX; admin/src/residents-view.mjs -> residentModelRate. |

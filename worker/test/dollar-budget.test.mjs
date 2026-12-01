@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY_TTL_SECONDS, MONTH_TTL_SECONDS, WEEK_TTL_SECONDS } from "../src/budget.mjs";
-import { DOLLAR_BASIS, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, SETTLE_SCRIPT, dollarLedgers, dollarSettlement, dollarWindowCaps, dollarWindowPlan, dollarsRecord, holdPart, meteredMicros, modelDollarSettlement, releaseDollars, reserveDollars, settleDollars } from "../src/dollar-budget.mjs";
+import { DOLLAR_BASIS, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, SETTLE_KEY_LUA, SETTLE_SCRIPT, holdDeltas, logSettledKeys, dollarLedgers, dollarSettlement, dollarWindowCaps, dollarWindowPlan, dollarsRecord, holdPart, meteredMicros, modelDollarSettlement, releaseDollars, reserveDollars, settleDollars } from "../src/dollar-budget.mjs";
 
 /**
  * A keyed fake of the ioredis calls dollar-budget.mjs makes. Each call awaits once before it acts, so parallel
@@ -236,9 +236,29 @@ test("a key that expired or was evicted before the settle is SKIPPED, never recr
 	assert.deepEqual(logged, [["dollar_settle_key_missing", { key: "budget:usd:2026-10-07" }], ["dollar_settle_clamped", { key: "budget:usd:w:2026-10-05" }]]);
 });
 
-test("SETTLE_SCRIPT is one atomic step that skips a missing key and clamps at 0 (the text the live test runs)", () => {
-	assert.match(SETTLE_SCRIPT, /EXISTS', KEYS\[1\]\) == 0 then return \{1, 0\}/);
-	assert.match(SETTLE_SCRIPT, /if total < 0 then redis.call\('INCRBY', KEYS\[1\], -total\) return \{2, 0\} end/);
+test("SETTLE_SCRIPT is one atomic step that skips a missing key and clamps at 0, by the one per-key rule every settling script carries (the text the live test runs, issue #1156)", () => {
+	assert.ok(SETTLE_SCRIPT.startsWith(SETTLE_KEY_LUA), "the rule, then its call on KEYS[1]");
+	assert.match(SETTLE_KEY_LUA, /if delta == '0' then return 0 end/);
+	assert.match(SETTLE_KEY_LUA, /if redis.call\('EXISTS', key\) == 0 then return 1 end/);
+	assert.match(SETTLE_KEY_LUA, /if total < 0 then redis.call\('INCRBY', key, -total\) return 2 end/);
+	assert.match(SETTLE_SCRIPT, /local status, total = settle_key\(KEYS\[1\], ARGV\[1\]\)\nreturn \{status, total or 0\}$/);
+});
+
+test("holdDeltas: one delta per key in key order, each ledger to its own target less the reservation, 0 where no target settles it (issue #1156)", () => {
+	const hold = { amountMicros: 2 * USD, keys: ["budget:usd:2026-10-07", "budget:usd:s:aa:2026-10-07", "budget:usd:mdl:bb:2026-10-07", "budget:usd:mdl:cc:2026-10-07"], ledgers: [{ keyPrefix: "budget:usd", keys: ["budget:usd:2026-10-07"] }, { keyPrefix: "budget:usd:s:aa", keys: ["budget:usd:s:aa:2026-10-07"] }, { keyPrefix: "budget:usd:mdl:bb", keys: ["budget:usd:mdl:bb:2026-10-07"] }, { keyPrefix: "budget:usd:mdl:cc", keys: ["budget:usd:mdl:cc:2026-10-07"] }] };
+	const targets = { "budget:usd": 500_000, "budget:usd:s:aa": 500_000, "budget:usd:mdl:bb": 3 * USD };
+	assert.deepEqual(holdDeltas(hold, (prefix) => targets[prefix] ?? null), [-1_500_000, -1_500_000, USD, 0], "the job's cost, a model above the reservation charged in full, a ledger no rule settles kept");
+	assert.deepEqual(holdDeltas(hold, () => 0), Array(4).fill(-2 * USD), "a release: every key gives the whole hold back");
+	assert.deepEqual(holdDeltas(hold, () => 1.5), Array(4).fill(0), "a target that is no micro-dollars settles nothing, as settleDollars refuses it");
+	assert.deepEqual(holdDeltas({ amountMicros: 2 * USD, keys: ["budget:usd:2026-10-07"] }, () => 0), [0], "a hold with no ledgers has no parts, so its keys keep the reservation");
+	assert.deepEqual(holdDeltas({ amountMicros: 0, keys: [] }, () => 0), [], "the zero hold");
+});
+
+test("logSettledKeys names each key a settlement skipped or clamped, by its key, and nothing else (issue #1156)", () => {
+	const logged = [];
+	logSettledKeys(["a", "b", "c", "d"], [0, 1, 2, "2"], (event, fields) => logged.push([event, fields]));
+	assert.deepEqual(logged, [["dollar_settle_key_missing", { key: "b" }], ["dollar_settle_clamped", { key: "c" }], ["dollar_settle_clamped", { key: "d" }]]);
+	logSettledKeys(["a"], undefined, () => assert.fail("no statuses, nothing to say"));
 });
 
 test("the give-back on refusal is best effort PER KEY: a failing DECRBY is logged and every other key is still given back", async () => {

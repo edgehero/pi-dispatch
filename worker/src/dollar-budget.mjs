@@ -27,7 +27,10 @@
  *
  * An armed run (issue #645) reserves through its budget ledger instead (run-budget-ledger.mjs `reserveHold`, issue
  * #1149): the same windows, from the same plan (`dollarWindowPlan`), reserved together with the record of the hold in one
- * script, so no crash can leave a reservation that no record names. Every other caller reserves here.
+ * script, so no crash can leave a reservation that no record names. Every other caller reserves here. It settles and
+ * releases there too (`settleHold`, `releaseHold`, issue #1156): the hold's move and its windows' adjustment in one
+ * script, each key under this module's rule (`SETTLE_KEY_LUA`) by its delta (`holdDeltas`), so no crash between the two
+ * leaves a finished hold whose windows still keep the reservation. Every other caller settles here.
  *
  * `redis` is any ioredis-compatible client, injected so the logic is testable without a server.
  */
@@ -213,19 +216,59 @@ export function holdPart(hold, keep) {
 }
 
 /**
- * One key's settlement, ATOMIC in Valkey (a Lua script runs whole): a key that no longer EXISTS is skipped, never
- * recreated, and a result below 0 is clamped back to 0 (an INCRBY of its own negative, which keeps the key's TTL).
- * Returns `[status, total]`: 0 adjusted, 1 missing, 2 clamped.
+ * The per-key settlement rule, as a Lua function every settling script carries: `settle_key(key, delta)` moves one window
+ * key by `delta` (micro-dollars, as text) and returns its status, 0 adjusted, 1 missing, 2 clamped, and the new total when
+ * it adjusted. A key that no longer EXISTS is skipped, never recreated, and a result below 0 is clamped back to 0 (an
+ * INCRBY of its own negative, which keeps the key's TTL). A delta of 0 writes nothing. ONE place for the rule (issue
+ * #1156): `SETTLE_SCRIPT` below runs it on one key, and the run budget ledger's `releaseHold` and `settleHold`
+ * (run-budget-ledger.mjs) on every key of a hold in the script that moves the hold.
  *
  * Why not a bare INCRBY: a key that expired or was evicted between the reserve and the settle (a clock jump, a hand
  * edit, `maxmemory` eviction) would be recreated by a negative INCRBY as a NEGATIVE counter with no TTL, or with a fresh
  * one, and every later job in that window would then fit under a cap it should not. Missing means the window's history
  * is gone; there is nothing true to subtract from.
  */
-export const SETTLE_SCRIPT = `if redis.call('EXISTS', KEYS[1]) == 0 then return {1, 0} end
-local total = redis.call('INCRBY', KEYS[1], ARGV[1])
-if total < 0 then redis.call('INCRBY', KEYS[1], -total) return {2, 0} end
-return {0, total}`;
+export const SETTLE_KEY_LUA = `local function settle_key(key, delta)
+	if delta == '0' then return 0 end
+	if redis.call('EXISTS', key) == 0 then return 1 end
+	local total = redis.call('INCRBY', key, delta)
+	if total < 0 then redis.call('INCRBY', key, -total) return 2 end
+	return 0, total
+end`;
+
+/** One key's settlement, ATOMIC in Valkey (a Lua script runs whole): `settle_key` on KEYS[1]. Returns `[status, total]`. */
+export const SETTLE_SCRIPT = `${SETTLE_KEY_LUA}
+local status, total = settle_key(KEYS[1], ARGV[1])
+return {status, total or 0}`;
+
+/**
+ * Logs each key a settlement skipped or clamped, by its key (`dollar_settle_key_missing`, `dollar_settle_clamped`), from
+ * its statuses in key order (`settle_key`'s). One place for the two events, whichever script settled the keys.
+ */
+export function logSettledKeys(keys, statuses, log) {
+	keys.forEach((key, i) => {
+		const status = Number(Array.isArray(statuses) ? statuses[i] : 0);
+		if (status === 1) log("dollar_settle_key_missing", { key });
+		else if (status === 2) log("dollar_settle_clamped", { key });
+	});
+}
+
+/**
+ * The per-key deltas of settling `hold` with each of its ledgers at `targetOf(keyPrefix)` micro-dollars (issue #1156): one
+ * per key of `hold.keys`, in order, `target - amountMicros`, the delta `settleDollars` applies to a part settled to
+ * `target`. A ledger whose target is not a safe integer (null: no rule settles it) keeps the reservation, delta 0, and so
+ * does every key of a hold with no `ledgers` (built by hand, never by `reserveDollars`), as `holdPart` gives it no part.
+ * For the run budget ledger's `settleHold`, which moves the hold and its windows in one script. PURE.
+ */
+export function holdDeltas(hold, targetOf) {
+	const amount = Number.isSafeInteger(hold?.amountMicros) ? hold.amountMicros : null;
+	const deltas = new Map();
+	for (const l of Array.isArray(hold?.ledgers) ? hold.ledgers : []) {
+		const target = targetOf(l.keyPrefix);
+		for (const key of Array.isArray(l.keys) ? l.keys : []) deltas.set(key, amount !== null && Number.isSafeInteger(target) ? target - amount : 0);
+	}
+	return (Array.isArray(hold?.keys) ? hold.keys : []).map((key) => deltas.get(key) ?? 0);
+}
 
 /**
  * Apply one atomic `INCRBY(settled - reserved)` to each key of `hold` (`SETTLE_SCRIPT`: a missing key is skipped, a
@@ -240,6 +283,9 @@ return {0, total}`;
  *
  * `settledMicros` must be a non-negative safe integer; anything else (a float, NaN, a negative) is refused here and
  * leaves the reservation standing, logged as `dollar_settle_error` with `code: "not-micros"`.
+ *
+ * For a hold no ledger records (an unarmed run's): a recorded hold is settled by the ledger's `settleHold`, in the script
+ * that moves it (issue #1156).
  */
 export async function settleDollars(redis, hold, settledMicros, { log = () => {}, event = "dollar_settle_error" } = {}) {
 	const keys = hold?.keys ?? [];
@@ -254,8 +300,7 @@ export async function settleDollars(redis, hold, settledMicros, { log = () => {}
 		for (const key of keys) {
 			const [status] = await redis.eval(SETTLE_SCRIPT, 1, key, String(delta));
 			applied++;
-			if (Number(status) === 1) log("dollar_settle_key_missing", { key });
-			else if (Number(status) === 2) log("dollar_settle_clamped", { key });
+			logSettledKeys([key], [status], log);
 		}
 	} catch (error) {
 		log(event, { code: typeof error?.code === "string" ? error.code : "error", applied, of: keys.length });

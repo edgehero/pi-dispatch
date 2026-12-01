@@ -473,6 +473,23 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a durable run and a resident's segment settle or give back their dollar hold and its windows in one step (#1156)
+
+The other end of #1149's change. A worker from this release settles a `run.recover` run's dollar hold, or gives it back
+when its container never started, and settles or gives back a resident segment's, in one Valkey script that moves the
+hold in the budget ledger and every one of its dollar windows together. Before, it moved the hold first and the windows
+second, and a worker that died between the two, or a resident's release that ran after its 2 s bound had given up on it,
+left the hold finished while its windows kept the whole reservation until the day, week or month key expired; jobs and
+residents could be refused as `dollar-cap` meanwhile (nothing was overspent). A settle or a release that Valkey does not
+answer may have run whole, so its run record keeps the reservation as the floor and names no window in `reservedIn`.
+The worker's `run_budget_ledger_error` line names these operations `settleHold` and `releaseHold`, where it said
+`settle` and `release`. Jobs that do not arm `run.recover` settle as before. The worker alone.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `run:budget:*`, `resident:budget:*`, `budget:usd:*` | Nothing changes: the same fields, states, keys and TTLs. Nothing to move. |
+| Mixed versions | Nothing to order: the worker alone. An older worker settles and releases the holds a newer one recorded, in its two steps, and a newer one those an older one recorded. |
+
 ### Unreleased: a usage read that lost a race with another write to its quota record no longer fails the job (#1172)
 
 Two jobs admitted on one Claude connection within seconds, or one admission beside another write to the connection's

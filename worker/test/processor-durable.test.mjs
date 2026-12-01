@@ -70,7 +70,10 @@ function keyedRedis() {
  * The run budget ledger, in memory, with run-budget-ledger.mjs's transitions: every move only FROM `held`. Its
  * `reserveHold` (issue #1149) reserves in the keyed fake's own windows (`deps` binds them) and records in one step, as the
  * ledger's script does in Valkey, with the window plan of dollar-budget.mjs. `fail.reserveHold`: "unsent" answers an error
- * with nothing done, "lost" does the whole step and then answers an error, as a reply lost on the way back.
+ * with nothing done, "lost" does the whole step and then answers an error, as a reply lost on the way back. Its
+ * `releaseHold` and `settleHold` (issue #1156) move the hold and its windows in one step the same way, each key by its own
+ * delta under the per-key rule (a missing key skipped, a result below 0 clamped, a delta of 0 nothing); `fail` takes
+ * `true` (unsent) or "lost" for them too.
  */
 function fakeLedger({ fail = {} } = {}) {
 	const runs = new Map();
@@ -80,13 +83,21 @@ function fakeLedger({ fail = {} } = {}) {
 		if (!runs.has(id)) runs.set(id, { slot: null, seq: 0, holds: new Map() });
 		return runs.get(id);
 	};
-	const move = (op, id, seq, to) => {
-		calls.push([op, id, seq]);
-		if (fail[op]) return { error: "valkey" };
+	const moveHold = (op, id, seq, to, hold, deltas) => {
+		calls.push([op, id, seq, deltas]);
+		if (fail[op] === true) return { error: "valkey" };
 		const h = run(id).holds.get(seq);
 		if (!h || h.state !== "held") return "not-held";
 		h.state = to;
-		return "moved";
+		const statuses = hold.keys.map((key, i) => {
+			if (deltas[i] === 0) return 0;
+			if (!windows.store.has(key)) return 1;
+			windows.ops.push(["settle", key, deltas[i]]);
+			const total = windows.store.get(key) + deltas[i];
+			windows.store.set(key, Math.max(0, total));
+			return total < 0 ? 2 : 0;
+		});
+		return fail[op] === "lost" ? { error: "ETIMEDOUT" } : { moved: true, statuses };
 	};
 	return {
 		runs,
@@ -132,8 +143,8 @@ function fakeLedger({ fail = {} } = {}) {
 			r.holds.set(seq, { state: "held", amountMicros: hold.amountMicros });
 			return { ok: true };
 		},
-		settle: (id, seq) => move("settle", id, seq, "settled"),
-		release: (id, seq) => move("release", id, seq, "released"),
+		releaseHold: async (id, seq, hold) => moveHold("releaseHold", id, seq, "released", hold, hold.keys.map(() => -hold.amountMicros)),
+		settleHold: async (id, seq, hold, { deltas }) => moveHold("settleHold", id, seq, "settled", hold, deltas),
 		async settleCrashed(id, below) {
 			calls.push(["settleCrashed", id, below]);
 			const settled = [];
@@ -409,7 +420,7 @@ test("a claim the ledger could not answer reserves nothing and is a never-starte
 
 test("issue #1149: a reserve that does not answer is a never-started retry, and its windows come out even whether or not it ran", async () => {
 	const caps = { day: 10 * USD, week: null, month: null };
-	// The step ran whole and its reply was lost: the release moves the hold, so the windows are given back.
+	// The step ran whole and its reply was lost: the release moves the hold and gives the windows back in one step.
 	const lost = deps({ dollarCaps: caps, runBudgetLedger: fakeLedger({ fail: { reserveHold: "lost" } }) });
 	await assert.rejects(runJob({ ...job, maxCostMicros: 2 * USD }, lost.deps), (e) => e instanceof InfraRetry && e.reason === "container-never-started" && e.dollars?.basis === "refunded" && e.dollars.reservedIn?.day === undefined);
 	assert.ok(!names(lost.calls).includes("run-container"));
@@ -422,7 +433,7 @@ test("issue #1149: a reserve that does not answer is a never-started retry, and 
 	assert.equal(unsent.redis.store.get(DAY) ?? 0, 0);
 	assert.deepEqual(unsent.redis.ops.filter((o) => o[1] === DAY), [], "no window key touched either way");
 	// Neither answered: whether the step ran is unknown, so the hold stays, at the floor, and the record names no window.
-	const neither = fakeLedger({ fail: { reserveHold: "lost", release: true } });
+	const neither = fakeLedger({ fail: { reserveHold: "lost", releaseHold: true } });
 	const n = deps({ dollarCaps: caps, runBudgetLedger: neither });
 	await assert.rejects(runJob({ ...job, maxCostMicros: 2 * USD }, n.deps), (e) => e instanceof InfraRetry && e.dollars?.basis === "floor" && e.dollars.settledMicros === 2 * USD && e.dollars.reservedIn === undefined);
 	assert.equal(n.redis.store.get(DAY), 2 * USD, "never given back without a moved release");
@@ -431,7 +442,7 @@ test("issue #1149: a reserve that does not answer is a never-started retry, and 
 	taken.reserveHold = async () => ({ error: "exists" });
 	const t = deps({ dollarCaps: caps, runBudgetLedger: taken });
 	await assert.rejects(runJob({ ...job, maxCostMicros: 2 * USD }, t.deps), (e) => e instanceof InfraRetry && e.reason === "container-never-started");
-	assert.ok(!taken.calls.some((c) => c[0] === "release"), "never released: the record under that number is not this attempt's");
+	assert.ok(!taken.calls.some((c) => c[0] === "releaseHold"), "never released: the record under that number is not this attempt's");
 	assert.ok(t.logs.some(([event, fields]) => event === "run_budget_hold_unrecorded" && fields.code === "exists"));
 });
 
@@ -449,7 +460,7 @@ test("issue #1163: an armed run whose hold would cover more windows than its rec
 	assert.deepEqual(logs.find(([event]) => event === "run_budget_too_many_windows")?.[1], { windows: 63, max: RUN_BUDGET_MAX_KEYS });
 	assert.equal(logs.some(([event]) => event === "run_budget_hold_unrecorded"), false, "not read as a hold that could not be recorded");
 	assert.deepEqual(redis.ops.filter((o) => o[0] === "incrby"), [], "no dollar window moved");
-	assert.ok(!ledger.calls.some((c) => c[0] === "release"), "nothing to release");
+	assert.ok(!ledger.calls.some((c) => c[0] === "releaseHold"), "nothing to release");
 });
 
 test("issue #1149: an armed run's refused reserve wrote nothing and gives nothing back; an unarmed run still reserves through reserveDollars", async () => {
@@ -460,7 +471,7 @@ test("issue #1149: an armed run's refused reserve wrote nothing and gives nothin
 	assert.deepEqual([r.outcome, r.reason, r.dollars.basis], ["policy", "dollar-cap", "refunded"]);
 	assert.equal(full.store.get(DAY), 9 * USD);
 	assert.deepEqual(full.ops.filter((o) => o[1] === DAY), [], "checked before any window moved, so nothing to give back");
-	assert.deepEqual(refused.ledger.calls.filter((c) => ["reserveHold", "recordHold", "release"].includes(c[0])).map((c) => c[0]), ["reserveHold"], "one step, and nothing to release");
+	assert.deepEqual(refused.ledger.calls.filter((c) => ["reserveHold", "recordHold", "releaseHold"].includes(c[0])).map((c) => c[0]), ["reserveHold"], "one step, and nothing to release");
 	const plain = deps({ dollarCaps: { day: 10 * USD, week: null, month: null }, runBudgetLedger: null, workspaceCheckpointer: null });
 	await runJob({ kind: "github", repo: "org/repo", provider: "anthropic", model: "m", maxTurns: 20, trigger: { deliveryId: "d2" }, maxCostMicros: 2 * USD }, plain.deps);
 	assert.deepEqual(plain.redis.ops.filter((o) => o[1] === DAY).map((o) => o[0]), ["incrby"], "reserveDollars' own INCRBY");
@@ -487,7 +498,7 @@ test("issue #1149: an armed run stopped at any step before its container leaves 
 				return new Promise(() => {});
 			};
 			for (const m of ["incr", "decr", "incrby", "decrby", "eval", "expire"]) redis[m] = step(redis[m]);
-			for (const m of ["claimSlot", "nextSeq", "recordHold", "reserveHold", "release", "settle"]) if (typeof ledger[m] === "function") ledger[m] = step(ledger[m]);
+			for (const m of ["claimSlot", "nextSeq", "recordHold", "reserveHold", "releaseHold", "settleHold"]) if (typeof ledger[m] === "function") ledger[m] = step(ledger[m]);
 			const { deps: d } = deps({ redis, runBudgetLedger: ledger, dollarCaps: { day: 10 * USD, week: null, month: null }, runContainer: async () => ((started = true), { code: 0, aborted: false }) });
 			const finished = runJob({ ...job, maxCostMicros: 2 * USD }, d).then(() => false, () => false);
 			if (!(await Promise.race([stopped, finished]))) {
@@ -502,6 +513,51 @@ test("issue #1149: an armed run stopped at any step before its container leaves 
 	assert.ok(stops >= 6, `only ${stops} stops before the container`);
 });
 
+test("issue #1156: an armed run stopped at any step after its container leaves its window holding what its hold's state says: the reservation while held, the settled cost once settled, nothing once released", async () => {
+	const tokens = { input: 1, output: 1, total: 2, cost: 0.5, metered: true, unresolved: 0, unpriced: 0, childTotal: 0, childProcesses: 0, unmeteredChildren: 0, costCapMicros: 2 * USD, costRefused: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costUnreported: 0 };
+	const usage = { v: 1, piAi: null, truncated: 0, models: [{ provider: "anthropic", model: "m", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, reasoning: 0, total: 2, cost: 0.5, unpriced: 0 }] };
+	const caps = { day: 10 * USD, week: null, month: null };
+	// A settle (the container exited 0 with its line) and a release (it never started), each stopped at every step from
+	// the container on, unsent or lost: what the hold's state says is what every later reader trusts, a recovery's floor
+	// included, and nothing settles a window a second time.
+	for (const [exit, end] of [[{ code: 0, aborted: false, exitLineCode: 0, tokens, usage }, "settled"], [{ code: 125, aborted: false, tokens: null }, "released"]]) {
+		const whole = deps({ dollarCaps: caps, runContainer: async () => exit });
+		const settledMicros = await runJob({ ...job, maxCostMicros: 2 * USD }, whole.deps).then((r) => r.dollars.settledMicros, (e) => e.dollars.settledMicros);
+		assert.equal(whole.redis.store.get(DAY), end === "settled" ? settledMicros : 0);
+		const holds = { held: 2 * USD, settled: settledMicros, released: 0 };
+		let stops = 0;
+		for (let k = 1, done = false; !done; k++) {
+			for (const how of ["unsent", "lost"]) {
+				const redis = keyedRedis();
+				const ledger = fakeLedger();
+				let n = 0;
+				let started = false;
+				let stop;
+				const stopped = new Promise((resolve) => (stop = resolve));
+				const step = (fn) => async (...args) => {
+					if (!started || ++n !== k) return fn(...args);
+					if (how === "lost") await fn(...args);
+					stop(true);
+					return new Promise(() => {});
+				};
+				for (const m of ["incr", "decr", "incrby", "decrby", "eval", "expire"]) redis[m] = step(redis[m]);
+				for (const m of ["claimSlot", "nextSeq", "recordHold", "reserveHold", "releaseHold", "settleHold", "settleCrashed", "remove"]) if (typeof ledger[m] === "function") ledger[m] = step(ledger[m]);
+				const { deps: d } = deps({ redis, runBudgetLedger: ledger, dollarCaps: caps, runContainer: async () => ((started = true), exit) });
+				const finished = runJob({ ...job, maxCostMicros: 2 * USD }, d).then(() => false, () => false);
+				if (!(await Promise.race([stopped, finished]))) {
+					done = true;
+					break;
+				}
+				stops++;
+				// A ledger removed at the run's end held a hold that finished.
+				const state = ledger.runs.get(RUN)?.holds.get(1)?.state ?? end;
+				assert.equal(redis.store.get(DAY) ?? 0, holds[state], `${end}: stopped at step ${k} after the container, ${how}, the hold ${state}`);
+			}
+		}
+		assert.ok(stops >= 2, `${end}: only ${stops} stops after the container`);
+	}
+});
+
 test("a recorded hold is settled through the ledger; a 'not-held' answer leaves the floor", async () => {
 	const tokens = { input: 1, output: 1, total: 2, cost: 0.5, metered: true, unresolved: 0, unpriced: 0, childTotal: 0, childProcesses: 0, unmeteredChildren: 0, costCapMicros: 2 * USD, costRefused: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costUnreported: 0 };
 	const usage = { v: 1, piAi: null, truncated: 0, models: [{ provider: "anthropic", model: "m", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, reasoning: 0, total: 2, cost: 0.5, unpriced: 0 }] };
@@ -509,13 +565,48 @@ test("a recorded hold is settled through the ledger; a 'not-held' answer leaves 
 	const ok = deps({ dollarCaps: { day: 10 * USD, week: null, month: null }, runContainer });
 	const r = await runJob({ ...job, maxCostMicros: 2 * USD }, ok.deps);
 	assert.equal(r.dollars.basis, "metered");
-	assert.ok(ok.ledger.calls.some((c) => c[0] === "settle"));
+	assert.ok(ok.ledger.calls.some((c) => c[0] === "settleHold"));
+	assert.equal(ok.redis.store.get(DAY), r.dollars.settledMicros, "settled in the same step as the hold");
 	const ledger = fakeLedger();
-	ledger.settle = async () => "not-held";
+	ledger.settleHold = async () => "not-held";
 	const floor = deps({ dollarCaps: { day: 10 * USD, week: null, month: null }, runContainer, runBudgetLedger: ledger });
 	const f = await runJob({ ...job, maxCostMicros: 2 * USD }, floor.deps);
 	assert.equal(f.dollars.basis, "floor");
 	assert.equal(floor.redis.store.get(DAY), 2 * USD, "no window key moved");
+});
+
+test("issue #1156: an armed run's settle moves each window to its own share in the one script: the deployment's to the job's cost, each model row to its own usage row", async () => {
+	const tokens = { input: 2, output: 2, total: 4, cost: 1.75, metered: true, unresolved: 0, unpriced: 0, childTotal: 0, childProcesses: 0, unmeteredChildren: 0, costCapMicros: 2 * USD, costRefused: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costUnreported: 0 };
+	const row = (provider, model, cost) => ({ provider, model, calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, reasoning: 0, total: 2, cost, unpriced: 0 });
+	const usage = { v: 1, piAi: null, truncated: 0, models: [row("anthropic", "m", 1.5), row("openai", "gpt-x", 0.25)] };
+	const caps = { day: 10 * USD, week: null, month: null };
+	// A job with no model list reserves in every model row; each row's key is a hash per ledger.
+	const modelDollars = [{ ref: "anthropic/m", keyPrefix: `budget:usd:mdl:${"a".repeat(16)}`, caps }, { ref: "openai/gpt-x", keyPrefix: `budget:usd:mdl:${"b".repeat(16)}`, caps }];
+	const { deps: d, redis, ledger } = deps({ dollarCaps: caps, modelDollars, runContainer: async () => ({ code: 0, aborted: false, exitLineCode: 0, tokens, usage }) });
+	const r = await runJob({ ...job, maxCostMicros: 2 * USD }, d);
+	assert.deepEqual(r.dollars, { reservedMicros: 2 * USD, settledMicros: 1_750_000, basis: "metered", modelBasis: "metered" });
+	assert.equal(redis.store.get(DAY), 1_750_000, "the deployment window: the job's cost");
+	assert.equal(redis.store.get(`${modelDollars[0].keyPrefix}:2026-10-07`), 1_500_000, "anthropic/m: its own row, never the job's total");
+	assert.equal(redis.store.get(`${modelDollars[1].keyPrefix}:2026-10-07`), 250_000, "openai/gpt-x: its own row");
+	assert.deepEqual(ledger.calls.find((c) => c[0] === "settleHold")?.[3], [-250_000, -500_000, -1_750_000], "one settle, a delta per window");
+});
+
+test("issue #1156: a settle or a release the ledger did not answer may have run whole, so the record keeps the floor and names no window", async () => {
+	const tokens = { input: 1, output: 1, total: 2, cost: 0.5, metered: true, unresolved: 0, unpriced: 0, childTotal: 0, childProcesses: 0, unmeteredChildren: 0, costCapMicros: 2 * USD, costRefused: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costUnreported: 0 };
+	const usage = { v: 1, piAi: null, truncated: 0, models: [{ provider: "anthropic", model: "m", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, reasoning: 0, total: 2, cost: 0.5, unpriced: 0 }] };
+	const valkeyTag = "0123456789abcdef";
+	const caps = { day: 10 * USD, week: null, month: null };
+	for (const how of [true, "lost"]) {
+		// The settle: unsent leaves the window at the reservation, lost at the cost; either way the record says the floor.
+		const s = deps({ dollarCaps: caps, valkeyTag, runContainer: async () => ({ code: 0, aborted: false, exitLineCode: 0, tokens, usage }), runBudgetLedger: fakeLedger({ fail: { settleHold: how } }) });
+		const r = await runJob({ ...job, maxCostMicros: 2 * USD }, s.deps);
+		assert.deepEqual(r.dollars, { reservedMicros: 2 * USD, settledMicros: 2 * USD, basis: "floor", modelBasis: null }, `settle ${how}: no reservedIn`);
+		assert.equal(s.redis.store.get(DAY), how === "lost" ? 500_000 : 2 * USD, `settle ${how}`);
+		// The release of a never-started container, after a reserve that answered.
+		const n = deps({ dollarCaps: caps, valkeyTag, runContainer: async () => ({ code: 125, aborted: false, tokens: null }), runBudgetLedger: fakeLedger({ fail: { releaseHold: how } }) });
+		await assert.rejects(runJob({ ...job, maxCostMicros: 2 * USD }, n.deps), (e) => e instanceof InfraRetry && e.dollars?.basis === "floor" && e.dollars.settledMicros === 2 * USD && e.dollars.reservedIn === undefined);
+		assert.equal(n.redis.store.get(DAY), how === "lost" ? 0 : 2 * USD, `release ${how}`);
+	}
 });
 
 test("issue #761: a hold the ledger did not move (settle or release) keeps every key at the floor, and reservedIn names them", async () => {
@@ -523,13 +614,13 @@ test("issue #761: a hold the ledger did not move (settle or release) keeps every
 	const usage = { v: 1, piAi: null, truncated: 0, models: [{ provider: "anthropic", model: "m", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, reasoning: 0, total: 2, cost: 0.5, unpriced: 0 }] };
 	const valkeyTag = "0123456789abcdef";
 	const settled = fakeLedger();
-	settled.settle = async () => "not-held";
+	settled.settleHold = async () => "not-held";
 	const s = deps({ dollarCaps: { day: 10 * USD, week: null, month: null }, valkeyTag, runContainer: async () => ({ code: 0, aborted: false, exitLineCode: 0, tokens, usage }), runBudgetLedger: settled });
 	const r = await runJob({ ...job, maxCostMicros: 2 * USD }, s.deps);
 	assert.deepEqual(r.dollars, { reservedMicros: 2 * USD, settledMicros: 2 * USD, basis: "floor", modelBasis: null, reservedIn: { day: "2026-10-07", valkey: valkeyTag } });
 	assert.equal(s.redis.store.get(DAY), 2 * USD);
 	const released = fakeLedger();
-	released.release = async () => "not-held";
+	released.releaseHold = async () => "not-held";
 	const n = deps({ dollarCaps: { day: 10 * USD, week: null, month: null }, valkeyTag, runContainer: async () => ({ code: 125, aborted: false, tokens: null }), runBudgetLedger: released });
 	await assert.rejects(runJob({ ...job, maxCostMicros: 2 * USD }, n.deps), (e) => e instanceof InfraRetry && e.dollars?.basis === "floor" && e.dollars.reservedIn?.day === "2026-10-07");
 	assert.equal(n.redis.store.get(DAY), 2 * USD, "not given back: someone else finished the hold");
@@ -1000,7 +1091,7 @@ test("a fresh or retried armed attempt never calls settleCrashed", async () => {
 
 test("a never-started throw whose ledger release answers 'not-held' gives nothing back: the floor", async () => {
 	const ledger = fakeLedger();
-	ledger.release = async () => "not-held";
+	ledger.releaseHold = async () => "not-held";
 	const { deps: d, redis } = deps({ runBudgetLedger: ledger, dollarCaps: { day: 10 * USD, week: null, month: null }, runContainer: async () => ({ code: 125, aborted: false }) });
 	await assert.rejects(runJob({ ...job, maxCostMicros: 2 * USD }, d), (e) => e instanceof InfraRetry && e.dollars?.basis === "floor");
 	assert.equal(redis.store.get(DAY), 2 * USD, "no window key moved back");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { FLOOR_COUNTERS } from "../src/dollar-budget.mjs";
+import { FLOOR_COUNTERS, SETTLE_SCRIPT } from "../src/dollar-budget.mjs";
 import { RESIDENT_REFUSAL_REASONS } from "../src/residents.mjs";
 import { RESIDENT_BUDGET_UNREADABLE, RESIDENT_DOLLAR_CAP_REASON, RESIDENT_FLOOR_RULES, makeResidentSegments, readResidentDaySpend, residentDayOf, residentDaySpendOf, residentModelSettlement, residentSettlement } from "../src/resident-segments.mjs";
 import { RESIDENT_HOLD_BASES, RESIDENT_HOLD_STATES } from "../src/resident-records.mjs";
@@ -365,6 +365,77 @@ test("live Valkey: a reserve and its release that both go unanswered leave the h
 	assert.equal((await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"))).s1, "settled-crashed");
 });
 
+/**
+ * Issue #1156: `redis` with every window settlement of its own (`SETTLE_SCRIPT`, one key a call) failing, as a worker that
+ * died after the ledger moved a hold and before it gave the windows back. Every other command goes through.
+ */
+function diesBeforeTheWindows() {
+	return new Proxy(redis, {
+		get(target, prop) {
+			const value = Reflect.get(target, prop, target);
+			if (prop !== "eval") return typeof value === "function" ? value.bind(target) : value;
+			return async (...args) => {
+				if (args[0] === SETTLE_SCRIPT) throw Object.assign(new Error("the worker is gone"), { code: "ECONNRESET" });
+				return target.eval(...args);
+			};
+		},
+	});
+}
+
+test("live Valkey: a release or a settle moves its hold and its windows in one step, so no worker gone between two steps leaves a finished hold whose windows keep the reservation (#1156)", { skip }, async () => {
+	await live();
+	const r = resident();
+	const opened = await makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T }).open(r.entry, T);
+	await makeResidentSegments({ redis: diesBeforeTheWindows(), dollarInputs: r.dollarInputs, now: () => T }).release(r.name, opened.hold);
+	assert.deepEqual([(await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"))).s1, await num(`${r.scope.keyPrefix}:2026-11-29`), await num(`${r.model.keyPrefix}:2026-11-29`)], ["released", 0, 0], "released, and given back with it");
+	const q = resident();
+	const held = await makeResidentSegments({ redis, dollarInputs: q.dollarInputs, now: () => T }).open(q.entry, T);
+	const out = await makeResidentSegments({ redis: diesBeforeTheWindows(), dollarInputs: q.dollarInputs, now: () => T }).settle(q.name, held.hold, verifiedLine({ costChargedMicros: 300, costUnanswered: 1, unansweredBoundMicros: 2_000 }));
+	assert.deepEqual([out.settledMicros, out.state], [2_300, "settled"]);
+	assert.deepEqual([(await redis.hgetall(residentBudgetKey(q.name, "2026-11-29"))).c1, await num(`${q.scope.keyPrefix}:2026-11-29`), await num(`${q.model.keyPrefix}:2026-11-29`)], ["2300", 2_300, 2_300], "settled, and each window moved to its share with it");
+});
+
+test("live Valkey: a segment's model window settles to that model's own share of the line, the folder's window to the segment's settlement, in the one script (#1156)", { skip }, async () => {
+	await live();
+	const r = resident();
+	const segs = makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T });
+	const opened = await segs.open(r.entry, T);
+	// C 1000 and a metered cost of 1000: the segment settles at 1000, of which the line's rows give drex-max 400.
+	const row = (provider, model, cost) => ({ provider, model, calls: 1, input: 1, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 1, cost });
+	const out = await segs.settle(r.name, opened.hold, { line: { event: "exit", code: 143, tokens: { total: 10, ...line({ costCapMicros: 4_000_000, costChargedMicros: 1_000, cost: 0.001 }) }, usage: { v: 1, truncated: 0, models: [row("openrouter", "nace-ai/drex-max", 0.0004), row("anthropic", "claude-sonnet-5-5", 0.0006)] } }, verified: true });
+	assert.deepEqual([out.settledMicros, out.basis, out.state], [1_000, "per-call", "settled"]);
+	assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 1_000, "the folder's window: the segment's settlement");
+	assert.equal(await num(`${r.model.keyPrefix}:2026-11-29`), 400, "the model's window: its own row, never the segment's whole settlement");
+});
+
+/**
+ * Issue #1156: `redis` whose ledger release (a call naming "released") is held unsent until `send()`: the bounded client
+ * gives up on it first, as on a Valkey that answers past the bound, and `send()` then runs it late.
+ */
+function lateRelease() {
+	let held = null;
+	const proxy = new Proxy(redis, {
+		get(target, prop) {
+			const value = Reflect.get(target, prop, target);
+			if (prop !== "eval") return typeof value === "function" ? value.bind(target) : value;
+			return (...args) => (args.includes("released") ? new Promise((resolve, reject) => (held = () => target.eval(...args).then(resolve, reject))) : target.eval(...args));
+		},
+	});
+	return { proxy, send: () => held() };
+}
+
+test("live Valkey: a resident's release whose reply is lost under the bound and that runs later comes out even, the hold released and its windows given back together (#1156)", { skip, timeout: 10_000 }, async () => {
+	await live();
+	const r = resident();
+	const opened = await makeResidentSegments({ redis, dollarInputs: r.dollarInputs, now: () => T }).open(r.entry, T);
+	const late = lateRelease();
+	await makeResidentSegments({ redis: late.proxy, dollarInputs: r.dollarInputs, now: () => T, boundMs: 5 }).release(r.name, opened.hold);
+	const windows = async () => [(await redis.hgetall(residentBudgetKey(r.name, "2026-11-29"))).s1, await num(`${r.scope.keyPrefix}:2026-11-29`), await num(`${r.model.keyPrefix}:2026-11-29`)];
+	assert.deepEqual(await windows(), ["held", 4_000_000, 4_000_000], "not run yet: held, and the windows hold it, for the walk to floor");
+	await late.send();
+	assert.deepEqual(await windows(), ["released", 0, 0], "run late: released, and given back in the same step");
+});
+
 test("a Valkey that does not answer: every call is bounded, so a reserve is a refused start (budget-unreadable) and a settle leaves the hold held, logged, never a hang or a throw (#1136)", { timeout: 5_000 }, async () => {
 	// A client whose every command waits for ever, as the worker's own client does against an unreachable server
 	// (`maxRetriesPerRequest: null`, the offline queue).
@@ -379,7 +450,7 @@ test("a Valkey that does not answer: every call is bounded, so a reserve is a re
 	const hold = { day: "2026-11-29", seq: 3, reservedMicros: 1_000, dollarHold: { amountMicros: 1_000, keys: [], ledgers: [] }, jobCost: [], models: [] };
 	const out = await segs.settle("triage", hold, { line: { event: "exit", code: 143, tokens: { total: 1, ...line({ costCapMicros: 1_000 }) } }, verified: true });
 	assert.deepEqual([out.settledMicros, out.basis, out.state, out.todayMicros], [null, null, "held", null], "left held, for the walk or the next open to floor");
-	assert.ok(logged.some(([event, fields]) => event === "run_budget_ledger_error" && fields.op === "settle" && fields.code === "ETIMEDOUT"), "the settle that did not answer is logged");
+	assert.ok(logged.some(([event, fields]) => event === "run_budget_ledger_error" && fields.op === "settleHold" && fields.code === "ETIMEDOUT"), "the settle that did not answer is logged");
 	assert.deepEqual(logged.find(([event]) => event === "resident_segment_settled")?.[1].state, "held");
 	assert.ok(performance.now() - began < 2_000, "each call gave up at its bound");
 	// A rejection at once is the same refusal.

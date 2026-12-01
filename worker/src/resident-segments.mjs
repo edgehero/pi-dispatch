@@ -30,12 +30,12 @@
  * step awaits these calls. A call past its bound answers ETIMEDOUT: an open refuses `budget-unreadable`, a settle leaves
  * the hold `held` (logged) for the walk or the next open to floor. A command given up on may still run once the server
  * answers: each ledger move is a compare-and-set, so a late one moves nothing twice, and a reservation is one script with
- * its record (issue #1149), so a late one leaves the windows and the record moving together. An open whose reserve did not
- * answer follows it with the ledger's `release` on the same client, which runs after the script if the script ran at all,
- * and gives the windows back only when that release answers "moved". A release that does not answer either leaves the
- * hold to the walk or the next open: one that never ran leaves the hold `held`, and it is floored there. One that runs
- * after its bound leaves the hold `released` while its windows keep the reservation until they expire, the money-safe
- * side, which no record then names.
+ * its record (issue #1149), as a release or a settlement is one script with its windows' give-back or settlement (issue
+ * #1156), so a late one leaves the windows and the record moving together. An open whose reserve did not answer follows it
+ * with the ledger's `releaseHold` on the same client, which runs after the script if the script ran at all, and gives the
+ * windows back in its own step only if it finds the hold held. A release or a settle that does not answer leaves the hold
+ * to the walk or the next open: one that never ran leaves the hold `held`, with its windows keeping it, and it is floored
+ * there; one that runs after its bound leaves it `released` or `settled` with its windows moved in the same step.
  *
  * A SPENT DAY (`spent` in the day's hash): the settle of a segment that ended on a spent hold (a verified line, reason
  * `resident-hold-spent`) marks its day in the same step as the move, and `open` answers keyless while the mark is
@@ -43,7 +43,7 @@
  * lease holder's included. The next day's hash has no mark.
  */
 
-import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, dollarLedgers, holdPart, meteredMicros, releaseDollars, settleDollars } from "./dollar-budget.mjs";
+import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, FLOOR_COUNTERS, dollarLedgers, holdDeltas, logSettledKeys, meteredMicros } from "./dollar-budget.mjs";
 import { RUN_BUDGET_TOO_MANY_WINDOWS, makeRunBudgetLedger } from "./run-budget-ledger.mjs";
 import { RESIDENT_BUDGET_PREFIX, RESIDENT_STATE_BOUND_MS, addResidentBudgetDay, listResidentBudgetDays, removeResidentBudgetDay } from "./resident-state.mjs";
 import { parseExitTokens, parseExitUsage } from "./run-history.mjs";
@@ -356,8 +356,10 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 				// start as a hold that could not be recorded, with nothing to give back.
 				if (!reservation?.hold) return unreadable("record", reservation?.error);
 				// Valkey failed or did not answer within the bound, so the script may have run whole: only the ledger's
-				// compare-and-set release, sent after it on the same client, can say, and only "moved" gives the windows back.
-				if ((await ledger.release(id, seq)) === "moved") await releaseDollars(redis, reservation.hold, { log });
+				// compare-and-set release, sent after it on the same client, can say, and it gives the windows back in its own
+				// step only if it finds the hold held (issue #1156).
+				const released = await ledger.releaseHold(id, seq, reservation.hold);
+				if (released?.moved === true) logSettledKeys(reservation.hold.keys, released.statuses, log);
 				return unreadable("reserve", reservation.error);
 			}
 			if (!reservation.allowed) {
@@ -390,19 +392,15 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 				moved = !out?.error && out.settled.includes(hold.seq);
 			} else {
 				const spent = result?.verified === true && result.line?.reason === RESIDENT_HOLD_SPENT_REASON;
-				moved = (await ledger.settle(id, hold.seq, { settledMicros: verdict.settledMicros, spent })) === "moved";
-				if (moved) {
-					// Only the call that moved the hold adjusts a window key, and only the keys captured at the reserve.
-					const jobCost = new Set(hold.jobCost ?? []);
-					await settleDollars(redis, holdPart(hold.dollarHold, (prefix) => jobCost.has(prefix)), verdict.settledMicros, { log });
-					const refs = new Map(hold.models ?? []);
-					for (const part of hold.dollarHold.ledgers ?? []) {
-						const ref = refs.get(part.keyPrefix);
-						if (ref === undefined) continue;
-						const own = residentModelSettlement({ ref, settledMicros: verdict.settledMicros, basis: verdict.basis, tokens, usage });
-						await settleDollars(redis, { amountMicros: hold.reservedMicros, keys: part.keys }, own, { log });
-					}
-				}
+				// Issue #1156: the hold and the keys captured at the reserve move in one script, the job's windows to the
+				// segment's settlement and each model's to its own, so no step between the two can leave a settled hold whose
+				// windows keep the reservation. The reservation is `dollarHold.amountMicros`, the segment's `reservedMicros`.
+				const jobCost = new Set(hold.jobCost ?? []);
+				const refs = new Map(hold.models ?? []);
+				const targetOf = (prefix) => (jobCost.has(prefix) ? verdict.settledMicros : refs.has(prefix) ? residentModelSettlement({ ref: refs.get(prefix), settledMicros: verdict.settledMicros, basis: verdict.basis, tokens, usage }) : null);
+				const settled = await ledger.settleHold(id, hold.seq, hold.dollarHold, { deltas: holdDeltas(hold.dollarHold, targetOf), settledMicros: verdict.settledMicros, spent });
+				moved = settled?.moved === true;
+				if (moved) logSettledKeys(hold.dollarHold.keys, settled.statuses, log);
 			}
 			let out = { settledMicros: verdict.settledMicros, basis: verdict.basis, state: verdict.state };
 			if (!moved) {
@@ -419,10 +417,10 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 			return { ...out, day: hold.day, todayMicros: today.error || today.unknown ? null : today.settledMicros + today.heldMicros };
 		},
 
-		/** Give back a hold whose container never ran: `released` in the ledger, then the windows refunded whole. */
+		/** Give back a hold whose container never ran: `released` in the ledger and its windows refunded whole, in one step. */
 		async release(name, hold) {
-			const moved = await ledger.release(idOf(name, hold.day), hold.seq);
-			if (moved === "moved") await releaseDollars(redis, hold.dollarHold, { log });
+			const released = await ledger.releaseHold(idOf(name, hold.day), hold.seq, hold.dollarHold);
+			if (released?.moved === true) logSettledKeys(hold.dollarHold.keys, released.statuses, log);
 			await unlistIfDone(name, hold.day);
 		},
 

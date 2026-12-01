@@ -53,13 +53,13 @@
  * used as written rather than through `sanitizeJobId`. A resident's day is `resident:budget:<name>:<YYYY-MM-DD>`, one
  * hash per resident per UTC day, each segment's container one seq, so a resident's key can never be spelled as a run's
  * and a sanitized run id can never collide with a resident's. The states, the scripts and the TTL are the same. A
- * resident's settlement also records what the hold settled at (`c<seq>`, `settle`'s `settledMicros`), since the next
+ * resident's settlement also records what the hold settled at (`c<seq>`, `settleHold`'s `settledMicros`), since the next
  * segment of the same day reserves the day hold less what the earlier ones settled, and the day's `spent` mark when a
  * segment ended on a spent hold, since that day's later segments start with no key whichever process reserves them; a
  * run's settle never passes either, so a run's hash keeps exactly the fields it had.
  */
 
-import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, dollarWindowPlan } from "./dollar-budget.mjs";
+import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, SETTLE_KEY_LUA, dollarWindowPlan } from "./dollar-budget.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 
 /** The key prefix of every run's budget ledger. */
@@ -104,24 +104,29 @@ redis.call('HSET', KEYS[1], 'h' .. ARGV[1], ARGV[2], 's' .. ARGV[1], 'held', 'at
 redis.call('PEXPIRE', KEYS[1], ARGV[3])
 return 1`;
 
-// reserveHold (issue #1149): reserve ARGV[1] in every window and record the hold, or neither. KEYS[1..n] are the windows,
-// KEYS[n+1] the ledger; ARGV[2] the seq, ARGV[3] the hold record, ARGV[4] the ledger's TTL and ARGV[5] `at`, then each
-// window's cap and TTL in seconds. A seq that already has a state reserves nothing ({2}). Every window is checked against
-// its cap BEFORE any is incremented, so a refusal ({0, window, total that would have gone over}) writes nothing and leaves
-// nothing to give back; a window whose value INCRBY would refuse errors before any write. That check is Redis's own
-// integer grammar (`isint`): "0", or an optional minus, a nonzero digit and digits, inside the signed 64-bit range, held
-// by length and by comparing the digits as text, since a Lua number is a double. A value the grammar admits but no cap
-// does (past 2^53) is refused against its cap, so INCRBY never meets a total that would overflow. A total equal to the
-// cap fits. The TTL is set on a window's first write only (budget.mjs's set-once idiom, as `reserveDollars`), and the
-// record and its TTL are RECORD_SCRIPT's. A script runs whole, so two reserves at a window's last room cannot both fit.
-const RESERVE_SCRIPT = `local function isint(v)
+// Redis's own integer grammar (`isint`), the value INCRBY takes: "0", or an optional minus, a nonzero digit and digits,
+// inside the signed 64-bit range, held by length and by comparing the digits as text, since a Lua number is a double.
+// Both scripts that move windows read every window they move with it before any write: a script that errors part-way
+// keeps the writes it made, so a value INCRBY would refuse must stop it before anything moved.
+const ISINT_LUA = `local function isint(v)
 	if v == '0' then return true end
 	local neg = string.sub(v, 1, 1) == '-'
 	local digits = neg and string.sub(v, 2) or v
 	if not string.match(digits, '^[1-9]%d*$') then return false end
 	if #digits ~= 19 then return #digits < 19 end
 	return digits <= (neg and '9223372036854775808' or '9223372036854775807')
-end
+end`;
+
+// reserveHold (issue #1149): reserve ARGV[1] in every window and record the hold, or neither. KEYS[1..n] are the windows,
+// KEYS[n+1] the ledger; ARGV[2] the seq, ARGV[3] the hold record, ARGV[4] the ledger's TTL and ARGV[5] `at`, then each
+// window's cap and TTL in seconds. A seq that already has a state reserves nothing ({2}). Every window is checked against
+// its cap BEFORE any is incremented, so a refusal ({0, window, total that would have gone over}) writes nothing and leaves
+// nothing to give back; a window whose value INCRBY would refuse (`isint`) errors before any write. A value the grammar
+// admits but no cap does (past 2^53) is refused against its cap, so INCRBY never meets a total that would overflow. A
+// total equal to the cap fits. The TTL is set on a window's first write only (budget.mjs's set-once idiom, as
+// `reserveDollars`), and the record and its TTL are RECORD_SCRIPT's. A script runs whole, so two reserves at a window's
+// last room cannot both fit.
+const RESERVE_SCRIPT = `${ISINT_LUA}
 local n = #KEYS - 1
 local ledger = KEYS[n + 1]
 if redis.call('HEXISTS', ledger, 's' .. ARGV[2]) == 1 then return {2} end
@@ -142,21 +147,35 @@ redis.call('HSET', ledger, 'h' .. ARGV[2], ARGV[3], 's' .. ARGV[2], 'held', 'at'
 redis.call('PEXPIRE', ledger, ARGV[4])
 return {1}`;
 
-// settle / release: `held` -> ARGV[2], only from `held`. HGET of an absent field is false in Lua, never 'held'.
-const MOVE_SCRIPT = `if redis.call('HGET', KEYS[1], 's' .. ARGV[1]) ~= 'held' then return 0 end
-redis.call('HSET', KEYS[1], 's' .. ARGV[1], ARGV[2], 'at', ARGV[4])
-redis.call('PEXPIRE', KEYS[1], ARGV[3])
-return 1`;
-
-// settle with what it settled at (issue #1136, a resident's segment): MOVE_SCRIPT's `held` -> `settled`, and `c<seq>` set
-// to the settled micro-dollars in the same step, so the amount is written by exactly the call that moved the hold. With a
-// fifth argument of '1' (a segment that ended on a spent hold) the same step also writes `spent`, the seq that spent the
-// day, which the next reservation of that day reads; with none, nothing else is written.
-const SETTLE_AMOUNT_SCRIPT = `if redis.call('HGET', KEYS[1], 's' .. ARGV[1]) ~= 'held' then return 0 end
-redis.call('HSET', KEYS[1], 's' .. ARGV[1], 'settled', 'c' .. ARGV[1], ARGV[2], 'at', ARGV[4])
-if ARGV[5] == '1' then redis.call('HSET', KEYS[1], 'spent', ARGV[1]) end
-redis.call('PEXPIRE', KEYS[1], ARGV[3])
-return 1`;
+// releaseHold / settleHold (issue #1156): the hold `held` -> ARGV[2] and every window moved by its own delta, or neither.
+// KEYS[1..n] are the hold's windows, KEYS[n+1] the ledger; ARGV[1] the seq, ARGV[2] the state it moves to, ARGV[3] the
+// ledger's TTL, ARGV[4] `at`, ARGV[5] what the hold settled at, written as `c<seq>` by exactly the call that moved it
+// ('' writes none: a run's settle and every release), ARGV[6] '1' to write the day's `spent` mark, the seq that spent the
+// day, in the same step (a resident's segment that ended on a spent hold, issue #1136), then one delta per window. Only
+// FROM `held`: HGET of an absent field is false in Lua, never 'held', and a hold that is not held answers {0} with nothing
+// written and no window moved, so of two racing calls one moves the hold and its windows and the other neither. Every
+// window a delta moves is read before anything is written: a value INCRBY would refuse (`isint`), or one past 18 digits,
+// where a delta (a safe integer) could take INCRBY past the signed 64-bit range, errors before any write. Then the record,
+// and each window under dollar-budget.mjs's rule (`settle_key`: a missing key skipped and never recreated, a result below
+// 0 clamped back to 0, a delta of 0 nothing), whose statuses come back in key order after the 1: {1, s1, ..., sn}.
+const HOLD_MOVE_SCRIPT = `${ISINT_LUA}
+${SETTLE_KEY_LUA}
+local n = #KEYS - 1
+local ledger = KEYS[n + 1]
+if redis.call('HGET', ledger, 's' .. ARGV[1]) ~= 'held' then return {0} end
+for i = 1, n do
+	if ARGV[6 + i] ~= '0' then
+		local v = redis.call('GET', KEYS[i])
+		if v and (not isint(v) or #string.gsub(v, '^%-', '') > 18) then return redis.error_reply('ERR value is not an integer or out of range') end
+	end
+end
+redis.call('HSET', ledger, 's' .. ARGV[1], ARGV[2], 'at', ARGV[4])
+if ARGV[5] ~= '' then redis.call('HSET', ledger, 'c' .. ARGV[1], ARGV[5]) end
+if ARGV[6] == '1' then redis.call('HSET', ledger, 'spent', ARGV[1]) end
+redis.call('PEXPIRE', ledger, ARGV[3])
+local out = {1}
+for i = 1, n do out[i + 1] = settle_key(KEYS[i], ARGV[6 + i]) end
+return out`;
 
 // settleCrashed: every `s<k>` == held with k < ARGV[1] becomes settled-crashed, in ONE script, so two recoveries that
 // race see the holds once between them: the second runs after the first has moved them all and finds none. Returns
@@ -292,9 +311,10 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		 *     `{ error: "too-many-windows", windows }` (issue #1163): the windows to reserve are more than a record carries
 		 *     (`RUN_BUDGET_MAX_KEYS`), a refusal the caller names, since asking again meets the same windows;
 		 *   - `{ error, hold }`: Valkey failed or did not answer, so the script may have run whole or not at all. The caller
-		 *     must then treat the hold as maybe recorded: it calls `release(runId, seq)`, which runs after the script on the
-		 *     same connection if the script ran at all, and gives `hold` back in its windows (`releaseDollars`) only on
-		 *     "moved". "not-held" means the script never ran (or someone else finished the hold), and nothing is given back.
+		 *     must then treat the hold as maybe recorded: it calls `releaseHold(runId, seq, hold)`, which runs after the
+		 *     script on the same connection if the script ran at all, and gives `hold` back in its windows in the same step
+		 *     only if it finds the hold held (issue #1156). "not-held" means the script never ran (or someone else finished
+		 *     the hold), and nothing is given back.
 		 * An amount of 0 reserves in no window and records the zero hold, as `reserveDollars` and `recordHold` did.
 		 */
 		async reserveHold(runId, seq, { ledgers, amountMicros, now = new Date() } = {}) {
@@ -326,30 +346,42 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		},
 
 		/**
-		 * `held` -> `settled` for container `seq`: "moved", or "not-held" when it is absent or already terminal. With
-		 * `settledMicros` (a resident's segment, issue #1136) the same step records what the hold settled at as `c<seq>`;
-		 * an amount that is not a non-negative safe integer is `{ error: "bad-amount" }` and moves nothing. `spent: true`
-		 * (a segment that ended on a spent hold) also writes the day's `spent` mark in that step, and only with an amount.
-		 * A run's settle passes neither and writes exactly what it always did.
+		 * Issue #1156: `held` -> `released` for container `seq`, and every window of `hold` (the hold as recorded, held to
+		 * `validHold`) given back its whole `amountMicros`, in ONE script (HOLD_MOVE_SCRIPT), so the hold is never
+		 * released while its windows keep it, nor given back while it still reads as held. The answers:
+		 *   - `{ moved: true, statuses }`: released and given back, `statuses` one per key of `hold.keys` (0 given back, 1
+		 *     missing and skipped, 2 clamped at 0), for the caller to log (dollar-budget.mjs `logSettledKeys`);
+		 *   - "not-held": absent or already terminal, so nothing moved and no window was touched: someone else finished it,
+		 *     and giving it back again would refund money twice;
+		 *   - `{ error }`: refused before Valkey was asked ("bad-seq", "bad-hold", "bad-id"), or Valkey failed or did not
+		 *     answer, when the script may have run whole or not at all: either the hold is released and given back, or it is
+		 *     still held with its windows keeping it, for a recovery's `settleCrashed` (or a resident's walk) to floor. The
+		 *     caller's record then names no window as holding it.
 		 */
-		async settle(runId, seq, { settledMicros, spent = false } = {}) {
-			if (settledMicros === undefined) return move("settle", runId, seq, "settled");
+		async releaseHold(runId, seq, hold) {
 			if (!isSeq(seq)) return { error: "bad-seq" };
-			if (!Number.isSafeInteger(settledMicros) || settledMicros < 0) return { error: "bad-amount" };
-			const key = keyOf(runId);
-			if (key === null) return { error: "bad-id" };
-			const r = await attempt("settle", () => redis.eval(SETTLE_AMOUNT_SCRIPT, 1, key, String(seq), String(settledMicros), ttl, at(), ...(spent === true ? ["1"] : [])));
-			if (r.error) return { error: r.error };
-			return Number(r.value) === 1 ? "moved" : "not-held";
+			const stored = validHold(hold);
+			if (!stored) return { error: "bad-hold" };
+			return moveHold("releaseHold", runId, seq, "released", stored, stored.keys.map(() => -stored.amountMicros), {});
 		},
 
 		/**
-		 * `held` -> `released` for container `seq`: "moved", or "not-held". Only "moved" licenses the caller to give the
-		 * dollars back (`releaseDollars`): a "not-held" hold was already settled or released by someone else, and giving
-		 * it back again would refund money twice.
+		 * Issue #1156: `held` -> `settled` for container `seq`, and every window of `hold` (held to `validHold`) moved by
+		 * its own delta, in ONE script (HOLD_MOVE_SCRIPT). `deltas` is one safe integer per key of `hold.keys`, in order:
+		 * the job's windows to the job's cost and each model's to its own, less the reservation (dollar-budget.mjs
+		 * `holdDeltas`), 0 for a key that keeps it; anything else is `{ error: "bad-deltas" }` and moves nothing. With
+		 * `settledMicros` (a resident's segment, issue #1136) the same step records what the hold settled at as `c<seq>`; an
+		 * amount that is not a non-negative safe integer is `{ error: "bad-amount" }` and moves nothing. `spent: true` (a
+		 * segment that ended on a spent hold) also writes the day's `spent` mark in that step, and only with an amount. A
+		 * run's settle passes neither and writes exactly the fields it always did. The answers are `releaseHold`'s.
 		 */
-		release(runId, seq) {
-			return move("release", runId, seq, "released");
+		async settleHold(runId, seq, hold, { deltas, settledMicros, spent = false } = {}) {
+			if (!isSeq(seq)) return { error: "bad-seq" };
+			const stored = validHold(hold);
+			if (!stored) return { error: "bad-hold" };
+			if (!Array.isArray(deltas) || deltas.length !== stored.keys.length || !deltas.every((d) => Number.isSafeInteger(d))) return { error: "bad-deltas" };
+			if (settledMicros !== undefined && (!Number.isSafeInteger(settledMicros) || settledMicros < 0)) return { error: "bad-amount" };
+			return moveHold("settleHold", runId, seq, "settled", stored, deltas, { settledMicros, spent: settledMicros !== undefined && spent === true });
 		},
 
 		/**
@@ -439,12 +471,16 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		},
 	};
 
-	async function move(op, runId, seq, to) {
-		if (!isSeq(seq)) return { error: "bad-seq" };
+	// The hold's windows first and its ledger last, as RESERVE_SCRIPT takes them; the deltas as text, which INCRBY reads.
+	async function moveHold(op, runId, seq, to, stored, deltas, { settledMicros, spent = false }) {
 		const key = keyOf(runId);
 		if (key === null) return { error: "bad-id" };
-		const r = await attempt(op, () => redis.eval(MOVE_SCRIPT, 1, key, String(seq), to, ttl, at()));
+		const r = await attempt(op, () => redis.eval(HOLD_MOVE_SCRIPT, stored.keys.length + 1, ...stored.keys, key, String(seq), to, ttl, at(), settledMicros === undefined ? "" : String(settledMicros), spent ? "1" : "0", ...deltas.map(String)));
 		if (r.error) return { error: r.error };
-		return Number(r.value) === 1 ? "moved" : "not-held";
+		const [moved, ...statuses] = Array.isArray(r.value) ? r.value.map(Number) : [];
+		if (moved === 1) return { moved: true, statuses };
+		if (moved === 0) return "not-held";
+		// A reply this script never gives: whether it ran cannot be read from it.
+		return { error: "bad-reply" };
 	}
 }
