@@ -586,6 +586,11 @@ table in [Before a start](#before-a-start) does; a lease another worker holds na
 **Pause** or, over a stored pause, **Resume**. Resume's preview opens under the cards, never between Needs a look and
 the card. What each state means is folded at the bottom.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-01">
+  <img src="images/console/console-residents.png?v=2026-12-01" alt="The Residents tab: two residents on one host and today's money, then Needs a look with a crash loop and its Resume, a refused resident with what it needs, and two questions waiting, then the two residents of one exchange side by side, each saying its state in one sentence">
+</picture>
+
 A resident's page opens with one status line: its segment, its beat, its restarts and today's money (a spent hold said
 here once), and where its state holds it, the sentence that says what. Then:
 
