@@ -17,6 +17,7 @@ import { CARD_FIELDS, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { TRIGGER_GETS_WORDS as W, triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { ERROR_KINDS, errorPage } from "../src/console/error-pages.mjs";
+import { LIVE_DEFAULTS } from "../src/console/live.mjs";
 import { ENDED_REASONS, endedNotices } from "../src/console/session-ends.mjs";
 import { LOADED_MAX_OVERLAY_NAMES, LOADED_MAX_PACKAGES } from "../../worker/src/loaded-record.mjs";
 import { HOSTS_OFFERED, LOADED_STATES, loadedVerdict, outcomeNote, runningVerdict } from "../src/loaded-words.mjs";
@@ -103,6 +104,26 @@ test("docs/triggers.md's example refusal for a pull_request trigger is the trigg
   assert.deepEqual(said[2].split(", "), [...TRIGGER_ADD_FIELDS.pull_request]);
   const planned = planTriggerAdd({ params: { kind: "pull_request", repository: "acme/web", flow: "review" }, paths: { triggersPath: "/deploy/triggers.json" }, env: {} });
   assert.equal(planned.refusal, said[1]);
+});
+
+// Issue #1178: Live updates names every live page (`PAGES` with `live`) and each page `LIVE_DEFAULTS.pageMinMs` reads
+// less often, at its own interval, so a page made live, or an interval moved, turns this red until the sentence follows.
+test("docs/console.md's Live updates names every live page and each read interval as LIVE_DEFAULTS sets them", () => {
+  const section = read("docs/console.md").split("\n## Live updates\n")[1].split("\n- **Live**")[0].replace(/\s+/g, " ");
+  // Each page by the word the sentence calls it, in the list and in an interval's group.
+  const LISTED = { setup: "setup", overview: "overview", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "parked", fleet: "fleet", host: "host", residents: "Residents", resident: "resident" };
+  const GROUPED = { setup: "the setup page", run: "the run page", resident: "a resident's page", sandboxes: "Sandboxes", runs: "runs", parked: "parked" };
+  const live = Object.entries(PAGES).filter(([, page]) => page.live).map(([name]) => name);
+  for (const name of live) assert.ok(Object.hasOwn(LISTED, name), `a live page with no word here: ${name}`);
+  const list = /The (.+?) pages update themselves while open\./.exec(section)?.[1];
+  assert.ok(list, section);
+  assert.deepEqual(list.split(/, | and /).sort(), live.map((name) => LISTED[name]).sort(), "every live page, and nothing else");
+  assert.ok(section.includes(`The console checks every ${LIVE_DEFAULTS.intervalMs === 1000 ? "second" : "?"}`), "the tick");
+  const groups = new Map();
+  for (const [, names, seconds] of section.split("less often: ")[1].split(". ")[0].matchAll(/(?:, )?(?:and )?(.+?) about every (\d+) seconds/g)) groups.set(Number(seconds) * 1000, names.split(/, | and /).sort());
+  const byMs = new Map();
+  for (const [page, ms] of Object.entries(LIVE_DEFAULTS.pageMinMs)) byMs.set(ms, [...(byMs.get(ms) ?? []), GROUPED[page] ?? `no word for ${page}`].sort());
+  assert.deepEqual([...groups.entries()].sort(), [...byMs.entries()].sort());
 });
 
 test("docs/console.md's table of the screens: a row for every page's route, and no row for a route that is not one", () => {

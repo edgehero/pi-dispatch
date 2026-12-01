@@ -2689,8 +2689,12 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The overview, runs, Sandboxes, parked, fleet and run pages update themselves while open; the run page reads its data about
-every 2 seconds, for its progress ([Run progress](#run-progress)), and its live transcript shares the page stream
+The setup, overview, runs, Sandboxes, run, parked, fleet, host, Residents and resident pages update themselves while
+open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
+some pages read theirs less often: the setup page, the run page and a resident's page about every 2 seconds, and
+Sandboxes, runs and parked about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
+setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
+([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
 their title bar says when ("Drawn at" and the time, with your date and in your own time zone once the page's script
 has run) and that they are not live, beside **Reload**, which opens the same page again. The live pill in the top bar
@@ -2748,9 +2752,9 @@ hears the word, so neither the first load (drawn Not live, then Live) nor a reco
 Valkey once a second for every open page together,
 and only while a page is open, so ten open tabs cost the deployment what one does; the overview's timeline choices
 (`rows`, `zoom`, `project`) only regroup that one read, so every overview tab shares it, while the runs page, whose
-filters make each view its own read, refreshes every 5 seconds, a run's page every 2 seconds, a resident's page, which
-also reads its living page, its questions and its files, every 2 seconds, and the parked page, which checks up to 20
-answers on each read, every 5 seconds. Only the parts of the page that changed are sent,
+filters make each view its own read, refreshes about every 5 seconds, a run's page and the setup page about every 2
+seconds, a resident's page, which also reads its living page, its questions and its files, about every 2 seconds, and
+the parked page, which checks up to 20 answers on each read, and Sandboxes about every 5 seconds. Only the parts of the page that changed are sent,
 the line under the overview's title included.
 
 A live page holds one connection open. Each token may hold `PI_CONSOLE_MAX_STREAMS` of them (default 4) across all
