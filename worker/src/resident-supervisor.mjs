@@ -78,7 +78,9 @@
  * PAGES (issue #1162, an entry with `pages`): the outlet folder is made at each start (and never removed at a stop) and
  * mounted read-write at `/pages`; while the container runs it is read once a minute beside the egress check, and once more
  * at each segment end after the halt and before the credentials are removed (`pages.read`), each time behind the fence
- * and with the secret values the container holds, so what it writes is cleaned of them.
+ * and with the secret values the container holds, so what it writes is cleaned of them. Its `page.json` (issue #1164) is
+ * judged and published as `resident:page:<name>` on each of those reads, a refusal keeping the last good page, and the
+ * key is deleted behind the fence when the entry or its `pages` goes.
  *
  * THE BOOT SWEEP (`sweepVenue`), from the first tick, before any lease is taken, whether or not this worker serves a
  * resident: every container and network in the resident namespace on each venue (anchored, so no `pi-job-` or
@@ -94,13 +96,14 @@
  * Everything outside this module comes in through its arguments, so a test drives it with fakes and an ordered call log.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { residentContainerName, residentNameProblem } from "./container-names.mjs";
 import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
 import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
+import { judgeResidentPage, RESIDENT_PAGE_TOO_BIG } from "./resident-page.mjs";
 import { RESIDENT_PAGES_READ_MS } from "./resident-pages.mjs";
 import { RESIDENT_HOLD_SPENT_REASON, residentDayOf } from "./resident-segments.mjs";
 import { residentEntryDigest, residentPaths } from "./residents.mjs";
@@ -115,6 +118,12 @@ export const RESIDENT_BACKOFF_MAX_MS = 300_000;
 export const RESIDENT_HEALTHY_RESET_MS = 600_000;
 /** How often a running resident's proxy attachment is checked (`egress-reattached`). */
 export const RESIDENT_EGRESS_CHECK_MS = 30_000;
+/**
+ * How old the last write of a resident's living page or its refusal may grow before the same one is written again
+ * (issue #1164): a day, well inside the key's 35 days (`RESIDENT_STATE_TTL_MS`), so a page that stays as it is never
+ * lapses while its resident runs.
+ */
+export const RESIDENT_PAGE_RENEW_MS = 86_400_000;
 /** The backoff of a refused start, so a refusal that costs a runtime call is not asked every tick: from 5 s to 60 s. */
 export const RESIDENT_REFUSAL_BACKOFF_MAX_MS = 60_000;
 /** The grace of the stop at the worker's own stop, shorter so several residents' stops fit the unit's stop timeout. */
@@ -247,8 +256,9 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   leaseFor      `(name) => lease` (`makeResidentLease` bound to the worker's Valkey client)
  *   readLease     `async (name) => holder`: who holds a resident's lease now (`readResidentLease`): `{ host, token }`,
  *                 null for nobody, `{ unreadable }` when Valkey did not answer. What the boot sweep judges a name by
- *   state         `{ readPauses, setPaused, writeStatus, pushSegment, noteElsewhere }`, `resident-state.mjs`'s, bound to
- *                 the client (`noteElsewhere` is `writeResidentElsewhereNote`; without it no note is left)
+ *   state         `{ readPauses, setPaused, writeStatus, pushSegment, noteElsewhere, writePage, refusePage, clearPage }`,
+ *                 `resident-state.mjs`'s, bound to the client (`noteElsewhere` is `writeResidentElsewhereNote`; without it
+ *                 no note is left; the page's three, issue #1164, each behind the fence, and without them no page is kept)
  *   hostBudget    `() => budget | null`: `residentFits(extra)` and `refresh()` (`makeHostBudget`'s)
  *   egress        `makeResidentEgress`'s: `armed`, `ready`, `open`, `close`, `reattach`
  *   records       `makeResidentRecords`'s, with `current(name)`, the newest segment this host holds
@@ -267,7 +277,8 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   credentials   `makeResidentCredentials`'s (`prepare`, `arm`, `withdraw`, `remove`, `secretValues`), or null: then a
  *                 writer-side entry is refused `credentials-not-built`
  *   pages         `makeResidentPagesRuntime`'s (`read(entry, { secretValues })`), or null: an entry's `pages` folder is
- *                 made and mounted either way, and read only with it (issue #1162)
+ *                 made and mounted either way, and read only with it (issue #1162); its answer's `page` is the living
+ *                 page, published through `state.writePage`, `state.refusePage` and deleted by `state.clearPage` (#1164)
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
  *   now, timers, fs, log  seams; `monotonic` the clock the duplicate-name note times a holder by (issue #1153), never
  *                 stepped as the wall clock may be
@@ -301,12 +312,71 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	 * provider keys and the writer's tokens and file secrets). Behind the fence, so a holder that lost its lease keeps
 	 * nothing; and never a throw, so a pass that fails never stops a step or a stop.
 	 */
-	const readPages = (slot, entry, run) => {
+	const readPages = async (slot, entry, run) => {
 		if (pages === null || !entry?.pages || !held(slot)) return;
+		const secretValues = [...(run?.secretValues ?? []), ...(credentials?.secretValues?.(slot.name) ?? [])];
+		let got = null;
 		try {
-			pages.read(entry, { secretValues: [...(run?.secretValues ?? []), ...(credentials?.secretValues?.(slot.name) ?? [])] });
+			got = pages.read(entry, { secretValues });
 		} catch (err) {
 			log("resident_pages_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+		if (got?.page) await publishPage(slot, got.page, secretValues);
+	};
+	/**
+	 * Issue #1164: the living page, judged (`judgeResidentPage`) and published behind the fence (`state.writePage`, or
+	 * `state.refusePage` with the reason, the last good page kept). A page that is not there or is being written changes
+	 * nothing; one that could not be read is said once per run of failures. What was last published is remembered, so an
+	 * unchanged page costs no write (the stored digest is the script's own guard after a restart) until that write is a
+	 * day old (`RESIDENT_PAGE_RENEW_MS`), when it is written again so the key's time to live starts over.
+	 */
+	const publishPage = async (slot, file, secretValues) => {
+		if (typeof state.writePage !== "function" || file.absent || file.changing) return;
+		if (file.unreadable) {
+			if (slot.pageUnread !== file.unreadable) log("resident_page_unread", { name: slot.name, code: file.unreadable });
+			slot.pageUnread = file.unreadable;
+			return;
+		}
+		slot.pageUnread = null;
+		// A page past the limit was never read: its refusal is the reader's word (`page-too-big`), and a page's, not a start's.
+		const judged = file.tooBig ? { refused: RESIDENT_PAGE_TOO_BIG } : judgeResidentPage(file.bytes, { secretValues });
+		const at = iso(now());
+		try {
+			// The key lives 35 days from its last write. Once that write is a day old, what was published is forgotten here,
+			// so this read writes it again behind the fence: the same page keeps the time it was first read
+			// (`writeResidentPage`), and the same refusal is written with the time it was first said.
+			const renewing = slot.pagePublished !== null && now() - slot.pagePublished.writtenAt >= RESIDENT_PAGE_RENEW_MS ? slot.pagePublished : null;
+			if (renewing !== null) slot.pagePublished = null;
+			if (judged.refused) {
+				if (slot.pagePublished?.refusal === judged.refused || !held(slot)) return;
+				const said = renewing?.refusal === judged.refused ? renewing.refusalAt : null;
+				const out = await state.refusePage(slot.lease, slot.name, { reason: judged.refused, at: said ?? at });
+				if (out?.ok) slot.pagePublished = { ...slot.pagePublished, refusal: judged.refused, refusalAt: said ?? at, writtenAt: now() };
+				if (said === null) log("resident_page_refused", { name: slot.name, reason: judged.refused });
+				return;
+			}
+			const sha = createHash("sha256").update(JSON.stringify(judged.page)).digest("hex");
+			if ((slot.pagePublished?.sha === sha && !slot.pagePublished.refusal) || !held(slot)) return;
+			const out = await state.writePage(slot.lease, slot.name, { page: judged.page, head: judged.head, sha, at });
+			if (out?.ok) slot.pagePublished = { sha, refusal: null, writtenAt: now() };
+		} catch (err) {
+			log("resident_page_unwritten", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/**
+	 * Issue #1164: delete the page behind the fence where the entry has no `pages` (once per slot, again whenever `pages`
+	 * comes back and goes) or is gone, before the lease is given up. Never a throw.
+	 */
+	const clearPage = async (slot) => {
+		if (typeof state.clearPage !== "function" || !held(slot)) return;
+		try {
+			const out = await state.clearPage(slot.lease, slot.name);
+			if (out?.ok) {
+				slot.pageCleared = true;
+				slot.pagePublished = null;
+			}
+		} catch (err) {
+			log("resident_page_unwritten", { name: slot.name, code: codeOf(err), error: classOf(err) });
 		}
 	};
 	/** name -> slot: what this worker knows of one resident it serves. */
@@ -332,7 +402,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -457,7 +527,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		const result = run.exited ?? (await haltContainer(slot, run, graceSeconds));
 		if (!held(slot)) return fenceOnce(slot);
 		// Issue #1162: once more at the segment's end, with its writer gone, before its secrets are forgotten.
-		readPages(slot, slot.entry, run);
+		await readPages(slot, slot.entry, run);
 		removeCredentials(slot.name);
 		await egress.close(run.venue, slot.name);
 		await closeSegment(slot, run, reason, result);
@@ -588,6 +658,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			slot.orphanChecked = false;
 			slot.walked = false;
 			slot.noteSeen = null;
+			// Another holder may have written the page meanwhile: nothing published by this process is taken as stored.
+			slot.pagePublished = null;
+			slot.pageCleared = false;
 			return true;
 		}
 		if (answer.unreadable) set(slot, "refused", "lease-unreadable");
@@ -1011,8 +1084,10 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			return;
 		}
 		if (entry === null) {
-			// Removed from the block, or moved to another worker: stopped, the lease given up, the slot forgotten.
+			// Removed from the block, or moved to another worker: stopped, its page deleted (issue #1164), the lease given
+			// up, the slot forgotten.
 			if (slot.run !== null) await stopRun(slot, "entry-removed");
+			await clearPage(slot);
 			await release(slot);
 			slots.delete(slot.name);
 			refreshBudget();
@@ -1036,6 +1111,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			return;
 		}
 		if (!(await takeLease(slot))) return;
+		// Issue #1164: an entry without `pages` has no page; one left by an earlier entry or holder is deleted, once.
+		if (!entry.pages && !slot.pageCleared) await clearPage(slot);
+		else if (entry.pages) slot.pageCleared = false;
 		if (!slot.orphanChecked && !(await clearOrphan(slot, entry))) {
 			if (!stopping) set(slot, "starting", null);
 			await writeStatus(slot, t);
@@ -1097,7 +1175,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 					// Issue #1162: the pages, once a minute beside the egress check.
 					if (entry.pages && t - slot.pagesReadAt >= RESIDENT_PAGES_READ_MS && held(slot)) {
 						slot.pagesReadAt = t;
-						readPages(slot, entry, run);
+						await readPages(slot, entry, run);
 					}
 					if (held(slot)) feedFilter?.sync(entry);
 					if (slot.run === run) set(slot, "running", run.keyless ? "hold-spent" : null);

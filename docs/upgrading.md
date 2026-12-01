@@ -513,6 +513,17 @@ and the job image release together.
 | Console setting | `PI_ARTIFACTS_RENDER_HTML`, unset by default: nothing changes until a console's host sets it to 1. A console of an earlier release ignores it and shows an HTML page as text. |
 | Job image | A runner of this release counts `/pages` among a resident's mounts and reads no configuration from under it. A resident image built from an earlier job image still runs with the folder mounted. Rebuild it to get that check. |
 
+### Unreleased: a resident's living page, page.json, checked and published (#1164)
+
+A resident with `pages` may keep `page.json` in its `/pages` folder; the worker checks it and publishes it in Valkey for
+every console ([residents](residents.md#its-living-page)). The worker and the console release together. The receiver
+has no change beyond #1162's version 15, and the job image none.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | A new key family, `resident:page:<name>`, a hash of the page, its head, the time the worker first read it, its digest and, after a refusal, the reason. Written behind the resident's lease, 35 days from each write, and deleted when the entry or its `pages` goes. Derived: the next read writes it again. Nothing to move. |
+| Mixed versions | Release the workers, then the consoles. A worker of an earlier release reads no `page.json` and writes no key, so the residents rows of a console of this release carry no page for it (`page` says none was published). A console of an earlier release reads none of the key. A console of this release reading a head in a shape it cannot take (a later release's) carries its times and its refusal, and no tone or counts. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)

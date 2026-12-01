@@ -316,7 +316,7 @@ container has stopped, under [the artifacts rules](artifacts.md#what-is-kept):
 - A name that starts with a dot is skipped, unsaid. Write a page under a temporary name such as `.overview.html.tmp`,
   then rename it into place, so the worker never reads half of it. A file that changed while it was being read keeps its
   earlier copy, and the next pass reads it again.
-- `page.json` is reserved for its living page and never kept as a file.
+- `page.json` is reserved for its [living page](#its-living-page) and never kept as a file.
 - At most the smaller of the entry's limits and this host's (`PI_ARTIFACTS_MAX_FILES`, `PI_ARTIFACTS_MAX_FILE_MB`),
   and `PI_ARTIFACTS_MAX_RUN_MB` in all. With `PI_ARTIFACTS_MAX_FILES=0` this host keeps no file of any resident.
 - Text is cleaned of every secret its container was handed (its provider keys, a writer's token and file secrets); a
@@ -334,6 +334,59 @@ links a resident's pages: open one by that address. An HTML page opens as a page
 `PI_ARTIFACTS_RENDER_HTML=1`, under a policy that runs no script and loads nothing
 ([artifacts](artifacts.md#on-the-console)). Asked for a page that a worker of an earlier release keeps, the console
 answers that the host runs an earlier version.
+
+## Its living page
+
+A resident can also keep one page of its state, as data rather than a file: `page.json` in its `/pages` folder.
+It is never kept as a file. The worker reads it on the same cadence as the other pages, checks it, cleans its words of
+the resident's secrets and publishes it in Valkey (`resident:page:<name>`), so every console, on any host, reads the
+same page. Replace it whole: write a temporary name, then rename it to `page.json`.
+
+```json
+{
+  "version": 1,
+  "updatedAt": "2026-11-30T15:38:40Z",
+  "tone": "attention",
+  "summary": "Sorting stopped at 14:52: today's model money is spent. 18 issues sorted today.",
+  "blocks": [
+    { "type": "numbers", "items": [{ "label": "Sorted today", "value": 18 }, { "label": "Not taken", "value": 1, "tone": "attention" }] },
+    { "type": "table", "title": "Latest decisions", "columns": ["Issue", "Sorted as", "At"],
+      "rows": [[{ "item": "github:acme/api#145" }, "bug, queue fix", { "time": "2026-11-30T14:49:10Z" }]] },
+    { "type": "list", "title": "How it sorts", "items": ["A stack trace makes a bug: queue fix."] },
+    { "type": "text", "text": "Anything it is unsure of waits for a person." }
+  ]
+}
+```
+
+| Field | Rule |
+|---|---|
+| the file | at most 64 KiB of UTF-8 JSON, one object of exactly these five fields |
+| `version` | 1 |
+| `updatedAt` | a UTC time to the second, `2026-11-30T15:38:40Z` |
+| `tone` | `ok`, `attention`, `failed` or `idle` |
+| `summary` | one line, at most 200 characters |
+| `blocks` | at most 20, each one of the four below |
+
+| Block | What it holds |
+|---|---|
+| `numbers` | 1 to 6 items: `label` (at most 40 characters), an integer `value` and an optional `tone` |
+| `table` | `title` (at most 80), 1 to 6 `columns` (at most 40 each) and at most 50 `rows`, each as long as the columns. A cell is a text of at most 80 characters, an integer, `{"item": "github:owner/repo#n"}` (on `github`, `gitlab`, `forgejo` or `azure`), `{"job": "<run id>"}`, `{"time": "<UTC time>"}` or `{"status": "<tone>", "text": "<at most 40>"}` |
+| `list` | `title` and at most 20 items of at most 2,000 characters |
+| `text` | at most 2,000 characters, the one place a line break may go |
+
+No field may hold a control character but a text block's line breaks. A page outside these rules is refused whole, with
+its reason, and the last good page stays: `page-too-big` past 64 KiB (it is not read), `page-invalid` for every other
+rule, and `page-question-unsupported` for a `question` block, which a later release reads. Every string is cleaned of
+the secret values the container holds before the page is checked, so a key's value never reaches a console; a run id or
+an item a value landed in no longer fits its rule, and the page is refused. HTML in a field is text: the page is data,
+never served as a file, so none of the resident's markup, styles or scripts is ever rendered.
+
+The page in Valkey keeps the time the worker first read it. A console's state (`/api/state`) carries each resident
+row's page head, and only for a name in its residents block: its tone, its own time, the time the worker read it, its
+counts per kind and, after a refusal, the reason; an operator's row also carries its summary, a viewer's never any of
+the resident's words, and an agent token's only the counts, times and tone. No console page draws the page or its
+blocks. The key is kept 35 days from its last write (a page that stays the same is written again once a day while the
+resident runs) and deleted when the entry or its `pages` goes.
 
 ## Before a start
 

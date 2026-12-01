@@ -14,7 +14,8 @@ import { residentAudit, residentBeatKpi, residentEntry, residentFeed, residentHo
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
-import { agentResidents, killSwitchOver, makeResidentsService, readResidentLocal, readResidentsView, residentEntryText, residentFilesHost, residentLastSaid, residentPagesOf, residentPagesView, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
+import { RESIDENT_PAGE_STALE_MS, agentResidents, killSwitchOver, makeResidentsService, readResidentLivingPage, readResidentLocal, readResidentsView, residentEntryText, residentFilesHost, residentLastSaid, residentPageHeadFor, residentPageState, residentPageView, residentPagesOf, residentPagesView, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
+import { judgeResidentPage } from "../../worker/src/resident-page.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { readResidentPauses, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
@@ -569,4 +570,70 @@ test("the state carries whether a resident's pages are on for an operator and a 
   for (const role of ["operator", "viewer"]) assert.deepEqual(residentsForRole(view, role).rows.map((r) => [r.name, r.pagesOn]), [["triage", true], ["labeler", false]], role);
   assert.ok(agentResidents(view).rows.every((r) => !("pagesOn" in r) && !("pages" in r)), "an agent's rows carry nothing of the pages");
   assert.ok(agentResidents(residentsForRole(view, "operator")).rows.every((r) => !("pagesOn" in r)));
+});
+
+// ── Issue #1164: a resident's living page ───────────────────────────────────────────────────────────────────────────
+
+const LIVING = judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "attention", summary: "Two wait on you <b>now</b>.", blocks: [{ type: "table", title: "Latest", columns: ["Issue", "Run", "Note"], rows: [[{ item: "github:acme/web#145" }, { job: "gh-03a9" }, "<script>x</script>"], [{ item: "github:evil/other#1" }, { job: "gh-ffff" }, "plain"]] }, { type: "numbers", items: [{ label: "Sorted", value: 18 }] }] })));
+const READ_AT = new Date(NOW - 60_000).toISOString();
+const HEAD_READ = { head: LIVING.head, readAt: READ_AT, refusal: null };
+
+test("the state carries a page's head for an operator with its summary, for a viewer without the resident's words, and for an agent as counts, times and closed words (issue #1164)", async () => {
+  const w = pagesDeployment();
+  const seen = [];
+  const read = async (_redis, names, opts) => (seen.push(opts.pageFor), { ...RESIDENTS_READ, residents: RESIDENTS_READ.residents.map((r) => (r.name === "triage" ? { ...r, page: HEAD_READ } : r)) });
+  const view = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read });
+  assert.deepEqual(seen, [["triage"]], "the head is asked for the entries with pages alone");
+  const op = residentsForRole(view, "operator").rows[0].page;
+  const viewer = residentsForRole(view, "viewer").rows[0].page;
+  assert.deepEqual(op, { tone: "attention", updatedAt: "2026-10-08T15:38:40Z", readAt: READ_AT, counts: { blocks: 2, numbers: 1, tables: 1, rows: 2, lists: 0, texts: 0 }, refusal: null, summary: "Two wait on you <b>now</b>." });
+  assert.equal(viewer.summary, undefined, "a viewer never reads the resident's words");
+  assert.deepEqual({ ...viewer }, { tone: op.tone, updatedAt: op.updatedAt, readAt: op.readAt, counts: op.counts, refusal: null });
+  assert.equal(residentsForRole(view, "operator").rows[1].page, null, "no pages, no page");
+  const agent = agentResidents(view).rows[0].page;
+  assert.deepEqual(agent, { tone: "attention", updatedAt: "2026-10-08T15:38:40Z", readAt: READ_AT, counts: op.counts, refusal: null });
+  assert.deepEqual(agentResidents(residentsForRole(view, "operator")).rows[0].page, agent, "the same from an operator's document");
+  assert.ok(!JSON.stringify(agentResidents(view)).includes("Two wait"), "no word of the resident's reaches an agent");
+  assert.deepEqual(residentPageHeadFor({ entry: { pages: {} }, page: { unreadable: "ETIMEDOUT" } }, "viewer"), { unknown: true });
+  assert.deepEqual(residentPageHeadFor({ entry: { pages: {} }, page: { absent: true } }, "viewer"), { absent: true });
+  assert.deepEqual(residentPageHeadFor({ entry: { pages: {} } }, "viewer"), { absent: true });
+});
+
+test("the six states of a page, never blank: live, not switched on, refused, stale after ten minutes while running, stopped, not known; and none before the first page (issue #1164)", () => {
+  const head = residentPageHeadFor({ entry: { pages: {} }, page: HEAD_READ }, "operator");
+  const row = (over) => ({ state: "running", pagesOn: true, page: head, ...over });
+  assert.equal(RESIDENT_PAGE_STALE_MS, 600_000);
+  assert.equal(residentPageState(row(), { now: NOW }).state, "live");
+  assert.equal(residentPageState(row(), { now: NOW }).summary, "Two wait on you <b>now</b>.");
+  assert.equal(residentPageState(row({ page: null, pagesOn: false }), { now: NOW }).state, "off");
+  assert.equal(residentPageState(row({ page: { ...head, refusal: { reason: "page-invalid", at: READ_AT } } }), { now: NOW }).state, "refused");
+  assert.equal(residentPageState(row(), { now: Date.parse(READ_AT) + RESIDENT_PAGE_STALE_MS + 1 }).state, "stale");
+  assert.equal(residentPageState(row(), { now: Date.parse(READ_AT) + RESIDENT_PAGE_STALE_MS }).state, "live", "ten minutes exactly is not stale yet");
+  for (const state of ["stopped", "paused", "crash-loop", "refused", "elsewhere"]) assert.equal(residentPageState(row({ state }), { now: NOW + 3_600_000 }).state, "stopped", state);
+  assert.equal(residentPageState(row({ page: { unknown: true } }), { now: NOW }).state, "unknown");
+  assert.equal(residentPageState(row({ page: undefined }), { now: NOW }).state, "unknown");
+  assert.equal(residentPageState(row({ page: { absent: true } }), { now: NOW }).state, "none");
+});
+
+test("the page card's read: an operator gets the blocks numbers first, an item linked only for a repository the entry reads and a run only where it exists; a viewer the state and the times; an agent nothing (issue #1164)", async () => {
+  const read = { ...HEAD_READ, page: LIVING.page };
+  const reads = { triggers: [], repos: ["github:acme/web"], folders: [] };
+  const op = residentPageView(read, { role: "operator", reads, runExists: (id) => id === "gh-03a9" });
+  assert.deepEqual(op.blocks.map((b) => b.type), ["numbers", "table"], "numbers first, then the rest as the resident ordered them");
+  const [first, second] = op.blocks[1].rows;
+  assert.deepEqual(first[0], { item: "github:acme/web#145", repo: "github:acme/web", number: 145, linked: true });
+  assert.deepEqual(second[0], { item: "github:evil/other#1", repo: "github:evil/other", number: 1, linked: false }, "a repository it does not read is never linked");
+  assert.deepEqual([first[1], second[1]], [{ job: "gh-03a9", linked: true }, { job: "gh-ffff", linked: false }]);
+  assert.equal(first[2], "<script>x</script>", "the words as written: the card draws them escaped");
+  assert.equal(op.summary, "Two wait on you <b>now</b>.");
+  const viewer = residentPageView(read, { role: "viewer", reads, runExists: () => true });
+  assert.deepEqual(viewer, { tone: "attention", updatedAt: "2026-10-08T15:38:40Z", readAt: READ_AT, refusal: null });
+  assert.equal(residentPageView(read, { role: "agent" }), null);
+  assert.deepEqual(residentPageView({ ...HEAD_READ, page: null, unknown: true }, { role: "operator" }).blocks, [], "a page this console cannot take draws no block");
+  // The full read goes through the worker's reader with the page, and refuses what is no resident's name.
+  const asked = [];
+  assert.deepEqual(await readResidentLivingPage({}, "triage", { read: async (_r, name, opts) => (asked.push([name, opts.full]), read) }), read);
+  assert.deepEqual(asked, [["triage", true]]);
+  assert.deepEqual(await readResidentLivingPage({}, "pi-x"), { unreadable: "unavailable" });
+  assert.deepEqual(await readResidentLivingPage(null, "triage"), { unreadable: "unavailable" });
 });

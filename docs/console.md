@@ -2035,6 +2035,13 @@ and send nothing ([artifacts](artifacts.md#on-the-console)). A resident's pages 
 `/api/artifact?resident=<name>&name=<name>`, to an operator or a viewer, never to an agent token
 ([residents](residents.md#its-pages)).
 
+A resident's [living page](residents.md#its-living-page) reaches every console through Valkey. The state's residents
+rows carry its head: its tone, its own time, the time the worker read it, its counts per kind and, after a refusal, the
+reason; an operator's rows also carry its summary, the resident's own words, which a viewer's never do, and an agent's
+carry the counts, times and closed words alone. A row's `page` is null for an entry without `pages`, `{ absent: true }`
+where no page was published and `{ unknown: true }` where Valkey did not answer. No console page draws the page or its
+blocks: `/api/state` is where it is read.
+
 **One console for the whole fleet.** The files stay on the host that ran the job, under that host's retention. The
 console reads its own host's store first; for a run another host kept files for, it asks that host over the
 deployment's own Valkey (the artifacts channel, beside the one a run's history is read over), so the link in the
