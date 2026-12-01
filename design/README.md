@@ -14,6 +14,7 @@ The design of pi-dispatch's operator console (issue #737), in the Pulse style: e
 | `tools/gen_*.py` | The generators: each writes its cards |
 | `tools/pulse.py`, `tools/common2.py` | The page kit: the shell, the icons and the shared parts |
 | `tools/fixture.py` | The sample deployment every card draws |
+| `examples/` | Example files of a proposed format, which the cards draw from: `resident-page.triage.json` is a resident's living page (#1160) |
 | `tools/build.py` | Rebuilds every card, then checks them all |
 
 ## Rebuilding
