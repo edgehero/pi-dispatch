@@ -112,8 +112,14 @@ export function artifactHeaders({ type, name, length, html = false }) {
   };
 }
 
+/**
+ * What an agent token is told for either subject, a run's files or a resident's pages (issue #1177): the refusal holds
+ * for both, so its words name both.
+ */
+export const ARTIFACT_AGENT_REFUSAL = "an agent token cannot open a run's or a resident's files; sign in as a person";
+
 export async function getArtifact(ctx) {
-  if (ctx.session?.role === "agent") return ctx.json(403, { error: "an agent token cannot open the files a run kept; sign in as a person" });
+  if (ctx.session?.role === "agent") return ctx.json(403, { error: ARTIFACT_AGENT_REFUSAL });
   const params = ctx.searchParams;
   const host = params.get("host");
   // Exactly one subject: a run (`id`) or, since issue #1162, a resident (`resident`).

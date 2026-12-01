@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { ARTIFACTS_CHUNK_BYTES, ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
-import { ARTIFACT_CSP, ARTIFACT_HTML_CSP, ARTIFACT_INLINE_TYPES, HOST_ARTIFACT_REFUSALS, artifactHeaders, getArtifact, htmlDocument } from "../src/console/artifact-api.mjs";
+import { ARTIFACT_AGENT_REFUSAL, ARTIFACT_CSP, ARTIFACT_HTML_CSP, ARTIFACT_INLINE_TYPES, HOST_ARTIFACT_REFUSALS, artifactHeaders, getArtifact, htmlDocument } from "../src/console/artifact-api.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { ROUTES } from "../src/console/server.mjs";
 import { RUN_VIEWER_PANELS, loadPageData, pagePanels } from "../src/console/pages.mjs";
@@ -70,6 +70,7 @@ test("an agent token, a malformed query, an unknown name and an unreadable file 
   const agent = ctx("id=gh-1&name=a.png", never, "agent");
   await getArtifact(agent);
   assert.equal(agent.replies[0].status, 403);
+  assert.equal(agent.replies[0].body.error, "an agent token cannot open a run's or a resident's files; sign in as a person");
   for (const query of ["", "id=gh-1", "name=a.png", "id=gh-1&name=a&name=b", "id=gh-1&name=a&path=/etc"]) {
     const c = ctx(query, never);
     await getArtifact(c);
@@ -568,6 +569,9 @@ test("a resident's page: /api/artifact takes resident in place of id, serves a l
   const agent = ctx("resident=triage&name=notes.txt", { residentPageFile: () => assert.fail("not read") }, "agent");
   await getArtifact(agent);
   assert.equal(agent.replies[0].status, 403);
+  // Issue #1177: the words hold for a resident's pages too, never "the files a run kept".
+  assert.equal(agent.replies[0].body.error, ARTIFACT_AGENT_REFUSAL);
+  assert.match(ARTIFACT_AGENT_REFUSAL, /a resident's files/);
   assert.deepEqual(s.reader.residentPageFile("triage", "notes.txt").bytes.toString(), "plain");
 });
 
