@@ -606,6 +606,14 @@ here once), and where its state holds it, the sentence that says what. Then:
 - **More**, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, the files on its own host
   alone (a console on another host names the host that has them).
 
+Overview shows every resident too, in its Residents card under its four numbers: one chip each, a link to its page,
+with its state, how many questions it asks on its page, one line (an operator's its page's summary line where its card
+here shows that, else its state's sentence, the card's own words) and its host. Those waiting on a person come first,
+then those with a problem in Needs a look's order, then the rest by name; six at most, then "+N in Residents". The card
+is not drawn when the triggers file declares no resident, and is drawn under a first run's checklist (no run yet, and no
+worker running or no trigger), since a resident needs no trigger and no job. A viewer's and an agent's chips say the
+state's sentence and the count, never the page's words or the purpose.
+
 Overview's Needs you counts the same residents to fix, each need its own row, with Open
 to the resident's page (Resume, for an operator on a console that takes changes, over a crash loop's or an exit 2's
 stored pause); a resident's question counts among its questions instead, and a spent hold, which only Needs a look

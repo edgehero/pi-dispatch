@@ -10,7 +10,7 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { capacityMemory } from "../src/console/panels/capacity-pulse.mjs";
-import { RESIDENT_REFUSAL_FIX, RESIDENT_STATE_MEANING, crashLoopText, modelsLine, residentAudit, residentEntry, residentFeed, residentGets, residentGroups, residentLivingPage, residentMore, residentNeeds, residentPagesCard, residentSegments, residentStatus, residentsList, residentsNeeds, residentsStates, residentsSummary, settledWords } from "../src/console/panels/residents.mjs";
+import { OVERVIEW_RESIDENTS_MAX, OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, RESIDENT_REFUSAL_FIX, RESIDENT_STATE_MEANING, crashLoopText, modelsLine, overviewResidentOrder, overviewResidentsView, residentAudit, residentEntry, residentFeed, residentGets, residentGroups, residentLivingPage, residentMore, residentNeeds, residentPagesCard, residentSegments, residentStatus, residentsList, residentsNeeds, residentsStates, residentsSummary, settledWords } from "../src/console/panels/residents.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { RESIDENT_RUN_CHECKS_MAX, loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
@@ -1097,4 +1097,87 @@ test("issue #1167: a resident's page says how it runs in one status line, a spen
   assert.doesNotMatch(stopped, /runs without its model key/);
   assert.match(stopped, /Paused at 2026-10-08 15:39 UTC, by ops: a person's pause\. Resume starts it from its entry\./);
   assert.match(textOf(residentStatus(viewOf(paused, { role: "viewer" }))), /Paused at 2026-10-08 15:39 UTC: a person's pause\./, "a viewer reads no one's name");
+});
+
+// ── Issue #1168: Overview's Residents card ─────────────────────────────────────────────────────────────────────────────
+
+/** A resident's open question as the snapshot's parked rows carry it (`readParkedRuns`' resident rows). */
+const askedOf = (name, id) => ({ target: null, kind: null, jobId: null, resident: name, project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: id.repeat(64), state: "open", resident: name, runs: [], mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * 60 * MIN } });
+
+/** Overview's Residents panel as `role` reads it, from `data`; an agent's through its projection, as its load hands it. */
+async function residentsCardOf(data, role) {
+  const page = { page: "overview", now: NOW, ...data };
+  const html = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : role === "agent" ? "bot" : "watcher", role }, data: role === "agent" ? agentReadProjection(page) : page })).html);
+  return /<section id="p-ov-residents" data-panel>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? null;
+}
+
+test("issue #1168: Overview's residents in order: waiting on a person first, then problems in Needs you's order judged at the view's clock, then the rest, by name within each; no count the parked rows did not give", () => {
+  const row = (name, over = {}) => ({ name, state: "running", at: new Date(NOW - 4000).toISOString(), lease: { host: "build3", generation: 1 }, exit2: false, egressLost: null, egressUnread: null, elsewhere: null, ...over });
+  const rows = [row("golf"), row("echo", { elsewhere: { host: "build3", why: "twin" } }), row("alpha"), row("foxtrot", { state: "paused", exit2: true }), row("delta"), row("charlie", { state: "crash-loop" }), row("bravo", { state: "refused" }), row("hotel", { egressUnread: { since: new Date(NOW - 61_000).toISOString() } }), row("india", { egressUnread: { since: new Date(NOW - 59_000).toISOString() } })];
+  const order = (asks, now = NOW) => overviewResidentOrder(rows, asks, { now }).map((c) => `${c.r.name}${c.asks > 0 ? `:${c.asks}` : ""}${c.problem ? "!" : ""}`);
+  const asks = { read: true, counts: new Map([["delta", 1], ["charlie", 2], ["nobody", 3]]) };
+  assert.deepEqual(order(asks), ["charlie:2!", "delta:1", "bravo!", "foxtrot!", "hotel!", "echo!", "alpha", "golf", "india"], "a crash loop that also asks is first for its questions; india's proxy unread for 59 s is no problem yet");
+  assert.deepEqual(order({ read: false, counts: new Map([["delta", 1]]) }), ["charlie!", "bravo!", "foxtrot!", "hotel!", "echo!", "alpha", "delta", "golf", "india"], "an unread parked list gives no count and moves no one first");
+  assert.deepEqual(order(asks, null).filter((n) => n.startsWith("hotel")), ["hotel"], "without a clock an unconfirmed grant is no problem, as in Needs you");
+});
+
+test("issue #1168: Overview's Residents card: one chip per resident, a link to its page; an operator reads its page's summary escaped, a viewer and an agent its state's sentence and the count, never the page's words, a reason code or the purpose", async () => {
+  const w = pagesDeployment();
+  const read = { ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], page: HEAD_READ }, { ...RESIDENTS_READ.residents[1], status: { ...RESIDENTS_READ.residents[1].status, state: "refused", reason: "image-capability", segment: null, heartbeatAgeMs: null } }] };
+  const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
+  const snapshot = { queue: {}, residents, parked: [askedOf("triage", "e"), askedOf("triage", "f"), askedOf("ghost", "a")] };
+  const op = await residentsCardOf({ snapshot }, "operator");
+  assert.ok(op.indexOf("name=triage") >= 0 && op.indexOf("name=triage") < op.indexOf("name=labeler"), "triage waits on a person, so it comes before labeler's refusal, though labeler is first by name");
+  assert.match(op, /<a class="ov-r__a" href="\/fleet\/resident\?name=triage"><span class="ov-r__top"><span class="dot tone-running"><\/span><b class="code">triage<\/b><span class="ov-r__st">Running<\/span><span class="ov-r__q">2 questions<\/span><\/span>/);
+  assert.match(op, /<span class="ov-r__line"><span class="lp-line tone-attention">.*?<span>Two wait on you &lt;b&gt;now&lt;\/b&gt;\.<\/span>/, "the page's summary in its tone, escaped");
+  assert.match(op, /Refused \(<span class="code">image-capability<\/span>\)\. Build the image/, "labeler's state's sentence, an operator's with what to fix");
+  assert.match(op, /<span class="ov-r__host">build3<\/span>/);
+  assert.match(op, /<span class="card__sub">2 on build3, waiting on a person first<\/span><span class="end"><a class="link" href="\/fleet\/residents">Open Residents<\/a>/);
+  // With no question open, no one waits on a person, and the sub line says the count and the hosts alone.
+  for (const parked of [[], [askedOf("ghost", "a")]]) assert.match(await residentsCardOf({ snapshot: { ...snapshot, parked } }, "operator"), /<span class="card__sub">2 on build3<\/span><span class="end">/);
+  assert.ok(!op.includes("ghost"), "a name outside the residents block draws no chip");
+  assert.ok(!/Reads new issues|Labels the issues/.test(op), "no purpose on a chip");
+  for (const role of ["viewer", "agent"]) {
+    const card = await residentsCardOf({ snapshot }, role);
+    assert.match(card, /<b class="code">triage<\/b><span class="ov-r__st">Running<\/span><span class="ov-r__q">2 questions<\/span>/, `${role}: the count`);
+    assert.match(card, /Running for 46m on build3, beat 18s ago\./, `${role}: its state's sentence`);
+    assert.match(card, /its worker tries again on its own\. What to fix is for operators\./, role);
+    for (const word of ["Two wait", "image-capability", "Reads new issues", "Labels the issues", "ghost"]) assert.ok(!card.replace(/<[^>]+>/g, " ").includes(word), `${role}: no ${word}`);
+  }
+  // The agent's count is its parked rows' own: the resident's name is kept on them, the question's words are not.
+  const projected = agentReadProjection({ snapshot }).snapshot.parked;
+  assert.deepEqual(projected.map((p) => p.resident), ["triage", "triage", "ghost"]);
+  assert.ok(projected.every((p) => p.question === undefined), "a question's words never reach an agent");
+});
+
+test("issue #1168: Overview's Residents card is not drawn without a resident or a snapshot, says not known where the residents could not be read, and counts the rest past six", async () => {
+  for (const snapshot of [null, { queue: {} }, { queue: {}, residents: { state: "none", rows: [], unreadable: null } }]) assert.equal(await residentsCardOf({ snapshot }, "operator"), "", JSON.stringify(snapshot));
+  // A deployment of residents alone: no trigger and no run, so the first run's checklist stands in for the other cards,
+  // and the residents are still drawn.
+  const alone = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const first = { queue: {}, residents: alone, parked: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, hostBudgets: [{ name: "build3", lastSeen: String(NOW - 5000) }] };
+  const firstPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: first } })).html);
+  assert.match(firstPage, /<section id="p-setup" data-panel><div class="card/, "the first run's checklist");
+  assert.match(firstPage, /<section id="p-needs" data-panel><\/section>/, "in place of the other cards");
+  assert.match(await residentsCardOf({ snapshot: first }, "operator"), /name=labeler.*name=triage/s, "and the residents under it");
+  const said = async (residents) => textOf(await residentsCardOf({ snapshot: { queue: {}, residents, parked: [] } }, "viewer"));
+  assert.match(await said({ state: "file-invalid", rows: [], unreadable: null }), /The triggers file does not load, so which residents it declares is not known here\./);
+  assert.match(await said({ state: "file-unreadable", code: "EACCES", rows: [], unreadable: null }), /The triggers file could not be read, so which residents it declares is not known\./);
+  assert.match(await said({ state: "read", rows: [], unreadable: "error" }), /Not known: Valkey did not answer the read of the residents\./);
+  const part = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [], unreadable: "ETIMEDOUT" }) });
+  const unknown = await said(part);
+  assert.equal((unknown.match(/Not known: Valkey did not answer the read of its status\./g) ?? []).length, 2, "each chip Valkey did not read");
+  assert.ok(unknown.includes(OVERVIEW_RESIDENTS_UNKNOWN_TEXT), "said once under them");
+  // The parked questions not read: no count, and that said.
+  const view = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const unasked = await residentsCardOf({ snapshot: { queue: {}, residents: view, parked: [], parkedUnreachable: "ETIMEDOUT" } }, "operator");
+  assert.ok(!unasked.includes("ov-r__q") && unasked.includes(OVERVIEW_RESIDENTS_UNASKED_TEXT));
+  // Seven: six chips, then the rest counted once, linked to Residents.
+  const many = { state: "read", unreadable: null, rows: ["a1", "b1", "c1", "d1", "e1", "f1", "g1"].map((name) => ({ name, entry: { worker: "build3" }, status: { state: "running", at: new Date(NOW - 4000).toISOString(), host: "build3", heartbeatAgeMs: 1000 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [] })) };
+  const v = overviewResidentsView({ role: "viewer", now: NOW, data: { snapshot: { residents: many, parked: [askedOf("g1", "a")] } } });
+  assert.equal(OVERVIEW_RESIDENTS_MAX, 6);
+  assert.deepEqual([v.chips.map((c) => c.name), v.more, v.total], [["g1", "a1", "b1", "c1", "d1", "e1"], 1, 7]);
+  const card = await residentsCardOf({ snapshot: { queue: {}, residents: many, parked: [] } }, "viewer");
+  assert.equal((card.match(/<li class="ov-r">/g) ?? []).length, 6);
+  assert.match(card, /<p class="card__sub"><a href="\/fleet\/residents">\+1 in Residents<\/a><\/p>/);
 });

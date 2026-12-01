@@ -532,6 +532,72 @@ export function residentsStates() {
   return html`<div class="card"><details class="lp-fold lp-fold--card"><summary><b>Every state</b><span>what each means, and its one action</span></summary><div class="lp-fold__b"><div class="tbl-wrap"><table class="tbl tbl--stack rs-st"><caption class="sr">Every state a resident can show</caption><thead><tr><th scope="col">State</th><th scope="col">What it means</th><th scope="col" class="act">Its one action</th></tr></thead><tbody>${rows}</tbody></table></div></div></details></div>`;
 }
 
+// ---- Overview's Residents card (issue #1168) ---------------------------------------------------------------------------
+
+/** The most chips Overview's Residents card draws; the rest are counted once, "+N in Residents". */
+export const OVERVIEW_RESIDENTS_MAX = 6;
+
+/** The card's line where Valkey did not answer every read: the chips it could not read say Not known. */
+export const OVERVIEW_RESIDENTS_UNKNOWN_TEXT = "Valkey did not answer every read of the residents, so a resident marked Not known is one whose state is not known.";
+/** The card's line where the parked questions were not read: no count is drawn, and none is 0. */
+export const OVERVIEW_RESIDENTS_UNASKED_TEXT = "The parked questions could not be read, so which resident waits on a person is not known.";
+
+/**
+ * The residents in Overview's order (issue #1168): those that wait on a person first (an open question on its page,
+ * counted from the parked rows, `residentAsks`), by name; then those with a problem (`residentNeedKinds` judged at
+ * `now`, the one rule Needs you and Needs a look keep), in `RESIDENT_NEED_KINDS`' order of each one's first need, as
+ * Needs you lists them, then by name; then the rest, by name. `[{ r, asks, problem }]`, `asks` its open questions, 0
+ * where it asks none or where the parked rows were not read (a count is never made up). Takes the rows of
+ * `residentsForRole` or `agentResidents`, and `unknown`, the read's own mark.
+ */
+export function overviewResidentOrder(rows, asks = { read: false, counts: new Map() }, { now = null, unknown = false } = {}) {
+  const rank = (c) => (c.asks > 0 ? 0 : c.kinds.length > 0 ? 1 + RESIDENT_NEED_KINDS.indexOf(c.kinds[0]) : 1 + RESIDENT_NEED_KINDS.length);
+  const byName = (a, b) => (a.r.name < b.r.name ? -1 : a.r.name > b.r.name ? 1 : 0);
+  return list(rows)
+    .map((r) => ({ r, asks: asks.read ? asks.counts.get(r.name) ?? 0 : 0, kinds: residentNeedKinds(r, { unknown }, { now }) }))
+    .sort((a, b) => rank(a) - rank(b) || byName(a, b))
+    .map(({ r, asks: n, kinds }) => ({ r, asks: n, problem: kinds.length > 0 }));
+}
+
+/**
+ * One resident's chip on Overview (issue #1168), in the tab card's own words: `{ name, tone, word, asks, line, host }`,
+ * its state as a tone and a word (what its worker last said, where its status is only that), its open questions, its
+ * host, and one line: for an operator its living page's summary where the tab's card shows that alone (it runs, its
+ * status holds and its page has a summary to show), else its state's sentence (`stateSentence`). A viewer and an agent
+ * read the sentence, never the page's words or the purpose.
+ */
+export function overviewResidentChip({ r, asks }, view, unsure) {
+  const said = residentLastSaid(r, { now: view.now, unknown: unsure });
+  const [tone, , word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
+  const st = view.role === "operator" && r.state === "running" && !said && !r.elsewhere ? pageStateOf(r, view) : null;
+  const page = st !== null && typeof st.summary === "string" && ["live", "stale", "refused"].includes(st.state) ? cardPageLine(r, view) : null;
+  const sentence = page === null ? stateSentence(r, view, unsure) : null;
+  const line = page ?? (sentence === null ? null : toneLine(sentence.tone, sentence.icon, sentence.text));
+  return { name: r.name, tone: said ? "attention" : tone, word: said ? `Last said: ${word}` : word, asks, line, host: typeof r.host === "string" ? r.host : null };
+}
+
+/**
+ * What Overview's Residents card draws (issue #1168), PURE over the view: null where it is not drawn (no snapshot, or
+ * a triggers file that declares no resident); `{ known: false, text }` where which residents there are, or what any of
+ * them does, is not known (the triggers file not read or not loading, or Valkey answering no read); else `{ known: true,
+ * chips, more, total, hosts, unknown, asksRead }`: the first `OVERVIEW_RESIDENTS_MAX` in `overviewResidentOrder`'s
+ * order, how many more there are, the hosts their entries name, whether Valkey left some not known, and whether the
+ * parked questions were read.
+ */
+export function overviewResidentsView(view) {
+  const rs = residentsOf(view);
+  if (rs === null || rs.state === "none") return null;
+  const why = noListText(rs, view);
+  if (why !== null) return { known: false, text: why };
+  // A block with names reads one row per name; none at all is a read that failed whole (the read model's own catch).
+  if (rs.rows.length === 0) return { known: false, text: "Not known: Valkey did not answer the read of the residents." };
+  const asks = residentAsks(view?.data?.snapshot);
+  const ordered = overviewResidentOrder(rs.rows, asks, { now: view.now, unknown: rs.unknown });
+  const chips = ordered.slice(0, OVERVIEW_RESIDENTS_MAX).map((c) => overviewResidentChip(c, view, unsureOf(rs, c.r)));
+  const hosts = [...new Set(rs.rows.map((r) => r.host).filter((h) => typeof h === "string"))].sort();
+  return { known: true, chips, more: ordered.length - chips.length, total: ordered.length, hosts, unknown: rs.unknown, asksRead: asks.read };
+}
+
 // ---- one resident's page -------------------------------------------------------------------------------------------------
 
 /** The page's resident, as the role reads it, or null. */

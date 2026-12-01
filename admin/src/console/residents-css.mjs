@@ -184,6 +184,35 @@ const RESIDENTS_RUNTIME_CSS = `
 }
 `;
 
+/**
+ * Issue #1168: Overview's Residents card (OverviewResidents, and OverviewScreen, OverviewAllClear and OverviewPhone that
+ * draw it), copied intact from design/tools/gen_overview.py's `RESIDENTS_CSS`: the chips' grid, one chip per row on a
+ * phone, each chip a link that wraps a long name or sentence, and the sentence with its tone's glyph as the residents'
+ * pages draw it, since the overview serves none of their rules.
+ */
+export const OVERVIEW_RESIDENTS_CSS = `
+.ov-rs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ov-r { display: grid; min-width: 0; }
+.ov-r__a { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.ov-r__a:hover { background: var(--surface-3); }
+.ov-r__top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.ov-r__top .code, .ov-r__line .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.ov-r__st { font-size: 12px; color: var(--ink-muted); }
+.ov-r__q { margin-left: auto; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.ov-r__line { min-width: 0; }
+.ov-r__host { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.ov-rs + .card__sub { margin-top: var(--space-3); }
+.lp-line { display: inline-flex; align-items: flex-start; gap: 8px; min-width: 0; font-size: 13px; line-height: 19px; color: var(--ink); }
+.lp-line > span { min-width: 0; overflow-wrap: anywhere; }
+.lp-line .ic { flex: none; margin-top: 2px; color: var(--ink-muted); }
+.lp-line.tone-attention .ic { color: var(--attention-ink); }
+.lp-line.tone-ok .ic { color: var(--ok-ink); }
+.lp-line.tone-failed .ic { color: var(--failed-ink); }
+.lp-line.tone-refused .ic { color: var(--refused-ink); }
+.lp-line.tone-running .ic { color: var(--running-ink); }
+@media (max-width: 760px) { .ov-rs { grid-template-columns: minmax(0, 1fr); } }
+`;
+
 /** The Residents tab's rules, as `page-css.mjs` serves them. */
 export const RESIDENTS_CSS = `${RESIDENTS_DESIGN_CSS}${RESIDENTS_RUNTIME_CSS}`;
 
