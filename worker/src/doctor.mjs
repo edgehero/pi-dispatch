@@ -224,6 +224,11 @@ const TRIGGER_IMAGE_ENTRYPOINT_FIX = "build your job image FROM this repo's imag
 const GH_PROBE_SCRIPT = 'read -r t; export GH_TOKEN="$t" GITHUB_TOKEN="$t"; exec "$@"';
 const ghProbeArgs = (image, bin, name) => ["run", "--rm", "-i", "--name", name, "--label", `${HELPER_LABEL_KEY}=gh-probe`, "--pull=never", ...(bin === "podman" ? PODMAN_PINNED_FLAGS : []), "--entrypoint", "sh", image, "-c", GH_PROBE_SCRIPT, "sh", "gh", "auth", "status"];
 
+/** Issue #1184: doctor's line for this host when no worker on it reports to Valkey (it has no registry row). */
+export const DOCTOR_NO_WORKER_TEXT = "no worker on this host reports to Valkey, so whether it takes jobs from its queues is not confirmed";
+/** Its fix, standing on its own: it is published with the check and shown by the console, where no verdict follows. */
+export const DOCTOR_NO_WORKER_FIX = "start this host's worker (`pi-dispatch service install`, or `pi-dispatch service restart` where one is installed), or find out why it stopped, then run doctor again";
+
 /** The in-image gh probe's name prefix (issue #978): outside `pi-job-` and `pi-sandbox-`, which other sweeps claim. */
 export const GH_PROBE_PREFIX = "pi-dispatch-gh-probe-";
 
@@ -3698,7 +3703,16 @@ export async function collectChecks(shellVars, seams) {
 	checks.push(...fleetVersionChecks({ installed: PACKAGE_VERSION, self: selfRow, selfName: workerNameOf(declaredWorkerName), peers }));
 	// Consumption is checked on one host too. A process row and a reachable Valkey do not prove a live consumer.
 	const consumerStatuses = [...(fleet.consumerStatus ?? (fleet.hosts ?? []).map((h) => ({ name: h.name, ...consumerHealthOf(h) })))];
-	if (!consumerStatuses.some((h) => h.name === workerNameOf(declaredWorkerName))) consumerStatuses.push({ name: workerNameOf(declaredWorkerName), state: "unknown", rows: [] });
+	// Issue #1184: this host has no registry row at all, so no worker on it reports: none has started yet (a fresh
+	// deployment, `up`'s folded doctor) or its row expired after it stopped. Said so, never as a heartbeat to doubt or an
+	// older worker to upgrade; it still leaves consumer health not confirmed, as any host whose consumers are not judged.
+	// Only where the registry was read whole and this host's row was not answered with an error: a registry not asked,
+	// not answering or read in part does not say the row is absent, so that host keeps #924's unknown.
+	const selfName = workerNameOf(declaredWorkerName);
+	const registryReadWhole = valkeyUsable && !fleet.unreachable && !fleet.incomplete && !Object.hasOwn(fleet.hostErrors ?? {}, selfName);
+	const selfListed = consumerStatuses.some((h) => h.name === selfName);
+	const selfAbsent = registryReadWhole && !selfListed;
+	if (!selfListed && !selfAbsent) consumerStatuses.push({ name: selfName, state: "unknown", rows: [] });
 	for (const health of consumerStatuses) {
 		const failed = health.state === "failed" || health.state === "stalled";
 		const detail = health.rows.filter((c) => c.verdict === "failed" || c.verdict === "stalled").map((c) => c.role).join(", ");
@@ -3707,6 +3721,7 @@ export async function collectChecks(shellVars, seams) {
 			...(health.state !== "healthy" ? { fix: failed ? "check the worker service logs; run pi-dispatch service restart on that host if it has not restarted itself" : "check the worker service and its version; new workers publish queue activity, older workers need an upgrade and restart" } : {}),
 		});
 	}
+	if (selfAbsent) checks.push({ id: "fleet.consumers-none", ok: false, warn: true, label: `${printable(selfName)}: ${DOCTOR_NO_WORKER_TEXT}`, fix: DOCTOR_NO_WORKER_FIX });
 
 	// Issue #761: a dollar window counter below what this host's own records settled into it (`doctorDollarWindows`).
 	// Re-opened here, where whether this command may talk to the Valkey is known, from the same Valkey at the address the
