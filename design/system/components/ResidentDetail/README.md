@@ -15,7 +15,7 @@ One resident in full (`/fleet/resident?name=`), here triage: ResidentPage's page
 
 **The server provides.** As ResidentPage. **Across hosts:** a console on another host reads neither file: the folds name the host that holds them, with a link; the segments and the living page come from Valkey, so they show anywhere.
 
-**Who sees what.** Operators only for the image, command, keys and forge profile by name, the egress hosts, what it reads, the entry, why each segment ended, the audit and the page's words; a viewer's version keeps the status line, the state word, the segments without why each ended, the feed copy, the models with their rates, the lease and its pages.
+**Who sees what.** Operators only for the purpose under the title (#1176), the image, command, keys and forge profile by name, the egress hosts, what it reads, the entry, why each segment ended, the audit and the page's words; a viewer's version keeps the status line, the state word, the segments without why each ended, the feed copy, the models with their rates, the lease and its pages.
 
 **Why it works this way.**
 - **Each fact once (#1167).** A problem is said in Needs a look and only there, so a spent hold is said once on the tab and once on a resident's page, not six times; a card says what the resident does now, and the rest is folded.

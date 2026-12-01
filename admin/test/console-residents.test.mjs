@@ -371,6 +371,41 @@ test("a resident's own files are judged by its entry, its lease and its status h
   assert.doesNotMatch(audit, /console's audit log too/);
 });
 
+// Issue #1176: a resident's purpose is its operator's words. An operator reads them on the tab's card, under the
+// resident page's title and in `/api/state`; a viewer and an agent nowhere: not there, and not on Overview's chip.
+test("issue #1176: a resident's purpose is an operator's alone: a viewer's and an agent's tab, page, chip and /api/state carry none", async () => {
+  const purpose = RESIDENTS_FILE.residents.triage.purpose;
+  const w = deployment();
+  const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  const deps = { now: () => NOW, fleet: { snapshot: async () => ({ queue: {}, residents }), parkedCount: async () => 0 }, residentLocal: (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: join(w.dir, "residents"), selfHost: "build3", operator, now: NOW }) };
+  const drawn = async (role) => {
+    const out = [];
+    for (const [page, query] of [["residents", {}], ["resident", { name: "triage" }], ["overview", {}]]) {
+      const data = await loadPageData(page, query, deps, { role });
+      out.push(String((await renderPage(page, { query, session: { name: role === "operator" ? "ops" : "watcher", role }, data })).html));
+    }
+    return out;
+  };
+  const [tab, page] = await drawn("operator");
+  assert.match(tab, new RegExp(`<p class="rs-purpose">${purpose}</p>`), "an operator's card");
+  assert.match(page, new RegExp(`<p class="titlebar__sub">${purpose}</p>`), "under an operator's page title");
+  assert.equal(stateOf({ residents }, "operator", { now: NOW }).residents.rows[0].purpose, purpose);
+  for (const role of ["viewer", "agent"]) {
+    const pages = await drawn(role);
+    for (const out of pages) {
+      assert.ok(!out.includes(purpose), `a ${role}'s page never shows it`);
+      assert.ok(!out.includes("rs-purpose"), `nor an empty line for it (${role})`);
+    }
+    assert.match(pages[1], /<p class="titlebar__sub">A long-running service, supervised by its worker outside the job slots\.<\/p>/, `a ${role}'s title line says what a resident is`);
+  }
+  for (const role of ["viewer", "agent"]) {
+    const rows = stateOf({ residents }, role, { now: NOW }).residents.rows;
+    for (const row of rows) assert.equal(Object.hasOwn(row, "purpose"), false, `a ${role}'s /api/state row has no purpose`);
+    assert.ok(!JSON.stringify(rows).includes(purpose));
+  }
+  assert.equal(Object.hasOwn(residentsForRole(residents, "viewer").rows[0], "purpose"), false);
+});
+
 test("a resident's purpose holding markup and quotes is escaped on its card, under its page's title, and in its entry (#1136)", async () => {
   const hostile = `<script>alert("x")</script> it's "quoted"`;
   const file = { ...RESIDENTS_FILE, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, purpose: hostile } } };

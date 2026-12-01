@@ -258,7 +258,8 @@ const segmentOf = (s, operator) => ({ segment: s.segment, host: s.host, startedA
 
 /**
  * The snapshot's residents for `role` ("operator" or "viewer"; an agent's are `agentResidents`): what `/api/state`
- * answers, and what a page that is not an operator's draws from. Never a path, for any role.
+ * answers, and what a page that is not an operator's draws from. Never a path, for any role, and its purpose, its
+ * operator's own words, for an operator alone (issue #1176): a viewer's row has no `purpose` key.
  */
 export function residentsForRole(view, role) {
   const operator = role === "operator";
@@ -268,7 +269,8 @@ export function residentsForRole(view, role) {
     const state = residentStateOf(row, view);
     return {
       name: row.name,
-      purpose: e.purpose ?? null,
+      // Issue #1176: its purpose is its operator's words, read by an operator alone (never a viewer or an agent).
+      ...(operator ? { purpose: e.purpose ?? null } : {}),
       host: e.worker ?? null,
       venue: e.venue ?? null,
       side: e.side ?? null,

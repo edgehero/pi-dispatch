@@ -155,11 +155,11 @@ def needs(operator=True):
 
 
 def rcard(name, r, page_line, say, operator=True):
-    """One resident's card (`residentCard`): its state, purpose, its page's line or a sentence of its state, Open and its action."""
+    """One resident's card (`residentCard`): its state, its purpose (an operator's alone, #1176), its page's line or a sentence of its state, Open and its action."""
     page = f'<p class="rc-page">{page_line}</p>' if page_line else ""
     s = f'<p class="rc-say">{say}</p>' if say else ""
     return (f'<section class="card rs-card" aria-labelledby="rs-{name}"><div class="rs-head"><h2 id="rs-{name}" class="code">{name}</h2>{sbadge(r["state"])}</div>'
-            f'<p class="rs-purpose">{E(r["purpose"])}</p>{page}{s}<div class="rs-act">{btn("Open", "", "chev-r")}{act(r, operator)}</div></section>')
+            f'{f"""<p class="rs-purpose">{E(r["purpose"])}</p>""" if operator else ""}{page}{s}<div class="rs-act">{btn("Open", "", "chev-r")}{act(r, operator)}</div></section>')
 
 
 def pair(operator=True):
@@ -754,7 +754,7 @@ Residents, a tab of Fleet (`/fleet/residents`). A resident is a long-running ser
 
 {TAB_PROVIDES}
 
-**Who sees what.** A viewer sees states, hosts, the summary line and the living page's tone, without key or profile names, reason codes, the page's own words, *Pause* or *Resume* (ResidentsViewer). An agent reads the same rows as ids, times, counts and closed words. Residents are written by hand in the triggers file; no page writes them.
+**Who sees what.** A viewer sees states, hosts, the summary line and the living page's tone, without a purpose, key or profile names, reason codes, the page's own words, *Pause* or *Resume* (ResidentsViewer). An agent reads the same rows as ids, times, counts and closed words. Residents are written by hand in the triggers file; no page writes them.
 
 {WHY}
 
@@ -791,10 +791,11 @@ Residents as a viewer sees them: what runs, where, and what needs a look. Nothin
 
 **Panels.** `p-rs-tabs`, `p-rs-viewer`, `p-rs-summary`, `p-rs-needs`, `p-rs-list`, `p-rs-states`.
 
-**The server provides.** The same rows as the operator's page (`residentsForRole`), without credential names, folders, egress hosts, the entry, the reason codes behind a state or a segment's end, or the words its living page holds.
+**The server provides.** The same rows as the operator's page (`residentsForRole`), without a purpose, credential names, folders, egress hosts, the entry, the reason codes behind a state or a segment's end, or the words its living page holds.
 
 **Who sees what.** Left out for a viewer:
 - *Pause* and *Resume*: each needing a look has *Open* instead;
+- each card's purpose, the operator's own words (#1176), as on Overview's chip and under a resident page's title;
 - the closed reason beside a need, and what to fix of a refusal;
 - a living page's summary line and every word it holds.
 
@@ -816,7 +817,7 @@ Residents on a phone: the same page as ResidentsScreen at 390 px. The question o
 
 **Panels.** `p-rs-tabs`, `p-rs-summary`, `p-rs-needs`, `p-rs-list`, `p-rs-states`.
 
-**Who sees what.** A viewer gets the same page without *Pause*, *Resume*, credential names, reason codes and the page's words, as on ResidentsViewer.
+**Who sees what.** A viewer gets the same page without *Pause*, *Resume*, a purpose, credential names, reason codes and the page's words, as on ResidentsViewer.
 
 {WHY}
 
@@ -874,7 +875,7 @@ One resident in full (`/fleet/resident?name=`), here triage: ResidentPage's page
 
 **The server provides.** As ResidentPage. **Across hosts:** a console on another host reads neither file: the folds name the host that holds them, with a link; the segments and the living page come from Valkey, so they show anywhere.
 
-**Who sees what.** Operators only for the image, command, keys and forge profile by name, the egress hosts, what it reads, the entry, why each segment ended, the audit and the page's words; a viewer's version keeps the status line, the state word, the segments without why each ended, the feed copy, the models with their rates, the lease and its pages.
+**Who sees what.** Operators only for the purpose under the title (#1176), the image, command, keys and forge profile by name, the egress hosts, what it reads, the entry, why each segment ended, the audit and the page's words; a viewer's version keeps the status line, the state word, the segments without why each ended, the feed copy, the models with their rates, the lease and its pages.
 
 {WHY}
 

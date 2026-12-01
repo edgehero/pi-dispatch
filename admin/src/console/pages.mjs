@@ -1807,10 +1807,10 @@ function residentAbsent(data, name) {
   return Boolean(rs) && (rs.state === "none" || rs.state === "read") && !local && !(rs.rows ?? []).some((r) => r?.name === name);
 }
 
-/** A resident's page's line under its title: its purpose, for those who may read it. */
+/** A resident's page's line under its title: its purpose for an operator alone (issue #1176), else what a resident is. */
 function residentDescription(view) {
   const row = view?.data?.snapshot?.residents?.rows?.find((r) => r?.name === view?.query?.name);
-  return view?.role !== "agent" && typeof row?.entry?.purpose === "string" ? row.entry.purpose : "A long-running service, supervised by its worker outside the job slots.";
+  return view?.role === "operator" && typeof row?.entry?.purpose === "string" ? row.entry.purpose : "A long-running service, supervised by its worker outside the job slots.";
 }
 
 export async function renderPage(name, ctx) {

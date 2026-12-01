@@ -1,7 +1,7 @@
 {
   "card": "ResidentsPhone",
   "pr": 1136,
-  "words": "5dd1274badcdeb87b6e2f8dfa1f112d4cb08db375448c84e17884255f45dfddf",
+  "words": "3d492f167f08d7e0c1ccd87e414e6f2480556a78d4671fe485baf19497045cf8",
   "elements": [
     {"el":"p-rs-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsTabs","golden":["panels/residents.operator"],"shows":["Fleet views","aria-current=\"page\""]},
     {"el":"p-rs-summary","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsSummary","golden":["panels/residents.operator"],"shows":["residents on build3","settled today"]},
@@ -15,7 +15,7 @@
     {"el":"**The pair** in one column, the arrow turned down: state, purpose, its page's line or its state's sentence, *Open* and *Pause* or *Resume*.","kind":"readme","status":"new","panel":"p-rs-list","source":"admin/src/console/panels/residents.mjs#residentsList","golden":["panels/residents.operator"],"shows":["rc-pair__g","rc-arrow"]},
     {"el":"**Every state**, folded, a stacked table when opened.","kind":"readme","status":"new","panel":"p-rs-states","source":"admin/src/console/panels/residents.mjs#residentsStates","golden":["panels/residents.operator"],"shows":"tbl--stack"},
     {"el":"Nothing scrolls the page sideways: a long name or sentence wraps.","kind":"readme","status":"new","source":"admin/src/console/residents-css.mjs#RESIDENTS_CSS","holds":"overflow-wrap: anywhere","reason":"the console width check holds every residents golden at phone width"},
-    {"el":"**Who sees what.** A viewer gets the same page without *Pause*, *Resume*, credential names, reason codes and the page's words, as on ResidentsViewer.","kind":"readme","status":"new","source":"admin/src/residents-view.mjs#residentsForRole","golden":["panels/residents.viewer"],"shows":"are for operators"},
+    {"el":"**Who sees what.** A viewer gets the same page without *Pause*, *Resume*, a purpose, credential names, reason codes and the page's words, as on ResidentsViewer.","kind":"readme","status":"new","source":"admin/src/residents-view.mjs#residentsForRole","golden":["panels/residents.viewer"],"shows":"are for operators"},
     {"el":"**Why it works this way.**","kind":"readme","status":"new","source":"admin/src/residents-view.mjs#readResidentsView","reason":"the heading of the reasons below; each is held by the code it names"},
     {"el":"**Each fact once (#1167).** A problem is said in Needs a look and only there, so a spent hold is said once on the tab and once on a resident's page, not six times; a card says what the resident does now, and the rest is folded.","kind":"readme","status":"new","source":"admin/src/console/panels/residents.mjs#residentNeeds","holds":"HOLD_SPENT_TEXT"},
     {"el":"**Outside the slots.** A resident is never a queue job: no slot, no folder lock, no processor. Its memory and cores are reserved from its host's budget before jobs are admitted, and a job whose folder overlaps a resident's folder or exchange is refused before it spends.","kind":"readme","status":"new","source":"worker/src/host-budget.mjs#residentReservationsOf","holds":"counts"},

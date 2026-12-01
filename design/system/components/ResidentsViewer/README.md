@@ -9,10 +9,11 @@ Residents as a viewer sees them: what runs, where, and what needs a look. Nothin
 
 **Panels.** `p-rs-tabs`, `p-rs-viewer`, `p-rs-summary`, `p-rs-needs`, `p-rs-list`, `p-rs-states`.
 
-**The server provides.** The same rows as the operator's page (`residentsForRole`), without credential names, folders, egress hosts, the entry, the reason codes behind a state or a segment's end, or the words its living page holds.
+**The server provides.** The same rows as the operator's page (`residentsForRole`), without a purpose, credential names, folders, egress hosts, the entry, the reason codes behind a state or a segment's end, or the words its living page holds.
 
 **Who sees what.** Left out for a viewer:
 - *Pause* and *Resume*: each needing a look has *Open* instead;
+- each card's purpose, the operator's own words (#1176), as on Overview's chip and under a resident page's title;
 - the closed reason beside a need, and what to fix of a refusal;
 - a living page's summary line and every word it holds.
 
