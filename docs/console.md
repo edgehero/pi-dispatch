@@ -862,7 +862,7 @@ readers ([Live updates](#live-updates)).
 
 | Page | What it shows |
 |---|---|
-| `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then four cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; In line: how many jobs wait to start and why; Running: the jobs in each host's slots; Spend today), then the timeline of what ran and what is in line ([The overview's timeline](#the-overviews-timeline)) across the page, with the caps, waiting jobs by reason ([Waitlists](#waitlists)) and hosts below it. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). `?rows=`, `?zoom=` and `?project=` choose how the timeline is drawn. |
+| `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then four cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; In line: how many jobs wait to start and why; Running: the jobs in each host's slots; Spend today), then Residents, one chip per resident where the triggers file declares any, waiting on a person first, then the timeline of what ran and what is in line ([The overview's timeline](#the-overviews-timeline)) across the page, with the caps, waiting jobs by reason ([Waitlists](#waitlists)) and hosts below it. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). `?rows=`, `?zoom=` and `?project=` choose how the timeline is drawn. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run's Ended cell the time alone under its day's heading, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1440 pixels, as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
@@ -1364,6 +1364,19 @@ Four cards come first, in a row:
   every run record of today was read. When the run records were not all read the card says "Not every run record of
   today was read, so these hours may be missing spend.", and when the dollar counters could not be read, it says that
   too.
+
+**Residents** (issue #1168) sits under the four cards wherever the triggers file declares a resident: one chip per
+resident, a link to its page, with its state as a dot and a word, how many questions it asks on its living page where it
+waits on a person, one line and its host. For an operator the line is its living page's summary where it runs and its
+card on the Residents tab shows that; otherwise, and for a viewer and an agent always, it is the sentence of its state
+that card says, never the page's words. Those waiting on a person come first, then those with a problem in the order
+Needs you names them (a crash loop, a refusal, an exit 2, egress lost or unconfirmed, a shared worker name), then the
+rest by name; six at most, then "+1 in Residents" (or however many more), a link to the Residents tab. With no resident
+in the triggers file the card is not drawn; on a first run (no run yet, and no worker running or no trigger) it is drawn
+under the checklist, since a resident needs no trigger and no job. A chip Valkey did not read says Not known, said once
+under the chips; a triggers file that could not be read, or does not load, says which residents there are is not known;
+and when the parked questions could not be read no chip shows a count, and the card says so. On a phone the chips stand
+one per row.
 
 Under them, the [timeline](#the-overviews-timeline) spans the page. Below it, the caps sit beside the
 [waitlists](#waitlists) and the hosts.

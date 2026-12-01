@@ -252,6 +252,37 @@ const QUIET_DAY = Object.freeze({ failed: { rows: [], more: 0 }, failures24h: 0,
 /** Issue #1166: a resident's open question as the snapshot's parked rows carry it (`readParkedRuns`). */
 const askedRow = (name, id) => ({ target: null, kind: null, jobId: null, resident: name, project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: id.repeat(64), state: "open", resident: name, runs: [], mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * HOUR } });
 
+/**
+ * Issue #1168: triage runs with its living page and asks two questions on it; labeler is refused. Overview's Residents
+ * card draws triage first (it waits on a person) and labeler second (a problem), though labeler comes first by name.
+ */
+const ASKS_READ = withPage(Object.freeze({ residents: [RESIDENTS_READ.residents[0], NEEDS_READ.residents[1]], unreadable: null }));
+const ASKS_DAY = Object.freeze({ ...QUIET_DAY, parked: [askedRow("triage", "e"), askedRow("triage", "f")] });
+
+/** Five more residents beside the two, each on no side (no model, no forge), with folders of their own. */
+const MORE_NAMES = Object.freeze(["archivist", "digest", "janitor", "notifier", "sweeper"]);
+const MANY_FILE = Object.freeze({ ...PAGES_FILE, residents: { ...PAGES_FILE.residents, ...Object.fromEntries(MORE_NAMES.map((name) => [name, { purpose: `Keeps the ${name} work moving`, image: IMAGE, command: `/${name}`, folder: `/srv/residents/${name}`, worker: "build3", venue: "local", memory: "512m", cpus: 0.25 }])) } });
+
+/**
+ * Seven residents: triage asks two questions on its page, labeler is stopped in a crash loop, digest is paused by a
+ * person, notifier is starting and the rest run. Overview draws six (triage, labeler, then the rest by name) and counts
+ * sweeper as "+1 in Residents".
+ */
+const MANY_READ = withPage(Object.freeze({
+  residents: [
+    RESIDENTS_READ.residents[0],
+    { ...RESIDENTS_READ.residents[1], status: status({ state: "crash-loop", reason: "crash-loop", segment: null, heartbeatAgeMs: null, exchange: "triage" }), paused: { by: "build3", at: iso(NOW - 4 * MIN), kind: "crash-loop" } },
+    ...MORE_NAMES.map((name) => ({
+      name,
+      paused: name === "digest" ? { by: "ops", at: iso(NOW - 20 * MIN), kind: "person" } : null,
+      status: status(name === "digest" ? { state: "paused", reason: "paused", segment: null, heartbeatAgeMs: null } : name === "notifier" ? { state: "starting", segment: null, heartbeatAgeMs: null } : { segment: { number: 3, startedAt: iso(NOW - 2 * HOUR) } }),
+      lease: { generation: 1, host: "build3" },
+      segments: [],
+    })),
+  ],
+  unreadable: null,
+}));
+
 export const RESIDENTS_DRAW = Object.freeze({
   "residents.operator": () => draw("residents"),
   "residents.viewer": () => draw("residents", { role: "viewer" }),
@@ -298,6 +329,16 @@ export const RESIDENTS_DRAW = Object.freeze({
   "residents-needs-more.viewer": () => draw("residents", { role: "viewer", read: NEEDS_MORE_READ }),
   "overview-residents-more.operator": () => draw("overview", { read: NEEDS_MORE_READ, over: QUIET_DAY }),
   "overview-residents-more.viewer": () => draw("overview", { role: "viewer", read: NEEDS_MORE_READ, over: QUIET_DAY }),
+  // Issue #1168: Overview's Residents card. A resident that waits on a person first, then one with a problem: an
+  // operator reads triage's page summary, a viewer its state's sentence, both the count of its questions.
+  "overview-residents-asks.operator": () => draw("overview", { file: PAGES_FILE, read: ASKS_READ, over: ASKS_DAY }),
+  "overview-residents-asks.viewer": () => draw("overview", { role: "viewer", file: PAGES_FILE, read: ASKS_READ, over: ASKS_DAY }),
+  // Seven residents: six chips, then "+1 in Residents".
+  "overview-residents-many.operator": () => draw("overview", { file: MANY_FILE, read: MANY_READ, over: ASKS_DAY }),
+  // Valkey did not answer the residents' reads: each chip is Not known, said once.
+  "overview-residents-unknown.operator": () => draw("overview", { read: { residents: [], unreadable: "ETIMEDOUT" }, over: QUIET_DAY }),
+  // No residents in the triggers file: the card is not drawn.
+  "overview-residents-none.operator": () => draw("overview", { file: { version: 14, triggers: [], residents: {} }, over: QUIET_DAY }),
   // Issue #1167: the tab with triage's living page: an operator reads its summary line on its card, a viewer its tone.
   "residents-pages.operator": () => draw("residents", { file: PAGES_FILE, read: withPage(RESIDENTS_READ) }),
   "residents-pages.viewer": () => draw("residents", { role: "viewer", file: PAGES_FILE, read: withPage(RESIDENTS_READ) }),

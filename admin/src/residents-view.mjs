@@ -301,7 +301,9 @@ export function residentsForRole(view, role) {
       page: residentPageHeadFor(row, operator ? "operator" : "viewer"),
       paused: row.paused ? { kind: row.paused.kind, at: row.paused.at, ...(operator ? { by: row.paused.by } : {}) } : null,
       lease: row.lease ? { host: row.lease.host, generation: row.lease.generation } : null,
-      segments: row.segments.map((seg) => segmentOf(seg, operator)),
+      // A row without its segments read is drawn with none, as an agent's is, never a page that throws: Overview draws
+      // every row it is handed since issue #1168.
+      segments: (Array.isArray(row.segments) ? row.segments : []).map((seg) => segmentOf(seg, operator)),
     };
   });
   return { state: view?.state ?? "none", unknown: Boolean(view?.unreadable), rows };

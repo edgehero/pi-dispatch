@@ -16,7 +16,9 @@ import { timelineSeed } from "../timeline-data.mjs";
  *     `firstRunState(...).applies`, and the overview's eight (`overviewNeeds`, `overviewWaiting`, `overviewActive`,
  *     `overviewSpend`, `overviewTimeline`, `overviewCaps`, `overviewWaitlists`, `overviewHosts`), drawn only while it does
  *     not. Every one of the eleven is on the page in both states, an empty panel hidden (`section[data-panel]:empty`), so
- *     the live stream moves a deployment from the checklist to the overview by swapping panels, with no reload.
+ *     the live stream moves a deployment from the checklist to the overview by swapping panels, with no reload;
+ *   - the residents (`overviewResidents`, issue #1168), under the four numbers, drawn wherever the triggers file
+ *     declares a resident, the first run's checklist or not: a resident needs no trigger and no job.
  *
  * THE ROLE RULE. A viewer reads counts, ids, hosts and why each job waits, in the worker's closed vocabulary: a
  * reason this console has no words for is still a word of that vocabulary (a newer worker's: the worker writes no
@@ -53,6 +55,7 @@ import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, do
 import { usd2 } from "../../panel.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
+import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
 import { NO_EXPLANATION, docsHref, queueErrorsOf } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -588,6 +591,34 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   const body = html`${head}${shown.length > 0 ? html`<ul class="rows">${shown.map((r) => r.pill)}</ul>` : null}${more}${notShown}${answering}${superseded}${need.clear ? ui.empty({ status: "ok", icon: "done", title: "All clear", body: NEEDS_EMPTY.body }) : null}${notes.map((n) => html`<p class="card__sub">${n}</p>`)}${dayLine(need.day, view)}${zero ? null : html`<p class="card__sub">${NEEDS_DEFINITION}</p>`}`;
   return ui.card({ title: "Needs you", body });
 });
+
+// ---- Residents ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Residents, under the four numbers (issue #1168, the OverviewResidents card): one chip per resident, a link to its
+ * page, with its state as a dot and a word, its open questions' count where it asks any, one line (for an operator its
+ * living page's summary, else its state's sentence, the Residents tab card's words) and its host; waiting on a person
+ * first, then problems, then by name, at most `OVERVIEW_RESIDENTS_MAX`, the rest counted once with a link to Residents
+ * (`overviewResidentsView`). Not drawn without a snapshot (every card says that already) or where the triggers file
+ * declares no resident; where the residents could not be read it says they are not known. Drawn while the first run's
+ * checklist stands in for the other cards too: a resident runs with no trigger and no job, so a deployment of residents
+ * alone, which the checklist never leaves, would otherwise never show one here. Live as every panel of the page is: the
+ * stream swaps it with the others.
+ */
+export function overviewResidents(view) {
+  if (!view?.data?.snapshot) return html``;
+  const v = overviewResidentsView(view);
+  if (v === null) return html``;
+  const residents = hrefTo(view, "residents", null, "fleet");
+  const end = html`<a class="link" href="${residents}">Open Residents</a>`;
+  if (!v.known) return ui.card({ title: "Residents", end, body: html`<p class="muted">${v.text}</p>` });
+  const chips = v.chips.map((c) => html`<li class="ov-r"><a class="ov-r__a" href="${hrefTo(view, "resident", { name: c.name }, "fleet")}"><span class="ov-r__top">${ui.dot(c.tone)}<b class="code">${c.name}</b><span class="ov-r__st">${c.word}</span>${c.asks > 0 ? html`<span class="ov-r__q">${plural(c.asks, "question")}</span>` : null}</span>${c.line === null ? null : html`<span class="ov-r__line">${c.line}</span>`}${c.host === null ? null : html`<span class="ov-r__host">${c.host}</span>`}</a></li>`);
+  const notes = [...(v.more > 0 ? [html`<a href="${residents}">+${count(v.more)} in Residents</a>`] : []), ...(v.unknown ? [OVERVIEW_RESIDENTS_UNKNOWN_TEXT] : []), ...(v.asksRead ? [] : [OVERVIEW_RESIDENTS_UNASKED_TEXT])];
+  // The order's first rule, said only where it orders a chip: those waiting on a person come first, so the first asks.
+  const waits = v.chips.length > 0 && v.chips[0].asks > 0;
+  const sub = `${count(v.total)} on ${v.hosts.length > 0 ? v.hosts.join(", ") : "hosts not known"}${waits ? ", waiting on a person first" : ""}`;
+  return ui.card({ title: "Residents", sub, end, body: html`<ul class="ov-rs">${chips}</ul>${notes.map((n) => html`<p class="card__sub">${n}</p>`)}` });
+}
 
 // ---- In line ---------------------------------------------------------------------------------------------------------------
 

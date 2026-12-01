@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-12-01T14:58:44Z",
-    "note": "Residents (#1167): ResidentsCompact, ResidentPage and ResidentPageStates are Built, drawn as the console renders them, and ResidentsScreen, ResidentDetail, ResidentsViewer and ResidentsPhone are redrawn from the same calmer layout: one summary or status line, each fact once, the living page first, the rest folded."
+    "at": "2026-12-01T17:30:43Z",
+    "note": "Residents on Overview (#1168): OverviewResidents is Built, drawn as the console renders it in its states, and OverviewScreen, OverviewAllClear and OverviewPhone draw its Residents card under the four numbers: one chip per resident, waiting on a person first."
   }
 }

@@ -29,8 +29,8 @@ BUILT, PLANNED, PROPOSED, DECIDE = "built", "planned", "proposed", "decide"
 WORD = {BUILT: ("ok", "done", "Built"), PLANNED: ("running", "clock", "Planned"), PROPOSED: ("idle", "edit", "Proposed"),
         DECIDE: ("attention", "attention", "Needs a decision")}
 STATUS = {
-    "OverviewScreen": (BUILT, "In main since #745."), "OverviewAllClear": (BUILT, "In main since #745."),
-    "OverviewPhone": (BUILT, "In main since #745."),
+    "OverviewScreen": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."), "OverviewAllClear": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."),
+    "OverviewPhone": (BUILT, "In main since #745; its Residents card since PR #1174 (#1168)."),
     "SetupScreen": (BUILT, "Built by PR #784 (#774). Bounded local setup; browser GitHub App creation remains open."),
     "RunsScreen": (BUILT, "In main since #746."), "RunsPhone": (BUILT, "In main since #746."),
     "ParkedPhone": (BUILT, "In main since #746."),
@@ -61,7 +61,8 @@ STATUS = {
     "ResidentPageStates": (BUILT, "Built by PR #1174 (#1167): the living page's states (#1164), an answer and Parked (#1166)."),
     "ResidentPageFlow": (PROPOSED, "#1164 and #1166: from page.json to an answer in /inbox (tracking: #1160)."),
     "ResidentsCompact": (BUILT, "Built by PR #1174 (#1167): one summary line, each fact once, the exchange pair drawn as a pair, the rest folded."),
-    "OverviewResidents": (PROPOSED, "#1168: one chip per resident (tracking: #1160)."),
+    # #1168 built Overview's Residents card, one chip per resident.
+    "OverviewResidents": (BUILT, "Built by PR #1174 (#1168): one chip per resident under the four numbers, waiting on a person first, then problems, then by name."),
     **{n: (BUILT, "#1136: the Residents tab of Fleet and one resident's page, with Pause, and Resume after Confirm. The entry stays read-only. Calmer since PR #1174 (#1167).") for n in ["ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"]},
     "SandboxesScreen": (BUILT, "Built by #771. Separate gateway attachment added by #754, off by default."),
     "SandboxWorkbench": (BUILT, "Built by #754, #792 and #793. Maintained-library tabs, splits and read-only watches."),

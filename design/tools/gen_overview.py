@@ -1,7 +1,11 @@
-"""Overview screens built on the Pulse kit: the problem state (fixture) and the all-clear state."""
+"""Overview screens built on the Pulse kit: the problem state (fixture) and the all-clear state, with the Residents
+card under the four numbers (#1168), which OverviewResidents draws in its states (gen_resident_page.py imports it)."""
 import datetime
+import json
+from pathlib import Path
 from pulse import *
 from fixture import DAY
+from gen_residents import TRIAGE, LABELER, STATE, TODAY, utc
 
 # The timeline's day is the fixture's (#1139), "8 October 2026", where it said another day.
 DATE = DAY.split(" ", 1)[1]
@@ -79,6 +83,7 @@ button.rt-run[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 @media (max-width: 760px){.rt-topline{gap:10px}.rt-projects{width:100%}.rt-views{margin-left:0;max-width:100%}.rt-views .seg button{padding:0 11px}.rt-toolbar{gap:10px}.rt-actions{margin-left:0;order:3;width:100%}.rt-toolbar form{flex:1 1 100%}.rt-toolbar input{width:160px}.rt-orientation{align-items:start;gap:6px}.rt-orientation strong{flex:1 1 100%;font-size:11px}.rt-help{font-size:11px}.rt-group{width:84px;padding:11px 8px 8px 0}.rt-preview{position:fixed;bottom:12px;top:auto;left:12px;right:12px;width:auto;max-width:none;max-height:50vh;overflow:auto;z-index:60}.rt-expanded{inset:0;border-radius:0;padding:12px}}
 """
 OVERVIEW_LOCAL_CSS += HISTORY_CSS
+# The Residents card's rules (#1168) join these below, where the card is drawn.
 HISTORY_NAV = f'<nav class="history-nav" aria-label="Run history"><a class="btn" href="#">Older</a><a class="btn" href="#">Newer</a><a class="btn" href="#">Return to now</a><span>{ISO_DATE} · UTC</span></nav>'
 
 PROJECTS = [("All", "31"), ("web", "13"), ("api", "4"), ("billing", "12"), ("ops", "2")]
@@ -192,6 +197,78 @@ def tl_card(rows):
     orientation = f'<div class="rt-orientation"><strong>{DATE}, 13:15 to 16:45 UTC</strong><span>UTC</span><span class="chip">Live</span></div><p class="rt-help">Drag to explore · Scroll sideways through time · Ctrl + wheel to zoom · Arrow keys to inspect runs</p>'
     return card("Runs by project", '<div class="run-timeline">' + topline + toolbar + orientation + timeline(rows) + '<div class="rt-footer"><p>Range read on the available sources.</p></div><details class="rt-list"><summary>Runs as a list</summary><p>Expand a dense project to inspect its individual runs in the timeline.</p></details></div>' + KEY, sub="left of now: what ran; right of now: what is in line", id_="p-timeline")
 
+# ---------------- Residents (#1168) ----------------
+# Overview's Residents card as the console draws it (`overviewResidents`), under the four numbers, and its own rules,
+# which the console pastes intact as OVERVIEW_RESIDENTS_CSS (admin/src/console/residents-css.mjs): one chip per
+# resident, a link to its page, one per row on a phone; the sentence with its tone's glyph as the residents' pages
+# draw it, since the overview serves none of their rules.
+RESIDENTS_CSS = """
+.ov-rs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ov-r { display: grid; min-width: 0; }
+.ov-r__a { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.ov-r__a:hover { background: var(--surface-3); }
+.ov-r__top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.ov-r__top .code, .ov-r__line .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.ov-r__st { font-size: 12px; color: var(--ink-muted); }
+.ov-r__q { margin-left: auto; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.ov-r__line { min-width: 0; }
+.ov-r__host { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.ov-rs + .card__sub { margin-top: var(--space-3); }
+.lp-line { display: inline-flex; align-items: flex-start; gap: 8px; min-width: 0; font-size: 13px; line-height: 19px; color: var(--ink); }
+.lp-line > span { min-width: 0; overflow-wrap: anywhere; }
+.lp-line .ic { flex: none; margin-top: 2px; color: var(--ink-muted); }
+.lp-line.tone-attention .ic { color: var(--attention-ink); }
+.lp-line.tone-ok .ic { color: var(--ok-ink); }
+.lp-line.tone-failed .ic { color: var(--failed-ink); }
+.lp-line.tone-refused .ic { color: var(--refused-ink); }
+.lp-line.tone-running .ic { color: var(--running-ink); }
+@media (max-width: 760px) { .ov-rs { grid-template-columns: minmax(0, 1fr); } }
+"""
+
+# The living page every residents card draws (`design/examples/resident-page.triage.json`): its summary and tone.
+PAGE = json.loads((Path(__file__).resolve().parent.parent / "examples" / "resident-page.triage.json").read_text())
+PAGE_GLYPH = {"ok": "done", "attention": "attention", "failed": "failed", "idle": "info"}
+ASKS = sum(1 for b in PAGE["blocks"] if b["type"] == "question")
+
+# Each line a chip says, in the Residents tab card's words (`stateSentence`): (tone, glyph, sentence).
+CRASH_LINE = ("failed", "failed", f"Stopped at {utc(TODAY, LABELER['stopped_at'])} after {LABELER['restart'][0] + 1} failures in "
+              f"{LABELER['restart'][1]} minutes. Resume starts it from its entry.")
+TRIAGE_LINE = ("running", "running", f"Running for {TRIAGE['uptime']} on {TRIAGE['host']}, beat {TRIAGE['beat']} ago.")
+TRIAGE_PAGE_LINE = (PAGE["tone"], PAGE_GLYPH[PAGE["tone"]], E(PAGE["summary"]))
+LABELER_RUNNING_LINE = ("running", "running", f"Running for 3h 0m on {LABELER['host']}, beat 31s ago.")
+UNKNOWN_LINE = ("attention", "attention", "Not known: Valkey did not answer the read of its status.")
+UNKNOWN_NOTE = "Valkey did not answer every read of the residents, so a resident marked Not known is one whose state is not known."
+
+
+def rchip(name, state, line, asks=0):
+    """One resident's chip (`overviewResidents`): a link to its page with its state as a dot and a word, how many
+    questions it asks, one line, and its host."""
+    tone, _, word = STATE[state] if state in STATE else ("attention", "attention", "Not known")
+    ltone, glyph, text = line
+    host = (TRIAGE if name == "triage" else LABELER)["host"]
+    q = f'<span class="ov-r__q">{asks} {"question" if asks == 1 else "questions"}</span>' if asks else ""
+    return (f'<li class="ov-r"><a class="ov-r__a" href="#"><span class="ov-r__top"><span class="dot tone-{tone}"></span><b class="code">{name}</b>'
+            f'<span class="ov-r__st">{word}</span>{q}</span><span class="ov-r__line"><span class="lp-line tone-{ltone}">{ic(glyph, "ic ic--sm")}<span>{text}</span></span></span>'
+            f'<span class="ov-r__host">{host}</span></a></li>')
+
+
+def residents_card(chips, id_="p-ov-residents", notes=()):
+    """The card (`ui.card` in its panel): its head with the count and the hosts (and that those waiting on a person come
+    first, where a chip asks), the chips, and the lines under them."""
+    waits = ", waiting on a person first" if any('class="ov-r__q"' in c for c in chips) else ""
+    head = (f'<div class="card__head"><h2>Residents</h2><span class="card__sub">2 on mini2{waits}</span>'
+            '<span class="end"><a class="link" href="#">Open Residents</a></span></div>')
+    foot = "".join(f'<p class="card__sub">{t}</p>' for t in notes)
+    return f'<section id="{id_}" data-panel><div class="card">{head}<ul class="ov-rs">{"".join(chips)}</ul>{foot}</div></section>'
+
+
+def residents_row(clear=False):
+    """The card on Overview, in the stack under the four numbers. With problems: labeler's crash loop comes before
+    triage, which runs; its living page and questions are OverviewResidents'. All clear: both run, by name."""
+    chips = ([rchip("labeler", "running", LABELER_RUNNING_LINE), rchip("triage", "running", TRIAGE_LINE)] if clear
+             else [rchip("labeler", "crash-loop", CRASH_LINE), rchip("triage", "running", TRIAGE_LINE)])
+    return f'<div class="stack">{residents_card(chips)}</div>'
+
 # ---------------- KPI cards ----------------
 REFUSED_ROW = f"""<li class="rowpill tone-refused">{ic('refused', 'ic ic--sm')}{tag('billing')}<span class="code">gh-e9a0</span><a class="rowpill__act" href="#">Open</a></li>"""
 RESIDENT_ROW = f"""<li class="rowpill tone-failed">{ic('box', 'ic ic--sm')}<b>labeler</b><span>resident in a crash loop</span><a class="rowpill__act" href="#">Resume</a></li>"""
@@ -291,7 +368,9 @@ def overview(clear=False):
     title = "Overview"
     sub = "All clear. 4 jobs running, nothing needs you." if clear else ""
     agent_writes = card("Agent writes today", '<p class="kpi"><b>3</b><span>confirmed applied writes</span></p><p class="card__sub">mini1, UTC today; local audit only</p><a class="link" href="#">Open this host’s agent audit history</a><p class="card__sub">The history includes earlier days. Incomplete evidence is labelled partial; unavailable is never zero.</p>', id_="p-agent-writes")
-    return shell("Overview", kpis + agent_writes + body, title, sub=sub, end=FILTERS, parked=0 if clear else 1)
+    return shell("Overview", kpis + residents_row(clear) + agent_writes + body, title, sub=sub, end=FILTERS, parked=0 if clear else 1)
+
+OVERVIEW_LOCAL_CSS += RESIDENTS_CSS
 
 if __name__ == "__main__":
     write("OverviewScreen", card_marker("Screens", 1520, 1440, "Overview with problems: what needs you, what is in line and on what it waits, runs by project"),
