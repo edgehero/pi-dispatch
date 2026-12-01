@@ -56,12 +56,13 @@ STATUS = {
     "DispatchersScreen": (PROPOSED, "#776, specs only. A resident decision container for dispatchers and forge starts are rejected; long LLM runs are deferred. Residents for operator code are a separate kind (#1136)."),
     "DispatcherScreen": (PROPOSED, "#776, specs only. Fresh decision containers and local read-only starts; adopting proposals always needs a person."),
     # Residents were the first use of DECIDE, then Planned while #1136 was built in five parts; the console is the last.
-    "ResidentPage": (PROPOSED, "#1164 its page, #1166 its questions, #1162 its Pages card, #1167 the rest (tracking: #1160)."),
-    "ResidentPageStates": (PROPOSED, "#1164 the page's states, #1166 an answer and Parked (tracking: #1160)."),
+    # #1167 built the resident page with its living page first (#1164, #1166) and its Pages card (#1162), and the calmer tab.
+    "ResidentPage": (BUILT, "Built by PR #1174 (#1167): its living page first (#1164), its questions (#1166) and its Pages card (#1162), the rest one line per kind or folded."),
+    "ResidentPageStates": (BUILT, "Built by PR #1174 (#1167): the living page's states (#1164), an answer and Parked (#1166)."),
     "ResidentPageFlow": (PROPOSED, "#1164 and #1166: from page.json to an answer in /inbox (tracking: #1160)."),
-    "ResidentsCompact": (PROPOSED, "#1167: each fact once, the rest folded (tracking: #1160)."),
+    "ResidentsCompact": (BUILT, "Built by PR #1174 (#1167): one summary line, each fact once, the exchange pair drawn as a pair, the rest folded."),
     "OverviewResidents": (PROPOSED, "#1168: one chip per resident (tracking: #1160)."),
-    **{n: (BUILT, "#1136: the Residents tab of Fleet and one resident's page, with Pause, and Resume after Confirm. The entry stays read-only.") for n in ["ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"]},
+    **{n: (BUILT, "#1136: the Residents tab of Fleet and one resident's page, with Pause, and Resume after Confirm. The entry stays read-only. Calmer since PR #1174 (#1167).") for n in ["ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsPhone"]},
     "SandboxesScreen": (BUILT, "Built by #771. Separate gateway attachment added by #754, off by default."),
     "SandboxWorkbench": (BUILT, "Built by #754, #792 and #793. Maintained-library tabs, splits and read-only watches."),
     "SandboxTerminal": (BUILT, "Built by #754, on its own gateway hostname. Attaches to an existing shell only."),

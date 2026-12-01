@@ -16,6 +16,7 @@ import { ALLOCATION_READ_MS, readProjectFleetRuns, readProjectView } from "../sr
 import { _setAllocationSeamsForTests } from "../src/insights-assembly.mjs";
 import { createFleetReader, HOST_HISTORY_READ_MS, RUN_MIRROR_READ_MS, RUN_MIRROR_UNREAD, TRIGGER_SKEW_READ_MS } from "../src/read-model.mjs";
 import { CAPACITY_OP_TIMEOUT_MS } from "@edgehero/pi-dispatch/capacity-records";
+import { ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
 import { QUESTION_GROUP_LIMITS } from "@edgehero/pi-dispatch/question-groups";
 import { downRedis, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
 import { handTime } from "./helpers/hand-time.mjs";
@@ -97,8 +98,14 @@ const READS = {
   triggerEditor: ["files", () => ({})],
   "fleet.sandboxCheck": ["files", () => ({ elsewhere: true })],
   "fleet.runTrigger": ["files", () => null],
-  // Issue #1136: a resident's page's own reads, files alone (`readResidentLocal`).
-  residentLocal: ["files", () => ({ block: "read", known: true, host: "build3", here: false })],
+  // Issue #1136: a resident's page's own reads, files alone (`readResidentLocal`); since issue #1167 its entry has
+  // pages, which another host keeps, so its page asks that host for them.
+  residentLocal: ["files", () => ({ block: "read", known: true, host: "build3", here: false, entryPages: {} })],
+  // Issue #1167: its living page and its questions' records, from Valkey, beside its files: a page whose table names a
+  // run, which the page then looks up (`runById`) to link it only where it exists.
+  "fleet.residentLivingPage": ["valkey", () => ({ read: { head: { tone: "ok", summary: "s", updatedAt: iso(60_000) }, readAt: iso(30_000), refusal: null, page: { version: 1, updatedAt: iso(60_000), tone: "ok", summary: "s", blocks: [{ type: "table", title: "Runs", columns: ["Run"], rows: [[{ job: "gh-7" }]] }] } }, questions: null })],
+  // Issue #1162: its pages, from the host that keeps them, over the artifacts channel, handed the page's deadline.
+  "fleet.residentPages": ["bound", () => ({ state: "none", host: "build3" })],
 };
 const kindOf = (name) => READS[name][0];
 
@@ -125,6 +132,9 @@ const BOUNDS = {
   projectView: asks(ALLOCATION_READ_MS, 2),
   triggerList: asks(SCHEDULE_ZONES_TIMEOUT_MS, 1),
   hostCapacity: asks(HOST_CAPACITY_TIMEOUT_MS, 1),
+  // A resident's pages from another host take the page's `within` and ask it first for the whole deadline (whether that
+  // host's worker runs), then for the manifest's own bound.
+  "fleet.residentPages": [ARTIFACTS_READ_MS, (name, host, opts) => opts?.within?.(Infinity), Infinity],
 };
 
 /**
@@ -302,7 +312,8 @@ const CASES = [
   { page: "parked" }, { page: "answer-rules" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "insights-flows" },
   { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" },
-  { page: "residents" }, { page: "resident", qs: "name=triage" },
+  // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
+  { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   { page: "trigger", qs: "index=0" }, { page: "triggers" }, { page: "trigger-check" }, { page: "trigger-add" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
@@ -438,6 +449,9 @@ test("each read that takes a bound is handed what is left of the page's deadline
     { read: "fleet.triggerSkew", page: "trigger", qs: "index=0", after: "fleet.snapshot" },
     { read: "fleet.runsPage", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: recovered.answers }, { read: "fleet.runById", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: recovered.answers, nth: 1 },
     { read: "fleet.runsWindow", page: "run", qs: "id=gh-1", after: "fleet.runById", answers: refusedRun.answers, own: D },
+    // Issue #1167: a resident's run check after its living page, and its pages from another host after its files.
+    { read: "fleet.runById", page: "resident", qs: "name=triage", after: "fleet.residentLivingPage" },
+    { read: "fleet.residentPages", page: "resident", qs: "name=triage", after: "residentLocal", own: D },
   ];
   for (const { read, page, qs = "", after = null, answers = {}, nth = 0, own = BOUNDS[read][0] } of handoffs) {
     const what = `${page}: ${read}${nth ? ", the related run's" : ""}`;
@@ -628,7 +642,9 @@ test("each load has its own deadline: a second one, and a live one, start with t
 const STARTS = {
   // What needs nothing from another read of the load.
   "fleet.snapshot": [0], "fleet.parkedCount": [0], "fleet.transcriptMeta": [0], "fleet.inbox": [0], "fleet.runById": [0], "fleet.runsPage": [0], "fleet.runsWindow": [0],
-  hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0],
+  hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0], "fleet.residentLivingPage": [0],
+  // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
+  "fleet.residentPages": [1],
   // What takes the snapshot.
   setup: [1], modelsView: [1], connections: [1], projectView: [1], triggerList: [1], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1],
   // What is keyed on a run's record.

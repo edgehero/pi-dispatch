@@ -7,8 +7,11 @@
  * written in a temp folder by the worker's own writers and read by its own readers (`readResidentLocal`).
  */
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { residentQuestionId } from "../../../worker/src/question-record.mjs";
+import { judgeResidentPage, residentPageQuestions } from "../../../worker/src/resident-page.mjs";
+import { keepResidentPages } from "../../../worker/src/resident-pages.mjs";
 import { makeResidentAudit } from "../../../worker/src/resident-records.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -148,11 +151,17 @@ const ELSEWHERE_READ = Object.freeze({
   unreadable: null,
 });
 
+/** Issue #1167: triage paused by a person a few minutes ago, its pause stored. */
+const PAUSED_READ = Object.freeze({
+  residents: [{ ...RESIDENTS_READ.residents[0], status: status({ state: "paused", reason: "paused", segment: null, heartbeatAgeMs: null, exchange: "labeler" }), paused: { by: "ops", at: iso(NOW - 6 * MIN), kind: "person" } }, RESIDENTS_READ.residents[1]],
+  unreadable: null,
+});
+
 /**
  * A deployment folder with the triggers file, and a resident's own files on its host written by the worker's writers;
  * with `egressLost`, labeler's audit row for the check that found its grant not holding.
  */
-function world(file = RESIDENTS_FILE, { egressLost = false } = {}) {
+function world(file = RESIDENTS_FILE, { egressLost = false, kept = null } = {}) {
   const dir = tempDir("residents-goldens-");
   const triggersPath = join(dir, "triggers.json");
   writeFileSync(triggersPath, `${JSON.stringify(file, null, 2)}\n`);
@@ -172,20 +181,60 @@ function world(file = RESIDENTS_FILE, { egressLost = false } = {}) {
     at = NOW - 90_000;
     audit.append({ event: "egress-lost", name: "labeler", by: "build3", segment: 9, reason: "grant-unreadable", kind: "blocked", generation: 3 });
   }
-  return { triggersPath, logsDir, residentsDir };
+  // Issue #1167: triage's pages kept on build3 by the worker's own reader, from a /pages folder it wrote.
+  const artifactsDir = join(dir, "artifacts");
+  if (kept !== null) {
+    const pages = join(residentsDir, "triage", "pages");
+    mkdirSync(pages, { recursive: true });
+    writeFileSync(join(pages, "overview.html"), `<!doctype html><title>Overview</title><p>${"Sorted today. ".repeat(1200)}</p>`);
+    writeFileSync(join(pages, "decisions.html"), `<!doctype html><title>Decisions</title><p>${"Why each issue went where it went. ".repeat(260)}</p>`);
+    keepResidentPages({ dir: pages, artifactsDir, name: "triage", limits: { maxFiles: kept, maxFileBytes: 1 << 20, maxTotalBytes: 4 << 20 }, now: () => NOW - 9 * MIN });
+  }
+  return { triggersPath, logsDir, residentsDir, artifactsDir };
 }
 
-async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false } = {}) {
-  const w = world(file, { egressLost });
+// ── Issue #1167: a resident's living page, its questions and its pages ─────────────────────────────────────────────────
+
+/** The block with triage's living page and questions switched on (a version 15 file), reading acme/api, whose items its page names. */
+export const PAGES_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, reads: { triggers: ["nightly-tidy"], repos: ["github:acme/web", "github:acme/api"] }, pages: { maxFiles: 10, questions: true } } } });
+
+/** Triage as a decision pool (issue #1163): five decision models and one chat model, all on OpenRouter. */
+const POOL_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, models: ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/openai/gpt-5-mini"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, egress: ["openrouter.ai"] } } });
+
+/** The design's example page (`design/examples/resident-page.triage.json`), judged by the worker's own reader. */
+const EXAMPLE = judgeResidentPage(readFileSync(new URL("../../../design/examples/resident-page.triage.json", import.meta.url)), { questions: true });
+const [ROUTE, REPRO] = residentPageQuestions(EXAMPLE.page);
+const LIVE_HEAD = Object.freeze({ head: EXAMPLE.head, readAt: iso(NOW - 58_000), refusal: null });
+/** A newer page refused as too big a minute ago, the last good one kept; and a page last changed twelve minutes ago. */
+const REFUSED_HEAD = Object.freeze({ head: EXAMPLE.head, readAt: iso(NOW - 19 * MIN), refusal: { reason: "page-too-big", at: iso(NOW - 60_000) } });
+const STALE_HEAD = Object.freeze({ head: EXAMPLE.head, readAt: iso(NOW - 12 * MIN), refusal: null });
+
+/** A question record of the page's block `q`, as the worker's store keeps it. */
+const record = (q, over = {}) => ({ id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, ...(q.choices ? { choices: q.choices } : {}), generation: 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 25 * MIN, expiresAt: NOW + 30 * 24 * HOUR, runs: [], text: q.question, ...(q.item ? { item: q.item } : {}), ...over });
+const OPEN_RECORDS = new Map([[ROUTE.key, record(ROUTE)], [REPRO.key, record(REPRO)]]);
+/** Route answered by ops and in triage's /inbox; needs-repro approved and waiting for triage. */
+const ANSWERED_RECORDS = new Map([
+  [ROUTE.key, record(ROUTE, { state: "claimed", answer: { decisionId: "c-1", actor: { kind: "operator", id: "h" }, by: "ops", choice: "review", text: "", at: NOW - 3 * MIN, delivered: { seq: 1, at: NOW - 3 * MIN + 2000 } } })],
+  [REPRO.key, record(REPRO, { state: "answered", answer: { decisionId: "c-2", actor: { kind: "operator", id: "h" }, by: "ops", decision: "approve", text: "", at: NOW - 2 * MIN } })],
+]);
+
+/** What the read model's `residentLivingPage` answers for triage: its full page and its records. */
+const living = (head = LIVE_HEAD, records = OPEN_RECORDS) => async () => ({ read: { ...head, page: EXAMPLE.page }, questions: { records } });
+
+/** The snapshot's read with triage's page head on its row (`readResidents`' `page`). */
+const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
+
+async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null } = {}) {
+  const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
   const parsed = parsePageQuery(page, ["host", "resident"].includes(page) ? new URLSearchParams({ name: page === "host" ? "build3" : name }) : "");
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
-    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0 },
+    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}) },
     killSwitchPlan: () => null,
-    residentLocal: (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, selfHost, operator, now: NOW }),
+    residentLocal: (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, now: NOW }),
     hostCapacity: async () => null,
   };
   const data = await loadPageData(page, parsed.query, deps, { role });
@@ -249,6 +298,28 @@ export const RESIDENTS_DRAW = Object.freeze({
   "residents-needs-more.viewer": () => draw("residents", { role: "viewer", read: NEEDS_MORE_READ }),
   "overview-residents-more.operator": () => draw("overview", { read: NEEDS_MORE_READ, over: QUIET_DAY }),
   "overview-residents-more.viewer": () => draw("overview", { role: "viewer", read: NEEDS_MORE_READ, over: QUIET_DAY }),
+  // Issue #1167: the tab with triage's living page: an operator reads its summary line on its card, a viewer its tone.
+  "residents-pages.operator": () => draw("residents", { file: PAGES_FILE, read: withPage(RESIDENTS_READ) }),
+  "residents-pages.viewer": () => draw("residents", { role: "viewer", file: PAGES_FILE, read: withPage(RESIDENTS_READ) }),
+  // Its page live, with two questions waiting on a person and its two pages kept; a viewer reads its state, its time
+  // and its questions' fixed words, and the same Pages card.
+  "resident-page.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10 }),
+  "resident-page.viewer": () => draw("resident", { role: "viewer", file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10 }),
+  // One answered and in its /inbox, one answered and waiting for triage: who answered what, and when.
+  "resident-page-answered.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10 }),
+  // Paused by a person: its page as of the stop, its answer waiting for it to start.
+  "resident-page-stopped.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(PAUSED_READ), livingPage: living(LIVE_HEAD, ANSWERED_RECORDS), kept: 10 }),
+  // A newer page refused for its size: the reason, and the last good page.
+  "resident-page-refused.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ, REFUSED_HEAD), livingPage: living(REFUSED_HEAD), kept: 10 }),
+  // Running, and no new page for twelve minutes.
+  "resident-page-stale.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ, STALE_HEAD), livingPage: living(STALE_HEAD), kept: 10 }),
+  // Switched on, no page published yet; and Valkey did not answer the page's read. Never blank.
+  "resident-page-none.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ, { absent: true }), livingPage: async () => ({ read: { absent: true }, questions: null }), kept: 10 }),
+  "resident-page-unknown.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ, { unreadable: "ETIMEDOUT" }), livingPage: async () => ({ read: { unreadable: "ETIMEDOUT" }, questions: null }), kept: 10 }),
+  // The host that keeps them keeps no file (PI_ARTIFACTS_MAX_FILES=0): none kept, and its living page still works.
+  "resident-pages-none-kept.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 0 }),
+  // A decision pool: five decision models and one chat model on openrouter, folded, each with its input rate.
+  "resident-pool.operator": () => draw("resident", { file: POOL_FILE }),
 });
 
 /** The states' names, in the order `panel-goldens.mjs` draws them. */

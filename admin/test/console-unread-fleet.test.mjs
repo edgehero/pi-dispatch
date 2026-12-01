@@ -362,6 +362,9 @@ const MARKS = Object.freeze({
     ["the triggers file", { residentLocal: { block: "unreadable", code: "EACCES" } }],
     ["its feed copy on its host", { residentLocal: { block: "read", known: true, here: true, feed: { lines: null, unreadable: "EACCES" } } }],
     ["its audit rows on its host", { residentLocal: { block: "read", known: true, here: true, feed: { lines: [] }, audit: { rows: null, unreadable: "EACCES" } } }],
+    // Issue #1167: its living page, and its questions' records, where Valkey did not answer them (Its page says so).
+    ["its living page", { residentLiving: { unreadable: true, unknown: false, questionsUnread: false, view: null, questions: [] } }],
+    ["its questions' records", { residentLiving: { unreadable: false, unknown: false, questionsUnread: true, view: { blocks: [] }, questions: [] } }],
   ],
   setup: [
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],

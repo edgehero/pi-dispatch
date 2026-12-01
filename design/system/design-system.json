@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-11-30T19:36:25Z",
-    "note": "Residents (#1160): the cards now name the issues that build them (#1162, #1164 to #1168), use #1162's pages folder, deliver answers into /inbox as a steer message, and show #1162's Pages card."
+    "at": "2026-12-01T14:58:44Z",
+    "note": "Residents (#1167): ResidentsCompact, ResidentPage and ResidentPageStates are Built, drawn as the console renders them, and ResidentsScreen, ResidentDetail, ResidentsViewer and ResidentsPhone are redrawn from the same calmer layout: one summary or status line, each fact once, the living page first, the rest folded."
   }
 }

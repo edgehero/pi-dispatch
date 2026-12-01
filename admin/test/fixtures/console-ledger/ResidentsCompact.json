@@ -1,0 +1,23 @@
+{
+  "card": "ResidentsCompact",
+  "pr": 1167,
+  "words": "12bfbcfe36d545f1e8f6b3ee5d9e2af3725a77a0724e1cc6f03c2a0925333e44",
+  "elements": [
+    {"el":"p-rs-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsTabs","golden":["panels/residents-pages.operator"],"shows":["Fleet views","aria-current=\"page\""]},
+    {"el":"p-rs-summary","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsSummary","golden":["panels/residents-pages.operator"],"shows":["residents on build3","settled today"]},
+    {"el":"p-rs-needs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsNeeds","golden":["panels/residents-question.operator"],"shows":["Needs a look"]},
+    {"el":"p-rs-list","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsList","golden":["panels/residents-pages.operator"],"shows":["share one exchange","rc-arrow"]},
+    {"el":"p-rs-states","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsStates","golden":["panels/residents-pages.operator"],"shows":["Every state a resident can show"]},
+    {"el":"The Residents tab, calmer (#1167): one summary line, each fact said once, and the two residents of one exchange drawn as a pair. Drawn as the console renders it, ResidentsScreen's page.","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#PAGES","holds":"/fleet/residents","golden":["residents.operator"],"shows":"Long-running services you reviewed"},
+    {"el":"**What changed.**","kind":"readme","status":"new","source":"admin/src/console/panels/residents.mjs#residentsSummary","reason":"the heading of the changes below; each is held by the code it names"},
+    {"el":"**One summary line** in place of four number cards for two residents.","kind":"readme","status":"new","panel":"p-rs-summary","source":"admin/src/console/panels/residents.mjs#residentsSummary","golden":["panels/residents-pages.operator"],"shows":["residents on build3","running","settled today"]},
+    {"el":"**Needs a look** says each problem once; the card's hold chip, spend bar and keys note, which said triage's spent hold again, are gone.","kind":"readme","status":"new","panel":"p-rs-needs","source":"admin/src/console/panels/residents.mjs#residentNeeds","holds":"HOLD_SPENT_TEXT","golden":["panels/residents-pages.operator"],"shows":"spent its $4.00 day hold: it runs without its model key until 00:00 UTC"},
+    {"el":"**The pair** is drawn as one, with an arrow.","kind":"readme","status":"new","panel":"p-rs-list","source":"admin/src/console/panels/residents.mjs#residentGroups","holds":"pair","golden":["panels/residents-pages.operator"],"shows":["share one exchange","rc-arrow"]},
+    {"el":"**Each card** says what the resident does now: its page's summary line, or one sentence of its state.","kind":"readme","status":"new","panel":"p-rs-list","source":"admin/src/console/panels/residents.mjs#residentsList","golden":["panels/residents-pages.operator"],"shows":["rc-page","Sorting stopped at 14:52: today","rc-say","Running for 3h 0m on build3, beat 18s ago."]},
+    {"el":"**Resume** opens under the cards, never between Needs a look and the card it resumes.","kind":"readme","status":"new","source":"admin/src/console/resident-actions.mjs#RESIDENT_ACTIONS","golden":["panels/residents-question.operator"],"shows":"<div class=\"stack\" data-slot-after><section id=\"p-rs-needs\" data-panel>","reason":"the confirm slot opens after the slot-after stack of Needs a look and the cards; the preview is the action's own"},
+    {"el":"**Every state** is folded.","kind":"readme","status":"new","panel":"p-rs-states","source":"admin/src/console/panels/residents.mjs#residentsStates","golden":["panels/residents-pages.operator"],"shows":["lp-fold--card","Every state"]},
+    {"el":"**The server provides.** What ResidentsScreen reads: each resident's living page head (its summary line, tone and counts) among it.","kind":"provides","status":"new","source":"admin/src/residents-view.mjs#residentPageHeadFor","holds":"summary"},
+    {"el":"**Who sees what.** As ResidentsScreen; a viewer's card shows the page's tone and time, not its words.","kind":"readme","status":"new","panel":"p-rs-list","source":"admin/src/console/panels/residents.mjs#PAGE_TONE_VIEWER","holds":"Its page asks for a look.","golden":["panels/residents-pages.viewer"],"shows":["Its page asks for a look.","updated"]},
+    {"el":"**Fixture note.** triage and labeler are the fixture, as on ResidentsScreen. Sample: triage's page line.","kind":"sample","status":"illustrative","reason":"Sample values of the design's fixture; the goldens draw the console's canned residents and the example page."}
+  ]
+}

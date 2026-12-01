@@ -13,11 +13,15 @@ for (const [card, css, page] of [
   ["FleetPartPaused", FLEET_DESIGN_CSS, "fleet"],
   ["HostDetail", HOST_DETAIL_CSS, "host"],
   ["VenueDetail", VENUE_DETAIL_CSS, "venue"],
-  // Issue #1136: the Residents tab's three cards share one sheet; a resident's page draws its own rules, then the tab's.
+  // Issue #1136, calmer since issue #1167: the Residents tab's four cards share one sheet, and a resident's page's three
+  // cards another, each drawn as the console renders it.
   ["ResidentsScreen", RESIDENTS_DESIGN_CSS, "residents"],
   ["ResidentsViewer", RESIDENTS_DESIGN_CSS, "residents"],
   ["ResidentsPhone", RESIDENTS_DESIGN_CSS, "residents"],
+  ["ResidentsCompact", RESIDENTS_DESIGN_CSS, "residents"],
   ["ResidentDetail", RESIDENT_CSS, "resident"],
+  ["ResidentPage", RESIDENT_CSS, "resident"],
+  ["ResidentPageStates", RESIDENT_CSS, "resident"],
 ]) {
   test(`${card}: the page includes its published card rules, confined to its own page`, () => {
     const source = readFileSync(new URL(`../../design/system/components/${card}/preview.html`, import.meta.url), "utf8");

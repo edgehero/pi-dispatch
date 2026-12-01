@@ -1381,7 +1381,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { ADD_NOT_SENT_WHY, addNeverLeft, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
-import { readResidentsView } from "./residents-view.mjs";
+import { readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
@@ -7176,6 +7176,16 @@ export function createFleetReader(
       } catch {
         return { state: "unreadable" };
       }
+    },
+    // A resident's living page for its own page (issue #1167): the full page from Valkey (`readResidentLivingPage`,
+    // judged again by this release), and where it asks questions their records, by the page's keys, in one more read
+    // (`readResidentQuestions`). `{ read, questions }`, `questions` null where the page holds none or was not read, else
+    // `{ records }` or `{ unreadable }`. Each read is bounded by `boundMs`, which a page hands from its deadline. Never
+    // throws.
+    async residentLivingPage(name, { boundMs = FLEET_READ_TIMEOUT_MS } = {}) {
+      const read = await readResidentLivingPage(redis, name, { boundMs });
+      const asks = Array.isArray(read?.page?.blocks) && read.page.blocks.some((b) => b?.type === "question");
+      return { read, questions: asks ? await readResidentQuestions(redis, name, read.page, { boundMs }) : null };
     },
     // The kill switch (issue #642): ONE funnel with the tools' `killSwitchSet`, so a resume across two disagreeing
     // Valkeys is refused here too. Returns `killSwitchSet`'s shape: `{ refused }`, or `{ results: [{ url, shown, res }],

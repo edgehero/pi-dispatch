@@ -331,8 +331,9 @@ last read. A file the worker did not change is not read again, so a resident wit
 minute.
 
 A console serves a kept page at `/api/artifact?resident=<name>&name=<file>` (with `&host=<host>` for a page another host
-keeps), to a person who signs in, an operator or a viewer alike; an agent token reads none. No console page lists or
-links a resident's pages: open one by that address. An HTML page opens as a page only where the console's host sets
+keeps), to a person who signs in, an operator or a viewer alike; an agent token reads none. The resident's page lists
+them in its Pages card, each with its time and size and opened by that address, and says "None kept" where the host
+that keeps them keeps no file ([In the console](#in-the-console)). An HTML page opens as a page only where the console's host sets
 `PI_ARTIFACTS_RENDER_HTML=1`, under a policy that runs no script and loads nothing
 ([artifacts](artifacts.md#on-the-console)). Asked for a page that a worker of an earlier release keeps, the console
 answers that the host runs an earlier version.
@@ -388,8 +389,9 @@ never served as a file, so none of the resident's markup, styles or scripts is e
 The page in Valkey keeps the time the worker first read it. A console's state (`/api/state`) carries each resident
 row's page head, and only for a name in its residents block: its tone, its own time, the time the worker read it, its
 counts per kind and, after a refusal, the reason; an operator's row also carries its summary, a viewer's never any of
-the resident's words, and an agent token's only the counts, times and tone. No console page draws the page or its
-blocks. The key is kept 35 days from its last write (a page that stays the same is written again once a day while the
+the resident's words, and an agent token's only the counts, times and tone. The resident's page draws the whole page
+first, as Its page ([In the console](#in-the-console)), and each resident's card on the Residents tab its summary line.
+The key is kept 35 days from its last write (a page that stays the same is written again once a day while the
 resident runs) and deleted when the entry or its `pages` goes.
 
 ## Its questions
@@ -475,19 +477,21 @@ given go with it and the numbers go on: a counter left behind starts again at 1 
 ## Before a start
 
 Each start is judged again. A refused resident shows `refused` with one of these reasons and waits (5 seconds, then
-longer, at most a minute between tries). [Reasons](reasons.md#resident-refusal-reasons) says what each means.
+longer, at most a minute between tries). [Reasons](reasons.md#resident-refusal-reasons) says what each means. The
+console says the same of a refused resident, on its card and its page, to an operator.
 
 | Reason | What to do |
 |---|---|
 | `credentials-not-built` | A worker of an earlier release refused credentials it does not run: run this release on the entry's worker |
 | `egress-host-not-allowed` | Add the host to `egress-allowlist.conf`, or remove it from `egress` |
+| `egress-provider-host` | A writer may not reach a model provider's host: remove that host from `egress` |
 | `private-endpoint-unknown` | Declare the endpoint in `private-endpoints.json` |
 | `size-above-max` | Lower `memory` or `cpus`, or raise `PI_RESIDENT_MAX_MEMORY` or `PI_RESIDENT_MAX_CPUS` |
 | `project-unknown` | Add the project to the projects file |
 | `folder-overlap`, `folder-unreadable` | Keep its folder and exchange directories apart from the deployment's folders, the stores no local job may use (the subscription store, the kept sandboxes, the envelope's folder), the artifacts store, the settings file's folder, every trigger's folder and skills folder, and every other resident's |
 | `host-budget` | Free room on this host: one job of the default size must still fit beside it |
 | `egress-off` | Residents need the egress policy: remove `PI_EGRESS=0` |
-| `egress-not-ready` | `pi-dispatch up`, then `pi-dispatch egress render` and the reload it prints |
+| `egress-not-ready` | Run `pi-dispatch up`, then `pi-dispatch egress render` and the reload it prints |
 | `image-capability`, `image-missing` | Build the image from this release's job image, on this host, and pin its digest |
 | `venue-unsupported` | Add the venue to `PI_BACKENDS` |
 | `history-unwritable`, `residents-dir-unwritable` | Let the worker write its logs folder and `PI_RESIDENTS_DIR` |
@@ -566,18 +570,43 @@ pause flag the worker cannot read starts nothing.
 ### In the console
 
 Residents is a tab of Fleet (`/fleet/residents`), and each resident has its own page (`/fleet/resident?name=triage`).
-The tab shows how many residents the triggers file declares and of which kind, how many run now, today's spend against
-the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2,
-an egress grant a check found not holding with what it reaches meanwhile, an egress proxy no check has read for more
-than a minute (two of its worker's checks; its card says it from the first), a worker name two workers carry with "give
-each host its own `PI_WORKER_NAME`", questions it asks on its page, a spent hold of one that runs) and
-one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
-today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, since
-when and what it reaches meanwhile where a check found its egress grant not holding, since when no check could read its
-egress proxy where none could, who holds its lease where it runs elsewhere, and Pause or Resume. A resident's page adds
-its newest segments and how each settled, what it holds, its
-egress hosts, its entry as read-only text, and on its own host its lifecycle feed copy and its audit rows (a console on another host
-names the host that has them). Overview's Needs you counts the same residents to fix, each need its own row, with Open
+Each says a fact once and folds the rest.
+
+The tab opens with one summary line: how many residents the triggers file declares and on which hosts, how many run
+now, today's money settled against the day holds, and what residents reserve from the hosts' budgets. **Needs a look**
+is the one place it says a problem: a crash loop, a refusal, an exit 2, an egress grant a check found not holding with
+what it reaches meanwhile, an egress proxy no check has read for more than a minute (two of its worker's checks; its
+page says it from the first), a worker name two workers carry with "give each host its own `PI_WORKER_NAME`",
+questions it asks on its page, and a spent hold of one that runs, in that order, each with its one action. Then each
+resident has a card, the two residents of one exchange side by side with an arrow between: its state, its purpose,
+its living page's summary line where it keeps one (a viewer reads the page's tone and time instead), or one sentence of
+its state ("Stopped at 15:21 UTC after 6 failures in 10 minutes. Resume starts it from its entry."; a crash loop
+whose pause is not stored yet says its worker keeps it stopped while it stores one; a refusal names what to fix, as the
+table in [Before a start](#before-a-start) does; a lease another worker holds names that worker), **Open**, and
+**Pause** or, over a stored pause, **Resume**. Resume's preview opens under the cards, never between Needs a look and
+the card. What each state means is folded at the bottom.
+
+A resident's page opens with one status line: its segment, its beat, its restarts and today's money (a spent hold said
+here once), and where its state holds it, the sentence that says what. Then:
+
+- **Its page**: its living page, its state said whenever it is not live (not switched on, none yet, refused with the
+  reason beside the last good page, stale after ten minutes with no new page while it runs, stopped, not known). An
+  operator reads its summary with its tone, its numbers, its questions ("Waiting on you", each with its cue's fixed
+  words, what it is about and its answer forms; once answered, who answered what and when, and whether it is in the
+  resident's `/inbox` or waits for it), then its tables, lists and text in its own order. An item links to its forge only
+  for a repository the entry `reads`, and a run only where that run exists. A viewer reads its tone, its time and its
+  questions' fixed words; an agent token its counts.
+- **What it gets**, one line per kind: its image and command (an operator's), where it runs and what it reserves, who
+  holds its lease; its models, each with its input rate from pi's catalog (more than two folded as "5 decision models
+  and 1 chat model on openrouter"), and its keys by name, or its forge credential; what it reaches, with a grant a check
+  found not holding or a proxy no check could read beside it; what it reads; its exchange; its pages.
+- **Segments**: when each started, how long it lasted, why it ended (an operator's) and what it settled; how a segment
+  settles is said once, under the table.
+- **Pages**: the files it keeps in `/pages`, each with its time and size, opened through the console.
+- **More**, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, the files on its own host
+  alone (a console on another host names the host that has them).
+
+Overview's Needs you counts the same residents to fix, each need its own row, with Open
 to the resident's page (Resume, for an operator on a console that takes changes, over a crash loop's or an exit 2's
 stored pause); a resident's question counts among its questions instead, and a spent hold, which only Needs a look
 names, is not counted. An egress fact comes from the resident's status, so neither list names one from a status that is

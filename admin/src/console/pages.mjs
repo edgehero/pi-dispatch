@@ -67,8 +67,8 @@ import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendDescription } from "./panels/spend.mjs";
-import { fleetTabs, residentAudit, residentBeatKpi, residentEgress, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentTabs, residentTitleEnd, residentsCount, residentsList, residentsNeeds, residentsReserved, residentsRunning, residentsSpend, residentsStates, residentsTabs, residentsViewer } from "./panels/residents.mjs";
-import { readResidentLocal, residentNameRefusal } from "../residents-view.mjs";
+import { fleetTabs, residentGets, residentLivingPage, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
+import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView } from "../residents-view.mjs";
 import { errorPage, forbiddenContent, peopleOnlyContent } from "./error-pages.mjs";
 import {
   auditLog,
@@ -218,8 +218,10 @@ const PAGE_PANELS = Object.freeze({
   ...SPEND_PANELS,
   fleet: [["p-fleet-tabs", () => fleetTabs("fleet")], ["p-fleetbar", fleetBar], ["p-queues", fleetQueues], ["p-active", fleetActive], ["p-held", fleetHeld], ["p-failed", fleetFailed], ["p-delayed", fleetDelayed], ["p-schedules", fleetSchedulers], ["p-hosts", fleetHosts], ["p-doctor", fleetDoctor], ["p-venues", fleetVenues]],
   // Issue #1136: the Residents tab, and one resident's page (`panels/residents.mjs`).
-  residents: [["p-rs-tabs", residentsTabs], ["p-rs-viewer", residentsViewer], ["p-rs-count", residentsCount], ["p-rs-running", residentsRunning], ["p-rs-spend", residentsSpend], ["p-rs-reserved", residentsReserved], ["p-rs-needs", residentsNeeds], ["p-rs-list", residentsList], ["p-rs-states", residentsStates]],
-  resident: [["p-rd-tabs", residentTabs], ["p-rd-segment", residentSegmentKpi], ["p-rd-spend", residentSpendKpi], ["p-rd-beat", residentBeatKpi], ["p-rd-restarts", residentRestartsKpi], ["p-rd-segments", residentSegments], ["p-rd-feed", residentFeed], ["p-rd-holds", residentHolds], ["p-rd-egress", residentEgress], ["p-rd-entry", residentEntry], ["p-rd-audit", residentAudit]],
+  // Issue #1167: one summary line in place of four number cards, and one status line on a resident's page; its living
+  // page first (issue #1164, #1166), what it gets one line per kind, its pages (issue #1162), and the rest folded.
+  residents: [["p-rs-tabs", residentsTabs], ["p-rs-viewer", residentsViewer], ["p-rs-summary", residentsSummary], ["p-rs-needs", residentsNeeds], ["p-rs-list", residentsList], ["p-rs-states", residentsStates]],
+  resident: [["p-rd-tabs", residentTabs], ["p-lp-status", residentStatus], ["p-lp-page", residentLivingPage], ["p-lp-segments", residentSegments], ["p-lp-gets", residentGets], ["p-lp-pages", residentPagesCard], ["p-lp-more", residentMore]],
   host: [["p-hoststate", hostState], ["p-hostjobs", hostJobs], ["p-hostsandboxes", hostSandboxes], ["p-hostbudget", hostBudget], ["p-hostcap", hostCapacity], ["p-hostrow", hostRow], ["p-hostdoctor", hostDoctor]],
   venue: [["p-venue", venueSummary], ["p-venue-serves", venueServes], ["p-venue-hosts", venueHosts], ["p-venue-props", venueProperties], ["p-venue-fix", venueFix], ["p-venue-compare", venueCompare]],
   config: [["cf-navigation", configNavigation], ["cf-settings", configSettings], ["cf-triggers", configTriggers], ["cf-pause-windows", configPauseWindows], ["cf-scoped-limits", configScopedLimits], ["cf-projects", configProjects], ["cf-files", configFiles], ["cf-unset", configUnset], ["cf-mcp-servers", configMcp], ["cf-packages", configPackages], ["cf-secret-profiles", configSecretProfiles], ["cf-secret-bundles", configSecretBundles]],
@@ -262,9 +264,10 @@ const PAGE_HEADLINES = Object.freeze({ overview: overviewHeadline, run: runHeadl
  * How a screen's panels are laid out (issue #737), for a screen whose cards stand in a grid rather than one under
  * another: a list of wrappers, each `{ cls, items, slotAfter }`, an item a panel id or a wrapper inside it. `cls` is the
  * bundle's layout class (`cols`, two columns, the second the side column; `stack`, a column of cards; `cards-4`, four
- * cards in a row). `slotAfter` marks a wrapper that is a GRID of cards: the script puts the confirm slot after the
- * wrapper rather than after the card whose form opened it, since a slot inside the grid would take one of its cells
- * (`data-slot-after`, `script.mjs` `slotAnchor`). A `stack` is no such grid: there the slot stays under its card.
+ * cards in a row). `slotAfter` marks a wrapper the confirm slot opens after, rather than after the card whose form
+ * opened it (`data-slot-after`, `script.mjs` `slotAnchor`): a GRID of cards, where a slot inside would take one of its
+ * cells, and the Residents tab's stack of Needs a look and the cards (issue #1167), so a Resume opened from either
+ * previews under the cards, never between them. In any other `stack` the slot stays under its card.
  *
  * A screen without a layout draws its panels one under another in `PAGE_PANELS`' order. A layout names every panel of
  * its screen exactly once (checked as this module loads), so no panel is drawn twice or lost.
@@ -283,8 +286,10 @@ const PAGE_LAYOUT = Object.freeze({
   trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-kinds", "p-trigger-change"] }] }],
   "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
-  residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer"] }, { cls: "cards-4", items: ["p-rs-count", "p-rs-running", "p-rs-spend", "p-rs-reserved"] }, { cls: "stack", items: ["p-rs-needs", "p-rs-list", "p-rs-states"] }],
-  resident: [{ cls: "stack", items: ["p-rd-tabs"] }, { cls: "cards-4", items: ["p-rd-segment", "p-rd-spend", "p-rd-beat", "p-rd-restarts"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-rd-segments", "p-rd-feed"] }, { cls: "stack", items: ["p-rd-holds", "p-rd-egress"] }] }, { cls: "stack", items: ["p-rd-entry", "p-rd-audit"] }],
+  // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
+  // cards, never between Needs a look and the card it resumes.
+  residents: [{ cls: "stack", items: ["p-rs-tabs", "p-rs-viewer", "p-rs-summary"] }, { cls: "stack", slotAfter: true, items: ["p-rs-needs", "p-rs-list"] }, { cls: "stack", items: ["p-rs-states"] }],
+  resident: [{ cls: "stack", items: ["p-rd-tabs", "p-lp-status"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-lp-page", "p-lp-segments"] }, { cls: "stack", items: ["p-lp-gets", "p-lp-pages", "p-lp-more"] }] }],
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostdoctor"] }] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
   run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-run", "p-loaded", "p-artifacts", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
@@ -688,7 +693,7 @@ export const PAGE_READS = Object.freeze({
   "insights-flows": ["insights", "parkedCount"],
   fleet: ["snapshot", "waiting"],
   residents: ["snapshot"],
-  resident: ["snapshot", "residentLocal"],
+  resident: ["snapshot", "residentLocal", "residentLiving"],
   host: ["snapshot", "waiting", "hostCapacity"],
   venue: ["snapshot"],
   config: ["snapshot"],
@@ -705,6 +710,30 @@ export const PAGE_READS = Object.freeze({
   "watch-board": ["parkedCount"],
   audit: ["audit", "parkedCount"],
 });
+
+/**
+ * Issue #1167: how many of the runs a resident's living page names are checked for a link on one load, and how long an
+ * answer is kept per id, per read model (`residentRunsSeenOf`): the page is live (read at most every two seconds,
+ * `LIVE_DEFAULTS.pageMinMs.resident`), and a page of 50 rows must not ask the run history 50 times every two seconds. A
+ * run past the first `RESIDENT_RUN_CHECKS_MAX` ids is drawn unlinked. An answer that says whether the run exists is
+ * kept a minute; one that could not say (the history did not answer) is kept `RESIDENT_RUN_UNREAD_MS`, its run unlinked
+ * meanwhile, so a history that does not answer is asked those twelve at most once in ten seconds, not at every load. A
+ * lookup the page's deadline cut is kept by none: that load is a failed one, and the next asks again.
+ */
+export const RESIDENT_RUN_CHECKS_MAX = 12;
+const RESIDENT_RUN_CHECK_MS = 60_000;
+export const RESIDENT_RUN_UNREAD_MS = 10_000;
+const RESIDENT_RUNS_SEEN_MAX = 256;
+const RESIDENT_RUNS_SEEN = new WeakMap();
+const residentRunsSeenOf = (fleet) => {
+  if (!RESIDENT_RUNS_SEEN.has(fleet)) RESIDENT_RUNS_SEEN.set(fleet, new Map());
+  return RESIDENT_RUNS_SEEN.get(fleet);
+};
+const remember = (seen, id, answer) => {
+  seen.delete(id);
+  seen.set(id, answer);
+  if (seen.size > RESIDENT_RUNS_SEEN_MAX) seen.delete(seen.keys().next().value);
+};
 
 /** The runs a screen shows per page, and how far the run detail looks for a run's children. */
 export const RUNS_PER_PAGE = 50;
@@ -1465,7 +1494,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   //     related runs, and for a run refused before it started the snapshot and the runs' window its page draws;
   //   - the chat, then its answer check (inside `chatRead`: only a chat that can take a reply has one), then the reads
   //     of the run that continues it, which the chat names and whose record the related runs' read holds;
-  //   - the pages of a search for children (`childrenOf`): each page's cursor comes from the page before it.
+  //   - the pages of a search for children (`childrenOf`): each page's cursor comes from the page before it;
+  //   - a resident's files and its living page, then its pages on another host (its entry names the host) and whether
+  //     each run its page names exists (its page names them), issue #1167.
   // Left as they were, one after another inside one read: the Insights assembly with its what-if estimate, and a
   // run's fork points, re-run check and sandbox check (`actionsRead`), of which the re-run check alone asks Valkey.
   const snapshotReads = async () => {
@@ -1512,17 +1543,86 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1136: a resident's page reads the triggers file's block (whether the name is one) and, on the resident's own host
   // only, its feed copy and, for an operator's load, its audit rows and its entry's text (`readResidentLocal`). Files
   // alone, so nothing here asks Valkey, started beside the others; never for an agent, whose page holds none of them.
+  const residentOperator = who?.role === "operator" || who?.live === true && who?.role === undefined;
   const residentLocalRead = async () => {
     if (reads.includes("residentLocal") && typeof deps.residentLocal === "function" && who?.role !== "agent") {
-      const operator = who?.role === "operator" || who?.live === true && who?.role === undefined;
-      try { data.residentLocal = await deps.residentLocal(q.name, { operator, now }); }
+      try { data.residentLocal = await deps.residentLocal(q.name, { operator: residentOperator, now }); }
       catch { data.residentLocal = null; }
     }
+  };
+  // Issue #1167: its living page (issue #1164) and its questions' records (issue #1166) from Valkey, read beside its
+  // files, each bounded by what is left of the deadline; never for an agent, whose page draws the snapshot's counts.
+  let livingRead = null;
+  const residentLivingRead = async () => {
+    if (!reads.includes("residentLiving") || who?.role === "agent" || typeof deps.fleet?.residentLivingPage !== "function") return;
+    try { livingRead = await drawn(() => deps.fleet.residentLivingPage(q.name, { boundMs: within(RESIDENTS_COMMAND_MS) })); }
+    catch { livingRead = { read: { unreadable: "ETIMEDOUT" }, questions: null }; }
+  };
+  // Then the reads that need one of those: its pages from the host that keeps them where that is not this one (issue
+  // #1162, never asked on a live tick, `residentPagesKept`), once its files are read; and whether each run its page
+  // names exists, so only a run that does is linked (`residentRunsSeenOf`, a minute per id, ten seconds for an answer
+  // that could not say), once its living page is.
+  const residentPagesRead = async () => {
+    const local = data.residentLocal;
+    if (who?.role === "agent" || local?.block !== "read" || !local.known) return;
+    if (local.pages) { data.residentPages = local.pages; return; }
+    if (local.entryPages === null || local.entryPages === undefined) { data.residentPages = { state: "off" }; return; }
+    if (typeof deps.fleet?.residentPages !== "function") return;
+    try {
+      const got = await drawn(() => deps.fleet.residentPages(q.name, local.host, { within, ask: who?.live !== true }));
+      if (got?.unasked === true) data.residentPagesKept = true;
+      else data.residentPages = got;
+    } catch {
+      data.residentPages = null;
+    }
+  };
+  const residentRunsRead = async () => {
+    const page = livingRead?.read?.page;
+    if (!page || !residentOperator || typeof deps.fleet?.runById !== "function") return new Set();
+    const ids = [...new Set(page.blocks.filter((b) => b.type === "table").flatMap((b) => b.rows.flatMap((row) => row.filter((c) => typeof c?.job === "string").map((c) => c.job))))].filter((id) => RUN_ID_RE.test(id)).slice(0, RESIDENT_RUN_CHECKS_MAX);
+    const seen = residentRunsSeenOf(deps.fleet);
+    const exists = new Set();
+    await Promise.all(ids.map(async (id) => {
+      const known = seen.get(id);
+      const keep = known?.unread ? RESIDENT_RUN_UNREAD_MS : RESIDENT_RUN_CHECK_MS;
+      if (known && now - known.at >= 0 && now - known.at < keep) { if (known.exists) exists.add(id); return; }
+      try {
+        const got = await drawn(() => deps.fleet.runById(id, { timeoutMs: within(RUN_MIRROR_READ_MS) }));
+        const found = Boolean(got?.record);
+        // An answer that could not say is kept too, for less time: unlinked, and asked again once it has passed.
+        const said = found || got?.missing === true || Boolean(got && !got.unreadable && !got.unreachable);
+        remember(seen, id, { at: now, exists: found, unread: !said });
+        if (found) exists.add(id);
+      } catch {
+        // A run whose existence was not read is not linked.
+      }
+    }));
+    return exists;
+  };
+  const residentReads = async () => {
+    // Two chains, each read started when the one it needs has settled: its pages need its files alone, so a living page
+    // Valkey is slow to give, or that the deadline cuts, holds no other host's pages back (issue #1167).
+    let exists = new Set();
+    await together([
+      async () => { await residentLocalRead(); await residentPagesRead(); },
+      async () => { await residentLivingRead(); exists = await residentRunsRead(); },
+    ]);
+    if (livingRead === null) return;
+    const role = residentOperator ? "operator" : "viewer";
+    const read = livingRead.read ?? { unreadable: "error" };
+    const records = livingRead.questions?.records instanceof Map ? livingRead.questions.records : null;
+    data.residentLiving = {
+      unreadable: Boolean(read.unreadable),
+      unknown: read.unknown === true,
+      questionsUnread: livingRead.questions !== null && livingRead.questions !== undefined && records === null,
+      view: read.unreadable || read.absent ? null : residentPageView(read, { role, reads: data.residentLocal?.reads ?? null, runExists: (id) => exists.has(id) }),
+      questions: read.page ? residentPageQuestionsView(read.page, records, { role, name: q.name }) : [],
+    };
   };
   await together([
     watchRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentLocalRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the
@@ -1568,7 +1668,7 @@ function panelFragments(name, ctx) {
   const view = viewOf(name, ctx);
   const newer = name === "run" && fromNewerRelease(ctx?.data?.run?.record);
   const hidden = (id) => name === "run" && ((view.role !== "operator" && !RUN_VIEWER_PANELS.includes(id)) || (newer && !RUN_NEWER_PANELS.includes(id)));
-  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-hostcap") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts");
+  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-hostcap") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-lp-pages");
   return PAGE_PANELS[name].filter(([id]) => !kept(id)).map(([id, render]) => ({ id, fragment: hidden(id) ? html`` : render(view) }));
 }
 

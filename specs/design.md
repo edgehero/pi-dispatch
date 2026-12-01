@@ -18515,10 +18515,31 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     its status's, judged at the view's clock by the card's own guard (`residentLastSaid`), so a status that is only what
     its worker last said names none; the shared name is the lease's, judged at the read. An unconfirmed grant counts
     only once no check has read the proxy for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS` (60 s, two of the worker's
-    30-second checks) at the view's clock, and never without one; its status and its card say it from the first such
-    check. REJECTED: one row per resident with its first need, which would hide a shared worker name behind a crash
+    30-second checks) at the view's clock, and never without one; its status and its resident page say it from the
+    first such check (its card, since #1167, says no problem of its own).
+    REJECTED: one row per resident with its first need, which would hide a shared worker name behind a crash
     loop, two things a person fixes apart; naming an unconfirmed grant from its first check, where one check that timed
     out on a busy runtime would put a row to fix on Overview and take All clear away until the next.
+  - **Each fact once on the residents pages (2026-12-01, #1167).** The Residents tab said triage's spent hold six
+    times (two number cards, Needs a look, the card's chip, its spend bar and its keys note) and a resident's page opened
+    with four number cards; both now say a fact once and fold the rest, as the run page's Loaded card does. Decisions: a
+    problem is said in Needs a look alone, so a card says what the resident does now (its living page's summary line, or
+    one sentence of its state, which for a refused resident names what to fix to an operator, since that is what holds
+    it); the page's status line says the spent hold once, and only of a resident that runs is it "it runs without its
+    model key"; the egress and lease facts stay outside More, beside what it reaches and where it runs, since they say
+    what the container can reach now; Resume keeps the one confirm slot, which is never inside a panel (a live swap
+    would take it), so Needs a look and the cards are one `data-slot-after` stack and a preview opens under the cards,
+    and it is offered only over a stored pause, so a crash loop with none stored says its worker keeps it stopped while
+    it stores one; a resident's page is read at most every two seconds (`LIVE_DEFAULTS.pageMinMs.resident`, as a run's
+    page), since its load reads its living page, its questions' records, its files and its run checks beside the
+    snapshot; a run a living page names is linked only where `runById` finds it, at most twelve a load, each answer kept
+    a minute and one that could not say ten seconds (`RESIDENT_RUN_UNREAD_MS`), since a page of fifty rows must not ask
+    the run history fifty times every two seconds; its tables stack, one cell to a line, up to 1,199 px
+    (`RESIDENT_PAGE_LAYOUT`), where its card beside the side column is narrower than its table, which split words
+    mid-letter at 1,024 px; a model's input rate is read from pi's pinned catalog at render time, so `/api/state`
+    is unchanged. REJECTED: a confirm slot inside the card it resumes (the slot would sit in a panel the stream swaps,
+    and the slot's rule that it is never in a panel is tested); a card per resident as its own panel (panels are a fixed
+    list per page); the per-row settle sentence (the same 25 words on every row, said once under the table now).
   - **One load per data query** (`pages.mjs` `dataQueryOf`; `live.mjs` `dataQueryOf` and `dataKeyOf`). The overview
     takes `rows`, `zoom` and `project`, which only regroup one snapshot; keyed by its whole query, the hub would read the
     snapshot once a tick for every grouping, window and project that is open. So the hub groups its page streams by
@@ -22037,7 +22058,8 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   minute. The HTML question is the console's, at serve time (`REQ-CONSOLE-SECURITY`): the store records text, so no
   reader of an older release meets a type it refuses. AMENDED 2026-12-01 (#1164), its living page: `page.json` is judged in the worker
   (`judgeResidentPage`) and published as data, never served as a file, so a console reads it as data (`/api/state`
-  carries its head, and no panel draws it) and no resident's markup is ever rendered; the rules are judged after the strings are cleaned,
+  carries its head, and since #1167 the resident page draws it with the console's own components) and no resident's
+  markup is ever rendered; the rules are judged after the strings are cleaned,
   so a value that lands in a structured field refuses rather than survives. Rejected: a key written every read (a minute's
   Valkey write per resident for nothing new, and a `readAt` that a restart or an unchanged page would make look fresh):
   the supervisor writes only a changed page or a changed refusal, or the same one once its last write is a day old (so
@@ -22450,6 +22472,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1167) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated sub-bullet after "One rule for what needs the person", "Each fact once on the residents pages": a problem said in Needs a look alone, the status line's spent hold, the egress and lease facts outside the fold, Resume's preview under the cards through one `data-slot-after` stack, a named run linked only where `runById` finds it (twelve a load, a minute each), a model's rate from the pinned catalog at render time; rejected a slot inside the card, a panel per resident and the per-row settle sentence. CORRECTED in the #1157 passage: an unconfirmed grant is said at once by its status and its resident page, no longer its card. **`DES-RESIDENT-SUPERVISOR` AMENDED**, its living page passage: the resident page draws the page, where it said no panel did. UNCHANGED, checked: how the worker reads, judges and publishes a page and its questions. **Code evidence**: admin/src/console/panels/residents.mjs -> residentNeeds, residentsList, residentStatus, residentGets, residentLivingPage; admin/src/console/pages.mjs -> PAGE_LAYOUT, loadPageData, RESIDENT_RUN_CHECKS_MAX; admin/src/residents-view.mjs -> residentModelRate. |
 | 2026-12-01 (#1157) | **`DES-OPERATOR-CONSOLE` AMENDED**, "One rule for what needs the person": a resident counts to fix once per need, by the rule Needs a look keeps too, in one order, every role's row carrying what the rule reads (an exit 2 as `exit2`), its egress facts judged at the view's clock by the card's guard, an unconfirmed grant only once it lasts longer than `RESIDENT_EGRESS_UNREAD_NEED_MS` (60 s), and its shared name from the lease; one row per resident with its first need REJECTED, as is naming an unconfirmed grant from its first check. UNCHANGED, checked: `DES-RESIDENT-SUPERVISOR` (nothing the worker writes changes). **Code evidence**: admin/src/residents-view.mjs -> RESIDENT_NEED_KINDS, RESIDENT_EGRESS_UNREAD_NEED_MS, RESIDENT_KEEPING_STATES, stoppedOnExit2, residentsForRole, agentResidents, residentNeedKinds, residentsNeedingAPerson; admin/src/console/panels/overview.mjs -> needsOf, overviewNeeds; admin/src/console/panels/residents.mjs -> residentNeeds. |
 | 2026-12-01 (#1158) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, the "Egress" 30-second tick: a `proxy-unread` check keeps `egressUnread`, `{ since }`, by a running job's `unread` rule (the first such check, cleared by any later check that reads the proxy, `egressLost` left as it was), carried top-level in the status row, logged as before and never audited, and said by doctor, `pi-dispatch resident list` and the console in one sentence. UNCHANGED, checked: `DES-STORE-VERSION-WHEN-NEEDED` (the status row is no versioned store of its tables, and a 5.5.0 reader drops a field it does not know, so `v` stays 1). **Code evidence**: worker/src/resident-supervisor.mjs -> noteEgressUnread, step, writeStatus; worker/src/resident-state.mjs -> residentStatusRow, RESIDENT_EGRESS_UNREAD_TEXT; worker/src/resident-doctor.mjs -> egressUnreadLine; worker/src/resident-cli.mjs -> listLine; admin/src/console/panels/residents.mjs -> egressUnreadWords, residentEgress. |
 | 2026-12-01 (#1166) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a dated bullet after "Pages", "Questions": the inbox folder and its read-only mount, the page's question blocks synced behind the lease on a changed page and hourly on an unchanged one (leavers first, the cap above the page's three, the digest as `askedRunId`), the delivery every running tick and before each start and never while stopped, the file before the claim with the counter beside the folder, a crash and a lapsed lease, the folder holding only the page's questions' files, the policy withdraw by the holder and by the sweep of the worker the record names (refreshed on every publish), and what was rejected. UNCHANGED, checked: `DES-QUESTION-RECORD-IS-THE-TRUTH` (a resident's question is the same store's record, read the same way), `DES-STORE-VERSION-WHEN-NEEDED` (the record's version rule gains its subject row, `QUESTION_SUBJECT_VERSIONS`, beside the options'). **Code evidence**: worker/src/resident-supervisor.mjs -> deliverAnswers, withdrawQuestions, publishPage; worker/src/resident-questions.mjs -> makeResidentQuestions; worker/src/question-runtime.mjs -> makeCheckResidentQuestionPolicy; worker/src/question-record.mjs -> QUESTION_SUBJECT_VERSIONS. |

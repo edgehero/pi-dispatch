@@ -29,10 +29,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   DispatchersScreen: "Proposed by #776; grew from #735, outside #751.",
   DispatcherScreen: "Proposed by #776; grew from #735, outside #751.",
   OverviewResidents: "Proposed by #1168: one chip per resident on Overview (tracking #1160).",
-  ResidentPage: "Proposed by #1164, with #1166, #1162 and #1167: the resident page with its living page first (tracking #1160).",
   ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
-  ResidentPageStates: "Proposed by #1164, with #1166: the living page's states, drawn on the resident page, not a route of its own (tracking #1160).",
-  ResidentsCompact: "Proposed by #1167: the calmer Residents tab (tracking #1160).",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
