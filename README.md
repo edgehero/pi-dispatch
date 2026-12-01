@@ -106,8 +106,8 @@ it gets a label, tidy every night, or answer a comment.
 <summary>Prefer the terminal? What <code>pi-dispatch doctor</code> checks</summary>
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/cli-doctor-light.svg?v=2026-11-05">
-  <img src="docs/images/cli-doctor.svg?v=2026-11-05" alt="pi-dispatch doctor: one line per check, three warnings with their fixes, and the ready verdict">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/cli-doctor-light.svg?v=2026-12-01">
+  <img src="docs/images/cli-doctor.svg?v=2026-12-01" alt="pi-dispatch doctor before the worker first starts: one line per check, four warnings with their fixes, among them that no worker on this host reports yet, and the verdict that the configuration is checked, with how to start the worker as a service">
 </picture>
 
 </details>
@@ -246,8 +246,8 @@ practice, and your job changes: you stop watching an agent and start looking aft
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-11-16">
-  <img src="docs/images/console/console-overview.png?v=2026-11-16" alt="The console's overview page: one question and two jobs that need you, five jobs waiting and why, four running, 15 dollars spent of a 25 dollar daily limit, and a timeline of every project's runs with the jobs in line after the now line">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-overview.png?v=2026-12-01" alt="The console's overview page: one question and two things to fix that need you, five jobs waiting and why, four running, 15 dollars spent of a 25 dollar daily limit, two residents running on one machine, and a timeline of every project's runs with the jobs in line after the now line">
 </picture>
 
 <sub>The overview: what needs you, what is waiting, what is running and what today has cost.</sub>
@@ -338,8 +338,19 @@ fails with a reason you can read, and nothing is spent on it in the meantime.
 ([several machines](docs/multi-host.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-11-05">
-  <img src="docs/images/console/console-fleet.png?v=2026-11-03" alt="The Fleet page: the switch that pauses everything, each queue, what is running, what failed and what is waiting">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-fleet.png?v=2026-12-01" alt="The Fleet page: the switch that pauses everything, residents included, each running job with its progress and one that still holds a slot it should have freed, then the queues and the machines">
+</picture>
+
+**Residents:** an agent that keeps running instead of starting for each job, such as one that sorts new issues all day.
+It runs beside the jobs, outside their slots, with a daily budget of its own when it calls a model. Its page in the
+console says what it is doing, in its own words and numbers, and it can ask you a question there: your answer goes to
+it, and starts nothing that costs money. The switch that stops new work everywhere stops residents too
+([residents](docs/residents.md)).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-resident-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-resident.png?v=2026-12-01" alt="A resident's page: one line on how long it has run and what it spent today, then its own page in its words, with its numbers, two questions waiting on you (one with a button for each choice, one to approve or decline), and the issues it sorted, beside what it gets: its image, its models with their prices, what it reaches and reads, and the files it keeps">
 </picture>
 
 **Models and fallbacks:** name a job for what it needs (a planner, an editor) and choose the model per project, with fallbacks in
@@ -355,16 +366,16 @@ order. The page shows which model is resting and why, and suggests a cheaper mod
 ([subscriptions](docs/subscription-auth.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-subscription-dark.png?v=2026-11-05">
-  <img src="docs/images/console/console-subscription.png?v=2026-11-03" alt="A subscription on the Models page: the account windows, how much of each is used and when it resets, and that jobs wait rather than spend beyond it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-subscription-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-subscription.png?v=2026-12-01" alt="A subscription on the Models page: the account windows, how much of each is used and when it resets, and that jobs wait rather than spend beyond it">
 </picture>
 
 **Approvals:** a job can ask permission before a named action, such as spending more. It stops and costs nothing until you decide
 ([approval gates](docs/approval-gates.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-11-05">
-  <img src="docs/images/console/console-approval.png?v=2026-11-03" alt="An approval on the Parked page: what the job asks to do, with buttons to approve or decline with a reason, and a box to ask a question back">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-approval.png?v=2026-12-01" alt="An approval on the Parked page: what the job asks to do, with buttons to approve or decline with a reason, and a box to write your answer">
 </picture>
 
 **Drafted answers:** a rule you write can have the agent draft an answer to a question from sources it read. You read it, and only
@@ -412,8 +423,8 @@ updates by itself ([updates](docs/console.md#updates)).
 A schedule also gets a button that fires it now ([triggers](docs/triggers.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-dark.png?v=2026-11-16-922">
-  <img src="docs/images/console/console-trigger.png?v=2026-11-16-922" alt="What its jobs get, on one trigger's page, with two changes not written yet: a pill per machine saying what differs or that it is unknown, then the model and its job cap, the flow, a switch for the staged packages and one for each of your extensions, the outside systems with linear switched on, pi's own tools with bash off and a switch for each tool the newest run that says what it loaded lists, the image and secrets, what the last run had under each, and a bar with Preview the change and Discard">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-trigger.png?v=2026-12-01" alt="What its jobs get, on one trigger's page, with two changes not written yet: a pill per machine saying what differs or that it is unknown, then the model, its job cap and its subscription allowance, the flow, a switch for the staged packages and one for each of your extensions, the outside systems with linear switched on, pi's own tools with bash off and a switch for each tool the newest run that says what it loaded lists, the image and secrets, what the last run had under each, and a bar with Preview the change and Discard">
 </picture>
 
 **Your phone:** every page fits, for answering a question from wherever you are. The console listens only on its own machine
@@ -421,8 +432,8 @@ unless you set it up otherwise, so reaching it from a phone takes a private tunn
 ([from another machine](docs/console.md#from-another-machine)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-11-16">
-  <img src="docs/images/console/console-overview-phone.png?v=2026-11-16" alt="The overview page on a phone, one column, with the questions that need you at the top" width="320">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-overview-phone.png?v=2026-12-01" alt="The overview page on a phone, one column, with the questions that need you at the top" width="320">
 </picture>
 
 ## Bring your own pi setup
@@ -863,8 +874,8 @@ The console, `pi-dispatch capacity` and `doctor` report how busy each host was. 
 reads as idle ([`docs/sizing.md`](docs/sizing.md), [`docs/insights.md`](docs/insights.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-capacity-dark.png?v=2026-11-05">
-  <img src="docs/images/console/console-capacity.png?v=2026-11-03" alt="The Capacity page: each host's busy share, jobs at once against its slots, waits and the projects that used it most">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-capacity-dark.png?v=2026-12-01">
+  <img src="docs/images/console/console-capacity.png?v=2026-12-01" alt="The Capacity page: each host's busy share, jobs at once against its slots, what its residents reserve, and its waits">
 </picture>
 
 **Flows map.** Which triggers start which flows, what chained to what, and what each cost ([`docs/graph.md`](docs/graph.md)).

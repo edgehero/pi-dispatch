@@ -17,7 +17,7 @@ const SEC = 1000;
 const MIN = 60 * SEC;
 
 const LIGHT_PICKS = Object.freeze([
-	{ name: "console-overview", golden: "overview.operator", height: 1180 },
+	{ name: "console-overview", golden: "overview.operator", height: 1500 },
 	{ name: "console-overview-phone", golden: "overview.operator", width: 375, height: 1500, scale: 2 },
 	{ name: "console-run-live", golden: "panels/run-live-armed.operator", height: 1500, transcript: "gh-b3d7" },
 	{ name: "console-run-loaded", golden: "panels/run-loaded-no-flow.operator", selector: "#p-loaded" },
@@ -27,6 +27,8 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-setup", golden: "panels/setup-starting.operator", height: 1240 },
 	{ name: "console-spend", golden: "insights.operator", height: 1100 },
 	{ name: "console-fleet", golden: "fleet.operator", height: 1000 },
+	{ name: "console-resident", golden: "panels/resident-page.operator", height: 1640 },
+	{ name: "console-residents", golden: "panels/residents-question.operator" },
 	{ name: "console-trigger", golden: "panels/trigger-gets-changed.operator", selector: "#p-trigger-gets" },
 	{ name: "console-trigger-change", golden: "panels/trigger-gets-preview.operator", selector: "#confirm-slot" },
 	{ name: "console-budget-split", golden: "insights-budget-split.operator", height: 1000 },

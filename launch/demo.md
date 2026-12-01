@@ -106,11 +106,13 @@ output drawn as a terminal window by `launch/transcript-svg.mjs`. Regenerate the
    transcript):
    - `pi-dispatch init > init.txt` in an empty folder.
    - `pi-dispatch up --yes > up.txt 2>&1` in an empty `~/pi-work`, with a pi login holding a dummy
-     Anthropic key in `~/.pi/agent/auth.json`, so the folded doctor ends ready.
+     Anthropic key in `~/.pi/agent/auth.json`, so the folded doctor fails no check. Until a worker starts it says
+     that no worker on this host reports yet, so its verdict is "configuration checked", not "ready" (issue #1184).
    - `pi-dispatch doctor > doctor.txt 2>&1` in the same folder, after removing that pi login, setting a
      dummy `ANTHROPIC_API_KEY` in `.env`, and adding a github label trigger with flow `fix` and a
      `run.skillsDir` of `~/pi-work/skills` holding one skill. No gh login, so its warning shows.
-2. Replace the account's home with `~` in each file. Nothing else in them names the host:
+2. Replace the account's home with `~` in each file. Nothing else in them names the host but its worker name, which is
+   the host name unless `PI_WORKER_NAME` is set: give the throwaway host a plain one (`pi-host`):
 
    ```sh
    sed -i -e 's#/home/you/#~/#g' -e 's#/home/you\b#~#g' init.txt up.txt doctor.txt

@@ -28,8 +28,8 @@ explains all of it.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview-dark.png?v=2026-11-16">
-    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview.png?v=2026-11-16" alt="The web console's overview page: what needs you, what is waiting and why, what is running, what today has cost, and a timeline of every project's runs" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview-dark.png?v=2026-12-01">
+    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview.png?v=2026-12-01" alt="The web console's overview page: what needs you, what is waiting and why, what is running, what today has cost, the residents, and a timeline of every project's runs" width="820">
   </picture>
 </p>
 
@@ -88,6 +88,11 @@ Desktop: the worker is a long running process beside a container runtime on the 
 platforms, hosted sandbox services and a container daemon on another machine are not supported. pi-dispatch
 itself needs no AI key; the provider key is for pi inside each job. The details are in the
 [main README](https://github.com/edgehero/pi-dispatch#where-it-can-run).
+
+**Residents.** Beside its jobs, a deployment can keep a few long running services, residents, each supervised by its
+worker outside the job slots, with one kind of credential or none. The console's Residents tab and each resident's page show what
+one is doing, and a resident can ask a question on its own page, answered there and delivered to it
+([`docs/residents.md`](https://github.com/edgehero/pi-dispatch/blob/main/docs/residents.md)).
 
 Spend is checked before a container starts, so a runaway or a junk trigger costs a refusal, not a bill.
 The job image ships Playwright and Chromium, so a flow can build a frontend, screenshot it and iterate.
