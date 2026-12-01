@@ -345,7 +345,7 @@ exact worker, admin and pi packages in a durable deployment folder, then runs th
 `up --console` pass. It offers a deployment pointer and opens `/setup` with a private one-use link.
 The checklist uses actual heartbeat and doctor evidence, keeps Starting distinct from Ready, and offers
 individually previewed and confirmed service actions, a create-only provider key field and editable
-first-trigger recipes. [First run](../docs/console.md#first-run) explains the explicit local host grant,
+first-trigger recipes. [First run](https://github.com/edgehero/pi-dispatch/blob/main/docs/console.md#first-run) explains the explicit local host grant,
 read-only/viewer/agent views, key and invitation privacy, and terminal recovery.
 
 **Guided setup** retains the terminal workflow: runtime check and pinned install, `up`, deployment pointer,
@@ -384,7 +384,7 @@ GitHub Action's. Whoever can merge to your default branch can instruct the agent
 
 ## Configuration in the browser
 
-The [operator console](../docs/console.md#configuration-and-trigger-pages) includes a Pulse Configuration
+The [operator console](https://github.com/edgehero/pi-dispatch/blob/main/docs/console.md#configuration-and-trigger-pages) includes a Pulse Configuration
 page, a page per trigger and a structured editor for five trigger kinds. Edit and Delete work from each
 row, with a diff, confirmation and Undo. Human row numbers count from 1; tool indexes remain zero-based.
 The editor and its JSON fallback preserve the add tool's secret-bundle opt-out.
@@ -397,11 +397,11 @@ servers, the tools, the all-or-nothing switch for staged packages, each extensio
 says each change in words, one Confirm, and Undo.
 
 An extension left out does not load, and a tool removed leaves the rest of its extension running. Neither stops what an agent that can run commands, write files or edit files can reach
-([what exclusion does not stop](../docs/exclude-tools.md#what-exclusion-does-not-stop)). Every running machine must run a release that can read these two settings: the
-[upgrade notes](../docs/upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out) say which release, and what to do until then. While a running worker cannot read them, the page refuses the change and names it.
+([what exclusion does not stop](https://github.com/edgehero/pi-dispatch/blob/main/docs/exclude-tools.md#what-exclusion-does-not-stop)). Every running machine must run a release that can read these two settings: the
+[upgrade notes](https://github.com/edgehero/pi-dispatch/blob/main/docs/upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out) say which release, and what to do until then. While a running worker cannot read them, the page refuses the change and names it.
 
 A viewer reads the same rows with no controls, an agent's page draws no card, and no tool reaches the action. The file works as it
-always has ([`docs/console.md`](../docs/console.md#what-a-triggers-jobs-get)).
+always has ([`docs/console.md`](https://github.com/edgehero/pi-dispatch/blob/main/docs/console.md#what-a-triggers-jobs-get)).
 
 `dispatch_trigger_edit` also takes `maxTurns` and the four run-option flags. `dispatch_trigger_fire(index)`
 shares the console's Fire now planner, reserve and refusals. It fires a served cron trigger after the same fresh folder, committed flow, clean tree and hourly checks
