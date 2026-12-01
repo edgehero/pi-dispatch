@@ -2378,13 +2378,36 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-01 (#1167), calmer residents pages** (`REQ-RESIDENT-SERVICES`): the Residents tab and a resident's
+  page shall say each fact once and fold the rest. The tab opens with one summary line (how many and on which hosts, how
+  many run, today's money settled against the day holds, what residents reserve), in place of its four number cards; its
+  Needs a look is the one place a problem is said, a spent hold among them, with #1157's rows in #1157's order; the two
+  residents of one exchange are drawn as a pair; each card shows its state, its purpose, its living page's summary line
+  (an operator's; a viewer reads its tone and time) or one sentence of its state, Open, and Pause or Resume; a Resume
+  opened there or from Needs a look previews under the cards, never between them; and what each state means is folded.
+  A crash loop is said as after how many failures in how long and, over its stored pause, when it stopped and that
+  Resume starts it from its entry; with none stored (its worker keeps it stopped while it stores one) it says so and its
+  action is Pause, Resume being offered only over a stored pause, as Needs a look and Needs you offer it; a refusal,
+  for an operator, as what to fix (`RESIDENT_REFUSAL_FIX`, `docs/residents.md`'s table, held both ways
+  to `RESIDENT_REFUSAL_REASONS` by a test), and a refused resident's one action names that fix. A resident's page opens
+  with one status line (segment, beat, restarts, today's money, and the sentence its state needs) in place of its four
+  number cards; then Its page, its living page drawn with the console's own components (`REQ-RESIDENT-SERVICES`, "A
+  living page"), never blank, in its seven states; What it gets, one line per kind (its image and where it runs with its
+  lease, its models with each one's input rate from pi's pinned catalog and more than two folded by provider and kind,
+  its keys by name or its forge credential, what it reaches with a grant found not holding or a proxy no check could
+  read, what it reads, its exchange, its pages), in place of What it holds and Egress; Segments as started, lasted, why
+  it ended and settled, how a segment settles said once under the table; its Pages card; and More, its feed copy, entry
+  and audit folded. A grant found not holding, a proxy no check could read and a lease held elsewhere stay outside the
+  fold. Who sees what is unchanged. Acceptance: `admin/test/console-residents.test.mjs` (issue #1167's tests), the
+  residents panel goldens and the ResidentsScreen, ResidentsCompact, ResidentsViewer, ResidentsPhone, ResidentPage,
+  ResidentDetail and ResidentPageStates ledgers.
 - **AMENDED 2026-12-01 (#1157), what of a resident needs a person** (`REQ-RESIDENT-SERVICES`): the Residents tab's Needs
   a look and Overview's Needs you shall name, by one rule and in one order, a resident stopped in a crash loop, refused
   or stopped after an exit 2; one that runs with its egress grant found not holding, with what it reaches meanwhile (no
   host, or more than its own hosts where the proxy stayed on its network), or with its grant unconfirmed because no
   check has read its egress proxy (#1158) for longer than two of its worker's checks (`RESIDENT_EGRESS_UNREAD_NEED_MS`,
   60 s from the first check that could not, judged at the view's clock and never without one, while its status and its
-  card say it at once); and one whose lease is held under a worker name two live workers carry, with "give each host its
+  page say it at once: its card, since #1167, says no problem of its own); and one whose lease is held under a worker name two live workers carry, with "give each host its
   own `PI_WORKER_NAME`". Every role's row carries what the rule reads, an exit 2 as a boolean (`exit2`) since a viewer's
   row holds no reason code, so the two lists name the same needs for every role. Needs a look keeps questions and a
   spent hold after them, and says a spent hold only of a resident that is starting, running or restarting
@@ -10748,8 +10771,9 @@ instead of drifting.
   a binary holding one dropped), skipping a temporary name and `page.json` unsaid and keeping a file's earlier copy while
   it changes under the read. The store shall keep the latest copy of each name, and a name the resident no longer keeps
   for `PI_ARTIFACTS_RETENTION_DAYS` after it left, apart from every run's folder and its sweep. An operator and a viewer
-  shall read a kept page through `/api/artifact` (`resident=`), from the host that keeps it, and an agent token none; no
-  console page lists them. Acceptance:
+  shall read a kept page through `/api/artifact` (`resident=`), from the host that keeps it, and an agent token none; the
+  resident page's Pages card lists them with their time and size (#1167), and says "None kept" where the host that keeps
+  them keeps no file. Acceptance:
   `worker/test/resident-pages.test.mjs`, `worker/test/resident-supervisor.test.mjs` ("the pages outlet: ..."),
   `worker/test/residents.test.mjs` ("pages: ..."), `worker/test/resident-container.test.mjs` ("the pages outlet: ..."),
   `admin/test/console-artifacts.test.mjs`, `admin/test/console-residents.test.mjs` (issue #1162's tests).
@@ -10762,7 +10786,8 @@ instead of drifting.
   each resident row's page head, only for a name in its block and never blank (none published, or not known where
   Valkey did not answer): an operator its summary, the resident's words, as well; a viewer its state and times, never
   its words; an agent its counts, times and tone. A reader of the full page (`residentPageView`) shall link an item only
-  for a repository the entry reads and a run only where it exists. No console page draws the page.
+  for a repository the entry reads and a run only where it exists. The resident page draws it first, as Its page, and
+  each card on the Residents tab its summary line (#1167).
   Acceptance: `worker/test/resident-page.test.mjs` (every rule and refusal, hostile pages, the design's example without
   its questions), `worker/test/resident-state.test.mjs` and `worker/test/resident-supervisor.test.mjs` ("the living
   page: ..."), `worker/test/resident-pages.test.mjs`, `admin/test/console-residents.test.mjs` (issue #1164's tests).
@@ -10797,6 +10822,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1167) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet at its head, "calmer residents pages": the tab's one summary line, Needs a look the one place a problem is said, the exchange pair, each card's page line or state sentence, Resume previewing under the cards, every state folded; the crash loop's and a refusal's sentences; the resident page's status line, Its page in its seven states, What it gets one line per kind with each model's input rate and a pool folded, Segments with the settle rule once, Pages, and More folded, the egress and lease facts outside the fold. CORRECTED in its #1157 bullet: an unconfirmed grant is said at once by its status and its page, no longer its card. **`REQ-RESIDENT-SERVICES` AMENDED**, its #1162 and #1164 bullets: the resident page lists its pages and draws its living page, where they said no console page did. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE` (the page's answer forms are `question-answer`'s, as Parked's), `REQ-CONSOLE-SECURITY` (no resident's markup is rendered; a page opens through `/api/artifact` as before). **Code evidence**: admin/src/console/panels/residents.mjs -> residentsSummary, residentsNeeds, residentGroups, residentsList, residentsStates, crashLoopText, RESIDENT_REFUSAL_FIX, residentStatus, residentLivingPage, residentGets, modelsLine, residentSegments, residentPagesCard, residentMore; admin/src/console/pages.mjs -> PAGE_PANELS, PAGE_LAYOUT, PAGE_READS, loadPageData; admin/src/residents-view.mjs -> residentModelRate, readResidentLocal; admin/src/read-model.mjs -> createFleetReader (residentLivingPage). |
 | 2026-12-01 (#1157) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet at its head, "what of a resident needs a person": Needs a look and Needs you name a resident whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS` (60 s), while it runs, or whose worker name two workers carry, by one rule and in one order after the stops, a spent hold said only of a resident that runs or is about to, every role's row carrying an exit 2 as `exit2`, each need one row and one to fix (`NEEDS_DEFINITION` says so) and a spent hold none, Resume only for an operator on a console that takes changes and only over a stop's stored pause, never from a status that is only what its worker last said, `NEEDS_DEFINITION` and the empty sentences naming every need, and who reads what. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` (what a resident is and does is as it was; the lists are the console's), `REQ-EGRESS-ALLOWLIST` (no grant or detach changes). **Code evidence**: admin/src/residents-view.mjs -> RESIDENT_NEED_KINDS, RESIDENT_EGRESS_UNREAD_NEED_MS, RESIDENT_KEEPING_STATES, stoppedOnExit2, residentsForRole, agentResidents, residentNeedKinds, residentsNeedingAPerson; admin/src/console/panels/residents.mjs -> residentNeeds, residentsNeeds, NEEDS_NONE_TEXT, NEEDS_NONE_UNASKED_TEXT; admin/src/console/panels/overview.mjs -> NEEDS_DEFINITION, needsOf, overviewNeeds. |
 | 2026-12-01 (#1166) | **`REQ-RESIDENT-SERVICES` AMENDED**, a dated bullet before its traces, "Its questions": `pages.questions`, the read-only `/inbox` and its folder rules, up to three question blocks and the two named refusals, the blocks as question records behind the lease, the free person-only answer in the console and where it shows, the delivery before the claim, every tick and before each start, a stopped resident's answer waiting, a lapsed lease delivering nothing, the policy withdraw, `PI_STEER` still refused, and who reads what. **`REQ-QUESTION-LIFECYCLE` AMENDED**, a dated bullet after the choice one, "A resident's question": the resident subject, version 2, the record-only `page` mode, its writers (the holder's publish by digest, the page's withdraw and close, the console answer, the delivery, the policy, expiry), the refused operator withdraw, and every index reader. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no new card: Parked, Needs you and Needs a look gain rows; the read and the pure view of a page's questions this change adds are drawn by no card), `REQ-CONSOLE-SECURITY` (the resident's words reach an operator's Parked card alone, escaped), `REQ-AWAIT-INPUT`. **Code evidence**: worker/src/question-record.mjs -> residentQuestionId, questionResidentOf, questionSubjectKey, QUESTION_RECORD_MODES; worker/src/resident-page.mjs -> residentPageQuestions, RESIDENT_PAGE_QUESTIONS_MAX; worker/src/resident-questions.mjs; worker/src/resident-supervisor.mjs; worker/src/question-runtime.mjs -> makeCheckResidentQuestionPolicy; admin/src/job-actions.mjs -> answerResidentQuestion; admin/src/console/actions.mjs -> previewPaid; admin/src/console/panels/parked.mjs; admin/src/residents-view.mjs -> residentPageQuestionsView. |
 | 2026-12-01 (#1164) | **`REQ-RESIDENT-SERVICES` AMENDED**, a dated bullet before its traces, "A living page": `page.json`, its format and refusals, the last good page, the cleaning, publishing behind the lease for every console, its life and deletion, the states, the links and who reads what. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no card is drawn by this change; the data and the pure reads are ready for one), `REQ-CONSOLE-SECURITY` (no new answer is served; the page's words are drawn escaped when a card draws them). **Code evidence**: worker/src/resident-page.mjs; worker/src/resident-state.mjs; worker/src/resident-supervisor.mjs; admin/src/residents-view.mjs. |

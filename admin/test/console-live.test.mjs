@@ -292,20 +292,24 @@ test("SECURITY: a viewer and an operator on the same page and query never share 
 });
 
 test("a runs view is loaded at most every pageMinMs (5 s), not every tick; other pages load every tick; a new filter loads at once", async () => {
-  // The run detail is held to 2 s since issue #644 made it live (its load reads a record and searches for children).
-  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, parked: 5000 });
+  // The run detail is held to 2 s since issue #644 made it live (its load reads a record and searches for children),
+  // and a resident's page as it is since issue #1167 (its living page, its questions' records, its files and its run
+  // checks).
+  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, parked: 5000, resident: 2000 });
   const now = clock();
   const h = hubOn({ now, pageMinMs: undefined });
   h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "runs", query: { q: "zz1" } });
   h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "overview", query: {} });
+  h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "resident", query: { name: "triage" } });
   await h.hub.tick();
   const count = (page) => h.loads.filter(([p]) => p === page).length;
-  assert.deepEqual([count("runs"), count("overview")], [1, 1]);
+  assert.deepEqual([count("runs"), count("overview"), count("resident")], [1, 1, 1]);
   for (let i = 0; i < 4; i++) {
     now.advance(1000);
     await h.hub.tick();
   }
   assert.deepEqual([count("runs"), count("overview")], [1, 5], "four ticks inside 5 s: the runs data is reused");
+  assert.equal(count("resident"), 3, "a resident's page is read every other second: at 0, 2 and 4 s");
   const viewer = fakeRes();
   h.hub.subscribe({ res: viewer, sessionId: "s2", session: VIEW, page: "runs", query: { q: "zz1" } });
   await h.hub.tick();

@@ -27,6 +27,7 @@ import { LIVE_GLYPHS, LIVE_STATES } from "../src/console/shell.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { RUNS_CSS, RUNS_PHONE_MAX, RUNS_TABLE } from "../src/console/runs-css.mjs";
 import { PARKED_CSS, PARKED_LAYOUT, PARKED_PHONE_MAX, QCARD_CSS } from "../src/console/parked-css.mjs";
+import { RESIDENT_CSS, RESIDENT_PAGE_LAYOUT } from "../src/console/residents-css.mjs";
 
 // The console's one stylesheet (issue #737): the design's tokens and bundle.css, pinned to the design files by hash, the
 // shell's own rules and page rules.
@@ -1047,6 +1048,33 @@ test("the kept-still note keeps its space and its chip padding inside a panel", 
   assert.equal(SHELL.top[".held>.chip"].padding, /\n\.chip \{[^}]*padding: ([^;]+);/.exec(PULSE_CSS)[1]);
   // The script puts the note as the held panel's first child (script.mjs hold), the panel itself the section.
   assert.match(CONSOLE_SCRIPT, /el\.insertBefore\(copy, el\.firstChild\)/);
+});
+
+test("a resident's page (issue #1167): its living page's tables stacked up to 1199 px by bundle.css's own rules, one cell to a line, a word in a cell broken only where it is wider than its line", () => {
+  assert.deepEqual(RESIDENT_PAGE_LAYOUT, { stackMax: OVERVIEW_LAYOUT.stackMax }, "the overview's breakpoint, for the same side column");
+  assert.ok(Object.isFrozen(RESIDENT_PAGE_LAYOUT));
+  assert.ok(PAGE_CSS.resident.includes(RESIDENT_CSS));
+  // The stacked rows are bundle.css's phone rules for `.tbl--stack`, every one and nothing else (`stackRules`),
+  // confined to the living page's card, then each cell on a line of its own: two to a line at 761 px (a 227 px card)
+  // gave the second cell its whole width and broke the first one letter to a line.
+  const STACK = `@media (max-width: ${RESIDENT_PAGE_LAYOUT.stackMax}px)`;
+  assert.ok(RESIDENT_CSS.includes(`${STACK} {\n${scopeCss("#p-lp-page", stackRules())}\n#p-lp-page .tbl--stack td { grid-column: 1 / -1; }\n}`));
+  const R = rulesOf(RESIDENT_CSS);
+  assert.deepEqual(R.media[STACK]["#p-lp-page .tbl--stack thead"], { display: "none" });
+  // A cell keeps its words whole: `anywhere` shrank the table's columns below their words, "sort ed afte r" at 1,024
+  // px.
+  assert.deepEqual(R.top["#p-lp-page td"], { "overflow-wrap": "break-word" });
+  for (const rules of [R.top, ...Object.values(R.media)]) for (const [sel, d] of Object.entries(rules)) if (/#p-lp-page(?![\w-])/.test(sel)) assert.notEqual(d["overflow-wrap"], "anywhere", sel);
+  // The arithmetic stackMax stands on (RESIDENT_PAGE_LAYOUT): the card is the viewport less the page's 48 px of sides,
+  // the 16 px gap and --side-w, its table's box 40 px less (the card's padding); the cards' own table, Latest
+  // decisions, measured 564 px at its narrowest with every word whole.
+  const sideW = Number(/(?:^|;)--side-w:(\d+)px/.exec(tokenCss())[1]);
+  const box = (w) => w - 48 - 16 - sideW - 40;
+  const table = 564;
+  assert.ok(box(1024) < table, "at 1,024 px the table does not fit its box");
+  assert.ok(box(RESIDENT_PAGE_LAYOUT.stackMax + 1) >= table, "the first width drawn as a table holds it");
+  assert.ok(RESIDENT_PAGE_LAYOUT.stackMax > TOP_BAR.phoneMax);
+  assert.doesNotMatch(RESIDENT_CSS, /@container|:has\(/, "nothing past the browser floor in the resident page's layout");
 });
 
 test("the audit log: the side card beside the log from 1600 px and under it below; the log's rows stacked up to 1119 px by bundle.css's own rules", () => {

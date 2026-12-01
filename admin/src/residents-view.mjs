@@ -16,7 +16,7 @@
  * hosts never reach a model.
  */
 import * as nodeFs from "node:fs";
-import { builtinClassifier } from "@edgehero/pi-dispatch/model-catalog";
+import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
@@ -66,6 +66,22 @@ function isDecisionModel(ref) {
   }
 }
 
+/**
+ * A listed model's input rate in dollars per million tokens, as pi's pinned catalog prices it (issue #1167, the resident
+ * page's What it gets): a decision model's from its classifier entry, a chat model's from its own; null where the
+ * catalog does not price it (an overlay's model, whose rate the overlay holds). A rate is the catalog's, never a word of
+ * the entry's, so every role may read it.
+ */
+export function residentModelRate(ref, decision = false) {
+  try {
+    const { provider, model } = splitModelEntry(ref);
+    const rate = (decision ? builtinClassifier(provider, model) : builtinModel(provider, model))?.cost?.input;
+    return typeof rate === "number" && Number.isFinite(rate) && rate >= 0 ? rate : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What the console shows of one validated entry: the worker's normalized fields, and its digest as the supervisor takes it. */
 export function residentEntryFacts(entry) {
   return {
@@ -89,8 +105,9 @@ export function residentEntryFacts(entry) {
     heartbeatS: entry.heartbeat === false ? null : entry.heartbeat?.missedAfterSeconds ?? null,
     restart: { maxRestarts: entry.restart.maxRestarts, withinMinutes: entry.restart.withinMinutes },
     dayHoldMicros: entry.dayHoldMicros ?? null,
-    // Issue #1162: the pages outlet's limits as the entry sets them, or null where it has none.
-    pages: entry.pages ? { maxFiles: entry.pages.maxFiles ?? null, maxFileMb: entry.pages.maxFileMb ?? null } : null,
+    // Issue #1162: the pages outlet's limits as the entry sets them, or null where it has none; issue #1166: whether its
+    // living page may ask questions.
+    pages: entry.pages ? { maxFiles: entry.pages.maxFiles ?? null, maxFileMb: entry.pages.maxFileMb ?? null, questions: entry.pages.questions === true } : null,
     digest: residentEntryDigest(entry),
   };
 }
@@ -396,7 +413,8 @@ function agentPageOf(head) {
  * (`residentsForRole`'s or `agentResidents`', whose `page` is a head and whose `state` is the resident's) and `now`:
  *   - `off`: its entry has no `pages`;  `unknown`: Valkey did not answer;  `none`: switched on, no page published yet;
  *   - `refused`: the last read was refused (`refusal`), the last good page still there beside the reason;
- *   - `stopped`: the resident does not run now, its page as of the stop;
+ *   - `stopped`: the resident does not run here now (one drawn Runs elsewhere or Not known may run on its lease
+ *     holder), its page as last published;
  *   - `stale`: it runs and its page has not changed for `RESIDENT_PAGE_STALE_MS` (the worker's time of its last change);
  *   - `live`: otherwise.
  * Answers `{ state, ...the head }`, never blank.
@@ -430,8 +448,18 @@ export async function readResidentLivingPage(redis, name, { boundMs = RESIDENTS_
 const readsRepo = (reads, repo) => (reads?.repos ?? []).some((r) => typeof r === "string" && r.toLowerCase() === repo.toLowerCase());
 
 /**
+ * Whether a living page's item (`<forge>:<owner>/<name>#<n>`) links to its forge (issue #1167): only an item of a
+ * repository the entry `reads`. The one rule for a table's item and a question's, so neither links a repository the
+ * resident does not read.
+ */
+export function residentItemLinked(reads, item) {
+  const of = residentPageItemOf(item);
+  return of !== null && of !== undefined && readsRepo(reads, of.repo);
+}
+
+/**
  * A resident's full page per role (issue #1164), PURE over the full page (`readResidentLivingPage`'s), the entry's facts
- * and the role, beside `residentPageState`'s state; no console page draws it:
+ * and the role, beside `residentPageState`'s state; the resident page's "Its page" card draws it (issue #1167):
  *   - an agent: null (its `/api/state` row has the head's ids and counts);
  *   - a viewer: `{ tone, updatedAt, readAt, refusal }`, never a word the resident wrote;
  *   - an operator: those, `summary`, and `blocks` in the console's order (numbers first, then the rest as the resident
@@ -449,7 +477,7 @@ export function residentPageView(read, { role, reads = null, runExists = () => f
   const cell = (c) => {
     if (c && typeof c === "object" && typeof c.item === "string") {
       const item = residentPageItemOf(c.item);
-      return { item: c.item, repo: item?.repo ?? null, number: item?.number ?? null, linked: item !== null && readsRepo(reads, item.repo) };
+      return { item: c.item, repo: item?.repo ?? null, number: item?.number ?? null, linked: residentItemLinked(reads, c.item) };
     }
     if (c && typeof c === "object" && typeof c.job === "string") return { job: c.job, linked: runExists(c.job) === true };
     return c;
@@ -473,7 +501,7 @@ export function residentAsks(snapshot) {
 }
 
 /**
- * A resident's question records for its page (issue #1166, a read no console page makes): the records of the page's
+ * A resident's question records for its page (issue #1166, the resident page's read since issue #1167): the records of the page's
  * question blocks, by the block's key (`residentQuestionId`), read by id in one read: `{ records }`, a Map of key to the
  * record as the store hands it (null for none yet, `{ newer: true }` for one a newer release wrote), or `{ unreadable }`.
  * An operator's read: the records hold the words. Never throws.
@@ -510,7 +538,7 @@ export function residentQuestionStateText(record, name) {
 }
 
 /**
- * A resident's page questions per role (issue #1166), which no console page draws, PURE over the full page
+ * A resident's page questions per role (issue #1166), which "Its page" draws (issue #1167), PURE over the full page
  * (`readResidentLivingPage`'s `page`), its records (`readResidentQuestions`' Map of key to record) and the role, one
  * entry per question block in page order:
  *   - an agent: `{ id, state, generation }` and nothing else (ids, closed words and counts);
@@ -740,7 +768,8 @@ export function residentEntryText(text, name) {
  * judges "here" again with the snapshot's lease and status hosts (`residentFilesHost`): an entry just moved, or a lease
  * held elsewhere, names the host they point to rather than this host's files.
  *
- * `{ block: "read", known, host, here, selfHost, entry?, entryText?, feed?, audit?, pages? }`, or `{ block: "unreadable",
+ * `{ block: "read", known, host, here, selfHost, image, command, entryPages, reads?, entryText?, feed?, audit?, pages? }`
+ * (`entryPages` the entry's `pages` with `questions`, or null; `reads` an operator's alone), or `{ block: "unreadable",
  * code }` or `{ block: "invalid", newer }`. `feed` and `audit` are the worker's readers' answers (`{ lines }` / `{ rows }`,
  * each with `absent: true` where its folder is not on this host, or `{ unreadable }`). `pages` (issue #1162) is the
  * store's manifest of its pages on this host, as `residentPagesOf` shapes it, `{ state: "off" }` for an entry without
@@ -755,6 +784,10 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   if (entry === null) return { block: "read", known: false };
   const here = typeof selfHost === "string" && selfHost === entry.worker;
   const out = { block: "read", known: true, host: entry.worker, here, selfHost: typeof selfHost === "string" ? selfHost : null, image: operator ? entry.image : null, command: operator ? entry.command : null };
+  // Issue #1167: what its entry says of its pages (whether it asks questions among it), for What it gets on any host;
+  // and for an operator what it reads, the repositories its living page may link an item of.
+  out.entryPages = entry.pages ? { maxFiles: entry.pages.maxFiles ?? null, maxFileMb: entry.pages.maxFileMb ?? null, questions: entry.pages.questions === true } : null;
+  if (operator) out.reads = { triggers: [...(entry.reads?.triggers ?? [])], repos: [...(entry.reads?.repos ?? [])], folders: [...(entry.reads?.folders ?? [])] };
   if (operator) out.entryText = residentEntryText(block.text, name);
   if (here) {
     try {
@@ -795,7 +828,7 @@ export function residentPagesOf(read, host = null) {
 
 /**
  * A resident's pages per role (issue #1162), PURE over its pages answer (`residentPagesOf`'s, or `fleet.residentPages`'),
- * the role, the resident's name and whether its entry has `pages`; no console page draws it. Null for an agent, which
+ * the role, the resident's name and whether its entry has `pages`; the resident page's Pages card draws it (issue #1167). Null for an agent, which
  * reads no file a resident kept. Otherwise `{ state, ... }`:
  *   - `off`: its entry has no `pages`; `files-off`: the host that keeps them keeps no file (`PI_ARTIFACTS_MAX_FILES=0`);
  *   - `kept`: `rows`, each `{ name, size, sizeText, changedAt, left, leftAt, keepUntil, href }` (the folder's files first
@@ -852,7 +885,7 @@ export const RESIDENT_NEED_KINDS = Object.freeze(["crash-loop", "refused", "exit
 /**
  * How long no check may have read a running resident's egress proxy before both lists name it (`egress-unread`, issue
  * #1157): two of its worker's 30-second egress checks, so one check that timed out on a busy runtime puts no row on
- * Overview and takes no All clear away. Its status and its card say the fact from the first such check.
+ * Overview and takes no All clear away. Its status and its page say the fact from the first such check (issue #1167).
  */
 export const RESIDENT_EGRESS_UNREAD_NEED_MS = 60_000;
 

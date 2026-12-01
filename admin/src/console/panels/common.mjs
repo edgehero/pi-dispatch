@@ -620,9 +620,10 @@ const PAGE_UNREAD = Object.freeze({
   fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
   // Issue #1136: the residents' Valkey reads (a row they did not answer is drawn "Not known"), and on a resident's own
-  // page its files on its host where they were there and could not be read.
+  // page its files on its host where they were there and could not be read; issue #1167: its living page and its
+  // questions' records where Valkey did not answer them (its card says so).
   residents: (d) => residentsUnread(d.snapshot),
-  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null,
+  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true,
   parked: (d) => {
     const answerer = d.answerer;
     // A triggers file that was read and is refused (`configuration: "invalid"`) does not load: the page says that, and

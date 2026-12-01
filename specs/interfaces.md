@@ -2329,7 +2329,8 @@ refactor apart.
   Every string is cleaned of the container's secret values before the rules, so a structured field a value landed in
   refuses. A refusal is the whole page's, with its reason (`page-too-big`, `page-invalid`, `page-question-unsupported` for
   a `question` block where the entry does not ask questions, `page-questions-too-many` for more than three), the last
-  good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); no console page draws the page.
+  good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
+  the console's own components (#1167).
 - **Its questions (AMENDED 2026-12-01, #1166)**: with `pages.questions`, a page may hold up to three `question` blocks
   (`RESIDENT_PAGE_QUESTIONS_MAX`), each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
   (`QUESTION_CUES`), `options` (`QUESTION_OPTIONS`, `choices` with `choice` and only with it, `normalizeChoices`),
@@ -14868,7 +14869,7 @@ AMENDED 2026-11-30 (#1153): the row carries `elsewhere`, `{ host, why }` (`lease
 (`residentElsewhereOf`, judged at the read); its state is the status's own where the holder wrote a fresh one, and
 `elsewhere` only where the holder has said nothing fresh; no status row says `elsewhere`. AMENDED 2026-12-01 (#1162):
 an operator's and a viewer's row carries `pagesOn`, whether its entry has `pages`, and an agent's carries nothing of the
-pages. What the pages hold is the resident page's own read, never `/api/state`'s, and no panel draws them: on the
+pages. What the pages hold is the resident page's own read, never `/api/state`'s, and its Pages card draws them (#1167): on the
 resident's host, `readResidentLocal`'s `pages` (the store's manifest as `residentPagesOf` shapes it: `{ state: "kept", readAt,
 maxFiles, files, dropped, host }`, each file's name, size, type, `changedAt`, `leftAt` and `keepUntil` and no digest,
 `{ state: "none" }`, `{ state: "unreadable" }`, or `{ state: "off" }` for an entry without `pages`), read for an
@@ -14880,12 +14881,21 @@ and its row carries `page`, null without `pages`: `{ unknown: true }` where Valk
 where no page was published, else `{ tone, updatedAt, readAt, counts, refusal }`, with `summary`, the resident's words,
 for an operator alone; an agent's row rebuilds it from the counts, the times and the closed words (`agentResidents`).
 The full page has a read of its own (`readResidentLivingPage`, `readResidentPage` with `full`), never an agent's, which
-no route calls. `residentPageState` says which of the states a row's page is in (`off`, `unknown`, `none`, `refused`,
+the resident page's load makes (#1167, below). `residentPageState` says which of the states a row's page is in (`off`, `unknown`, `none`, `refused`,
 `stopped`, `stale` once a running resident's page has not changed for `RESIDENT_PAGE_STALE_MS`, ten minutes, and
 `live`), and `residentPageView` shapes the full page per role: an operator the blocks, numbers first, an item linked
 only for a repository the entry `reads` and a run only where it exists; a viewer the state and the times; an agent
-nothing. Both are pure, and no panel draws them. A row carries a page only for a name in the residents block the
-console reads.
+nothing. Both are pure, and Its page draws them (#1167). A row carries a page only for a name in the residents block the
+console reads. AMENDED 2026-12-01 (#1167), what a resident's page reads beside the snapshot, `/api/state` unchanged: the
+fleet reader's `residentLivingPage(name, { boundMs })`, `{ read, questions }`, the full page (`readResidentLivingPage`)
+and, where it holds question blocks, their records in one more read (`readResidentQuestions`), each bounded by what is
+left of the page's deadline and never made for an agent's load; `readResidentLocal` adds `entryPages` (the entry's
+`pages` with whether it asks questions, or null) for an operator and a viewer and `reads` for an operator alone; where its
+pages are not on this host, the fleet reader's `residentPages` as above, never asked on a live tick (the card is kept);
+and for each run its page names (the first `RESIDENT_RUN_CHECKS_MAX`, twelve, each answer kept a minute per reader, and
+one that could not say `RESIDENT_RUN_UNREAD_MS`, ten seconds, its run unlinked), the reader's `runById`, so only a run
+that exists is linked. A live page reads it at most every two seconds (`pageMinMs`). The load holds the page per role
+(`residentPageView`, `residentPageQuestionsView`), its words only in an operator's.
 `/api/state` carries no path for any role; a
 viewer's rows carry no credential name, egress host, reason code (the status's, a segment's stop reason, or why a grant
 does not hold) or who paused it, and keep the state word and a stored pause's kind; an agent's rows are rebuilt by name from ids, times,
@@ -17703,6 +17713,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1167) | **`INT-CONSOLE-STATE-API` AMENDED**, its residents passage: what a resident's page reads beside the snapshot (the fleet reader's `residentLivingPage`, the page and its questions' records under the page's deadline, never for an agent; `readResidentLocal`'s `entryPages` and an operator's `reads`; another host's pages, never asked on a live tick; each named run checked by `runById`, at most twelve a load, kept a minute), and its "no panel draws them" sentences now say which card draws them; `/api/state` itself unchanged. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its page": the resident page draws it, where it said no console page did. **Code evidence**: admin/src/read-model.mjs -> createFleetReader (residentLivingPage); admin/src/residents-view.mjs -> readResidentLocal, residentModelRate; admin/src/console/pages.mjs -> PAGE_READS, loadPageData, RESIDENT_RUN_CHECKS_MAX. |
 | 2026-12-01 (#1157) | **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: every role's row carries `exit2`, whether the resident is stopped after an exit 2, a boolean, so both Needs lists judge a viewer's row, which holds no reason code, by one rule. UNCHANGED, checked: `INT-RESIDENT-RUNTIME-CONTRACT` (no key or status field changes). **Code evidence**: admin/src/residents-view.mjs -> stoppedOnExit2, residentsForRole, agentResidents, residentNeedKinds. |
 | 2026-12-01 (#1158) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": `resident:status:<name>` gains a top-level `egressUnread`, null or `{ since }` while no check has read the proxy since one could not (another key inside it dropped, never refused), and why it is top-level and `v` stays 1 (a 5.5.0 reader refuses any key in `egress` but `lost`, and builds the row from the fields it knows, so it drops this one). **`INT-CONSOLE-STATE-API` AMENDED**, the residents paragraph: `egressUnread`, `{ since }` or null, the same for every role. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (no audit event: a check that reads nothing is logged, not audited), `INT-EGRESS-POLICY-CONTRACT` (no detach or grant changes). **Code evidence**: worker/src/resident-state.mjs -> residentStatusRow, parseResidentStatus, RESIDENT_EGRESS_UNREAD_TEXT; worker/src/resident-supervisor.mjs -> noteEgressUnread, writeStatus; worker/src/resident-view.mjs; admin/src/residents-view.mjs -> egressUnreadOf, residentsForRole, agentResidents. |
 | 2026-12-01 (#1166) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row (read-only, `pages.questions` only, the worker's folder, its counter beside it never mounted, a runner mount root, `PI_STEER` still refused), and a dated bullet "Its questions": the question block's fields and limit, `head.counts.questions`, the block's digest as the record's `askedRunId`, published behind the fence; the living page's refusals gain `page-questions-too-many`. **`INT-STEER-INBOX-CONTRACT` AMENDED**, a dated bullet "A resident's answers": the same file discipline in a persistent per-resident folder read only by the resident's own code, the file before the claim, the counter, the id, the body and its answer variants, and what the folder keeps. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, a dated bullet "A resident's question": the subject, its id and set, version 2, the `page` mode, the record's fields, the fenced `publish`, `deliver` (new), `withdraw` and `close` by `page`, the operator-only `answer`, the public and the operator's shapes, and every index reader. **`INT-RESIDENTS-BLOCK` AMENDED**: `pages.questions` in the `pages` row. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `pages.questions` stamps nothing of its own. **`INT-CONSOLE-STATE-API` AMENDED**: a `parked` row may carry `resident`, with no target or run, its question's public facts as any row's. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (a job's `/inbox` is as it was). **Code evidence**: worker/src/residents.mjs -> pagesOf, residentPaths; worker/src/resident-container.mjs -> RESIDENT_MOUNTS.inbox; image/runner/src/resident.mjs -> RESIDENT_MOUNT_ROOTS; worker/src/resident-page.mjs -> residentPageQuestions; worker/src/resident-questions.mjs -> residentAnswerFile, makeResidentQuestions; worker/src/question-record.mjs -> residentQuestionId, questionSubjectKey, residentQuestionWordsOf, makeQuestionStore; admin/src/console/live.mjs -> the parked rows' resident. |

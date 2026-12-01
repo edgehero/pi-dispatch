@@ -23,13 +23,14 @@
  *   2. a stream whose socket buffer holds more than `maxBufferBytes` (a reader that stopped reading) is cut, so one
  *      stalled browser cannot grow this process's memory; it reconnects to a fresh snapshot;
  *   3. `loadPageData` runs ONCE per distinct page + data key, however many streams show it, and for a page with a
- *      `pageMinMs` (the runs, run and Parked pages) at most once per that many ms. The data key is the part of the
- *      query the page's data depends on (`dataQueryOf`, issue #737): the overview's grouping, zoom and project only
- *      regroup one snapshot, so every overview query shares one load; any other page's is its whole query. The
- *      loads of a tick are started together (issue #988), and each key then waits for its own in the order the keys
- *      have, so a tick's loads take the longest of them and not their sum, and what is sent keeps its order. A load
- *      the page's deadline cut (`data.deadlineSpent`) is drawn by its tick and never kept for `pageMinMs`, and one
- *      with a part of its page unread is kept only once its page has been so for that long (`partSince`);
+ *      `pageMinMs` (the setup, Sandboxes, runs, run, Parked and resident pages) at most once per that many ms. The
+ *      data key is the part of the query the page's data depends on (`dataQueryOf`, issue #737): the overview's
+ *      grouping, zoom and project only regroup one snapshot, so every overview query shares one load; any other
+ *      page's is its whole query. The loads of a tick are started together (issue #988), and each key then waits for
+ *      its own in the order the keys have, so a tick's loads take the longest of them and not their sum, and what is
+ *      sent keeps its order. A load the page's deadline cut (`data.deadlineSpent`) is drawn by its tick and never kept
+ *      for `pageMinMs`, and one with a part of its page unread is kept only once its page has been so for that long
+ *      (`partSince`);
  *   4. `pagePanels` renders each view (page + whole query + the viewer's role and name: the role rule makes a viewer's
  *      panels differ from an operator's), and only the panels whose digest changed are written, each as
  *      `id: <seq>`, `event: panel`, `data: {"id","html"}`. Run-page panels have no event id: only transcript entries
@@ -118,10 +119,13 @@ import { agentResidents, residentNameRefusal, residentsForRole } from "../reside
  * it is held to 2 s; the worker writes progress at most once a second, so a 2 s view misses nothing an operator could
  * read. The Parked page (issue #737) reads a whole snapshot and up to twenty planner checks per load, and what it draws
  * moves slower than either: its rows are the parked fold and its pending-answer scans, which the reader refreshes at
- * most once per 15 s, so it is held to 5 s. Between loads the last data is rendered again (cheap), so a new view of the
- * same page and query is drawn at once from it.
+ * most once per 15 s, so it is held to 5 s. A resident's page (issue #1167) reads, beside the snapshot, its living page
+ * and its questions' records from Valkey, its files on its host (the triggers file, its feed copy, its audit rows) and
+ * up to twelve run checks per load, so it is held to 2 s, as a run's page is: its worker reads page.json once a minute
+ * and ticks every 5 s, so a 2 s view misses nothing a person could act on. Between loads the last data is rendered
+ * again (cheap), so a new view of the same page and query is drawn at once from it.
  */
-export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, parked: 5000 }), transcriptPagesPerTick: 4 });
+export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, parked: 5000, resident: 2000 }), transcriptPagesPerTick: 4 });
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 
