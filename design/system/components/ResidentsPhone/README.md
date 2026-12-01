@@ -11,7 +11,7 @@ Residents on a phone: the same page as ResidentsScreen at 390 px. The question o
 
 **Panels.** `p-rs-tabs`, `p-rs-summary`, `p-rs-needs`, `p-rs-list`, `p-rs-states`.
 
-**Who sees what.** A viewer gets the same page without *Pause*, *Resume*, credential names, reason codes and the page's words, as on ResidentsViewer.
+**Who sees what.** A viewer gets the same page without *Pause*, *Resume*, a purpose, credential names, reason codes and the page's words, as on ResidentsViewer.
 
 **Why it works this way.**
 - **Each fact once (#1167).** A problem is said in Needs a look and only there, so a spent hold is said once on the tab and once on a resident's page, not six times; a card says what the resident does now, and the rest is folded.

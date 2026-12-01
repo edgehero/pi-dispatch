@@ -641,6 +641,16 @@ receiver and the job image have no change.
 | `host:h:<name>` | Two new fields, `imageCaps` and `credProviders`, each JSON of a sorted list of names, "" while not yet known. Rewritten every beat, gone with the row. Nothing to move. |
 | Mixed versions | Release the worker and the console together. A worker of 5.5.0 publishes neither field, so a console of this release cannot judge, on that host, a job the edit adds a capability or a provider to, and its preview says the jobs in line could not all be read, naming these reasons. A console of 5.5.0 ignores the fields. The worker package newly exports `@edgehero/pi-dispatch/image-preflight` and, from `@edgehero/pi-dispatch/provider-key`, the credential rule; the console's build inlines both, and the worker refuses and admits exactly as before. |
 
+### Unreleased: a viewer no longer reads a resident's purpose (#1176)
+
+A resident entry's `purpose` is its operator's own words. The console now shows it to an operator alone: a viewer's
+Residents cards and the line under a resident page's title leave it out, as Overview's chip already did, and a viewer's
+`/api/state` rows have no `purpose` key ([residents](residents.md#in-the-console)). Console only.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| None | Nothing stored changes: the purpose stays in the triggers file, read as before. A script that reads `/api/state` as a viewer and used `purpose` reads it as an operator, or from the triggers file. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)

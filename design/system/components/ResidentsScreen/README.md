@@ -19,7 +19,7 @@ Residents, a tab of Fleet (`/fleet/residents`). A resident is a long-running ser
 - Per host: what its worker says its residents reserve (the registry row's `residentMemMiB`, `residentCpuCenti` and `residentCount`).
 - The parked questions, for how many each resident asks.
 
-**Who sees what.** A viewer sees states, hosts, the summary line and the living page's tone, without key or profile names, reason codes, the page's own words, *Pause* or *Resume* (ResidentsViewer). An agent reads the same rows as ids, times, counts and closed words. Residents are written by hand in the triggers file; no page writes them.
+**Who sees what.** A viewer sees states, hosts, the summary line and the living page's tone, without a purpose, key or profile names, reason codes, the page's own words, *Pause* or *Resume* (ResidentsViewer). An agent reads the same rows as ids, times, counts and closed words. Residents are written by hand in the triggers file; no page writes them.
 
 **Why it works this way.**
 - **Each fact once (#1167).** A problem is said in Needs a look and only there, so a spent hold is said once on the tab and once on a resident's page, not six times; a card says what the resident does now, and the rest is folded.

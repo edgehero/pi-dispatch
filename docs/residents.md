@@ -578,8 +578,8 @@ is the one place it says a problem: a crash loop, a refusal, an exit 2, an egres
 what it reaches meanwhile, an egress proxy no check has read for more than a minute (two of its worker's checks; its
 page says it from the first), a worker name two workers carry with "give each host its own `PI_WORKER_NAME`",
 questions it asks on its page, and a spent hold of one that runs, in that order, each with its one action. Then each
-resident has a card, the two residents of one exchange side by side with an arrow between: its state, its purpose,
-its living page's summary line where it keeps one (a viewer reads the page's tone and time instead), or one sentence of
+resident has a card, the two residents of one exchange side by side with an arrow between: its state, its purpose
+(an operator's alone: see below), its living page's summary line where it keeps one (a viewer reads the page's tone and time instead), or one sentence of
 its state ("Stopped at 15:21 UTC after 6 failures in 10 minutes. Resume starts it from its entry."; a crash loop
 whose pause is not stored yet says its worker keeps it stopped while it stores one; a refusal names what to fix, as the
 table in [Before a start](#before-a-start) does; a lease another worker holds names that worker), **Open**, and
@@ -612,7 +612,11 @@ here shows that, else its state's sentence, the card's own words) and its host. 
 then those with a problem in Needs a look's order, then the rest by name; six at most, then "+N in Residents". The card
 is not drawn when the triggers file declares no resident, and is drawn under a first run's checklist (no run yet, and no
 worker running or no trigger), since a resident needs no trigger and no job. A viewer's and an agent's chips say the
-state's sentence and the count, never the page's words or the purpose.
+state's sentence and the count, never the page's words.
+
+**A resident's purpose is its operator's words**, read by an operator alone: on its card, under its page's title and in
+`/api/state`. A viewer reads it nowhere (its page's title line says what a resident is instead), and an agent token
+never.
 
 Overview's Needs you counts the same residents to fix, each need its own row, with Open
 to the resident's page (Resume, for an operator on a console that takes changes, over a crash loop's or an exit 2's

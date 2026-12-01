@@ -1,7 +1,7 @@
 {
   "card": "ResidentsViewer",
   "pr": 1136,
-  "words": "aa5ef3596fa6acab2f49ae45c638e9d6a316ef2a136a579937653bd101644938",
+  "words": "fb75c9f49c70d172c969a698623fc0496a5beb0c80dbee8617d8d5e2d663b036",
   "elements": [
     {"el":"p-rs-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsTabs","golden":["panels/residents.viewer"],"shows":["Fleet views","aria-current=\"page\""]},
     {"el":"p-rs-viewer","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsViewer","golden":["panels/residents.viewer"],"shows":["Viewer."]},
@@ -14,9 +14,10 @@
     {"el":"**One line under the tabs** says what is the operator's.","kind":"readme","status":"new","panel":"p-rs-viewer","source":"admin/src/console/panels/residents.mjs#RESIDENTS_VIEWER_TEXT","golden":["panels/residents.viewer"],"shows":"are for operators"},
     {"el":"**The summary line**, **Needs a look**, **the pair** and **Every state**, read as on the operator's page, with *Open* where an operator has *Pause* or *Resume*.","kind":"readme","status":"new","panel":"p-rs-needs","source":"admin/src/console/panels/residents.mjs#residentsNeeds","golden":["panels/residents-needs-more.viewer"],"shows":["Needs a look","Open"]},
     {"el":"**triage's card** says its page's tone and time, never its words.","kind":"readme","status":"new","panel":"p-rs-list","source":"admin/src/console/panels/residents.mjs#PAGE_TONE_VIEWER","holds":"Its page asks for a look.","golden":["panels/residents-pages.viewer"],"shows":"Its page asks for a look."},
-    {"el":"**The server provides.** The same rows as the operator's page (`residentsForRole`), without credential names, folders, egress hosts, the entry, the reason codes behind a state or a segment's end, or the words its living page holds.","kind":"provides","status":"new","source":"admin/src/residents-view.mjs#residentsForRole","holds":"residentPageHeadFor"},
+    {"el":"**The server provides.** The same rows as the operator's page (`residentsForRole`), without a purpose, credential names, folders, egress hosts, the entry, the reason codes behind a state or a segment's end, or the words its living page holds.","kind":"provides","status":"new","source":"admin/src/residents-view.mjs#residentsForRole","holds":"residentPageHeadFor"},
     {"el":"**Who sees what.** Left out for a viewer:","kind":"readme","status":"new","source":"admin/src/residents-view.mjs#residentsForRole","reason":"the heading of the list below"},
     {"el":"*Pause* and *Resume*: each needing a look has *Open* instead;","kind":"readme","status":"absent","sentence":"admin/src/console/panels/residents.mjs#RESIDENTS_VIEWER_TEXT","roles":["viewer"],"golden":["panels/residents.viewer"]},
+    {"el":"each card's purpose, the operator's own words (#1176), as on Overview's chip and under a resident page's title;","kind":"readme","status":"new","source":"admin/src/residents-view.mjs#residentsForRole","reason":"a viewer's row has no purpose key, so its card draws none and its resident page's title line says what a resident is; console-residents.test.mjs holds it"},
     {"el":"the closed reason beside a need, and what to fix of a refusal;","kind":"readme","status":"new","source":"admin/src/console/panels/residents.mjs#REFUSED_VIEWER_TEXT","reason":"a viewer's refused resident reads this sentence instead; console-residents.test.mjs holds it"},
     {"el":"a living page's summary line and every word it holds.","kind":"readme","status":"absent","sentence":"admin/src/console/panels/residents.mjs#PAGE_WORDS_OPERATORS_TEXT","roles":["viewer"],"golden":["panels/resident-page.viewer"]},
     {"el":"**Why it works this way.**","kind":"readme","status":"new","source":"admin/src/residents-view.mjs#readResidentsView","reason":"the heading of the reasons below; each is held by the code it names"},
