@@ -34,6 +34,13 @@
  * integers only, built and read back by `live-jobs.mjs`, whose header argues each field against this rule. The reader
  * below parses it through that module's allowlist, so a row's `jobs` is an array (or null), never the raw string.
  *
+ * `imageCaps` and `credProviders` (issue #1155) carry a list too, built by `hostNamesField` and read back by
+ * `parseHostNames`: JSON of names, sorted, each of one grammar and at most `HOST_NAMES_MAX` of them. `imageCaps` is the
+ * capability tokens of this host's job image as its preflight last read them, `credProviders` the providers it holds a
+ * usable credential for without a job's own secret. A host that has not read the fact publishes "", and a reader takes
+ * that, a worker from before the field and anything off the grammar as unknown (null), never as an empty list: `[]` is a
+ * read that found none. Never a value, a variable or a path.
+ *
  * VALKEY'S CLOCK IS USED ONLY AS A DURATION (issue #737). The reader asks each row's `PTTL` beside its `HGETALL`, and
  * `ttlMs - PTTL` is how long ago the row's last PEXPIRE landed, counted by the server that holds it. That is a length
  * of time, never an instant: no field here is ever compared with Valkey's own time of day. Set beside `beatAt` (an
@@ -44,6 +51,56 @@
 
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
+
+/**
+ * The grammar of each name list a row carries (issue #1155): an image capability token as `dev.pi-dispatch.capabilities`
+ * spells one, and a provider id as a job names one (`providerIdProblem`, model-ref.mjs). Copied rather than imported, as
+ * `replyCode` below is, to keep this module's two leaves.
+ */
+const HOST_NAME_GRAMMAR = Object.freeze({ capability: /^[A-Za-z][A-Za-z0-9]{0,63}$/, provider: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ });
+
+/** How many names one list carries. A longer list is published as unknown, never cut: a name cut off reads as one the host lacks. */
+export const HOST_NAMES_MAX = 256;
+
+/**
+ * A name list as a row publishes it: JSON of the names of `kind`'s grammar, sorted and each once, or "" (unknown) for
+ * null or for more than `HOST_NAMES_MAX`. A name off the grammar is left out: no reader asks for one (an image's label
+ * may hold anything an operator wrote, but every gate's token is of this shape, and a job's provider is too).
+ */
+export function hostNamesField(names, kind) {
+	if (!Array.isArray(names)) return "";
+	const kept = [...new Set(names.filter((name) => typeof name === "string" && HOST_NAME_GRAMMAR[kind].test(name)))].sort();
+	return kept.length > HOST_NAMES_MAX ? "" : JSON.stringify(kept);
+}
+
+/**
+ * The providers a host holds a credential for, as its row's `credProviders` (issue #1155): each of `providers` asked of
+ * `check` in turn (the pickup's credential gate, as an ordinary job with no secret). Null where any answer is
+ * `unavailable` (a transient read): the caller then keeps its last answer whole, since a list without the provider it
+ * could not ask would read that provider as one the host lacks.
+ */
+export async function heldProviders(providers, check) {
+	const held = [];
+	for (const provider of providers) {
+		const verdict = await check(provider);
+		if (verdict?.unavailable) return null;
+		if (verdict?.ok === true) held.push(provider);
+	}
+	return held;
+}
+
+/** A peer's name list read back: an array, or null for unknown (no field, "", not JSON, too long, or any name off the grammar). */
+export function parseHostNames(raw, kind) {
+	if (typeof raw !== "string" || raw === "" || raw.length > HOST_NAMES_MAX * 66 + 2) return null;
+	let list;
+	try {
+		list = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (!Array.isArray(list) || list.length > HOST_NAMES_MAX || !list.every((name) => typeof name === "string" && HOST_NAME_GRAMMAR[kind].test(name))) return null;
+	return [...new Set(list)];
+}
 
 /** The index. A SET cannot expire its members, so the leak is handled by the reader, as `wait:held` does. */
 export const HOST_SET = "host:live";
@@ -394,6 +451,9 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// rather than read as a worker from before the field.
 				jobsUnreadable: live.jobs === null && typeof row.jobs === "string" && row.jobs !== "",
 				name,
+				// Issue #1155: through the allowlist, null where the row says nothing (a worker from before the fields included).
+				imageCaps: parseHostNames(row.imageCaps, "capability"),
+				credProviders: parseHostNames(row.credProviders, "provider"),
 				// Derived rather than stored, so the panel can say "stale 2m" about a row that still lives.
 				// A row whose clock is AHEAD of ours reads as 0 rather than negative: the difference is the
 				// skew between two machines, which is its own signal and not this field's to report (`skewMs` is).

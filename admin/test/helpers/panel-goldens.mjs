@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeConsoleAudit, readConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
 import { DEFER_BUCKETS } from "@edgehero/pi-dispatch/defer-reasons";
+import { CAPABILITY_GATES } from "@edgehero/pi-dispatch/image-preflight";
 import { CRON_ID_MAX } from "@edgehero/pi-dispatch/triggers";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { SNAPSHOT_TIMEOUT_SENTENCE, actionNamed, confirmAction, previewAction } from "../../src/console/actions.mjs";
@@ -882,7 +883,9 @@ export const TRIGGER_GETS_CONFIRM_STATES = Object.freeze(Object.keys(TRIGGER_GET
  * Issue #1145: the Models page's role edit, through the real planner and the real action table against a real triggers
  * file holding the page's roles, and the real read of the jobs in line over three canned ones: gh-4f21 names the editor
  * role with the provider the role has now, gh-c9e1 names it with none, and (issue #1150) cli-7d02 names no model, so it
- * runs on the deployment default, which PI_ALLOWED_MODELS does not list and only the editor role puts on its list.
+ * runs on the deployment default, which PI_ALLOWED_MODELS does not list and only the editor role puts on its list. Issue
+ * #1155: the one live host, mini2, holds a key for anthropic only, so gh-c9e1, which the move puts on openai, is named for
+ * that host; its image declares every capability.
  */
 function modelRoleWorld() {
   const dir = tempDir("panel-goldens-roles-");
@@ -892,11 +895,12 @@ function modelRoleWorld() {
   const jobs = { "gh-4f21": { kind: "github", repo: "acme/web", provider: "anthropic", model: "role:editor" }, "gh-c9e1": { kind: "github", repo: "acme/web", model: "role:editor" }, "cli-7d02": { kind: "github", repo: "acme/web" } };
   const waiting = { rows: Object.keys(jobs).map((jobId) => ({ queue: "pi-jobs", jobId })) };
   return createModelRoleActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5", PI_ALLOWED_MODELS: "anthropic/claude-opus-4-5" }, now: () => NOW, checkModelsKnown: () => ({ ok: true }),
-    readRoleSkew: (judge) => RM.readModelRoleSkew({ waiting, judge, lookupJob: async (_queue, id) => ({ data: jobs[id] }) }) });
+    readRoleSkew: (judge) => RM.readModelRoleSkew({ waiting, judge, lookupJob: async (_queue, id) => ({ data: jobs[id] }), readHosts: async () => ({ hosts: [{ name: "mini2", routes: "true", image: "pi-job:5.5.0", imageCaps: [...new Set(CAPABILITY_GATES.flatMap((gate) => [gate.token, ...(gate.also ?? [])]))], credProviders: ["anthropic"] }] }) }) });
 }
 const MODEL_ROLE_CONFIRM = Object.freeze({
-  // The editor role moved to another provider: the job in line that names the role's old provider, and the one whose
-  // default the move takes off its list, each by the worker's reason.
+  // The editor role moved to another provider: the job in line that names the role's old provider, the one whose
+  // default the move takes off its list, and the one the move puts on a provider the host holds no key for (issue #1155),
+  // each by the worker's reason.
   "models-role-preview-jobs.operator": async () => {
     const answer = await actionWorld({ modelRoles: modelRoleWorld() }).preview("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5" });
     return openSlotAfter(String(await MODELS_DRAW["models-populated.operator"]()), "p-roles", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });

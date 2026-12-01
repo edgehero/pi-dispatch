@@ -3880,27 +3880,46 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
  * most `SKEW_JOBS_MAX` of them, every lookup and judging inside one end, and a line not read whole (cut, short of queues,
  * unreachable, longer than the bound, or a job whose lookup or judging failed or ran out of time) is `incomplete`, never an
  * empty answer. Every job in line is asked about, of any trigger, a schedule, the CLI or the console: the role map is no
- * trigger's. `judge(data)` is the caller's (the model role edit preview's `pickupModelRoles` under the map as it stands and
- * as proposed, then the model gates, issue #1150), answering `{ refused, why? }` for a job to name or anything else for one
- * to leave. Only ids, the reason and its why (a fixed token) leave this function; job data can contain forge text.
+ * trigger's. `judge(data, { hosts, whole })` is the caller's (the model role edit preview's `pickupModelRoles` under the map
+ * as it stands and as proposed, then the model gates, issue #1150, then the checks that read a host's own facts, issue
+ * #1155), answering `{ refused, why?, hosts? }` for a job to name, `{ unknown }` for one it could not judge (both, for one
+ * refused on some hosts and not judged on others), or anything else for one to leave. `hosts` are the live hosts that may
+ * take the job (`hostsTaking`), off ONE registry read (`readHosts`, the reader's `readLiveHosts`) started with the line's
+ * and bounded by the same end; `whole` is false where a host that may take it was not read. Only ids, the reason, its why
+ * (a fixed token) and host names leave this function; job data can contain forge text.
  */
-export async function readModelRoleSkew({ waiting, lookupJob, judge, timeoutMs = 2500 } = {}) {
+export async function readModelRoleSkew({ waiting, lookupJob, judge, readHosts = null, timeoutMs = 2500 } = {}) {
   if (!Array.isArray(waiting?.rows) || typeof lookupJob !== "function" || typeof judge !== "function") return { rows: [], incomplete: true };
   const endsAt = Date.now() + timeoutMs;
   const left = () => Math.max(0, endsAt - Date.now());
   let incomplete = Boolean(waiting.truncated || waiting.queuesCut || waiting.queuesShort || waiting.unreachable || waiting.rows.length > SKEW_JOBS_MAX);
   const rows = [];
+  const hostsRead = typeof readHosts === "function" ? withTimeout(Promise.resolve().then(readHosts), left(), null).catch(() => null) : Promise.resolve(null);
   await Promise.all(waiting.rows.slice(0, SKEW_JOBS_MAX).map(async (row) => {
     try {
       const job = await withTimeout(Promise.resolve(lookupJob(row.queue, row.jobId)), left(), null);
       if (!job?.data) { incomplete = true; return; }
-      const said = await withTimeout(Promise.resolve().then(() => judge(job.data)), left(), { unknown: true });
-      if (said?.unknown) { incomplete = true; return; }
-      if (typeof said?.refused === "string") rows.push({ jobId: row.jobId, queue: row.queue, reason: said.refused, ...(typeof said.why === "string" ? { why: said.why } : {}) });
+      const hosts = hostsTaking(await hostsRead, row.queue);
+      const said = await withTimeout(Promise.resolve().then(() => judge(job.data, hosts)), left(), { unknown: true });
+      if (said?.unknown) incomplete = true;
+      if (typeof said?.refused === "string") rows.push({ jobId: row.jobId, queue: row.queue, reason: said.refused, ...(typeof said.why === "string" ? { why: said.why } : {}), ...(Array.isArray(said.hosts) ? { hosts: said.hosts } : {}) });
     } catch { incomplete = true; }
   }));
   rows.sort((a, b) => a.jobId.localeCompare(b.jobId));
   return { rows, incomplete };
+}
+
+/**
+ * The live hosts that may take a job waiting in `queue` (issue #1155), off a registry read (`readLiveHosts`' answer):
+ * every host for the shared queue, which every worker drains, and the named host for its own (`pi-jobs@<name>`), which only
+ * it drains. `whole` is false where a host that may take it was not read: a registry not read, or read in part, for the
+ * shared queue; a named host with no row; a queue of neither shape.
+ */
+export function hostsTaking(read, queue) {
+  if (!Array.isArray(read?.hosts) || read.unreachable) return { hosts: [], whole: false };
+  if (queue === QUEUE) return { hosts: read.hosts, whole: !read.incomplete };
+  const own = read.hosts.find((h) => (h?.routes === true || h?.routes === "true") && hostQueueName(h.name) === queue);
+  return own ? { hosts: [own], whole: true } : { hosts: [], whole: false };
 }
 
 /** Cron stall counts beside the prompt-free tool display. An unread counter is null, never a fabricated zero. */
@@ -6229,8 +6248,9 @@ export function createFleetReader(
     },
     // Issue #1145: the jobs in line `judge` refuses (`readModelRoleSkew`), each looked up as `triggerSkew` looks one up, for
     // the model role edit preview, inside the same bound.
+    // Issue #1155: with the live hosts read once beside it, written to by nobody (`prune: false`), for the host checks.
     async modelRoleSkew(waiting, judge, { timeoutMs = TRIGGER_SKEW_READ_MS } = {}) {
-      return readModelRoleSkew({ waiting, judge, lookupJob: async (name, id) => {
+      return readModelRoleSkew({ waiting, judge, readHosts: () => readLiveHostsFn(redis, { timeoutMs, prune: false }), lookupJob: async (name, id) => {
         const queues = await fleetQueues();
         const q = queues.find((q) => q.name === name) ?? (pool.has(name) ? queueNamed(name) : null);
         return q ? q.getJob(id) : null;

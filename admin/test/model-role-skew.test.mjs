@@ -3,6 +3,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { CAPABILITY_GATES } from "@edgehero/pi-dispatch/image-preflight";
 import { createModelRoleActions } from "../src/model-role-plans.mjs";
 import { readModelRoleSkew } from "../src/read-model.mjs";
 import { modelRefusalWhy } from "../src/words.mjs";
@@ -20,9 +21,14 @@ const anyKnown = () => ({ ok: true });
 const ROLES = { default: { editor: "openai/old", planner: "openai/plan" } };
 const trigger = (run = {}) => ({ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", model: "role:editor", ...run } });
 const job = (data = {}) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 5 }, flow: "fix", body: "PRIVATE ISSUE BODY", ...data });
-const REASONS = "model-role-unknown, model-role-provider-conflict, model-roles-invalid, model-not-allowed, model-unknown or model-failover-no-candidate";
+const REASONS = "model-role-unknown, model-role-provider-conflict, model-roles-invalid, model-not-allowed, model-unknown, model-failover-no-candidate, job-image-model-failover-unsupported, job-image-subscription-auth-unsupported, job-image-subscription-roles-unsupported or provider-unconfigured";
+const SET_REASONS = "model-role-provider-conflict, model-roles-invalid, model-not-allowed, model-failover-no-candidate, job-image-model-policy-unsupported, job-image-model-failover-unsupported, job-image-model-roles-unsupported, job-image-load-exclusions-unsupported, job-image-subscription-auth-unsupported, job-image-subscription-roles-unsupported or provider-unconfigured";
+// Issue #1155: every token the capability gates ask for, and a host whose image declares them all and that holds a key for
+// both providers these tests name, as a worker of this release publishes them (`readLiveHosts` parses them to lists).
+const EVERY_TOKEN = [...new Set(CAPABILITY_GATES.flatMap((gate) => [gate.token, ...(gate.also ?? [])])), "credentialRefresh"];
+const host = (name, fields = {}) => ({ name, routes: "true", image: "pi-job:1", imageCaps: EVERY_TOKEN, credProviders: ["anthropic", "openai"], ...fields });
 
-function fixture({ doc = { modelRoles: ROLES, triggers: [trigger()] }, env = {}, projects = null, jobs = {}, waiting = null, checkModelsKnown = anyKnown } = {}) {
+function fixture({ doc = { modelRoles: ROLES, triggers: [trigger()] }, env = {}, projects = null, jobs = {}, waiting = null, checkModelsKnown = anyKnown, hosts = [host("h1")] } = {}) {
   const dir = tempDir("model-role-skew-");
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: projects ? join(dir, "projects.json") : null, globalPiDir: null };
   nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify(doc, null, 2)}\n`);
@@ -31,7 +37,8 @@ function fixture({ doc = { modelRoles: ROLES, triggers: [trigger()] }, env = {},
   const lookups = [];
   const line = waiting ?? { rows: Object.keys(jobs).map((jobId) => ({ queue: "pi-jobs", jobId })) };
   const lookupJob = async (_queue, id) => { lookups.push(id); return Object.hasOwn(jobs, id) ? { data: jobs[id] } : null; };
-  const service = createModelRoleActions({ paths, env, now: () => NOW, checkModelsKnown, readRoleSkew: async (judge) => readModelRoleSkew({ waiting: line, judge, lookupJob }) });
+  const readHosts = hosts === null ? null : async () => (Array.isArray(hosts) ? { hosts } : hosts);
+  const service = createModelRoleActions({ paths, env, now: () => NOW, checkModelsKnown, readRoleSkew: async (judge) => readModelRoleSkew({ waiting: line, judge, lookupJob, readHosts }) });
   return { service, lookups, paths };
 }
 async function previewOf(f, body) {
@@ -66,7 +73,7 @@ test("a role moved to another provider names the job whose run.provider it now c
   assert.deepEqual(said(await previewOf(conflict, { scope: "default", role: "editor", model: "anthropic/new" })), ["With this change, a host reading this file refuses 1 job in line, before it spends: gh-1 as model-role-provider-conflict (a provider that conflicts with its role model)."]);
   const both = fixture({ jobs: { "gh-1": job({ model: "role:editor", fallbackModels: ["openai/backup"] }), "gh-2": job({ model: "role:editor" }) } });
   // gh-2 takes the role's new fallbacks, so the worker walks them, which reads what the preview does not (issue #1150).
-  assert.deepEqual(said(await previewOf(both, { scope: "default", role: "editor", model: "openai/old", fallbackModels: ["openai/backup"] })), ["With this change, a host reading this file refuses 1 job in line, before it spends: gh-1 as model-roles-invalid (fallbacks on both its role and its trigger, or more than 16 models).", "The jobs in line could not all be read, so any of them may also be refused as model-role-provider-conflict, model-roles-invalid, model-not-allowed or model-failover-no-candidate."]);
+  assert.deepEqual(said(await previewOf(both, { scope: "default", role: "editor", model: "openai/old", fallbackModels: ["openai/backup"] })), ["With this change, a host reading this file refuses 1 job in line, before it spends: gh-1 as model-roles-invalid (fallbacks on both its role and its trigger, or more than 16 models).", `The jobs in line could not all be read, so any of them may also be refused as ${SET_REASONS}.`]);
 });
 
 test("a deployment default that is a role and a project-scoped role are judged as the worker judges them", async () => {
@@ -83,7 +90,7 @@ test("a line not read whole says so and names only the jobs it judged; no reader
   const incomplete = `The jobs in line could not all be read, so any of them may also be refused as ${REASONS}.`;
   assert.deepEqual(said(await previewOf(fixture({ waiting: { unreachable: true } }), removal)), [incomplete], "a failed read is not an empty line");
   const setting = await previewOf(fixture({ waiting: { unreachable: true } }), { scope: "default", role: "editor", model: "anthropic/new" });
-  assert.deepEqual(said(setting), ["The jobs in line could not all be read, so any of them may also be refused as model-role-provider-conflict, model-roles-invalid, model-not-allowed or model-failover-no-candidate."], "a set declares its role, so it leaves no job's role undeclared, nor an empty map that leaves a malformed list");
+  assert.deepEqual(said(setting), [`The jobs in line could not all be read, so any of them may also be refused as ${SET_REASONS}.`], "a set declares its role, so it leaves no job's role undeclared, nor an empty map that leaves a malformed list");
   const absent = createModelRoleActions({ paths: fixture().paths, checkModelsKnown: anyKnown });
   assert.deepEqual(said(await previewOf({ service: absent }, removal)), [incomplete], "a console with no reader says nothing was read");
   // A job whose lookup finds no data, and a queue read that was cut: the judged job is named, beside the sentence.
@@ -258,4 +265,103 @@ test("the words after a named job: the role step's by its reason, a model gate's
   assert.equal(modelRefusalWhy("model-unknown", "not-in-catalog"), "a model the catalog and overlay do not know");
   assert.equal(modelRefusalWhy("model-unknown", "overlay-unreadable"), "overlay-unreadable");
   assert.equal(modelRefusalWhy("model-unknown", null), null);
+});
+
+/**
+ * Issue #1155: two pickup checks after the role step read a host's own facts, which the registry rows now publish
+ * (`imageCaps`, `credProviders`): the job image's capability gates and the provider credential gate. The preview asks each
+ * live host that may take a job what the edit adds, and names a job a host would refuse by the worker's reason and that
+ * host; a host whose row says nothing of a fact, or a registry not read, leaves the line incomplete.
+ */
+const IMAGE_DOC = { triggers: [trigger({ provider: "openai", model: "lit" })] };
+const withoutTokens = (...tokens) => EVERY_TOKEN.filter((token) => !tokens.includes(token));
+
+test("a scope's first role names the job a host's image refuses for it, and only on that host (issue #1155)", async () => {
+  const jobs = { "gh-1": job({ provider: "openai", model: "plain" }), "gh-2": job({ provider: "openai", model: "plain", excludeTools: ["bash"] }) };
+  const first = { scope: "default", role: "editor", model: "openai/new" };
+  const old = fixture({ doc: IMAGE_DOC, jobs, hosts: [host("h1", { imageCaps: withoutTokens("modelRoles", "loadExclusions") }), host("h2")] });
+  assert.deepEqual(said(await previewOf(old, first)), ["With this change, a host reading this file refuses 2 jobs in line, before they spend: gh-1 as job-image-model-roles-unsupported (on h1), gh-2 as job-image-model-roles-unsupported (on h1)."]);
+  // An image with the role machinery but not the load exclusions refuses only the job that removes tools.
+  const half = fixture({ doc: IMAGE_DOC, jobs, hosts: [host("h1", { imageCaps: withoutTokens("loadExclusions") })] });
+  assert.deepEqual(said(await previewOf(half, first)), ["With this change, a host reading this file refuses 1 job in line, before it spends: gh-2 as job-image-load-exclusions-unsupported (on h1)."]);
+  // Every host's image declares both: nothing is named, and the line is whole.
+  assert.deepEqual(said(await previewOf(fixture({ doc: IMAGE_DOC, jobs, hosts: [host("h1"), host("h2")] }), first)), []);
+  // A job waiting in a host's own queue is that host's alone to take.
+  const routed = fixture({ doc: IMAGE_DOC, jobs, waiting: { rows: [{ queue: "pi-jobs@h2", jobId: "gh-1" }] }, hosts: [host("h1", { imageCaps: withoutTokens("modelRoles") }), host("h2")] });
+  assert.deepEqual(said(await previewOf(routed, first)), []);
+});
+
+test("a role moved to a provider no host holds a credential for names the job, unless its run secrets declare the key (issue #1155)", async () => {
+  const jobs = { "gh-1": job({ model: "role:editor" }), "gh-2": job({ model: "role:editor", secrets: { ANTHROPIC_API_KEY: "vault:anthropic" } }), "gh-3": job({ model: "role:planner" }) };
+  const moved = { scope: "default", role: "editor", model: "anthropic/new" };
+  const keyless = fixture({ jobs, hosts: [host("h1", { credProviders: ["openai"] }), host("h2", { credProviders: ["openai"] })] });
+  assert.deepEqual(said(await previewOf(keyless, moved)), ["With this change, a host reading this file refuses 1 job in line, before it spends: gh-1 as provider-unconfigured (on h1 and h2)."]);
+  // Two jobs, four hosts: each job's hosts stay inside its own parentheses, three named and the rest counted.
+  const four = ["h1", "h2", "h3", "h4"].map((name) => host(name, { credProviders: ["openai"] }));
+  const twice = fixture({ jobs: { "gh-1": job({ model: "role:editor" }), "gh-4": job({ model: "role:editor" }) }, hosts: four });
+  assert.deepEqual(said(await previewOf(twice, moved)), ["With this change, a host reading this file refuses 2 jobs in line, before they spend: gh-1 as provider-unconfigured (on h1, h2, h3 and 1 more host), gh-4 as provider-unconfigured (on h1, h2, h3 and 1 more host)."]);
+  // One host holds a key: the job is named for the other only.
+  const one = fixture({ jobs, hosts: [host("h1", { credProviders: ["openai"] }), host("h2")] });
+  assert.deepEqual(said(await previewOf(one, moved)), ["With this change, a host reading this file refuses 1 job in line, before it spends: gh-1 as provider-unconfigured (on h1)."]);
+  // A host that already had no key for the job's provider refused it before the edit: not this edit's.
+  const before = fixture({ jobs: { "gh-1": job({ model: "role:editor" }) }, hosts: [host("h1", { credProviders: [] })] });
+  assert.deepEqual(said(await previewOf(before, moved)), []);
+});
+
+test("a host row that says nothing of a fact, a registry not read, and a job on an image of its own leave the line incomplete (issue #1155)", async () => {
+  const jobs = { "gh-1": job({ model: "role:editor" }) };
+  const moved = { scope: "default", role: "editor", model: "anthropic/new" };
+  const incomplete = `The jobs in line could not all be read, so any of them may also be refused as ${SET_REASONS}.`;
+  // A worker from before the fields publishes neither: its row is unknown, never "none".
+  assert.deepEqual(said(await previewOf(fixture({ jobs, hosts: [host("old", { imageCaps: null, credProviders: null })] }), moved)), [incomplete]);
+  assert.deepEqual(said(await previewOf(fixture({ jobs, hosts: [host("h1", { credProviders: null })] }), moved)), [incomplete]);
+  // A registry that cannot be read, one read in part, none to read, and no live host at all.
+  for (const hosts of [{ unreachable: "registry unreadable" }, { hosts: [host("h1")], incomplete: "1 of 2 host rows not read" }, null, []]) {
+    assert.deepEqual(said(await previewOf(fixture({ jobs, hosts }), moved)), [incomplete], JSON.stringify(hosts));
+  }
+  // A job that names its own image, or another venue than the host's default, is run on an image no row describes.
+  const first = { scope: "default", role: "editor", model: "openai/new" };
+  for (const own of [{ image: "custom:1" }, { backend: "podman" }]) {
+    const f = fixture({ doc: IMAGE_DOC, jobs: { "gh-1": job({ provider: "openai", model: "plain", ...own }) }, hosts: [host("h1", { backends: "blessed=local" })] });
+    assert.deepEqual(said(await previewOf(f, first)), [incomplete], JSON.stringify(own));
+  }
+  // A job the edit adds nothing to is judged whatever the registry says.
+  const still = fixture({ jobs: { "gh-1": job({ model: "role:planner" }) }, hosts: null });
+  assert.deepEqual(said(await previewOf(still, { scope: "default", role: "editor", model: "openai/other" })), []);
+});
+
+test("whether a host binds a provider to a subscription is not published, so a gate that reads it is judged under every answer (issue #1155)", async () => {
+  const jobs = { "gh-1": job({ model: "role:editor" }) };
+  const incomplete = `The jobs in line could not all be read, so any of them may also be refused as ${SET_REASONS}.`;
+  // h1's image cannot verify a subscription. Moved to anthropic, the job may now be routed to a provider h1 binds to one,
+  // which h1 would refuse; or not: the line cannot say.
+  const old = [host("h1", { imageCaps: withoutTokens("subscriptionAuth", "subscriptionRoles") })];
+  assert.deepEqual(said(await previewOf(fixture({ jobs, hosts: old }), { scope: "default", role: "editor", model: "anthropic/new" })), [incomplete]);
+  // No subscription can bind openrouter, and the job's openai routes are the same on both sides: the image gate answers
+  // alike under every binding, and the credential gate is the one that refuses.
+  const keyed = [host("h1", { imageCaps: withoutTokens("subscriptionAuth", "subscriptionRoles"), credProviders: ["openai"] })];
+  assert.deepEqual(said(await previewOf(fixture({ jobs, hosts: keyed }), { scope: "default", role: "editor", model: "openrouter/new" })), ["With this change, a host reading this file refuses 1 job in line, before it spends: gh-1 as provider-unconfigured (on h1)."]);
+});
+
+test("the worker's image preflight, its credential gate and this preview ask the same exports (issue #1155)", () => {
+  const src = (path) => nodeFs.readFileSync(new URL(path, import.meta.url), "utf8");
+  const preflight = src("../../worker/src/image-preflight.mjs");
+  const processor = src("../../worker/src/processor.mjs");
+  const allowlist = src("../../worker/src/env-allowlist.mjs");
+  const plans = src("../src/model-role-plans.mjs");
+  // The preflight walks the capability table in one place, the export the preview asks.
+  assert.equal(preflight.split("const lacking = lackingCapability(job, capabilities, { copies, brokered, subscriptionAuthRequired });").length, 2);
+  assert.equal(preflight.split("CAPABILITY_GATES.filter((gate) => gate.needed(job, facts))").length, 2);
+  assert.doesNotMatch(preflight, /for \(const gate of CAPABILITY_GATES\)/, "and no walk of its own beside it");
+  assert.match(plans, /^import \{ imageCapabilityNeeds, lackingCapability \} from "@edgehero\/pi-dispatch\/image-preflight";$/m);
+  assert.equal(plans.split("lackingCapability(after, host.imageCaps, a)").length, 2);
+  // The processor's credential gate asks one list of the routes beside the main one, at the pickup and after the resolver.
+  assert.match(processor, /^import \{ credentialRoutes \} from "\.\/provider-key\.mjs";$/m);
+  assert.equal(processor.split("credentialRoutes(job).roles").length, 2);
+  assert.equal(processor.split("credentialRoutes(job).auxiliary").length, 2);
+  assert.doesNotMatch(processor, /\b(watchDecisionModel|questionGroupModel|answerDecisionModel)\.provider !== job\.provider/, "and no list of its own");
+  // A declared key is one rule, handed pi's own candidates in the worker and the generated table in the console.
+  assert.ok(allowlist.includes("return declaredKeyName(job, { forwardEnv, candidatesOf: providerKeyCandidates });"));
+  assert.match(plans, /^import \{ hostCredentialProviders \} from "@edgehero\/pi-dispatch\/provider-key";$/m);
+  assert.ok(plans.includes("const CREDENTIAL_OPTIONS = Object.freeze({ forwardEnv: [], candidatesOf: providerKeyNames });"));
 });

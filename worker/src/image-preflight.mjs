@@ -112,11 +112,8 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 			// contains -- and neither costs an UNFLAGGED job anything: each gate below is unreachable unless
 			// the job actually carries the feature it guards. The gates, their order and why each exists are
 			// the CAPABILITY_GATES table; the first one this job needs and the image lacks refuses.
-			for (const gate of CAPABILITY_GATES) {
-				if (gate.needed(job, { copies, brokered, subscriptionAuthRequired }) && ![gate.token, ...(gate.also ?? []), ...(gate.alsoFor?.(job) ?? [])].every((token) => (capabilities ?? []).includes(token))) {
-					return { [gate.result]: wanted, declared: capabilities ?? [] };
-				}
-			}
+			const lacking = lackingCapability(job, capabilities, { copies, brokered, subscriptionAuthRequired });
+			if (lacking) return { [lacking.result]: wanted, declared: capabilities ?? [] };
 			// `capabilities` rides the ok result for issue #341's job-user gate, which needs `anyUid` and runs after
 			// this preflight; an image that declares nothing reads as [].
 			// `fromJob`: a run on an image its job named says nothing of the image this host runs everything else on, which only
@@ -412,6 +409,33 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, and \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets) (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
+
+/**
+ * The CAPABILITY_GATES rows this job needs of the image it runs on, in the table's order, each with every token it needs
+ * (`token`, `also`, `alsoFor`). `facts` are what a row's `needed` reads beside the job: the venue's `copies` and
+ * `brokered`, and the host's `subscriptionAuthRequired`. ONE rule (issue #1155) for this module's preflight and the
+ * console's model role edit preview, which asks it of each job in line under the role map as it stands and as proposed,
+ * against the tokens a host publishes for its image (`imageCaps`, host-registry.mjs).
+ */
+export function imageCapabilityNeeds(job, facts = {}) {
+	return CAPABILITY_GATES.filter((gate) => gate.needed(job, facts)).map((gate) => ({ gate, tokens: [gate.token, ...(gate.also ?? []), ...(gate.alsoFor?.(job) ?? [])] }));
+}
+
+/**
+ * The capability tokens a preflight answer read off the image (issue #1155): a pass's `capabilities`, and a capability
+ * gate's refusal's `declared`, which is the same label. Null for any other answer: a missing image, docker not answering,
+ * and a forge refusal, whose `declared` is the forges label.
+ */
+export function declaredCapabilities(answer) {
+	if (answer?.ok === true) return Array.isArray(answer.capabilities) ? answer.capabilities : null;
+	return Array.isArray(answer?.declared) && CAPABILITY_GATES.some((gate) => Object.hasOwn(answer, gate.result)) ? answer.declared : null;
+}
+
+/** The first row `imageCapabilityNeeds` names that an image declaring `capabilities` (null: nothing) lacks a token of, or null. */
+export function lackingCapability(job, capabilities, facts = {}) {
+	const declared = capabilities ?? [];
+	return imageCapabilityNeeds(job, facts).find(({ tokens }) => !tokens.every((token) => declared.includes(token)))?.gate ?? null;
+}
 
 /**
  * The capability an image declares when its runner signs its exit line with a per-job key read from stdin, and runs

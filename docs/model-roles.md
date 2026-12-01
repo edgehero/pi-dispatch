@@ -189,6 +189,19 @@ refused; where it moves any of them, the preview counts the job as not judged an
 all be read. A job the edit takes off a fallback list, so that the checks read its one model, is judged like any
 other.
 
+Two later pickup checks read a worker host's own facts, which each host publishes in its registry row: whether its
+job image declares what a job needs, and which providers it holds a key for. A scope's first role gives every job
+in it the map's aliases, which an image built before model roles refuses (`job-image-model-roles-unsupported`, and
+`job-image-load-exclusions-unsupported` for a job with `run.excludeTools` on an image without load exclusions), and a
+role moved to another provider is refused on a host with no key for it (`provider-unconfigured`). The preview asks
+what the edit adds of every live host that may take the job (the host whose own queue it waits in, or every host for
+the shared queue) and names the job with the hosts that would refuse it: *gh-4f21 as provider-unconfigured (on
+mini2 and mini3)*. A job whose run secrets declare the new provider's key brings its own, so no host's is asked. A host whose
+row predates these facts, a job on an image of its own or on another venue than the host's default, and a registry
+that could not be read leave such a job not judged, and the preview says the jobs in line could not all be read,
+naming these reasons too. So does a host whose image predates subscription authentication, where the edit moves a
+job onto a provider a subscription could bind, since no row says which providers a host binds.
+
 A stale input file, changed comparison or reused confirmation refuses and asks for a fresh preview. Undo
 previews restoration of the previous entry and refuses if intervening edits made it stale. Other trigger
 content and document policy are preserved. Viewers, agents and read-only consoles can inspect the page but

@@ -83,3 +83,57 @@ export function isOAuthTokenValue(provider, value) {
 export function apiKeyVariable(candidates) {
 	return candidates.find((name) => nonApiKeyKind(name) === null) ?? candidates[0] ?? null;
 }
+
+/**
+ * `declaredProviderKey`'s rule (env-allowlist.mjs, whose comment says why each condition holds), with pi's candidate list
+ * for a provider handed in (`candidatesOf`): the worker hands pi's own (`providerKeyCandidates`), and the console, which
+ * loads no provider SDK, the generated table pinned to it (`providerKeyNames`, provider-key-names.mjs). ONE rule (issue
+ * #1155), so the pickup's credential gate and the model role edit preview agree on which providers a job brings its own
+ * key for.
+ */
+export function declaredKeyName(job, { forwardEnv = [], candidatesOf = () => [] } = {}) {
+	const provider = job?.provider;
+	if (typeof provider !== "string" || provider === "" || needsHostAuthentication(provider)) return null;
+	const name = apiKeyVariable(candidatesOf(provider));
+	// `apiKeyVariable` falls back to a provider's first candidate when none is an API key: no provider has that shape
+	// at the pin, and if one appears its token must not become a declared credential by that fallback.
+	if (name === null || nonApiKeyKind(name) !== null) return null;
+	const secrets = job?.secrets;
+	if (secrets === null || typeof secrets !== "object" || !Object.hasOwn(secrets, name)) return null;
+	const files = job?.secretFiles;
+	if (files !== null && typeof files === "object" && Object.hasOwn(files, name)) return null;
+	if (Array.isArray(forwardEnv) && forwardEnv.includes(name)) return null;
+	return name;
+}
+
+/**
+ * The model routes beside a job's main one that the processor asks a credential for (issue #1155: one list for the processor
+ * and the console): `roles`, a decision model on another provider than the job's (a watch rule's `decide` model, a grouping
+ * job's classifier, an answer draft's decision model), each asked at the pickup's credential gate; and `auxiliary`, one per
+ * provider of `run.auxiliaryModels` other than the job's own, with its first model there, asked after the secret resolver.
+ * Each `{ provider, model }`.
+ */
+export function credentialRoutes(job) {
+	const roles = [];
+	for (const [flag, ref] of [[job?.watch, job?.watchDecisionModel], [job?.questionGrouping, job?.questionGroupModel], [job?.answerDraft, job?.answerDecisionModel]]) {
+		if (flag && ref && ref.provider !== job.provider) roles.push({ provider: ref.provider, model: ref.id });
+	}
+	const auxiliary = new Map();
+	for (const ref of job?.auxiliaryModels ?? []) {
+		const provider = ref.slice(0, ref.indexOf("/"));
+		if (provider !== job.provider && !auxiliary.has(provider)) auxiliary.set(provider, { provider, model: ref.slice(provider.length + 1) });
+	}
+	return { roles, auxiliary: [...auxiliary.values()] };
+}
+
+/**
+ * The providers a job needs a HOST's credential for (issue #1155): its own, each of `credentialRoutes`, less every one whose
+ * API key the job declares in its run secrets (`declaredKeyName`), since that secret is then its credential and the host is
+ * not asked. The console's model role edit preview asks it of a job in line under the role map as it stands and as proposed,
+ * against the providers a host publishes a credential for (`credProviders`, host-registry.mjs).
+ */
+export function hostCredentialProviders(job, { forwardEnv = [], candidatesOf = () => [] } = {}) {
+	const { roles, auxiliary } = credentialRoutes(job);
+	const providers = [job?.provider, ...roles.map((ref) => ref.provider), ...auxiliary.map((ref) => ref.provider)].filter((provider) => typeof provider === "string" && provider !== "");
+	return [...new Set(providers)].filter((provider) => declaredKeyName({ ...job, provider }, { forwardEnv, candidatesOf }) === null);
+}

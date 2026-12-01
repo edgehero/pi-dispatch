@@ -3563,8 +3563,10 @@ words of the trigger edit preview: *With this change, a host reading this file r
 spend: cli-7d02 as model-not-allowed (a model its allowed-model list does not name), gh-4f21 as
 model-role-provider-conflict (a provider that conflicts with its role model).* It asks the worker's role step and
 then the model checks after it, so a job is named also where the edit takes its model off its allowed-model list,
-as when the role was all that listed the deployment default the job runs on. Where the jobs in line could not all
-be judged it says so, never that none is refused
+as when the role was all that listed the deployment default the job runs on, and the checks that read a host's own
+job image and keys, naming the hosts that would refuse a job: *gh-4f21 as job-image-model-roles-unsupported (on
+mini2)*. Where the jobs in line could not all be judged (a host from before these facts, for one) it says so, never
+that none is refused
 ([editing in the console](model-roles.md#editing-in-the-console)). A trigger's Before you change it names no
 such job: a trigger edit does not move the role map.
 

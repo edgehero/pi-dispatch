@@ -30,7 +30,8 @@ import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
 import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY } from "./image-preflight.mjs";
-import { splitModelEntry, auxiliaryModelsProblem } from "./model-ref.mjs";
+import { auxiliaryModelsProblem } from "./model-ref.mjs";
+import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
 import { ALLOCATION_CAP_REASON, ENVELOPE_MISMATCH_REASON } from "./allocation.mjs";
 
@@ -1545,10 +1546,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			}
 		}
 
-		const credentialJobs = [job];
-		if (job.watch && job.watchDecisionModel && job.watchDecisionModel.provider !== job.provider) credentialJobs.push({ ...job, provider: job.watchDecisionModel.provider, model: job.watchDecisionModel.id });
-		if (job.questionGrouping && job.questionGroupModel && job.questionGroupModel.provider !== job.provider) credentialJobs.push({ ...job, provider: job.questionGroupModel.provider, model: job.questionGroupModel.id });
-		if (job.answerDraft && job.answerDecisionModel && job.answerDecisionModel.provider !== job.provider) credentialJobs.push({ ...job, provider: job.answerDecisionModel.provider, model: job.answerDecisionModel.id });
+		// The decision model on another provider, as the job asked with it (`credentialRoutes`, one list with the console's
+		// model role edit preview, issue #1155).
+		const credentialJobs = [job, ...credentialRoutes(job).roles.map((ref) => ({ ...job, ...ref }))];
 		// Issue #967: the run secret the MAIN job's verdict declares as its credential (`declaredProviderKey`), or null. Handed
 		// to the resolver, re-checked against the resolved values, and passed to the container as an argument of its own,
 		// never as a job field. Issue #997: the role model's verdict the same way (`roleDeclared`, with the job the gate was
@@ -2219,9 +2219,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		}
 		// Auxiliary providers may use declared run secrets as well as host credentials. Probe after the free
 		// resolver and before any mint, clone or reservation, so missing panel credentials cannot burn a job.
-		for (const provider of new Set((job.auxiliaryModels ?? []).map((ref) => splitModelEntry(ref).provider))) {
-			if (provider === job.provider) continue;
-			const model = splitModelEntry(job.auxiliaryModels.find((ref) => splitModelEntry(ref).provider === provider)).model;
+		for (const { provider, model } of credentialRoutes(job).auxiliary) {
 			const credential = await checkProviderCredential({ ...job, provider, model }, { modelEndpoints, secrets });
 			if (credential.unavailable) throw new InfraRetry("auxiliary provider credentials could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
 			// Issue #999: an auxiliary provider is held to the main provider's rule, so its declared API key is refused when

@@ -1504,6 +1504,62 @@ test("staged packages: the resolver says whether it read a stage: no manifest is
 	}
 });
 
+test("the row publishes the default image's capability tokens and the providers this host holds a key for, names only (#1155)", { skip }, async () => {
+	// Issue #1155: the console's model role edit preview asks these of each host. The image's tokens are the boot read's,
+	// then any job's preflight on the default venue's own image; the providers are the pickup's own credential gate asked
+	// as an ordinary job with no secret, at most once a minute, and a gate that cannot decide keeps the last answer.
+	let fields = null;
+	const makeHostRegistry = (args) => ({ self: () => args.name, publish: async () => {}, livePeers: async () => ({ hosts: [] }), start: async (f) => { fields = f; }, close: async () => {} });
+	const image = { ok: true, imageDigest: "sha256:one", capabilities: ["steer", "modelRoles", "bad token"] };
+	let clock = Date.now();
+	const run = await runStart({
+		env: { PI_AUTH_FROM_PI: "0", OPENROUTER_API_KEY: "sk-or-test-1155" },
+		bootImage: image,
+		now: () => clock,
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }),
+		makeHost: () => fakeHost(),
+		makeHostRegistry,
+	});
+	assert.equal(fields.imageCaps(), '["modelRoles","steer"]', "the boot read's tokens, a name off the grammar left out");
+	// A job's preflight reads a re-pulled image: the next beat says so.
+	Object.assign(image, { imageDigest: "sha256:two", capabilities: ["steer"] });
+	await run.deps.imagePreflight({ kind: "github" });
+	assert.equal(fields.imageCaps(), '["steer"]');
+	// A job on an image of its own says nothing of this host's.
+	Object.assign(image, { fromJob: true, capabilities: ["other"] });
+	await run.deps.imagePreflight({ kind: "github", image: "custom:1" });
+	assert.equal(fields.imageCaps(), '["steer"]');
+	// The tag moves to an older build the next job needs a token of: the refusal names what the image declares, and that is
+	// the row's from now, so the preview judges against this image before any job passes on it.
+	const refusal = (answer) => { for (const key of Object.keys(image)) delete image[key]; Object.assign(image, answer); };
+	refusal({ modelRolesUnsupported: "pi-job:0.1.0", declared: ["commands"] });
+	await run.deps.imagePreflight({ kind: "github", modelRoles: { editor: "openai/x" } });
+	assert.equal(fields.imageCaps(), '["commands"]', "a capability refusal on this host's image reads its label too");
+	// A forge refusal's `declared` is the forges label, and a refusal of a job's own image says nothing of this host's.
+	refusal({ forgeUnsupported: "pi-job:0.1.0", kind: "azure", declared: ["github"] });
+	await run.deps.imagePreflight({ kind: "azure" });
+	refusal({ modelRolesUnsupported: "custom:1", declared: ["other"] });
+	await run.deps.imagePreflight({ kind: "github", image: "custom:1", modelRoles: { editor: "openai/x" } });
+	assert.equal(fields.imageCaps(), '["commands"]');
+	// The boot's own ask has answered by the first beat after it; until then the row says nothing (unknown).
+	for (let i = 0; i < 50 && fields.credProviders() === ""; i++) await new Promise((r) => setTimeout(r, 5));
+	const held = JSON.parse(fields.credProviders());
+	assert.ok(held.includes("openrouter"), "a key in this host's environment");
+	assert.ok(!held.includes("anthropic") && !held.includes("openai"), "and no provider without one");
+	assert.doesNotMatch(fields.credProviders(), /sk-or-test/, "never a value");
+	// Asked again only once a minute has passed.
+	run.runContainerCalls[0].hostEnv.ANTHROPIC_API_KEY = "sk-ant-test-1155";
+	fields.credProviders();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.ok(!JSON.parse(fields.credProviders()).includes("anthropic"), "inside the minute the last answer stands");
+	clock += 60_000;
+	fields.credProviders();
+	for (let i = 0; i < 50 && !JSON.parse(fields.credProviders()).includes("anthropic"); i++) await new Promise((r) => setTimeout(r, 5));
+	assert.ok(JSON.parse(fields.credProviders()).includes("anthropic"), "a minute on, a key added to the environment shows");
+	// A gate that cannot decide keeps the last answer whole (`heldProviders` answers null, issue #1155's rule).
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const held = await heldProviders\(providers, \(provider\) => checkProviderCredential\(\{ provider \}, \{ modelEndpoints: snapshot \}\)\);\n\t+if \(held !== null\) credProviders = held;/);
+});
+
 test("the free credential gate resolves against the SAME inputs buildContainerEnv will use", { skip }, async () => {
 	// Issue #310. The gate is a probe of the same resolution the container builder performs, so a job it
 	// admits is a job the builder can build. If the two read different env or a different authFromPi, the

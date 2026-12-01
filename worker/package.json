@@ -155,6 +155,7 @@
     "./wait-state": "./src/wait-state.mjs",
     "./cancel-state": "./src/cancel-state.mjs",
     "./host-registry": "./src/host-registry.mjs",
+    "./image-preflight": "./src/image-preflight.mjs",
     "./hook-runs": "./src/hook-runs.mjs",
     "./doctor-results": "./src/doctor-results.mjs",
     "./host-loads": "./src/host-loads.mjs",

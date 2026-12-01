@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { piOwnPackageDir } from "../../image/runner/src/usage-meter.mjs";
 import { declaredProviderKey, providerKeyCandidates, piProviders } from "../src/env-allowlist.mjs";
-import { apiKeyVariable } from "../src/provider-key.mjs";
+import { apiKeyVariable, declaredKeyName } from "../src/provider-key.mjs";
 import { DECLARABLE_PROVIDER_KEYS } from "../src/triggers.mjs";
 import { generateProviderKeys } from "../../.github/scripts/provider-key-names.mjs";
 import { PROVIDER_KEY_NAMES, PROVIDER_KEYS_SOURCE_SHA256, providerKeyNames } from "../src/provider-key-names.mjs";
@@ -33,4 +33,14 @@ test("issue #1013: the loader's declarable keys are exactly the names the worker
 	}).filter((name) => name !== null));
 	assert.deepEqual(DECLARABLE_PROVIDER_KEYS, [...admitted].sort());
 	assert.ok(DECLARABLE_PROVIDER_KEYS.includes("OPENAI_API_KEY") && !DECLARABLE_PROVIDER_KEYS.includes("COPILOT_GITHUB_TOKEN") && !DECLARABLE_PROVIDER_KEYS.includes("ANTHROPIC_OAUTH_TOKEN"));
+});
+
+test("issue #1155: a declared key is one rule, answered alike with the generated table (the console's) and pi's own candidates", () => {
+	for (const provider of piProviders()) {
+		const name = apiKeyVariable(providerKeyCandidates(provider));
+		for (const job of [{ provider }, { provider, secrets: { [name]: "ref" } }, { provider, secrets: { [name]: "ref" }, secretFiles: { [name]: "file" } }]) {
+			assert.equal(declaredKeyName(job, { candidatesOf: providerKeyNames }), declaredProviderKey(job), provider);
+			assert.equal(declaredKeyName(job, { forwardEnv: [name], candidatesOf: providerKeyNames }), declaredProviderKey(job, { forwardEnv: [name] }), provider);
+		}
+	}
 });

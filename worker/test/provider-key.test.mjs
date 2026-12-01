@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // Static, unlike env-allowlist below: provider-key.mjs imports nothing at all, so its own rules are
 // testable on a box where pi-ai will not load and the oracle round-trips skip.
 import { readFileSync } from "node:fs";
-import { BEARER_KEY_RE, HOST_AUTH_PROVIDERS, OAUTH_KEY_RE, apiKeyVariable, isOAuthTokenValue, needsHostAuthentication, nonApiKeyKind } from "../src/provider-key.mjs";
+import { BEARER_KEY_RE, HOST_AUTH_PROVIDERS, OAUTH_KEY_RE, apiKeyVariable, credentialRoutes, hostCredentialProviders, isOAuthTokenValue, needsHostAuthentication, nonApiKeyKind } from "../src/provider-key.mjs";
 
 // env-allowlist imports @earendil-works/pi-ai (for findEnvKeys). That needs node >=22.19.0 and installed
 // deps, so the round-trips skip on a below-floor dev box and run in CI, where
@@ -125,4 +125,18 @@ test("isOAuthTokenValue is pi's own isOAuthToken: the marker anywhere in an Anth
 	assert.equal(isOAuthTokenValue("anthropic", "sk-ant-api03-abc"), false);
 	assert.equal(isOAuthTokenValue("openrouter", "sk-ant-oat01-abc"), false, "another provider's credential is not judged by Anthropic's rule");
 	assert.equal(isOAuthTokenValue("anthropic", undefined), false);
+});
+
+test("issue #1155: the routes the credential gate asks beside a job's main one, and the providers a host must hold a key for", () => {
+	const table = { openai: ["OPENAI_API_KEY"], anthropic: ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"], openrouter: ["OPENROUTER_API_KEY"] };
+	const candidatesOf = (provider) => table[provider] ?? [];
+	const job = { provider: "openai", model: "m", watch: { phase: "decide" }, watchDecisionModel: { provider: "anthropic", id: "d" }, questionGroupModel: { provider: "openrouter", id: "q" }, auxiliaryModels: ["openrouter/a", "openrouter/b", "openai/c", "anthropic/e"] };
+	assert.deepEqual(credentialRoutes(job), { roles: [{ provider: "anthropic", model: "d" }], auxiliary: [{ provider: "openrouter", model: "a" }, { provider: "anthropic", model: "e" }] }, "a decision model on its own kind of job only, one auxiliary model per other provider");
+	assert.deepEqual(hostCredentialProviders(job, { candidatesOf }), ["openai", "anthropic", "openrouter"]);
+	// A key the job declares in its run secrets is that provider's credential wherever the provider is asked, so no host is.
+	assert.deepEqual(hostCredentialProviders({ ...job, secrets: { ANTHROPIC_API_KEY: "ref", OPENROUTER_API_KEY: "ref" } }, { candidatesOf }), ["openai"]);
+	// Never a subscription token's variable, a secret file, or a name PI_FORWARD_ENV claims.
+	assert.deepEqual(hostCredentialProviders({ ...job, secrets: { ANTHROPIC_OAUTH_TOKEN: "ref" } }, { candidatesOf }), ["openai", "anthropic", "openrouter"]);
+	assert.deepEqual(hostCredentialProviders({ ...job, secrets: { ANTHROPIC_API_KEY: "ref" }, secretFiles: { ANTHROPIC_API_KEY: "f" } }, { candidatesOf }), ["openai", "anthropic", "openrouter"]);
+	assert.deepEqual(hostCredentialProviders({ ...job, secrets: { ANTHROPIC_API_KEY: "ref" } }, { candidatesOf, forwardEnv: ["ANTHROPIC_API_KEY"] }), ["openai", "anthropic", "openrouter"]);
 });
