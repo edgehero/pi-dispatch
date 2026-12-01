@@ -167,8 +167,13 @@ export function residentStateOf(row, view) {
   return Array.isArray(row?.segments) && row.segments.length > 0 ? "no-word" : "not-started";
 }
 
-/** The states in which a resident keeps a container or is about to: its lease must be held, or its status is only what was last said. */
-const KEEPING = new Set(["starting", "running", "restarting"]);
+/**
+ * The states in which a resident keeps a container or is about to: its lease must be held, or its status is only what
+ * was last said. Needs a look says a spent hold only of a resident in one of them (issue #1157): one that runs without
+ * its model key.
+ */
+export const RESIDENT_KEEPING_STATES = Object.freeze(["starting", "running", "restarting"]);
+const KEEPING = new Set(RESIDENT_KEEPING_STATES);
 
 /**
  * Whether a row's status is only what its worker last said, not what holds now (issue #1136): its `at` older than the
@@ -223,6 +228,14 @@ function egressUnreadOf(unread) {
   return unread && typeof unread.since === "string" && ISO.test(unread.since) ? { since: unread.since } : null;
 }
 
+/**
+ * Whether a resident is stopped after an exit 2 (issue #1136's need): paused, with its stored pause's kind `exit-2`, or
+ * its status's reason `exit-2` while that pause is not stored (its read failed, its store failed and waits for the next
+ * tick, or a Resume cleared it a tick ago). Every role's row carries the answer as `exit2` (issue #1157), a boolean, so
+ * a viewer's row, which holds no reason code, is judged by the same rule as the snapshot's.
+ */
+const stoppedOnExit2 = (state, pausedKind, reason) => state === "paused" && (pausedKind === "exit-2" || reason === "exit-2");
+
 /** A segment summary as a role reads it: why it ended is a reason code, an operator's alone. */
 const segmentOf = (s, operator) => ({ segment: s.segment, host: s.host, startedAt: s.startedAt, endedAt: s.stoppedAt, ...(operator ? { reason: s.reason } : {}), reservedMicros: s.reservedMicros, settledMicros: s.settledMicros, basis: s.basis });
 
@@ -235,6 +248,7 @@ export function residentsForRole(view, role) {
   const rows = (Array.isArray(view?.rows) ? view.rows : []).map((row) => {
     const e = row.entry ?? {};
     const s = row.status;
+    const state = residentStateOf(row, view);
     return {
       name: row.name,
       purpose: e.purpose ?? null,
@@ -244,8 +258,10 @@ export function residentsForRole(view, role) {
       project: e.project ?? null,
       memMiB: count(e.memMiB),
       cpuCenti: count(e.cpuCenti),
-      state: residentStateOf(row, view),
+      state,
       ...(operator ? { reason: s?.reason ?? null } : {}),
+      // Issue #1157: stopped after an exit 2, for every role, so both Needs lists judge this row by one rule.
+      exit2: stoppedOnExit2(state, row.paused?.kind, s?.reason),
       at: s?.at ?? null,
       reportedBy: s?.host ?? null,
       segment: s?.segment ? { number: s.segment.number, startedAt: s.segment.startedAt } : null,
@@ -306,6 +322,8 @@ export function agentResidents(value) {
       cpuCenti: count(entry ? entry.cpuCenti : row.cpuCenti),
       state,
       reason: reason !== null && RESIDENT_REASONS.has(reason) ? reason : null,
+      // Issue #1157: a boolean, from the snapshot's rule or the document's own answer.
+      exit2: entry ? stoppedOnExit2(state, row.paused?.kind, status?.reason) : state === "paused" && row.exit2 === true,
       at: time(entry ? status?.at : row.at),
       segment: segment ? { number: count(segment.number), startedAt: time(segment.startedAt) } : null,
       heartbeatAgeMs: count(entry ? status?.heartbeatAgeMs : row.heartbeatAgeMs),
@@ -823,17 +841,74 @@ export function residentFilesHost(r, local) {
 }
 
 /**
- * The residents that need a person (issue #1136, Overview's Needs you): one stopped in a crash loop, one refused, and one
- * stopped after an exit 2, each `{ name, state, reason, stored }` (`stored`, whether a pause of its own is stored, which
- * its Resume clears). Takes the snapshot's residents or an agent's (`agentResidents`), whichever it is handed. A row
- * Valkey did not answer for is not counted here: the residents' own page says it is not known. A resident's open question
- * (issue #1166) needs a person too, and is counted once, among Needs you's questions (the parked rows, `residentAsks`):
- * never here as well, so one question is never also one to fix.
+ * What a resident can need a person for, in the order both lists that ask one keep (Overview's Needs you and the
+ * Residents tab's Needs a look): stopped in a crash loop, refused, stopped after an exit 2 (issue #1136); then, while
+ * it runs, its egress grant found not holding (`egress-lost`, issue #1152) or its proxy no check could read
+ * (`egress-unread`, issue #1158); then its lease held under a worker name two workers carry (`twin`, issue #1153),
+ * which only a person fixes, by giving each host its own `PI_WORKER_NAME` (issue #1157).
  */
-export function residentsNeedingAPerson(view) {
-  const rows = Array.isArray(view?.rows) ? view.rows : [];
-  return rows
-    .map((r) => ({ name: r.name, state: r.entry ? residentStateOf(r, view) : r.state, reason: (r.entry ? r.status?.reason : r.reason) ?? null, pausedKind: r.paused?.kind ?? null, stored: Boolean(r.paused) }))
-    .filter((r) => r.state === "crash-loop" || r.state === "refused" || (r.state === "paused" && (r.pausedKind === "exit-2" || r.reason === "exit-2")))
-    .map(({ name, state, reason, stored }) => ({ name, state, reason, stored }));
+export const RESIDENT_NEED_KINDS = Object.freeze(["crash-loop", "refused", "exit-2", "egress-lost", "egress-unread", "twin"]);
+
+/**
+ * How long no check may have read a running resident's egress proxy before both lists name it (`egress-unread`, issue
+ * #1157): two of its worker's 30-second egress checks, so one check that timed out on a busy runtime puts no row on
+ * Overview and takes no All clear away. Its status and its card say the fact from the first such check.
+ */
+export const RESIDENT_EGRESS_UNREAD_NEED_MS = 60_000;
+
+/**
+ * Which of `RESIDENT_NEED_KINDS` one resident's row needs a person for, in that order (issue #1157), the one rule of
+ * both lists: a row of the snapshot (with its `entry`, its state judged by `residentStateOf` against `view`) or of a
+ * role's projection (`residentsForRole`, `agentResidents`, with `view` its `{ unknown }`), each read for the same
+ * facts: an exit 2 is the snapshot's pause and reason, a projection's `exit2`, the one answer every role's row carries.
+ * The egress facts are its status's, so they count only where that status is what holds now, the card's guard
+ * (`residentLastSaid` at `now`): a status older than its worker's write cadence, or a running one whose lease is gone,
+ * is only what its worker last said. An unconfirmed grant counts only once no check has read the proxy for longer than
+ * `RESIDENT_EGRESS_UNREAD_NEED_MS` at `now`, and never without a clock. A twin is judged from the lease at the read
+ * (`residentElsewhereOf`), so it needs no such guard.
+ */
+export function residentNeedKinds(row, view, { now = null } = {}) {
+  const raw = row?.entry !== undefined;
+  const state = raw ? residentStateOf(row, view) : row?.state;
+  const kinds = [];
+  if (state === "crash-loop") kinds.push("crash-loop");
+  if (state === "refused") kinds.push("refused");
+  if (raw ? stoppedOnExit2(state, row.paused?.kind, row.status?.reason) : state === "paused" && row?.exit2 === true) kinds.push("exit-2");
+  const unknown = Boolean(view?.unreadable) || view?.unknown === true || state === "unknown";
+  const said = residentLastSaid({ state, at: raw ? row.status?.at ?? null : row?.at ?? null, lease: row?.lease ?? null }, { now, unknown });
+  const lost = raw ? row.status?.egress?.lost : row?.egressLost;
+  const unread = raw ? row.status?.egressUnread : row?.egressUnread;
+  if (!said && typeof lost?.at === "string") kinds.push("egress-lost");
+  const unreadFor = typeof unread?.since === "string" && Number.isFinite(now) ? now - Date.parse(unread.since) : NaN;
+  if (!said && unreadFor > RESIDENT_EGRESS_UNREAD_NEED_MS) kinds.push("egress-unread");
+  if (row?.elsewhere?.why === "twin") kinds.push("twin");
+  return kinds;
+}
+
+/**
+ * The residents that need a person (issue #1136, Overview's Needs you), one entry per need, in `RESIDENT_NEED_KINDS`'
+ * order and, within a kind, the block's: `{ name, state, reason, stored, need, resume }` (`stored`, whether a pause of
+ * its own is stored; `resume`, whether the need's one action is Resume: a crash loop's or an exit 2's, over that pause,
+ * which Resume clears, never a refusal's, an egress need's or a shared name's, which its page says how to meet), with
+ * `stayed` for `egress-lost` (whether the proxy stayed on its network without the grant, so it may reach more than its
+ * own hosts, rather than none) and `host` for `twin` (the name two workers carry). Takes the snapshot's residents or a
+ * role's (`residentsForRole`, `agentResidents`), whichever it is handed, and `now` for the egress facts' guard
+ * (`residentNeedKinds`). A row Valkey did not answer for is not counted here: the residents' own page says it is not
+ * known. A resident's open question (issue #1166) needs a person too, and is counted once, among Needs you's questions
+ * (the parked rows, `residentAsks`): never here as well, so one question is never also one to fix. A spent hold is
+ * never one to fix: Needs a look names it, of a resident that runs.
+ */
+export function residentsNeedingAPerson(view, { now = null } = {}) {
+  const rows = (Array.isArray(view?.rows) ? view.rows : []).map((r) => ({ r, kinds: residentNeedKinds(r, view, { now }) }));
+  const out = [];
+  for (const need of RESIDENT_NEED_KINDS) {
+    for (const { r, kinds } of rows) {
+      if (!kinds.includes(need)) continue;
+      const base = { name: r.name, state: r.entry ? residentStateOf(r, view) : r.state, reason: (r.entry ? r.status?.reason : r.reason) ?? null, stored: Boolean(r.paused), need, resume: Boolean(r.paused) && (need === "crash-loop" || need === "exit-2") };
+      if (need === "egress-lost") base.stayed = r.entry ? ["blocked", "failed"].includes(r.status?.egress?.lost?.detach) : r.egressLost?.stayed === true;
+      if (need === "twin") base.host = r.elsewhere.host;
+      out.push(base);
+    }
+  }
+  return out;
 }

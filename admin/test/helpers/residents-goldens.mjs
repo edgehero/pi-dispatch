@@ -125,6 +125,19 @@ const EGRESS_UNREAD_READ = Object.freeze({
 });
 
 /**
+ * Issue #1157: what needs a person while both run: triage's grant was found lost two minutes ago and the proxy taken
+ * off its network, and no check has read the proxy since one 90 s ago, past the minute before a list names it (it runs,
+ * so its spent hold is said too); labeler's holder, build3, is a name two live workers carry.
+ */
+const NEEDS_MORE_READ = Object.freeze({
+  residents: [
+    { ...RESIDENTS_READ.residents[0], status: status({ reason: "hold-spent", exchange: "labeler", egress: { lost: { at: iso(NOW - 2 * MIN), why: "connect" } }, egressUnread: { since: iso(NOW - 90_000) } }) },
+    { ...RESIDENTS_READ.residents[1], lease: { generation: 3, host: "build3", twin: true } },
+  ],
+  unreadable: null,
+});
+
+/**
  * Issue #1153: where each runs elsewhere, from its lease: triage's holder, build3, is a name two live workers carry, and
  * its own status stands (running, the warning beside it); labeler's lease mini1 took moments ago, whose triggers file
  * still names it there, and mini1 has written no status yet, so the row build3 last wrote says nothing of now: Runs
@@ -181,6 +194,12 @@ async function draw(page, { role = "operator", name = "triage", read = RESIDENTS
   return String(result.html);
 }
 
+/**
+ * Issue #1157: a day with no failed job, no finished run and no spend yet, read whole, so Overview's Needs you holds
+ * the residents' needs beside the fleet snapshot's one failing doctor, and nothing else on the page says a read failed.
+ */
+const QUIET_DAY = Object.freeze({ failed: { rows: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] }, runsDay: { runs: [], floor: false, partial: false }, spendByHour: { hours: Array.from({ length: 24 }, (_, i) => (i > 15 ? null : 0)), unpriced: 0, floor: false, partial: false } });
+
 /** Issue #1166: a resident's open question as the snapshot's parked rows carry it (`readParkedRuns`). */
 const askedRow = (name, id) => ({ target: null, kind: null, jobId: null, resident: name, project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: id.repeat(64), state: "open", resident: name, runs: [], mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * HOUR } });
 
@@ -224,6 +243,12 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident-lease-elsewhere.operator": () => draw("resident", { name: "labeler", read: ELSEWHERE_READ }),
   // Overview's Needs you with a resident in a crash loop and one refused, each drawn whole with its plain link.
   "overview-residents.operator": () => draw("overview", { read: NEEDS_READ, over: { failed: { rows: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } } }),
+  // Issue #1157: a grant lost, a proxy no check has read for 90 s and a worker name two workers carry, in Needs a look
+  // for a viewer (the operator's are the egress and lease goldens above) and in Needs you for both roles.
+  // The overview's two are whole pages: an empty day of runs and of spend, so nothing on them says a read failed.
+  "residents-needs-more.viewer": () => draw("residents", { role: "viewer", read: NEEDS_MORE_READ }),
+  "overview-residents-more.operator": () => draw("overview", { read: NEEDS_MORE_READ, over: QUIET_DAY }),
+  "overview-residents-more.viewer": () => draw("overview", { role: "viewer", read: NEEDS_MORE_READ, over: QUIET_DAY }),
 });
 
 /** The states' names, in the order `panel-goldens.mjs` draws them. */

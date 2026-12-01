@@ -14,7 +14,7 @@ import { residentNeeds, residentsNeeds, residentAudit, residentBeatKpi, resident
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
-import { RESIDENT_PAGE_STALE_MS, agentResidents, killSwitchOver, makeResidentsService, readResidentLivingPage, readResidentLocal, readResidentQuestions, readResidentsView, residentAsks, residentPageQuestionsView, residentQuestionStateText, residentEntryText, residentFilesHost, residentLastSaid, residentPageHeadFor, residentPageState, residentPageView, residentPagesOf, residentPagesView, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
+import { RESIDENT_EGRESS_UNREAD_NEED_MS, RESIDENT_NEED_KINDS, RESIDENT_PAGE_STALE_MS, agentResidents, killSwitchOver, makeResidentsService, readResidentLivingPage, readResidentLocal, readResidentQuestions, readResidentsView, residentAsks, residentPageQuestionsView, residentQuestionStateText, residentEntryText, residentFilesHost, residentLastSaid, residentPageHeadFor, residentPageState, residentPageView, residentPagesOf, residentPagesView, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
 import { judgeResidentPage } from "../../worker/src/resident-page.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
@@ -152,7 +152,7 @@ test("where another worker holds the lease, the holder's fresh status is the res
     assert.deepEqual(residentsForRole(view, role).rows.map((r) => [r.name, r.state, r.elsewhere]), [["triage", "crash-loop", { host: "build3", why: "twin" }], ["labeler", "running", { host: "mini1", why: "lease" }]], role);
   }
   for (const got of [agentResidents(view), agentResidents(residentsForRole(view, "operator"))]) assert.deepEqual(got.rows.map((r) => [r.state, r.elsewhere]), [["crash-loop", { host: "build3", why: "twin" }], ["running", { host: "mini1", why: "lease" }]]);
-  assert.deepEqual(residentsNeedingAPerson(view).map((n) => [n.name, n.state]), [["triage", "crash-loop"]], "its crash loop still needs a person");
+  assert.deepEqual(residentsNeedingAPerson(view).map((n) => [n.name, n.state, n.need]), [["triage", "crash-loop", "crash-loop"], ["triage", "crash-loop", "twin"]], "its crash loop still needs a person, and so does the name two workers carry (#1157)");
   assert.match(String(residentsRunning({ role: "operator", now: NOW, data: { snapshot: { residents: view } } })).replace(/<[^>]+>/g, " "), /\b1\b\s+now/, "labeler runs, on mini1");
   const card = String(residentsList({ role: "viewer", now: NOW, data: { snapshot: { residents: view } } }));
   assert.match(card, /Two workers carry the name build3/);
@@ -436,17 +436,132 @@ test("Overview's needs you: a resident in a crash loop, refused or stopped after
     { name: "d1", entry: { worker: "w" }, status: { state: "paused", reason: "paused" }, paused: { kind: "person" } },
     { name: "e1", entry: { worker: "w" }, status: { state: "running", reason: null }, paused: null },
   ];
-  assert.deepEqual(residentsNeedingAPerson({ state: "read", rows, unreadable: null }), [{ name: "a1", state: "crash-loop", reason: "crash-loop", stored: true }, { name: "b1", state: "refused", reason: "host-budget", stored: false }, { name: "c1", state: "paused", reason: "exit-2", stored: true }]);
+  assert.deepEqual(residentsNeedingAPerson({ state: "read", rows, unreadable: null }), [{ name: "a1", state: "crash-loop", reason: "crash-loop", stored: true, need: "crash-loop", resume: true }, { name: "b1", state: "refused", reason: "host-budget", stored: false, need: "refused", resume: false }, { name: "c1", state: "paused", reason: "exit-2", stored: true, need: "exit-2", resume: true }]);
   const page = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: null } } } })).html);
   assert.match(page, /<span class="muted"><b>a1<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=a1">Resume<\/a>/, "the name whole beside its words, and a plain Resume link to its page");
   assert.match(page, /<b>b1<\/b> resident refused<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=b1">Open<\/a>/);
   assert.match(page, /resident exited 2/);
-  assert.match(page, /or a resident stopped in a crash loop, refused, or stopped after an exit 2\./, "to fix's definition counts residents");
+  assert.match(page, /or a resident stopped in a crash loop, refused or stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, or on a worker name two workers carry; a resident counts once for each of these it needs\./, "to fix's definition counts residents, once per need");
   const viewer = String((await renderPage("overview", { query: {}, session: { name: "watcher", role: "viewer" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: null } } } })).html);
   assert.doesNotMatch(viewer, />Resume<\/a>/, "a viewer is offered Open, no Resume");
   // The residents not read whole: "to fix" is a floor, and the card says why.
   const unread = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: "ETIMEDOUT" } } } })).html);
   assert.match(unread, /The residents could not be read whole, so a resident that needs a person may not be counted\./);
+});
+
+test("issue #1157: a resident whose egress grant is lost or unconfirmed while it runs, or whose worker name two workers carry, needs a person: one rule for both lists, in the order they state, and none from a status that is only what its worker last said", async () => {
+  assert.deepEqual(RESIDENT_NEED_KINDS, ["crash-loop", "refused", "exit-2", "egress-lost", "egress-unread", "twin"]);
+  const [triage, labeler] = RESIDENTS_READ.residents;
+  const lost = { at: "2026-10-08T15:36:00.000Z", why: "connect" };
+  const since = "2026-10-08T15:37:38.000Z";
+  const read = { residents: [{ ...triage, status: { ...triage.status, egress: { lost }, egressUnread: { since } } }, { ...labeler, lease: { ...labeler.lease, twin: true } }], unreadable: null };
+  const view = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => read });
+  const want = [["triage", "egress-lost"], ["triage", "egress-unread"], ["labeler", "twin"]];
+  // One answer from the snapshot, from an operator's and a viewer's document and from an agent's.
+  for (const got of [view, residentsForRole(view, "operator"), residentsForRole(view, "viewer"), agentResidents(view), stateOf({ residents: view }, "agent", { now: NOW }).residents]) assert.deepEqual(residentsNeedingAPerson(got, { now: NOW }).map((n) => [n.name, n.need]), want);
+  const needs = residentsNeedingAPerson(view, { now: NOW });
+  assert.deepEqual([needs[0].stayed, needs[2].host, needs.map((n) => n.resume)], [false, "build3", [false, false, false]]);
+  const stayed = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...read, residents: [{ ...read.residents[0], status: { ...read.residents[0].status, egress: { lost: { ...lost, why: "grant-unreadable", detach: "blocked" } } } }, read.residents[1]] }) });
+  for (const got of [stayed, residentsForRole(stayed, "viewer"), agentResidents(stayed)]) assert.equal(residentsNeedingAPerson(got, { now: NOW })[0].stayed, true);
+  // The stops come first: a crash loop under a name two workers carry is two needs, the crash loop's first.
+  const looping = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [read.residents[0], { ...read.residents[1], status: { ...labeler.status, state: "crash-loop", reason: "crash-loop" }, paused: { by: "build3", at: "2026-10-08T15:30:00.000Z", kind: "crash-loop" } }], unreadable: null }) });
+  assert.deepEqual(residentsNeedingAPerson(looping, { now: NOW }).map((n) => [n.name, n.need, n.resume]), [["labeler", "crash-loop", true], ["triage", "egress-lost", false], ["triage", "egress-unread", false], ["labeler", "twin", false]], "Resume answers the crash loop's stored pause, never the name beside it");
+  // Needs a look draws the same order, kind by kind: labeler's crash loop before triage's egress lines, though triage
+  // comes first in the block.
+  const loopLook = String(residentsNeeds({ role: "operator", now: NOW, data: { snapshot: { residents: looping, parked: [] } } }));
+  const at = ["<b class=\"code\">labeler</b> stopped in a crash loop", "<b class=\"code\">triage</b> runs with its egress grant lost", "<b class=\"code\">triage</b> runs with its egress grant unconfirmed", "<b class=\"code\">labeler</b> is held under"].map((line) => loopLook.indexOf(line));
+  assert.ok(at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1])), JSON.stringify(at));
+  // An exit 2 whose pause is not stored (its read failed, its store waits, or a Resume cleared it a tick ago) is named
+  // by both lists for every role: a role's row says it as `exit2`, never by a reason code a viewer's row does not hold.
+  const exited = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...triage, status: { ...triage.status, state: "paused", reason: "exit-2", segment: null } }, labeler], unreadable: null }) });
+  assert.deepEqual([residentsForRole(exited, "viewer").rows[0].reason, residentsForRole(exited, "viewer").rows[0].exit2], [undefined, true]);
+  for (const got of [exited, residentsForRole(exited, "operator"), residentsForRole(exited, "viewer"), agentResidents(exited), agentResidents(residentsForRole(exited, "viewer")), stateOf({ residents: exited }, "agent", { now: NOW }).residents]) {
+    assert.deepEqual(residentsNeedingAPerson(got, { now: NOW }).map((n) => [n.name, n.need, n.resume]), [["triage", "exit-2", false]], "Needs you");
+    assert.deepEqual(residentNeeds(got.rows, undefined, { now: NOW }).filter((n) => n.kind).map((n) => [n.r.name, n.kind]), [["triage", "exit-2"]], "Needs a look");
+  }
+  for (const role of ["operator", "viewer", "agent"]) assert.match(String(residentsNeeds({ role, now: NOW, data: { snapshot: { residents: exited, parked: [] } } })), /<b class="code">triage<\/b> exited 2, a refusal a restart would not change/, role);
+  // An unconfirmed grant needs a person only once it lasts: once no check has read the proxy for longer than two of its
+  // worker's checks, judged at the view's clock, and never without one; its card says it from the first such check.
+  assert.equal(RESIDENT_EGRESS_UNREAD_NEED_MS, 60_000);
+  for (const [ago, named] of [[59_000, false], [61_000, true]]) {
+    const unread = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...triage, status: { ...triage.status, egressUnread: { since: new Date(NOW - ago).toISOString() } } }, labeler], unreadable: null }) });
+    for (const got of [unread, residentsForRole(unread, "operator"), residentsForRole(unread, "viewer"), agentResidents(unread)]) assert.deepEqual(residentsNeedingAPerson(got, { now: NOW }).map((n) => n.need), named ? ["egress-unread"] : [], `${ago} ms`);
+    assert.deepEqual(residentsNeedingAPerson(unread).map((n) => n.need), [], "no clock, not named");
+    for (const role of ["operator", "viewer"]) {
+      const snapshot = { queue: {}, residents: unread, parked: [] };
+      assert.equal(/egress grant unconfirmed since/.test(String(residentsNeeds({ role, now: NOW, data: { snapshot } }))), named, `${ago} ms, ${role}: Needs a look`);
+      const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot } })).html);
+      assert.equal(/<b>triage<\/b> resident whose egress grant no check can confirm/.test(page), named, `${ago} ms, ${role}: Needs you`);
+      assert.match(String(residentsList({ role, now: NOW, data: { snapshot } })), /<b>Unconfirmed since/, `${ago} ms, ${role}: its card at once`);
+    }
+  }
+  // A spent hold is said only of a resident that runs or is about to, whatever else is named of it: never beside a
+  // crash loop, a refusal or an exit 2, nor of one paused under a worker name two workers carry; beside a shared name
+  // or an egress need of one that runs, it is.
+  const spentRow = (over) => ({ name: "triage", side: "model", spend: { spent: true }, state: "running", lease: { host: "build3", generation: 7 }, ...over });
+  const holdLines = (row) => residentNeeds([row], undefined, { now: NOW }).filter((n) => String(n.said).startsWith("spent its day hold")).length;
+  for (const over of [{ state: "crash-loop" }, { state: "refused" }, { state: "paused", exit2: true }, { state: "paused", elsewhere: { host: "build3", why: "twin" } }, { state: "paused" }, { state: "stopped" }]) assert.equal(holdLines(spentRow(over)), 0, JSON.stringify(over));
+  for (const state of ["starting", "running", "restarting"]) assert.equal(holdLines(spentRow({ state, elsewhere: { host: "build3", why: "twin" } })), 1, state);
+  assert.equal(holdLines(spentRow({ at: new Date(NOW - 10_000).toISOString(), egressLost: { at: lost.at, stayed: false } })), 1, "beside an egress need");
+  // A person's pause on a spent day leaves Needs a look empty, and its sentence stays true: none runs past its hold.
+  const held = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...triage, status: { ...triage.status, state: "paused", reason: "paused", segment: null }, paused: { by: "ops", at: new Date(NOW - MIN).toISOString(), kind: "person" } }, RESIDENTS_READ.residents[1]], unreadable: null }) });
+  assert.equal(residentsForRole(held, "operator").rows[0].spend.spent, true);
+  assert.match(String(residentsNeeds({ role: "operator", now: NOW, data: { snapshot: { residents: held, parked: [] } } })), /<p class="note">Nothing: no resident is in a crash loop, .*, asking a question or running past its hold\.<\/p>/);
+  // What its worker last said is not now: a status past its cadence, or a running one whose lease is gone, names no
+  // egress fact; a twin is judged from the lease, so it stays.
+  for (const over of [{ status: { ...read.residents[0].status, at: new Date(NOW - 120_000).toISOString() } }, { lease: null }]) {
+    const quiet = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ residents: [{ ...read.residents[0], ...over }, read.residents[1]], unreadable: null }) });
+    for (const got of [quiet, residentsForRole(quiet, "viewer"), agentResidents(quiet)]) assert.deepEqual(residentsNeedingAPerson(got, { now: NOW }).map((n) => n.need), ["twin"], JSON.stringify(Object.keys(over)));
+    // Drawn, by the view's clock: Overview's line and its Needs you card count the twin alone, and Needs a look names
+    // no egress fact beside it.
+    const snapshot = { queue: {}, residents: quiet, parked: [] };
+    for (const role of ["operator", "viewer"]) {
+      const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot } })).html);
+      assert.match(page, /<span id="p-headline" data-panel>[^<]*Needs you: 1 to fix\./, `${role}: the line under the title`);
+      assert.match(page, /<span class="big__n">1<\/span><span class="big__l">or more to fix<\/span>/, `${role}: the card's count (a floor: the failed jobs and the doctor were not read)`);
+      assert.doesNotMatch(page, /resident with its egress grant lost|resident whose egress grant no check can confirm/, `${role}: no egress row`);
+      const look = String(residentsNeeds({ role, now: NOW, data: { snapshot } }));
+      assert.doesNotMatch(look, /egress grant/, `${role}: Needs a look`);
+      assert.match(look, /<b class="code">labeler<\/b> is held under the worker name build3/, role);
+    }
+  }
+
+  // Needs a look: an operator reads what failed and its code; a viewer and an agent the fixed words of what it reaches.
+  // Triage runs, so its spent hold is still said, last, and its status's reason is that line's code alone.
+  const look = (role) => String(residentsNeeds({ role, now: NOW, data: { snapshot: { residents: view, parked: [] } } }));
+  const op = look("operator");
+  assert.match(op, /<b class="code">triage<\/b> runs with its egress grant lost since <time datetime="2026-10-08T15:36:00.000Z">2026-10-08 15:36 UTC<\/time>: the proxy could not be connected to its network again, so it reaches no host until a check writes its grant again; its container keeps running <span class="code">connect<\/span>/);
+  assert.match(op, /<b class="code">triage<\/b> runs with its egress grant unconfirmed since <time datetime="2026-10-08T15:37:38.000Z">2026-10-08 15:37 UTC<\/time>: its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running<\/p>/);
+  assert.match(op, /<b class="code">labeler<\/b> is held under the worker name build3, which two workers carry, and the one without its lease starts nothing: give each host its own PI_WORKER_NAME<\/p>/);
+  assert.ok(op.indexOf("egress grant lost") < op.indexOf("egress grant unconfirmed") && op.indexOf("egress grant unconfirmed") < op.indexOf("two workers carry"), "in the order the card states");
+  assert.ok(op.indexOf("two workers carry") < op.indexOf("spent its day hold"), "the spent hold last");
+  assert.equal((op.match(/<span class="code">hold-spent<\/span>/g) ?? []).length, 1, "the status's reason beside the spent hold alone");
+  assert.equal((op.match(/>Open</g) ?? []).length, 4, "each opens the resident's page");
+  for (const role of ["viewer", "agent"]) {
+    const words = look(role);
+    assert.match(words, /runs with its egress grant lost since .*: its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running<\/p>/, role);
+    assert.doesNotMatch(words, /connect|could not be connected/, `${role}: no cause`);
+    assert.match(words, /egress grant unconfirmed since/, role);
+    assert.match(words, /give each host its own PI_WORKER_NAME/, role);
+  }
+  assert.match(look("viewer").replace(/<[^>]+>/g, ""), /crash loops first, then refusals, exits 2, egress lost or unconfirmed, shared worker names, questions and holds spent/);
+  const stayedLook = String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: stayed, parked: [] } } }));
+  assert.match(stayedLook, /its proxy stayed on its network without its grant, so it may reach more than its own hosts/);
+
+  // Needs you: each need one to fix, Open to its page, the same fixed words for both roles.
+  for (const role of ["operator", "viewer"]) {
+    const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: view } } })).html);
+    assert.match(page, /<span class="muted"><b>triage<\/b> resident with its egress grant lost: it reaches no host<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=triage">Open<\/a>/, role);
+    assert.match(page, /<span class="muted"><b>triage<\/b> resident whose egress grant no check can confirm: its proxy could not be inspected<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=triage">Open<\/a>/, role);
+    assert.match(page, /<span class="muted"><b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=labeler">Open<\/a>/, role);
+    assert.match(page.replace(/<[^>]+>/g, " "), /\b3\s+to fix\b/, role);
+  }
+  const stayedPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: stayed } } })).html);
+  assert.match(stayedPage, /<b>triage<\/b> resident with its egress grant lost: it may reach more than its own hosts<\/span>/);
+  // A crash loop's stored pause offers Resume on its own row, never on the twin row beside it.
+  const loopPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: looping } } })).html);
+  assert.match(loopPage, /<b>labeler<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=labeler">Resume<\/a>/);
+  assert.match(loopPage, /<b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=labeler">Open<\/a>/);
 });
 
 test("Spend's Capacity: residents' share of memory, from the registry rows the capacity view itself reads; nothing said where none reserves (#1136)", async () => {
@@ -677,7 +792,7 @@ test("issue #1166: Needs a look names a resident that asks questions on its page
   assert.deepEqual(residentNeeds(rows), residentNeeds(rows, { read: false, counts: new Map() }), "no asks given, none counted");
   const card = (parked, extra = {}) => String(residentsNeeds({ role: "viewer", now: NOW, data: { snapshot: { residents: { state: "read", rows: [], unreadable: null }, parked, ...extra } } }));
   assert.match(card(undefined), /whether one asks a question is not known, since the parked questions could not be read/);
-  assert.match(card([]), /Nothing: no resident is in a crash loop, refused, stopped after an exit 2, asking a question or past its hold\./);
+  assert.match(card([]), /Nothing: no resident is in a crash loop, refused, stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, held under a worker name two workers carry, asking a question or running past its hold\./);
 });
 
 const PAGE_Q = (blocks) => judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "attention", summary: "Two wait on you.", blocks })), { questions: true }).page;

@@ -86,7 +86,21 @@ export const OVERVIEW_UNREAD_HEADLINE = "Valkey could not be read; the next refr
 export const OVERVIEW_UNREAD_TEXT = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
 /** Needs you's definition, under its numbers: drawn with them, so not under "0 nothing needs you" (the card's). */
-export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill or a resident asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, a registered host whose doctor fails, or a resident stopped in a crash loop, refused, or stopped after an exit 2.";
+export const NEEDS_DEFINITION = "A question is a parked run nobody has answered, or a question a skill or a resident asked that is still open; to fix is a failed job the queue still keeps whose work has not been done since, a registered host whose doctor fails, or a resident stopped in a crash loop, refused or stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, or on a worker name two workers carry; a resident counts once for each of these it needs.";
+
+/**
+ * A resident's row in Needs you, by its need (`residentsNeedingAPerson`, issue #1157): its tone and its words after its
+ * name, fixed words for every role. Egress lost says what it reaches meanwhile, as the card does; a shared worker name
+ * says what to change.
+ */
+const RESIDENT_NEED_ROWS = Object.freeze({
+  "crash-loop": ["failed", () => "resident in a crash loop"],
+  refused: ["refused", () => "resident refused"],
+  "exit-2": ["attention", () => "resident exited 2"],
+  "egress-lost": ["attention", (r) => (r.stayed ? "resident with its egress grant lost: it may reach more than its own hosts" : "resident with its egress grant lost: it reaches no host")],
+  "egress-unread": ["attention", () => "resident whose egress grant no check can confirm: its proxy could not be inspected"],
+  twin: ["attention", () => "resident on a worker name two workers carry: give each host its own PI_WORKER_NAME"],
+});
 
 /**
  * Issue #897: the failed jobs Needs you leaves out because a later run of the same work completed (`supersededBy`,
@@ -372,11 +386,13 @@ const residentsReadWhole = (s) => {
  * there with no worker the queue sees connected), never which hosts the registry holds: it once stood in for the
  * registry's read, and the card then drew a whole "0 to fix" and All clear over failing doctors nobody had counted.
  * `day` is the last 24 hours' failed and refused runs (`{ read, floor, failed, refused }`, read only as whole counts).
- * `noWorker` is the hosts panel's "no worker online" (`workersOnline`). `clear` is the one All clear rule (the card's,
- * `REQ-OPERATOR-CONSOLE-SCREENS` (a2)): every read made, a worker online to run what is in line, nothing to answer or
- * fix, and a day read whole with no failure and no refusal.
+ * `noWorker` is the hosts panel's "no worker online" (`workersOnline`). `residents` are `residentsNeedingAPerson`'s,
+ * one per need, whose egress facts count only where the status is fresh at `now` (the view's clock, as the cards judge
+ * it), and an unconfirmed grant only once it lasts longer than `RESIDENT_EGRESS_UNREAD_NEED_MS` at `now`. `clear` is
+ * the one All clear rule (the card's, `REQ-OPERATOR-CONSOLE-SCREENS` (a2)): every read made, a worker online to run
+ * what is in line, nothing to answer or fix, and a day read whole with no failure and no refusal.
  */
-function needsOf(s) {
+function needsOf(s, { now = null } = {}) {
   const parkedRead = Array.isArray(s?.parked) && !s.parkedUnreachable;
   const failedRead = s?.failed !== null && typeof s?.failed === "object" && !s.failed.unreachable && Array.isArray(s.failed.rows);
   const doctorRead = s?.doctor !== null && typeof s?.doctor === "object" && !s.doctor.unreachable;
@@ -397,8 +413,10 @@ function needsOf(s) {
   const failingHosts = doctorRead && registryRead ? doctorHostsOf(s).filter((r) => live.has(r.name) && !r.unreadable && Number.isSafeInteger(r.counts?.fail) && r.counts.fail > 0) : [];
   const residentsRead = residentsReadWhole(s);
   const unread = NEEDS_READS.map(([key]) => key).filter((key) => !{ parked: parkedRead, failed: failedRead, doctor: doctorRead, registry: registryRead, residents: residentsRead }[key]);
-  // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too.
-  const residents = residentsNeedingAPerson(s?.residents);
+  // Issue #1136: a resident stopped in a crash loop, refused, or stopped after an exit 2 needs a person too; issue
+  // #1157: and one whose egress grant is lost, or unconfirmed for longer than `RESIDENT_EGRESS_UNREAD_NEED_MS`, while
+  // it runs (judged against `now`, as its card is), or whose worker name two workers carry. Each need is one to fix.
+  const residents = residentsNeedingAPerson(s?.residents, { now });
   const fix = failedJobs + failingHosts.length + residents.length;
   const dayRead = Number.isSafeInteger(s?.failures24h) && s.failures24h >= 0;
   const day = { read: dayRead, floor: dayRead && s.failures24hFloor === true, failed: dayRead ? s.failures24h : 0, refused: dayRead && Number.isSafeInteger(s.refusals24h?.count) && s.refusals24h.count > 0 ? s.refusals24h.count : 0 };
@@ -442,7 +460,7 @@ export function overviewHeadline(view) {
   if (!s) return html`${unreadCauseOf(view?.data).kind === "silent" ? OVERVIEW_UNREAD_HEADLINE : unreadText(view, { retry: NEXT_REFRESH_TEXT })}`;
   const setup = setupOf(view);
   if (setup.applies) return html`${setup.lead}`;
-  const need = needsOf(s);
+  const need = needsOf(s, { now: view.now });
   const running = runningText(s);
   if (need.clear) return html`All clear. ${capFirst(running)}, nothing needs you.`;
   // What was read, counted; a read that failed adds nothing here (its list is empty) and is said after.
@@ -503,7 +521,7 @@ export function questionsNotShownText(n) {
 }
 
 export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
-  const need = needsOf(s);
+  const need = needsOf(s, { now: view.now });
   const act = canAct(view);
   const projects = projectsByJob(s);
   // Each row `{ pill, tagless }`: a job's row carries its project where a run record read here names one, and a job's
@@ -541,12 +559,14 @@ export const overviewNeeds = overviewPanel("Needs you", (s, view) => {
   }
   // Issue #1136: a resident that needs a person, with its one action as the OverviewScreen card draws it: a plain
   // Resume link to its page over a crash loop's or an exit 2's stored pause (where Resume is previewed, a paid act, with
-  // its kind and its day's spend), Open for a refusal, whose reason its page names. The name and the words are one
-  // span: the row's own rules cut a bold name a row holds directly, and a resident's name is read whole.
+  // its kind and its day's spend), Open for a refusal, whose reason its page names, and for each need of issue #1157,
+  // whose facts its page says. The name and the words are one span: the row's own rules cut a bold name a row holds
+  // directly, and a resident's name is read whole.
   for (const r of need.residents) {
-    const resume = act && r.stored && r.state !== "refused";
+    const resume = act && r.resume;
     const action = { label: resume ? "Resume" : "Open", href: hrefTo(view, "resident", { name: r.name }, "fleet") };
-    rows.push({ pill: ui.rowPill({ icon: "box", status: r.state === "crash-loop" ? "failed" : r.state === "refused" ? "refused" : "attention", items: [html`<span class="muted"><b>${r.name}</b> ${r.state === "crash-loop" ? "resident in a crash loop" : r.state === "refused" ? "resident refused" : "resident exited 2"}</span>`], action }), tagless: false });
+    const [status, words] = RESIDENT_NEED_ROWS[r.need];
+    rows.push({ pill: ui.rowPill({ icon: "box", status, items: [html`<span class="muted"><b>${r.name}</b> ${words(r)}</span>`], action }), tagless: false });
   }
   const shown = rows.slice(0, NEEDS_ROWS_MAX);
   const hidden = rows.length - shown.length + (need.failedJobs - need.failedRows.length);
