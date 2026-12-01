@@ -533,6 +533,13 @@ its grant has not held since that check, with why and whether the proxy stayed, 
 `list` and the console show it, the audit file has an `egress-lost` line when it begins or changes, and the log says
 `resident_egress_detach_blocked` where the proxy stayed.
 
+A check that cannot read the proxy at all (it was removed, or its runtime does not answer) cannot say whether the grant
+holds. The resident's status then says since when no check could read the proxy, until a later check reads it, whatever
+that check finds; a grant already found not holding stays said meanwhile. No check can confirm or restore its grant in
+that time: the proxy may be gone, so the resident reaches no host, or only not answering. Its container keeps running.
+Doctor, `list` and the console show it, and the log says `resident_egress_unchecked` at each such check; the audit file
+has no line for it.
+
 ## Pause, resume and the kill switch
 
 ```
@@ -543,7 +550,8 @@ pi-dispatch resident logs triage
 ```
 
 `list` shows each resident's state, segment, heartbeat and restarts; where a check found its egress grant not holding,
-since when and what it reaches meanwhile; where it runs elsewhere, who holds its lease ([below](#two-workers-one-name));
+since when and what it reaches meanwhile; where no check could read its egress proxy, since when; where it runs
+elsewhere, who holds its lease ([below](#two-workers-one-name));
 and for a model-side resident its spend today, read from its day ledger: the hold, what its segments settled and what
 they still hold. A pause stops the resident on its worker's next tick and holds until its resume. It never writes over a
 pause stored meanwhile: one its worker stored since the command read the pauses (a crash loop or an exit 2) stands, and
@@ -562,8 +570,9 @@ The tab shows how many residents the triggers file declares and of which kind, h
 the day holds, what residents reserve from each host's budget, what needs a look (a crash loop, a refusal, an exit 2,
 questions it asks on its page, a spent hold) and one card per resident: its state, purpose, host, reservation, current segment, heartbeat, restarts,
 today's spend, the models it may call (decision models marked), its credentials by name, its exchange partner, since
-when and what it reaches meanwhile where a check found its egress grant not holding, who holds its lease where it runs
-elsewhere, and Pause or Resume. A resident's page adds its newest segments and how each settled, what it holds, its
+when and what it reaches meanwhile where a check found its egress grant not holding, since when no check could read its
+egress proxy where none could, who holds its lease where it runs elsewhere, and Pause or Resume. A resident's page adds
+its newest segments and how each settled, what it holds, its
 egress hosts, its entry as read-only text, and on its own host its lifecycle feed copy and its audit rows (a console on another host
 names the host that has them). The status, the pause, the lease and the segments come from Valkey, so every console
 shows them; a Valkey that does not answer shows each resident it could not read as Not known, and a lease, a pause or a
@@ -623,7 +632,8 @@ and no resident starts on that venue until one succeeds ([multi host](multi-host
 its last beat, or from its container's start when there is none yet) and its restarts, or why it is refused and what
 to do, or, where another worker holds its lease, which ([two workers, one name](#two-workers-one-name)); one more where
 its egress grant has not held since a check (since when, why, what it reaches meanwhile, and that
-its container keeps running); for a model-side resident one more with its spend today against its day hold; and one
+its container keeps running); one more where no check could read its egress proxy (since when, and that its container
+keeps running); for a model-side resident one more with its spend today against its day hold; and one
 line on whether the running proxy holds the residents' rules. Its host budget line and the jobs' CPU
 quota line are the budget less what the residents this host's worker serves set aside, the paused ones left out, and
 the budget line says how much that is.

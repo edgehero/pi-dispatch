@@ -106,6 +106,30 @@ test("a status row's egress fact: lost since its first instant, why, and the det
 	}
 });
 
+test("a status row's egressUnread: since the first check that could not read the proxy, beside a lost grant or alone, or none; a row an older worker wrote reads as none, and a top-level field or a key inside egressUnread a reader does not know is dropped, never the row (#1158)", () => {
+	const since = "2026-11-29T12:00:30.000Z";
+	const lost = { at: "2026-11-29T11:59:00.000Z", why: "grant-unreadable" };
+	assert.deepEqual(residentStatusRow(status({ egressUnread: { since } })).egressUnread, { since });
+	assert.equal(residentStatusRow(status()).egressUnread, null);
+	const both = residentStatusRow(status({ egress: { lost }, egressUnread: { since } }));
+	assert.deepEqual([both.egress, both.egressUnread], [{ lost }, { since }], "a lost grant stays as it was while no check reads the proxy");
+	assert.deepEqual(parseResidentStatus(JSON.stringify(both)), both);
+	const older = residentStatusRow(status());
+	delete older.egressUnread;
+	assert.equal(parseResidentStatus(JSON.stringify(older)).egressUnread, null, "an older worker's row holds no such fact");
+	for (const bad of [{ since: "now" }, { at: since }, { since: null }, "since", []]) {
+		assert.throws(() => residentStatusRow(status({ egressUnread: bad })), /egressUnread/, JSON.stringify(bad));
+	}
+	// `since` is checked and kept alone: a key a later release adds inside it is dropped by the writer and the reader,
+	// never a refusal that would read the whole row as no status.
+	assert.deepEqual(residentStatusRow(status({ egressUnread: { since, why: "proxy-unread" } })).egressUnread, { since });
+	assert.deepEqual(parseResidentStatus(JSON.stringify({ ...both, egressUnread: { since, why: "proxy-unread", checks: 3 } })), both);
+	// Why `v` stays 1: a reader builds the row from the fields it knows, so a later field is dropped and the rest is read,
+	// as a reader of 5.5.0 drops this one. Inside `egress` it would have refused the whole row.
+	assert.deepEqual(parseResidentStatus(JSON.stringify({ ...both, egressLater: { since } })), both);
+	assert.equal(parseResidentStatus(JSON.stringify({ ...both, egress: { lost, unread: { since } } })), null);
+});
+
 test("a lost egress fact in words, the same for doctor, the CLI and the console: what failed, what the resident reaches meanwhile, and that its container keeps running (#1152)", () => {
 	const at = "2026-11-29T12:00:30.000Z";
 	assert.equal(residentEgressLostText({ at, why: "grant-unreadable" }), "the proxy's grant helper did not confirm its grant, and the proxy was taken off its network, so it reaches no host until a check writes its grant again; its container keeps running");

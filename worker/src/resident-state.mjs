@@ -10,7 +10,8 @@
  *                                   kill switch is never stored here: it is read from the queues.
  *   `resident:status:<name>`        JSON, the supervisor's every tick, fenced, 1 day; derived, so not backed up. Its
  *                                   `egress` fact (issue #1152) says a running resident's grant has not held since a
- *                                   check found it so, until a later check writes it again.
+ *                                   check found it so, until a later check writes it again; its `egressUnread` fact
+ *                                   (issue #1158) that no check could read the proxy since a first one, until one does.
  *   `resident:segments:<name>`      a list of the newest 20 segment summaries, fenced `LPUSH` and `LTRIM`, 35 days;
  *                                   derived (the records on the resident's host hold the same facts), not backed up.
  *   `resident:budget-days:<name>`   a set of UTC days whose ledger hash still holds a `held` hold, 35 days; ordered by the
@@ -240,8 +241,16 @@ export async function readResidentPauses(redis, { boundMs = RESIDENT_STATE_BOUND
  *                   where the proxy could not be taken off its network, so it stayed there without the grant. Its
  *                   container keeps running (`residentEgressLostText` says what it reaches meanwhile). A row an older
  *                   worker wrote has none, and an older reader drops it.
+ *   egressUnread    null, or `{ since }` (issue #1158, the job record's `egressProxy.unread` rule): from `since`, the
+ *                   first check that could not read the proxy at all (`proxy-unread`: removed, or not answering), no
+ *                   check has read it, so none could confirm or restore the running segment's grant; `egress.lost`
+ *                   stays as it was meanwhile. Top-level, not inside `egress`, which a 5.5.0 reader refuses with any
+ *                   key but `lost`: a reader of 5.5.0 builds the row from the fields it knows and drops this one, so
+ *                   `v` stays 1. A row an older worker wrote has none. `since` is checked; any other key inside it is
+ *                   dropped, never refused, so a later release that adds one leaves this reader the time and the rest
+ *                   of the row, not a row it reads as no status.
  */
-export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null }) {
+export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null, egressUnread = null }) {
 	if (!RESIDENT_STATES.includes(state)) throw new TypeError("state must be one of RESIDENT_STATES");
 	// Issue #1153: the supervisor's own word for a slot whose lease another holds, which writes no status.
 	if (state === "elsewhere") throw new TypeError("a status row never says elsewhere: a worker without the lease writes none");
@@ -257,8 +266,19 @@ export function residentStatusRow({ state, reason = null, host, at, segment = nu
 	if (egress !== null && (!isPlainObject(egress) || Object.keys(egress).some((k) => k !== "lost") || !isPlainObject(lost) || typeof lost.at !== "string" || !ISO.test(lost.at) || !REATTACH_LOST_REASONS.includes(lost.why) || (lost.detach !== undefined && !DETACH_STAYED_STATES.includes(lost.detach)))) {
 		throw new TypeError("egress must be { lost: { at, why, detach? } } or null");
 	}
-	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } } };
+	if (egressUnread !== null && (!isPlainObject(egressUnread) || typeof egressUnread.since !== "string" || !ISO.test(egressUnread.since))) throw new TypeError("egressUnread must be { since } or null");
+	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } }, egressUnread: egressUnread === null ? null : { since: egressUnread.since } };
 }
+
+/**
+ * A status row's `egressUnread` in words (issue #1158), the one sentence doctor, `pi-dispatch resident list` and a
+ * resident's card and page in the console each put after their own "since <since>": what the check could not do, what
+ * that leaves unknown, and that its container keeps running. The proxy may be gone (the resident then reaches no host)
+ * or only not answering (its grant may still hold), and no check can say which until one inspects it. Not "could not be
+ * read": the console keeps those words for its own reads, which its live pill answers for, and this is the worker's
+ * check, not a read of the console's.
+ */
+export const RESIDENT_EGRESS_UNREAD_TEXT = "its egress check could not inspect the proxy (removed, or its runtime not answering), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running";
 
 /** What failed, for each `egress.lost.why`, in the words a person reads. */
 const EGRESS_LOST_CAUSE = Object.freeze({

@@ -49,7 +49,9 @@
  * holds there (`reattach`), and put back where it is not, audited `egress-reattached`. A grant that could not be written
  * again (issue #1152) leaves the proxy taken off its network through the detach gate, or, where the gate refused or the
  * disconnect failed, on it without the grant: the run keeps that fact (`egressLost`) and its status says it
- * (`egress.lost`), audited `egress-lost`, until a later check writes the grant. The container keeps running.
+ * (`egress.lost`), audited `egress-lost`, until a later check writes the grant. A check that could not read the proxy
+ * at all (issue #1158, `proxy-unread`) keeps its own fact (`egressUnread`, `{ since }`, the first such check), which
+ * its status says too, until a later check reads the proxy. The container keeps running.
  *
  * SPEND (issue #1136, a model-side resident, `spend` and `models`): each start resolves the provider keys again and
  * writes the models.json copy (`models.prepare`), then reserves the segment's hold (`spend.open`) before anything is
@@ -1041,7 +1043,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await abandon();
 			return refuse(slot, "history-unwritable", t);
 		}
-		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null, secretValues: Object.values(money?.keys ?? {}).filter((value) => typeof value === "string") };
+		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null, egressUnread: null, secretValues: Object.values(money?.keys ?? {}).filter((value) => typeof value === "string") };
 		try {
 			// A keyless container (after a spent hold, or nothing of the day hold left) is told so (PI_RESIDENT_KEYLESS): its runner
 			// refuses a model call and goes on, rather than end the segment on it.
@@ -1130,7 +1132,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	 * is the first such check; `detach` where the proxy stayed on the network (the gate refused, or the disconnect failed).
 	 * Audited `egress-lost` when the fact begins or changes, not at every check. A proxy that could not be read
 	 * (`proxy-unread`, the one failure outside `REATTACH_LOST_REASONS`) says nothing of the grant, so it leaves the fact as
-	 * it was. The container keeps running: taken off
+	 * it was (`noteEgressUnread` keeps that one). The container keeps running: taken off
 	 * its network the proxy serves it nothing, and one that stayed serves it a job's reach, which the fact says.
 	 */
 	const noteEgressLost = (slot, run, answer, t) => {
@@ -1140,6 +1142,17 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		run.egressLost = { at: was?.at ?? iso(t), why: answer.why, ...(detach !== null ? { detach } : {}) };
 		if (was?.why === answer.why && (was?.detach ?? null) === detach) return;
 		if (held(slot)) auditSafe({ event: "egress-lost", name: slot.name, by: host, segment: run.segment, reason: answer.why, ...(detach !== null ? { kind: detach } : {}), generation: slot.lease.generation() ?? undefined });
+	};
+
+	/**
+	 * A check's answer for the run's `egressUnread` (issue #1158), the job's rule for `egressProxy.unread`
+	 * (run-container.mjs `watchJobEgress`): one that could not read the proxy at all (`proxy-unread`: removed, or not
+	 * answering) cannot say whether the grant holds, so the run keeps `{ since }`, the first such check, which its status
+	 * carries; any other answer read the proxy, so it clears the fact. Logged `resident_egress_unchecked` as before, and
+	 * not audited: the audit file's egress events say what a check did or found, and this one could read nothing.
+	 */
+	const noteEgressUnread = (run, answer, t) => {
+		run.egressUnread = !answer.ok && answer.why === "proxy-unread" ? { since: run.egressUnread?.since ?? iso(t) } : null;
 	};
 
 	/** One resident's step at `t`, under the tick's reads `ctx`. */
@@ -1243,6 +1256,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 						slot.egressCheckedAt = t;
 						const answer = await egress.reattach(run.venue, entry);
 						if (answer.ok) run.egressLost = null;
+						noteEgressUnread(run, answer, t);
 						if (answer.reattached && held(slot)) auditSafe({ event: "egress-reattached", name: slot.name, by: host, segment: run.segment, generation: slot.lease.generation() ?? undefined });
 						else if (!answer.ok) {
 							log("resident_egress_unchecked", { name: slot.name, why: answer.why ?? null });
@@ -1310,6 +1324,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			exchange: slot.entry?.exchange?.with ?? null,
 			// Issue #1152: the running segment's grant, where a check found it not holding and none has written it since.
 			egress: run?.egressLost ? { lost: run.egressLost } : null,
+			// Issue #1158: since when no check could read the proxy, where none has read it since.
+			egressUnread: run?.egressUnread ?? null,
 		});
 		if (!out.ok && out.fenced) slot.leaseLost = true;
 	};

@@ -320,6 +320,47 @@ test("the 30-second egress check: a grant that does not hold is in the status (l
 	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).egress], ["paused", null]);
 });
 
+test("the 30-second egress check: one that could not read the proxy keeps since when in the status, from the first such check, until a check reads the proxy again, whatever it finds; a lost grant stays as it was meanwhile; logged, never audited; the container keeps running (#1158)", async () => {
+	const h = harness({ entries: block({ heartbeat: false }) });
+	await h.sup.boot();
+	assert.equal(h.statusWrites.at(-1).egressUnread, null, "a resident whose proxy is read has no such fact");
+	const at = (n) => new Date(T0 + n * RESIDENT_EGRESS_CHECK_MS).toISOString();
+	const check = async (answer) => {
+		h.reattachAnswer = answer;
+		h.t += RESIDENT_EGRESS_CHECK_MS;
+		const from = h.calls.length;
+		await h.sup.tick();
+		assert.ok(h.names(from).includes("egress-reattach"), "the check ran");
+		assert.ok(!h.names(from).includes("stop"), "its container keeps running");
+		return h.statusWrites.at(-1);
+	};
+	const unread = { reattached: false, ok: false, why: "proxy-unread" };
+	const egressRows = () => h.auditRows.filter((row) => row.event.startsWith("egress-"));
+	let row = await check(unread);
+	assert.deepEqual([row.state, row.egressUnread, row.egress], ["running", { since: at(1) }, null]);
+	// The same again: the first instant is kept, logged at each check and never audited.
+	row = await check(unread);
+	assert.deepEqual(row.egressUnread, { since: at(1) });
+	assert.deepEqual(h.logs.filter(([event]) => event === "resident_egress_unchecked"), [["resident_egress_unchecked", { name: "triage", why: "proxy-unread" }], ["resident_egress_unchecked", { name: "triage", why: "proxy-unread" }]]);
+	assert.deepEqual(egressRows(), []);
+	// A check that reads the proxy and finds it holding clears it; the next unread one starts again from its own instant.
+	row = await check({ reattached: false, ok: true });
+	assert.equal(row.egressUnread, null);
+	row = await check(unread);
+	assert.deepEqual(row.egressUnread, { since: at(4) });
+	// One that reads the proxy and finds the grant not holding read it too: the fact goes, and the grant is said lost.
+	row = await check({ reattached: false, ok: false, why: "grant-unreadable" });
+	assert.deepEqual([row.egressUnread, row.egress], [null, { lost: { at: at(5), why: "grant-unreadable" } }]);
+	// Unread while lost: the loss stays as it was, and no check can say more meanwhile.
+	row = await check(unread);
+	assert.deepEqual([row.egressUnread, row.egress], [{ since: at(6) }, { lost: { at: at(5), why: "grant-unreadable" } }]);
+	// The resident stops: a fact of its run, which no stopped resident carries.
+	h.pauses.triage = { by: "cli@mini2", at: new Date(h.t).toISOString(), kind: "person" };
+	h.t += RESIDENT_TICK_MS;
+	await h.sup.tick();
+	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).egressUnread], ["paused", null]);
+});
+
 test("the pages outlet: its folder is made at the start and kept, read once a minute while the container runs with the secrets it holds, and once more at the stop after the halt; a pass that throws stops nothing (#1162)", async () => {
 	const h = harness({ entries: modelBlock({ heartbeat: false, pages: {} }), money: true, pages: true });
 	await h.sup.boot();

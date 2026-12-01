@@ -6,12 +6,13 @@
  *
  * Words and counts only: the state and its closed reason, the segment, the heartbeat's age, the restarts inside the
  * crash-loop window, the stored pause's kind, one more line where its egress grant has not held since a check (issue
- * #1152), and for a model-side resident one more line with today's hold, settled and held amounts. Never a path, a
- * value, or anything a resident wrote.
+ * #1152), one more where no check could read its egress proxy since a first one (issue #1158), and for a model-side
+ * resident one more line with today's hold, settled and held amounts. Never a path, a value, or anything a resident
+ * wrote.
  */
 
 import { formatMicros } from "./money.mjs";
-import { residentEgressLostText, residentElsewhereOf } from "./resident-state.mjs";
+import { RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText, residentElsewhereOf } from "./resident-state.mjs";
 
 /** The next step for each closed refusal reason, as doctor's `fix`. A reason not listed points at docs/reasons.md. */
 const REFUSAL_FIX = Object.freeze({
@@ -68,6 +69,17 @@ function egressLine(entry, status) {
 			? " The proxy stayed on its network because its disconnect failed: the worker's log line resident_egress_detach_blocked says so."
 			: "";
 	return { ok: false, warn: true, label: `Resident ${entry.name}: its egress grant has not held since ${lost.at}: ${residentEgressLostText(lost)}`, fix: `check the egress proxy and the deployment's grant folder: the worker checks again every 30 s and writes the grant where the proxy sits.${stayed}` };
+}
+
+/**
+ * Issue #1158: a running resident whose egress check could not read the proxy, from its status's `egressUnread`: since
+ * when, and that no check can confirm or restore its grant meanwhile (`RESIDENT_EGRESS_UNREAD_TEXT`), with the step
+ * that helps. Null for none.
+ */
+function egressUnreadLine(entry, status) {
+	const unread = status.egressUnread;
+	if (!unread) return null;
+	return { ok: false, warn: true, label: `Resident ${entry.name}: its egress grant has gone unconfirmed since ${unread.since}: ${RESIDENT_EGRESS_UNREAD_TEXT}`, fix: "check that the egress proxy runs and that its runtime answers an inspect of it: the worker checks again every 30 s, and a check that reads the proxy ends this, putting the proxy and its grant back where either is missing" };
 }
 
 /**
@@ -144,6 +156,8 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		else checks.push({ ok: true, label: `${head}: ${what}, ${facts}` });
 		const egressLost = egressLine(entry, status);
 		if (egressLost !== null) checks.push(egressLost);
+		const egressUnread = egressUnreadLine(entry, status);
+		if (egressUnread !== null) checks.push(egressUnread);
 		if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
 	}
 	if (egress) {

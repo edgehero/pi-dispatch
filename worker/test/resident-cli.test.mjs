@@ -125,6 +125,20 @@ test("list: a resident whose egress grant does not hold says since when, what it
 	await lease.release();
 });
 
+test("list: a resident whose egress check could not read the proxy says since when, that no check can confirm or restore its grant, and that its container keeps running (#1158)", { skip }, async () => {
+	const d = await deployment();
+	const lease = makeResidentLease({ redis, name: d.a, host: "mini2", now: () => T0 });
+	await lease.acquire();
+	await writeResidentStatus(lease, d.a, { state: "running", host: "mini2", at: new Date(T0).toISOString(), segment: { number: 3, startedAt: "2026-11-29T00:00:01.000Z" }, heartbeatAgeMs: 4_000, restarts: 0, egressUnread: { since: "2026-11-29T11:59:30.000Z" } });
+	const { code, out } = await d.run(["list"]);
+	assert.equal(code, 0);
+	const [lineA] = out.trim().split("\n");
+	assert.match(lineA, new RegExp(`^${d.a} +running on mini2  segment 3 since 2026-11-29T00:00:01.000Z  heartbeat 4s ago  egress unread since 2026-11-29T11:59:30.000Z: its egress check could not inspect the proxy \\(removed, or its runtime not answering\\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running$`));
+	const json = JSON.parse((await d.run(["list", "--json"])).out);
+	assert.deepEqual(json.residents.find((r) => r.name === d.a).status.egressUnread, { since: "2026-11-29T11:59:30.000Z" });
+	await lease.release();
+});
+
 test("pause: stores a person's pause and its audit row; already paused or not in the block changes nothing (#1136)", { skip }, async () => {
 	const d = await deployment();
 	const first = await d.run(["pause", d.a]);

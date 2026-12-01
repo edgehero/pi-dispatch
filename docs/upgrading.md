@@ -539,6 +539,19 @@ version 15.
 | Valkey keys | A resident's question is a record in `run:question:q:<id>`, keyed by the resident's name and the block's key, always `version: 2`, in the record-only mode `page`, with no item, flow or run; its subject set (`run:question:item:<id>`) holds its open, answered and delivered records. Its answer keeps the console token's name for an operator's read, and its delivery `{ seq, at }`. A record may end `withdrawn` or `closed` with the new cause `page`. Nothing to move. |
 | Mixed versions | An earlier console skips a version 2 record as one a newer release wrote: its Parked page and Needs you leave a resident's question out without saying so, and its trigger edit preview's question counts become floors while one is open. An earlier worker reads no `page.json` at all, so it opens no record and delivers no answer; its sweep skips a resident's record as newer. A resident image built from an earlier job image reads configuration from `/inbox` as from any path; rebuild it from this release's job image, whose runner counts `/inbox` among a resident's mounts. |
 
+### Unreleased: a resident's egress check says when it could not read the proxy (#1158)
+
+A resident's 30-second egress check that cannot read the egress proxy at all (removed, or not answering) now leaves a
+fact in the resident's status: since when no check could read it, until a check does. Doctor, `pi-dispatch resident
+list` and the console say it, with that no check can confirm or restore its grant meanwhile and that its container keeps
+running ([residents](residents.md#running-restarting-and-stopping)). The worker and the console release together. The
+receiver and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `resident:status:<name>` | A new top-level field, `egressUnread`: null, or `{ since }` while no check has read the proxy since one could not; `v` stays 1. It is not inside `egress`, which a 5.5.0 reader refuses with any key but `lost`: a 5.5.0 reader builds the row from the fields it knows, so it drops this one and reads the rest as before. Derived: the next tick writes it again. Nothing to move. |
+| Mixed versions | Release the worker and the console together. A worker of 5.5.0 writes no such field, so a console of this release shows none for its residents, as before. A console, doctor or CLI of 5.5.0 reading a row a worker of this release wrote shows the rest of the row and says nothing of a proxy no check could read, as 5.5.0 never did. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)

@@ -116,6 +116,15 @@ const EGRESS_LOST_READ = Object.freeze({
 });
 
 /**
+ * Issue #1158: no check has read labeler's egress proxy since one 90 s ago (removed, or not answering), so none can
+ * confirm or restore its grant meanwhile; its container keeps running.
+ */
+const EGRESS_UNREAD_READ = Object.freeze({
+  residents: [RESIDENTS_READ.residents[0], { ...RESIDENTS_READ.residents[1], status: status({ exchange: "triage", segment: { number: 9, startedAt: iso(NOW - 3 * HOUR) }, egressUnread: { since: iso(NOW - 90_000) } }) }],
+  unreadable: null,
+});
+
+/**
  * Issue #1153: where each runs elsewhere, from its lease: triage's holder, build3, is a name two live workers carry, and
  * its own status stands (running, the warning beside it); labeler's lease mini1 took moments ago, whose triggers file
  * still names it there, and mini1 has written no status yet, so the row build3 last wrote says nothing of now: Runs
@@ -206,6 +215,10 @@ export const RESIDENTS_DRAW = Object.freeze({
   "residents-egress-lost.operator": () => draw("residents", { read: EGRESS_LOST_READ }),
   "resident-egress-lost.operator": () => draw("resident", { name: "labeler", read: EGRESS_LOST_READ, egressLost: true }),
   "resident-egress-lost.viewer": () => draw("resident", { name: "labeler", role: "viewer", read: EGRESS_LOST_READ, egressLost: true }),
+  // Issue #1158: a resident whose egress check could not read the proxy: its card, and a viewer's page, which says the
+  // same words (the fact holds no reason code).
+  "residents-egress-unread.operator": () => draw("residents", { read: EGRESS_UNREAD_READ }),
+  "resident-egress-unread.viewer": () => draw("resident", { name: "labeler", role: "viewer", read: EGRESS_UNREAD_READ }),
   // Issue #1153: Runs elsewhere, from the lease: one held by another worker name, one whose holder's name two workers carry.
   "residents-lease-elsewhere.operator": () => draw("residents", { read: ELSEWHERE_READ }),
   "resident-lease-elsewhere.operator": () => draw("resident", { name: "labeler", read: ELSEWHERE_READ }),
