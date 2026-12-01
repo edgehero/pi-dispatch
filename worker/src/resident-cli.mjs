@@ -32,7 +32,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { formatMicros } from "./money.mjs";
 import { makeResidentAudit, currentResidentSegment, residentLogPath } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
-import { clearResidentPaused, readResidentPause, readResidentPauses, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
+import { RESIDENT_EGRESS_UNREAD_TEXT, clearResidentPaused, readResidentPause, readResidentPauses, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** The deployment keys this command reads beside the Valkey URL. */
@@ -87,6 +87,8 @@ function listLine(entry, row, now) {
 		if (age > 60_000) parts.push(`said ${Math.round(age / 60_000)} min ago`);
 		// Issue #1152: its grant has not held since a check found it so, and none has written it since.
 		if (s.egress?.lost) parts.push(`egress lost since ${s.egress.lost.at}: ${residentEgressLostText(s.egress.lost)}`);
+		// Issue #1158: no check could read its egress proxy since a first one, and none has read it since.
+		if (s.egressUnread) parts.push(`egress unread since ${s.egressUnread.since}: ${RESIDENT_EGRESS_UNREAD_TEXT}`);
 	} else {
 		parts.push(`no status: its worker ${entry ? entry.worker : "(not in the triggers file)"} has not reported it in the last day`);
 	}

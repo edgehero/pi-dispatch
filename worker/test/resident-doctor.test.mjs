@@ -71,6 +71,22 @@ test("a running resident whose egress grant does not hold gets a line of its own
 	assert.equal(residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "running" }) }], unreadable: null }, egress: null }).length, 1);
 });
 
+test("a running resident whose egress check could not read the proxy gets a line of its own: since when, that no check can confirm or restore its grant, and that its container keeps running, beside a lost grant's line (#1158)", () => {
+	const read = (fields) => ({ residents: [{ name: "triage", paused: null, status: status({ state: "running", segment: { number: 3, startedAt: "2026-11-29T00:00:00.000Z" }, heartbeatAgeMs: 2_000, ...fields }) }], unreadable: null });
+	const unread = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: read({ egressUnread: { since: "2026-11-29T11:59:30.000Z" } }), egress: null });
+	assert.deepEqual(unread.map((c) => c.label), [
+		"Resident triage: running, segment 3, heartbeat 2 s ago, 0 restarts in the window",
+		"Resident triage: its egress grant has gone unconfirmed since 2026-11-29T11:59:30.000Z: its egress check could not inspect the proxy (removed, or its runtime not answering), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running",
+	]);
+	assert.deepEqual([unread[1].ok, unread[1].warn], [false, true]);
+	assert.match(unread[1].fix, /every 30 s/);
+	// Beside a grant found lost before it: both are said, the loss first.
+	const both = residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: read({ egress: { lost: { at: "2026-11-29T11:59:00.000Z", why: "grant-unreadable" } }, egressUnread: { since: "2026-11-29T11:59:30.000Z" } }), egress: null });
+	assert.equal(both.length, 3);
+	assert.match(both[1].label, /^Resident triage: its egress grant has not held since 2026-11-29T11:59:00\.000Z: /);
+	assert.match(both[2].label, /^Resident triage: its egress grant has gone unconfirmed since 2026-11-29T11:59:30\.000Z: /);
+});
+
 test("a resident another worker holds the lease of is said from the lease, not from a status row: held by another worker name, or by one of two workers that carry this one, with the holder's own status lines beside it (#1153)", () => {
 	const at = (lease, over = {}) => residentDoctorChecks({ entries: { triage: entries.triage }, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "running", host: lease.host, ...over }), lease }], unreadable: null }, egress: null });
 	assert.deepEqual(at({ generation: 3, host: "mini3" })[0], { ok: false, warn: true, label: "Resident triage: its lease is held by mini3, not by mini2, the worker its entry names", fix: "the worker named mini3 keeps it while its own triggers file names it there: give both workers the same triggers file, and mini3 lets it go on its next tick" });

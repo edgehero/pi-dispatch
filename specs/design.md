@@ -21799,10 +21799,18 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
     with one sentence (`residentEgressLostText`): taken off, the resident reaches no host; left on, a job's reach. A
     `proxy-unread` check leaves the fact as it was. The container keeps running: stopping it on a lost grant was not
     chosen, since a proxy taken off already serves it nothing and one left on serves it no more than a job's reach,
-    which is said). Built: the tick also compares the grant at each of the proxy's addresses on the network with
-    the resident's own (marker, hosts and endpoint ids), and grants again where it sits on a mismatch (a proxy restarted
-    at another address, a grant removed), audited the same way. The container starts only after `open`'s read back of
-    the grant passed;
+    which is said. AMENDED 2026-12-01, #1158: a `proxy-unread` check, which cannot say whether the grant holds (the
+    proxy removed, or not answering), keeps a fact of its own by a running job's rule (`watchJobEgress`'s `unread`): the
+    run keeps `egressUnread`, `{ since }`, the first such check, and any later check that reads the proxy clears it,
+    whatever it finds (one that finds the grant not holding writes `egressLost` instead); `egressLost` stays as it was
+    meanwhile. The status row carries it top-level as `egressUnread`, not inside `egress`, which a 5.5.0 reader refuses
+    with any key but `lost`; logged `resident_egress_unchecked` as before and never audited (the audit file's egress
+    events say what a check did or found); doctor, `pi-dispatch resident list` and a resident's card and page in the
+    console say it with one sentence (`RESIDENT_EGRESS_UNREAD_TEXT`): no check can confirm or restore its grant until
+    one inspects the proxy, and its container keeps running). Built: the tick also compares the grant at each of the
+    proxy's addresses on the network with the resident's own (marker, hosts and endpoint ids), and grants again where it
+    sits on a mismatch (a proxy restarted at another address, a grant removed), audited the same way. The container
+    starts only after `open`'s read back of the grant passed;
   - `jobNetworksOf` (`worker/src/egress-proxy-state.mjs`, today `pi-job-` and `pi-sandbox-` only) learns
     `pi-resident-`, so `pi-dispatch up` and the console setup's `setup-egress-start` (`worker/src/setup-egress.mjs`)
     refuse to replace the proxy under a running resident.
@@ -22429,6 +22437,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1158) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, the "Egress" 30-second tick: a `proxy-unread` check keeps `egressUnread`, `{ since }`, by a running job's `unread` rule (the first such check, cleared by any later check that reads the proxy, `egressLost` left as it was), carried top-level in the status row, logged as before and never audited, and said by doctor, `pi-dispatch resident list` and the console in one sentence. UNCHANGED, checked: `DES-STORE-VERSION-WHEN-NEEDED` (the status row is no versioned store of its tables, and a 5.5.0 reader drops a field it does not know, so `v` stays 1). **Code evidence**: worker/src/resident-supervisor.mjs -> noteEgressUnread, step, writeStatus; worker/src/resident-state.mjs -> residentStatusRow, RESIDENT_EGRESS_UNREAD_TEXT; worker/src/resident-doctor.mjs -> egressUnreadLine; worker/src/resident-cli.mjs -> listLine; admin/src/console/panels/residents.mjs -> egressUnreadWords, residentEgress. |
 | 2026-12-01 (#1166) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a dated bullet after "Pages", "Questions": the inbox folder and its read-only mount, the page's question blocks synced behind the lease on a changed page and hourly on an unchanged one (leavers first, the cap above the page's three, the digest as `askedRunId`), the delivery every running tick and before each start and never while stopped, the file before the claim with the counter beside the folder, a crash and a lapsed lease, the folder holding only the page's questions' files, the policy withdraw by the holder and by the sweep of the worker the record names (refreshed on every publish), and what was rejected. UNCHANGED, checked: `DES-QUESTION-RECORD-IS-THE-TRUTH` (a resident's question is the same store's record, read the same way), `DES-STORE-VERSION-WHEN-NEEDED` (the record's version rule gains its subject row, `QUESTION_SUBJECT_VERSIONS`, beside the options'). **Code evidence**: worker/src/resident-supervisor.mjs -> deliverAnswers, withdrawQuestions, publishPage; worker/src/resident-questions.mjs -> makeResidentQuestions; worker/src/question-runtime.mjs -> makeCheckResidentQuestionPolicy; worker/src/question-record.mjs -> QUESTION_SUBJECT_VERSIONS. |
 | 2026-12-01 (#1164) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, its "Pages" bullet: the living page judged in the worker and published as data, the rules after the cleaning, why only a changed page or refusal is written and the stored time kept, and why links are the console's. **Code evidence**: worker/src/resident-supervisor.mjs -> publishPage, clearPage; worker/src/resident-page.mjs -> judgeResidentPage; worker/src/resident-state.mjs -> writeResidentPage. |
 | 2026-12-01 (#1162) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a new bullet "Pages": the cadence and the last pass after the halt, why the store is `.residents/<name>/` and a mirror of now, the two rules a live writer needs, unchanged files not read again, and the HTML decision left to the console. UNCHANGED, checked: `DES-FORGE-JOB-ARTIFACTS` (a job's folder is still read once after its exit; the HTML rule is `REQ-CONSOLE-SECURITY`'s), `DES-OPERATOR-CONSOLE` (no card is drawn). **Code evidence**: worker/src/resident-supervisor.mjs -> readPages, stopRun, step; worker/src/resident-pages.mjs. |

@@ -15,8 +15,8 @@
  * "not known", never none. A status older than its worker's write cadence allows is what its worker last said, never now.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentLastSaid, residentPauseKindWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
+import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, ageText, canAct, timeHtml, unreadText } from "./common.mjs";
@@ -173,6 +173,18 @@ function egressLostWords(r, view, unsure) {
   return html`<span class="rs-v"><b>Not held since ${timeHtml(Date.parse(lost.at))}</b><small>${operator ? residentEgressLostText(lost) : lost.stayed ? EGRESS_STAYED_TEXT : EGRESS_OFF_TEXT}.${operator ? html` <span class="code">${lost.why}</span>` : null}</small></span>`;
 }
 
+/**
+ * A running resident whose egress check could not read the proxy (issue #1158, the row's `egressUnread`), in words:
+ * since when, and that no check can confirm or restore its grant meanwhile (`RESIDENT_EGRESS_UNREAD_TEXT`, doctor's and
+ * the CLI's sentence), the same for every role: it holds no reason code. Null for none, and for a status that is only
+ * what its worker last said.
+ */
+function egressUnreadWords(r, view, unsure) {
+  const unread = r.egressUnread;
+  if (!unread || residentLastSaid(r, { now: view.now, unknown: unsure })) return null;
+  return html`<span class="rs-v"><b>Unconfirmed since ${timeHtml(Date.parse(unread.since))}</b><small>${RESIDENT_EGRESS_UNREAD_TEXT}.</small></span>`;
+}
+
 /** The restarts in words: none counted while a stored pause or a crash loop holds it (the pause clears the count), else the count in its window. */
 function restartsWords(r, view, unsure) {
   if (r.state === "paused" || r.state === "crash-loop") return html`<span class="faint">${RESIDENT_STATE_WORDS[r.state][2]}: none are counted while it is stopped</span>`;
@@ -189,8 +201,9 @@ function cardRows(r, view, unsure) {
   const rows = [["Segment", segmentWords(r, view, unsure)], ["Heartbeat", beat], ["Restarts", restartsWords(r, view, unsure)]];
   const away = elsewhereWords(r);
   if (away !== null) rows.push(["Lease", away]);
-  const egress = egressLostWords(r, view, unsure);
-  if (egress !== null) rows.push(["Egress", egress]);
+  // Issue #1158: a check that could not read the proxy beside a grant found not holding, each its own line.
+  const egress = [egressLostWords(r, view, unsure), egressUnreadWords(r, view, unsure)].filter((w) => w !== null);
+  if (egress.length > 0) rows.push(["Egress", html`${egress}`]);
   if (r.side === "model") {
     rows.push(["Models", modelList(r)]);
     if (operator) rows.push(["Keys", html`<span class="rs-v">${list(r.credentials).map((c) => html`<span class="code">${c}</span> `)}<small>${holdSpent(r) ? `not in its container: today's hold is spent, so ${HOLD_SPENT_TEXT}` : "by name, resolved at each container start"}</small></span>`]);
@@ -482,11 +495,14 @@ export function residentHolds(view) {
 export function residentEgress(view) {
   const r = residentOf(view);
   if (!r) return ui.card({ title: "Egress", body: missing(view) });
-  // Issue #1152: a grant a check found not holding comes first, since what it may reach is not what its entry says then.
+  // Issue #1152: a grant a check found not holding comes first, since what it may reach is not what its entry says
+  // then; issue #1158: a check that could not read the proxy beside it, since no check can say what it reaches then.
   const lost = egressLostWords(r, view, pageUnsure(view, r));
-  if (view.role !== "operator") return ui.card({ title: "Egress", sub: "what it may reach", body: html`${lost === null ? null : ui.facts([["Its grant", lost]], { cols: 1 })}<p class="note">Its own internal network with the host's proxy, CONNECT to port 443 of its entry's hosts only. Which hosts is for operators.</p>` });
+  const unread = egressUnreadWords(r, view, pageUnsure(view, r));
+  const facts = [...(lost === null ? [] : [["Its grant", lost]]), ...(unread === null ? [] : [["Its check", unread]])];
+  if (view.role !== "operator") return ui.card({ title: "Egress", sub: "what it may reach", body: html`${facts.length === 0 ? null : ui.facts(facts, { cols: 1 })}<p class="note">Its own internal network with the host's proxy, CONNECT to port 443 of its entry's hosts only. Which hosts is for operators.</p>` });
   const hosts = list(r.egress);
-  return ui.card({ title: "Egress", sub: "what it may reach", body: ui.facts([...(lost === null ? [] : [["Its grant", lost]]), ["Network", html`<span class="code">pi-resident-${r.name}-net</span><small>internal, with the host proxy only</small>`], ["Hosts", hosts.length ? html`<span class="rs-v">${hosts.map((h) => html`<span class="code">${h}</span> `)}<small>CONNECT to port 443 only, and only these</small></span>` : "none: it reaches no outside host"]], { cols: 1 }) });
+  return ui.card({ title: "Egress", sub: "what it may reach", body: ui.facts([...facts, ["Network", html`<span class="code">pi-resident-${r.name}-net</span><small>internal, with the host proxy only</small>`], ["Hosts", hosts.length ? html`<span class="rs-v">${hosts.map((h) => html`<span class="code">${h}</span> `)}<small>CONNECT to port 443 only, and only these</small></span>` : "none: it reaches no outside host"]], { cols: 1 }) });
 }
 
 /**

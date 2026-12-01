@@ -215,6 +215,14 @@ function egressLostOf(lost, operator) {
   return { at: lost.at, stayed: detach !== null, ...(operator ? { why: lost.why ?? null, detach } : {}) };
 }
 
+/**
+ * Since when no check could read a running resident's egress proxy (issue #1158, the status's `egressUnread`), as every
+ * role reads it, or null: `{ since }`, a time alone, since the check's word (`proxy-unread`) is the fact itself.
+ */
+function egressUnreadOf(unread) {
+  return unread && typeof unread.since === "string" && ISO.test(unread.since) ? { since: unread.since } : null;
+}
+
 /** A segment summary as a role reads it: why it ended is a reason code, an operator's alone. */
 const segmentOf = (s, operator) => ({ segment: s.segment, host: s.host, startedAt: s.startedAt, endedAt: s.stoppedAt, ...(operator ? { reason: s.reason } : {}), reservedMicros: s.reservedMicros, settledMicros: s.settledMicros, basis: s.basis });
 
@@ -249,6 +257,7 @@ export function residentsForRole(view, role) {
       // Issue #1153: where it runs elsewhere, from its lease: the holder's name, and `lease` or `twin`.
       elsewhere: row.elsewhere ? { host: row.elsewhere.host, why: row.elsewhere.why } : null,
       egressLost: egressLostOf(s?.egress?.lost, operator),
+      egressUnread: egressUnreadOf(s?.egressUnread),
       spend: spendOf(row),
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
       ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
@@ -285,6 +294,7 @@ export function agentResidents(value) {
     const segment = entry ? status?.segment : row.segment;
     const spend = entry ? spendOf(row) : row.spend;
     const lost = entry ? egressLostOf(status?.egress?.lost, true) : row.egressLost;
+    const unread = egressUnreadOf(entry ? status?.egressUnread : row.egressUnread);
     const away = row.elsewhere;
     return {
       name: id(row.name),
@@ -308,6 +318,8 @@ export function agentResidents(value) {
       elsewhere: away && id(away.host) && (away.why === "lease" || away.why === "twin") ? { host: id(away.host), why: away.why } : null,
       // Issue #1152: closed words and a time only; a viewer's document carries no why, and none is made up here.
       egressLost: lost && time(lost.at) ? { at: time(lost.at), stayed: lost.stayed === true, why: word(lost.why ?? null), detach: lost.detach === "blocked" || lost.detach === "failed" ? lost.detach : null } : null,
+      // Issue #1158: a time only.
+      egressUnread: unread,
       spend: spend ? { day: typeof spend.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(spend.day) ? spend.day : null, holdMicros: micros(spend.holdMicros ?? null), ...(spend.unknown ? { unknown: true } : { settledMicros: micros(spend.settledMicros ?? null), heldMicros: micros(spend.heldMicros ?? null) }), spent: typeof spend.spent === "boolean" ? spend.spent : null } : null,
       models: ((entry ? entry.models : row.models) ?? []).map((m) => ({ ref: typeof m?.ref === "string" && /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/.test(m.ref) ? m.ref : null, decision: m?.decision === true })),
       exchange: (entry ? entry.exchange : row.exchange) ? { with: id((entry ? entry.exchange : row.exchange).with) } : null,

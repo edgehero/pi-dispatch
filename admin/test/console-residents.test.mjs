@@ -10,7 +10,7 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { capacityMemory } from "../src/console/panels/capacity-pulse.mjs";
-import { residentNeeds, residentsNeeds, residentAudit, residentBeatKpi, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentsList, residentsReserved, residentsRunning, residentsSpend, settledWords } from "../src/console/panels/residents.mjs";
+import { residentNeeds, residentsNeeds, residentAudit, residentBeatKpi, residentEgress, residentEntry, residentFeed, residentHolds, residentRestartsKpi, residentSegmentKpi, residentSegments, residentSpendKpi, residentsList, residentsReserved, residentsRunning, residentsSpend, settledWords } from "../src/console/panels/residents.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
@@ -118,6 +118,28 @@ test("a resident whose grant a check found not holding: every role reads since w
   const card = String(residentsList({ role: "viewer", now: NOW, data: { snapshot: { residents: off } } }));
   assert.match(card, /its proxy is off its network, so it reaches no host until a check writes its grant again; its container keeps running/);
   assert.doesNotMatch(card, /connect/, "a viewer's card names no cause");
+});
+
+test("a resident whose egress check could not read the proxy: every role reads since when, a time and nothing else; its card and its page say it in the same words for every role, never from a status that is only what its worker last said; a row without it reads none (#1158)", async () => {
+  const since = "2026-10-08T15:37:38.000Z";
+  const read = { ...RESIDENTS_READ, residents: [RESIDENTS_READ.residents[0], { ...RESIDENTS_READ.residents[1], status: { ...RESIDENTS_READ.residents[1].status, egressUnread: { since } } }] };
+  const view = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => read });
+  for (const role of ["operator", "viewer"]) assert.deepEqual(stateOf({ residents: view }, role, { now: NOW }).residents.rows.map((r) => r.egressUnread), [null, { since }], role);
+  for (const got of [agentResidents(view), stateOf({ residents: view }, "agent", { now: NOW }).residents, agentResidents(residentsForRole(view, "viewer"))]) assert.deepEqual(got.rows.map((r) => r.egressUnread), [null, { since }]);
+  assert.equal(agentResidents({ state: "read", rows: [{ name: "x1", state: "running", egressUnread: { since: "yesterday" } }] }).rows[0].egressUnread, null, "no time, no fact");
+  for (const role of ["operator", "viewer"]) {
+    const card = String(residentsList({ role, now: NOW, data: { snapshot: { residents: view } } }));
+    assert.match(card, /<b>Unconfirmed since <time datetime="2026-10-08T15:37:38.000Z">/, role);
+    assert.match(card, /its egress check could not inspect the proxy \(removed, or its runtime not answering\), so no check can confirm or restore its grant until one inspects the proxy again; its container keeps running\./, role);
+    const page = String(residentEgress(viewOf(view, { role, name: "labeler" })));
+    assert.match(page, /Its check<\/dt><dd><span class="rs-v"><b>Unconfirmed since/, role);
+    assert.doesNotMatch(String(residentEgress(viewOf(view, { role, name: "triage" }))), /Its check/, `${role}: none for a resident whose proxy was read`);
+  }
+  // A status past its worker's cadence is what it last said, not now: no such fact is drawn from it.
+  const quiet = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...read, residents: [read.residents[0], { ...read.residents[1], status: { ...read.residents[1].status, at: new Date(NOW - 120_000).toISOString() } }] }) });
+  assert.doesNotMatch(String(residentsList({ role: "operator", now: NOW, data: { snapshot: { residents: quiet } } })), /Unconfirmed since/);
+  // Nor on its page: the Egress card has no "Its check" row from it, for either role.
+  for (const role of ["operator", "viewer"]) assert.doesNotMatch(String(residentEgress(viewOf(quiet, { role, name: "labeler" }))), /Its check|Unconfirmed since/, role);
 });
 
 test("where another worker holds the lease, the holder's fresh status is the resident's state, with the fact beside it; Runs elsewhere only where the holder has said nothing fresh (#1153)", async () => {
