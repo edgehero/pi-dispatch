@@ -8,6 +8,7 @@ import {
   PARKED_ANSWERING, PARKED_ANSWER_HINT, PARKED_CHECKS_MAX, PARKED_CHECK_SKIPPED, PARKED_CHECK_UNREAD, PARKED_ELSEWHERE_TITLE,
   PARKED_EMPTY, PARKED_FRESH_QUESTION_WHERE, PARKED_HOW, PARKED_QUESTION_WHERE, QUESTION_ANSWER_HINT, askedText, parkedCheckRows, parkedQuestions, parkedUnreadText,
   PARKED_CHOICE_HINT, QUESTION_CHOICE_HINT, QUESTION_CHOICES_UNREAD, parkedChoiceIds,
+  RESIDENT_ANSWER_HINT, RESIDENT_QUESTION_UNREAD, RESIDENT_QUESTION_WHERE, RESIDENT_QUESTION_WORDS, parkedResidentIds,
 } from "../src/console/panels/parked.mjs";
 
 /**
@@ -308,4 +309,46 @@ test("issue #1165: a resume-mode choice question is answered through its parked 
   }
   assert.ok(out.includes(esc(PARKED_CHOICE_HINT)));
   assert.match(out, /data-action="question-withdraw"/);
+});
+
+// ---- issue #1166: a resident's question, asked on its living page ----
+
+const RID = "e".repeat(64);
+const residentRow = (over = {}) => ({ target: null, kind: null, jobId: null, resident: "triage", project: null, parkedAt: T0 - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: RID, state: "open", resident: "triage", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision", options: "approve-decline", askCount: 1, generation: 2, askedRunId: "d".repeat(64), askedAt: T0 - 12 * MIN, expiresAt: T0 + 30 * 86_400_000, runs: [], ...over } });
+const WORDS = { [RID]: { text: "Label them <needs-repro>?", item: null } };
+
+test("issue #1166: a resident's question is a card of its own: the resident asks, linked to its page; an operator reads its words, escaped, and answers it with no withdraw; a viewer sees the cue's words alone", () => {
+  assert.equal(RESIDENT_QUESTION_WHERE, "A resident asked this on its living page. Its answer reaches the resident as a file in its read-only /inbox: within seconds while it runs, or when it next starts.");
+  assert.equal(RESIDENT_ANSWER_HINT, "Nothing is sent until you confirm. The answer starts no run and spends nothing.");
+  const op = draw("operator", { parked: [residentRow()] }, { questionChoices: { choices: {}, words: WORDS } });
+  const [card] = cards(op);
+  assert.match(card, /aria-label="triage asks"/);
+  assert.match(card, /<a class="code" href="\/fleet\/resident\?name=triage">triage<\/a> asks/);
+  assert.match(card, /<b>Awaiting owner decision<\/b>, asked once\./);
+  assert.ok(card.includes(esc(RESIDENT_QUESTION_WORDS)) && card.includes("Label them &lt;needs-repro&gt;?"), "its words, escaped");
+  assert.ok(card.includes(esc(RESIDENT_QUESTION_WHERE)));
+  const answerForms = card.match(/<form class="act qform" data-action="question-answer"[^]*?<\/form>/g) ?? [];
+  assert.equal(answerForms.length, 2, "approve and decline");
+  for (const f of answerForms) assert.ok(f.includes(`name="questionId" value="${RID}"`) && f.includes('name="generation" value="2" data-type="int"'), f);
+  assert.ok(!op.includes('data-action="question-withdraw"'), "a resident's question is never withdrawn here");
+  assert.ok(!card.includes("/run?id="), "no run page to link");
+  const viewer = draw("viewer", { parked: [residentRow()] }, { questionChoices: { choices: {}, words: WORDS } });
+  assert.ok(!viewer.includes("needs-repro") && !viewer.includes(esc(RESIDENT_QUESTION_WORDS)), "never the resident's words for a viewer");
+  assert.ok(!viewer.includes('data-action="question-answer"'));
+  assert.ok(viewer.includes(esc(RESIDENT_QUESTION_WHERE)));
+  const unread = draw("operator", { parked: [residentRow({ options: "free-text", cue: "input", cueWords: "Awaiting input" })] });
+  assert.ok(unread.includes(esc(RESIDENT_QUESTION_UNREAD)), "words not read: said, and the answer box still drawn");
+  assert.match(unread, /<form class="act qform" data-action="question-answer"[^]*<textarea[^>]*name="text"[^>]*required/);
+  assert.ok(unread.includes(esc(RESIDENT_ANSWER_HINT)), "under its answer box: it starts nothing");
+  const readOnly = draw("operator", { parked: [residentRow()] }, { questionChoices: { choices: {}, words: WORDS } }, { readOnly: true });
+  assert.ok(!readOnly.includes('data-action="question-answer"') && !readOnly.includes("needs-repro"), "a read-only console draws no form and reads no words");
+  const choice = draw("operator", { parked: [residentRow({ options: "choice", choiceKeys: ["fix", "skip"] })] }, { questionChoices: { choices: { [RID]: [{ key: "fix", label: "Queue a <fix>" }, { key: "skip", label: "Leave it" }] }, words: WORDS } });
+  assert.match(choice, /name="choice" value="fix"><button class="btn btn--answer" type="submit">Queue a &lt;fix&gt;<\/button>/);
+});
+
+test("issue #1166: a resident's question asks no planner check, and an operator's load reads its words with the choices' labels", () => {
+  const rows = [residentRow(), residentRow({ id: "f".repeat(64), state: "answered" }), freshRow()];
+  assert.deepEqual(parkedCheckRows({ parked: rows }), [], "no run to check");
+  assert.deepEqual(parkedResidentIds({ parked: rows }), [RID], "open ones only");
+  assert.deepEqual(parkedChoiceIds({ parked: [residentRow({ options: "choice", choiceKeys: ["fix", "skip"] })] }), [RID], "a resident's choice question's labels too");
 });

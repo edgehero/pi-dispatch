@@ -16,7 +16,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
-import { agentResidents, killSwitchOver, residentFilesHost, residentLastSaid, residentPauseKindWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
+import { agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentLastSaid, residentPauseKindWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, ageText, canAct, timeHtml, unreadText } from "./common.mjs";
@@ -286,23 +286,31 @@ export function residentsViewer(view) {
   return view.role === "operator" ? html`` : html`<p class="collapsed">${ui.icon("eye", { size: "sm" })}<b>Viewer.</b> ${RESIDENTS_VIEWER_TEXT}</p>`;
 }
 
-/** What needs a look, in order: crash loops, refusals, exits 2, then holds spent, each with its sentence and its one action. */
-export function residentNeeds(rows) {
+/**
+ * What needs a look, in order: crash loops, refusals, exits 2, questions it asks on its page (issue #1166, from the parked
+ * rows, `residentAsks`), then holds spent, each with its sentence and its one action.
+ */
+export function residentNeeds(rows, asks = { read: false, counts: new Map() }) {
   const out = [];
   for (const r of rows) if (r.state === "crash-loop") out.push({ r, tone: "failed", icon: "failed", said: "stopped in a crash loop: it failed more often than its restart window allows", act: "resume" });
   for (const r of rows) if (r.state === "refused") out.push({ r, tone: "refused", icon: "refused", said: "is refused: its entry or its host cannot serve it now", act: "open" });
   for (const r of rows) if (r.state === "paused" && (r.paused?.kind === "exit-2" || r.reason === "exit-2")) out.push({ r, tone: "attention", icon: "pause", said: "exited 2, a refusal a restart would not change, and stays stopped until a person resumes it", act: "resume" });
-  for (const r of rows) if (holdSpent(r) && !out.some((n) => n.r === r)) out.push({ r, tone: "attention", icon: "key", said: `spent its day hold: ${HOLD_SPENT_TEXT}`, act: "open" });
+  for (const r of rows) {
+    const n = asks.counts.get(r.name) ?? 0;
+    if (n > 0) out.push({ r, tone: "parked", icon: "parked", said: `asks ${n === 1 ? "a question" : `${n} questions`} on its page, which a person answers on the Parked page`, act: "open", question: true });
+  }
+  for (const r of rows) if (holdSpent(r) && !out.some((n) => n.r === r && n.question !== true)) out.push({ r, tone: "attention", icon: "key", said: `spent its day hold: ${HOLD_SPENT_TEXT}`, act: "open" });
   return out;
 }
 
 export function residentsNeeds(view) {
   const rs = residentsOf(view);
-  const needs = rs?.state === "read" ? residentNeeds(rs.rows) : [];
+  const asks = residentAsks(view?.data?.snapshot);
+  const needs = rs?.state === "read" ? residentNeeds(rs.rows, asks) : [];
   const body = needs.length === 0
-    ? html`<p class="note">${rs?.state === "read" && !rs.unknown ? "Nothing: no resident is in a crash loop, refused, stopped after an exit 2 or past its hold." : rs?.state === "none" ? "Nothing: there are no residents." : "Not known: what each resident's worker last said could not be read."}</p>`
-    : html`<ul class="rs-needs">${needs.map((n) => html`<li class="rs-need"><span class="tile tile--sm tone-${n.tone}">${ui.icon(n.icon, { size: "sm" })}</span><div><p><b class="code">${n.r.name}</b> ${n.said}${view.role === "operator" && n.r.reason ? html` <span class="code">${n.r.reason}</span>` : null}</p></div>${n.act === "resume" && canAct(view) ? residentAction(n.r, view) : ui.btn({ kind: "sm", label: "Open", href: residentHref(n.r.name), icon: "chev-r" })}</li>`)}</ul>`;
-  return ui.card({ title: "Needs a look", sub: "crash loops first, then refusals, exits 2 and holds spent", body });
+    ? html`<p class="note">${rs?.state === "read" && !rs.unknown && asks.read ? "Nothing: no resident is in a crash loop, refused, stopped after an exit 2, asking a question or past its hold." : rs?.state === "read" && !rs.unknown ? "No resident is in a crash loop, refused, stopped after an exit 2 or past its hold; whether one asks a question is not known, since the parked questions could not be read." : rs?.state === "none" ? "Nothing: there are no residents." : "Not known: what each resident's worker last said could not be read."}</p>`
+    : html`<ul class="rs-needs">${needs.map((n) => html`<li class="rs-need"><span class="tile tile--sm tone-${n.tone}">${ui.icon(n.icon, { size: "sm" })}</span><div><p><b class="code">${n.r.name}</b> ${n.said}${view.role === "operator" && n.r.reason && n.question !== true ? html` <span class="code">${n.r.reason}</span>` : null}</p></div>${n.act === "resume" && canAct(view) ? residentAction(n.r, view) : ui.btn({ kind: "sm", label: "Open", href: residentHref(n.r.name), icon: "chev-r" })}</li>`)}</ul>`;
+  return ui.card({ title: "Needs a look", sub: "crash loops first, then refusals, exits 2, questions and holds spent", body });
 }
 
 export function residentsList(view) {

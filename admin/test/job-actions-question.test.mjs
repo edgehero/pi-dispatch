@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { planQuestionAnswer, planQuestionWithdraw, QUESTION_UNREAD, withdrawQuestion } from "../src/job-actions.mjs";
+import { answerResidentQuestion, enqueueQuestionAnswer, planQuestionAnswer, planQuestionWithdraw, QUESTION_UNREAD, withdrawQuestion } from "../src/job-actions.mjs";
 
 /**
  * Issue #917: the console's plans for a question a skill asked. An answer names the record and the generation the page
@@ -106,4 +106,54 @@ test("a parked run is answered by its record first: answered, or its chain asked
   const plan = (raw) => planParkedAnswer({ url: "redis://unused", logsDir, jobId: "gh-A", text: "use the staging bucket", by: "ops", triggersPath, runsFn: async () => [], redisFn: () => ({ on() {}, disconnect() {}, async get(key) { return key.endsWith(`q:${QID}`) ? raw : null; }, async hgetall() { return {}; }, async smembers() { return []; } }), queueFn: () => { throw new Error("no queue is read for an answered park"); }, now: () => T0 });
   assert.match((await plan(resume({ state: "claimed", answer: { decisionId: "gh-B", actor: { kind: "resume", id: "resume" }, text: "", at: T0, continuation: "gh-B" } }))).refusal, /already answered or its question closed \(claimed\)/, "no later run is known, the record says");
   assert.match((await plan(resume({ generation: 2, askedRunId: "gh-B", runs: ["gh-B", "gh-A"] }))).refusal, /gh-B continued it and asked again/);
+});
+
+// ---- issue #1166: a resident's question, answered on its record, queuing nothing ----
+
+const RID = "e".repeat(64);
+const residentRecord = (over = {}) => ({ version: 2, id: RID, state: "open", mode: "page", resident: "triage", key: "route", cue: "owner-decision", options: "approve-decline", generation: 3, askCount: 1, askedRunId: "d".repeat(64), askedAt: T0, expiresAt: T0 + 1, runs: [], text: "PRIVATE question", item: "github:acme/api#140", worker: "mini2", ...over });
+const residentPlan = (raw, over = {}) => planQuestionAnswer({ url: "redis://unused", id: RID, generation: 3, by: "ops", redisFn: reading(raw), random: () => Buffer.alloc(8, 2), now: () => T0, ...over });
+
+test("a resident's question plans an answer that queues no job and holds no reserve: free, named by its record and generation, its answer by its options", async () => {
+  const declined = (await residentPlan(JSON.stringify(residentRecord()), { decision: "decline", text: "  not before the release  " })).plan;
+  assert.deepEqual(declined, { kind: "question-answer", resident: "triage", id: RID, generation: 3, decisionId: `console-${"02".repeat(8)}`, cue: "owner-decision", options: "approve-decline", decision: "declined", text: "not before the release", by: "ops", target: null, free: true });
+  assert.equal(declined.job, undefined, "no job");
+  assert.equal(declined.reserve, undefined, "nothing reserved");
+  assert.equal(JSON.stringify(declined).includes("PRIVATE"), false, "the question's words are never in a plan");
+  assert.equal((await residentPlan(JSON.stringify(residentRecord()), { decision: "approve", text: "ignored" })).plan.text, "");
+  const chosen = (await residentPlan(JSON.stringify(residentRecord({ options: "choice", choices: [{ key: "fix", label: "Queue a fix" }, { key: "skip", label: "Leave it" }] })), { decision: "choice", choice: "skip" })).plan;
+  assert.deepEqual([chosen.choice, chosen.decision, chosen.text], [{ key: "skip", label: "Leave it" }, null, ""]);
+  assert.equal((await residentPlan(JSON.stringify(residentRecord({ options: "free-text" })), { text: "  Because.\r\n" })).plan.text, "  Because.\n");
+  const says = async (raw, over) => (await residentPlan(raw, over)).refusal;
+  assert.match(await says(JSON.stringify(residentRecord()), { generation: 2, decision: "approve" }), /asked again since the page was drawn/);
+  assert.match(await says(JSON.stringify(residentRecord({ state: "answered" })), { decision: "approve" }), /answered already; nothing was sent/);
+  assert.match(await says(JSON.stringify(residentRecord({ state: "withdrawn" })), { decision: "approve" }), /no longer open \(withdrawn\); nothing was sent/);
+  assert.match(await says(JSON.stringify(residentRecord()), { text: "yes" }), /takes a decision/);
+  assert.match(await says(JSON.stringify(residentRecord({ options: "free-text" })), { text: " " }), /empty.*nothing was sent/);
+  assert.match(await says(JSON.stringify(residentRecord({ options: "free-text" })), { decision: "approve" }), /takes a written answer/);
+  assert.match((await planQuestionAnswer({ url: "redis://unused", id: RID, generation: 3, by: "panel", redisFn: reading(JSON.stringify(residentRecord())), decision: "approve" })).refusal, /other than the panel's/, "only a console token's name answers it");
+});
+
+test("a resident's answer is written to its record by the console token's name, as an operator, and queues nothing; one answered elsewhere since, or a store that did not answer, says so", async () => {
+  const p = (await residentPlan(JSON.stringify(residentRecord({ options: "choice", choices: [{ key: "fix", label: "Queue a fix" }, { key: "skip", label: "Leave it" }] })), { decision: "choice", choice: "fix" })).plan;
+  const sent = [];
+  const answered = residentRecord({ options: "choice", choices: [{ key: "fix", label: "Queue a fix" }, { key: "skip", label: "Leave it" }], state: "answered", answer: { decisionId: p.decisionId, actor: { kind: "operator", id: "h" }, by: "ops", choice: "fix", at: T0, claimBy: T0 + 1, text: "" } });
+  const client = (reply) => () => ({ on() {}, disconnect() {}, async get() { return JSON.stringify(residentRecord({ options: "choice", choices: answered.choices })); }, async eval(...args) { sent.push(args); return reply; } });
+  const queued = [];
+  const got = await enqueueQuestionAnswer(p, { url: "redis://unused", redisFn: client(["ok", JSON.stringify(answered)]), queueFn: () => { queued.push("queue"); throw new Error("no queue for a resident's answer"); }, now: () => T0 });
+  assert.deepEqual(got, { ok: true, jobIds: [] });
+  assert.deepEqual(queued, [], "no queue is even opened");
+  // The store's script call: the script, five keys, then the operation, the time and the payload.
+  const payload = JSON.parse(sent[0][9]);
+  assert.equal(sent[0][7], "answer");
+  assert.deepEqual([payload.generation, payload.decisionId, payload.actor.kind, payload.by, payload.choice, payload.decision, payload.continuation], [3, p.decisionId, "operator", "ops", "fix", "", undefined]);
+  assert.match(payload.actor.id, /^[a-f0-9]{64}$/, "the actor is the name's digest, the name itself kept for an operator's read");
+  assert.match((await answerResidentQuestion(p, { url: "redis://unused", redisFn: client(["refused", "question-already-answered"]), now: () => T0 })).invalid, /answered already/);
+  assert.match((await answerResidentQuestion(p, { url: "redis://unused", redisFn: client(["refused", "question-stale"]), now: () => T0 })).invalid, /changed since the preview/);
+  assert.match((await answerResidentQuestion(p, { url: "redis://unused", redisFn: () => ({ on() {}, disconnect() {}, async get() { throw Object.assign(new Error("down"), { code: "ECONNREFUSED" }); } }), now: () => T0 })).unreachable, /did not answer/);
+});
+
+test("a resident's question is never withdrawn by an operator: it goes when it leaves its page", async () => {
+  const got = await planQuestionWithdraw({ url: "redis://unused", id: RID, generation: 3, redisFn: reading(JSON.stringify(residentRecord())), now: () => T0 });
+  assert.equal(got.refusal, "a resident's question goes when the resident takes it off its page, or when its entry stops asking or goes; pausing the resident leaves it open, so answer it instead. Nothing was changed");
 });

@@ -19,7 +19,9 @@
  *   - `sweep`: expiry, the item's state (merged, closed, gone) at most once per 30 minutes per question and 20 reads a
  *     tick, claimed across the fleet, and a trigger that changed. An answered record its continuation has not claimed
  *     is on the same schedule: its continuation is queued again under its own id (a no-op while that job exists), and
- *     at `answer.claimBy` the record ends `unclaimed`.
+ *     at `answer.claimBy` the record ends `unclaimed`. A resident's question (issue #1166, mode `page`) has no item, no
+ *     continuation and no comment: the sweep only expires it and judges its entry (`checkResidentPolicy`), and never
+ *     queues anything or reads a forge for it.
  *
  * Nothing here reads a run record, a label or review prose: an unrelated run on the item has no path to a record.
  */
@@ -31,7 +33,7 @@ import { QUESTION_COMMENTS } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
-import { QUESTION_CHECKS_PER_TICK, questionId, questionItemOf } from "./question-record.mjs";
+import { QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionId, questionItemOf } from "./question-record.mjs";
 import { matchedEventType } from "./trigger-identity.mjs";
 import { isFreshAskRun } from "./triggers.mjs";
 
@@ -78,6 +80,32 @@ export function makeCheckQuestionPolicy({ triggersPath, parseTriggers, fs = node
 			if (error?.newer === true) return { newer: true };
 			return { unavailable: true };
 		}
+	};
+}
+
+/**
+ * The live-file policy check of a resident's question (issue #1166): `{ ok }` while its entry asks questions, `{ refused:
+ * "question-policy-changed" }` when it does not, `{ unavailable: true }` when the residents block could not be read.
+ * `entries()` is the worker's residents block (`makeResidentEntriesReader`, its last good read, null before one). Only
+ * the worker the record names (`record.worker`, its holder's, kept on every publish) judges it: on a fleet where each
+ * host keeps its own file another host's file need not name the resident at all, so there an entry it does not hold
+ * says nothing. For that worker, an entry gone from its file, or one that no longer asks, changed the policy; an entry
+ * its file now gives another worker is that worker's to judge, through its holder.
+ */
+export function makeCheckResidentQuestionPolicy({ entries, workerName }) {
+	return (record) => {
+		let block;
+		try {
+			block = entries();
+		} catch {
+			return { unavailable: true };
+		}
+		if (block === null || typeof block !== "object") return { unavailable: true };
+		if (record?.worker !== workerName) return { ok: true };
+		const entry = Object.hasOwn(block, record.resident) ? block[record.resident] : null;
+		if (entry === null) return { refused: "question-policy-changed" };
+		if (entry.worker !== workerName) return { ok: true };
+		return entry.pages?.questions === true ? { ok: true } : { refused: "question-policy-changed" };
 	};
 }
 
@@ -296,7 +324,7 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * answers the item as the forge has it now (`{ state }`) or throws with the forge's `status`; `comment(job, text)` posts a
  * fixed sentence on the record's item and never throws.
  */
-export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now(), host = null, enqueueContinuation, readItem = null, comment = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, readItem = null, comment = async () => {}, log = () => {} } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
 	const itemJob = (record) => ({ kind: record.kind, repo: record.repo, target: { ...record.target }, ...(record.projectId !== undefined ? { projectId: record.projectId } : {}), ...(record.azure !== undefined ? { azure: record.azure } : {}) });
 
@@ -449,6 +477,24 @@ export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now()
 			if (!claimed.ok) return { ...counts, failures: counts.failures + 1 };
 			for (const id of claimed.ids) {
 				const got = await store.read(id);
+				// Issue #1166: a resident's question, open or answered and not yet delivered, is judged by its entry alone: a
+				// changed policy withdraws it (no comment: it is on no item), and nothing is queued or read from a forge.
+				if (got.ok && got.record?.mode === QUESTION_PAGE_MODE) {
+					const record = got.record;
+					if (record.state !== "open" && record.state !== "answered") continue;
+					let policy;
+					try {
+						policy = (await checkResidentPolicy(record)) ?? { unavailable: true };
+					} catch {
+						policy = { unavailable: true };
+					}
+					if (policy.refused === "question-policy-changed") {
+						const withdrawn = await store.withdraw({ id, cause: "policy" });
+						if (withdrawn.ok) counts.withdrawn++;
+						else if (withdrawn.error) counts.failures++;
+					} else if (policy.ok && record.state === "open") await store.checked(id);
+					continue;
+				}
 				if (got.ok && got.record?.state === "answered") {
 					try {
 						await enqueueContinuation(got.record);

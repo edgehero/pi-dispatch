@@ -7833,6 +7833,21 @@ whose record names a question; a legacy park (no question id) keeps the later-ru
   (<label>)` as the reply. A label is model text: cleaned of the job's secrets as the question is, kept private, and
   never in a comment the worker posts, a log or the public record, which carries the keys alone. A choice question's
   record is version 2, so an older console skips it rather than failing its whole read.
+- **A resident's question (AMENDED 2026-12-01, issue #1166)**: a resident whose entry asks questions
+  (`REQ-RESIDENT-SERVICES`, "Its questions") asks through a `question` block on its living page, with the same key, cue,
+  options and choices. Its record is the same store's, keyed by the resident's name and the key in place of an item, flow
+  and key, always version 2, in a record-only mode (`page`) beside the two modes a skill arms, so the shared contract and
+  the runner's copy stay as they are. Its writers: the resident's lease holder publishes each block behind the lease,
+  the block's normalized digest its `askedRunId` (the same block in any state changes nothing, a changed one asks again
+  with a new generation and an answer to the older one is refused, and only a block back after it left the page, or after
+  its entry stopped asking, opens it again); a block that leaves the page withdraws it while open and closes it once
+  answered or delivered (cause `page`); an operator's console answer binds it and queues nothing, the console token's
+  name kept for an operator's read; the holder moves it to claimed once the answer's file is in `/inbox`; the policy
+  (the entry gone or no longer asking) withdraws it, by the holder or the sweep of the worker the record names (the one
+  whose holder last published it, so a resident moved to another worker is judged there); expiry ends
+  it as any record (an answer not delivered in 30 days `unclaimed`). An operator's withdraw is refused. Every reader of
+  the open, due and check indexes knows it: the sweep never queues or reads a forge item for it, `status --target` and
+  the run page never take it for an item's, and Parked, Needs you and Needs a look show it, linking to its resident.
 - **Two modes, by `run.resume`**: RESUME mode (`run.awaitInput` beside `run.resume`) is `REQ-AWAIT-INPUT`'s park, plus
   the record. FRESH mode (no `run.resume`) keeps no transcript, so it is allowed beside `run.secrets`,
   `run.secretFiles` and a project bundle, and refused on cron and beside `run.command` and `run.replicas`. The asking
@@ -10730,6 +10745,27 @@ instead of drifting.
   Acceptance: `worker/test/resident-page.test.mjs` (every rule and refusal, hostile pages, the design's example without
   its questions), `worker/test/resident-state.test.mjs` and `worker/test/resident-supervisor.test.mjs` ("the living
   page: ..."), `worker/test/resident-pages.test.mjs`, `admin/test/console-residents.test.mjs` (issue #1164's tests).
+- **Its questions (AMENDED 2026-12-01, #1166)**: an entry whose `pages` says `questions: true` shall get its own
+  worker-owned folder mounted read-only at `/inbox` (never under `/state`, overlapping no other mount, kept across
+  restarts), and its page may hold up to three `question` blocks (a key, a skill's cue and options with `choice` and its
+  choices, up to 4,000 characters, an optional item); without `questions` such a block refuses the page as
+  `page-question-unsupported`, and a fourth as `page-questions-too-many`. Each block shall be a question record of the
+  one question store (`REQ-QUESTION-LIFECYCLE`), written behind the resident's lease: a page read again changes nothing, a
+  changed block asks again with a new generation, a block that leaves the page ends its question, and a block whose
+  record's life ended while it stayed on the page asks again within the hour. A person shall
+  answer it in the console through `question-answer` alone (an operator, never a tool, audited), which starts no run and
+  spends nothing; it shows on Parked, in Needs you and in the Residents tab's Needs a look. The resident's lease holder
+  shall write each answer into `/inbox` as a file of `INT-STEER-INBOX-CONTRACT`'s resident answer variant, once, before
+  it marks the record delivered, every tick while the resident runs and before each start, so a stopped resident's
+  answer waits for its next start; a holder whose lease lapsed delivers nothing. An entry that stops asking, or goes,
+  withdraws its open and answered questions. Nothing else steers a resident: `PI_STEER` stays refused. A viewer reads a
+  question's state, time and cue words, never the resident's words; an agent its ids and states. Acceptance:
+  `worker/test/resident-page.test.mjs`, `worker/test/question-record.test.mjs`, `worker/test/resident-questions.test.mjs`,
+  `worker/test/resident-supervisor.test.mjs` and `worker/test/question-runtime.test.mjs` (issue #1166's tests),
+  `worker/test/resident-container.test.mjs` ("the inbox: ..."), `worker/test/cli-control.test.mjs` (status --target),
+  `admin/test/job-actions-question.test.mjs`, `admin/test/console-actions.test.mjs` (both previews),
+  `admin/test/console-parked.test.mjs`, `admin/test/console-questions.test.mjs` and
+  `admin/test/console-residents.test.mjs` (issue #1166's tests).
 - **Traces to**: `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TOKEN-SCOPED-PER-JOB`,
   `CONST-TRIGGER-AUTHOR-GATE`, `CONST-EGRESS-POLICY-IN-THE-ARGV`, `REQ-JOB-ACTIVITY-LIMITS`, `REQ-HOST-BUDGET`,
   `REQ-SCOPED-LIMITS`, `REQ-EGRESS-ALLOWLIST`, `REQ-MULTI-HOST-COORDINATION`, `REQ-DURABLE-RUN-HISTORY`,
@@ -10740,6 +10776,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1166) | **`REQ-RESIDENT-SERVICES` AMENDED**, a dated bullet before its traces, "Its questions": `pages.questions`, the read-only `/inbox` and its folder rules, up to three question blocks and the two named refusals, the blocks as question records behind the lease, the free person-only answer in the console and where it shows, the delivery before the claim, every tick and before each start, a stopped resident's answer waiting, a lapsed lease delivering nothing, the policy withdraw, `PI_STEER` still refused, and who reads what. **`REQ-QUESTION-LIFECYCLE` AMENDED**, a dated bullet after the choice one, "A resident's question": the resident subject, version 2, the record-only `page` mode, its writers (the holder's publish by digest, the page's withdraw and close, the console answer, the delivery, the policy, expiry), the refused operator withdraw, and every index reader. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no new card: Parked, Needs you and Needs a look gain rows; the read and the pure view of a page's questions this change adds are drawn by no card), `REQ-CONSOLE-SECURITY` (the resident's words reach an operator's Parked card alone, escaped), `REQ-AWAIT-INPUT`. **Code evidence**: worker/src/question-record.mjs -> residentQuestionId, questionResidentOf, questionSubjectKey, QUESTION_RECORD_MODES; worker/src/resident-page.mjs -> residentPageQuestions, RESIDENT_PAGE_QUESTIONS_MAX; worker/src/resident-questions.mjs; worker/src/resident-supervisor.mjs; worker/src/question-runtime.mjs -> makeCheckResidentQuestionPolicy; admin/src/job-actions.mjs -> answerResidentQuestion; admin/src/console/actions.mjs -> previewPaid; admin/src/console/panels/parked.mjs; admin/src/residents-view.mjs -> residentPageQuestionsView. |
 | 2026-12-01 (#1164) | **`REQ-RESIDENT-SERVICES` AMENDED**, a dated bullet before its traces, "A living page": `page.json`, its format and refusals, the last good page, the cleaning, publishing behind the lease for every console, its life and deletion, the states, the links and who reads what. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no card is drawn by this change; the data and the pure reads are ready for one), `REQ-CONSOLE-SECURITY` (no new answer is served; the page's words are drawn escaped when a card draws them). **Code evidence**: worker/src/resident-page.mjs; worker/src/resident-state.mjs; worker/src/resident-supervisor.mjs; admin/src/residents-view.mjs. |
 | 2026-12-01 (#1162) | **`REQ-RESIDENT-SERVICES` AMENDED**, a dated bullet before its traces, "A pages outlet": the entry's `pages`, the folder at `/pages`, the reads and their rules, the store's latest copies and retention, who reads them. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, a dated bullet, "HTML pages": opened as a page only with `PI_ARTIFACTS_RENDER_HTML=1`, judged at serve time by content, the store's type unchanged. **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet: the HTML answer, `ARTIFACT_HTML_CSP` with no `allow-*` token, `nosniff`, the route's decision, the browser check and its control, and `resident=` served by every guarantee. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no card is drawn by this change; the resident page's data carries the pages for one), `REQ-AWAIT-INPUT`. **Code evidence**: worker/src/resident-pages.mjs; worker/src/residents.mjs -> pagesOf; worker/src/resident-supervisor.mjs; admin/src/console/artifact-api.mjs -> ARTIFACT_HTML_CSP, htmlDocument, artifactHeaders, getArtifact, HOST_ARTIFACT_REFUSALS; admin/src/console/config.mjs -> renderHtml; .github/scripts/console-html-artifact-browser.mjs. |
 | 2026-11-30 (#1165) | **`REQ-QUESTION-LIFECYCLE` AMENDED**, a dated bullet after the statement, "A choice between named paths": `options: "choice"` with 2 to 4 named choices and their bounds, offered only under the worker's `PI_QUESTION_CHOICE=1`; answered on the forge by `/choose <key>` alone (never `/approve` or `/decline`, an unlisted key or any other comment running as usual), in the console by one button per choice for an operator through `question-answer`, and in the terminal chat; what the continuation reads in fresh mode and the `Chosen: <key> (<label>)` reply in resume mode; a label private like the question; the record at version 2 so an older console skips it. Its acceptance names the tests. **`REQ-PARKED-ANSWERER` AMENDED**, a dated bullet after its #917 extension, "A choice question takes no draft": a resume-mode park whose verified ask is a choice question passes `choice-question` at the park, before any identity read, job or reserve, in `classify` and `draft` modes alike, and the Parked page names it. UNCHANGED, checked: `REQ-AWAIT-INPUT` (a forge reply in resume mode resumes the transcript as before; `options` is still not enforced there), `REQ-CONSOLE-SECURITY` (a label is model text and reaches an operator's page alone, escaped). **Code evidence**: worker/src/question-contract.mjs -> normalizeAsk, normalizeChoices; worker/src/question-runtime.mjs -> readReply, decideQuestionPickup, questionEventBlock; worker/src/question-record.mjs -> questionRecordVersionFor, publicQuestion; image/runner/src/await-input.mjs -> createAwaitInput; admin/src/job-actions.mjs -> planQuestionAnswer, planParkedAnswer; admin/src/console/kit.mjs -> questionAnswerForms, parkedChoiceForms; admin/src/console/panels/parked.mjs -> parkedChoiceIds; worker/src/chat-view.mjs -> runReplyView; worker/src/answerer-runtime.mjs -> makeAnswerDraftRuntime (afterPark); worker/src/answerer.mjs -> ANSWER_REASONS; worker/src/processor.mjs -> runJobInner; admin/src/console/panels/answerer.mjs -> ANSWERER_PASS_WORDS. |

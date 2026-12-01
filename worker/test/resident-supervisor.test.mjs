@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_EGRESS_CHECK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
+import { RESIDENT_BACKOFF_MAX_MS, RESIDENT_BACKOFF_MIN_MS, RESIDENT_EGRESS_CHECK_MS, RESIDENT_FENCE_GRACE_S, RESIDENT_HEALTHY_RESET_MS, RESIDENT_KILL_SWITCH_BOUND_MS, RESIDENT_QUESTIONS_RESYNC_MS, RESIDENT_SWEEP_SAY_MS, RESIDENT_TICK_MS, heartbeatState, makeResidentEntriesReader, makeResidentSupervisor, nextUtcMidnight, residentKillSwitch } from "../src/resident-supervisor.mjs";
 import { RESIDENT_LEASE_RENEW_MS, RESIDENT_LEASE_TTL_MS, RESIDENT_SELF_FENCE_MS } from "../src/resident-lease.mjs";
 import { residentStatusRow } from "../src/resident-state.mjs";
 import { makeResidentRunner } from "../src/resident-container.mjs";
@@ -38,7 +38,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [] };
 	const lease = {
@@ -224,6 +224,21 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		...(credentials ? { credentials: credentials(h) } : { withdraw: async () => (calls.push(["withdraw"]), h.onWithdraw?.()) }),
 		// Issue #1162: the pages seam, logging each read with the secret values it was handed.
 		...(pages ? { pages: { read: (entry, { secretValues }) => (calls.push(["pages-read", entry.name, secretValues]), h.pagesThrow ? (() => { throw new Error("disk"); })() : { kept: 0, ...(h.pageFile ? { page: h.pageFile } : {}) }) } } : {}),
+		// Issue #1166: the questions seam, logging each call with the lease it was handed and the keys a sync carries.
+		...(questions ? { questions: {
+			async sync({ name, lease: l, worker, questions: asked }) {
+				calls.push(["q-sync", name, asked.map((q) => q.key), l === lease, worker]);
+				return h.syncAnswer ?? { opened: asked.length, asked: 0, withdrawn: 0, closed: 0, failed: 0 };
+			},
+			async deliver({ name, lease: l, held }) {
+				calls.push(["q-deliver", name, l === lease, held()]);
+				return { delivered: 0, removed: 0, failed: 0 };
+			},
+			async withdrawAll({ name, lease: l }) {
+				calls.push(["q-withdraw-all", name, l === lease]);
+				return { withdrawn: 0, failed: 0 };
+			},
+		} } : {}),
 		residentsDir,
 		maxTurns: 30,
 		now: () => h.t,
@@ -422,6 +437,102 @@ test("the living page: each read judges page.json and publishes it behind the fe
 	await tickAt(RESIDENT_TICK_MS);
 	const order = h.names(from).filter((n) => n === "page-clear" || n === "lease-release");
 	assert.deepEqual(order, ["page-clear", "lease-release"]);
+});
+
+test("questions: the inbox is made at the start; the answers are delivered before each start and every running tick, never while it is stopped; a changed page's question blocks are synced behind the lease before it is published, and a read that changed nothing syncs nothing until an hour after the last sync (#1166)", async () => {
+	const h = harness({ entries: block({ heartbeat: false, pages: { questions: true } }), pages: true, questions: true });
+	const page = (blocks) => ({ bytes: Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-11-29T12:00:00Z", tone: "attention", summary: "One question.", blocks })) });
+	const ask = (key, over = {}) => ({ type: "question", key, cue: "decision", options: "approve-decline", question: `Should ${key} go?`, ...over });
+	const tickAt = async (ms) => { h.t += ms; await h.sup.tick(); };
+	const of = (kind, from = 0) => h.calls.slice(from).filter((c) => c[0] === kind);
+	await h.sup.boot();
+	assert.ok(fs.statSync(join(h.residentsDir, "triage", "inbox")).isDirectory(), "the inbox folder is made with the others");
+	const names = h.names();
+	assert.ok(names.indexOf("q-deliver") !== -1 && names.indexOf("q-deliver") < names.indexOf("run"), "what waited is in its /inbox before the container starts");
+	assert.deepEqual(of("q-deliver")[0], ["q-deliver", "triage", true, true], "behind this resident's lease");
+	let from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	assert.equal(of("q-deliver", from).length, 1, "every tick while it runs");
+	h.pageFile = page([ask("route"), ask("repro", { options: "free-text" })]);
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from), [["q-sync", "triage", ["route", "repro"], true, "mini2"]]);
+	const after = h.names(from);
+	assert.ok(after.indexOf("q-sync") < after.indexOf("page-write"), "its records before its page");
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from), [], "a page read again syncs nothing");
+	// A sync that did not take is tried again on the next read, whatever the page's own write did.
+	h.pageFile = page([ask("route")]);
+	h.syncAnswer = { opened: 0, asked: 0, withdrawn: 0, closed: 0, failed: 1 };
+	await tickAt(60_000);
+	h.syncAnswer = null;
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from), [["q-sync", "triage", ["route"], true, "mini2"]], "asked again, and the block that left goes then");
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from), []);
+	// The same page for an hour since the last sync that took: synced again, so a block whose record's life ended while it
+	// stayed on the page asks again; then not again for another hour.
+	await tickAt(RESIDENT_QUESTIONS_RESYNC_MS - 120_000);
+	assert.deepEqual(of("q-sync", from), [], "not before the hour");
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from), [["q-sync", "triage", ["route"], true, "mini2"]], "an hour on, the unchanged page's blocks synced again");
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from), []);
+	// Stopped by a person: its answers wait for its next start.
+	h.pauses = { triage: { by: "rob", at: new Date(h.t).toISOString(), kind: "person" } };
+	await tickAt(RESIDENT_TICK_MS);
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(of("q-deliver", from), [], "nothing is written while it is stopped");
+	h.pauses = {};
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	const resumed = h.names(from);
+	assert.ok(resumed.indexOf("q-deliver") !== -1 && resumed.indexOf("q-deliver") < resumed.indexOf("run"), "delivered as it starts again");
+	assert.deepEqual(of("q-withdraw-all"), [], "an entry that asks keeps its questions");
+});
+
+test("questions: an entry that stops asking withdraws them once behind the lease, its page then refusing a question block; one that asks again syncs again; a removed entry withdraws them before its page and its lease go; without questions nothing is synced or delivered (#1166)", async () => {
+	const h = harness({ entries: block({ heartbeat: false, pages: { questions: true } }), pages: true, questions: true });
+	const tickAt = async (ms) => { h.t += ms; await h.sup.tick(); };
+	const of = (kind, from = 0) => h.calls.slice(from).filter((c) => c[0] === kind);
+	const asking = { bytes: Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-11-29T12:00:00Z", tone: "attention", summary: "One question.", blocks: [{ type: "question", key: "route", cue: "input", options: "free-text", question: "Where?" }] })) };
+	await h.sup.boot();
+	h.pageFile = asking;
+	await tickAt(60_000);
+	assert.equal(of("q-sync").length, 1);
+	h.entries = block({ heartbeat: false, pages: {} });
+	let from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(of("q-withdraw-all", from), [["q-withdraw-all", "triage", true]], "once, behind the lease");
+	await tickAt(60_000);
+	assert.deepEqual(of("page-refuse", from), [["page-refuse", "triage", "page-question-unsupported", true]], "read at the changed entry's stop, and said once");
+	assert.deepEqual([...of("q-sync", from), ...of("q-deliver", from)], [], "an entry that does not ask has nothing synced or delivered");
+	from = h.calls.length;
+	h.entries = block({ heartbeat: false, pages: { questions: true } });
+	await tickAt(RESIDENT_TICK_MS);
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from).map((c) => c[2]), [["route"]], "asking again, its page's questions are synced again, once (a withdrawn block opens once more)");
+	h.entries = {};
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)), ["q-withdraw-all", "page-clear", "lease-release"]);
+});
+
+test("questions: an entry moved to another worker keeps its questions for the worker that runs it now; one removed withdraws them (#1166)", async () => {
+	const h = harness({ entries: block({ heartbeat: false, pages: { questions: true } }), pages: true, questions: true });
+	const tickAt = async (ms) => { h.t += ms; await h.sup.tick(); };
+	await h.sup.boot();
+	h.entries = block({ heartbeat: false, pages: { questions: true }, worker: "mini3" });
+	const from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)), ["page-clear", "lease-release"], "moved: its page goes with this worker's lease, its questions stay");
 });
 
 test("a lease another process of this worker's name holds: each tick leaves the duplicate-name note, outside the fence, kept from when that holder was first seen; another host's holder, or its own lease, leaves none (#1153)", async () => {

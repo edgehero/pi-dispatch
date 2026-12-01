@@ -329,7 +329,7 @@ test("live Valkey: the living page is written behind the fence, 35 days on each 
 	assert.deepEqual(await writeResidentPage(lease, name, { ...judged, sha, at: iso(T0) }), { ok: true, written: true });
 	const ttl = await redis.pttl(residentPageKey(name));
 	assert.ok(ttl > RESIDENT_STATE_TTL_MS - 60_000 && ttl <= RESIDENT_STATE_TTL_MS, String(ttl));
-	assert.deepEqual(await readResidentPage(redis, name), { head: { tone: "attention", summary: "Two wait on you.", updatedAt: "2026-11-30T09:00:00Z", counts: { blocks: 1, numbers: 1, tables: 0, rows: 0, lists: 0, texts: 0 } }, readAt: iso(T0), refusal: null }, "the head and its time, never the page, unless asked");
+	assert.deepEqual(await readResidentPage(redis, name), { head: { tone: "attention", summary: "Two wait on you.", updatedAt: "2026-11-30T09:00:00Z", counts: { blocks: 1, numbers: 1, tables: 0, rows: 0, lists: 0, texts: 0, questions: 0 } }, readAt: iso(T0), refusal: null }, "the head and its time, never the page, unless asked");
 	assert.deepEqual((await readResidentPage(redis, name, { full: true })).page, judged.page);
 	// The same page again, from a worker that started again: its time is kept, so it never looks fresher than it is.
 	assert.deepEqual(await writeResidentPage(lease, name, { ...judged, sha, at: iso(T0 + 600_000) }), { ok: true, written: false });
@@ -341,6 +341,14 @@ test("live Valkey: the living page is written behind the fence, 35 days on each 
 	await writeResidentPage(lease, name, { ...judged, sha, at: iso(T0 + 120_000) });
 	assert.equal((await readResidentPage(redis, name)).refusal, null);
 	await assert.rejects(() => refuseResidentPage(lease, name, { reason: "dollar-cap", at: iso(T0) }), /closed reason/);
+	// Issue #1166: a page its writer took with its questions is read back with them (the writer judged the entry's own
+	// `questions`), and a head written before questions counts none.
+	const asking = judgeResidentPage(Buffer.from(JSON.stringify({ ...JSON.parse(PAGE_TEXT), blocks: [{ type: "question", key: "route", cue: "input", options: "free-text", question: "Where?" }] })), { questions: true });
+	await writeResidentPage(lease, name, { ...asking, sha: pageSha(asking.page), at: iso(T0 + 180_000) });
+	assert.deepEqual((await readResidentPage(redis, name, { full: true })).page, asking.page);
+	assert.equal((await readResidentPage(redis, name)).head.counts.questions, 1);
+	await redis.hset(residentPageKey(name), "head", JSON.stringify({ tone: "ok", summary: "s", updatedAt: "2026-11-30T09:00:00Z", counts: { blocks: 0, numbers: 0, tables: 0, rows: 0, lists: 0, texts: 0 } }));
+	assert.equal((await readResidentPage(redis, name)).head.counts.questions, 0);
 	// A page a newer release wrote in a shape this one cannot take is not drawn as one.
 	await redis.hset(residentPageKey(name), "page", JSON.stringify({ ...JSON.parse(PAGE_TEXT), blocks: [{ type: "chart" }] }));
 	assert.deepEqual(await readResidentPage(redis, name, { full: true }).then((r) => [r.page, r.unknown]), [null, true]);

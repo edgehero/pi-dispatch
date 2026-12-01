@@ -128,6 +128,28 @@ Where a question shows ([console.md](console.md)):
 
 `pi-dispatch status --target owner/repo#12` lists the item's open questions beside its jobs.
 
+## Questions a resident asks
+
+A [resident](residents.md#its-questions) asks on its living page, with a `question` block of the same key, cue, options
+and choices, where its entry says `"pages": {"questions": true}`. Its question is a record of the same store, shown in the
+same places with the same fixed words: on the Parked page as a card that names the resident (linked to its page), in
+Needs you, and in the Residents tab's Needs a look. What differs:
+
+- **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool. It starts no
+  run and spends nothing: the preview says so, its confirm is not a paid one, and its button reads Send the answer. An
+  operator reads the question's words on its Parked card, where a skill's question sends them to its run page.
+- **No item, no comment, no run.** Nothing is posted anywhere and no flow continues: the answer reaches the resident as
+  a file in its read-only `/inbox`, written by its own worker, once.
+- **It goes when it leaves the page.** An operator cannot withdraw it: it goes when the resident takes the block off its
+  page, or when its entry no longer asks (or goes), which withdraws it as `policy`. Pausing the resident leaves it open,
+  and an answer given meanwhile waits for the resident's next start.
+- **At most three** at a time, one per block on the page.
+
+A resident's question in the lifecycle below: `answered` waits for its resident's worker to deliver it (a stopped
+resident's waits for its next start); `claimed` is delivered to its `/inbox`; `withdrawn` by the page, or because its
+entry stopped asking; `closed` because its block left the page after it was answered. An earlier console does not show a
+resident's question at all.
+
 ## A trigger that changes
 
 A question belongs to the trigger that asked it, as that trigger was then: its event, its forge, its flow and how it asks
@@ -151,8 +173,8 @@ A reply on a trigger with a random pool meets the pool check first, so after a p
 | open | waiting for an answer | purple |
 | answered | answered; the new run is queued (queued again every half hour until it takes the answer) | not purple |
 | claimed | answered, and the new run started (or, in resume mode, the conversation resumed) | not purple |
-| withdrawn | by the flow, an operator, or because the trigger changed | not purple |
-| closed | the item merged, closed or is gone | not purple |
+| withdrawn | by the flow, an operator, or because the trigger changed; a resident's, by its page or its entry | not purple |
+| closed | the item merged, closed or is gone; a resident's answered question whose block left its page | not purple |
 | expired | unanswered 30 days after its latest ask, or answered and never taken by the new run within 30 days | not purple |
 | superseded | replaced by a newer question on the same item and flow (the cap) | not purple |
 

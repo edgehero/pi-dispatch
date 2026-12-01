@@ -1,0 +1,323 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import * as fs from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { promisify } from "node:util";
+import { INBOX_FILE_MAX_BYTES, INBOX_FILE_PATTERN } from "../../image/runner/src/inbox.mjs";
+import { ANSWER_TEXT_MAX_BYTES } from "../src/console-answer.mjs";
+import { makeQuestionStore, QUESTION_FINISHED_TTL_MS, questionSubjectKey, residentQuestionId } from "../src/question-record.mjs";
+import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
+import { makeCheckResidentQuestionPolicy } from "../src/question-runtime.mjs";
+import { judgeResidentPage, residentPageQuestions } from "../src/resident-page.mjs";
+import { makeResidentQuestions, RESIDENT_ANSWER_FILE_RE, residentAnswerFile, residentAnswerFileName, residentAnswerId, residentAnswerOf } from "../src/resident-questions.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+/**
+ * Issue #1166: a resident's questions, from its page's question blocks to their records and from a person's answer to a
+ * file in its read-only /inbox, by the resident's lease holder. The store and the lease are the real scripts on the
+ * suite's Valkey; the folder is a temporary one.
+ */
+
+const PREFIX = `run:question-resident-test-${randomBytes(6).toString("hex")}:`;
+const AT = Date.parse("2026-12-01T09:00:00Z");
+const page = (...blocks) => {
+	const judged = judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-12-01T09:00:00Z", tone: "attention", summary: "Questions wait.", blocks })), { questions: true });
+	assert.ok(judged.page, JSON.stringify(judged));
+	return residentPageQuestions(judged.page);
+};
+const ROUTE = { type: "question", key: "route", cue: "owner-decision", options: "approve-decline", question: "Label issues with no steps to reproduce as needs-repro?" };
+const QUEUE = { type: "question", key: "queue", cue: "decision", options: "choice", item: "github:acme/api#140", question: "Which queue should acme/api#140 go to?", choices: [{ key: "fix", label: "Queue a fix" }, { key: "review", label: "Queue a review" }] };
+const WHY = { type: "question", key: "why", cue: "input", options: "free-text", question: "Why did the labeler not take #144?" };
+
+test("an answer's file: the job inbox's name rule, one id per record and generation, and the answer by the question's options, cleaned and never cut (#1166)", () => {
+	const id = residentAnswerId("a".repeat(64), AT, 2);
+	assert.match(id, /^[0-9a-f]{32}$/);
+	assert.notEqual(residentAnswerId("a".repeat(64), AT, 3), id);
+	assert.notEqual(residentAnswerId("a".repeat(64), AT + 1, 2), id, "another life of the same record, at the same generation");
+	assert.equal(residentAnswerId("a".repeat(64), undefined, 2), null);
+	assert.equal(residentAnswerFileName(7, id), `000007-${id}.json`);
+	assert.match(residentAnswerFileName(7, id), INBOX_FILE_PATTERN, "the job inbox's own pattern");
+	assert.match(residentAnswerFileName(999_999, id), RESIDENT_ANSWER_FILE_RE);
+	const rec = (options, answer) => ({ id: "b".repeat(64), key: "k", generation: 1, firstAskedAt: AT, options, answer });
+	assert.deepEqual(residentAnswerOf(rec("choice", { choice: "fix" })), { choice: "fix" });
+	assert.deepEqual(residentAnswerOf(rec("approve-decline", { decision: "approved", text: "" })), { approve: true });
+	assert.deepEqual(residentAnswerOf(rec("approve-decline", { decision: "declined", text: "  not now\u0007 " })), { decline: "not now" });
+	assert.deepEqual(residentAnswerOf(rec("approve-decline", { decision: "declined", text: "" })), { decline: "" });
+	assert.deepEqual(residentAnswerOf(rec("free-text", { text: "line one\r\nline‮two" })), { text: "line one\nlinetwo" });
+	assert.equal(residentAnswerOf(rec("free-text", { text: "x".repeat(ANSWER_TEXT_MAX_BYTES + 1) })), null, "refused, never cut");
+	assert.equal(residentAnswerOf(rec("free-text", { text: "  " })), null);
+	assert.equal(residentAnswerOf(rec("approve-decline", {})), null);
+	assert.equal(residentAnswerOf(rec("choice", undefined)), null);
+	const file = residentAnswerFile(rec("free-text", { text: "\"".repeat(ANSWER_TEXT_MAX_BYTES) }));
+	assert.deepEqual(JSON.parse(file.text), { v: 1, id: residentAnswerId("b".repeat(64), AT, 1), mode: "answer", source: "console", content: { key: "k", generation: 1, answer: { text: "\"".repeat(ANSWER_TEXT_MAX_BYTES) } } });
+	assert.ok(Buffer.byteLength(file.text) < 2 * INBOX_FILE_MAX_BYTES, "the largest answer's file, every character escaped, stays bounded");
+});
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("resident-questions tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; the question store and the lease need real Valkey";
+let redis;
+const names = [];
+async function world() {
+	if (!redis) {
+		const { makeRedisClient } = await import("../src/connection.mjs");
+		const liveUrl = new URL(url);
+		liveUrl.pathname = "/0";
+		redis = makeRedisClient(liveUrl.toString());
+		redis.on("error", () => {});
+	}
+	let at = AT;
+	const clock = { now: () => at, set: (v) => { at = v; } };
+	const name = `q${randomBytes(5).toString("hex")}`;
+	names.push(name);
+	const store = makeQuestionStore({ redis, now: clock.now, prefix: PREFIX });
+	const lease = makeResidentLease({ redis, name, host: "mini2", now: clock.now });
+	assert.equal((await lease.acquire()).held, true);
+	const residentsDir = tempDir("resident-questions-");
+	const logs = [];
+	const asked = [];
+	const questions = makeResidentQuestions({ store, residentsDir, onAsked: () => asked.push(clock.now()), now: clock.now, log: (event, fields) => logs.push([event, fields]) });
+	const inbox = join(residentsDir, name, "inbox");
+	const files = () => (fs.existsSync(inbox) ? fs.readdirSync(inbox).sort() : []);
+	const read = (file) => JSON.parse(fs.readFileSync(join(inbox, file), "utf8"));
+	const answer = (key, fields, generation = 1, decisionId = `console-${randomBytes(4).toString("hex")}`) => store.answer({ id: residentQuestionId(name, key), generation, decisionId, actor: { kind: "operator", id: "h-op" }, by: "rob", ...fields });
+	// The id of a key's answer file, from its record as it stands now.
+	const fileId = async (key) => {
+		const { record } = await store.read(residentQuestionId(name, key));
+		return residentAnswerId(record.id, record.firstAskedAt, record.generation);
+	};
+	return { store, lease, clock, name, residentsDir, inbox, files, read, answer, fileId, questions, logs, asked };
+}
+test.after(async () => {
+	if (!redis) return;
+	let cursor = "0";
+	do {
+		const [next, found] = await redis.scan(cursor, "MATCH", `${PREFIX}*`, "COUNT", 500);
+		if (found.length) await redis.del(...found);
+		cursor = next;
+	} while (cursor !== "0");
+	for (const name of names) await redis.del(residentLeaseKey(name), residentGenKey(name));
+	await redis.quit();
+});
+
+test("a page's questions open their records; a page read again changes nothing; a block that changed asks again; one that left goes first, open withdrawn and answered closed (#1166)", { skip }, async () => {
+	const w = await world();
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE) }), { opened: 2, asked: 0, withdrawn: 0, closed: 0, failed: 0 });
+	assert.equal(w.asked.length, 1, "a question asked arms the question sweep");
+	w.clock.set(AT + 60_000);
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE) }), { opened: 0, asked: 0, withdrawn: 0, closed: 0, failed: 0 }, "read every minute, nothing changes");
+	assert.equal(w.asked.length, 1);
+	assert.equal((await w.store.read(residentQuestionId(w.name, "route"))).record.askedAt, AT);
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page({ ...ROUTE, question: "Label them needs-repro now?" }, QUEUE) }), { opened: 0, asked: 1, withdrawn: 0, closed: 0, failed: 0 });
+	assert.equal((await w.store.read(residentQuestionId(w.name, "route"))).record.generation, 2);
+	assert.equal((await w.answer("queue", { choice: "fix" })).ok, true);
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(WHY) }), { opened: 1, asked: 0, withdrawn: 1, closed: 1, failed: 0 });
+	const [route, queue] = await Promise.all(["route", "queue"].map(async (key) => (await w.store.read(residentQuestionId(w.name, key))).record));
+	assert.deepEqual([route.state, route.closed.cause, queue.state, queue.closed.cause, queue.answer.choice], ["withdrawn", "page", "closed", "page", "fix"]);
+	assert.deepEqual((await w.store.onResident(w.name)).records.map((r) => r.key), ["why"]);
+	// Behind the lease: one that lapsed writes nothing.
+	await redis.set(residentLeaseKey(w.name), "9:mini3:another");
+	assert.equal((await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) })).fenced, true);
+	assert.deepEqual((await w.store.onResident(w.name)).records.map((r) => r.key), ["why"], "nothing changed");
+});
+
+test("an answer reaches the /inbox once: a file of the contract's shape, mode 0444, numbered by a counter beside the folder, then the record claimed; a closed question's file goes, and no number is ever used twice (#1166)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE, WHY) });
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 0 }, "nothing answered, nothing written");
+	assert.deepEqual(w.files(), []);
+	await w.answer("route", { decision: "approved" });
+	w.clock.set(AT + 1000);
+	await w.answer("queue", { choice: "review" });
+	w.clock.set(AT + 2000);
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 2, removed: 0, failed: 0 });
+	const routeId = await w.fileId("route");
+	const queueId = await w.fileId("queue");
+	assert.deepEqual(w.files(), [`000001-${routeId}.json`, `000002-${queueId}.json`]);
+	for (const file of w.files()) {
+		assert.match(file, INBOX_FILE_PATTERN);
+		assert.equal(fs.statSync(join(w.inbox, file)).mode & 0o777, 0o444, "read-only to everyone, the resident included");
+	}
+	assert.deepEqual(w.read(w.files()[0]), { v: 1, id: routeId, mode: "answer", source: "console", content: { key: "route", generation: 1, answer: { approve: true } } });
+	assert.deepEqual(w.read(w.files()[1]).content, { key: "queue", generation: 1, answer: { choice: "review" } });
+	assert.equal(fs.readFileSync(join(w.residentsDir, w.name, "inbox.seq"), "utf8"), "2\n", "the counter beside the folder, never inside it");
+	const claimed = (await w.store.read(residentQuestionId(w.name, "queue"))).record;
+	assert.deepEqual([claimed.state, claimed.answer.delivered], ["claimed", { seq: 2, at: AT + 2000 }]);
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 0 }, "delivered once");
+	assert.deepEqual(await w.answer("queue", { choice: "fix" }), { refused: "question-already-answered" }, "a replayed answer is refused");
+	assert.equal(w.files().length, 2);
+	// The resident drops the question it was answered: closed, and its file goes at the next pass.
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, WHY) });
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 1, failed: 0 });
+	assert.deepEqual(w.files(), [`000001-${routeId}.json`]);
+	await w.answer("why", { text: "Its token ran out." });
+	await w.questions.deliver({ name: w.name, lease: w.lease });
+	assert.deepEqual(w.files().map((f) => f.slice(0, 6)), ["000001", "000003"], "number 2 was used and removed: never used again");
+	assert.deepEqual(w.read(w.files()[1]).content.answer, { text: "Its token ran out." });
+});
+
+test("a crash between the file and the claim, or a claim the lease refused: the file found by its id counts as written and only the claim runs, so the same host never writes it twice; a lost lease never delivers; a counter that is not one stops delivery (#1166)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, WHY) });
+	await w.answer("route", { decision: "declined", text: "Not before the release." });
+	// The claim fails once, after the file was renamed into place.
+	let fail = true;
+	const flaky = { ...w.store, deliver: async (args) => (fail ? ((fail = false), { error: "ECONNRESET" }) : w.store.deliver(args)) };
+	const crashing = makeResidentQuestions({ store: flaky, residentsDir: w.residentsDir, now: w.clock.now });
+	assert.deepEqual(await crashing.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 1 });
+	const [written] = w.files();
+	assert.match(written, /^000001-/);
+	assert.equal((await w.store.read(residentQuestionId(w.name, "route"))).record.state, "answered", "not claimed: the claim did not land");
+	assert.deepEqual(await crashing.deliver({ name: w.name, lease: w.lease }), { delivered: 1, removed: 0, failed: 0 });
+	assert.deepEqual(w.files(), [written], "no second file");
+	assert.equal(fs.readFileSync(join(w.residentsDir, w.name, "inbox.seq"), "utf8"), "1\n", "no number taken again");
+	assert.deepEqual((await w.store.read(residentQuestionId(w.name, "route"))).record.answer.delivered.seq, 1);
+	assert.deepEqual(w.read(written).content.answer, { decline: "Not before the release." });
+	// A holder whose lease lapsed writes no file, and its claim is refused.
+	await w.answer("why", { text: "Because." });
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease, held: () => false }), { fenced: true });
+	assert.deepEqual(w.files(), [written]);
+	let asked = 0;
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease, held: () => asked++ === 0 }), { delivered: 0, removed: 0, failed: 0, fenced: true }, "a lease that lapses during the pass writes the next file no more");
+	assert.deepEqual(w.files(), [written]);
+	// The lease lapses between the check and the claim (a stalled worker): the file stays, since the resident may have read
+	// it already, and the record waits for its holder.
+	await redis.set(residentLeaseKey(w.name), "9:mini3:another");
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 0, fenced: true });
+	const why = `000002-${await w.fileId("why")}.json`;
+	assert.deepEqual(w.files(), [written, why], "the file a refused claim was written for stays");
+	assert.equal((await w.store.read(residentQuestionId(w.name, "why"))).record.state, "answered", "still waiting for its holder");
+	// The same host takes the lease back: its next holder finds that file by its id and only claims it, so the resident
+	// never reads the same answer twice under two numbers.
+	await redis.del(residentLeaseKey(w.name));
+	const again = makeResidentLease({ redis, name: w.name, host: "mini2", now: w.clock.now });
+	assert.equal((await again.acquire()).held, true);
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: again }), { delivered: 1, removed: 0, failed: 0 });
+	assert.deepEqual(w.files(), [written, why], "no second file");
+	assert.equal(fs.readFileSync(join(w.residentsDir, w.name, "inbox.seq"), "utf8"), "2\n");
+	assert.equal((await w.store.read(residentQuestionId(w.name, "why"))).record.answer.delivered.seq, 2);
+	// A counter file that is not a number: a person looks, and nothing is numbered on a guess.
+	await w.questions.sync({ name: w.name, lease: again, worker: "mini2", questions: page(ROUTE, WHY, QUEUE) });
+	await w.answer("queue", { choice: "fix" });
+	fs.writeFileSync(join(w.residentsDir, w.name, "inbox.seq"), "lost\n");
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: again }), { delivered: 0, removed: 0, failed: 1 });
+	assert.deepEqual(w.logs.filter(([event]) => event === "resident_answer_unwritable").map(([, f]) => f.code), ["counter-invalid"]);
+	fs.writeFileSync(join(w.residentsDir, w.name, "inbox.seq"), "2\n");
+	assert.equal((await w.questions.deliver({ name: w.name, lease: again })).delivered, 1);
+	assert.deepEqual(w.files().map((f) => f.slice(0, 6)), ["000001", "000002", "000003"]);
+});
+
+test("a block asked again after its record's life ended writes a new file, even with the earlier life's file still in /inbox: an id never repeats across a record's lives, and the earlier file goes (#1166)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
+	await w.answer("route", { decision: "approved" });
+	assert.equal((await w.questions.deliver({ name: w.name, lease: w.lease })).delivered, 1);
+	const [earlier] = w.files();
+	// The delivered record is kept its time, then goes, its block still on the page and its file still in the folder. The
+	// block then asks again as a new record, whose generation starts at 1 again.
+	w.clock.set(AT + QUESTION_FINISHED_TTL_MS + 60_000);
+	await redis.del(`${PREFIX}q:${residentQuestionId(w.name, "route")}`);
+	assert.equal((await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) })).opened, 1);
+	assert.equal((await w.store.read(residentQuestionId(w.name, "route"))).record.generation, 1);
+	await w.answer("route", { decision: "declined", text: "Not this time." });
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 1, removed: 1, failed: 0 });
+	const later = `000002-${await w.fileId("route")}.json`;
+	assert.notEqual(later.slice(7), earlier.slice(7), "a new id");
+	assert.deepEqual(w.files(), [later], "the new answer's own file, numbered after the earlier one, which goes");
+	assert.deepEqual(w.read(later).content, { key: "route", generation: 1, answer: { decline: "Not this time." } });
+});
+
+test("the counter's temporary name is never left beside it: a failed rename removes its own, and one a crash left goes at the first pass; nothing else in the resident's folder is touched (#1166)", { skip }, async () => {
+	const w = await world();
+	const dir = join(w.residentsDir, w.name);
+	const leftovers = () => fs.readdirSync(dir).filter((n) => n.startsWith(".inbox.seq."));
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
+	await w.answer("route", { decision: "approved" });
+	const full = makeResidentQuestions({ store: w.store, residentsDir: w.residentsDir, now: w.clock.now, fs: { ...fs, renameSync: (from, to) => (to.endsWith("inbox.seq") ? (() => { throw Object.assign(new Error("no room"), { code: "ENOSPC" }); })() : fs.renameSync(from, to)) } });
+	assert.deepEqual(await full.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 1 });
+	assert.deepEqual(leftovers(), [], "a rename that failed takes its temporary name with it");
+	// A crash between the counter's write and its rename: the next process's first pass removes what it left.
+	fs.writeFileSync(join(dir, ".inbox.seq.0a1b2c3d4e5f"), "1\n");
+	fs.writeFileSync(join(dir, ".inbox.seq.kept"), "");
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 1, removed: 0, failed: 0 });
+	assert.deepEqual(leftovers(), [".inbox.seq.kept"], "only the counter's own temporary names go");
+	assert.equal(fs.readFileSync(join(dir, "inbox.seq"), "utf8"), "1\n");
+	assert.deepEqual(w.files().map((f) => f.slice(0, 6)), ["000001"]);
+});
+
+test("a pass that could not read every id of the resident's set removes no file: a delivered answer past the read's bound keeps its file (#1166)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE) });
+	await w.answer("route", { decision: "approved" });
+	await w.questions.deliver({ name: w.name, lease: w.lease });
+	assert.equal(w.files().length, 1);
+	// More ids than one read takes, each sorted before the real one: the delivered record is past the bound.
+	const set = questionSubjectKey({ mode: "page", resident: w.name }, PREFIX);
+	const filler = Array.from({ length: 40 }, (_, i) => `0${String(i).padStart(63, "0")}`);
+	await redis.sadd(set, ...filler);
+	assert.equal((await w.store.onResident(w.name)).complete, false);
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 0 });
+	assert.equal(w.files().length, 1, "kept: this pass did not see its record");
+	await redis.srem(set, ...filler);
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 0 });
+	assert.equal(w.files().length, 1);
+});
+
+test("an answer given by a console on another host, another process writing the same Valkey, is delivered by the resident's holder here (#1166)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(QUEUE) });
+	const id = residentQuestionId(w.name, "queue");
+	const script = `import { makeRedisClient } from ${JSON.stringify(new URL("../src/connection.mjs", import.meta.url).href)};
+import { makeQuestionStore } from ${JSON.stringify(new URL("../src/question-record.mjs", import.meta.url).href)};
+const u = new URL(process.env.VALKEY_TEST_URL); u.pathname = "/0";
+const redis = makeRedisClient(u.toString()); redis.on("error", () => {});
+const out = await makeQuestionStore({ redis, prefix: process.argv[1] }).answer({ id: process.argv[2], generation: 1, decisionId: "console-elsewhere", actor: { kind: "operator", id: "h-ann" }, by: "ann", choice: "fix" });
+process.stdout.write(JSON.stringify({ ok: out.ok === true, state: out.record?.state ?? null, refused: out.refused ?? null }));
+await redis.quit();`;
+	const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script, PREFIX, id], { env: process.env, timeout: 20_000 });
+	assert.deepEqual(JSON.parse(stdout), { ok: true, state: "answered", refused: null });
+	assert.equal((await w.questions.deliver({ name: w.name, lease: w.lease })).delivered, 1);
+	assert.deepEqual(w.read(w.files()[0]).content, { key: "queue", generation: 1, answer: { choice: "fix" } });
+	assert.equal((await w.store.read(id)).record.answer.by, "ann", "who answered is kept for an operator's read");
+});
+
+test("a resident moved to another worker: its holder there publishes the same blocks as unchanged and the records name that worker, their time to live kept, so the sweep of the worker it left never withdraws them (#1166)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE) });
+	await w.answer("queue", { choice: "fix" });
+	await w.questions.deliver({ name: w.name, lease: w.lease });
+	const recordKey = (key) => `${PREFIX}q:${residentQuestionId(w.name, key)}`;
+	const ttl = await redis.pttl(recordKey("queue"));
+	assert.ok(ttl > 0, "a delivered record is kept its time");
+	// The entry now names mini3: mini2 gives the lease up, and mini3's holder reads the same page.
+	await w.lease.release();
+	const moved = makeResidentLease({ redis, name: w.name, host: "mini3", now: w.clock.now });
+	assert.equal((await moved.acquire()).held, true);
+	assert.deepEqual(await w.questions.sync({ name: w.name, lease: moved, worker: "mini3", questions: page(ROUTE, QUEUE) }), { opened: 0, asked: 0, withdrawn: 0, closed: 0, failed: 0 });
+	const [route, queue] = await Promise.all(["route", "queue"].map(async (key) => (await w.store.read(residentQuestionId(w.name, key))).record));
+	assert.deepEqual([route.state, route.worker, route.generation, queue.state, queue.worker], ["open", "mini3", 1, "claimed", "mini3"]);
+	assert.equal(await redis.pttl(recordKey("route")), -1, "an open record still has no expiry");
+	const left = await redis.pttl(recordKey("queue"));
+	assert.ok(left > 0 && left <= ttl, "the delivered record keeps its time to live");
+	// mini2's file no longer names the resident: its sweep leaves both records to mini3.
+	const checkOnMini2 = makeCheckResidentQuestionPolicy({ entries: () => ({}), workerName: "mini2" });
+	assert.deepEqual([checkOnMini2(route), checkOnMini2(queue)], [{ ok: true }, { ok: true }]);
+	const checkOnMini3 = makeCheckResidentQuestionPolicy({ entries: () => ({}), workerName: "mini3" });
+	assert.deepEqual(checkOnMini3(route), { refused: "question-policy-changed" }, "the worker it moved to judges it");
+	await moved.release();
+});
+
+test("an entry that stops asking withdraws its open and answered questions; a delivered one stays, with its file (#1166)", { skip }, async () => {
+	const w = await world();
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(ROUTE, QUEUE, WHY) });
+	await w.answer("route", { decision: "approved" });
+	await w.questions.deliver({ name: w.name, lease: w.lease });
+	await w.answer("queue", { choice: "fix" });
+	assert.deepEqual(await w.questions.withdrawAll({ name: w.name, lease: w.lease }), { withdrawn: 2, failed: 0 });
+	const states = await Promise.all(["route", "queue", "why"].map(async (key) => (await w.store.read(residentQuestionId(w.name, key))).record));
+	assert.deepEqual(states.map((r) => [r.state, r.closed?.cause ?? null]), [["claimed", null], ["withdrawn", "policy"], ["withdrawn", "policy"]]);
+	assert.equal(w.files().length, 1);
+	assert.deepEqual(await w.questions.withdrawAll({ name: w.name, lease: w.lease }), { withdrawn: 0, failed: 0 }, "asked again, nothing more");
+});

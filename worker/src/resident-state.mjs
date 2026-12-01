@@ -358,6 +358,8 @@ function pageHeadOf(text) {
 		if (!counted(raw.counts[key])) return null;
 		counts[key] = raw.counts[key];
 	}
+	// Issue #1166: the page's questions, a count a head written before questions does not hold (none, then).
+	counts.questions = counted(raw.counts.questions) ? raw.counts.questions : 0;
 	return { tone: raw.tone, summary: raw.summary, updatedAt: raw.updatedAt, counts };
 }
 
@@ -383,7 +385,8 @@ export async function readResidentPage(redis, name, { full = false, boundMs = RE
 		const refusal = refusalText === null ? null : pageRefusalOf(refusalText);
 		const out = { head, readAt: typeof readAt === "string" && ISO.test(readAt) ? readAt : null, refusal };
 		if (full) {
-			const judged = typeof pageText === "string" ? judgeResidentPage(Buffer.from(pageText, "utf8")) : null;
+			// The writer judged it by its entry's `questions` already (issue #1166), so a stored question block is read as one.
+			const judged = typeof pageText === "string" ? judgeResidentPage(Buffer.from(pageText, "utf8"), { questions: true }) : null;
 			out.page = judged?.page ?? null;
 			if (typeof pageText === "string" && !judged?.page) out.unknown = true;
 		}

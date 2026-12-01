@@ -24,7 +24,7 @@ import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dis
 import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
-import { ACTIONS, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine } from "../src/console/actions.mjs";
+import { ACTIONS, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -460,6 +460,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     cancelledQueued: "The job leaves its queue before it starts; a redelivery of the same event, or its trigger's next fire, queues it again.",
     removed: "The queue's copy is gone; the run records its attempts wrote stay.",
     answer: "The answer is queued, and the worker posts it once the job passes its checks.",
+    residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
     withdrawn: "Send the message again if you still mean it.",
     questionWithdrawn: "The flow opens the question again the next time it asks it.",
     allocation: "Revert it from the allocation history, which keeps the split before it.",
@@ -539,6 +540,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["rerun", { target: "gh-r", reserve: zero }, twice(U.rerunBefore), null, "Re-run (zero-rated)", "Queued a re-run of gh-r"],
     ["parked-answer", { target: "gh-p", reserve: r(2_000_000) }, twice(U.answer), null, "Answer for up to $2.00", "Answered parked run gh-p"],
     ["question-answer", { target: "b".repeat(64), reserve: r(2_000_000) }, twice(U.answer), null, "Answer for up to $2.00", `Answered question ${"b".repeat(12)}`],
+    // Issue #1166: a resident's question, free: no job is queued for the worker to post, so the Undo says what happens.
+    ["question-answer", { target: "e".repeat(64), free: true, reserve: null }, twice(U.residentAnswer), null, "Send the answer", `Answered question ${"e".repeat(12)}`],
     ["question-withdraw", { target: "b".repeat(64) }, twice(U.questionWithdrawn), null, "Confirm", `Withdrew question ${"b".repeat(12)}`],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
@@ -3375,6 +3378,57 @@ test("issue #917: question-answer previews the asking trigger's cap and the answ
   assert.equal((await c.confirm("question-withdraw", withdraw.ticket)).status, 200);
   assert.deepEqual(calls.at(-1), ["withdraw", qid, "alice"], "the record keeps who withdrew it, from the session, never the body");
   assert.equal((await c.act("question-answer", { questionId: qid, generation: 2, decision: "maybe" })).json().error, "a decision is approve, decline or choice; nothing was queued");
+});
+
+// Issue #1166: question-answer stays a paid action (the pin above), and a preview may say `free` only because it opts in:
+// a skill's question still previews its asking trigger's cap in a paid confirm; a resident's queues nothing and spends
+// nothing, so its confirm is plain and its button says what it does.
+test("issue #1166: question-answer's two previews: a skill's question is a paid confirm with its reserve, a resident's is free, never drawn as paid; only an action that opts in may say free", async () => {
+  const { paths } = deployment();
+  const fid = "c".repeat(64);
+  const rid = "e".repeat(64);
+  const calls = [];
+  const paidPlan = { kind: "question-answer", id: fid, generation: 2, forge: "github", queue: "pi-jobs", cue: "owner-decision", options: "approve-decline", target: "acme/web#1360", job: { questionAnswer: { id: fid, generation: 2 }, trigger: { comment: { body: "/approve" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const freePlan = { kind: "question-answer", resident: "triage", id: rid, generation: 3, decisionId: "console-0202020202020202", cue: "owner-decision", options: "approve-decline", decision: "declined", text: "not <now>", by: "alice", target: null, free: true };
+  const rm = {
+    ...RM,
+    planQuestionAnswer: async (opts) => (calls.push(["plan", opts.id]), { plan: opts.id === rid ? freePlan : paidPlan }),
+    enqueueQuestionAnswer: async (plan) => (calls.push(["apply", plan.id, plan.resident ?? null]), plan.resident ? { ok: true, jobIds: [] } : { ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }),
+  };
+  const c = await start({ paths, a: { rm } });
+  const paid = (await c.act("question-answer", { questionId: fid, generation: 2, decision: "approve" })).json();
+  assert.deepEqual([paid.paid, paid.confirmLabel], [true, "Answer for up to $1.50"]);
+  assert.match(paid.html, /<div class="confirm confirm--paid">/);
+  assert.match(paid.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Answer for up to \$1\.50<\/button>/);
+  const free = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "decline", text: "not <now>" })).json();
+  assert.deepEqual([free.paid, free.reserve, free.confirmLabel, free.danger], [false, null, "Send the answer", false]);
+  assert.match(free.html, /<div class="confirm"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-done"><\/use><\/svg>/, "a plain confirm, no paid ring");
+  assert.match(free.html, /<button class="btn btn--confirm" type="button" data-confirm>Send the answer<\/button>/);
+  assert.ok(!free.html.includes("confirm--paid") && !free.html.includes("btn--confirm-paid") && !free.html.includes("$"), free.html);
+  assert.ok(free.html.includes("Decline the question resident triage asked on its page, as alice"), free.html);
+  assert.ok(free.html.includes("It starts no run and spends nothing."));
+  assert.ok(free.html.includes("not &lt;now&gt;"), "its words escaped, in the preview alone");
+  assert.equal(free.afterDigest, sha256("/decline not <now>"));
+  // The Undo sentence of each: a skill's answer is queued for the worker to post; a resident's queues nothing.
+  const undoOf = (preview) => /<p class="confirm__undo"><svg[^>]*><use href="#i-rerun"><\/use><\/svg><span>([^]*?)<\/span><\/p>/.exec(preview.html)?.[1] ?? "";
+  assert.deepEqual([undoOf(paid), undoOf(free)], [`No undo: ${esc(UNDO_SENTENCES.answer)}`, `No undo: ${esc(UNDO_SENTENCES.residentAnswer)}`]);
+  const sent = await c.confirm("question-answer", free.ticket);
+  assert.equal(sent.status, 200);
+  assert.deepEqual(calls.at(-1), ["apply", rid, "triage"]);
+  const { change } = sent.json();
+  assert.equal(change.undo, UNDO_SENTENCES.residentAnswer, "the banner after it says the same");
+  assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
+  assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer"], "the one action that opts in");
+});
+
+test("issue #1166: a preview that says free on an action that does not opt in changes nothing: its confirm stays paid", () => {
+  assert.equal(previewPaid({ paid: true }, { free: true }), true, "no opt-in: still paid");
+  assert.equal(previewPaid({ paid: true, mayBeFree: true }, { free: true }), false);
+  assert.equal(previewPaid({ paid: true, mayBeFree: true }, { free: "yes" }), true, "free is true or nothing");
+  assert.equal(previewPaid({ paid: true, mayBeFree: true }, {}), true, "a skill's question stays paid");
+  assert.equal(previewPaid({ paid: false }, { free: true }), false);
+  for (const a of ACTIONS) assert.equal(previewPaid(a, { free: true }), a.paid && a.mayBeFree !== true, a.name);
 });
 
 // Issue #1165: a choice question's answer is a key: the preview names the choice by its label, escaped, and the queued

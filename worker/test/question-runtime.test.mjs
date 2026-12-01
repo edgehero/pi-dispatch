@@ -11,6 +11,7 @@ import {
 	entryQuestionDigest,
 	isAnswerCandidate,
 	makeCheckQuestionPolicy,
+	makeCheckResidentQuestionPolicy,
 	makeQuestionRuntime,
 	questionConfigDigest,
 	questionContinuationJobId,
@@ -94,7 +95,7 @@ const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("question-runtime tests REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "VALKEY_TEST_URL not set; the lifecycle needs real Valkey";
 let redis;
-async function world({ policy = () => ({ ok: true }), readItem = null } = {}) {
+async function world({ policy = () => ({ ok: true }), readItem = null, residentPolicy = undefined } = {}) {
 	if (!redis) {
 		const { makeRedisClient } = await import("../src/connection.mjs");
 		const liveUrl = new URL(url);
@@ -113,6 +114,7 @@ async function world({ policy = () => ({ ok: true }), readItem = null } = {}) {
 	const runtime = makeQuestionRuntime({
 		store, now: clock.now, host: "host-1",
 		checkPolicy: (ref) => (checked.push(ref), policy(ref)),
+		...(residentPolicy ? { checkResidentPolicy: residentPolicy } : {}),
 		enqueueContinuation: async (record) => { enqueued.push({ jobId: questionContinuationJobId(record), fields: continuationFields(record) }); return { jobId: questionContinuationJobId(record) }; },
 		readItem,
 		comment: async (job, text) => comments.push([job, text]),
@@ -378,4 +380,45 @@ test("issue #1165: a console answer to a choice question names a key it lists at
 	const won = await w.runtime.before(consoleJob("/choose skip"), {});
 	assert.equal(won.answered.record.answer.choice, "skip");
 	assert.equal(won.answered.record.answer.actor.kind, "operator");
+});
+
+// --- issue #1166: a resident's question, which the sweep judges by its entry alone ---
+
+test("issue #1166: a resident's question is judged by the worker that asked it: its entry gone or no longer asking changed the policy; another worker's resident, an entry another worker now runs, or a block not read is not judged here", () => {
+	const record = { mode: "page", resident: "triage", worker: "mini2" };
+	const entry = (over = {}) => ({ worker: "mini2", pages: { maxFiles: null, maxFileMb: null, questions: true }, ...over });
+	const check = (block, worker = "mini2") => makeCheckResidentQuestionPolicy({ entries: () => block, workerName: worker })(record);
+	assert.deepEqual(check({ triage: entry() }), { ok: true });
+	assert.deepEqual(check({ triage: entry({ pages: { maxFiles: null, maxFileMb: null } }) }), { refused: "question-policy-changed" }, "no longer asks");
+	assert.deepEqual(check({ triage: entry({ pages: undefined }) }), { refused: "question-policy-changed" }, "no pages at all");
+	assert.deepEqual(check({}), { refused: "question-policy-changed" }, "gone from the file of the worker that asked it");
+	assert.deepEqual(check({ triage: entry({ worker: "mini3" }) }), { ok: true }, "moved to another worker: that worker's holder judges it");
+	assert.deepEqual(check({}, "mini3"), { ok: true }, "another worker's file need not name it");
+	assert.deepEqual(check(null), { unavailable: true }, "no good read yet");
+	assert.deepEqual(makeCheckResidentQuestionPolicy({ entries: () => { throw new Error("x"); }, workerName: "mini2" })(record), { unavailable: true });
+});
+
+test("issue #1166: the sweep never queues a continuation or reads a forge for a resident's question, open or answered; a changed entry withdraws both with no comment; its expiry is the store's", { skip }, async () => {
+	const reads = [];
+	let residentPolicy = { ok: true };
+	const w = await world({ readItem: async (item) => (reads.push(item), { state: "closed" }), residentPolicy: () => residentPolicy });
+	const name = `t${randomBytes(4).toString("hex")}`;
+	const fenceKey = `${PREFIX}lease:${name}`;
+	await redis.set(fenceKey, "1:mini2:u");
+	const fence = { key: fenceKey, value: "1:mini2:u" };
+	const ask = (key) => w.store.publish({ resident: name, key, cue: "decision", options: "approve-decline", text: `Go with ${key}?`, mode: "page", runId: "d".repeat(64), at: AT, worker: "mini2" }, { fence });
+	const open = (await ask("open")).record.id;
+	const answered = (await ask("answered")).record.id;
+	assert.equal((await w.store.answer({ id: answered, generation: 1, decisionId: "console-1", decision: "approved", actor: { kind: "operator", id: "h" }, by: "rob" })).ok, true);
+	w.clock.set(AT + QUESTION_CHECK_INTERVAL_MS);
+	const tick = await w.runtime.sweep();
+	assert.deepEqual([reads, w.enqueued, w.comments, tick.requeued, tick.checked], [[], [], [], 0, 0]);
+	assert.equal((await w.store.read(open)).record.state, "open");
+	assert.equal((await w.store.read(answered)).record.state, "answered", "waiting for its holder, never a continuation");
+	residentPolicy = { refused: "question-policy-changed" };
+	w.clock.set(AT + 2 * QUESTION_CHECK_INTERVAL_MS);
+	const changed = await w.runtime.sweep();
+	assert.equal(changed.withdrawn, 2, JSON.stringify(changed));
+	for (const id of [open, answered]) assert.deepEqual((await w.store.read(id)).record.closed.cause, "policy");
+	assert.deepEqual([reads, w.enqueued, w.comments], [[], [], []], "no item to read or comment on");
 });

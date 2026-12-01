@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { LAYOUTS } from "./layout.mjs";
 import { configError, COST_CAP, EXIT_INFRA, EXIT_POLICY, MODEL_NOT_ALLOWED, OVER_CAP_CAUSE } from "./outcome.mjs";
 
 /**
@@ -80,9 +81,10 @@ export const RESIDENT_HOLD_SPENT_WHYS = Object.freeze(["over-cap", "final-payloa
 /**
  * The resident's own mounts (INT-RESIDENT-RUNTIME-CONTRACT, "Mounts"). Each is data its code or the worker writes, so
  * no configuration may be read from under one: the agent dir pi reads its extensions, models and credentials from, and
- * every extension entry, must resolve outside them (`assertOutsideResidentMounts`).
+ * every extension entry, must resolve outside them (`assertOutsideResidentMounts`). Its answers folder (issue #1166) is
+ * at the path a job's inbox is, read from the job layout, since it holds files in the same discipline.
  */
-export const RESIDENT_MOUNT_ROOTS = Object.freeze(["/state", "/feed", "/exchange", "/run/pi-dispatch", "/run/secrets", "/pages"]);
+export const RESIDENT_MOUNT_ROOTS = Object.freeze(["/state", "/feed", "/exchange", "/run/pi-dispatch", "/run/secrets", "/pages", LAYOUTS.mounts.inbox]);
 /**
  * The job inputs a resident never carries. The worker writes a resident's environment from scratch, so any of these is
  * a defect, refused before anything loads rather than read: a session file or a staged package would load what a

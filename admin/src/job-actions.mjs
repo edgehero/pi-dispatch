@@ -2143,6 +2143,37 @@ export async function planParkedAnswer({
 export const QUESTION_UNREAD = "the question's record could not be read (the question store did not answer, or a newer release wrote it); nothing was queued, try again";
 
 /**
+ * Issue #1166: plan an operator's answer to a resident's question (a record of the `page` mode), read and checked as a
+ * fresh one is: open, of the generation the page showed, and answered by its options (`approve` or `decline` with an
+ * optional reason, one of its choices, or text). It queues no job and starts nothing, so what it plans holds no job
+ * and no reserve, and says `free`: the answer is written to the record (`answerResidentQuestion`), and the resident's own worker
+ * delivers it to its /inbox. `decisionId` is this answer's own id, so a confirm sent twice is one answer.
+ */
+function planResidentAnswer(record, { who, generation, decision, choice, text, random }) {
+  if (record.state === "answered" || record.state === "claimed") return { refusal: "this question was answered already; nothing was sent" };
+  if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was sent` };
+  if (record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
+  const decides = record.options === "approve-decline";
+  const chooses = record.options === "choice";
+  if (decides && (decision === null || decision === "choice")) return { refusal: "this question takes a decision: approve, or decline with an optional reason" };
+  if (chooses && decision !== "choice") return { refusal: "this question takes one of its choices" };
+  if (!decides && !chooses && decision !== null) return { refusal: "this question takes a written answer, not a decision" };
+  const chosen = chooses ? (questionChoicesOf(record) ?? []).find((c) => c.key === choice) ?? null : null;
+  if (chooses && chosen === null) return { refusal: "this question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again" };
+  let words = "";
+  if (!decides && !chooses) {
+    const bounded = boundAnswerText(String(text ?? ""));
+    if (bounded.refusal) return { refusal: bounded.refusal.replace("nothing was queued", "nothing was sent") };
+    words = bounded.text;
+  } else if (decision === "decline" && String(text ?? "").trim() !== "") {
+    const bounded = boundAnswerText(String(text).trim());
+    if (bounded.refusal) return { refusal: bounded.refusal.replace("nothing was queued", "nothing was sent") };
+    words = bounded.text;
+  }
+  return { plan: { kind: "question-answer", resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), decision: decides ? (decision === "approve" ? "approved" : "declined") : null, text: words, by: who, target: null, free: true } };
+}
+
+/**
  * Plan an operator's answer to a fresh-mode question (issue #917, REQ-QUESTION-LIFECYCLE): `{ plan }` or `{ refusal }`.
  * The record is read from the question store and must be open, fresh-mode and of the `generation` the page showed (a
  * question asked again since is a new question, answered again). An `approve-decline` question takes `decision`
@@ -2168,6 +2199,8 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD };
     const record = got.record;
     if (!record) return { refusal: "this question's record is gone (expired, or never written); nothing was queued" };
+    // Issue #1166: a resident's question is answered on its record alone, with no job.
+    if (record.mode === "page") return planResidentAnswer(record, { who, generation, decision, choice, text, random });
     if (record.mode !== "fresh") return { refusal: "this question continues a saved conversation; answer its parked run instead" };
     if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was queued` };
     if (record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
@@ -2213,7 +2246,9 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
  * semantic window. `{ ok: true, jobIds: [id], queue }`, `{ refusal }` for a plan that is not one, `{ unreachable }`;
  * once the add was sent only Valkey's reply says nothing was queued (`enqueueParkedAnswer`'s rule, issue #987).
  */
-export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, redisFn = makeRedisClient, now = () => Date.now() } = {}) {
+  // Issue #1166: a resident's question is answered on its record, and nothing is queued.
+  if (plan?.kind === "question-answer" && typeof plan.resident === "string") return answerResidentQuestion(plan, { url, redisFn, now });
   if (plan?.kind !== "question-answer" || !/^[a-f0-9]{64}$/.test(plan.job?.questionAnswer?.id ?? "") || !isForgeKind(plan.forge) || plan.queue !== QUEUE) return { refusal: "not a question-answer plan" };
   const connected = await connectedQueue({ url, options: { name: plan.queue }, queueFn, parseConnectionFn, connectTimeoutMs });
   if (!connected.queue) return { unreachable: connected.unreachable };
@@ -2234,9 +2269,32 @@ export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, pa
 }
 
 /**
+ * Issue #1166: write the answer a `planResidentAnswer` plan holds to its record (`answer`, operator only, the console
+ * token's name kept for an operator's read, its sha256 as the actor's id), queuing nothing. `{ ok: true, jobIds: [] }`,
+ * `{ invalid }` when the record moved since the preview, `{ unreachable }` when the store did not answer.
+ */
+export async function answerResidentQuestion(plan, { url, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+  if (plan?.kind !== "question-answer" || typeof plan.resident !== "string" || !/^[a-f0-9]{64}$/.test(plan.id ?? "") || typeof plan.by !== "string" || plan.by === "") return { refusal: "not a question-answer plan" };
+  const redis = boundedClient(redisFn, url);
+  try {
+    const out = await within(makeQuestionStore({ redis, now }).answer({ id: plan.id, generation: plan.generation, decisionId: plan.decisionId, actor: { kind: "operator", id: createHash("sha256").update(plan.by).digest("hex") }, by: plan.by, decision: plan.decision ?? null, choice: plan.choice?.key ?? null, text: plan.text ?? "" }), timeoutMs, () => ({ error: "timeout" }));
+    if (out.ok) return { ok: true, jobIds: [] };
+    if (out.error) return { unreachable: "the question store did not answer; whether the answer was taken is not known, reload the page" };
+    if (out.refused === "question-already-answered") return { invalid: "this question was answered already (on another console, or by an earlier confirm); nothing more was sent" };
+    return { invalid: "the question changed since the preview (asked again, or closed); reload it" };
+  } finally {
+    try {
+      redis.disconnect?.();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
  * Plan an operator's withdraw of a question (issue #917, the `question-withdraw` action, person-only and audited): the
  * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, target, cue } }` or
- * `{ refusal }`.
+ * `{ refusal }`. A resident's question (issue #1166) is refused: it goes when it leaves its page.
  */
 export async function planQuestionWithdraw({ url, id, generation, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
@@ -2245,6 +2303,7 @@ export async function planQuestionWithdraw({ url, id, generation, redisFn = make
     const got = await within(makeQuestionStore({ redis, now }).read(id), timeoutMs, () => ({ error: "timeout" }));
     if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD };
     if (!got.record) return { refusal: "this question's record is gone; there is nothing to withdraw" };
+    if (got.record.mode === "page") return { refusal: "a resident's question goes when the resident takes it off its page, or when its entry stops asking or goes; pausing the resident leaves it open, so answer it instead. Nothing was changed" };
     // Open, or answered and not yet claimed (issue #917): withdrawing an answered question is how an operator stops its
     // continuation, which the sweep would queue again after a cancel. A claimed one ran, and stays.
     if (got.record.state === "claimed") return { refusal: "this question's answer already started its new run; nothing was changed" };

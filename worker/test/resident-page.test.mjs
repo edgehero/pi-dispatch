@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FORGE_KINDS } from "../src/forges.mjs";
-import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, judgeResidentPage, residentPageCounts, residentPageItemOf } from "../src/resident-page.mjs";
+import { QUESTION_CAP_PER_FLOW } from "../src/question-record.mjs";
+import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, judgeResidentPage, residentPageCounts, residentPageItemOf, residentPageQuestions } from "../src/resident-page.mjs";
 
 // A resident's living page (issue #1164): page.json judged against the format, version 1, every rule refusing the whole
 // page, a question block named apart, the strings cleaned of the resident's secrets, and the design's example taken.
@@ -29,11 +30,11 @@ test("a page in the format is taken, frozen, with its head: tone, summary, its o
 	const got = judge(PAGE);
 	assert.deepEqual(got.page, PAGE);
 	assert.ok(Object.isFrozen(got.page) && Object.isFrozen(got.page.blocks[1].rows[0]));
-	assert.deepEqual(got.head, { tone: "ok", summary: "Sorted 18 issues today.", updatedAt: "2026-11-30T09:00:00Z", counts: { blocks: 4, numbers: 1, tables: 1, rows: 2, lists: 1, texts: 1 } });
-	assert.deepEqual(residentPageCounts({ blocks: [] }), { blocks: 0, numbers: 0, tables: 0, rows: 0, lists: 0, texts: 0 });
+	assert.deepEqual(got.head, { tone: "ok", summary: "Sorted 18 issues today.", updatedAt: "2026-11-30T09:00:00Z", counts: { blocks: 4, numbers: 1, tables: 1, rows: 2, lists: 1, texts: 1, questions: 0 } });
+	assert.deepEqual(residentPageCounts({ blocks: [] }), { blocks: 0, numbers: 0, tables: 0, rows: 0, lists: 0, texts: 0, questions: 0 });
 	assert.deepEqual([...RESIDENT_PAGE_TONES], ["ok", "attention", "failed", "idle"]);
-	assert.deepEqual([...RESIDENT_PAGE_BLOCKS], ["numbers", "table", "list", "text"]);
-	assert.deepEqual([...RESIDENT_PAGE_REFUSALS], ["page-too-big", "page-invalid", "page-question-unsupported"]);
+	assert.deepEqual([...RESIDENT_PAGE_BLOCKS], ["numbers", "table", "list", "text", "question"]);
+	assert.deepEqual([...RESIDENT_PAGE_REFUSALS], ["page-too-big", "page-invalid", "page-question-unsupported", "page-questions-too-many"]);
 	assert.equal(RESIDENT_PAGE_MAX_BYTES, 65536);
 	assert.deepEqual(RESIDENT_PAGE_FORGES, FORGE_KINDS, "an item names one of the forges the worker runs jobs on");
 });
@@ -110,10 +111,59 @@ test("each block held to its rule: numbers, a table and its cells, a list, a tex
 	assert.ok(judge(withBlock(table([[{ item: "forgejo:acme/api#1" }], [{ item: "azure:acme/api#2" }]]))).page);
 });
 
-test("a question block is refused by its own word, wherever it is and whatever else the page holds, until questions land (#1164)", () => {
+test("a question block is refused by its own word, wherever it is and whatever else the page holds, where the entry asks no questions (#1164, #1166)", () => {
 	const ask = { type: "question", key: "route", cue: "decision", options: "approve-decline", question: "Ship it?" };
 	refuses({ ...PAGE, blocks: [...PAGE.blocks, ask] }, "page-question-unsupported");
 	refuses({ ...PAGE, blocks: [ask, { type: "chart" }] }, "page-question-unsupported", "named first, beside another problem");
+	assert.deepEqual(judge({ ...PAGE, blocks: [...PAGE.blocks, ask] }, { questions: false }), { refused: "page-question-unsupported" });
+	assert.ok(judge({ ...PAGE, blocks: [...PAGE.blocks, ask] }, { questions: true }).page, "taken where its entry says pages.questions");
+});
+
+// Issue #1166: questions on the living page, taken where the entry asks questions.
+const ASK = Object.freeze({ type: "question", key: "api-140-route", cue: "decision", options: "choice", item: "github:acme/api#140", question: "acme/api#140 reads as both a bug and a feature request. Which queue should it go to?", choices: [{ key: "fix", label: "Queue a fix" }, { key: "review", label: "Queue a review" }, { key: "skip", label: "Leave it" }] });
+const asking = (...blocks) => judge({ ...PAGE, blocks: [...PAGE.blocks, ...blocks] }, { questions: true });
+
+test("a question block holds a key, a skill's cue and options (choice with its choices), up to 4,000 characters and an optional item, each refusing the page when it is not one (#1166)", () => {
+	const got = asking(ASK, { type: "question", key: "needs-repro", cue: "owner-decision", options: "approve-decline", question: "Label issues that have no steps to reproduce as needs-repro?" }, { type: "question", key: "why", cue: "input", options: "free-text", question: "x".repeat(4000) });
+	assert.ok(got.page, JSON.stringify(got));
+	assert.equal(got.head.counts.questions, 3);
+	for (const [block, why] of [
+		[{ ...ASK, key: "Route" }, "a key outside the question key's pattern"],
+		[{ ...ASK, cue: "urgent" }, "a cue the closed list does not hold"],
+		[{ ...ASK, options: "ranked" }, "an option the closed list does not hold"],
+		[{ ...ASK, choices: undefined }, "choice without its choices"],
+		[{ ...ASK, options: "free-text" }, "choices without choice"],
+		[{ ...ASK, choices: [{ key: "fix", label: "Queue a fix" }] }, "one choice"],
+		[{ ...ASK, choices: [...ASK.choices, { key: "a", label: "A" }, { key: "b", label: "B" }] }, "five choices"],
+		[{ ...ASK, choices: [{ key: "fix", label: "x" }, { key: "fix", label: "y" }] }, "two choices of one key"],
+		[{ ...ASK, question: "" }, "no question"],
+		[{ ...ASK, question: "x".repeat(4001) }, "a question past 4,000 characters"],
+		[{ ...ASK, item: "github:acme#1" }, "an item that is not one"],
+		[{ ...ASK, title: "extra" }, "a field no question block holds"],
+		[{ ...ASK, question: "a\u0000b" }, "a control character in the question"],
+	]) assert.deepEqual(asking(block), { refused: "page-invalid" }, why);
+	assert.deepEqual(asking(ASK, { ...ASK, question: "Again?" }), { refused: "page-invalid" }, "two blocks of one key would ask one record twice");
+});
+
+test("more than three question blocks refuses the page by its own word, the last good page kept by the caller; the store's open cap is at least three (#1166)", () => {
+	const four = ["a", "b", "c", "d"].map((key) => ({ type: "question", key, cue: "input", options: "free-text", question: `Question ${key}?` }));
+	assert.ok(asking(...four.slice(0, 3)).page, "three are taken");
+	assert.deepEqual(asking(...four), { refused: "page-questions-too-many" });
+	assert.deepEqual(asking(...four.slice(0, 3), { ...four[3], cue: "nope" }), { refused: "page-questions-too-many" }, "named before any one block is judged");
+	assert.equal(RESIDENT_PAGE_QUESTIONS_MAX, 3);
+	assert.ok(QUESTION_CAP_PER_FLOW >= RESIDENT_PAGE_QUESTIONS_MAX, "a page's questions never supersede one another in the store");
+});
+
+test("each question's digest is the same for the same block and changes with any field it asks by; the text is cleaned of the resident's secrets before it is digested (#1166)", () => {
+	const [q] = residentPageQuestions(asking(ASK).page);
+	assert.deepEqual(Object.keys(q), ["key", "cue", "options", "choices", "question", "item", "digest"]);
+	assert.match(q.digest, /^[a-f0-9]{64}$/);
+	assert.equal(residentPageQuestions(asking({ ...ASK }).page)[0].digest, q.digest, "a page read again asks nothing new");
+	assert.equal(residentPageQuestions(asking({ ...ASK, choices: ASK.choices.map((c) => ({ ...c, label: `  ${c.label} ` })) }).page)[0].digest, q.digest, "a label is trimmed as the store trims it");
+	for (const over of [{ cue: "owner-decision" }, { question: "Which queue now?" }, { item: "github:acme/api#141" }, { item: undefined }, { choices: ASK.choices.slice(0, 2) }, { choices: [...ASK.choices].reverse() }]) assert.notEqual(residentPageQuestions(asking({ ...ASK, ...over }).page)[0].digest, q.digest, JSON.stringify(over));
+	const secret = residentPageQuestions(judge({ ...PAGE, blocks: [{ ...ASK, question: `Use ${KEY}?` }] }, { questions: true, secretValues: [KEY] }).page)[0];
+	assert.doesNotMatch(JSON.stringify(secret), new RegExp(KEY));
+	assert.deepEqual(residentPageQuestions(judge(PAGE).page), []);
 });
 
 test("hostile pages: HTML in a cell is kept as text, a key's value in the text is cleaned, a repository it does not read is kept raw for the console to judge; a secret in a structured field refuses (#1164)", () => {
@@ -139,7 +189,24 @@ test("the design's example page is taken once its question blocks are set aside,
 	const without = { ...example, blocks: example.blocks.filter((b) => b.type !== "question") };
 	const got = judge(without);
 	assert.ok(got.page, JSON.stringify(got));
-	assert.deepEqual(got.head.counts, { blocks: 3, numbers: 1, tables: 1, rows: 6, lists: 1, texts: 0 });
+	assert.deepEqual(got.head.counts, { blocks: 3, numbers: 1, tables: 1, rows: 6, lists: 1, texts: 0, questions: 0 });
+	// Issue #1166: with questions, the example is taken whole.
+	const whole = judge(example, { questions: true });
+	assert.ok(whole.page, JSON.stringify(whole));
+	assert.equal(whole.head.counts.questions, 2);
+});
+
+test("the tracking issue's example page is taken whole where the entry asks questions, its two questions asked as written (#1166)", () => {
+	const example = { version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "attention", summary: "Sorting stopped at 14:52: today's model money is spent. 18 issues sorted today, 2 questions wait on you.", blocks: [
+		{ type: "numbers", items: [{ label: "Sorted today", value: 18 }, { label: "Sent to labeler", value: 17 }, { label: "Labeler has not taken", value: 1, tone: "attention" }, { label: "Waiting for 00:00 UTC", value: 1, tone: "attention" }] },
+		ASK,
+		{ type: "question", key: "needs-repro", cue: "owner-decision", options: "approve-decline", question: "Label issues that have no steps to reproduce as needs-repro? 4 open issues would get it today." },
+		{ type: "list", title: "How it sorts", items: ["A stack trace or a failing test makes a bug: queue fix.", "Anything it is unsure of becomes a question here."] },
+	] };
+	assert.deepEqual(judge(example), { refused: "page-question-unsupported" });
+	const got = judge(example, { questions: true });
+	assert.ok(got.page, JSON.stringify(got));
+	assert.deepEqual(residentPageQuestions(got.page).map((q) => [q.key, q.cue, q.options, q.choices?.map((c) => c.key) ?? null, q.item ?? null]), [["api-140-route", "decision", "choice", ["fix", "review", "skip"], "github:acme/api#140"], ["needs-repro", "owner-decision", "approve-decline", null, null]]);
 });
 
 /**

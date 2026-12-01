@@ -33,7 +33,7 @@ import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "./approval-state.mj
 import { makeApprovalRuntime, approvalExpiryJobId } from "./approval-runtime.mjs";
 import { makeCheckApprovalPolicy } from "./approval-policy.mjs";
 import { makeQuestionStore } from "./question-record.mjs";
-import { continuationFields, makeCheckQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
+import { continuationFields, makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
 import { APPROVAL_LABEL } from "./parked.mjs";
 import { createForkStore } from "./fork-store.mjs";
 import { makeCheckForkPolicy } from "./fork-policy.mjs";
@@ -119,6 +119,7 @@ import { fileURLToPath } from "node:url";
 import { listSandboxes, sandboxDeadline, makeSandboxReaper } from "./sandbox-store.mjs";
 import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./artifacts.mjs";
 import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
+import { makeResidentQuestions } from "./resident-questions.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
@@ -3233,9 +3234,13 @@ export async function startWorker(
 	// once per QUESTION_CHECK_INTERVAL_MS across the fleet (`claimChecks`), so a fleet with N open questions mints at most
 	// N tokens per interval for them, and none while there are none.
 	const questionStore = makeQuestionStore({ redis, now });
+	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
+	// reader once it exists below (null before, which the check answers as unavailable).
+	let residentBlockForQuestions = () => null;
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
 		checkPolicy: makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers }),
+		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
 		enqueueContinuation: async (record) => enqueueLateForgeJob(queueNamed(record.queue), record.kind, continuationFields(record)),
@@ -3362,6 +3367,7 @@ export async function startWorker(
 	// is reserved before its first start, so jobs never take the room it was promised). It reads the block from the
 	// worker's own triggers file on every tick, by mtime and size, so an edit reaches it without a restart.
 	const residentEntriesNow = makeResidentEntriesReader({ triggersPath: onceTriggersFile, log });
+	residentBlockForQuestions = residentEntriesNow;
 	residentPagesServed = () => {
 		const entries = residentEntriesNow();
 		return entries === null ? null : Object.values(entries).filter((entry) => entry.worker === config.workerName && entry.pages).map((entry) => entry.name);
@@ -3510,6 +3516,9 @@ export async function startWorker(
 	// deployment's windows from the effective settings (the env's when the overlay is invalid), the scoped row of its
 	// folder and the row of its project, and the model rows of its models. No envelope share: residents are outside an
 	// envelope's split, and its deployment windows still count them.
+	// Issue #1166: a resident's questions, asked by its page's question blocks and answered into its /inbox, through the
+	// one question store; a question it asks arms the question sweep as a skill's does.
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, onAsked: () => startQuestionSweep(), now, log }) : null;
 	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
 	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });
 	const residentSegments = makeResidentSegments({
@@ -3602,6 +3611,7 @@ export async function startWorker(
 		models: residentModels,
 		credentials: residentCredentials,
 		pages: residentPages,
+		questions: residentQuestions,
 		residentsDir: config.residentsDir,
 		maxTurns: config.maxTurns,
 		now,

@@ -819,6 +819,25 @@ test("status --target against a Valkey that answers nothing ends at the same dea
 	assert.deepEqual(quiet.dropAfter, [0, 0, 0]);
 });
 
+test("status --target lists an item's open questions beside a resident's open question, which names no item and never fails the read (issue #1166)", { timeout: 15_000 }, async () => {
+	const forge = { version: 1, id: "f".repeat(64), state: "open", mode: "fresh", kind: "github", repo: "owner/repo", target: { type: "issue", number: 12 }, flow: "fix", key: "owner-decision", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "run-1", askedAt: 1_700_000_000_000, expiresAt: 1_900_000_000_000, runs: ["run-1"], continueJobJson: "{}" };
+	const resident = { version: 2, id: "e".repeat(64), state: "open", mode: "page", resident: "triage", key: "route", cue: "owner-decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: 1_700_000_100_000, expiresAt: 1_900_000_000_000, runs: [], text: "Queue it?", worker: "mini2" };
+	const stored = { [`run:question:q:${forge.id}`]: JSON.stringify(forge), [`run:question:q:${resident.id}`]: JSON.stringify(resident) };
+	const client = { on() {}, disconnect() {}, async smembers() { return []; }, async scan() { return ["0", []]; }, async zrevrange() { return [resident.id, forge.id]; }, async zcard() { return 2; }, async get(key) { return stored[key] ?? null; } };
+	let output = "";
+	const code = await main(["status", "--target", "owner/repo#12", "--valkey-url", "redis://127.0.0.1:6379"], { VALKEY_URL: "redis://127.0.0.1:6379" }, {
+		now: () => new Date(1_800_000_000_000), statusDeadlineMs: 3_000, write: (text) => { output += text; }, valkeyRefusal: async () => null,
+		controlClients: {
+			makeRedisClient: () => client,
+			makeQueue: (connection, { name }) => ({ name, client: { async zrange() { return []; } }, isPaused: async () => false, getJobCounts: async () => ({ waiting: 0, active: 0, paused: 0, delayed: 0, failed: 0 }), async close() {} }),
+		},
+	});
+	assert.equal(code, 0);
+	const status = JSON.parse(output);
+	assert.equal(status.questionsUnavailable, undefined, output);
+	assert.deepEqual(status.questions.map((q) => q.id), [forge.id], "the item's question, and not the resident's");
+});
+
 test("status --target drops a queue whose Valkey stops answering after it is ready instead of waiting on its QUIT (issue #1003, VALKEY_TEST_URL)", { skip: process.env.VALKEY_TEST_URL ? false : "needs VALKEY_TEST_URL", timeout: 20_000 }, async () => {
 	const { code, line, ms } = await frozenAfterReady(["status", "--target", "owner/repo#12"], 800);
 	assert.ok(ms < 1500, `ended at its 800 ms deadline, the close included (took ${Math.round(ms)} ms)`);

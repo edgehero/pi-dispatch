@@ -53,6 +53,8 @@ export const RESIDENT_MOUNTS = Object.freeze({
 	models: "/opt/pi-global/models.json",
 	// Issue #1162: the pages outlet, read-write, for an entry with `pages`. The worker reads it on its own cadence.
 	pages: "/pages",
+	// Issue #1166: the answers to its page's questions, read-only, for an entry with `pages.questions`. Only the worker writes it.
+	inbox: "/inbox",
 });
 
 /**
@@ -187,11 +189,12 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
  *   cgroupParent   `RESIDENT_CGROUP_PARENT`, or null where the runtime cannot take a parent (`cgroupParentFor`)
  *   user           `"<uid>:<gid>"` or null for the image's own user, the job path's decision for that venue
  *   relabel        true where the runtime confines containers with SELinux: the worker's own per-resident folders
- *                  (heartbeat, feed, credentials, file secrets, pages) carry `:Z`; the operator's `/state` and exchange
+ *                  (heartbeat, feed, credentials, file secrets, pages, inbox) carry `:Z`; the operator's `/state` and exchange
  *                  directories never do, as a local job's workspace never does
- *   mounts         `{ state, heartbeat, feed, exchangeOut?, exchangeIn?, credentials?, secretFiles?, models?, pages? }` host
- *                  paths; `models` is the per-resident models.json copy, mounted read-only as a file at
- *                  `RESIDENT_MOUNTS.models`, and `pages` the pages outlet (issue #1162), read-write at `RESIDENT_MOUNTS.pages`
+ *   mounts         `{ state, heartbeat, feed, exchangeOut?, exchangeIn?, credentials?, secretFiles?, models?, pages?, inbox? }`
+ *                  host paths; `models` is the per-resident models.json copy, mounted read-only as a file at
+ *                  `RESIDENT_MOUNTS.models`, `pages` the pages outlet (issue #1162), read-write at `RESIDENT_MOUNTS.pages`,
+ *                  and `inbox` the answers to its questions (issue #1166), read-only at `RESIDENT_MOUNTS.inbox`
  *   env            the closed map, `residentEnv`'s
  *
  * Throws on anything outside those rules: a builder refusal is a resident that does not start, never a container with
@@ -240,6 +243,8 @@ export function buildResidentRunArgs(spec) {
 	if (models !== null) mount(models, RESIDENT_MOUNTS.models, true, own);
 	const pages = checkedHostPath("pages", mounts.pages, { optional: true });
 	if (pages !== null) mount(pages, RESIDENT_MOUNTS.pages, false, own);
+	const inbox = checkedHostPath("inbox", mounts.inbox, { optional: true });
+	if (inbox !== null) mount(inbox, RESIDENT_MOUNTS.inbox, true, own);
 	args.push(`--workdir=${RESIDENT_MOUNTS.state}`, image);
 	return args;
 }
@@ -452,7 +457,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 			cgroupParent: chosen?.cgroupParent === null ? null : RESIDENT_CGROUP_PARENT,
 			user,
 			relabel: chosen?.relabel === true,
-			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null },
+			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null, inbox: entry.pages?.questions === true ? paths.inbox : null },
 			env,
 		});
 		return { env, args };

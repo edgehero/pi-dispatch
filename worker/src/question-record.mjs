@@ -20,6 +20,19 @@
  * Asking again (`publish`) updates the same record: a new generation, one more ask, the newest run and text. Nothing
  * piles up, and the fixed "how to answer" comment is the caller's to post only when a record OPENS.
  *
+ * A RESIDENT'S QUESTION (issue #1166): the same record, whose subject is a resident and a key (`questionResidentOf`,
+ * `residentQuestionId`) in place of an item, flow and key, in the record-only mode `page` (`QUESTION_RECORD_MODES`: the
+ * shared `QUESTION_MODES` and the runner's twin stay as they are), always version 2. It is asked by a `question` block on
+ * the resident's living page, which its lease holder publishes behind the lease's fence on every read: the block's
+ * normalized digest is the record's `askedRunId`, so the same block in any state changes nothing, a changed block asks
+ * again with a new generation (an answer drawn on the older one is refused), and only a block that came back after it
+ * left the page, or after its entry stopped asking, opens it again. Its writers: the holder (`publish`; `withdraw` and
+ * `close` with cause `page` when the block leaves, an open record withdrawn and an answered or delivered one closed; and
+ * `deliver`, answered to claimed once the answer's file is in its `/inbox`), a person's console answer (`answer`, an
+ * operator only, queuing nothing), and the policy (`withdraw` by `policy` when the entry goes or stops asking, by the
+ * holder or the sweep). An operator's withdraw is refused: a resident's question goes when it leaves its page. The
+ * resident's subject set holds its open, answered and delivered records, so the holder finds them without the page.
+ *
  * Text, a choice's label (issue #1165) and the commented question's id are private: stored here, scrubbed, and never in
  * a run record, a log or an index.
  * `continueJob` (fresh mode) is the asking job's data, worker-authored, kept as a JSON string so the script's JSON codec
@@ -29,8 +42,10 @@
  */
 import { createHash } from "node:crypto";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { residentNameProblem } from "./container-names.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
+import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /**
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
@@ -42,10 +57,22 @@ export const QUESTION_RECORD_VERSION = 2;
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
  */
 export const QUESTION_OPTION_VERSIONS = Object.freeze({ choice: 2 });
-/** The version a record of these fields needs: the highest its options need, else 1. */
-export function questionRecordVersionFor({ options } = {}) {
-	return typeof options === "string" && Object.hasOwn(QUESTION_OPTION_VERSIONS, options) ? QUESTION_OPTION_VERSIONS[options] : 1;
+/**
+ * The record version each subject beside an item needs (issue #1166): a resident's question, whose fields and mode an
+ * older build refuses, so it reads such a record as newer (shown, never changed) rather than as a broken store.
+ */
+export const QUESTION_SUBJECT_VERSIONS = Object.freeze({ resident: 2 });
+/** The version a record of these fields needs: the highest its options and its subject need, else 1. */
+export function questionRecordVersionFor({ options, resident } = {}) {
+	const forOptions = typeof options === "string" && Object.hasOwn(QUESTION_OPTION_VERSIONS, options) ? QUESTION_OPTION_VERSIONS[options] : 1;
+	return resident !== undefined && resident !== null ? Math.max(forOptions, QUESTION_SUBJECT_VERSIONS.resident) : forOptions;
 }
+/**
+ * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
+ * of the two modes a skill's question arms (`QUESTION_MODES`, shared with the runner), and only the record knows it.
+ */
+export const QUESTION_PAGE_MODE = "page";
+export const QUESTION_RECORD_MODES = Object.freeze([...QUESTION_MODES, QUESTION_PAGE_MODE]);
 export const QUESTION_PREFIX = "run:question:";
 export const QUESTION_RECORD_PREFIX = `${QUESTION_PREFIX}q:`;
 export const QUESTION_ITEM_PREFIX = `${QUESTION_PREFIX}item:`;
@@ -56,8 +83,11 @@ export const QUESTION_CHECK_KEY = `${QUESTION_PREFIX}check`;
 /** The states. `open` needs a person; `answered` waits for its continuation; the rest are terminal. */
 export const QUESTION_STATES = Object.freeze(["open", "answered", "claimed", "withdrawn", "closed", "expired", "superseded"]);
 export const QUESTION_TERMINAL_STATES = Object.freeze(["claimed", "withdrawn", "closed", "expired", "superseded"]);
-/** Why a record closed, by state: who withdrew it, what the item did, or the cap. */
-export const QUESTION_CLOSE_CAUSES = Object.freeze({ withdrawn: ["flow", "operator", "policy"], closed: ["merged", "closed", "gone"], expired: ["expiry", "unclaimed"], superseded: ["cap"] });
+/**
+ * Why a record closed, by state: who withdrew it, what the item did, or the cap. `page` (issue #1166): a resident's
+ * question whose block left its living page, withdrawn while open, closed once answered or delivered.
+ */
+export const QUESTION_CLOSE_CAUSES = Object.freeze({ withdrawn: ["flow", "operator", "policy", "page"], closed: ["merged", "closed", "gone", "page"], expired: ["expiry", "unclaimed"], superseded: ["cap"] });
 
 /**
  * A question expires a fixed 30 days after its latest ask; there is no per-trigger timeout. The same span bounds an
@@ -82,6 +112,10 @@ export const QUESTION_RUNS_KEPT = 5;
 
 const ID = /^[a-f0-9]{64}$/;
 const RUN_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+// A console token's name, `consoleAnswerBy`'s rule (TOKEN_NAME_RE): who answered a resident's question, an operator's read.
+const BY = /^[a-z0-9._-]{1,32}$/;
+// A resident page's item (`residentPageItemOf`'s shape, resident-page.mjs), kept on a resident's question as written.
+const PAGE_ITEM = /^[a-z]{2,16}:[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+#[1-9][0-9]{0,9}$/;
 const word = (v, max = 256) => typeof v === "string" && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/u.test(v);
 const instant = (v) => Number.isSafeInteger(v) && v >= 0;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -95,11 +129,28 @@ export function questionItemOf(source) {
 
 const itemTuple = (item) => [item.kind, String(item.repo).toLowerCase(), item.target.type, item.target.number];
 
+/**
+ * The resident a record or an ask is about (issue #1166), `{ resident }`, or null: a resident's name by the worker's name
+ * rule, on a record of the `page` mode only. Beside `questionItemOf`, which knows only items.
+ */
+export function questionResidentOf(source) {
+	return source?.mode === QUESTION_PAGE_MODE && typeof source.resident === "string" && residentNameProblem(source.resident) === null ? { resident: source.resident } : null;
+}
+
 /** The record's id: a digest of the item, the flow and the key, so no attacker text is ever a Valkey key. */
 export function questionId({ kind, repo, target, flow, key }) {
 	const item = questionItemOf({ kind, repo, target });
 	if (!item || !word(flow, 200) || typeof key !== "string" || !QUESTION_KEY_RE.test(key)) return null;
 	return hash(JSON.stringify([...itemTuple(item), flow, key]));
+}
+
+/**
+ * A resident's question's id (issue #1166): a digest of the resident's name and the block's key. Its tuple has three
+ * members where an item's has six, so it can never be an item's id.
+ */
+export function residentQuestionId(name, key) {
+	if (residentNameProblem(name) !== null || typeof key !== "string" || !QUESTION_KEY_RE.test(key)) return null;
+	return hash(JSON.stringify(["resident", name, key]));
 }
 
 /** The set of open ids on an item. */
@@ -109,11 +160,20 @@ export function questionItemKey(source, prefix = QUESTION_PREFIX) {
 }
 
 /**
+ * The subject set of a record or an ask: its item's set (`questionItemKey`), or a resident's (issue #1166), which holds
+ * its open, answered and delivered records, so its holder finds every question it still owes a person or a file.
+ */
+export function questionSubjectKey(source, prefix = QUESTION_PREFIX) {
+	const resident = questionResidentOf(source);
+	return resident ? `${prefix}item:${hash(JSON.stringify(["resident", resident.resident]))}` : questionItemKey(source, prefix);
+}
+
+/**
  * Every key of one store, from its prefix: `run:question:` in every deployment. A test passes its own prefix so its
  * records and its sweep's fleet-wide indexes are its own, never another suite's (the indexes are global by design).
  */
 export function questionKeys(prefix = QUESTION_PREFIX) {
-	return { prefix, recordPrefix: `${prefix}q:`, record: (id) => `${prefix}q:${id}`, item: (source) => questionItemKey(source, prefix), open: `${prefix}open`, due: `${prefix}due`, check: `${prefix}check`, decision: (decisionId) => `${prefix}decision:${hash(String(decisionId))}` };
+	return { prefix, recordPrefix: `${prefix}q:`, record: (id) => `${prefix}q:${id}`, item: (source) => questionSubjectKey(source, prefix), open: `${prefix}open`, due: `${prefix}due`, check: `${prefix}check`, decision: (decisionId) => `${prefix}decision:${hash(String(decisionId))}` };
 }
 
 /**
@@ -128,8 +188,33 @@ export function questionStateForRun(record, asked) {
 	return record.state;
 }
 
+/**
+ * A resident's ask (issue #1166), from its page's `question` block: `{ resident, key, cue, options, choices?, text, item?,
+ * mode: "page", runId, at, worker }`, `runId` the block's normalized digest (64 hex) and `worker` the entry's worker,
+ * whose sweep judges the record's policy. The text is required (a person reads it on the console) and scrubbed as an
+ * answer is. Null for anything else.
+ */
+function normalizedPageAsk(ask) {
+	const subject = questionResidentOf(ask);
+	if (!subject || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options)) return null;
+	if (!ID.test(ask.runId ?? "") || !instant(ask.at) || !questionTextValid(ask.text) || typeof ask.worker !== "string" || !WORKER_NAME_RE.test(ask.worker)) return null;
+	if (ask.item !== undefined && (typeof ask.item !== "string" || !PAGE_ITEM.test(ask.item))) return null;
+	const choices = ask.options === "choice" ? normalizeChoices(ask.choices) : null;
+	if ((ask.options === "choice") !== (choices !== null) || (ask.options !== "choice" && ask.choices !== undefined)) return null;
+	const text = scrubAnswerText(ask.text);
+	if (!questionTextValid(text)) return null;
+	const out = { resident: subject.resident, key: ask.key, cue: ask.cue, options: ask.options, mode: QUESTION_PAGE_MODE, runId: ask.runId, at: ask.at, text, worker: ask.worker, needed: questionRecordVersionFor({ options: ask.options, resident: subject.resident }) };
+	if (choices !== null) {
+		out.choices = normalizeChoices(choices.map((choice) => ({ key: choice.key, label: scrubAnswerText(choice.label) })));
+		if (out.choices === null) return null;
+	}
+	if (ask.item !== undefined) out.item = ask.item;
+	return out;
+}
+
 /** A new ask, held to the contract before it reaches the script. Returns the record's fields, or null. */
 function normalizedAsk(ask) {
+	if (ask?.mode === QUESTION_PAGE_MODE) return normalizedPageAsk(ask);
 	const item = questionItemOf(ask);
 	if (!item || !word(ask?.flow, 200) || typeof ask.key !== "string" || !QUESTION_KEY_RE.test(ask.key) || !QUESTION_CUES.includes(ask.cue) || !QUESTION_OPTIONS.includes(ask.options) || !QUESTION_MODES.includes(ask.mode)) return null;
 	if (!RUN_ID.test(ask.runId ?? "") || !instant(ask.at) || (ask.text !== undefined && !questionTextValid(ask.text))) return null;
@@ -199,9 +284,29 @@ local function claimBy(rec)
 end
 local r, bad = decode(redis.call('GET', KEYS[1]))
 if bad then return {'refused', bad} end
+-- Issue #1166: a write a resident's lease holder makes runs behind that lease (KEYS[6], its value in p.lease), as the
+-- holder's other writes do: a holder that lost its lease changes nothing, however late its write arrives.
+if p.lease ~= nil and redis.call('GET', KEYS[6]) ~= p.lease then return {'refused', 'question-fenced'} end
 if op == 'publish' then
  local role
- if r and r.state == 'open' then
+ local page = p.mode == 'page'
+ if page and r then
+  -- Issue #1166: the same block in any state changes nothing, so the page read every minute writes nothing; only a
+  -- block that left the page (or whose entry stopped asking) and came back opens it again. A changed block asks again.
+  -- The holder's worker is kept on every publish, the record's time to live untouched, since the question sweep's
+  -- policy check is the worker that the record names: a resident moved to another worker is judged there, not by the
+  -- sweep of the worker that first asked.
+  if r.askedRunId == p.runId and r.state ~= 'withdrawn' and r.state ~= 'closed' then
+   if r.worker ~= p.worker then r.worker = p.worker; redis.call('SET', KEYS[1], cjson.encode(r), 'KEEPTTL') end
+   return {'ok', cjson.encode(r), 'unchanged', '[]'}
+  end
+  if r.state == 'open' then
+   r.generation = r.generation + 1; r.askCount = r.askCount + 1; role = 're-asked'
+  else
+   r.generation = r.generation + 1; r.askCount = 1; r.answer = nil; r.closed = nil; r.state = 'open'; r.openedAt = at; role = 'reopened'
+   redis.call('PERSIST', KEYS[1])
+  end
+ elseif r and r.state == 'open' then
   if r.askedRunId == p.runId then return {'ok', cjson.encode(r), 'unchanged', '[]'} end
   r.generation = r.generation + 1; r.askCount = r.askCount + 1; role = 're-asked'
  elseif r and r.state == 'answered' and at < claimBy(r) then
@@ -216,10 +321,14 @@ if op == 'publish' then
  -- without one, so a release reads the same record the same way whatever its latest ask was.
  local needed = tonumber(p.needed) or 1
  if r.version < needed then r.version = needed end
- for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue'}) do r[f] = p[f] end
+ for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
- local runs = {p.runId}
- for _, id in ipairs(r.runs or {}) do if #runs < keep and id ~= p.runId then table.insert(runs, id) end end
+ -- A resident's question names no run: its askedRunId is its block's digest, and no run id is kept.
+ local runs = {}
+ if not page then
+  runs = {p.runId}
+  for _, id in ipairs(r.runs or {}) do if #runs < keep and id ~= p.runId then table.insert(runs, id) end end
+ end
  r.runs = runs
  local superseded = {}
  if role == 'opened' or role == 'reopened' then
@@ -231,7 +340,7 @@ if op == 'publish' then
     if other and other.state == 'open' then
      table.insert(all, other)
      if other.flow == r.flow then table.insert(mine, other) end
-    else redis.call('SREM', KEYS[2], id) end
+    elseif not (other and other.mode == 'page' and (other.state == 'answered' or other.state == 'claimed')) then redis.call('SREM', KEYS[2], id) end
    end
   end
   local function oldest(list) table.sort(list, function(a, b) if a.askedAt == b.askedAt then return a.id < b.id end return a.askedAt < b.askedAt end) end
@@ -261,7 +370,16 @@ if op == 'answer' then
  end
  if r.state ~= 'open' then return {'refused', 'question-closed'} end
  if r.generation ~= p.generation then return {'refused', 'question-stale'} end
- if r.mode ~= 'fresh' then return {'refused', 'question-mode'} end
+ if r.mode ~= 'fresh' and r.mode ~= 'page' then return {'refused', 'question-mode'} end
+ if r.mode == 'page' then
+  -- Issue #1166: a person answers a resident's question on a console, and no tool, forge reply or panel does; it queues
+  -- nothing. Who answered is kept by name for an operator's read. An approve-decline question takes a decision, a
+  -- free-text one its text.
+  if type(p.actor) ~= 'table' or p.actor.kind ~= 'operator' or type(p.by) ~= 'string' or p.by == '' then return {'refused', 'question-actor'} end
+  if r.options == 'approve-decline' and p.decision ~= 'approved' and p.decision ~= 'declined' then return {'refused', 'answer-invalid'} end
+  if r.options ~= 'approve-decline' and p.decision ~= nil and p.decision ~= '' then return {'refused', 'answer-invalid'} end
+  if r.options == 'free-text' and (type(p.text) ~= 'string' or p.text == '') then return {'refused', 'answer-invalid'} end
+ elseif type(p.continuation) ~= 'string' or p.continuation == '' then return {'refused', 'answer-invalid'} end
  -- Issue #1165: a choice question takes one of the choices it lists at this generation, and only it takes a choice.
  local chosen = type(p.choice) == 'string' and p.choice ~= '' and p.choice or nil
  if r.options == 'choice' then
@@ -272,11 +390,23 @@ if op == 'answer' then
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
  if chosen then r.answer.choice = chosen end
+ if r.mode == 'page' then r.answer.by = p.by end
  -- Waiting for its continuation: due at claimBy (then 'unclaimed'), and on the check schedule, where the sweep queues
  -- the continuation again under its own id. The decision key finds the record from the answering job's id on a retry.
+ -- A resident's answer waits for its holder's delivery instead, and stays in the resident's set (issue #1166).
  unindex(r.id); redis.call('ZADD', KEYS[4], r.answer.claimBy, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
+ if r.mode == 'page' then redis.call('SADD', KEYS[2], r.id) end
  if type(p.decisionKey) == 'string' and p.decisionKey ~= '' then redis.call('SET', p.decisionKey, r.id, 'PX', expiry + ttl) end
  save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
+elseif op == 'deliver' then
+ -- Issue #1166: the resident's holder wrote the answer's file (sequence p.seq) into its /inbox: answered to claimed, once,
+ -- behind the lease. A retry with the same file is the same delivery.
+ if r.state == 'claimed' and r.mode == 'page' and r.generation == p.generation and type(r.answer) == 'table' and type(r.answer.delivered) == 'table' and r.answer.delivered.seq == p.seq then return {'ok', cjson.encode(r)} end
+ if p.lease == nil or r.mode ~= 'page' then return {'refused', 'question-mode'} end
+ if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
+ if r.generation ~= p.generation then return {'refused', 'question-stale'} end
+ r.state = 'claimed'; r.answer.claimedAt = at; r.answer.delivered = {seq = p.seq, at = at}
+ unindex(r.id); redis.call('SADD', KEYS[2], r.id); save(KEYS[1], r, true)
 elseif op == 'claim' then
  if r.state == 'claimed' and r.answer and r.answer.continuation == p.jobId then return {'ok', cjson.encode(r)} end
  if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
@@ -291,6 +421,10 @@ elseif op == 'resumed' then
  unindex(r.id); save(KEYS[1], r, true)
 elseif op == 'withdraw' then
  if r.state == 'withdrawn' and r.closed and r.closed.cause == p.cause and (r.closed.by or '') == (p.by or '') then return {'ok', cjson.encode(r)} end
+ -- Issue #1166: a resident's question goes when its block leaves the page (page) or its entry stops asking
+ -- (policy), never by an operator or a flow; and only a resident's question leaves a page.
+ if r.mode == 'page' and p.cause ~= 'page' and p.cause ~= 'policy' then return {'refused', 'question-resident'} end
+ if r.mode ~= 'page' and p.cause == 'page' then return {'refused', 'question-mode'} end
  if p.cause == 'policy' or p.cause == 'operator' then
   -- A changed trigger, or an operator, also ends an ANSWERED record its continuation has not claimed: the sweep then
   -- queues nothing again, and a continuation still queued refuses at its pickup. A claimed record ran: it stays.
@@ -303,7 +437,10 @@ elseif op == 'withdraw' then
  terminal(r, 'withdrawn', p.cause, p.by); save(KEYS[1], r, true)
 elseif op == 'close' then
  if r.state == 'closed' and r.closed and r.closed.cause == p.cause then return {'ok', cjson.encode(r)} end
- if r.state ~= 'open' then return {'refused', 'question-closed'} end
+ if p.cause == 'page' then
+  -- Issue #1166: an answered or delivered resident's question whose block left the page, the answer kept to read.
+  if r.mode ~= 'page' or (r.state ~= 'answered' and r.state ~= 'claimed') then return {'refused', 'question-closed'} end
+ elseif r.state ~= 'open' then return {'refused', 'question-closed'} end
  terminal(r, 'closed', p.cause); save(KEYS[1], r, true)
 elseif op == 'expire' then
  if r.state == 'expired' then return {'ok', cjson.encode(r)} end
@@ -339,7 +476,12 @@ export function exposedQuestion(raw) {
 	if (!record || typeof record !== "object") return null;
 	if (Number.isSafeInteger(record.version) && record.version > QUESTION_RECORD_VERSION) return { newer: true, id: ID.test(record.id ?? "") ? record.id : null };
 	// A version below what the record's own content needs was not written by this build's publish (issue #1165).
-	if (!Number.isSafeInteger(record.version) || record.version < questionRecordVersionFor(record) || !ID.test(record.id ?? "") || !QUESTION_STATES.includes(record.state) || !questionItemOf(record) || !word(record.flow, 200) || !QUESTION_KEY_RE.test(record.key ?? "") || !QUESTION_CUES.includes(record.cue) || !QUESTION_OPTIONS.includes(record.options) || !QUESTION_MODES.includes(record.mode)) return null;
+	if (!Number.isSafeInteger(record.version) || record.version < questionRecordVersionFor(record) || !ID.test(record.id ?? "") || !QUESTION_STATES.includes(record.state) || !QUESTION_KEY_RE.test(record.key ?? "") || !QUESTION_CUES.includes(record.cue) || !QUESTION_OPTIONS.includes(record.options) || !QUESTION_RECORD_MODES.includes(record.mode)) return null;
+	// Issue #1166: a resident's question has a resident and none of an item's fields; every other record an item and a flow.
+	if (record.mode === QUESTION_PAGE_MODE) {
+		if (!questionResidentOf(record) || record.kind !== undefined || record.flow !== undefined || (record.item !== undefined && (typeof record.item !== "string" || !PAGE_ITEM.test(record.item)))) return null;
+		if (record.answer?.by !== undefined && (typeof record.answer.by !== "string" || !BY.test(record.answer.by))) return null;
+	} else if (!questionItemOf(record) || !word(record.flow, 200) || record.resident !== undefined) return null;
 	if (!Number.isSafeInteger(record.generation) || record.generation < 1 || !Number.isSafeInteger(record.askCount) || record.askCount < 1 || !RUN_ID.test(record.askedRunId ?? "") || !instant(record.askedAt) || !instant(record.expiresAt)) return null;
 	// Issue #1165: a choice record's choices as the contract holds them, its answer one of them; no other record has either.
 	const choices = record.options === "choice" ? normalizeChoices(record.choices) : null;
@@ -365,6 +507,17 @@ export function exposedQuestion(raw) {
  */
 export function publicQuestion(record) {
 	if (!record || record.newer === true) return record?.newer === true ? { newer: true, id: record.id ?? null } : null;
+	// Issue #1166: a resident's question by its resident's name, with no item, no run and no words: when its answer
+	// reached the resident's /inbox (`delivered`), never who answered or what.
+	if (record.mode === QUESTION_PAGE_MODE) {
+		return {
+			id: record.id, state: record.state, mode: record.mode, resident: record.resident, cue: record.cue, options: record.options,
+			...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
+			generation: record.generation, askCount: record.askCount, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, runs: [],
+			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
+			...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
+		};
+	}
 	return {
 		id: record.id, state: record.state, mode: record.mode, kind: record.kind, repo: record.repo, target: { ...record.target }, flow: record.flow, cue: record.cue, options: record.options,
 		...(Array.isArray(record.choices) ? { choiceKeys: record.choices.map((choice) => choice.key) } : {}),
@@ -384,6 +537,29 @@ export function questionChoicesOf(record) {
 	return choices === null ? null : choices.map((choice) => ({ ...choice }));
 }
 
+/**
+ * A resident's question's words as an operator reads them (issue #1166), or null for any other record: the question,
+ * its item, its choices with their labels and, once answered, who answered it (the console token's name), when, and
+ * what: the decision, the choice or the text, and when it reached the resident's /inbox (`deliveredAt`). Never a
+ * viewer's, an agent's or a log's.
+ */
+export function residentQuestionWordsOf(record) {
+	if (!record || record.newer === true || record.mode !== QUESTION_PAGE_MODE) return null;
+	const a = record.answer;
+	return {
+		resident: record.resident,
+		text: typeof record.text === "string" ? record.text : null,
+		item: typeof record.item === "string" ? record.item : null,
+		choices: questionChoicesOf(record),
+		answer: a ? { by: typeof a.by === "string" ? a.by : null, at: a.at ?? null, decision: a.decision ?? null, choice: a.choice ?? null, text: typeof a.text === "string" ? a.text : "", deliveredAt: Number.isSafeInteger(a.delivered?.at) ? a.delivered.at : null } : null,
+	};
+}
+
+/** A lease's fence as the store takes it, `{ key, value }` (the resident lease's `key` and `value()`), or null. */
+function fenceOf(fence) {
+	return fence && typeof fence.key === "string" && fence.key !== "" && fence.key.length <= 200 && typeof fence.value === "string" && fence.value !== "" && fence.value.length <= 200 ? { key: fence.key, value: fence.value } : null;
+}
+
 /** Methods return `{ ok, ... }`, `{ refused }` or `{ error }` (a code only, never a value). */
 export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUESTION_PREFIX } = {}) {
 	const keys = questionKeys(prefix);
@@ -401,7 +577,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		const at = now();
 		return instant(at) ? at : null;
 	};
-	const run = (op, id, item, payload) => redis.eval(SCRIPT, 5, recordKey(id), keys.item(item), keys.open, keys.due, keys.check, op, String(clock()), JSON.stringify(payload ?? {}), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT));
+	// Issue #1166: a resident's holder hands its lease's fence (`fenceOf`), checked in the same script as the move.
+	const run = (op, id, item, payload, fence = null) => redis.eval(SCRIPT, fence ? 6 : 5, recordKey(id), keys.item(item), keys.open, keys.due, keys.check, ...(fence ? [fence.key] : []), op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT));
 	const decode = (result) => {
 		if (!Array.isArray(result) || result[0] !== "ok") return { refused: typeof result?.[1] === "string" ? result[1] : "state-invalid" };
 		const record = exposedQuestion(result[1]);
@@ -416,23 +593,28 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		return record ? { ok: true, record } : { refused: "state-invalid" };
 	});
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
-	const move = (op, id, payload) => safe(async () => {
+	const move = (op, id, payload, fence = null) => safe(async () => {
 		const got = await read(id);
 		if (!got.ok) return got;
 		if (got.newer) return { refused: "question-newer" };
 		if (!got.record) return { refused: "question-missing" };
 		if (clock() === null) return { refused: "clock-invalid" };
-		return decode(await run(op, id, got.record, payload));
+		return decode(await run(op, id, got.record, payload, fence));
 	});
 	return {
 		read,
-		/** Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept. */
-		publish: (ask) => safe(async () => {
+		/**
+		 * Publish an ask: `{ ok, record, role, superseded }`, role one of opened, reopened, re-asked, unchanged, kept. A
+		 * resident's ask (issue #1166, mode `page`) comes from its holder with its lease's `fence`, and is refused without one.
+		 */
+		publish: (ask, { fence = null } = {}) => safe(async () => {
 			const fields = normalizedAsk(ask);
 			if (!fields) return { refused: "question-invalid" };
-			const id = questionId(fields);
+			const page = fields.mode === QUESTION_PAGE_MODE;
+			if (page && fenceOf(fence) === null) return { refused: "question-fenced" };
+			const id = page ? residentQuestionId(fields.resident, fields.key) : questionId(fields);
 			if (clock() === null) return { refused: "clock-invalid" };
-			const result = await run("publish", id, fields, { ...fields, id });
+			const result = await run("publish", id, fields, { ...fields, id }, page ? fenceOf(fence) : null);
 			const out = decode(result);
 			if (!out.ok) return out;
 			let superseded = [];
@@ -445,9 +627,22 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one
 		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation), else text alone.
 		 */
-		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", continuation } = {}) => {
-			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || !RUN_ID.test(continuation ?? "") || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
-			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), continuation, decisionKey: keys.decision(decisionId) });
+		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", continuation = null, by = null } = {}) => {
+			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
+			// Issue #1166: a resident's question takes `by` (the console token's name) and no continuation, and queues
+			// nothing; the script refuses a fresh record without a continuation and a resident's from anyone but an operator.
+			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}) });
+		},
+		/**
+		 * Issue #1166: a resident's answer reached its /inbox as the file of sequence `seq`: answered to claimed, behind the
+		 * holder's lease (`fence`). `{ ok, record }`; `{ refused: "question-fenced" }` for a lease no longer held, and a
+		 * record that moved since it was read (asked again, closed) is refused as the store's other moves are.
+		 */
+		deliver: ({ id, generation, seq, fence = null } = {}) => {
+			if (!Number.isSafeInteger(generation) || generation < 1 || !Number.isSafeInteger(seq) || seq < 1 || seq > 999_999) return Promise.resolve({ refused: "deliver-invalid" });
+			const fenced = fenceOf(fence);
+			if (fenced === null) return Promise.resolve({ refused: "question-fenced" });
+			return move("deliver", id, { generation, seq }, fenced);
 		},
 		/**
 		 * The record a job already answered (`answer.decisionId === decisionId`), found by the answering job's id even though
@@ -464,11 +659,17 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 		claim: ({ id, generation, jobId } = {}) => Number.isSafeInteger(generation) && RUN_ID.test(jobId ?? "") ? move("claim", id, { generation, jobId }) : Promise.resolve({ refused: "job-invalid" }),
 		resumed: ({ id, askedRunId, runId } = {}) => RUN_ID.test(askedRunId ?? "") && RUN_ID.test(runId ?? "") ? move("resumed", id, { askedRunId, runId }) : Promise.resolve({ refused: "job-invalid" }),
-		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null } = {}) => {
+		/** `fence` (issue #1166): a resident's holder's lease, behind which its `page` and `policy` withdrawals run. */
+		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null } = {}) => {
 			if (!QUESTION_CLOSE_CAUSES.withdrawn.includes(cause) || typeof by !== "string" || by.length > 200 || (cause === "flow" && (!word(flow, 200) || !instant(startedAt))) || (generation !== null && !Number.isSafeInteger(generation))) return Promise.resolve({ refused: "withdraw-invalid" });
-			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}) });
+			if (cause === "page" && fenceOf(fence) === null) return Promise.resolve({ refused: "question-fenced" });
+			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}) }, fenceOf(fence));
 		},
-		close: ({ id, cause } = {}) => QUESTION_CLOSE_CAUSES.closed.includes(cause) ? move("close", id, { cause }) : Promise.resolve({ refused: "close-invalid" }),
+		close: ({ id, cause, fence = null } = {}) => {
+			if (!QUESTION_CLOSE_CAUSES.closed.includes(cause)) return Promise.resolve({ refused: "close-invalid" });
+			if (cause === "page" && fenceOf(fence) === null) return Promise.resolve({ refused: "question-fenced" });
+			return move("close", id, { cause }, fenceOf(fence));
+		},
 		expire: (id) => move("expire", id, {}),
 		checked: (id) => move("checked", id, {}),
 		/** The open records on an item, newest ask first. A record this build cannot read is skipped, never counted as none. */
@@ -485,6 +686,27 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			}
 			records.sort((a, b) => b.askedAt - a.askedAt || (a.id < b.id ? -1 : 1));
 			return { ok: true, records, unreadable };
+		}),
+		/**
+		 * Issue #1166: a resident's open, answered and delivered questions, read off its subject set (at most `limit` ids):
+		 * `{ ok, records, unreadable, complete }`, `unreadable` counting the records this build could not read (a newer one
+		 * among them), never counted as none, and `complete` false where the set held more ids than were read. A record gone
+		 * or in another state is left out.
+		 */
+		onResident: (name, { limit = 32 } = {}) => safe(async () => {
+			const key = residentNameProblem(name) === null ? keys.item({ mode: QUESTION_PAGE_MODE, resident: name }) : null;
+			if (!key || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "resident-invalid" };
+			const all = (await redis.smembers(key)).filter((id) => ID.test(id)).sort();
+			const ids = all.slice(0, limit);
+			const records = [];
+			let unreadable = 0;
+			for (const id of ids) {
+				const got = await read(id);
+				if (got.ok && got.record && got.record.mode === QUESTION_PAGE_MODE && got.record.resident === name && ["open", "answered", "claimed"].includes(got.record.state)) records.push(got.record);
+				else if (!got.ok || got.newer) unreadable++;
+			}
+			records.sort((a, b) => a.askedAt - b.askedAt || (a.id < b.id ? -1 : 1));
+			return { ok: true, records, unreadable, complete: all.length <= limit };
 		}),
 		/**
 		 * Several records by id in one read (the console's): `{ ok, records }`, a Map of id to the record, `{ newer: true }`
@@ -522,7 +744,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 				const got = await read(id);
 				if (!got.ok || got.newer) { unreadable++; continue; }
 				const record = got.record;
-				if (!record || record.state !== "open" || String(itemName(record)).toLowerCase() !== name.toLowerCase()) continue;
+				// Issue #1166: a resident's question is on no item, so no item name ever names it.
+				if (!record || record.state !== "open" || record.mode === QUESTION_PAGE_MODE || String(itemName(record)).toLowerCase() !== name.toLowerCase()) continue;
 				const shown = publicQuestion(record);
 				questions.push({ id: shown.id, state: shown.state, mode: shown.mode, cue: shown.cue, options: shown.options, flow: shown.flow, generation: shown.generation, askCount: shown.askCount, askedRunId: shown.askedRunId, askedAt: shown.askedAt, expiresAt: shown.expiresAt });
 			}

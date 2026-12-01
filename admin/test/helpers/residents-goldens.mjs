@@ -172,10 +172,15 @@ async function draw(page, { role = "operator", name = "triage", read = RESIDENTS
   return String(result.html);
 }
 
+/** Issue #1166: a resident's open question as the snapshot's parked rows carry it (`readParkedRuns`). */
+const askedRow = (name, id) => ({ target: null, kind: null, jobId: null, resident: name, project: null, parkedAt: NOW - 12 * MIN, ageMs: 12 * MIN, answered: false, chainCount: null, question: { id: id.repeat(64), state: "open", resident: name, runs: [], mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", askCount: 1, generation: 1, askedRunId: "d".repeat(64), askedAt: NOW - 12 * MIN, firstAskedAt: NOW - 12 * MIN, expiresAt: NOW + 30 * 24 * HOUR } });
+
 export const RESIDENTS_DRAW = Object.freeze({
   "residents.operator": () => draw("residents"),
   "residents.viewer": () => draw("residents", { role: "viewer" }),
   "residents-needs.operator": () => draw("residents", { read: NEEDS_READ }),
+  // Issue #1166: Needs a look with a resident that asks two questions on its page, beside the crash loop and the refusal.
+  "residents-question.operator": () => draw("residents", { read: NEEDS_READ, over: { parked: [askedRow("labeler", "e"), askedRow("labeler", "f")] } }),
   // Valkey did not answer every read: each row it could not read is "Not known", said once, never "not started yet".
   "residents-unknown.operator": () => draw("residents", { read: { residents: [], unreadable: "ETIMEDOUT" } }),
   "residents-none.operator": () => draw("residents", { file: { version: 14, triggers: [], residents: {} } }),

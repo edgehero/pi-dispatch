@@ -82,6 +82,13 @@
  * judged and published as `resident:page:<name>` on each of those reads, a refusal keeping the last good page, and the
  * key is deleted behind the fence when the entry or its `pages` goes.
  *
+ * QUESTIONS (issue #1166, an entry with `pages.questions`, `questions`): its inbox folder is made at each start (and never
+ * removed) and mounted read-only at `/inbox`. A page judged with its `question` blocks is synced to their records behind
+ * the lease (`questions.sync`) whenever it changed, before it is published; every tick while the container runs, and
+ * right before each start, the answers a person gave are written into that folder and claimed (`questions.deliver`), so
+ * a stopped resident's answer waits for its next start. An entry that stops asking, or goes, has its open and answered
+ * records withdrawn (`questions.withdrawAll`, cause `policy`), once per slot, before its page is deleted.
+ *
  * THE BOOT SWEEP (`sweepVenue`), from the first tick, before any lease is taken, whether or not this worker serves a
  * resident: every container and network in the resident namespace on each venue (anchored, so no `pi-job-` or
  * `pi-sandbox-` name). A container lives on ONE host's runtime, so a name whose lease another process on THIS host holds
@@ -103,7 +110,7 @@ import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
 import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
-import { judgeResidentPage, RESIDENT_PAGE_TOO_BIG } from "./resident-page.mjs";
+import { judgeResidentPage, RESIDENT_PAGE_TOO_BIG, residentPageQuestions } from "./resident-page.mjs";
 import { RESIDENT_PAGES_READ_MS } from "./resident-pages.mjs";
 import { RESIDENT_HOLD_SPENT_REASON, residentDayOf } from "./resident-segments.mjs";
 import { residentEntryDigest, residentPaths } from "./residents.mjs";
@@ -140,6 +147,12 @@ export const RESIDENT_FENCE_GRACE_S = 5;
 export const RESIDENT_SWEEP_SAY_MS = 60_000;
 /** The bound on the kill switch's read: an answer later than this reads as unreadable, and nothing starts. */
 export const RESIDENT_KILL_SWITCH_BOUND_MS = 2_000;
+/**
+ * How often a running resident's page questions are synced again while its page stays the same (issue #1166): a record
+ * whose life ended (expired, or delivered and kept its time) while its block stayed on the page is asked again within
+ * this, and on an unchanged record the sync writes nothing.
+ */
+export const RESIDENT_QUESTIONS_RESYNC_MS = 3_600_000;
 /**
  * The verified exit line's reason for a planned end the runner makes on its own (`INT-RUNNER-EXIT-CODE-PROTOCOL`): a spent
  * hold (code 2, the spend build's), never a crash or an `exit-2` stop. resident-segments.mjs's, whose settle marks the day.
@@ -279,13 +292,15 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   pages         `makeResidentPagesRuntime`'s (`read(entry, { secretValues })`), or null: an entry's `pages` folder is
  *                 made and mounted either way, and read only with it (issue #1162); its answer's `page` is the living
  *                 page, published through `state.writePage`, `state.refusePage` and deleted by `state.clearPage` (#1164)
+ *   questions     `makeResidentQuestions`'s (`sync`, `deliver`, `withdrawAll`), or null: an entry's inbox folder is made and
+ *                 mounted either way, and its page's questions are kept and answered only with it (issue #1166)
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
  *   now, timers, fs, log  seams; `monotonic` the clock the duplicate-name note times a holder by (issue #1153), never
  *                 stepped as the wall clock may be
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, questions = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -338,8 +353,10 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			return;
 		}
 		slot.pageUnread = null;
+		// Issue #1166: a `question` block is the page's only where its entry asks questions.
+		const asks = slot.entry?.pages?.questions === true;
 		// A page past the limit was never read: its refusal is the reader's word (`page-too-big`), and a page's, not a start's.
-		const judged = file.tooBig ? { refused: RESIDENT_PAGE_TOO_BIG } : judgeResidentPage(file.bytes, { secretValues });
+		const judged = file.tooBig ? { refused: RESIDENT_PAGE_TOO_BIG } : judgeResidentPage(file.bytes, { secretValues, questions: asks });
 		const at = iso(now());
 		try {
 			// The key lives 35 days from its last write. Once that write is a day old, what was published is forgotten here,
@@ -356,6 +373,16 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				return;
 			}
 			const sha = createHash("sha256").update(JSON.stringify(judged.page)).digest("hex");
+			// Issue #1166: its questions to their records, behind the fence, whenever the page changed since the last sync
+			// that took (kept apart from the page's own write, so a sync that failed is tried again on the next read), and
+			// at least hourly on an unchanged page, so a block whose record's life ended asks again.
+			if (asks && questions !== null && (slot.questionsSynced !== sha || now() - slot.questionsSyncedAt >= RESIDENT_QUESTIONS_RESYNC_MS) && held(slot)) {
+				const synced = await questions.sync({ name: slot.name, lease: slot.lease, worker: workerName, questions: residentPageQuestions(judged.page) });
+				if (synced?.fenced !== true && synced?.failed === 0) {
+					slot.questionsSynced = sha;
+					slot.questionsSyncedAt = now();
+				} else if (synced?.failed) log("resident_questions_unsynced", { name: slot.name, code: typeof synced.failed === "string" ? synced.failed : "partial" });
+			}
 			if ((slot.pagePublished?.sha === sha && !slot.pagePublished.refusal) || !held(slot)) return;
 			const out = await state.writePage(slot.lease, slot.name, { page: judged.page, head: judged.head, sha, at });
 			if (out?.ok) slot.pagePublished = { sha, refusal: null, writtenAt: now() };
@@ -377,6 +404,40 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			}
 		} catch (err) {
 			log("resident_page_unwritten", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/**
+	 * Issue #1166: the answers a person gave this resident's questions, into its `/inbox` and claimed, behind the fence
+	 * (`questions.deliver`, which asks `held` again before each file). Never a throw.
+	 */
+	const deliverAnswers = async (slot) => {
+		if (questions === null || slot.entry?.pages?.questions !== true || !held(slot)) return;
+		try {
+			await questions.deliver({ name: slot.name, lease: slot.lease, held: () => held(slot) });
+		} catch (err) {
+			log("resident_answers_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/**
+	 * Issue #1166: the entry stopped asking questions, or went: its open and answered records withdrawn behind the fence
+	 * (`questions.withdrawAll`, cause `policy`), once per slot until it asks again. Never a throw.
+	 */
+	const withdrawQuestions = async (slot) => {
+		if (questions === null || !held(slot)) return;
+		try {
+			const out = await questions.withdrawAll({ name: slot.name, lease: slot.lease });
+			if (out?.fenced !== true && out?.failed === 0) slot.questionsWithdrawn = true;
+		} catch (err) {
+			log("resident_questions_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+	};
+	/** Whether the block still holds `name` for another worker (moved, not removed); false where it cannot be read. */
+	const movedAway = (name) => {
+		try {
+			const entry = entriesNow()?.[name];
+			return entry !== undefined && entry !== null && entry.worker !== workerName;
+		} catch {
+			return false;
 		}
 	};
 	/** name -> slot: what this worker knows of one resident it serves. */
@@ -402,7 +463,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, pagePublished: null, pageCleared: false, pageUnread: null, questionsSynced: null, questionsSyncedAt: 0, questionsWithdrawn: false, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -661,6 +722,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			// Another holder may have written the page meanwhile: nothing published by this process is taken as stored.
 			slot.pagePublished = null;
 			slot.pageCleared = false;
+			// Nor its questions (issue #1166): the next read syncs them again, and a policy withdraw is asked again.
+			slot.questionsSynced = null;
+			slot.questionsWithdrawn = false;
 			return true;
 		}
 		if (answer.unreadable) set(slot, "refused", "lease-unreadable");
@@ -897,13 +961,17 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		}
 		const paths = residentPaths(residentsDir, slot.name);
 		try {
-			// Issue #1162: the pages outlet too, kept across restarts (nothing removes it at a stop), for an entry with `pages`.
-			for (const dir of [paths.dir, paths.heartbeat, paths.feed, ...(entry.pages ? [paths.pages] : [])]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			// Issue #1162: the pages outlet too, kept across restarts (nothing removes it at a stop), for an entry with `pages`,
+			// and its inbox (issue #1166) for an entry that asks questions, likewise.
+			for (const dir of [paths.dir, paths.heartbeat, paths.feed, ...(entry.pages ? [paths.pages] : []), ...(entry.pages?.questions === true ? [paths.inbox] : [])]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 			// A beat from the last container never counts for this one.
 			fs.rmSync(paths.beat, { force: true });
 		} catch {
 			return refuse(slot, "residents-dir-unwritable", t);
 		}
+		// Issue #1166: the answers that waited while it was stopped, in its /inbox before its container starts. Free, so
+		// before anything that reserves; a refused start later leaves them there for the next.
+		await deliverAnswers(slot);
 		// The model side: keys, models file and the reservation, before anything is made for the container.
 		if (!held(slot)) return;
 		const money = entry.side === "model" ? await prepareMoney(slot, entry, t) : null;
@@ -1084,9 +1152,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			return;
 		}
 		if (entry === null) {
-			// Removed from the block, or moved to another worker: stopped, its page deleted (issue #1164), the lease given
+			// Removed from the block, or moved to another worker: stopped, its questions withdrawn where it was removed (issue
+			// #1166: one moved keeps them, for the worker that runs it now) and its page deleted (issue #1164), the lease given
 			// up, the slot forgotten.
 			if (slot.run !== null) await stopRun(slot, "entry-removed");
+			if (!slot.questionsWithdrawn && !movedAway(slot.name)) await withdrawQuestions(slot);
 			await clearPage(slot);
 			await release(slot);
 			slots.delete(slot.name);
@@ -1111,6 +1181,13 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			return;
 		}
 		if (!(await takeLease(slot))) return;
+		// Issue #1166: an entry that asks no questions has none open; one left by an earlier entry or holder is withdrawn,
+		// once, and asked again from its page once the entry asks again.
+		if (entry.pages?.questions !== true && !slot.questionsWithdrawn) await withdrawQuestions(slot);
+		else if (entry.pages?.questions === true && slot.questionsWithdrawn) {
+			slot.questionsWithdrawn = false;
+			slot.questionsSynced = null;
+		}
 		// Issue #1164: an entry without `pages` has no page; one left by an earlier entry or holder is deleted, once.
 		if (!entry.pages && !slot.pageCleared) await clearPage(slot);
 		else if (entry.pages) slot.pageCleared = false;
@@ -1177,6 +1254,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 						slot.pagesReadAt = t;
 						await readPages(slot, entry, run);
 					}
+					// Issue #1166: every tick, the answers a person gave since, into its /inbox.
+					await deliverAnswers(slot);
 					if (held(slot)) feedFilter?.sync(entry);
 					if (slot.run === run) set(slot, "running", run.keyless ? "hold-spent" : null);
 				}

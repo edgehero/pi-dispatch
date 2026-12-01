@@ -1711,9 +1711,12 @@ const jobActions = [
     // itself spends nothing. The question is named by its record's id and the generation the page drew: a question asked
     // again since refuses, so a person never answers a version they did not see. The text is in the preview alone; the
     // audit row carries its sha256 (`afterDigest`).
+    // Issue #1166: a resident's question is answered on its record and queues nothing, so its preview says `free`, which
+    // this action alone opts into (`mayBeFree`): its confirm is then not drawn as a paid act, and its button not as one.
     name: "question-answer",
     kind: "question-answer",
     paid: true,
+    mayBeFree: true,
     bulk: false,
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
@@ -1725,6 +1728,20 @@ const jobActions = [
       const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), by: ctx.session.name, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      if (typeof p.resident === "string") {
+        // Issue #1166: the answer as the resident's file will carry it, its words in the preview alone.
+        const said = p.choice ? `/choose ${p.choice.key}` : p.decision === "approved" ? "/approve" : p.decision === "declined" ? `/decline${p.text ? ` ${p.text}` : ""}` : p.text;
+        const verb = p.choice ? `Choose "${p.choice.label}" (${p.choice.key}) for` : p.decision === "approved" ? "Approve" : p.decision === "declined" ? "Decline" : "Answer";
+        return {
+          target: p.id,
+          payload: { plan: p },
+          reserve: null,
+          free: true,
+          afterDigest: sha256(said),
+          summary: [`${verb} the question resident ${p.resident} asked on its page, as ${ctx.session.name}`, `The answer reaches ${p.resident} as a file in its read-only /inbox, written by its own worker: within seconds while it runs, or when it next starts.`, "It starts no run and spends nothing."],
+          ...(p.text ? { diff: textHtml(p.text) } : {}),
+        };
+      }
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       return {
         target: p.id,
@@ -2275,6 +2292,7 @@ export const UNDO_SENTENCES = Object.freeze({
   cancelledQueued: "The job leaves its queue before it starts; a redelivery of the same event, or its trigger's next fire, queues it again.",
   removed: "The queue's copy is gone; the run records its attempts wrote stay.",
   answer: "The answer is queued, and the worker posts it once the job passes its checks.",
+  residentAnswer: "The resident's own worker writes the answer into its /inbox, while it runs or at its next start; no run starts, so there is nothing to cancel.",
   withdrawn: "Send the message again if you still mean it.",
   questionWithdrawn: "The flow opens the question again the next time it asks it.",
   allocation: "Revert it from the allocation history, which keeps the split before it.",
@@ -2626,7 +2644,8 @@ const WRITE_RULES = {
     confirmLabel: (out) => paidLabel("Re-run", out.reserve),
     done: (out) => `Queued a re-run of ${out.target}`,
   },
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered question ${String(out.target).slice(0, 12)}` },
+  // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, undo: (out) => (out.free === true ? UNDO_SENTENCES.residentAnswer : UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => `Answered question ${String(out.target).slice(0, 12)}` },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew question ${String(out.target).slice(0, 12)}` },
   "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered parked run ${out.target}` },
   steer: {
@@ -3284,6 +3303,7 @@ export async function previewAction(ctx, action) {
   const expiresAt = Number.isSafeInteger(issued?.expiresAt) ? issued.expiresAt : null;
   if (typeof out.onDiscard === "function" && actx.signal) actx.signal.addEventListener("abort", () => deps.tickets.cancel?.({ sessionId: session.id, action: action.name, ticket: issued.ticket }), { once: true });
   const summary = session.role === "agent" ? [meta.title, judged.policy.reason] : out.summary ?? [];
+  const paid = previewPaid(action, out);
   const confirmLabel = String(action.confirmLabel(out));
   // The bar's lines: the action's own markup of them where it has one (`barLines`: a change's values in bold), else the
   // summary's. A blank line is a paragraph break in the TUI's dialog, which a list has no use for, so none is drawn.
@@ -3293,7 +3313,7 @@ export async function previewAction(ctx, action) {
     action: action.name,
     kind: action.kind,
     agent: judged.policy,
-    paid: Boolean(action.paid),
+    paid,
     summary,
     reserve: out.reserve ?? null,
     targets: session.role === "agent" ? agentReadProjection(out.targets ?? null) : out.targets ?? null,
@@ -3305,8 +3325,17 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, lines, reserve: reserveText(out.reserve), diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid: Boolean(action.paid), danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, lines, reserve: reserveText(out.reserve), diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps) })}`),
   });
+}
+
+/**
+ * Whether a preview's confirm is a paid act (issue #1166): its action's `paid`, unless the preview says `free` and the
+ * action opts in to that (`mayBeFree`, `question-answer` alone: a resident's question queues nothing). Said by an action
+ * that does not opt in, `free` changes nothing: the confirm stays as its action is.
+ */
+export function previewPaid(action, out) {
+  return Boolean(action?.paid) && !(out?.free === true && action?.mayBeFree === true);
 }
 
 /** Cancel is guarded like a confirm but releases only its author's private preview. */

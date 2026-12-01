@@ -108,7 +108,7 @@ import { dataUnread } from "./panels/common.mjs";
 import { STREAM_SHUTDOWN, streamEndOf } from "./session-ends.mjs";
 import { transcriptEntryHtml, transcriptEntryJson } from "./transcript.mjs";
 import { agentReadProjection, agentReasonToken } from "../agent-read.mjs";
-import { agentResidents, residentsForRole } from "../residents-view.mjs";
+import { agentResidents, residentNameRefusal, residentsForRole } from "../residents-view.mjs";
 
 /**
  * `pageMinMs`: pages whose data is read at most once per that many ms, however often the loop ticks. The runs page
@@ -965,7 +965,8 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     // terminal chat can open the run, or answer it through the `parked-answer` action, without a second lookup.
     // Issue #917: and the question a row stands for, by its public facts alone (its record's id, state, mode, cue and ask
     // count, never the question or an answer), only on a row that has one.
-    parked: (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ target: str(p?.target), kind: str(p?.kind), jobId: typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId) ? p.jobId : null, ageMs: num(p?.ageMs), chainCount: num(p?.chainCount), ...(questionFactOf(p?.question) ? { question: questionFactOf(p.question) } : {}) })),
+    // Issue #1166: a resident's question by its resident's name, on a row with no item or run.
+    parked: (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ target: str(p?.target), kind: str(p?.kind), jobId: typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId) ? p.jobId : null, ...(typeof p?.resident === "string" && residentNameRefusal(p.resident) === null ? { resident: p.resident } : {}), ageMs: num(p?.ageMs), chainCount: num(p?.chainCount), ...(questionFactOf(p?.question) ? { question: questionFactOf(p.question) } : {}) })),
     // True when the parked list could not be read: `parked: []` then means "unknown", never "nobody is waiting".
     parkedUnknown: Boolean(s.parkedUnreachable),
     failures24h: num(s.failures24h),

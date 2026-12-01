@@ -112,6 +112,7 @@ import {
   overviewWaitlists,
   parkedCheckRows,
   parkedChoiceIds,
+  parkedResidentIds,
   parkedQuestions,
   runChain, runHeadline, runRecord, runRest, runTranscriptState, runTerminal, runActionsPanel, runSandbox, runSecrets, runModels, runTail, runRecovery, runWhy, runHost, runViewer,
   runChat,
@@ -1448,8 +1449,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1165: the labels of the open choice questions Parked lists, for an operator's buttons alone (`formsDrawn`,
     // the planner checks' rule): a label is model text, and a viewer's or a read-only console's load never holds one.
     // One read of the store, made only where such a question is listed; a read that fails draws the buttons by key.
+    // Issue #1166: and a resident's question's own words, in the same read, on the same terms.
     if (!reads.includes("questionChoices") || !data.snapshot || !formsDrawn(who) || typeof deps.fleet?.questionChoices !== "function") return;
-    const ids = parkedChoiceIds(data.snapshot);
+    const ids = [...new Set([...parkedChoiceIds(data.snapshot), ...parkedResidentIds(data.snapshot)])];
     if (ids.length > 0) data.questionChoices = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
   };
   const parkedCountRead = async () => {

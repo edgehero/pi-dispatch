@@ -39,7 +39,7 @@ import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, d
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, formatMicros } from "@edgehero/pi-dispatch/money";
-import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { questionRecordOf, modelRolesTelemetryOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
@@ -6492,9 +6492,11 @@ export function createFleetReader(
       // shared verdict `parkedVerdictOf` reads, so the inbox and the Chat panel decide alike), and `answering` the same
       // read as the job's id, false (the scan saw everything and found none), or null (unknown: partial or unreadable).
       // Issue #917: a fresh-mode question is answered by binding a reply to its record, never by whatever job is queued on
-      // its item, so it is not scanned: its row is never marked "answering" by an unrelated job.
-      const scanned = fold.parked.filter((p) => p?.question?.mode !== "fresh");
-      for (const p of fold.parked) if (p?.question?.mode === "fresh") p.answering = false;
+      // its item, so it is not scanned: its row is never marked "answering" by an unrelated job. Issue #1166: nor is a
+      // resident's question, which has no item at all.
+      const onRecord = (p) => p?.question?.mode === "fresh" || p?.question?.mode === "page";
+      const scanned = fold.parked.filter((p) => !onRecord(p));
+      for (const p of fold.parked) if (onRecord(p)) p.answering = false;
       if (scanned.length > 0) {
         const parkKey = scanned.map((p) => `${p.kind}\u0000${p.target}\u0000${p.jobId}`).join("\n");
         if (!parkedPending || parkedPending.key !== parkKey || nowMs < parkedPending.at || nowMs >= parkedPending.until) {
@@ -6940,6 +6942,8 @@ export function createFleetReader(
         if (!got.record) return { question: null };
         const view = questionViewOf(publicQuestion(got.record));
         const choices = withText ? questionChoicesOf(got.record) : null;
+        // Issue #1166: a resident's question has no item or flow; no run record names one, and this read never makes one up.
+        if (got.record.mode === "page") return { question: { ...view, kind: null, target: null, flow: null, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
         return { question: { ...view, kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
       } catch {
         return { unreachable: true };
@@ -6947,21 +6951,27 @@ export function createFleetReader(
     },
     /**
      * Issue #1165: the choices, with their labels, of the choice questions `ids` names, for an operator's Parked buttons:
-     * `{ choices }`, an object of id to `[{ key, label }]` (a record gone, of a newer release or of another option is
-     * left out), or `{ unreachable: true }`. One read of the store, at most OPEN_QUESTIONS_MAX ids. Never throws.
+     * `{ choices, words }`, `choices` an object of id to `[{ key, label }]` (a record gone, of a newer release or of
+     * another option is left out), or `{ unreachable: true }`. One read of the store, at most OPEN_QUESTIONS_MAX ids.
+     * Issue #1166: `words` holds each resident's question's own words among them, id to `{ text, item }`, which an
+     * operator reads on Parked (a resident's question is asked on its living page, with no run page to read it on).
+     * Never throws.
      */
     async questionChoices(ids) {
       const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, OPEN_QUESTIONS_MAX);
-      if (wanted.length === 0) return { choices: {} };
+      if (wanted.length === 0) return { choices: {}, words: {} };
       try {
         const got = await withTimeout(makeQuestionStore({ redis }).readMany(wanted), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
         if (!got?.ok) return { unreachable: true };
         const choices = {};
+        const words = {};
         for (const [id, record] of got.records) {
           const listed = questionChoicesOf(record);
           if (listed !== null) choices[id] = listed;
+          const resident = residentQuestionWordsOf(record);
+          if (resident !== null) words[id] = { text: resident.text, item: resident.item };
         }
-        return { choices };
+        return { choices, words };
       } catch {
         return { unreachable: true };
       }
@@ -9025,7 +9035,8 @@ export async function readApprovalDeadlines(redis, limit = PARKED_APPROVALS_MAX)
  */
 export function questionViewOf(record, asked = null) {
   if (record && record.newer !== true && typeof record.id === "string") {
-    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
+    // Issue #1166: a resident's question names its resident, and no item or run.
+    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, ...(typeof record.resident === "string" ? { resident: record.resident } : {}), runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
   }
   const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
   return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };
@@ -9051,7 +9062,9 @@ export function questionViewOf(record, asked = null) {
  * rule; a record gone is `unknown` while the run is younger than the record's own lifetime, and answered after it. A
  * legacy run (no question id) keeps the later-run rule. Then every OPEN FRESH-mode question is a row of its own (its
  * asking run completed, so no run is parked for it): `jobId` the run that asked, `parkedAt` the ask, `project` the asking
- * run's when the window holds it. Resume-mode questions come from their runs, so no row is listed twice.
+ * run's when the window holds it. Resume-mode questions come from their runs, so no row is listed twice. An OPEN
+ * resident's question (issue #1166, mode `page`) is a row of its own too, with `resident` its name and no target, run or
+ * project: a resident asked it on its living page.
  */
 export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs = nodeFs, unansweredOnly = false, questions = null } = {}) {
   const list = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object" && r.purpose !== "answer-draft") : [];
@@ -9107,6 +9120,10 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
   if (storeRead) {
     const byJob = new Map(list.map((r) => [r.jobId, r]));
     for (const record of Array.isArray(questions.open) ? questions.open : []) {
+      if (record.mode === "page" && typeof record.resident === "string") {
+        out.push({ target: null, kind: null, jobId: null, resident: record.resident, project: null, parkedAt: record.askedAt, ageMs: Number.isFinite(nowMs) ? Math.max(0, nowMs - record.askedAt) : null, answered: false, question: questionViewOf(record), chainCount: null });
+        continue;
+      }
       if (record.mode !== "fresh") continue;
       const asking = byJob.get(record.askedRunId) ?? null;
       out.push({
