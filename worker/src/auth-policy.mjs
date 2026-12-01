@@ -4,7 +4,9 @@ import { SUBSCRIPTION_CONNECTION_LIMIT } from "./subscription-limits.mjs";
 import { AUTH_ID_RE, authError } from "./auth-store.mjs";
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { MAX_USD_MICROS } from "./money.mjs";
-const PROVIDERS = new Set(["openai", "anthropic"]);
+/** The providers a subscription connection may bind (issue #1155 reads them too: a job routed to none needs no subscription authentication on any host). */
+export const SUBSCRIPTION_PROVIDERS = Object.freeze(["openai", "anthropic"]);
+const PROVIDERS = new Set(SUBSCRIPTION_PROVIDERS);
 const onlyKeys = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
 export function parseAuthConnections(text) {
 	let value;

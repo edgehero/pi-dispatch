@@ -33,7 +33,7 @@ import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { codemodeWorkersOf, DEFAULT_JOB_SIZE, jobSizeEnv } from "./job-size.mjs";
 import { egressEnv } from "./egress.mjs";
 import { RECEIVER_ONLY_VARS, forgeSpec } from "./forges.mjs";
-import { apiKeyVariable, isOAuthTokenValue, needsHostAuthentication, nonApiKeyKind } from "./provider-key.mjs";
+import { apiKeyVariable, declaredKeyName, isOAuthTokenValue } from "./provider-key.mjs";
 import { isDeterminateFsCode } from "./transient.mjs";
 import { KEYLESS_HOW, keylessVerdict, providerRenameHint, readOverlayModels, RENAMED_PROVIDERS } from "./model-endpoints.mjs";
 import { KEYLESS_ENV_NAME, isPrivateEndpointEnvName, privateEndpointEnvNames } from "./reserved-env.mjs";
@@ -242,18 +242,8 @@ export function resolveProviderCredentialAndSource({ provider, hostEnv, authFrom
  * Pure, and the names come from pi through `providerKeyCandidates`, so no table of providers is kept here.
  */
 export function declaredProviderKey(job, { forwardEnv = [] } = {}) {
-	const provider = job?.provider;
-	if (typeof provider !== "string" || provider === "" || needsHostAuthentication(provider)) return null;
-	const name = apiKeyVariable(providerKeyCandidates(provider));
-	// `apiKeyVariable` falls back to a provider's first candidate when none is an API key: no provider has that shape
-	// at the pin, and if one appears its token must not become a declared credential by that fallback.
-	if (name === null || nonApiKeyKind(name) !== null) return null;
-	const secrets = job?.secrets;
-	if (secrets === null || typeof secrets !== "object" || !Object.hasOwn(secrets, name)) return null;
-	const files = job?.secretFiles;
-	if (files !== null && typeof files === "object" && Object.hasOwn(files, name)) return null;
-	if (Array.isArray(forwardEnv) && forwardEnv.includes(name)) return null;
-	return name;
+	// The rule itself is `declaredKeyName` (provider-key.mjs, issue #1155), which the console asks with the generated table.
+	return declaredKeyName(job, { forwardEnv, candidatesOf: providerKeyCandidates });
 }
 
 /** The provider of each of a job's `run.auxiliaryModels` entries, the part before the first `/`. */

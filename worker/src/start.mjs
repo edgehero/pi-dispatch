@@ -72,13 +72,13 @@ import { endpointsOverlap, loadPrivateEndpoints, privateEndpointsPath, privateFo
 import { builtinClassifier, builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
-import { liveHostNamesOf, makeHostRegistry, readLiveHosts } from "./host-registry.mjs";
+import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, readLiveHosts } from "./host-registry.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
 import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
 import { budgetField, readUserServiceLimits } from "./host-budget.mjs";
 import { cgroupParentFor, helperName as cpuReserveHelperName, makeCpuReserve, removeKilledDoctorHelper, reservePlan } from "./cpu-reserve.mjs";
-import { makeImagePreflight } from "./image-preflight.mjs";
+import { declaredCapabilities, makeImagePreflight } from "./image-preflight.mjs";
 import { createWorker, JOB_TIMEOUT_MS, STALLED_FAILED_REASON } from "./index.mjs";
 import { BACKSTOP_GRACE_MS } from "./job-limits.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
@@ -181,6 +181,9 @@ import { finishModelSelection, identityForModelSelection } from "./model-selecti
 
 /** How long boot will wait for `docker image inspect` before shipping without a digest. */
 const BOOT_IMAGE_TIMEOUT_MS = 5_000;
+
+/** How often the host row's `credProviders` (issue #1155) is asked again at most: every provider's gate reads auth.json. */
+const CRED_PROVIDERS_MS = 60_000;
 
 /**
  * How long boot waits for the daemon facts read (issues #341 and #345): the image read's 5 s, unless the floor asks for a
@@ -2718,6 +2721,85 @@ export async function startWorker(
 		};
 		return liveJobsFields(liveJobsOf({ defaultVenue: config.defaultBackend, running: read(() => worker?.runningJobs?.list?.()), budgetEntries: read(() => worker?.hostBudget?.entries?.()) }));
 	};
+	// Issue #310: the free provider-credential gate (the processor's `checkProviderCredential`, whose wiring below says why
+	// it is bound from exactly the values the container builder is handed). Defined here, before the registry's first beat,
+	// because the beat's `credProviders` asks it too (issue #1155), as an ordinary job carrying no secret.
+	const checkProviderCredential = (job, { modelEndpoints = null, secrets = null } = {}) => {
+		const legacy = () => {
+			try {
+				resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.watch || job.questionGrouping ? [] : config.forwardEnv, modelEndpoints });
+				return { ok: true };
+			} catch (error) {
+				// Only OUR determinate refusal. Anything else (a bug here, an fs fault the module does not model)
+				// must not become a policy refusal on the operator's issue: it rethrows into runJob's catch, which
+				// classifies it the way it always did.
+				// Issue #503: a transient overlay read at this pickup is no verdict; the processor retries it as infra.
+				if (error?.piDispatchTransient === true) return { ok: false, unavailable: error.code ?? "unreadable" };
+				if (error?.piDispatchConfig !== true) throw error;
+				return { ok: false, message: error.message };
+			}
+		};
+		// Issue #967: a run secret declaring the main provider's own key is the credential, and the host is not asked.
+		// Before the resolver (`secrets === null`) the declared NAME is the answer, since no value exists yet and the
+		// resolver refuses an empty one on its own (`secret-unresolved`). After it, only a non-empty value passes, and
+		// an empty one refuses: the host's key never stands in for a secret the trigger declared. `declared` rides the
+		// verdict so the processor can hand the name on to the resolver and the container, the only two places that
+		// act on it. Below the managed branch, so a provider bound to a subscription is never declared.
+		// A subscription token in the API-key variable is refused as well, by pi's own value test (`isOAuthTokenValue`):
+		// pi would send it as a subscription login, which the worker refuses from auth.json and at setup and never
+		// spends for an unattended job. The same gate judges an auxiliary provider's declared API-key variable, so a token
+		// there is refused too; an auxiliary provider's OAuth or bearer variable is not this gate's to judge: the secret
+		// resolver refuses it by name first (issue #999, `reservedAuxiliaryNames`).
+		const unmanaged = () => {
+			const declared = declaredProviderKey(job, { forwardEnv: config.forwardEnv });
+			if (declared === null) return legacy();
+			if (secrets === null) return { ok: true, declared };
+			const value = Object.hasOwn(secrets, declared) ? secrets[declared] : undefined;
+			if (typeof value !== "string" || value === "") return { ok: false, message: `the declared run secret ${declared} has no value for provider ${job.provider}` };
+			if (isOAuthTokenValue(job.provider, value)) return { ok: false, message: `the declared run secret ${declared} holds a subscription token, not an API key, for provider ${job.provider}` };
+			return { ok: true, declared };
+		};
+		return subscriptions ? subscriptions.auth.check(job.provider).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
+	};
+
+	// Issue #1155: the capability tokens of the default venue's job image as a preflight last read them, published for the
+	// console's model role edit preview: the boot read's, then what every job's preflight on this venue and this image read
+	// off its label (`noteDefaultImage`, on the processor's preflight below), a pass's tokens or a capability refusal's
+	// `declared` alike (`declaredCapabilities`). So a re-pulled image shows within a beat of the next job checked on it; a
+	// host that checks no job keeps its last read. Null (published "") until one is read.
+	let defaultImageCaps = declaredCapabilities(bootImage);
+	const noteDefaultImage = (job, answer) => {
+		const read = declaredCapabilities(answer);
+		const own = answer?.fromJob === true || (job?.image !== undefined && job.image !== config.jobImage);
+		if (read !== null && !own && resolveBackendName(job, config.defaultBackend) === config.defaultBackend) defaultImageCaps = read;
+		return answer;
+	};
+	// Issue #1155: the providers this host holds a usable credential for without a job's own secret, for the same preview:
+	// each provider a job can name (pi's builtin catalog's and the overlay models.json's) asked of the gate above as an
+	// ordinary job with no secret, so a subscription-managed provider and one this host's environment, pi login or a keyless
+	// endpoint answers for count, and nothing else does. That reads auth.json and the subscription policy once per provider,
+	// so it runs at most once per `CRED_PROVIDERS_MS`, off the beat, and the beat publishes the last answer. A gate that
+	// cannot decide just then (a transient read, a fault) keeps the last answer whole; before one there is none (""), never
+	// a guess.
+	let credProviders = null;
+	let credProvidersAt = null;
+	let credProvidersRun = null;
+	const refreshCredProviders = () => {
+		if (credProvidersRun !== null || (credProvidersAt !== null && Number(now()) - credProvidersAt < CRED_PROVIDERS_MS)) return;
+		credProvidersAt = Number(now());
+		credProvidersRun = (async () => {
+			const models = readOverlayModels(config.globalPiDir);
+			const snapshot = { endpoints: modelEndpoints.current ?? [], models };
+			const providers = [...new Set([...piProviders(), ...Object.keys(models?.providers !== null && typeof models?.providers === "object" ? models.providers : {})])];
+			const held = await heldProviders(providers, (provider) => checkProviderCredential({ provider }, { modelEndpoints: snapshot }));
+			if (held !== null) credProviders = held;
+		})()
+			.catch(() => {})
+			.finally(() => {
+				credProvidersRun = null;
+			});
+	};
+	refreshCredProviders();
 	// NOT awaited, and that is load-bearing rather than an optimisation. `makeRedisClient` sets
 	// `maxRetriesPerRequest: null` -- required for BullMQ's blocking connections -- which means a command
 	// issued against an unreachable server QUEUES FOREVER instead of rejecting. Awaiting the first beat
@@ -2758,6 +2840,10 @@ export async function startWorker(
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
 			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles }));
 		},
+		// Issue #1155: the image's capability tokens and the credentialed providers, names only (`hostNamesField`), "" while
+		// unknown. Thunks, so a re-read image or a key added to the environment shows within a beat (a minute for the keys).
+		imageCaps: () => hostNamesField(defaultImageCaps, "capability"),
+		credProviders: () => (refreshCredProviders(), hostNamesField(credProviders, "provider")),
 		// The host's IANA zone, because a cron PATTERN carries none: `triggers.json` has no `tz` field and
 		// BullMQ hands the pattern to cron-parser with no zone, so it resolves in each worker's LOCAL time.
 		// On one host that is exactly what an operator means; on two in different zones the same pattern is
@@ -3812,43 +3898,8 @@ export async function startWorker(
 				for (const ref of subscriptionRoutes(job)) if ((await subscriptions.auth.check(ref.provider)).managed) return true;
 				return false;
 			},
-			checkProviderCredential: (job, { modelEndpoints = null, secrets = null } = {}) => {
-				const legacy = () => {
-					try {
-						resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.watch || job.questionGrouping ? [] : config.forwardEnv, modelEndpoints });
-						return { ok: true };
-					} catch (error) {
-						// Only OUR determinate refusal. Anything else (a bug here, an fs fault the module does not model)
-						// must not become a policy refusal on the operator's issue: it rethrows into runJob's catch, which
-						// classifies it the way it always did.
-						// Issue #503: a transient overlay read at this pickup is no verdict; the processor retries it as infra.
-						if (error?.piDispatchTransient === true) return { ok: false, unavailable: error.code ?? "unreadable" };
-						if (error?.piDispatchConfig !== true) throw error;
-						return { ok: false, message: error.message };
-					}
-				};
-				// Issue #967: a run secret declaring the main provider's own key is the credential, and the host is not asked.
-				// Before the resolver (`secrets === null`) the declared NAME is the answer, since no value exists yet and the
-				// resolver refuses an empty one on its own (`secret-unresolved`). After it, only a non-empty value passes, and
-				// an empty one refuses: the host's key never stands in for a secret the trigger declared. `declared` rides the
-				// verdict so the processor can hand the name on to the resolver and the container, the only two places that
-				// act on it. Below the managed branch, so a provider bound to a subscription is never declared.
-				// A subscription token in the API-key variable is refused as well, by pi's own value test (`isOAuthTokenValue`):
-				// pi would send it as a subscription login, which the worker refuses from auth.json and at setup and never
-				// spends for an unattended job. The same gate judges an auxiliary provider's declared API-key variable, so a token
-				// there is refused too; an auxiliary provider's OAuth or bearer variable is not this gate's to judge: the secret
-				// resolver refuses it by name first (issue #999, `reservedAuxiliaryNames`).
-				const unmanaged = () => {
-					const declared = declaredProviderKey(job, { forwardEnv: config.forwardEnv });
-					if (declared === null) return legacy();
-					if (secrets === null) return { ok: true, declared };
-					const value = Object.hasOwn(secrets, declared) ? secrets[declared] : undefined;
-					if (typeof value !== "string" || value === "") return { ok: false, message: `the declared run secret ${declared} has no value for provider ${job.provider}` };
-					if (isOAuthTokenValue(job.provider, value)) return { ok: false, message: `the declared run secret ${declared} holds a subscription token, not an API key, for provider ${job.provider}` };
-					return { ok: true, declared };
-				};
-				return subscriptions ? subscriptions.auth.check(job.provider).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
-			},
+			// The gate above, defined before the registry's first beat, which asks it too (issue #1155).
+			checkProviderCredential,
 			// Issue #502. The model-exists gate: pi's builtin catalog, then the overlay models.json, read at most once per
 			// job and only when a model is not builtin, so the operator's edits apply without a restart. The SAME file
 			// the endpoint gate reads, through the same reader, so absent, unreadable and unparseable mean one thing.
@@ -3945,7 +3996,8 @@ export async function startWorker(
 				const state = await held.getState();
 				return state === "delayed" || state === "waiting" || state === "active" || state === "prioritized" || state === "waiting-children";
 			},
-			imagePreflight: backends.imagePreflight,
+			// Issue #1155: each answer for the default venue's own image also refreshes the row's `imageCaps`.
+			imagePreflight: async (job, ...rest) => noteDefaultImage(job, await backends.imagePreflight(job, ...rest)),
 			egressPreflight: backends.egressPreflight,
 			// Issue #354: both are the VENUE's, dispatched through the registry like the two gates above, so a job on a
 			// venue that carries neither gets the processor's own defaults and never asks this host's docker CLI anything.

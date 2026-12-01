@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultWorkerName, loadConfig, sanitizeWorkerName, WORKER_NAME_RE } from "../src/config.mjs";
-import { HOST_BEAT_MS, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, liveHostNamesOf, makeHostRegistry, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
+import { HOST_BEAT_MS, HOST_NAMES_MAX, heldProviders, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, hostNamesField, liveHostNamesOf, makeHostRegistry, parseHostNames, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
 import { replyErrorCode } from "../src/connection.mjs";
 
 // A fake Valkey: a Map of hashes plus one set, recording every call so the ORDER and the SHAPE of what
@@ -604,6 +604,42 @@ test("the backends field (#712): names and fixed words that pass the content rul
 	// A word outside its list is never written: an engine is docker (the default the config reads), a gateway unknown.
 	assert.equal(hostBackendsField({ backends: ["openshell"], openshellEngine: "/usr/bin/podman", gatewayWord: "https://gw:1" }), "blessed=openshell;os=docker:unknown");
 	assert.equal(hostBackendsField({ backends: ["local"], openshellEngine: "podman" }), "blessed=local", "no os part without an openshell venue");
+});
+
+test("imageCaps and credProviders (#1155): names that pass the content rule, read back through an allowlist, unknown never read as none", async () => {
+	const caps = hostNamesField(["steer", "modelRoles", "modelRoles", "dev.label", "has space", "/abs"], "capability");
+	assert.equal(caps, '["modelRoles","steer"]', "sorted, once each, and only the token grammar: no gate asks for anything else");
+	const providers = hostNamesField(["openai", "my.gateway-1", "anthropic", "C:\\keys", "../up"], "provider");
+	assert.equal(providers, '["anthropic","my.gateway-1","openai"]');
+	assert.equal(hostNamesField([], "capability"), "[]", "a read that found none is a list");
+	assert.equal(hostNamesField(null, "provider"), "", "not read yet is unknown");
+	assert.equal(hostNamesField(Array.from({ length: HOST_NAMES_MAX + 1 }, (_, i) => `p${i}`), "provider"), "", "too many is unknown, never cut: a name cut off would read as one the host lacks");
+	// Through the registry's own write: names only, so nothing is refused, and the reader parses both.
+	const redis = fakeRedis();
+	const logs = [];
+	await makeHostRegistry({ redis, name: "mini1", now: () => NOW, log: (event, f) => logs.push({ event, ...f }) }).start({ imageCaps: () => caps, credProviders: () => providers });
+	await makeHostRegistry({ redis, name: "old1", now: () => NOW }).start({ version: "5.5.0" });
+	await makeHostRegistry({ redis, name: "boot1", now: () => NOW }).start({ imageCaps: () => hostNamesField(null, "capability"), credProviders: () => hostNamesField([], "provider") });
+	assert.equal(logs.some((l) => l.event === "host_registry_field_refused"), false);
+	const rows = Object.fromEntries((await readLiveHosts(redis, { now: () => NOW })).hosts.map((h) => [h.name, h]));
+	assert.deepEqual([rows.mini1.imageCaps, rows.mini1.credProviders], [["modelRoles", "steer"], ["anthropic", "my.gateway-1", "openai"]]);
+	assert.deepEqual([rows.old1.imageCaps, rows.old1.credProviders], [null, null], "a worker from before the fields says nothing, which is unknown");
+	assert.deepEqual([rows.boot1.imageCaps, rows.boot1.credProviders], [null, []], "not read yet is unknown; none is none");
+	// A peer's value is re-checked whole: one name off the grammar, a value that is not a list, or one past the bound is unknown.
+	for (const raw of ['["modelRoles","bad token"]', '{"a":1}', "modelRoles,steer", '[1]', JSON.stringify(Array.from({ length: HOST_NAMES_MAX + 1 }, (_, i) => `t${i}`))]) assert.equal(parseHostNames(raw, "capability"), null, raw);
+	assert.equal(parseHostNames('["openai","/etc"]', "provider"), null);
+});
+
+test("heldProviders (#1155): the providers the gate admits, and none at all where one answer is not a verdict", async () => {
+	const asked = [];
+	const gate = (answers) => async (provider) => (asked.push(provider), answers[provider] ?? { ok: false, message: "no key" });
+	assert.deepEqual(await heldProviders(["anthropic", "openai", "openrouter"], gate({ anthropic: { ok: true, managed: true }, openrouter: { ok: true } })), ["anthropic", "openrouter"]);
+	// A transient read is no "no": a list without that provider would read it as one the host lacks, so the caller keeps
+	// its last answer.
+	asked.length = 0;
+	assert.equal(await heldProviders(["anthropic", "openai", "openrouter"], gate({ anthropic: { ok: true }, openai: { ok: false, unavailable: "EAGAIN" }, openrouter: { ok: true } })), null);
+	assert.deepEqual(asked, ["anthropic", "openai"], "and stops there");
+	assert.deepEqual(await heldProviders([], gate({})), []);
 });
 
 test("parseHostBackends (#712) re-checks a peer's row: shapes kept, anything else dropped, an older row is null", async () => {

@@ -585,6 +585,21 @@ receiver and the job image have no change.
 | `resident:status:<name>` | A new top-level field, `egressUnread`: null, or `{ since }` while no check has read the proxy since one could not; `v` stays 1. It is not inside `egress`, which a 5.5.0 reader refuses with any key but `lost`: a 5.5.0 reader builds the row from the fields it knows, so it drops this one and reads the rest as before. Derived: the next tick writes it again. Nothing to move. |
 | Mixed versions | Release the worker and the console together. A worker of 5.5.0 writes no such field, so a console of this release shows none for its residents, as before. A console, doctor or CLI of 5.5.0 reading a row a worker of this release wrote shows the rest of the row and says nothing of a proxy no check could read, as 5.5.0 never did. |
 
+### Unreleased: the model role edit preview also names the jobs a host's job image or keys refuse (#1155)
+
+A worker from this release publishes two more facts in its registry row: its job image's capability tokens and the
+providers it holds a key for without a job's own secret (names only). A console from this release reads them in a model
+role edit's preview on the Models page and names each job in line the edit makes a host refuse at pickup, with the
+hosts: `job-image-model-roles-unsupported` (or `job-image-load-exclusions-unsupported`) where a scope's first role meets
+an image built before model roles, and `provider-unconfigured` where a role moves to a provider a host has no key for
+([editing in the console](model-roles.md#editing-in-the-console)). Release the worker and the console together. The
+receiver and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `host:h:<name>` | Two new fields, `imageCaps` and `credProviders`, each JSON of a sorted list of names, "" while not yet known. Rewritten every beat, gone with the row. Nothing to move. |
+| Mixed versions | Release the worker and the console together. A worker of 5.5.0 publishes neither field, so a console of this release cannot judge, on that host, a job the edit adds a capability or a provider to, and its preview says the jobs in line could not all be read, naming these reasons. A console of 5.5.0 ignores the fields. The worker package newly exports `@edgehero/pi-dispatch/image-preflight` and, from `@edgehero/pi-dispatch/provider-key`, the credential rule; the console's build inlines both, and the worker refuses and admits exactly as before. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)

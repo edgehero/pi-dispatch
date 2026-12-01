@@ -4,15 +4,20 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
 import { checkModelsKnown as catalogCheck, pickupModelGates } from "@edgehero/pi-dispatch/model-catalog";
+import { SUBSCRIPTION_PROVIDERS } from "@edgehero/pi-dispatch/auth-policy";
+import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
+import { imageCapabilityNeeds, lackingCapability } from "@edgehero/pi-dispatch/image-preflight";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
-import { modelIdProblem, modelListProblem, providerIdProblem, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { modelIdProblem, modelListProblem, providerIdProblem, splitModelEntry, subscriptionRoutes } from "@edgehero/pi-dispatch/model-ref";
+import { hostCredentialProviders } from "@edgehero/pi-dispatch/provider-key";
 import { MODEL_ROLE_RE, modelPickedLater, pickupModelPrecheck, pickupModelRoles, resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
 import { isProjectId, parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { canaryComparisonLines, collectModelPolicies } from "./models-view.mjs";
+import { providerKeyNames } from "./provider-key-names.mjs";
 import { modelRefusalWhy } from "./words.mjs";
 
 export const MODEL_ROLE_EDIT_FIELDS = Object.freeze(["scope", "role", "model", "fallbackModels", "remove", "canary", "entry", "pruneScope", "pruneMap", "expectedEntry"]);
@@ -20,6 +25,8 @@ const POLICY_BYTES_MAX = 8 * 1024 * 1024;
 /** The trigger edit preview's bounds for the jobs in line: how long their read may take, and how many one sentence names. */
 const JOBS_READ_MS = 10_000;
 const JOBS_NAMED_MAX = 5;
+/** How many hosts one named job's words name (issue #1155); the rest are counted. */
+const HOSTS_NAMED_MAX = 3;
 const ENV_KEYS = Object.freeze(["PI_PROVIDER", "PI_MODEL", "PI_ALLOWED_MODELS", "PI_MAX_COST_USD", "PI_GLOBAL_PI_DIR", "PI_PROJECTS_FILE", "PI_TRIGGERS_FILE"]);
 /** What the step after the role step reads off the role step's job to pick a model, and the gates then read off the pick. */
 const PICK_FIELDS = Object.freeze(["provider", "model", "fallbackModels", "models"]);
@@ -152,14 +159,98 @@ function jobLines({ rows = [], incomplete = false }, remove) {
   const lines = [];
   if (rows.length > 0) {
     const said = rows.slice(0, JOBS_NAMED_MAX).map(row => {
-      const why = modelRefusalWhy(row.reason, row.why);
-      return `${row.jobId} as ${row.reason}${why ? ` (${why})` : ""}`;
+      // The why and the hosts (issue #1155) both stay inside the job's own parentheses, so the jobs stay apart.
+      const words = [modelRefusalWhy(row.reason, row.why), row.hosts?.length ? `on ${hostList(row.hosts)}` : null].filter(Boolean);
+      return `${row.jobId} as ${row.reason}${words.length ? ` (${words.join(", ")})` : ""}`;
     });
     const more = rows.length - said.length;
     lines.push(`With this change, a host reading this file refuses ${rows.length} ${rows.length === 1 ? "job" : "jobs"} in line, before ${rows.length === 1 ? "it spends" : "they spend"}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`);
   }
-  if (incomplete) lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${remove ? "model-role-unknown, model-role-provider-conflict, model-roles-invalid, model-not-allowed, model-unknown or model-failover-no-candidate" : "model-role-provider-conflict, model-roles-invalid, model-not-allowed or model-failover-no-candidate"}.`);
+  if (incomplete) {
+    const reasons = [...(remove ? REMOVE_REASONS : SET_REASONS), ...HOST_REASONS(remove)];
+    lines.push(`The jobs in line could not all be read, so any of them may also be refused as ${reasons.slice(0, -1).join(", ")} or ${reasons.at(-1)}.`);
+  }
   return lines;
+}
+
+/**
+ * What the incomplete sentence names (issue #1155 adds the host checks'): the role step's and the model gates' reasons
+ * this edit can cause (`jobLines`' comment says which), then the image gates' and the credential gate's. A set can give a
+ * job its scope's first role, so `modelRoles` and `models` (the role-expanded list), and with `run.excludeTools` the load
+ * exclusions; a role's fallbacks; and providers, a subscription one included. A removal can take those away, never add
+ * them, but it can move a job to the default scope's entry, whose fallbacks and provider differ.
+ */
+const REMOVE_REASONS = Object.freeze(["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-not-allowed", "model-unknown", "model-failover-no-candidate"]);
+const SET_REASONS = Object.freeze(["model-role-provider-conflict", "model-roles-invalid", "model-not-allowed", "model-failover-no-candidate"]);
+const HOST_REASONS = remove => [...(remove ? [] : ["job-image-model-policy-unsupported"]), "job-image-model-failover-unsupported", ...(remove ? [] : ["job-image-model-roles-unsupported", "job-image-load-exclusions-unsupported"]), "job-image-subscription-auth-unsupported", "job-image-subscription-roles-unsupported", "provider-unconfigured"];
+
+/** At most `HOSTS_NAMED_MAX` host names, the rest counted: "h1", "h1 and h2", "h1, h2, h3 and 2 more hosts". */
+function hostList(hosts) {
+  const more = hosts.length - HOSTS_NAMED_MAX;
+  const items = [...hosts.slice(0, HOSTS_NAMED_MAX), ...(more > 0 ? [`${more} more ${more === 1 ? "host" : "hosts"}`] : [])];
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
+}
+
+/** Every subset of `values`, the empty one first. */
+const subsets = values => values.reduce((all, value) => [...all, ...all.map(set => [...set, value])], [[]]);
+/** The credential rule's inputs here: the generated key table (no provider SDK in the console), and no PI_FORWARD_ENV, which no row says. */
+const CREDENTIAL_OPTIONS = Object.freeze({ forwardEnv: [], candidatesOf: providerKeyNames });
+
+/**
+ * Issue #1155: what the checks that read a host's own facts make of a job a role edit moves, after the role step and before
+ * the job spends, in the worker's order: the job image's capability gates (`lackingCapability`, the preflight's own rule),
+ * the free model gates (`gate`, the after side's refusal, which every host answers alike), then the credential gate
+ * (`hostCredentialProviders`). `before` and `after` are the role step's job under the two maps; a refusal the job had
+ * already is not this edit's, so only what the edit adds is asked of a host.
+ *
+ * The image gates read three facts beside the job. A venue's two (`copies`, `brokered`) read no job field, so they answer
+ * both sides alike, and a host they refuse refused the job before: false here. `subscriptionAuthRequired` is whether one of
+ * the job's routes is on a provider this host binds to a subscription, which no row says, so it is asked under every set
+ * of the bindable providers (`SUBSCRIPTION_PROVIDERS`), the two sides under the same set: the answer is the one every set
+ * gives where the job passed before, and not known where they differ. A host whose row says nothing of a fact (a worker
+ * from before the fields), a job on another venue than the host's default or on an image of its own, is not known where
+ * the edit adds a token or a provider, as is a line whose hosts were not all read.
+ *
+ * Answers `{ refused, why?, hosts?, unknown? }`, `{ unknown: true }` or `{}`: the earliest refusal in the worker's order,
+ * with the hosts that make it where it is a host's (the gates' is every host's, so it names none).
+ */
+function hostChecks({ data, before, after, gate, eligible }) {
+  const routed = job => SUBSCRIPTION_PROVIDERS.filter(provider => subscriptionRoutes(job).some(ref => ref.provider === provider));
+  const [beforeRouted, afterRouted] = [routed(before), routed(after)];
+  const sets = subsets([...SUBSCRIPTION_PROVIDERS]).map(bound => [{ subscriptionAuthRequired: beforeRouted.some(p => bound.includes(p)) }, { subscriptionAuthRequired: afterRouted.some(p => bound.includes(p)) }]);
+  const tokens = (job, facts) => imageCapabilityNeeds(job, facts).flatMap(need => need.tokens);
+  const imageMoved = sets.some(([b, a]) => { const had = tokens(before, b); return tokens(after, a).some(token => !had.includes(token)); });
+  const [hadProviders, needProviders] = [hostCredentialProviders(before, CREDENTIAL_OPTIONS), hostCredentialProviders(after, CREDENTIAL_OPTIONS)];
+  const added = needProviders.filter(provider => !hadProviders.includes(provider));
+  if (!imageMoved && added.length === 0) return gate ? { refused: gate.refused, ...(gate.why ? { why: gate.why } : {}) } : {};
+  const onHost = host => {
+    if (imageMoved) {
+      const own = (data.image !== undefined && data.image !== host.image) || (data.backend !== undefined && data.backend !== parseHostBackends(host.backends)?.default);
+      if (own || !Array.isArray(host.imageCaps)) return { unknown: true };
+      const answers = new Set();
+      for (const [b, a] of sets) {
+        if (lackingCapability(before, host.imageCaps, b) !== null) continue;
+        answers.add(lackingCapability(after, host.imageCaps, a)?.reason ?? null);
+      }
+      // Every set says the host refused the job before the edit too: nothing of this edit's is asked of it.
+      if (answers.size === 0) return null;
+      if (answers.size > 1) return { unknown: true };
+      const [reason] = answers;
+      if (reason !== null) return { reason, rank: 0 };
+    }
+    if (gate) return { reason: gate.refused, rank: 1 };
+    if (added.length === 0) return null;
+    if (!Array.isArray(host.credProviders)) return { unknown: true };
+    if (hadProviders.some(provider => !host.credProviders.includes(provider))) return null;
+    return added.some(provider => !host.credProviders.includes(provider)) ? { reason: "provider-unconfigured", rank: 2 } : null;
+  };
+  const said = eligible.hosts.map(host => ({ name: host.name, ...onHost(host) }));
+  const unknown = !eligible.whole || eligible.hosts.length === 0 || said.some(row => row.unknown);
+  const refusing = said.filter(row => typeof row.reason === "string").sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  if (refusing.length === 0) return gate ? { refused: gate.refused, ...(gate.why ? { why: gate.why } : {}), ...(unknown ? { unknown } : {}) } : unknown ? { unknown } : {};
+  const first = refusing[0];
+  if (first.rank === 1) return { refused: gate.refused, ...(gate.why ? { why: gate.why } : {}), ...(unknown ? { unknown } : {}) };
+  return { refused: first.reason, hosts: refusing.filter(row => row.reason === first.reason).map(row => row.name), ...(unknown ? { unknown } : {}) };
 }
 
 function policyImpact(before, after) {
@@ -221,21 +312,23 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
       if (modelPickedLater(step.job)) return { job: step.job, later: true };
       const gates = await pickupModelGates(step.job, { checkModelsKnown: known });
       if (gates.unavailable) return { unknown: true };
-      return gates.refused ? { refused: gates.refused, why: gates.why } : { job: step.job };
+      return { job: step.job, ...(gates.refused ? { gate: { refused: gates.refused, ...(gates.why ? { why: gates.why } : {}) } } : {}) };
     };
     const picked = job => PICK_FIELDS.map(key => job[key] ?? null);
-    const judge = async data => {
+    const judge = async (data, eligible = { hosts: [], whole: false }) => {
       if (data?.kind === "zero-touch-grouping" || data?.questionGrouping) return { unknown: true };
       // Refused on its own model fields before the role step (`pickupModelPrecheck`, the worker's first check), whatever
       // the map says: not this edit's.
       if (pickupModelPrecheck(data).refused) return {};
       const before = await under(data, current);
       if (before.unknown) return { unknown: true };
-      if (before.refused) return {};
+      if (before.refused || before.gate) return {};
       const after = await under(data, proposed);
       if (after.unknown) return { unknown: true };
-      if (after.refused) return { refused: after.refused, ...(after.why ? { why: after.why } : {}) };
-      return after.later && !same(picked(before.job), picked(after.job)) ? { unknown: true } : {};
+      if (after.refused) return { refused: after.refused };
+      if (after.later && !same(picked(before.job), picked(after.job))) return { unknown: true };
+      // Issue #1155: the checks after the step that read a host's own facts, the model gates between them.
+      return hostChecks({ data, before: before.job, after: after.job, gate: after.gate ?? null, eligible });
     };
     let timer;
     try {

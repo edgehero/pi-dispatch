@@ -12647,6 +12647,18 @@ workers as unknown. No run-record or job-data version changes.
 
 ## INT-HOST-REGISTRY-CONTRACT
 
+**AMENDED 2026-12-01 (#1155, the image's tokens and the credentialed providers).** Two optional fields, each JSON of a
+sorted list of names, each once, at most `HOST_NAMES_MAX` (256): `imageCaps`, the capability tokens of the default
+venue's job image as its preflight last read them, each of the token grammar `[A-Za-z][A-Za-z0-9]{0,63}` (a label entry
+of another shape is left out: no gate asks for one); and `credProviders`, the providers this host holds a usable
+credential for without a job's own secret (subscription-managed, or answered by its environment, pi login or a keyless
+endpoint), each a provider id `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`, asked at most once a minute. `""` is unknown (not read
+yet, or more than the bound, which is never cut) and `[]` is a read that found none. `readLiveHosts` parses both
+through `parseHostNames`: a list, or null for unknown, which an absent field (a worker from before them), a value that
+is not a JSON list, one past the bound and one holding any name off the grammar all are, never an empty list. Never a
+value, a variable or a path. No admission reads either; the console's model role edit preview does
+(`REQ-OPERATOR-CONSOLE-ACTIONS`).
+
 **AMENDED 2026-11-01 (#775, endpoint occupancy).** Optional `endpointsVersion: 1`, `endpointsStartedAt`, `endpoints` and
 `endpointsMore` describe this host's loaded model-endpoints file and its in-process slot map. `startWorker`
 owns that map and passes it to both processors through `createWorker`; the heartbeat reads the same map and
@@ -12750,6 +12762,10 @@ abstains.
     backends        the venues this host blesses, its floor and its OpenShell setup, names and fixed words only:
                     `blessed=<venue>[,...];floor=<property>:<word>[,...];os=<engine>:<local|remote|unknown>`
                     (issue #712; `floor` absent without PI_BACKEND_FLOOR, `os` absent without an OpenShell venue)
+    imageCaps       JSON ["<token>",...] of the default venue's job image's capability tokens, "" while unknown
+                    (issue #1155)
+    credProviders   JSON ["<provider>",...] of the providers this host holds a credential for without a job's own
+                    secret, "" while unknown (issue #1155)
 ```
 
 **Host detail telemetry (#748).** The console host page also reads the existing identity/version/start/pid,
@@ -17729,6 +17745,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-01 (#1155) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**, a dated paragraph at its head and two rows in the field list: `imageCaps` and `credProviders`, JSON lists of names of one grammar each, at most 256, unknown as "" and read back as null (an older worker's absent field included), never an empty list; never a value, a variable or a path; no admission reads them. **Code evidence**: worker/src/host-registry.mjs -> `HOST_NAMES_MAX`, `hostNamesField`, `parseHostNames`, `readLiveHosts`; worker/src/start.mjs -> the `imageCaps` and `credProviders` thunks. |
 | 2026-12-01 (#1156) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `releaseHold(seq, hold)` and `settleHold(seq, hold, { deltas, settledMicros?, spent? })` replace the move-only `settle(seq)` and `release(seq)`: one script each over the hold's window keys and the hash, `held` to `released` or `settled` with every window moved in the same script (a release by the whole hold, a settle by one delta per key), `c<seq>` and `spent` as before, answers `{ moved: true, statuses }`, `not-held` (no window moved) or `{ error }` (`bad-hold`, `bad-deltas`, or a fault after which the script ran whole or not at all); `reserveHold`'s unanswered reply followed by `releaseHold`; the key bound paragraph and Failure amended to match. **Code evidence**: worker/src/run-budget-ledger.mjs -> HOLD_MOVE_SCRIPT, releaseHold, settleHold; worker/src/dollar-budget.mjs -> SETTLE_KEY_LUA, holdDeltas. |
 | 2026-12-01 (#1168) | **`INT-CONSOLE-STATE-API` AMENDED**, the `parked` rows: an agent's row keeps `resident`, the name of the resident that asked, an id its `residents` rows carry already, so an agent's Overview and Needs a look count a resident's questions where they counted none; an operator's and a viewer's rows, the `question` fact left out of an agent's, and every other field UNCHANGED, checked. Overview's Residents card reads the snapshot the overview already loads, so no read is added. **Code evidence**: admin/src/agent-read.mjs -> agentReadProjection (STRINGS); admin/src/console/panels/residents.mjs -> overviewResidentsView; admin/src/residents-view.mjs -> residentAsks. |
 | 2026-12-01 (#1167) | **`INT-CONSOLE-STATE-API` AMENDED**, its residents passage: what a resident's page reads beside the snapshot (the fleet reader's `residentLivingPage`, the page and its questions' records under the page's deadline, never for an agent; `readResidentLocal`'s `entryPages` and an operator's `reads`; another host's pages, never asked on a live tick; each named run checked by `runById`, at most twelve a load, kept a minute), and its "no panel draws them" sentences now say which card draws them; `/api/state` itself unchanged. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its page": the resident page draws it, where it said no console page did. **Code evidence**: admin/src/read-model.mjs -> createFleetReader (residentLivingPage); admin/src/residents-view.mjs -> readResidentLocal, residentModelRate; admin/src/console/pages.mjs -> PAGE_READS, loadPageData, RESIDENT_RUN_CHECKS_MAX. |

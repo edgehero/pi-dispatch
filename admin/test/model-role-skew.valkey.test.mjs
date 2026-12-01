@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { EventEmitter } from "node:events";
 import { makeProcessor } from "@edgehero/pi-dispatch";
+import { CAPABILITY_GATES, FIELD_SEP, makeImagePreflight } from "@edgehero/pi-dispatch/image-preflight";
 import { checkModelsKnown } from "@edgehero/pi-dispatch/model-catalog";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
@@ -24,6 +26,10 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * Issue #1150: the same for the processor's free model gates after the role step (`pickupModelGates`), which a role edit
  * reaches through the role-expanded allowed-model list: the reason and the why the preview names are the ones the
  * processor records, against the pinned catalog on both sides where a scenario asks for it.
+ *
+ * Issue #1155: and for the two checks after them that read the host's own facts, which its registry row publishes: the
+ * processor runs the worker's real image preflight over a fake docker whose image declares the row's `imageCaps`, and a
+ * credential gate that holds a key for the row's `credProviders` (and takes a key the job declares in its run secrets).
  */
 
 const URL_ = process.env.VALKEY_TEST_URL;
@@ -35,7 +41,12 @@ const skip = URL_ ? false : "VALKEY_TEST_URL not set; the model role preview's l
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const operator = { surface: "console", role: "operator" };
 // The reasons a role edit can make the worker refuse a job with: the role step's three, and its later model gates' two (issue #1150).
-const EDIT_REASONS = ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-not-allowed", "model-unknown"];
+const EDIT_REASONS = ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-not-allowed", "model-unknown", "job-image-model-roles-unsupported", "job-image-load-exclusions-unsupported", "provider-unconfigured"];
+// Issue #1155: the host's image declares every token the gates ask for unless a scenario says otherwise, and the host holds
+// a key for both providers these scenarios start from.
+const IMAGE = "pi-job:parity";
+const EVERY_TOKEN = [...new Set(CAPABILITY_GATES.flatMap((gate) => [gate.token, ...(gate.also ?? [])])), "credentialRefresh"];
+const FULL_HOST = { imageCaps: EVERY_TOKEN, credProviders: ["anthropic", "openai"] };
 const PROJECTS = [{ id: "web", members: ["github:acme/web"] }];
 const forge = (repo, fields = {}) => ({ kind: "github", repo, target: { type: "issue", number: 5 }, flow: "fix", trigger: { event: "issue_comment", action: "created", deliveryId: `d-${randomBytes(3).toString("hex")}`, matched: { index: 0, type: "comment" } }, ...fields });
 const cli = (fields) => ({ kind: "github", repo: "acme/api", target: { type: "issue", number: 9 }, flow: "fix", ...fields });
@@ -124,13 +135,66 @@ const SCENARIOS = [
     named: [["cli-dup", "model-unknown"]],
     whys: ["list-malformed"],
   },
+  {
+    what: "a scope's first role, on a host whose image predates model roles (issue #1155)",
+    deployment: "default",
+    trigger: { provider: "openai", model: "lit" },
+    roles: {},
+    edit: { scope: "default", role: "editor", model: "openai/new" },
+    host: { imageCaps: EVERY_TOKEN.filter((token) => !["modelRoles", "loadExclusions"].includes(token)) },
+    jobs: { "gh-plain": forge("acme/api", { provider: "openai", model: "plain" }), "gh-excl": forge("acme/api", { provider: "openai", model: "plain", excludeTools: ["bash"] }) },
+    named: [["gh-excl", "job-image-model-roles-unsupported"], ["gh-plain", "job-image-model-roles-unsupported"]],
+  },
+  {
+    what: "a scope's first role, on a host whose image has model roles but not the load exclusions (issue #1155)",
+    deployment: "default",
+    trigger: { provider: "openai", model: "lit" },
+    roles: {},
+    edit: { scope: "default", role: "editor", model: "openai/new" },
+    host: { imageCaps: EVERY_TOKEN.filter((token) => token !== "loadExclusions") },
+    jobs: { "gh-plain": forge("acme/api", { provider: "openai", model: "plain" }), "gh-excl": forge("acme/api", { provider: "openai", model: "plain", excludeTools: ["bash"] }) },
+    named: [["gh-excl", "job-image-load-exclusions-unsupported"]],
+    ran: ["gh-plain"],
+  },
+  {
+    what: "a role moved to a provider the host holds no credential for, beside a job that declares its key (issue #1155)",
+    deployment: "default",
+    roles: { default: { editor: "openai/old" } },
+    edit: { scope: "default", role: "editor", model: "anthropic/new" },
+    host: { credProviders: ["openai"] },
+    jobs: { "gh-moved": forge("acme/api", { model: "role:editor" }), "gh-declared": forge("acme/api", { model: "role:editor", secrets: { ANTHROPIC_API_KEY: "vault:anthropic" } }) },
+    named: [["gh-moved", "provider-unconfigured"]],
+    // Its declared key is its credential, so the host's keys are not asked, and it runs.
+    ran: ["gh-declared"],
+  },
 ];
+
+/** A fake `docker` whose one image declares `caps`: `image inspect` answers its labels, and nothing else is asked. */
+function fakeDocker(caps) {
+  return (_cmd, args, opts) => {
+    const child = new EventEmitter();
+    if (opts?.stdio?.[1] === "pipe") {
+      const out = new EventEmitter();
+      out.setEncoding = () => {};
+      child.stdout = out;
+      queueMicrotask(() => out.emit("data", `sha256:${"a".repeat(64)}${FIELD_SEP}1.7.0${FIELD_SEP}<no value>${FIELD_SEP}${caps.join(",")}\n`));
+    }
+    queueMicrotask(() => child.emit("close", args[0] === "image" ? 0 : 1));
+    return child;
+  };
+}
 
 /**
  * The worker's real processor over a fake Valkey client, reading the map from the file at each pickup, as start.mjs wires it,
  * with the deployment's allowed-model list and, where asked, the pinned catalog as start.mjs hands it the overlay.
  */
-function processorOver(paths, deployment, { allowed = null, catalog = false } = {}) {
+function processorOver(paths, deployment, { allowed = null, catalog = false, host = FULL_HOST } = {}) {
+  // The pickup's credential gate as start.mjs answers it, over this host's keys: a key the job declares in its run secrets
+  // for its provider is its credential (the name before the resolver, a value after it), else the host's.
+  const checkProviderCredential = (job, { secrets = null } = {}) => {
+    if (job.provider === "anthropic" && Object.hasOwn(job.secrets ?? {}, "ANTHROPIC_API_KEY")) return secrets === null || secrets.ANTHROPIC_API_KEY ? { ok: true, declared: "ANTHROPIC_API_KEY" } : { ok: false };
+    return host.credProviders.includes(job.provider) ? { ok: true } : { ok: false, message: "no key" };
+  };
   const records = [];
   const fake = { get: async () => null, set: async () => "OK", incr: async () => 1, decr: async () => 0, expire: async () => 1, del: async () => 1, eval: async () => null };
   const passThrough = { resolve: async (data) => ({ data }), refused: async () => {} };
@@ -139,7 +203,8 @@ function processorOver(paths, deployment, { allowed = null, catalog = false } = 
     readModelRoles: () => parseTriggersDocument(nodeFs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath).modelRoles,
     projects: () => parseProjects(nodeFs.readFileSync(paths.projectsFile, "utf8"), paths.projectsFile),
     recordRun: (row) => records.push(row),
-    deps: { now: new Date(NOW), imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelRoles"] }), subscriptionAuthRequired: async () => false, mintToken: async () => "token", isDefaultBranchProtected: async () => true,
+    deps: { now: new Date(NOW), imagePreflight: makeImagePreflight({ image: IMAGE, spawnFn: fakeDocker(host.imageCaps) }), checkProviderCredential, resolveSecrets: async (job) => ({ ok: true, secrets: Object.fromEntries(Object.keys(job.secrets ?? {}).map((name) => [name, "sk-test-parity"])) }),
+      subscriptionAuthRequired: async () => false, mintToken: async () => "token", isDefaultBranchProtected: async () => true,
       prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j" }), stageModelRoleInputs: async () => {}, cleanup: async () => {}, comment: async () => {}, log: () => {},
       watchRuntime: passThrough, answerDraftRuntime: passThrough, runContainer: async () => ({ code: 0, aborted: false }),
       ...(allowed ? { allowedModels: allowed } : {}), ...(catalog ? { checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: () => null }) } : {}) } });
@@ -171,7 +236,8 @@ for (const scenario of SCENARIOS) {
     let reader = null;
     try {
       for (const [jobId, data] of Object.entries(scenario.jobs)) await queue.add(data.kind, data, { jobId });
-      reader = createFleetReader(paths, { readOnly: true, readLiveHostsFn: async () => ({ hosts: [{ name: host, routes: "true" }] }), discoverHostQueuesFn: async () => ({ names: [name], incomplete: null }) });
+      const row = { ...FULL_HOST, ...scenario.host };
+      reader = createFleetReader(paths, { readOnly: true, readLiveHostsFn: async () => ({ hosts: [{ name: host, routes: "true", image: IMAGE, ...row }] }), discoverHostQueuesFn: async () => ({ names: [name], incomplete: null }) });
       const read = [];
       const service = createModelRoleActions({ paths, env: { PI_PROVIDER: "openai", PI_MODEL: scenario.deployment, ...(scenario.allowed ? { PI_ALLOWED_MODELS: scenario.allowed.join(",") } : {}) }, now: () => NOW,
         checkModelsKnown: scenario.catalog ? checkModelsKnown : () => ({ ok: true }),
@@ -184,7 +250,7 @@ for (const scenario of SCENARIOS) {
         } });
       // The data as the queue holds it, so the processor runs what the preview judged.
       const queued = Object.fromEntries(await Promise.all(Object.keys(scenario.jobs).map(async (jobId) => [jobId, (await queue.getJob(jobId)).data])));
-      const run = processorOver(paths, scenario.deployment, { allowed: scenario.allowed ?? null, catalog: scenario.catalog === true });
+      const run = processorOver(paths, scenario.deployment, { allowed: scenario.allowed ?? null, catalog: scenario.catalog === true, host: row });
       const before = Object.fromEntries(await Promise.all(Object.entries(queued).map(async ([jobId, data]) => [jobId, await run(jobId, data)])));
       const out = await service.preview(scenario.edit, operator);
       assert.ok(out.plan, JSON.stringify(out));
@@ -198,9 +264,10 @@ for (const scenario of SCENARIOS) {
       assert.deepEqual(named, scenario.named, "the cases this scenario is for");
       // The why the sentence gives is the processor's own, where it records one.
       for (const row of read[0].rows) assert.equal(row.why ?? null, run.whys.get(row.jobId), row.jobId);
+      for (const id of scenario.ran ?? []) assert.equal(after[id], "ran", id);
       if (scenario.whys) assert.deepEqual(read[0].rows.map((row) => row.why ?? null), scenario.whys);
       assert.ok(read[0].rows.every((row) => row.queue === name));
-      for (const [id, reason] of named) assert.match(out.summary.join("\n"), new RegExp(`\\b${id} as ${reason} \\(`));
+      for (const [id, reason] of named) assert.match(out.summary.join("\n"), new RegExp(`\\b${id} as ${reason} ${reason.startsWith("model-") ? "\\(" : `\\(on ${host}\\)`}`));
       if (scenario.jobs["watch-editor"]) {
         // The processor reads no map for either: a role they name is refused whatever the map says, so no edit names them.
         assert.deepEqual([before["watch-editor"], after["watch-editor"], before["draft-editor"], after["draft-editor"]], Array(4).fill("model-role-unknown"));
