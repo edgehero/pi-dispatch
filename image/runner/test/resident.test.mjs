@@ -77,6 +77,9 @@ test("every job input a resident never carries is refused, by name, before anyth
 	}
 	// The activity and time limits above all: armed, they would stop a resident as idle a few minutes into its day.
 	for (const key of ["PI_JOB_IDLE_MS", "PI_JOB_STALL_MS", "PI_JOB_MAX_MS", "PI_JOB_LEFT_MS", "PI_SESSION_FILE", "PI_PACKAGES"]) assert.ok(RESIDENT_REFUSED_ENV.includes(key), key);
+	// Issue #1165: a resident asks no question, so the choice option's flag is refused like PI_AWAIT_INPUT.
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_QUESTION_CHOICE"));
+	assert.throws(() => readResidentMode({ ...RESIDENT, PI_QUESTION_CHOICE: "1" }), (error) => policy(error) && error.message.includes("PI_QUESTION_CHOICE"));
 	// A job ignores the list: none of it is read without PI_RESIDENT.
 	assert.equal(readResidentMode({ PI_SESSION_FILE: "/session/current.jsonl", PI_JOB_IDLE_MS: "600000" }), null);
 });

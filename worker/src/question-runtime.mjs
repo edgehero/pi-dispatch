@@ -8,7 +8,8 @@
  *     mode keeps today's park and writes the record beside it; fresh mode writes the record, and the processor releases
  *     the window and posts the fixed opening comment only when the record OPENED (never on a re-ask).
  *   - `before`: at pickup. A forge comment that answers the newest open fresh question on its item that OPENED before the
- *     comment was queued (with `approve-decline`, only `/approve` or `/decline [reason]` binds), a console answer naming
+ *     comment was queued (with `approve-decline`, only `/approve` or `/decline [reason]` binds; with `choice`, only
+ *     `/choose <key>` naming one of its choices, issue #1165), a console answer naming
  *     a record and its generation, or a continuation an answer started. The first answer wins by compare-and-set; the
  *     continuation is queued under a BullMQ id made of the record and its generation, so it exists once; at its own pickup
  *     it checks the record and the live trigger again and claims the record before it runs like any other job. A RETRY of
@@ -29,7 +30,7 @@ import { approvalActor } from "./approval-policy.mjs";
 import { QUESTION_COMMENTS } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
-import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES } from "./question-contract.mjs";
+import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
 import { QUESTION_CHECKS_PER_TICK, questionId, questionItemOf } from "./question-record.mjs";
 import { matchedEventType } from "./trigger-identity.mjs";
 import { isFreshAskRun } from "./triggers.mjs";
@@ -103,9 +104,23 @@ export function continuationFields(record) {
 	return { ...base, kind: record.kind, trigger: { ...trigger, deliveryId: questionContinuationDeliveryId(record.id, record.generation) }, questionContinuation: { id: record.id, generation: record.generation } };
 }
 
-/** The `question` block of a continuation's event.json: the closed words, the private question, the decision. */
+/** The choice a record's answer names, `{ key, label }`, or null (issue #1165): a key its choices list, never another. */
+export function chosenOf(record) {
+	const key = record?.answer?.choice;
+	const choice = typeof key === "string" && Array.isArray(record.choices) ? record.choices.find((c) => c?.key === key) : undefined;
+	return choice ? { key: choice.key, label: choice.label } : null;
+}
+
+/** Whether `key` is one of a choice record's choices (issue #1165). */
+const listedChoice = (record, key) => record?.options === "choice" && typeof key === "string" && Array.isArray(record.choices) && record.choices.some((c) => c?.key === key);
+
+/**
+ * The `question` block of a continuation's event.json: the closed words, the private question, the decision, and on a
+ * choice question the choice taken with its label (issue #1165).
+ */
 export function questionEventBlock(record) {
-	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), askedRunId: record.askedRunId };
+	const chosen = chosenOf(record);
+	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), askedRunId: record.askedRunId };
 }
 
 /**
@@ -116,12 +131,19 @@ export function isAnswerCandidate(job) {
 	return job?.trigger?.matched?.type === "comment" && typeof job.trigger?.comment?.body === "string" && job.questionContinuation === undefined && job.questionAnswer === undefined && job.approvalRequestId === undefined && !job.answerDraft && job.purpose === undefined && job.parkedReply !== true && job.console === undefined && questionItemOf(job) !== null;
 }
 
-/** The reply without its comment phrase, `approvalReply`'s rule, and the decision it makes, if any. */
+/**
+ * The reply without its comment phrase, `approvalReply`'s rule, and the decision it makes, if any: `/approve` or
+ * `/decline [reason]`, or the choice `/choose <key>` names (issue #1165), the command alone with its key as `/approve`
+ * is alone, is the only reply with a `choice`, a key of a choice key's shape; whether a question lists it is the
+ * caller's to judge.
+ */
 export function readReply(text, { phrase } = {}) {
 	let value = typeof text === "string" ? text.trim() : "";
 	if (typeof phrase === "string" && phrase.length > 0 && value.startsWith(phrase) && (value.length === phrase.length || /\s/.test(value[phrase.length]))) value = value.slice(phrase.length).trimStart();
 	if (/^\/approve\s*$/.test(value)) return { text: value, decision: "approved" };
 	if (/^\/decline(?:\s[\s\S]*)?$/.test(value)) return { text: value, decision: "declined" };
+	const chose = /^\/choose[ \t]+([a-z][a-z0-9-]{0,23})\s*$/.exec(value);
+	if (chose) return { text: value, decision: null, choice: chose[1] };
 	return { text: value, decision: null };
 }
 
@@ -161,6 +183,9 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, fs =
 		if (scrubbed.trim() === "") delete ask.question;
 		else ask.question = scrubbed;
 	}
+	// Issue #1165: each label is model text, cleaned as the question is. One the cleaning leaves outside the label rule (a
+	// secret's mark made it too long) shows its key instead: the key is what binds, and it is never a secret's text.
+	if (Array.isArray(ask.choices)) ask.choices = ask.choices.map((choice) => ({ key: choice.key, label: questionChoiceLabel(scrubAnswerText(redact(choice.label))) ?? choice.key }));
 	return { ask, withdraw: parsed.withdraw };
 }
 
@@ -221,9 +246,12 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		const reply = readReply(job.trigger?.comment?.body);
 		const decision = record.options === "approve-decline" ? reply.decision : null;
 		if (record.options === "approve-decline" && decision === null) return { refused: "question-superseded", record };
+		// Issue #1165: a console answer to a choice question names a choice the question lists at the generation drawn.
+		const choice = record.options === "choice" ? reply.choice ?? null : null;
+		if (record.options === "choice" && !listedChoice(record, choice)) return { refused: "question-superseded", record };
 		const actor = approvalActor(job);
 		if (!actor || reply.text.trim() === "" || Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) return { refused: "question-state-unavailable", record };
-		return { bind: record, answer: { jobId: job.id, text: reply.text, decision, actor } };
+		return { bind: record, answer: { jobId: job.id, text: reply.text, decision, choice, actor } };
 	}
 	if (!isAnswerCandidate(job)) return { pass: true };
 	if (typeof job.id === "string") {
@@ -249,12 +277,15 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 	for (const record of candidates) {
 		// With approve-decline, only a decision binds: any other request on the item runs as it would have.
 		if (record.options === "approve-decline" && reply.decision === null) continue;
+		// Issue #1165: with choice, only `/choose` and a key the question lists binds (never `/approve` or `/decline`), and
+		// `/choose` binds only a choice question: a key it does not list, or any other comment, runs as it would have.
+		if (record.options === "choice" ? !listedChoice(record, reply.choice) : reply.choice !== undefined) continue;
 		if (reply.text.trim() === "") continue;
 		if (Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) {
 			log("question_answer_skipped", { reason: "too-long" });
 			return { pass: true };
 		}
-		return { bind: record, answer: { jobId: job.id, text: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, actor } };
+		return { bind: record, answer: { jobId: job.id, text: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, choice: record.options === "choice" ? reply.choice : null, actor } };
 	}
 	return { pass: true };
 }
@@ -270,14 +301,15 @@ export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now()
 	const itemJob = (record) => ({ kind: record.kind, repo: record.repo, target: { ...record.target }, ...(record.projectId !== undefined ? { projectId: record.projectId } : {}), ...(record.azure !== undefined ? { azure: record.azure } : {}) });
 
 	/** Bind an answer to one open fresh record. `{ answered }`, `{ refused }`, `{ newer }` or `{ error }`. */
-	const bind = async (record, { jobId, text, decision, actor }) => {
+	const bind = async (record, { jobId, text, decision, choice = null, actor }) => {
 		const continuation = questionContinuationJobId(record);
-		const answered = await store.answer({ id: record.id, generation: record.generation, decisionId: jobId, actor, decision, text, continuation });
+		const answered = await store.answer({ id: record.id, generation: record.generation, decisionId: jobId, actor, decision, choice, text, continuation });
 		if (answered.error) return { error: answered.error };
 		if (!answered.ok) {
 			if (answered.refused === "question-newer") return { newer: true };
 			if (answered.refused === "question-already-answered") return { refused: "question-already-answered", record };
-			if (["question-stale", "question-closed"].includes(answered.refused)) return { refused: "question-superseded", record };
+			// A choice the record does not list at this generation is a question that changed since it was read (issue #1165).
+			if (["question-stale", "question-closed", "question-choice-invalid"].includes(answered.refused)) return { refused: "question-superseded", record };
 			return { refused: "question-state-unavailable", record };
 		}
 		// Queued under the record's own id, which BullMQ keeps once. A throw here is infrastructure: the queue retries this
@@ -350,6 +382,7 @@ export function makeQuestionRuntime({ store, checkPolicy, now = () => Date.now()
 					...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
 					...(job.azure !== undefined ? { azure: job.azure } : {}),
 					flow: job.flow, key: ask.key, cue: ask.cue, options: ask.options, mode, runId, at: now(),
+					...(Array.isArray(ask.choices) ? { choices: ask.choices } : {}),
 					...(typeof ask.question === "string" ? { text: ask.question } : {}),
 					...(ask.questionCommentId !== undefined ? { commentId: ask.questionCommentId } : {}),
 					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode }) } : {}),

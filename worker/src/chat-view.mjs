@@ -683,6 +683,9 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	};
 	const jobId = typeof info?.run?.jobId === "string" ? info.run.jobId : null;
 	const fresh = info?.question?.mode === "fresh" && info.question.state === "open" ? info.question : null;
+	// Issue #1165: an open choice question, in either mode, is answered with `/choose` and one of its keys.
+	const choosing = info?.question?.state === "open" && info.question.options === "choice" ? info.question : null;
+	const choiceKeys = Array.isArray(choosing?.choiceKeys) ? choosing.choiceKeys.filter((key) => typeof key === "string") : [];
 	const screen = makeChatScreen({ pi, terminal, theme, proc, onDetach: () => finish({ detached: true }), onSubmit: (text) => void submit(text) });
 	onScreen(screen);
 
@@ -693,9 +696,19 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 		const lines = [];
 		let got;
 		try {
-			// Issue #917: an open fresh-mode question is answered on its record (the console's `question-answer`), with
-			// `/approve` and `/decline [reason]` read as its decision where it takes one.
-			if (fresh) {
+			// Issue #1165: a choice question takes `/choose <key>` alone: on its record in fresh mode, as the parked run's
+			// answer in resume mode, where the console sends the choice and its label as the reply.
+			if (choosing) {
+				const chose = /^\/choose[ \t]+([a-z][a-z0-9-]{0,23})$/.exec(String(text).trim());
+				if (!chose || (choiceKeys.length > 0 && !choiceKeys.includes(chose[1]))) {
+					keep();
+					return screen.setNotice(`This question takes /choose and one of its keys${choiceKeys.length > 0 ? `: ${choiceKeys.join(", ")}` : ""}.`, "bad");
+				}
+				const ask = fresh ? ["question-answer", { questionId: fresh.id, generation: fresh.generation, decision: "choice", choice: chose[1] }] : ["parked-answer", { jobId, choice: chose[1] }];
+				got = await client.act(ask[0], ask[1], { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
+			} else if (fresh) {
+				// Issue #917: an open fresh-mode question is answered on its record (the console's `question-answer`), with
+				// `/approve` and `/decline [reason]` read as its decision where it takes one.
 				const said = String(text).trim();
 				const decision = fresh.options === "approve-decline" ? (/^\/approve$/.test(said) ? "approve" : /^\/decline(?:\s|$)/.test(said) ? "decline" : null) : null;
 				if (fresh.options === "approve-decline" && decision === null) {
@@ -725,7 +738,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
 	else screen.addBlock("the run asked", question?.pointer ?? "The question could not be read.");
 	screen.setEditor(editorAvailability({ mode: "reply", who, info }));
-	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
+	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : choosing ? `Type /choose and one of the question's keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}: Enter previews it. Ctrl+C leaves without answering.` : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
 	screen.start();
 	return result;
 }

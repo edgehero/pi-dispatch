@@ -58,6 +58,12 @@ export const PARKED_FRESH_QUESTION_WHERE = "The question is posted on its issue 
 /** The line under a fresh question's answer box (issue #917): what the answer starts. */
 export const QUESTION_ANSWER_HINT = "Nothing is sent until you confirm. The answer starts a new run of the flow that asked, with the question and your answer, and is posted on its item as a comment.";
 
+/** The line under a choice question's buttons (issue #1165), in fresh mode and in resume mode. */
+export const QUESTION_CHOICE_HINT = "Nothing is sent until you confirm. The choice starts a new run of the flow that asked, with the question and your choice, and is posted on its item as a comment.";
+export const PARKED_CHOICE_HINT = "Nothing is sent until you confirm. The run continues its saved conversation with your choice, which is posted on its item as a comment.";
+/** A choice question whose choices this page could not read (issue #1165): its buttons are not drawn. */
+export const QUESTION_CHOICES_UNREAD = "Its choices could not be read here: reload the page, or answer on its item with the comment phrase, /choose and a key.";
+
 /** How many times a question was asked (issue #917): a re-ask updates the one question, never adds another. */
 export function askedText(n) {
   if (!Number.isSafeInteger(n) || n < 1) return null;
@@ -105,6 +111,27 @@ const verdictOf = (p) => parkedVerdictOf(p?.pendingScan);
 
 /** Whether a row's job id is one `/run?id=` and the answer action take. */
 const idOk = (p) => typeof p?.jobId === "string" && RUN_ID_RE.test(p.jobId);
+
+/**
+ * Issue #1165: the open choice questions among the snapshot's parked rows, by record id, whose choices and labels an
+ * operator's load reads (`data.questionChoices`) for the buttons. ONE rule, so the page reads labels for exactly the
+ * rows whose card draws buttons.
+ */
+export function parkedChoiceIds(snapshot) {
+  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
+  return [...new Set(rows.filter((p) => p?.question?.options === "choice" && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "")).map((p) => p.question.id))];
+}
+
+/**
+ * A choice question's choices for its buttons (issue #1165): with their labels where the operator's load read them,
+ * else by key alone (`choiceKeys`, which the snapshot carries); `[]` where neither is known.
+ */
+function choicesOf(q, view) {
+  const read = view.data?.questionChoices?.choices;
+  const labelled = read !== null && typeof read === "object" && Object.hasOwn(read, q.id) && Array.isArray(read[q.id]) ? read[q.id] : null;
+  if (labelled !== null && labelled.length > 0) return labelled;
+  return Array.isArray(q.choiceKeys) ? q.choiceKeys.filter((key) => typeof key === "string").map((key) => ({ key })) : [];
+}
 
 /**
  * The rows whose planner check the page reads (`data.parkedChecks`): the snapshot's parked rows that could take an
@@ -168,6 +195,11 @@ function questionAnswerOf(p, i, view) {
   if (!canAct(view) || q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
   const withdraw = ui.questionWithdrawForm({ questionId: q.id, generation: q.generation });
   if (q.mode !== "fresh") return withdraw;
+  if (q.options === "choice") {
+    const choices = choicesOf(q, view);
+    if (choices.length === 0) return html`<p class="muted">${QUESTION_CHOICES_UNREAD}</p>${withdraw}`;
+    return html`${ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, choices, id: `question-${i + 1}`, hint: QUESTION_CHOICE_HINT })}${withdraw}`;
+  }
   return html`${ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, id: `question-${i + 1}`, hint: QUESTION_ANSWER_HINT })}${withdraw}`;
 }
 
@@ -192,6 +224,11 @@ function answerOf(p, i, view) {
   // Its own key only: a run id may be `__proto__`, which a plain object's lookup would answer with its prototype.
   const checks = view.data?.parkedChecks;
   const check = checks !== null && typeof checks === "object" && Object.hasOwn(checks, p.jobId) ? checks[p.jobId] : null;
+  // Issue #1165: a parked run whose question is a choice question is answered with one of its choices.
+  if (check?.ok === true && p.reason !== "awaiting-approval" && p.question?.options === "choice" && p.question.state === "open") {
+    const choices = choicesOf(p.question, view);
+    return choices.length === 0 ? html`<p class="muted">${QUESTION_CHOICES_UNREAD}</p>` : ui.parkedChoiceForms({ jobId: p.jobId, choices, id: `choice-${i + 1}`, hint: PARKED_CHOICE_HINT });
+  }
   if (check?.ok === true) return p.reason === "awaiting-approval" ? ui.approvalForms({ jobId: p.jobId, id: `approval-${i + 1}` }) : ui.answerForm({ jobId: p.jobId, id: `answer-${i + 1}`, hint: PARKED_ANSWER_HINT, guarded: Boolean(view.data?.answerer?.rules?.length), runHref: hrefTo(view, "run", { id: p.jobId }) });
   if (typeof check?.refusal === "string") {
     const said = check.refusal.trim();

@@ -631,10 +631,13 @@ export function runQuestion(view) {
   const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
   const where = item ? html`<p class="card__sub">On ${item}.</p>` : null;
   const text = view.role === "operator" && typeof q?.text === "string" && q.text !== "" ? html`<p class="card__sub">The question as the skill handed it over (an operator's view only):</p><blockquote class="qcard__body"><p>${q.text}</p></blockquote>` : null;
+  // Issue #1165: a choice question's choices, each key with its label (model text, escaped), and the one taken: an
+  // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
+  const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="card__sub">The choices it offered (an operator's view only):</p><ul class="plain">${q.choices.map((c) => html`<li><span class="mono">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
   // Answered and not yet claimed: Withdraw is how an operator stops the new run its answer queued. A cancelled job does
   // not hold, since the sweep queues it again until the question is withdrawn or ends.
   const stop = state === "answered" && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation })}` : null;
-  return titled("Question", html`${stateLine}${asks}${role}${where}${text}${stop}`);
+  return titled("Question", html`${stateLine}${asks}${role}${where}${text}${choices}${stop}`);
 }
 
 /**

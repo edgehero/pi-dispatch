@@ -32,7 +32,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@edgehero/pi-dispatch/connection";
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
 import { makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
-import { makeQuestionStore, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
+import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
@@ -1981,6 +1982,10 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
  * `plan`: `{ kind: "parked-answer", jobId (the parked run), forge, deliveryId, queue, job, runFields, reserve }`, the
  * reserve over the same inputs as `planRerun`'s (`overlay`, `env`, `modelEndpoints`, `builtinModel`).
  *
+ * A run whose question is a `choice` question (issue #1165) is answered with `choice`, one of the keys its record lists
+ * now, and nothing else: the reply is `Chosen: <key> (<label>)`, the message the resumed conversation reads. A choice is
+ * refused for any other run.
+ *
  * `from` is who answers: `"console"` (a token, `by` its name) or `"panel"` (the panel's `/dispatch chat`, issue #647
  * part 2, which has no token: `by` is then the reserved `PANEL_ANSWER_BY` whatever is passed, and the worker's trail says
  * the answer came from the panel). A console token NAMED `panel` is refused, so no token can sign as the panel.
@@ -1990,6 +1995,7 @@ export async function planParkedAnswer({
   logsDir,
   jobId,
   text,
+  choice = null,
   by,
   draftRunId = null,
   draftDigest = null,
@@ -2015,8 +2021,11 @@ export async function planParkedAnswer({
   const who = from === "panel" ? PANEL_ANSWER_BY : consoleAnswerBy({ by });
   if (who === null) return { refusal: "the answer needs the console token's name (lowercase letters, digits, . _ -)" };
   if (from !== "panel" && who === PANEL_ANSWER_BY) return { refusal: `this console token is named "${PANEL_ANSWER_BY}", the name the /dispatch panel's answers are signed with, so the forge would say the panel answered; answer with a token of another name` };
-  const bounded = boundAnswerText(text);
-  if (bounded.refusal) return { refusal: bounded.refusal };
+  if (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) return { refusal: "a choice is named by one of the question's keys; nothing was queued" };
+  if (choice !== null && String(text ?? "") !== "") return { refusal: "a choice is answered alone, with no decision or text; nothing was queued" };
+  // A choice's reply is built once its record is read (issue #1165); any other answer is bounded now, before any read.
+  let bounded = choice === null ? boundAnswerText(text) : null;
+  if (bounded?.refusal) return { refusal: bounded.refusal };
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a run id is letters, digits and . _ : -, at most 200 characters" };
   if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "the triggers file is not known here (PI_TRIGGERS_FILE), so the reply cannot be built as the receiver builds it" };
   let redis = null;
@@ -2040,12 +2049,14 @@ export async function planParkedAnswer({
     // question record is no longer open or its current ask is a later run's (the chain asked again, so that later run is
     // the one to answer), and a store that cannot be read refuses, never the later-run rule below.
     const asked = record.reason === "awaiting-input" ? questionRecordOf(record.question) : null;
+    let choices = null;
     if (asked !== null) {
       const current = await within(makeQuestionStore({ redis, now }).read(asked.id), timeoutMs, () => ({ error: "timeout" }));
       if (!current.ok || current.newer) return { refusal: QUESTION_UNREAD };
       const state = current.record ? questionStateForRun(current.record, asked) : null;
       if (state === "asked-again") return { refusal: `${jobId} was already answered: ${current.record.askedRunId} continued it and asked again, and that run is the one waiting for an answer` };
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
+      choices = questionChoicesOf(current.record);
     } else {
       // Answered = a LATER run on the same kind and target (readParkedRuns' rule): the newest runs of this host and the
       // mirror, the fleet reader's wide window, which holds any run newer than this one.
@@ -2054,6 +2065,15 @@ export async function planParkedAnswer({
       const key = targetKeyOf(record.kind, record.target);
       const later = (Array.isArray(runs) ? runs : []).find((r) => r?.purpose !== "answer-draft" && key !== null && targetKeyOf(r?.kind, r?.target) === key && runAt(r) > at);
       if (later) return { refusal: `${jobId} was already answered: ${String(later.jobId ?? "a later run")} ran on ${String(record.target)} after it` };
+    }
+    // Issue #1165: a choice question takes one of the choices its record lists now, sent as the key and its label, and
+    // only a choice question takes one.
+    if (choices !== null || choice !== null) {
+      if (choices === null) return { refusal: `${jobId}'s question takes a written answer, not a choice` };
+      const chosen = choices.find((c) => c.key === choice) ?? null;
+      if (chosen === null) return { refusal: choice === null ? `${jobId}'s question takes one of its choices` : `${jobId}'s question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again` };
+      bounded = boundAnswerText(`Chosen: ${chosen.key} (${chosen.label})`);
+      if (bounded.refusal) return { refusal: bounded.refusal };
     }
     fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, readOnly: true });
     const found = await fleet.find(jobId);
@@ -2126,18 +2146,21 @@ export const QUESTION_UNREAD = "the question's record could not be read (the que
  * Plan an operator's answer to a fresh-mode question (issue #917, REQ-QUESTION-LIFECYCLE): `{ plan }` or `{ refusal }`.
  * The record is read from the question store and must be open, fresh-mode and of the `generation` the page showed (a
  * question asked again since is a new question, answered again). An `approve-decline` question takes `decision`
- * (`approve`, or `decline` with an optional reason in `text`), a `free-text` one takes `text` alone; the text is bounded
- * as every console answer is (`boundAnswerText`). The planned job is the answer job the worker binds at pickup, before
+ * (`approve`, or `decline` with an optional reason in `text`), a `choice` one takes `decision: "choice"` and `choice`, a
+ * key it lists at that generation (issue #1165, sent as `/choose <key>`, the forge's own answer), and a `free-text` one
+ * takes `text` alone; the text is bounded as every console answer is (`boundAnswerText`). The planned job is the answer job the worker binds at pickup, before
  * any spend (`questionAnswer: { id, generation }`, the comment body, `console.by`); it is queued without the semantic
  * window (`enqueueLateForgeJob`), since an answer must never be taken for a duplicate of the run it answers. Its
  * reserve is the asking trigger's (the continuation's, `estimateReserve` over the record's asking job): the answer job
  * itself spends nothing.
  */
-export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
+export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the answer needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
-  if (decision !== null && !["approve", "decline"].includes(decision)) return { refusal: "a decision is approve or decline; nothing was queued" };
+  if (decision !== null && !["approve", "decline", "choice"].includes(decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
+  if ((decision === "choice") !== (choice !== null) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice)))) return { refusal: "a choice is named by one of the question's keys, with the decision choice; nothing was queued" };
+  if (choice !== null && String(text ?? "") !== "") return { refusal: "a choice is answered alone, with no text; nothing was queued" };
   let redis = null;
   const work = (async () => {
     redis = boundedClient(redisFn, url);
@@ -2149,9 +2172,14 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was queued` };
     if (record.generation !== generation) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
     const decides = record.options === "approve-decline";
-    if (decides && decision === null) return { refusal: "this question takes a decision: approve, or decline with an optional reason" };
-    if (!decides && decision !== null) return { refusal: "this question takes a written answer, not a decision" };
-    const body = decision === "approve" ? "/approve" : decision === "decline" ? `/decline${String(text ?? "").trim() ? ` ${String(text).trim()}` : ""}` : String(text ?? "");
+    const chooses = record.options === "choice";
+    if (decides && (decision === null || decision === "choice")) return { refusal: "this question takes a decision: approve, or decline with an optional reason" };
+    // Issue #1165: a choice question takes one of the choices it lists now, and nothing else does.
+    if (chooses && decision !== "choice") return { refusal: "this question takes one of its choices" };
+    if (!decides && !chooses && decision !== null) return { refusal: "this question takes a written answer, not a decision" };
+    const chosen = chooses ? (questionChoicesOf(record) ?? []).find((c) => c.key === choice) ?? null : null;
+    if (chooses && chosen === null) return { refusal: "this question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again" };
+    const body = chosen ? `/choose ${chosen.key}` : decision === "approve" ? "/approve" : decision === "decline" ? `/decline${String(text ?? "").trim() ? ` ${String(text).trim()}` : ""}` : String(text ?? "");
     const bounded = boundAnswerText(body);
     if (bounded.refusal) return { refusal: bounded.refusal };
     const deliveryId = consoleDeliveryId(random);
@@ -2165,7 +2193,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, target: targetFor(record.kind, record), job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { plan: { kind: "question-answer", id: record.id, generation: record.generation, forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), job, reserve: estimateReserve(record.continueJob ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));

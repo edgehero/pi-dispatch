@@ -95,6 +95,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// `resume` (a saved conversation the next run continues) or `fresh` (a new job of the same trigger answers it).
 		awaitInput: parseAskMode(env, "PI_AWAIT_INPUT") !== null,
 		askMode: parseAskMode(env, "PI_AWAIT_INPUT"),
+		// Issue #1165: whether await_human_input also offers the `choice` option. `false` (no variable) keeps the tool's
+		// schema and words byte for byte what they were before the option.
+		questionChoice: parseQuestionChoice(env, "PI_QUESTION_CHOICE", parseAskMode(env, "PI_AWAIT_INPUT")),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -278,6 +281,18 @@ function parseAskMode(env, name) {
 	if (raw === undefined || raw === "") return null;
 	for (const mode of QUESTION_MODES) if (raw === AWAIT_INPUT_ENV_VALUES[mode]) return mode;
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer await_human_input in resume mode, "fresh" in fresh mode, or leave it unset)`);
+}
+
+// env-internal PI_QUESTION_CHOICE: the worker's own per-job input (issue #1165), "1" or absent, written beside
+// PI_AWAIT_INPUT by a worker that reads a `choice` question. A runner offers the option only then: an older worker's
+// question file parser refuses an option it does not know, so a choice asked of it would be a question nobody sees.
+// Strict for parseAskMode's reason, and refused without PI_AWAIT_INPUT: a job not armed to ask has no tool to offer it on.
+function parseQuestionChoice(env, name, askMode) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer the choice option of await_human_input, or leave it unset)`);
+	if (askMode === null) throw configError(`${name} is set but PI_AWAIT_INPUT is not: a job not armed to ask has no question to offer choices in`);
+	return true;
 }
 
 // env-internal PI_REPORT_PROGRESS: the worker's own per-job input (issue #644), "1" or absent. Strict for

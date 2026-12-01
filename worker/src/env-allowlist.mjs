@@ -692,6 +692,10 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// armed, never "0" or an empty string, for PI_PACKAGES' reason. Issue #917: "fresh" arms fresh mode (a trigger with
 		// no run.resume), whose answer starts a new job; the two values are the question contract's (AWAIT_INPUT_ENV_VALUES).
 		PI_AWAIT_INPUT: awaitInput === true ? AWAIT_INPUT_ENV_VALUES.resume : awaitInput === "fresh" ? AWAIT_INPUT_ENV_VALUES.fresh : undefined,
+		// Issue #1165: "1" beside PI_AWAIT_INPUT, in both modes, says this worker reads a `choice` question, so the runner
+		// offers that option. Never without PI_AWAIT_INPUT (the runner refuses it alone), and absent otherwise. An older
+		// runner ignores it and offers the two options it knows, so no image capability gates it.
+		PI_QUESTION_CHOICE: awaitInput === true || awaitInput === "fresh" ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Human text travels in the existing read-only event file, never the gateway's logged exec argv.
 		PI_APPROVAL_DECISION: approvalDecision ? JSON.stringify({ requestId: approvalDecision.requestId, action: approvalDecision.action, toolCallId: approvalDecision.toolCallId, decision: approvalDecision.decision }) : undefined,

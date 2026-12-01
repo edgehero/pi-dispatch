@@ -34,7 +34,7 @@ import { dirname, join } from "node:path";
 import { unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { registerExact } from "./exact-arguments.mjs";
-import { askDigestOf, normalizeAsk, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
+import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
 export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
@@ -45,34 +45,57 @@ const OURS = `<inline:${AWAIT_INPUT_FACTORY}>`;
 const RESERVED = Object.freeze([AWAIT_INPUT_TOOL, WITHDRAW_QUESTION_TOOL]);
 const COMMENT_ID = "^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$";
 
-const SHARED = [
+const NAMING = [
 	"Name the question with key (lower case letters, digits and dashes): asking again under the same key updates the",
 	"question already open rather than adding another. Pick the words the console shows with cue: input, decision,",
-	"owner-decision or information. Say how it may be answered with options: free-text, or approve-decline when only",
+	"owner-decision or information.",
+].join(" ");
+const COMMENT_ID_WORDS = "If your forge returned the posted comment's id, supply questionCommentId so an answer rule can verify that exact question. Never supply a URL or a guessed id.";
+const SHARED = [
+	NAMING,
+	"Say how it may be answered with options: free-text, or approve-decline when only",
 	"/approve or /decline [reason] answers it.",
-	"If your forge returned the posted comment's id, supply questionCommentId so an answer rule can verify that exact question. Never supply a URL or a guessed id.",
+	COMMENT_ID_WORDS,
+].join(" ");
+// Issue #1165: the same words with the third option, offered only when the worker reads a `choice` question
+// (PI_QUESTION_CHOICE=1). Without it the tool says exactly what it said before the option existed.
+const SHARED_CHOICE = [
+	NAMING,
+	"Say how it may be answered with options: free-text; approve-decline when only /approve or /decline [reason]",
+	`answers it; or choice when one of ${QUESTION_CHOICES_MIN} to ${QUESTION_CHOICES_MAX} named choices answers it, listed in choices, each a key`,
+	`(lower case letters, digits and dashes, 24 at most) and a label of one line (${QUESTION_CHOICE_LABEL_MAX} characters at most).`,
+	"A person answers a choice with a button in the console, or with a comment of /choose and the key, so name each",
+	"choice's key in the question you post.",
+	COMMENT_ID_WORDS,
 ].join(" ");
 
-/** The tool's description per mode. Exported so a test pins what each mode tells the model, word for word. */
-export const AWAIT_INPUT_DESCRIPTIONS = Object.freeze({
+const HEAD = [
+	"End this run and wait for a person's answer. Use it only when you cannot go on without a decision or",
+	"information that only a person can give. First post your question as a comment on the issue or pull request",
+	"you are working on, with the forge CLI this job uses, so the person sees it. Then call this tool on its own,",
+].join(" ");
+const MODE_WORDS = Object.freeze({
 	resume: [
-		"End this run and wait for a person's answer. Use it only when you cannot go on without a decision or",
-		"information that only a person can give. First post your question as a comment on the issue or pull request",
-		"you are working on, with the forge CLI this job uses, so the person sees it. Then call this tool on its own,",
 		"as the only tool call in your message. The run ends after it; your work so far is kept, and the next run",
 		"continues from here with the person's reply. You may pass a private copy of the question in question.",
-		SHARED,
 	].join(" "),
 	fresh: [
-		"End this run and wait for a person's answer. Use it only when you cannot go on without a decision or",
-		"information that only a person can give. First post your question as a comment on the issue or pull request",
-		"you are working on, with the forge CLI this job uses, so the person sees it. Then call this tool on its own,",
 		"as the only tool call in your message, with the question in question. The run ends after it and nothing of",
 		"this conversation is kept: when the person answers, a new run of this same flow starts from the beginning,",
 		"with your question and the answer in /job/event.json under question. So write the question so it can be read",
 		"on its own.",
-		SHARED,
 	].join(" "),
+});
+
+/** The tool's description per mode. Exported so a test pins what each mode tells the model, word for word. */
+export const AWAIT_INPUT_DESCRIPTIONS = Object.freeze({
+	resume: [HEAD, MODE_WORDS.resume, SHARED].join(" "),
+	fresh: [HEAD, MODE_WORDS.fresh, SHARED].join(" "),
+});
+/** The same per mode when the `choice` option is offered (issue #1165). */
+export const AWAIT_INPUT_CHOICE_DESCRIPTIONS = Object.freeze({
+	resume: [HEAD, MODE_WORDS.resume, SHARED_CHOICE].join(" "),
+	fresh: [HEAD, MODE_WORDS.fresh, SHARED_CHOICE].join(" "),
 });
 
 export const WITHDRAW_QUESTION_DESCRIPTION = [
@@ -82,14 +105,33 @@ export const WITHDRAW_QUESTION_DESCRIPTION = [
 	"withdrawal.",
 ].join(" ");
 
-function parametersFor(mode) {
+/** The options the tool offers: every one, or every one but `choice` when the worker does not read it (issue #1165). */
+const offeredOptions = (choice) => QUESTION_OPTIONS.filter((option) => choice || option !== "choice");
+
+/** The tool's parameters. Exported so a test compares them, byte for byte, with and without the `choice` option. */
+export function parametersFor(mode, { choice = false } = {}) {
 	return {
 		type: "object",
 		properties: {
 			questionCommentId: { type: "string", pattern: COMMENT_ID },
 			key: { type: "string", pattern: QUESTION_KEY_RE.source },
 			cue: { type: "string", enum: [...QUESTION_CUES] },
-			options: { type: "string", enum: [...QUESTION_OPTIONS] },
+			options: { type: "string", enum: offeredOptions(choice) },
+			...(choice
+				? {
+						choices: {
+							type: "array",
+							minItems: QUESTION_CHOICES_MIN,
+							maxItems: QUESTION_CHOICES_MAX,
+							items: {
+								type: "object",
+								properties: { key: { type: "string", pattern: QUESTION_CHOICE_KEY_RE.source }, label: { type: "string", minLength: 1, maxLength: QUESTION_CHOICE_LABEL_MAX } },
+								required: ["key", "label"],
+								additionalProperties: false,
+							},
+						},
+					}
+				: {}),
 			question: { type: "string", minLength: 1, maxLength: QUESTION_TEXT_MAX },
 		},
 		...(mode === "fresh" ? { required: ["question"] } : {}),
@@ -105,7 +147,8 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, writeFile = writeFileSync } = {}) {
+	const offered = offeredOptions(choice === true);
 	const state = { called: false, questionRefDigest: null, ask: null, withdraw: [] };
 	const factories = [
 		{
@@ -114,15 +157,18 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", writeFil
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: AWAIT_INPUT_DESCRIPTIONS[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume,
+					description: (choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume,
 					promptSnippet: "end the run and wait for a person's answer to a question you posted",
-					parameters: parametersFor(mode),
+					parameters: parametersFor(mode, { choice: choice === true }),
 					async execute(_id, args = {}) {
-						const ask = normalizeAsk(args ?? {}, { requireQuestion: mode === "fresh" });
+						const normalized = normalizeAsk(args ?? {}, { requireQuestion: mode === "fresh" });
+						// An option the worker does not read is refused as any option outside the list is (issue #1165).
+						const ask = normalized !== null && offered.includes(normalized.options) ? normalized : null;
 						if (ask === null) {
 							if (args?.questionCommentId !== undefined && !new RegExp(COMMENT_ID).test(String(args.questionCommentId))) return refusal("The question comment id is invalid; post the question first and supply its actual forge id.");
 							if (mode === "fresh" && (args?.question === undefined || args.question === null)) return refusal("This run keeps no conversation, so pass the question in question: the next run knows only what it says.");
-							return refusal(`The arguments are invalid: key is lower case letters, digits and dashes (48 at most), cue is one of ${QUESTION_CUES.join(", ")}, options is one of ${QUESTION_OPTIONS.join(", ")}, and question is 1 to ${QUESTION_TEXT_MAX} characters.`);
+							const choiceWords = choice === true ? `, choices comes with options choice and only with it (${QUESTION_CHOICES_MIN} to ${QUESTION_CHOICES_MAX}, each a distinct key and a label of one line, ${QUESTION_CHOICE_LABEL_MAX} characters at most)` : "";
+							return refusal(`The arguments are invalid: key is lower case letters, digits and dashes (48 at most), cue is one of ${QUESTION_CUES.join(", ")}, options is one of ${offered.join(", ")}${choiceWords}, and question is 1 to ${QUESTION_TEXT_MAX} characters.`);
 						}
 						state.questionRefDigest = null;
 						// The answer rule's receipt (issue #625) belongs to a saved conversation, so only resume mode writes it.

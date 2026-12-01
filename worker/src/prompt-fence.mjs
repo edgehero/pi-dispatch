@@ -1,3 +1,5 @@
+import { QUESTION_CHOICE_KEY_RE } from "./question-contract.mjs";
+
 /**
  * The code fence every piece of untrusted text in a prompt is wrapped in (CONST-ISSUE-TEXT-IS-DATA's render barrier).
  *
@@ -21,12 +23,14 @@ export function fenceBlock(content) {
  * Issue #917 (CONST-ISSUE-TEXT-IS-DATA): the question a continuation answers, appended BELOW the data region by each of
  * the four prompt builders, under its own heading that says it is data. The question is model text from an earlier run
  * (scrubbed, but still not instructions), so it is fenced like the issue's own text; the decision is a closed word
- * (`approved` or `declined`) and the cue a closed word too. The answer itself is the comment the region above quotes.
+ * (`approved` or `declined`) and the cue a closed word too. Issue #1165: a choice is its key, held to the key's shape,
+ * and its label, model text fenced as the question is. The answer itself is the comment the region above quotes.
  * A prompt with no question is returned unchanged, byte for byte.
  */
 export function withQuestion(prompt, question) {
 	if (!question || typeof question !== "object") return prompt;
 	const decision = question.decision === "approved" || question.decision === "declined" ? question.decision : null;
+	const choice = typeof question.choice?.key === "string" && QUESTION_CHOICE_KEY_RE.test(question.choice.key) ? question.choice : null;
 	const lines = [
 		"## The question this run continues",
 		"",
@@ -37,6 +41,7 @@ export function withQuestion(prompt, question) {
 		"### Question",
 		fenceBlock(String(question.text ?? "")),
 		...(decision ? ["", "### Decision", decision] : []),
+		...(choice ? ["", "### Choice", choice.key, fenceBlock(String(choice.label ?? ""))] : []),
 	];
 	return `${String(prompt).replace(/\n+$/, "")}\n\n${lines.join("\n")}\n`;
 }

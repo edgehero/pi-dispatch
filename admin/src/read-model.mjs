@@ -39,7 +39,7 @@ import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, d
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, formatMicros } from "@edgehero/pi-dispatch/money";
-import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
+import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { questionRecordOf, modelRolesTelemetryOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
@@ -6867,9 +6867,10 @@ export function createFleetReader(
     },
     /**
      * Issue #917: one question record for the run page, by its id: `{ question }` (`questionViewOf`'s view, its target
-     * as a run record spells one, and with `withText` the record's private copy of the question, which only an
-     * operator's load asks for), `{ question: null }` for a record gone, `{ newer: true }`, or `{ unreachable: true }`.
-     * Never throws, and never reads a run record: the question's state is its record's alone.
+     * as a run record spells one, and with `withText` the record's private copy of the question and, on a choice
+     * question, its choices with their labels (issue #1165), which only an operator's load asks for), `{ question: null }`
+     * for a record gone, `{ newer: true }`, or `{ unreachable: true }`. Never throws, and never reads a run record: the
+     * question's state is its record's alone.
      */
     async question(id, { withText = false } = {}) {
       if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)) return { unreachable: true };
@@ -6879,7 +6880,29 @@ export function createFleetReader(
         if (got.newer) return { newer: true };
         if (!got.record) return { question: null };
         const view = questionViewOf(publicQuestion(got.record));
-        return { question: { ...view, kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}) } };
+        const choices = withText ? questionChoicesOf(got.record) : null;
+        return { question: { ...view, kind: got.record.kind, target: targetFor(got.record.kind, got.record), flow: got.record.flow, ...(withText && typeof got.record.text === "string" ? { text: got.record.text } : {}), ...(choices !== null ? { choices } : {}) } };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /**
+     * Issue #1165: the choices, with their labels, of the choice questions `ids` names, for an operator's Parked buttons:
+     * `{ choices }`, an object of id to `[{ key, label }]` (a record gone, of a newer release or of another option is
+     * left out), or `{ unreachable: true }`. One read of the store, at most OPEN_QUESTIONS_MAX ids. Never throws.
+     */
+    async questionChoices(ids) {
+      const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, OPEN_QUESTIONS_MAX);
+      if (wanted.length === 0) return { choices: {} };
+      try {
+        const got = await withTimeout(makeQuestionStore({ redis }).readMany(wanted), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+        if (!got?.ok) return { unreachable: true };
+        const choices = {};
+        for (const [id, record] of got.records) {
+          const listed = questionChoicesOf(record);
+          if (listed !== null) choices[id] = listed;
+        }
+        return { choices };
       } catch {
         return { unreachable: true };
       }
@@ -8913,7 +8936,7 @@ export async function readApprovalDeadlines(redis, limit = PARKED_APPROVALS_MAX)
  */
 export function questionViewOf(record, asked = null) {
   if (record && record.newer !== true && typeof record.id === "string") {
-    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
+    return { id: record.id, state: asked ? questionStateForRun(record, asked) : record.state, runs: Array.isArray(record.runs) ? [...record.runs] : [], mode: record.mode, cue: record.cue, cueWords: questionCueWords(record.cue), options: record.options, ...(Array.isArray(record.choiceKeys) ? { choiceKeys: [...record.choiceKeys] } : {}), askCount: record.askCount, generation: record.generation, askedRunId: record.askedRunId, askedAt: record.askedAt, firstAskedAt: record.firstAskedAt ?? record.askedAt, expiresAt: record.expiresAt, ...(record.answer ? { answer: { ...record.answer } } : {}), ...(record.closed ? { closed: { ...record.closed } } : {}) };
   }
   const state = record?.newer === true ? "newer" : asked?.state ?? "unknown";
   return { id: asked?.id ?? record?.id ?? null, state, mode: asked?.mode ?? null, cue: asked?.cue ?? null, cueWords: questionCueWords(asked?.cue) };

@@ -255,6 +255,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_EXCLUDE_TOOLS_STRICT",
 	"PI_MCP_SERVERS",
 	"PI_AWAIT_INPUT",
+	// Issue #1165: `1`, never a secret; on openshell it must ride the exec's --env beside PI_AWAIT_INPUT.
+	"PI_QUESTION_CHOICE",
 	// Approval env holds declared actions and decision identifiers only; human text stays in event.json.
 	"PI_APPROVAL_GATES",
 	"PI_APPROVAL_DECISION",

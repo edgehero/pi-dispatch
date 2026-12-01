@@ -514,6 +514,12 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
 const QUESTION_ID = "f".repeat(64);
 const QUESTION_ASKED = Object.freeze({ id: QUESTION_ID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" });
 const QUESTION_VIEW = Object.freeze({ id: QUESTION_ID, state: "open", mode: "fresh", cue: "owner-decision", cueWords: "Awaiting owner decision", options: "approve-decline", askCount: 2, generation: 2, askedRunId: "gh-pulse", askedAt: NOW - 26 * MIN, firstAskedAt: NOW - 90 * MIN, expiresAt: NOW + 30 * 24 * HOUR, kind: "github", target: "acme/web#1360", flow: "review" });
+/**
+ * Issue #1165: a choice question, as the snapshot carries it (its keys alone) and with the labels an operator's load reads.
+ * One label holds markup, which every surface draws as text.
+ */
+const CHOICE_VIEW = Object.freeze({ cue: "decision", cueWords: "Awaiting decision", options: "choice", choiceKeys: ["fix", "review", "skip"], askCount: 1, generation: 1 });
+const CHOICE_LABELS = Object.freeze([{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a <review>" }, { key: "skip", label: "Leave it" }]);
 /** The fresh question's own row on the Parked page and Needs you, as `readParkedRuns` adds it. */
 const questionRow = (over = {}) => ({ jobId: "gh-pulse", kind: "github", target: "acme/web#1360", project: "web", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: null, answering: false, question: { ...QUESTION_VIEW, ...over } });
 
@@ -521,10 +527,11 @@ const questionRow = (over = {}) => ({ jobId: "gh-pulse", kind: "github", target:
 const parkedRow = (over) => ({ jobId: "gh-2f6a", kind: "github", target: "acme/api#131", project: "api", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: 1, pendingScan: { jobId: null }, ...over });
 
 /** The parked page with the stream open, over a snapshot whose `parked` list is `rows` and a planner check answering `check`. */
-async function parkedLive(rows, { check = { ok: true }, session = OPERATOR, down = false } = {}) {
+async function parkedLive(rows, { check = { ok: true }, session = OPERATOR, down = false, choices = null } = {}) {
   const snapshot = { ...SNAPSHOT, parked: rows };
-  // `down` (issue #844): Valkey does not answer, so neither the snapshot nor the answer store is read.
-  const fleet = down ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedAnswerCheck: async () => check };
+  // `down` (issue #844): Valkey does not answer, so neither the snapshot nor the answer store is read. `choices` (issue
+  // #1165): the labels the operator's load reads for every choice question listed.
+  const fleet = down ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedAnswerCheck: async () => check, ...(choices ? { questionChoices: async (ids) => ({ choices: Object.fromEntries(ids.map((id) => [id, choices])) }) } : {}) };
   const data = await loadPageData("parked", {}, { fleet, now: () => NOW, ...(down ? { answerer: { read: async () => { throw new Error("Valkey does not answer"); } } } : {}) }, down ? { role: session.role } : {});
   const ctx = { query: {}, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("parked", ctx);
@@ -1046,6 +1053,9 @@ const RUN_CARD_STATES = {
   "run-question-open.operator": () => runCard({ rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: { ...QUESTION_VIEW, text: "The change edits an owner-only path (deploy/<prod>.yaml). Merge it, or ask for a smaller change?" } } }),
   "run-question-open.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: QUESTION_VIEW } }),
   "run-question-continued.operator": () => runCard({ rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: { ...QUESTION_VIEW, state: "claimed", answer: { at: NOW - 5 * MIN, actorKind: "forge", decision: "approved", continuation: "gh-question-ffffffffffff-2" } } } }),
+  // Issue #1165: a choice question its answer took, the choices and the one taken for an operator, the cue's words alone for a viewer.
+  "run-question-choice.operator": () => runCard({ rec: record({ jobId: "gh-pulse", question: { ...QUESTION_ASKED, generation: 1, cue: "decision" } }), question: { question: { ...QUESTION_VIEW, ...CHOICE_VIEW, state: "claimed", answer: { at: NOW - 5 * MIN, actorKind: "operator", choice: "review", continuation: "gh-question-ffffffffffff-1" }, text: "The migration fails on the payments table. Fix it here, ask for a review, or leave it?", choices: CHOICE_LABELS } } }),
+  "run-question-choice.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", question: { ...QUESTION_ASKED, generation: 1, cue: "decision" } }), question: { question: { ...QUESTION_VIEW, ...CHOICE_VIEW, state: "claimed", answer: { at: NOW - 5 * MIN, actorKind: "operator", choice: "review", continuation: "gh-question-ffffffffffff-1" } } } }),
   "run-question-closed.operator": () => runCard({ rec: record({ jobId: "gh-pulse", question: QUESTION_ASKED }), question: { question: { ...QUESTION_VIEW, state: "closed", closed: { cause: "merged", at: NOW - 2 * MIN } } } }),
 };
 export const RUN_PANEL_STATES = Object.freeze(Object.keys(RUN_CARD_STATES));
@@ -1272,6 +1282,9 @@ const DRAW = {
   "parked-question-decide.operator": async () => parkedLive([questionRow()]),
   "parked-question-free-text.operator": async () => parkedLive([questionRow({ options: "free-text", cue: "information", cueWords: "Awaiting information", askCount: 1, generation: 1 })]),
   "parked-question.viewer": async () => parkedLive([questionRow()], { session: VIEWER }),
+  // Issue #1165: a choice question: a button per choice, its label escaped, for an operator; the cue's words for a viewer.
+  "parked-question-choice.operator": async () => parkedLive([questionRow(CHOICE_VIEW)], { choices: CHOICE_LABELS }),
+  "parked-question-choice.viewer": async () => parkedLive([questionRow(CHOICE_VIEW)], { session: VIEWER, choices: CHOICE_LABELS }),
   "parked-no-snapshot.operator": async () => parkedLive([], { down: true }),
   "parked-no-snapshot.viewer": async () => parkedLive([], { session: VIEWER, down: true }),
   // ErrorPage: a run id the console looked for everywhere and did not find, the search holding it.

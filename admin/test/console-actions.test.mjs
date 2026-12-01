@@ -410,8 +410,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
-    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision"], "question-withdraw": ["questionId", "generation"],
+    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
@@ -3374,7 +3374,39 @@ test("issue #917: question-answer previews the asking trigger's cap and the answ
   assert.ok(withdraw.html.includes("Withdraw the question on acme/web#1360"), withdraw.html);
   assert.equal((await c.confirm("question-withdraw", withdraw.ticket)).status, 200);
   assert.deepEqual(calls.at(-1), ["withdraw", qid, "alice"], "the record keeps who withdrew it, from the session, never the body");
-  assert.equal((await c.act("question-answer", { questionId: qid, generation: 2, decision: "maybe" })).json().error, "a decision is approve or decline; nothing was queued");
+  assert.equal((await c.act("question-answer", { questionId: qid, generation: 2, decision: "maybe" })).json().error, "a decision is approve, decline or choice; nothing was queued");
+});
+
+// Issue #1165: a choice question's answer is a key: the preview names the choice by its label, escaped, and the queued
+// answer's comment body is the forge's own `/choose <key>`; a decision of choice without a key, or a key beside text, is refused.
+test("issue #1165: question-answer takes decision choice with a key, previews the choice by its label, and queues /choose", async () => {
+  const { paths } = deployment();
+  const qid = "d".repeat(64);
+  const calls = [];
+  const choicePlan = { kind: "question-answer", id: qid, generation: 3, forge: "github", queue: "pi-jobs", cue: "decision", options: "choice", choice: { key: "fix", label: "Fix <it> now" }, target: "acme/web#1360", job: { questionAnswer: { id: qid, generation: 3 }, trigger: { comment: { body: "/choose fix" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const real = RM.planQuestionAnswer;
+  const rm = {
+    ...RM,
+    planQuestionAnswer: async (opts) => (calls.push(["plan-answer", opts.decision, opts.choice ?? null, opts.text]), { plan: choicePlan }),
+    enqueueQuestionAnswer: async (plan) => (calls.push(["enqueue-answer", plan.id, plan.job.trigger.comment.body]), { ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }),
+  };
+  const c = await start({ paths, a: { rm } });
+  const previewed = (await c.act("question-answer", { questionId: qid, generation: 3, decision: "choice", choice: "fix" })).json();
+  assert.ok(previewed.html.includes("Choose &quot;Fix &lt;it&gt; now&quot; (fix) for the question on acme/web#1360"), previewed.html);
+  assert.deepEqual(calls[0], ["plan-answer", "choice", "fix", ""]);
+  assert.equal(previewed.afterDigest, sha256("/choose fix"));
+  assert.equal((await c.confirm("question-answer", previewed.ticket)).status, 200);
+  assert.deepEqual(calls.at(-1), ["enqueue-answer", qid, "/choose fix"]);
+  // The planner's own refusals, said before anything is queued.
+  const record = { version: 2, id: qid, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "triage", cue: "decision", options: "choice", choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], generation: 3, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], continueJobJson: "{}" };
+  const plan = (over) => real({ url: "redis://unused", id: qid, generation: 3, by: "ops", redisFn: () => ({ on() {}, disconnect() {}, async get() { return JSON.stringify(record); } }), now: () => T0, ...over });
+  assert.equal((await plan({ decision: "choice", choice: "fix" })).plan.job.trigger.comment.body, "/choose fix");
+  assert.match((await plan({ decision: "choice", choice: "later" })).refusal, /does not offer that choice/);
+  assert.match((await plan({ decision: "approve" })).refusal, /takes one of its choices/);
+  assert.match((await plan({ text: "fix it" })).refusal, /takes one of its choices/);
+  assert.match((await plan({ decision: "choice" })).refusal, /one of the question's keys, with the decision choice/);
+  assert.match((await plan({ decision: "choice", choice: "fix", text: "and more" })).refusal, /answered alone, with no text/);
+  assert.match((await plan({ decision: "choice", choice: "Fix" })).refusal, /one of the question's keys/);
 });
 
 test("rerun and parked-answer previews show the forge run fields the plan takes from the trigger now, escaped, the secret profile by name only", async () => {
@@ -4406,7 +4438,7 @@ test("parked-answer on Valkey: the queued job is the plan's, by the session's to
     // A body naming its own author is refused by name (issue #737): `by` is the session's, never the body's.
     const claimed = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>`, by: "mallory" });
     assert.equal(claimed.status, 400);
-    assert.equal(claimed.json().error, "parked-answer takes jobId, text, decision, draftRunId, draftDigest only; by is not one of them, so nothing was changed");
+    assert.equal(claimed.json().error, "parked-answer takes jobId, text, decision, choice, draftRunId, draftDigest only; by is not one of them, so nothing was changed");
     const p = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>` });
     assert.equal(p.status, 200, p.text);
     const pj = p.json();
@@ -4431,6 +4463,41 @@ test("parked-answer on Valkey: the queued job is the plan's, by the session's to
     assert.equal(third.refusal, `${jobId} is being answered: ${queuedId} is queued or running on org/repo#7`);
     const row = lastWrite(c);
     assert.deepEqual([row.kind, row.target, row.afterDigest, row.reserve], ["parked-answer", jobId, sha256(`${ANSWER}\n<b>bold</b>`), 1_250_000]);
+  } finally {
+    await v.done();
+  }
+});
+
+// Issue #1165: a resume-mode choice question is answered through its parked run with one of the keys its record lists
+// now; the reply the resumed conversation reads is the key and its label. Text, or a key it does not list, is refused.
+test("issue #1165: parked-answer on a resume-mode choice question queues `Chosen: <key> (<label>)`, and refuses text or an unlisted key", live, async () => {
+  const v = await freshValkey();
+  try {
+    const { paths } = deployment(URL13);
+    writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", resume: true, awaitInput: true } }, { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, awaitInput: true, maxCostUsd: "1.25" } }] }));
+    const shared = await v.q("pi-jobs");
+    const parked = { repo: "org/repo", target: { type: "issue", number: 7, title: "Flaky", body: "B" }, flow: "fix", resume: true, awaitInput: true, trigger: { event: "issues", action: "labeled", deliveryId: "p-1", sender: { id: 5 }, matched: { index: 0, type: "label", label: "pi" } } };
+    const { jobId } = await enqueueForgeJob(shared, "github", parked);
+    await shared.removeDeduplicationKey("org/repo#7:fix");
+    const { makeQuestionStore } = await import("@edgehero/pi-dispatch/question-record");
+    const published = await makeQuestionStore({ redis: v.redis, now: () => T0 - 3_600_000 }).publish({ kind: "github", repo: "org/repo", target: { type: "issue", number: 7 }, flow: "fix", key: "triage", cue: "decision", options: "choice", choices: [{ key: "fix", label: "Fix <it> now" }, { key: "skip", label: "Leave it" }], mode: "resume", runId: jobId, at: T0 - 3_600_000, sessionKey: "s-1", host: "build3" });
+    assert.equal(published.ok, true, JSON.stringify(published));
+    writeRecord(paths.logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "completed", reason: "awaiting-input", endedAt: new Date(T0 - 3_600_000).toISOString(), question: { id: published.record.id, generation: 1, role: "ask", mode: "resume", cue: "decision" } });
+    const c = await start({ paths });
+    assert.match((await c.act("parked-answer", { jobId, text: "fix it" })).json().error, /question takes one of its choices/);
+    assert.match((await c.act("parked-answer", { jobId, choice: "later" })).json().error, /question does not offer that choice/);
+    assert.match((await c.act("parked-answer", { jobId, choice: "fix", text: "and more" })).json().error, /a choice is answered alone/);
+    const p = await c.act("parked-answer", { jobId, choice: "fix" });
+    assert.equal(p.status, 200, p.text);
+    const pj = p.json();
+    assert.ok(pj.html.includes("Chosen: fix (Fix &lt;it&gt; now)"), "the reply is shown escaped");
+    assert.equal(pj.afterDigest, sha256("Chosen: fix (Fix <it> now)"));
+    const res = await c.confirm("parked-answer", pj.ticket);
+    assert.equal(res.status, 200, res.text);
+    const [queuedId] = res.json().jobIds;
+    const job = (await shared.getJob(queuedId)).data;
+    assert.equal(job.trigger.comment.body, "Chosen: fix (Fix <it> now)");
+    assert.equal(job.parkedReply, true, "it resumes the parked transcript as a forge reply would");
   } finally {
     await v.done();
   }

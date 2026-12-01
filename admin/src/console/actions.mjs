@@ -1660,11 +1660,14 @@ const jobActions = [
     async preview(body, ctx) {
       if (body.decision !== undefined && !["approve", "decline"].includes(body.decision)) return { refusal: "approval decision must be approve or decline; nothing was queued" };
       const jobId = jobIdOf(body);
+      // Issue #1165: a choice question's answer is one of its keys, alone; the planner builds the reply from its label and
+      // refuses a choice sent beside a decision or text.
+      const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
       const answerText = typeof body.text === "string" ? body.text : "";
       const text = body.decision === "approve" ? "/approve" : body.decision === "decline" ? `/decline${answerText.trim() ? ` ${answerText.trim()}` : ""}` : answerText;
       const { rm, paths } = ctx.a;
       // `by` is the session's token name, never anything the body says: the trail comment names who answered.
-      const got = planned(await rm.planParkedAnswer({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, by: ctx.session.name, triggersPath: paths.triggersPath ?? null, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}), ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
+      const got = planned(await rm.planParkedAnswer({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, ...(choice !== null ? { choice } : {}), by: ctx.session.name, triggersPath: paths.triggersPath ?? null, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}), ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
@@ -1715,9 +1718,11 @@ const jobActions = [
     async preview(body, ctx) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
-      if (body.decision !== undefined && body.decision !== "" && !["approve", "decline"].includes(body.decision)) return { refusal: "a decision is approve or decline; nothing was queued" };
-      const decision = body.decision === "approve" || body.decision === "decline" ? body.decision : null;
-      const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, by: ctx.session.name, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      if (body.decision !== undefined && body.decision !== "" && !["approve", "decline", "choice"].includes(body.decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
+      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : null;
+      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule).
+      const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
+      const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), by: ctx.session.name, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
@@ -1726,7 +1731,7 @@ const jobActions = [
         payload: { plan: p },
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: [`${p.options === "approve-decline" ? "Decide" : "Answer"} the question on ${p.target ?? "its item"}, as ${ctx.session.name}`, "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", "Once answered, the worker posts one comment on the item saying the operator console answered, quoting the answer."],
+        summary: [p.choice ? `Choose "${p.choice.label}" (${p.choice.key}) for the question on ${p.target ?? "its item"}, as ${ctx.session.name}` : `${p.options === "approve-decline" ? "Decide" : "Answer"} the question on ${p.target ?? "its item"}, as ${ctx.session.name}`, "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is what this cap is for.", "Once answered, the worker posts one comment on the item saying the operator console answered, quoting the answer."],
         diff: textHtml(answer),
       };
     },
@@ -2621,9 +2626,9 @@ const WRITE_RULES = {
     confirmLabel: (out) => paidLabel("Re-run", out.reserve),
     done: (out) => `Queued a re-run of ${out.target}`,
   },
-  "question-answer": { fields: ["questionId", "generation", "text", "decision"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered question ${String(out.target).slice(0, 12)}` },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered question ${String(out.target).slice(0, 12)}` },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew question ${String(out.target).slice(0, 12)}` },
-  "parked-answer": { fields: ["jobId", "text", "decision", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered parked run ${out.target}` },
+  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], danger: false, undo: say(UNDO_SENTENCES.answer), inverse: none, confirmLabel: (out) => paidLabel("Answer", out.reserve), done: (out) => `Answered parked run ${out.target}` },
   steer: {
     fields: ["jobId", "mode", "text"],
     danger: false,

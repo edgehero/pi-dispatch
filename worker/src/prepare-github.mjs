@@ -231,10 +231,11 @@ export async function prepareGithubWorkspace(
 			...(job.trigger?.review ? { review: { id: job.trigger.review.id, body: job.trigger.review.body, state: job.trigger.review.state, author_association: job.trigger.review.author_association } } : {}),
 			sender: { id: job.trigger?.sender?.id },
 			...(job.trigger?.matched ? { matched: job.trigger.matched } : {}),
-			// Issue #917: a continuation's question, `{ key, cue, options, text, decision?, askedRunId }`, set at pickup from the
-			// question record (never from the queue). Written as an explicit literal like `comment` above, and conditional,
-			// so every other job's event.json is byte-identical. The answer is `comment.body` above.
-			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
+			// Issue #917: a continuation's question, `{ key, cue, options, text, decision?, choice?, askedRunId }`, set at pickup
+			// from the question record (never from the queue). Written as an explicit literal like `comment` above, and
+			// conditional, so every other job's event.json is byte-identical. The answer is `comment.body` above; on a choice
+			// question (issue #1165) `choice` is the one taken, `{ key, label }`, the label model text like `text`.
+			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), ...(job.questionInput.choice ? { choice: { key: job.questionInput.choice.key, label: job.questionInput.choice.label } } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 

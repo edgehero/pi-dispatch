@@ -38,8 +38,8 @@ test("every refusal is said before anything is queued: a stale generation, a clo
   assert.match(await says(JSON.stringify(record({ options: "free-text" })), { decision: "approve" }), /takes a written answer/);
   assert.match(await says(JSON.stringify(record({ options: "free-text" })), { text: "" }), /./, "an empty answer");
   assert.match(await says(null, { decision: "approve" }), /record is gone/);
-  assert.equal(await says(JSON.stringify({ version: 2, id: QID }), { decision: "approve" }), QUESTION_UNREAD, "a newer release's record");
-  assert.equal(await says(JSON.stringify(record()), { decision: "maybe" }), "a decision is approve or decline; nothing was queued");
+  assert.equal(await says(JSON.stringify({ version: 3, id: QID }), { decision: "approve" }), QUESTION_UNREAD, "a newer release's record");
+  assert.equal(await says(JSON.stringify(record()), { decision: "maybe" }), "a decision is approve, decline or choice; nothing was queued");
   assert.match(await says(JSON.stringify(record()), { by: "panel", decision: "approve" }), /other than the panel's/);
   assert.match(await says(JSON.stringify(record()), { id: "x", decision: "approve" }), /record's id and the generation/);
   const down = await planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", decision: "approve", redisFn: () => ({ on() {}, disconnect() {}, async get() { throw new Error("ECONNREFUSED"); } }), now: () => T0 });

@@ -1035,6 +1035,16 @@ export function answerForm({ jobId, id, hint, runHref = null, value = "", draft 
   return html`<form class="act qform" data-action="parked-answer" autocomplete="off">${start}${hiddenOf(["jobId", plainOf(jobId, "a job id", "answerForm")])}${draft ? html`${hiddenOf(["draftRunId", draft.draftRunId])}${hiddenOf(["draftDigest", draft.digest])}` : null}${field}${keepStanding ? html`<label class="pa-check"><input type="checkbox" data-keep-standing><span>Review this as a standing answer after sending, through a separate preview and Confirm</span></label>` : null}<div class="qform__act">${btn({ type: "submit", kind: "answer", icon: "comment", label: "Preview the answer" })}${open}</div>${said}${end}</form>`;
 }
 
+/**
+ * Issue #1165: the answer to a parked run whose question is a choice question, one button per choice, each posting
+ * `parked-answer` with the choice's key; the resumed conversation reads the key and its label.
+ */
+export function parkedChoiceForms({ jobId, choices, hint = null, id }) {
+  const fid = idOf(id, "parkedChoiceForms");
+  const said = given(hint) ? html`<p class="field__hint" id="${idOf(`${fid}-hint`, "parkedChoiceForms")}">${hint}</p>` : null;
+  return html`${choiceForms({ action: "parked-answer", hidden: hiddenOf(["jobId", plainOf(jobId, "a job id", "parkedChoiceForms")]), choices, who: "parkedChoiceForms" })}${said}`;
+}
+
 /** Typed approval decisions use the existing preview, confirmation and audited answer funnel. */
 export function approvalForms({ jobId, id }) {
   const fid = idOf(id, "approvalForms");
@@ -1042,16 +1052,35 @@ export function approvalForms({ jobId, id }) {
   return html`<form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "approve"])}${btn({ type: "submit", kind: "primary", icon: "done", label: "Preview approval" })}</form><form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "decline"])}<label for="${fid}">Reason for declining (optional)</label>${textarea({ id: fid, name: "text", rows: 2, maxlength: ANSWER_MAX, placeholder: "Why should the agent change course?" })}${btn({ type: "submit", kind: "danger", label: "Preview decline" })}</form>${answerForm({ jobId, id: `${fid}-question`, hint: "Ask a question back: the run resumes with your question and no approval is granted." })}`;
 }
 
+/** A choice question's key, as the contract holds one (issue #1165). */
+const CHOICE_KEY_RE = /^[a-z][a-z0-9-]{0,23}$/;
+
+/**
+ * Issue #1165: one form per choice of a choice question, each posting `action` with `hidden`, `decision` (when given),
+ * and the choice's key. A choice is `{ key, label? }`: its button reads the label (model text, escaped as every value
+ * here is, and an operator's view only), or the key where the label was not read.
+ */
+function choiceForms({ action, hidden, decision = null, choices, who }) {
+  const listed = (Array.isArray(choices) ? choices : []).filter((c) => typeof c?.key === "string" && CHOICE_KEY_RE.test(c.key));
+  if (listed.length === 0) throw new TypeError(`kit.${who}: a choice question's choices`);
+  return html`<div class="qform__act">${listed.map((c) => html`<form class="act qform" data-action="${action}" autocomplete="off">${hidden}${decision === null ? null : hiddenOf(["decision", decision])}${hiddenOf(["choice", c.key])}${btn({ type: "submit", kind: "answer", label: typeof c.label === "string" && c.label !== "" ? c.label : c.key })}</form>`)}</div>`;
+}
+
 /**
  * Issue #917: the answer to a fresh-mode question, by its record's id and the generation the page drew (the action
- * refuses a question asked again since). `options` is the question's: `free-text` draws one answer box, and
- * `approve-decline` an approve form and a decline form with an optional reason. Each posts `question-answer` through the
- * same preview and Confirm every answer takes; nothing is sent before Confirm.
+ * refuses a question asked again since). `options` is the question's: `free-text` draws one answer box,
+ * `approve-decline` an approve form and a decline form with an optional reason, and `choice` (issue #1165) one button per
+ * choice (`choices`, `[{ key, label? }]`). Each posts `question-answer` through the same preview and Confirm every
+ * answer takes; nothing is sent before Confirm.
  */
-export function questionAnswerForms({ questionId, generation, options, id, hint = null }) {
+export function questionAnswerForms({ questionId, generation, options, choices = null, id, hint = null }) {
   const fid = idOf(id, "questionAnswerForms");
   if (!/^[a-f0-9]{64}$/.test(String(questionId ?? "")) || !Number.isSafeInteger(generation) || generation < 1) throw new TypeError("kit.questionAnswerForms: a question id and its generation");
   const hidden = html`${hiddenOf(["questionId", questionId])}${hiddenOf(["generation", generation, "int"])}`;
+  if (options === "choice") {
+    const said = given(hint) ? html`<p class="field__hint" id="${idOf(`${fid}-hint`, "questionAnswerForms")}">${hint}</p>` : null;
+    return html`${choiceForms({ action: "question-answer", hidden, decision: "choice", choices, who: "questionAnswerForms" })}${said}`;
+  }
   if (options === "approve-decline") {
     return html`<form class="act qform" data-action="question-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "approve"])}${btn({ type: "submit", kind: "primary", icon: "done", label: "Preview approval" })}</form><form class="act qform" data-action="question-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "decline"])}<label for="${fid}">Reason for declining (optional)</label>${textarea({ id: fid, name: "text", rows: 2, maxlength: ANSWER_MAX, placeholder: "Why not?" })}${btn({ type: "submit", kind: "danger", label: "Preview decline" })}</form>`;
   }

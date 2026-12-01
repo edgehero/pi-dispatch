@@ -799,6 +799,26 @@ test("the run page's children carry a reason only when it is a token", async () 
   assert.ok(!html.includes("/repos/acme/secret"), "no child's free text on the page");
 });
 
+test("issue #1165: the Parked page reads the labels of its open choice questions only for a load a form can be drawn from, and only where one is listed", async () => {
+  const { loadPageData } = await import("../src/console/pages.mjs");
+  const QID = "e".repeat(64);
+  const choiceRow = { target: "acme/web#1", kind: "github", jobId: "gh-ask", parkedAt: 1, ageMs: 0, answered: false, chainCount: null, project: null, question: { id: QID, state: "open", mode: "fresh", options: "choice", choiceKeys: ["fix", "skip"], cue: "decision", generation: 1 } };
+  const plainRow = { ...choiceRow, question: { ...choiceRow.question, id: "f".repeat(64), options: "free-text", choiceKeys: undefined } };
+  const asked = [];
+  const fleetOf = (rows) => ({ snapshot: async () => ({ parked: rows }), parkedAnswerCheck: async () => ({ ok: true }), questionChoices: async (ids) => (asked.push(ids), { choices: { [QID]: [{ key: "fix", label: "Fix it" }, { key: "skip", label: "Leave it" }] } }) });
+  for (const [who, read] of [[{ role: "operator" }, true], [{}, true], [{ role: "viewer" }, false], [{ role: "operator", readOnly: true }, false]]) {
+    asked.length = 0;
+    const data = await loadPageData("parked", {}, { fleet: fleetOf([choiceRow, plainRow]), now: () => 1 }, who);
+    assert.deepEqual(asked, read ? [[QID]] : [], JSON.stringify(who));
+    assert.equal(Object.hasOwn(data, "questionChoices"), read, JSON.stringify(who));
+    if (read) assert.deepEqual(data.questionChoices.choices[QID].map((c) => c.label), ["Fix it", "Leave it"]);
+  }
+  asked.length = 0;
+  const data = await loadPageData("parked", {}, { fleet: fleetOf([plainRow]), now: () => 1 }, { role: "operator" });
+  assert.deepEqual(asked, [], "no read where no choice question is listed");
+  assert.equal(Object.hasOwn(data, "questionChoices"), false);
+});
+
 test("the Parked page reads its planner checks only for a load a form can be drawn from: an operator's, or one that does not say, on a console that takes changes (#737)", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const row = (jobId) => ({ target: "acme/web#1", kind: "github", jobId, parkedAt: 1, ageMs: 0, answered: false, chainCount: 1, project: null, pendingScan: { jobId: null } });

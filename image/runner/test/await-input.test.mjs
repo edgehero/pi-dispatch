@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AWAIT_INPUT_DESCRIPTIONS, AWAIT_INPUT_TOOL, awaitInputShadow, createAwaitInput, parkedTerminal, WITHDRAW_QUESTION_DESCRIPTION, WITHDRAW_QUESTION_TOOL, writeQuestionFile } from "../src/await-input.mjs";
+import { AWAIT_INPUT_CHOICE_DESCRIPTIONS, AWAIT_INPUT_DESCRIPTIONS, AWAIT_INPUT_TOOL, awaitInputShadow, createAwaitInput, parametersFor, parkedTerminal, WITHDRAW_QUESTION_DESCRIPTION, WITHDRAW_QUESTION_TOOL, writeQuestionFile } from "../src/await-input.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_CUE_WORDS } from "../src/question-contract.mjs";
 import { assertAwaitInputHasSession, parseRunnerEnv } from "../src/config.mjs";
 import { createJobModelRuntime } from "../src/model-runtime.mjs";
@@ -279,7 +279,75 @@ test("a link the agent planted at the question file's path is removed, never wri
 
 test("run-job writes the question file only on a completed exit and signs its digest on the exit line", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
-	assert.match(src, /const awaitInput = cfg\.awaitInput \? createAwaitInput\(\{ sessionFile: cfg\.sessionFile, mode: cfg\.askMode \}\) : null;/);
+	assert.match(src, /const awaitInput = cfg\.awaitInput \? createAwaitInput\(\{ sessionFile: cfg\.sessionFile, mode: cfg\.askMode, choice: cfg\.questionChoice === true \}\) : null;/);
 	assert.match(src, /if \(awaitInput && outcome\.code === 0\) \{\n\t\ttry \{\n\t\t\taskDigest = writeQuestionFile\(\{ sessionFile: cfg\.sessionFile, state: awaitInput\.state, parked: outcome\.reason === "awaiting-input" \}\);/);
 	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), replaySafe,/);
+});
+
+// --- issue #1165: the `choice` option, offered only where the worker reads it ---
+
+// The tool's parameters before the option existed, byte for byte, per mode.
+const PARAMETERS_BEFORE_CHOICE = '{"type":"object","properties":{"questionCommentId":{"type":"string","pattern":"^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$"},"key":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,47}$"},"cue":{"type":"string","enum":["input","decision","owner-decision","information"]},"options":{"type":"string","enum":["free-text","approve-decline"]},"question":{"type":"string","minLength":1,"maxLength":4000}}%REQUIRED%,"additionalProperties":false}';
+const REFUSAL_BEFORE_CHOICE = "The arguments are invalid: key is lower case letters, digits and dashes (48 at most), cue is one of input, decision, owner-decision, information, options is one of free-text, approve-decline, and question is 1 to 4000 characters.";
+const CHOICES = [{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a review" }, { key: "skip", label: "Leave it" }];
+
+test("PI_QUESTION_CHOICE: absent or empty is off, \"1\" beside PI_AWAIT_INPUT is on, anything else, or the flag alone, is a config error", () => {
+	assert.equal(parseRunnerEnv({ ...BASE, PI_AWAIT_INPUT: "fresh" }).questionChoice, false);
+	assert.equal(parseRunnerEnv({ ...BASE, PI_AWAIT_INPUT: "fresh", PI_QUESTION_CHOICE: "" }).questionChoice, false);
+	assert.equal(parseRunnerEnv({ ...BASE, PI_AWAIT_INPUT: "fresh", PI_QUESTION_CHOICE: "1" }).questionChoice, true);
+	assert.equal(parseRunnerEnv({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1" }).questionChoice, true, "resume mode too");
+	for (const bad of ["0", "true", "yes", " 1", "1 ", "on"]) {
+		assert.throws(() => parseRunnerEnv({ ...BASE, PI_AWAIT_INPUT: "fresh", PI_QUESTION_CHOICE: bad }), (error) => error.piDispatchExit === EXIT_POLICY && /invalid PI_QUESTION_CHOICE/.test(error.message), bad);
+	}
+	assert.throws(() => parseRunnerEnv({ ...BASE, PI_QUESTION_CHOICE: "1" }), (error) => error.piDispatchExit === EXIT_POLICY && /PI_QUESTION_CHOICE is set but PI_AWAIT_INPUT is not/.test(error.message), "a job not armed to ask");
+});
+
+test("without PI_QUESTION_CHOICE the tool's parameters, words and refusal are byte for byte those before the option", async () => {
+	for (const mode of ["resume", "fresh"]) {
+		const before = PARAMETERS_BEFORE_CHOICE.replace("%REQUIRED%", mode === "fresh" ? ',"required":["question"]' : "");
+		assert.equal(JSON.stringify(parametersFor(mode)), before, mode);
+		const api = fakeApi();
+		const { factories, state } = createAwaitInput({ mode, choice: false });
+		factories[0].factory(api);
+		assert.equal(JSON.stringify(api.tools[0].parameters), before, `${mode}: the registered tool's`);
+		assert.equal(api.tools[0].description, AWAIT_INPUT_DESCRIPTIONS[mode]);
+		assert.doesNotMatch(api.tools[0].description, /choice|choose/);
+		assert.ok(api.tools[0].description.endsWith("Say how it may be answered with options: free-text, or approve-decline when only /approve or /decline [reason] answers it. If your forge returned the posted comment's id, supply questionCommentId so an answer rule can verify that exact question. Never supply a URL or a guessed id."), mode);
+		// A choice the worker does not read is refused with today's words, and so are choices beside another option.
+		for (const args of [{ key: "k", options: "choice", choices: CHOICES, question: "Which?" }, { key: "k", options: "free-text", choices: CHOICES, question: "Which?" }, { key: "k", cue: "loud", question: "Which?" }]) {
+			const refused = await api.tools[0].execute("t", args);
+			assert.equal(refused.isError, true, JSON.stringify(args));
+			assert.equal(refused.content[0].text, REFUSAL_BEFORE_CHOICE, JSON.stringify(args));
+		}
+		assert.equal(state.called, false);
+	}
+});
+
+test("with PI_QUESTION_CHOICE the tool offers choice and its choices, says how a choice is answered, and hands the choices over", async () => {
+	for (const mode of ["resume", "fresh"]) {
+		const params = parametersFor(mode, { choice: true });
+		assert.deepEqual(params.properties.options.enum, ["free-text", "approve-decline", "choice"], mode);
+		assert.deepEqual(params.properties.choices, { type: "array", minItems: 2, maxItems: 4, items: { type: "object", properties: { key: { type: "string", pattern: "^[a-z][a-z0-9-]{0,23}$" }, label: { type: "string", minLength: 1, maxLength: 40 } }, required: ["key", "label"], additionalProperties: false } });
+		assert.deepEqual(Object.keys(params.properties), ["questionCommentId", "key", "cue", "options", "choices", "question"]);
+		assert.equal(params.additionalProperties, false);
+		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /or choice when one of 2 to 4 named choices answers it, listed in choices/);
+		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /with a comment of \/choose and the key, so name each\s+choice's key in the question you post/);
+		assert.ok(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode].startsWith(AWAIT_INPUT_DESCRIPTIONS[mode].slice(0, AWAIT_INPUT_DESCRIPTIONS[mode].indexOf("Say how"))), `${mode}: the same words up to the options`);
+	}
+	const dir = tempDir("pi-dispatch-question-");
+	const sessionFile = join(dir, "current.jsonl");
+	const api = fakeApi();
+	const { factories, state } = createAwaitInput({ mode: "fresh", choice: true, sessionFile });
+	factories[0].factory(api);
+	assert.equal(api.tools[0].description, AWAIT_INPUT_CHOICE_DESCRIPTIONS.fresh);
+	const wrong = await api.tools[0].execute("t", { key: "triage", options: "choice", question: "Which?" });
+	assert.equal(wrong.isError, true);
+	assert.match(wrong.content[0].text, /options is one of free-text, approve-decline, choice, choices comes with options choice and only with it \(2 to 4, each a distinct key and a label of one line, 40 characters at most\)/);
+	const asked = await api.tools[0].execute("t", { key: "triage", cue: "decision", options: "choice", choices: [{ key: "fix", label: "  Fix it now " }, ...CHOICES.slice(1)], question: "Fix, review or skip?" });
+	assert.equal(asked.terminate, true);
+	assert.deepEqual(state.ask, { key: "triage", cue: "decision", options: "choice", choices: CHOICES, question: "Fix, review or skip?" }, "labels trimmed");
+	const digest = writeQuestionFile({ sessionFile, state, parked: true });
+	const text = readFileSync(join(dir, "question.json"), "utf8");
+	assert.equal(digest, askDigestOf(text));
+	assert.deepEqual(parseQuestionFile(text).ask, state.ask);
 });

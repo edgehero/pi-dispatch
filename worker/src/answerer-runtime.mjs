@@ -82,17 +82,25 @@ export function makeAnswerDraftRuntime({ store, triggersPath, enqueue, identity 
 			if (!job?.answerDraft) return;
 			await store.update(job.answerDraft.runId, { status: "failed", passReason: /cap|budget/.test(result?.reason ?? "") ? "cap-refused" : "failed" });
 		},
-		async afterPark({ job, prepared, runId, project, startedAt, taken = false }) {
+		/**
+		 * A park's answer rule, if any: its intent is captured, and its draft job queued only where the question can take a
+		 * draft. `options` is the park's verified ask's (issue #1165): a `choice` question is a person's pick among its named
+		 * choices, which no draft answers, so it passes `choice-question` here, before any identity read, job or reserve,
+		 * whatever the rule's mode (a `classify` rule's job is paid too).
+		 */
+		async afterPark({ job, prepared, runId, project, startedAt, taken = false, options = null }) {
 			if (!ANSWER_RUN_RE.test(runId ?? "") || job.answerDraft || taken || !project || job.awaitInput !== true || job.kind === "local") return null;
 			let doc; try { doc = document(); } catch { log("answer_rule_unavailable", { reason: "configuration-unreadable" }); return null; }
 			const rule = (doc.answerRules ?? []).find(r => r.projects.includes(project));
 			if (!rule) return null;
 			const meta = { v: 1, runId, ruleId: rule.id, draftRunId: `answer-draft-${answerConfigDigest({ runId, ruleId: rule.id }).slice(0, 40)}`, status: "pending", at: now(), draftExists: false, sources: [] };
-			const questionRef = prepared?.session?.hostDir ? fileJson(join(prepared.session.hostDir, "question-ref.json"), 256, fs) : null;
-			let source; try { source = await identity(job); } catch { source = null; }
+			const choice = options === "choice";
+			const questionRef = !choice && prepared?.session?.hostDir ? fileJson(join(prepared.session.hostDir, "question-ref.json"), 256, fs) : null;
+			let source = null; if (!choice) { try { source = await identity(job); } catch { source = null; } }
 			const park = readParkedInfo(job);
-			const available = park?.runId === runId && Number.isSafeInteger(park.at) && job.target?.type === "issue" && questionRef?.version === 1 && Object.keys(questionRef).sort().join() === "commentId,version" && QUESTION_COMMENT_RE.test(questionRef.commentId ?? "") && answerConfigDigest(questionRef) === prepared?.questionRefDigest && source?.selfId && answerApiRoot(source.apiUrl);
-			if (!available) { meta.status = "passed"; meta.passReason = "source-unavailable"; }
+			const available = !choice && park?.runId === runId && Number.isSafeInteger(park.at) && job.target?.type === "issue" && questionRef?.version === 1 && Object.keys(questionRef).sort().join() === "commentId,version" && QUESTION_COMMENT_RE.test(questionRef.commentId ?? "") && answerConfigDigest(questionRef) === prepared?.questionRefDigest && source?.selfId && answerApiRoot(source.apiUrl);
+			if (choice) { meta.status = "passed"; meta.passReason = "choice-question"; }
+			else if (!available) { meta.status = "passed"; meta.passReason = "source-unavailable"; }
 			const input = { version: 1, runId, ruleId: rule.id, configDigest: answerRuleConfigDigest(doc, rule), project, source: { kind: job.kind, repo: job.repo, target: { type: job.target?.type, number: job.target?.number }, ...(job.projectId !== undefined ? { projectId: job.projectId } : {}), ...(job.azure ? { azure: job.azure } : {}), selfId: source?.selfId ?? null, apiUrl: source?.apiUrl ?? null, questionCommentId: questionRef?.commentId ?? null, startedAt: Number(startedAt), parkedAt: park?.at ?? meta.at } };
 			await store.capture(input, meta);
 			if (available) await publish(await store.readMeta(runId) ?? meta);

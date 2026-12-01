@@ -913,6 +913,22 @@ test("PI_AWAIT_INPUT is \"1\" only when the job is armed, and otherwise absent (
 	assert.equal(buildContainerEnv({ ...args, awaitInput: true }).PI_AWAIT_INPUT, "1");
 });
 
+test("PI_QUESTION_CHOICE is \"1\" beside PI_AWAIT_INPUT in both modes and absent otherwise; reserved, structural and never forwarded (issue #1165)", { skip }, async () => {
+	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
+	for (const awaitInput of [undefined, false, "1", 1, "resume"]) assert.equal(buildContainerEnv({ ...args, awaitInput }).PI_QUESTION_CHOICE, undefined, String(awaitInput));
+	for (const awaitInput of [true, "fresh"]) {
+		const env = buildContainerEnv({ ...args, awaitInput });
+		assert.equal(env.PI_QUESTION_CHOICE, "1", String(awaitInput));
+		assert.ok(env.PI_AWAIT_INPUT, "only beside the tool it offers the option on");
+	}
+	// A forwarded or secret value never replaces the worker's own: the name is reserved, so both are refused upstream.
+	const { NON_SECRET_ENV_KEYS } = await import("../src/redact-secrets.mjs");
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_QUESTION_CHOICE"), "reserved: refused in run.secrets and in PI_FORWARD_ENV");
+	assert.ok(NON_SECRET_ENV_KEYS.has("PI_QUESTION_CHOICE"), "structural: rides openshell's --env");
+	const { loadConfig } = await import("../src/config.mjs");
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_QUESTION_CHOICE" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_QUESTION_CHOICE/.test(e.message));
+});
+
 test("PI_REPORT_PROGRESS is \"1\" only when the job is armed, and otherwise absent (issue #644)", { skip }, () => {
 	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
 	for (const reportProgress of [undefined, false, "1", 1]) assert.equal(buildContainerEnv({ ...args, reportProgress }).PI_REPORT_PROGRESS, undefined, String(reportProgress));

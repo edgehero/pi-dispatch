@@ -7,6 +7,7 @@ import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, QUESTION_EXPIRY_MS, questionId } from "../src/question-record.mjs";
 import {
 	continuationFields,
+	decideQuestionPickup,
 	entryQuestionDigest,
 	isAnswerCandidate,
 	makeCheckQuestionPolicy,
@@ -306,4 +307,75 @@ test("an Azure work item's question is never read, and a forge that does not ans
 	assert.deepEqual(reads, ["github"], "the work item is not read");
 	assert.equal((await w.store.read(gh)).record.state, "open", "an unanswered read closes nothing");
 	assert.equal((await w.store.read(azure)).record.state, "open");
+});
+
+// --- issue #1165: a choice question, answered by `/choose <key>` on the forge or a key from the console ---
+
+const CHOICES = [{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a review" }, { key: "skip", label: "Leave it" }];
+const choiceHandoff = (over = {}) => handoff({ key: "triage", cue: "decision", options: "choice", choices: CHOICES, question: "Fix, review or skip?", ...over });
+
+test("issue #1165: /choose and a key of a choice key's shape is the only reply with a choice, the command alone as /approve is", () => {
+	assert.deepEqual(readReply("@pi /choose fix", { phrase: "@pi" }), { text: "/choose fix", decision: null, choice: "fix" });
+	assert.deepEqual(readReply("/choose  review-2 \n", {}), { text: "/choose  review-2", decision: null, choice: "review-2" });
+	for (const body of ["/choose", "/choose Fix", "/choose fix now", "/choose fix\nand more", "/chooses fix", "please /choose fix", "/choose 1st", `/choose ${"a".repeat(25)}`]) {
+		assert.equal(readReply(body, {}).choice, undefined, body);
+	}
+	assert.equal(readReply("/approve", {}).choice, undefined, "a decision names no choice");
+});
+
+test("issue #1165: each label is cleaned of the job's secrets as the question is, and one the cleaning leaves outside the rule shows its key", () => {
+	const dir = tempDir("question-handoff-");
+	const choices = [{ key: "fix", label: "Fix with sk-test-SECRET" }, { key: "review", label: `sk-test-LONGSECRET ${"x".repeat(20)}` }];
+	const text = questionFileText({ ask: { key: "triage", cue: "decision", options: "choice", choices, question: "Which?" }, withdraw: [] });
+	writeFileSync(join(dir, "question.json"), text);
+	const read = readQuestionHandoff({ dir, digest: askDigestOf(text), redact: (s) => s.replaceAll("sk-test-SECRET", "[redacted]").replaceAll("sk-test-LONGSECRET", "[redacted, a longer mark than the secret]") });
+	assert.deepEqual(read.ask.choices, [{ key: "fix", label: "Fix with [redacted]" }, { key: "review", label: "review" }]);
+});
+
+test("issue #1165: a forge comment answers a choice question only with /choose and a key it lists; /approve, an unlisted key or plain text runs as usual", { skip }, async () => {
+	const w = await world();
+	const { question } = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 1, handoff: choiceHandoff(), parked: true, verified: true, queue: "pi-jobs" });
+	assert.equal((await w.store.read(question.id)).record.version, 2);
+	for (const body of ["@pi /approve", "@pi /decline not now", "@pi /choose nope", "@pi fix it please", "@pi /choose Fix"]) {
+		assert.deepEqual(await w.runtime.before(reply(w.repo, body), { queuedAt: AT + 1 }), { pass: true }, body);
+	}
+	assert.equal(w.enqueued.length, 0);
+	const out = await w.runtime.before(reply(w.repo, "@pi /choose fix"), { queuedAt: AT + 1 });
+	assert.equal(out.answered.record.state, "answered");
+	assert.equal(out.answered.record.answer.choice, "fix");
+	assert.equal(out.answered.record.answer.text, "/choose fix");
+	assert.equal(w.enqueued.length, 1);
+	// The continuation reads the choice taken, with its label, beside the question.
+	const cont = { ...w.enqueued[0].fields, id: w.enqueued[0].jobId };
+	const claimed = await w.runtime.before(cont, {});
+	assert.equal(claimed.continuation.commentBody, "/choose fix");
+	assert.deepEqual(claimed.continuation.question, { key: "triage", cue: "decision", options: "choice", text: "Fix, review or skip?", choice: { key: "fix", label: "Fix it now" }, askedRunId: "run-1" });
+	assert.deepEqual(questionEventBlock(claimed.continuation.record).choice, { key: "fix", label: "Fix it now" });
+});
+
+test("issue #1165: /choose binds only a choice question: past a newer free-text one to the choice question that lists the key, and never a free-text one alone", { skip }, async () => {
+	const w = await world();
+	const choice = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 1, handoff: choiceHandoff(), parked: true, verified: true });
+	w.clock.set(AT + 10);
+	await w.runtime.afterRun({ job: asker(w.repo, { flow: "fix" }), runId: "run-2", startedAt: AT, handoff: handoff({ key: "words", options: "free-text" }), parked: true, verified: true });
+	const out = await w.runtime.before(reply(w.repo, "@pi /choose review"), { queuedAt: AT + 20 });
+	assert.equal(out.answered.record.id, choice.question.id, "the newer free-text question is passed over");
+	assert.equal(out.answered.record.answer.choice, "review");
+	// With only the free-text question open, a /choose reply answers nothing; a plain one answers it, as before.
+	assert.deepEqual(await w.runtime.before(reply(w.repo, "@pi /choose fix"), { queuedAt: AT + 30 }), { pass: true });
+	assert.equal((await w.runtime.before(reply(w.repo, "@pi use the staging bucket"), { queuedAt: AT + 30 })).answered.record.answer.text, "use the staging bucket");
+});
+
+test("issue #1165: a console answer to a choice question names a key it lists at the generation drawn, else it is refused as superseded", { skip }, async () => {
+	const w = await world();
+	const { question } = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 1, handoff: choiceHandoff(), parked: true, verified: true });
+	const consoleJob = (body, generation = 1) => ({ ...reply(w.repo, body), id: `gh-console-${randomBytes(3).toString("hex")}`, trigger: { deliveryId: "console-1", comment: { body } }, console: { by: "rob" }, questionAnswer: { id: question.id, generation } });
+	for (const body of ["/choose later", "/approve", "fix"]) {
+		assert.equal((await w.runtime.before(consoleJob(body), {})).refused, "question-superseded", body);
+		// Decided before any write: the read-only half the trigger edit preview asks refuses it too.
+		assert.equal((await decideQuestionPickup(consoleJob(body), { store: w.store, checkPolicy: () => ({ ok: true }), now: w.clock.now })).refused, "question-superseded", body);
+	}
+	const won = await w.runtime.before(consoleJob("/choose skip"), {});
+	assert.equal(won.answered.record.answer.choice, "skip");
+	assert.equal(won.answered.record.answer.actor.kind, "operator");
 });

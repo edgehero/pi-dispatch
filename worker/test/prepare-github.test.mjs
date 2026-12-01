@@ -307,6 +307,26 @@ test("event.json holds exactly the payload subset -- no header, signature, or to
 	assert.ok(!serialized.includes(TOKEN.toLowerCase()), "no token value");
 });
 
+// Issue #1165: a continuation of a choice question carries the choice taken, with its label, in event.json's `question`,
+// and the prompt's question block names it; a continuation of any other question keeps the block it had.
+test("a continuation's event.json and prompt carry the choice taken with its label, fenced as the question is", async () => {
+	const choice = { key: "fix", label: "Fix it ``` now" };
+	const questionInput = { key: "triage", cue: "decision", options: "choice", text: "Fix, review or skip?", choice, askedRunId: "run-1" };
+	const comment = { body: "/choose fix", author_association: "OWNER" };
+	const job = { ...JOB, trigger: { ...JOB.trigger, comment }, questionInput };
+	const h = harness({ git: fakeGit() });
+	await prepareGithubWorkspace(job, TOKEN, h.deps);
+	const event = JSON.parse(readFileSync(join(h.jobDir, "event.json"), "utf8"));
+	assert.deepEqual(event.question, { key: "triage", cue: "decision", options: "choice", text: "Fix, review or skip?", choice: { key: "fix", label: "Fix it ``` now" }, askedRunId: "run-1" });
+	const prompt = readFileSync(join(h.jobDir, "prompt.md"), "utf8");
+	assert.match(prompt, /### Choice\nfix\n````text\nFix it ``` now\n````\n$/, "the key alone, then the label in a fence it cannot close");
+	// Any other question's block is the one it was: no choice key, no choice heading.
+	const plain = harness({ git: fakeGit() });
+	await prepareGithubWorkspace({ ...job, questionInput: { ...questionInput, options: "approve-decline", choice: undefined, decision: "approved" } }, TOKEN, plain.deps);
+	assert.equal("choice" in JSON.parse(readFileSync(join(plain.jobDir, "event.json"), "utf8")).question, false);
+	assert.doesNotMatch(readFileSync(join(plain.jobDir, "prompt.md"), "utf8"), /### Choice/);
+});
+
 // -- 10: happy path return shape -----------------------------------------------------------------
 
 test("happy path returns { workspace, jobDir, sha, materialised }", async () => {

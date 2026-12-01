@@ -146,3 +146,10 @@ test("trusted shared live loads keep the operator draft while viewer, agent and 
   assert.deepEqual(asked.slice(0, 2), [{ role: "operator", runId: "gh-source" }, { role: "operator", runId: "gh-source" }]);
   assert.deepEqual(asked.slice(2), [{ role: "viewer" }, { role: "agent" }, { role: "viewer" }, { role: "viewer" }, { role: "agent" }]);
 });
+
+test("every pass reason the worker records has words on the Parked page, the choice question's among them (#1165)", async () => {
+  const { ANSWER_REASONS } = await import("@edgehero/pi-dispatch/answerer");
+  const { ANSWERER_PASS_WORDS } = await import("../src/console/panels/answerer.mjs");
+  for (const reason of ANSWER_REASONS) assert.ok(Object.hasOwn(ANSWERER_PASS_WORDS, reason), reason);
+  assert.equal(ANSWERER_PASS_WORDS["choice-question"], "it asks a person to pick one of its named choices");
+});

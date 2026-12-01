@@ -81,6 +81,8 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_EXCLUDE_EXTENSION_TOOLS",
 	"PI_EXCLUDE_TOOLS_STRICT",
 	"PI_AWAIT_INPUT", "PI_APPROVAL_GATES", "PI_APPROVAL_DECISION",
+	// Issue #1165: a trigger binding it through run.secrets would offer its runner an option the worker did not choose to read.
+	"PI_QUESTION_CHOICE",
 	// Issue #644: a trigger binding it through run.secrets would offer itself a tool the operator did not arm.
 	"PI_REPORT_PROGRESS",
 	// Issue #645: a trigger binding either through run.secrets would arm checkpoints the operator did not, or make a fresh

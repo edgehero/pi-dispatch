@@ -481,7 +481,8 @@ async function questionFactOf(fleet, record) {
   const got = typeof fleet?.question === "function" ? await fleet.question(asked.id).catch(() => ({ unreachable: true })) : { unreachable: true };
   const q = got?.question ?? null;
   if (q === null) return { question: { id: asked.id, role: asked.role, mode: asked.mode, cue: asked.cue, state: got?.unreachable ? "unreachable" : got?.newer ? "newer" : "unknown" } };
-  return { question: { id: q.id, role: asked.role, mode: q.mode, cue: q.cue, options: q.options, state: questionStateForRun(q, asked), generation: q.generation, askCount: q.askCount } };
+  // Issue #1165: a choice question's keys (never its labels), so the panel's reply view names what `/choose` takes.
+  return { question: { id: q.id, role: asked.role, mode: q.mode, cue: q.cue, options: q.options, ...(Array.isArray(q.choiceKeys) ? { choiceKeys: [...q.choiceKeys] } : {}), state: questionStateForRun(q, asked), generation: q.generation, askCount: q.askCount } };
 }
 
 /** The query: `{ id }`, `{ url }` or `{ refusal }`. Exactly one of the two, once, and nothing else. */
