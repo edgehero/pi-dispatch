@@ -103,3 +103,56 @@ export function recordedArtifacts(value) {
 	if (kept === 0 && Object.keys(counts).length === 0) return null;
 	return { kept, bytes, dropped: counts };
 }
+
+// ── A resident's pages (issue #1162, INT-ARTIFACTS-STORE-CONTRACT, "A resident's pages") ────────────────────────────────
+
+/**
+ * The folder under the artifacts store that holds every resident's pages, one folder per resident. Its leading dot keeps
+ * it out of the runs' own folders: no run id spells it (`artifactRunDirOf` refuses a leading dot), and every reaper of
+ * runs, an older release's included, skips it, since `ARTIFACT_RUN_DIR_RE` does not match it.
+ */
+export const RESIDENT_PAGES_STORE = ".residents";
+export const RESIDENT_PAGES_MANIFEST_VERSION = 1;
+/** The one name in `/pages` that is never kept as a file: a resident's living page (issue #1164), read on its own. */
+export const RESIDENT_PAGE_FILE = "page.json";
+/** A resident's name, as the residents block admits it (`RESIDENT_NAME_RE`, container-names.mjs), for this leaf's readers. */
+const RESIDENT_DIR_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
+
+/** The resident's folder under the store, relative (`.residents/<name>`), or null for a name that is no resident's. */
+export function residentPagesDirOf(name) {
+	return typeof name === "string" && RESIDENT_DIR_RE.test(name) && !name.includes("--") && !name.includes("pi-") ? `${RESIDENT_PAGES_STORE}/${name}` : null;
+}
+
+/**
+ * A resident's pages `manifest.json` as its readers take it, REBUILT, or null for anything else: `{ v: 1, resident,
+ * readAt, maxFiles, files, dropped }`, each file `{ name, size, sha256, type, scrubbed, changedAt, leftAt, keepUntil }`
+ * (`changedAt` when this copy was read, `leftAt` when the resident's folder stopped holding the name, null while it holds
+ * it, `keepUntil` when a name that left goes, null while it is held or with no retention). The one validator the console
+ * and the channel read through, as `artifactsManifestOf` is a run's.
+ */
+export function residentPagesManifestOf(text) {
+	let raw;
+	try { raw = JSON.parse(text); } catch { return null; }
+	if (raw === null || typeof raw !== "object" || raw.v !== RESIDENT_PAGES_MANIFEST_VERSION || residentPagesDirOf(raw.resident) === null) return null;
+	if (typeof raw.readAt !== "string" || !ISO_RE.test(raw.readAt)) return null;
+	if (!Number.isSafeInteger(raw.maxFiles) || raw.maxFiles < 0 || raw.maxFiles > 1000) return null;
+	if (!Array.isArray(raw.files) || raw.files.length > 1000) return null;
+	const time = (v) => v === null || (typeof v === "string" && ISO_RE.test(v));
+	const seen = new Set();
+	const files = [];
+	for (const f of raw.files) {
+		if (f === null || typeof f !== "object" || typeof f.name !== "string" || !ARTIFACT_NAME_RE.test(f.name) || f.name === RESIDENT_PAGE_FILE || seen.has(f.name)) return null;
+		if (!Number.isSafeInteger(f.size) || f.size < 0 || typeof f.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(f.sha256)) return null;
+		if (!ARTIFACT_TYPES.includes(f.type) || typeof f.scrubbed !== "boolean") return null;
+		if (typeof f.changedAt !== "string" || !ISO_RE.test(f.changedAt) || !time(f.leftAt) || !time(f.keepUntil)) return null;
+		seen.add(f.name);
+		files.push({ name: f.name, size: f.size, sha256: f.sha256, type: f.type, scrubbed: f.scrubbed, changedAt: f.changedAt, leftAt: f.leftAt, keepUntil: f.keepUntil });
+	}
+	const dropped = {};
+	if (raw.dropped === null || typeof raw.dropped !== "object" || Array.isArray(raw.dropped)) return null;
+	for (const [reason, n] of Object.entries(raw.dropped)) {
+		if (!ARTIFACT_DROP_REASONS.includes(reason) || !Number.isSafeInteger(n) || n < 1 || n > MAX_FILES) return null;
+		dropped[reason] = n;
+	}
+	return { v: 1, resident: raw.resident, readAt: raw.readAt, maxFiles: raw.maxFiles, files, dropped };
+}

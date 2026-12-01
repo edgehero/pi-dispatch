@@ -75,6 +75,11 @@
  * `refused` with its backoff, never counted as a restart). Every stop path withdraws first, the self-fence and the boot
  * sweep included, and removes the drop and file secrets folders once the container is gone (`credentials.remove`).
  *
+ * PAGES (issue #1162, an entry with `pages`): the outlet folder is made at each start (and never removed at a stop) and
+ * mounted read-write at `/pages`; while the container runs it is read once a minute beside the egress check, and once more
+ * at each segment end after the halt and before the credentials are removed (`pages.read`), each time behind the fence
+ * and with the secret values the container holds, so what it writes is cleaned of them.
+ *
  * THE BOOT SWEEP (`sweepVenue`), from the first tick, before any lease is taken, whether or not this worker serves a
  * resident: every container and network in the resident namespace on each venue (anchored, so no `pi-job-` or
  * `pi-sandbox-` name). A container lives on ONE host's runtime, so a name whose lease another process on THIS host holds
@@ -96,6 +101,7 @@ import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
 import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
+import { RESIDENT_PAGES_READ_MS } from "./resident-pages.mjs";
 import { RESIDENT_HOLD_SPENT_REASON, residentDayOf } from "./resident-segments.mjs";
 import { residentEntryDigest, residentPaths } from "./residents.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
@@ -258,15 +264,17 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   spend         `makeResidentSegments`'s (`open`, `settle`, `release`, `walk`), or null: then a model-side entry is
  *                 refused `credentials-not-built`
  *   models        `makeResidentModelStart`'s (`prepare(entry, { keys })`), or null, likewise
- *   credentials   `makeResidentCredentials`'s (`prepare`, `arm`, `withdraw`, `remove`), or null: then a writer-side
- *                 entry is refused `credentials-not-built`
+ *   credentials   `makeResidentCredentials`'s (`prepare`, `arm`, `withdraw`, `remove`, `secretValues`), or null: then a
+ *                 writer-side entry is refused `credentials-not-built`
+ *   pages         `makeResidentPagesRuntime`'s (`read(entry, { secretValues })`), or null: an entry's `pages` folder is
+ *                 made and mounted either way, and read only with it (issue #1162)
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
  *   now, timers, fs, log  seams; `monotonic` the clock the duplicate-name note times a holder by (issue #1153), never
  *                 stepped as the wall clock may be
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -286,6 +294,19 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			credentials?.remove?.(name);
 		} catch (err) {
 			log("resident_credentials_unremoved", { name, code: codeOf(err) });
+		}
+	};
+	/**
+	 * Issue #1162: read the resident's `/pages` into its store, with the secret values its container holds (the run's
+	 * provider keys and the writer's tokens and file secrets). Behind the fence, so a holder that lost its lease keeps
+	 * nothing; and never a throw, so a pass that fails never stops a step or a stop.
+	 */
+	const readPages = (slot, entry, run) => {
+		if (pages === null || !entry?.pages || !held(slot)) return;
+		try {
+			pages.read(entry, { secretValues: [...(run?.secretValues ?? []), ...(credentials?.secretValues?.(slot.name) ?? [])] });
+		} catch (err) {
+			log("resident_pages_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 		}
 	};
 	/** name -> slot: what this worker knows of one resident it serves. */
@@ -311,7 +332,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const slotFor = (name) => {
 		let slot = slots.get(name);
 		if (!slot) {
-			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
+			slot = { name, entry: null, digest: null, lease: null, leaseLost: false, orphanChecked: false, walked: false, state: "stopped", reason: null, fitted: false, elsewhereHere: false, noteSeen: null, run: null, restarts: [], backoffMs: 0, refusalBackoffMs: 0, notBefore: 0, egressCheckedAt: 0, pagesReadAt: 0, heartbeatAgeMs: null, pendingPause: null, pauseFresh: false, busy: null, guarding: null, fencing: null, holdSpentDay: null, today: null };
 			slots.set(name, slot);
 		}
 		return slot;
@@ -435,6 +456,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (!held(slot)) return fenceOnce(slot);
 		const result = run.exited ?? (await haltContainer(slot, run, graceSeconds));
 		if (!held(slot)) return fenceOnce(slot);
+		// Issue #1162: once more at the segment's end, with its writer gone, before its secrets are forgotten.
+		readPages(slot, slot.entry, run);
 		removeCredentials(slot.name);
 		await egress.close(run.venue, slot.name);
 		await closeSegment(slot, run, reason, result);
@@ -801,7 +824,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		}
 		const paths = residentPaths(residentsDir, slot.name);
 		try {
-			for (const dir of [paths.dir, paths.heartbeat, paths.feed]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			// Issue #1162: the pages outlet too, kept across restarts (nothing removes it at a stop), for an entry with `pages`.
+			for (const dir of [paths.dir, paths.heartbeat, paths.feed, ...(entry.pages ? [paths.pages] : [])]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 			// A beat from the last container never counts for this one.
 			fs.rmSync(paths.beat, { force: true });
 		} catch {
@@ -876,7 +900,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await abandon();
 			return refuse(slot, "history-unwritable", t);
 		}
-		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null };
+		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null, secretValues: Object.values(money?.keys ?? {}).filter((value) => typeof value === "string") };
 		try {
 			// A keyless container (after a spent hold, or nothing of the day hold left) is told so (PI_RESIDENT_KEYLESS): its runner
 			// refuses a model call and goes on, rather than end the segment on it.
@@ -904,6 +928,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		}
 		slot.refusalBackoffMs = 0;
 		slot.egressCheckedAt = t;
+		slot.pagesReadAt = t;
 		slot.heartbeatAgeMs = entry.heartbeat === false ? null : 0;
 		set(slot, "running", run.keyless ? "hold-spent" : null);
 	};
@@ -1068,6 +1093,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 							log("resident_egress_unchecked", { name: slot.name, why: answer.why ?? null });
 							noteEgressLost(slot, run, answer, t);
 						}
+					}
+					// Issue #1162: the pages, once a minute beside the egress check.
+					if (entry.pages && t - slot.pagesReadAt >= RESIDENT_PAGES_READ_MS && held(slot)) {
+						slot.pagesReadAt = t;
+						readPages(slot, entry, run);
 					}
 					if (held(slot)) feedFilter?.sync(entry);
 					if (slot.run === run) set(slot, "running", run.keyless ? "hold-spent" : null);

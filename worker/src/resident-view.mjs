@@ -16,6 +16,8 @@
  *   where it runs elsewhere      `residentElsewhereOf`, from the lease `readResidents` gives, the rule doctor and the CLI
  *                                judge by too (issue #1153)
  *   the name rule                `residentNameProblem`, so a page refuses a name before any read
+ *   its pages on this host       `readResidentPagesManifest`, the store's manifest of a resident's pages, bounded and
+ *                                validated (issue #1162)
  */
 
 export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
@@ -23,3 +25,4 @@ export { RESIDENT_REFUSAL_REASONS, residentEntryDigest } from "./residents.mjs";
 export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS, readResidentAuditRows } from "./resident-records.mjs";
 export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
 export { RESIDENT_PAUSE_KINDS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, parsePausedRow, readResidentPauses, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
+export { readResidentPagesManifest } from "./resident-pages.mjs";

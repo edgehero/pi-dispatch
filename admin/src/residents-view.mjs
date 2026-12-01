@@ -18,7 +18,8 @@
 import * as nodeFs from "node:fs";
 import { builtinClassifier } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPagesManifest, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { queueErrorsOf } from "./words.mjs";
 
@@ -86,6 +87,8 @@ export function residentEntryFacts(entry) {
     heartbeatS: entry.heartbeat === false ? null : entry.heartbeat?.missedAfterSeconds ?? null,
     restart: { maxRestarts: entry.restart.maxRestarts, withinMinutes: entry.restart.withinMinutes },
     dayHoldMicros: entry.dayHoldMicros ?? null,
+    // Issue #1162: the pages outlet's limits as the entry sets them, or null where it has none.
+    pages: entry.pages ? { maxFiles: entry.pages.maxFiles ?? null, maxFileMb: entry.pages.maxFileMb ?? null } : null,
     digest: residentEntryDigest(entry),
   };
 }
@@ -248,6 +251,8 @@ export function residentsForRole(view, role) {
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
       ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
       exchange: e.exchange ? { with: e.exchange.with } : null,
+      // Issue #1162: whether its entry switches the pages outlet on; what it holds is the resident page's own read.
+      pagesOn: e.pages !== null && e.pages !== undefined,
       paused: row.paused ? { kind: row.paused.kind, at: row.paused.at, ...(operator ? { by: row.paused.by } : {}) } : null,
       lease: row.lease ? { host: row.lease.host, generation: row.lease.generation } : null,
       segments: row.segments.map((seg) => segmentOf(seg, operator)),
@@ -509,11 +514,14 @@ export function residentEntryText(text, name) {
  * judges "here" again with the snapshot's lease and status hosts (`residentFilesHost`): an entry just moved, or a lease
  * held elsewhere, names the host they point to rather than this host's files.
  *
- * `{ block: "read", known, host, here, selfHost, entry?, entryText?, feed?, audit? }`, or `{ block: "unreadable", code }`
- * or `{ block: "invalid", newer }`. `feed` and `audit` are the worker's readers' answers (`{ lines }` / `{ rows }`, each
- * with `absent: true` where its folder is not on this host, or `{ unreadable }`). Never throws.
+ * `{ block: "read", known, host, here, selfHost, entry?, entryText?, feed?, audit?, pages? }`, or `{ block: "unreadable",
+ * code }` or `{ block: "invalid", newer }`. `feed` and `audit` are the worker's readers' answers (`{ lines }` / `{ rows }`,
+ * each with `absent: true` where its folder is not on this host, or `{ unreadable }`). `pages` (issue #1162) is the
+ * store's manifest of its pages on this host, as `residentPagesOf` shapes it, `{ state: "off" }` for an entry without
+ * `pages`; another host's are `fleet.residentPages`' to ask. Read for an operator's and a viewer's load alike, since an
+ * agent's page reads nothing here. Never throws.
  */
-export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, selfHost = null, operator = false, fs = nodeFs, now = Date.now(), feedRead = readResidentFeedCopy, auditRead = readResidentAuditRows } = {}) {
+export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, artifactsDir = null, selfHost = null, operator = false, fs = nodeFs, now = Date.now(), feedRead = readResidentFeedCopy, auditRead = readResidentAuditRows, pagesRead = readResidentPagesManifest } = {}) {
   const block = readResidentsBlock({ triggersPath, fs });
   if (block.unreadable) return { block: "unreadable", code: block.unreadable };
   if (block.invalid) return { block: "invalid", newer: block.newer === true };
@@ -535,8 +543,55 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, s
         out.audit = { rows: null, unreadable: codeOf(error) };
       }
     }
+    if (!entry.pages) out.pages = { state: "off" };
+    else {
+      try {
+        out.pages = residentPagesOf(typeof artifactsDir === "string" && artifactsDir !== "" ? pagesRead(artifactsDir, name, { fs }) : { unreadable: "unset" }, selfHost);
+      } catch {
+        out.pages = { state: "unreadable" };
+      }
+    }
   }
   return out;
+}
+
+/**
+ * A pages manifest read (`readResidentPagesManifest`'s `{ manifest }`, `{ absent }` or `{ unreadable }`) as a resident's
+ * page carries it (issue #1162), the shape `fleet.residentPages` answers too: `{ state: "kept", readAt, maxFiles, files,
+ * dropped, host }` (each file `{ name, size, type, changedAt, leftAt, keepUntil }`, no digest), `{ state: "none" }` or
+ * `{ state: "unreadable" }`. PURE.
+ */
+export function residentPagesOf(read, host = null) {
+  const m = read?.manifest;
+  if (m) return { state: "kept", readAt: m.readAt, maxFiles: m.maxFiles, files: m.files.map((f) => ({ name: f.name, size: f.size, type: f.type, changedAt: f.changedAt, leftAt: f.leftAt, keepUntil: f.keepUntil })), dropped: { ...m.dropped }, host };
+  return read?.absent === true ? { state: "none" } : { state: "unreadable" };
+}
+
+/**
+ * A resident's pages per role (issue #1162), PURE over its pages answer (`residentPagesOf`'s, or `fleet.residentPages`'),
+ * the role, the resident's name and whether its entry has `pages`; no console page draws it. Null for an agent, which
+ * reads no file a resident kept. Otherwise `{ state, ... }`:
+ *   - `off`: its entry has no `pages`; `files-off`: the host that keeps them keeps no file (`PI_ARTIFACTS_MAX_FILES=0`);
+ *   - `kept`: `rows`, each `{ name, size, sizeText, changedAt, left, leftAt, keepUntil, href }` (the folder's files first
+ *     by name, then those that left, most recent first), `readAt`, `dropped` and `host`;
+ *   - `none` (nothing kept yet), `unreadable`, `unknown` (not asked yet on a live tick), and `elsewhere` with `why`
+ *     (`not-running`, `no-answer`, `busy`, `earlier`) and `host`.
+ * `href` opens the file through `/api/artifact`, naming the host only where another host keeps it. The names are kept
+ * file names (`ARTIFACT_NAME_RE`), so a viewer sees them as an operator does, as for a run's artifacts.
+ */
+export function residentPagesView(pages, { role, name, pagesOn = true, selfHost = null } = {}) {
+  if (role === "agent") return null;
+  if (!pagesOn || pages?.state === "off") return { state: "off" };
+  if (pages?.unasked === true || pages === null || pages === undefined) return { state: "unknown" };
+  if (pages.state === "elsewhere") return { state: "elsewhere", why: pages.why ?? "no-answer", host: pages.host ?? null };
+  if (pages.state !== "kept") return { state: pages.state === "none" ? "none" : "unreadable" };
+  if (pages.maxFiles === 0) return { state: "files-off", host: pages.host ?? null, readAt: pages.readAt };
+  const remote = typeof pages.host === "string" && pages.host !== selfHost;
+  const hrefOf = (file) => `/api/artifact?resident=${encodeURIComponent(name)}&name=${encodeURIComponent(file)}${remote ? `&host=${encodeURIComponent(pages.host)}` : ""}`;
+  const held = pages.files.filter((f) => f.leftAt === null).sort((a, b) => a.name.localeCompare(b.name));
+  const gone = pages.files.filter((f) => f.leftAt !== null).sort((a, b) => (a.leftAt === b.leftAt ? a.name.localeCompare(b.name) : a.leftAt < b.leftAt ? 1 : -1));
+  const rows = [...held, ...gone].map((f) => ({ name: f.name, size: f.size, sizeText: artifactSizeText(f.size), changedAt: f.changedAt, left: f.leftAt !== null, leftAt: f.leftAt, keepUntil: f.keepUntil, href: hrefOf(f.name) }));
+  return { state: "kept", rows, readAt: pages.readAt, dropped: { ...pages.dropped }, host: pages.host ?? null };
 }
 
 /**

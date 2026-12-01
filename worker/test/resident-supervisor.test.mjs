@@ -38,7 +38,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null };
 	const lease = {
@@ -203,6 +203,8 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		// The writer side (issue #1136): a credentials seam built over this harness's log, whose own withdrawal then leads
 		// every stop; without one, the fake withdrawal is logged.
 		...(credentials ? { credentials: credentials(h) } : { withdraw: async () => (calls.push(["withdraw"]), h.onWithdraw?.()) }),
+		// Issue #1162: the pages seam, logging each read with the secret values it was handed.
+		...(pages ? { pages: { read: (entry, { secretValues }) => (calls.push(["pages-read", entry.name, secretValues]), h.pagesThrow ? (() => { throw new Error("disk"); })() : { kept: 0 }) } } : {}),
 		residentsDir,
 		maxTurns: 30,
 		now: () => h.t,
@@ -282,6 +284,41 @@ test("the 30-second egress check: a grant that does not hold is in the status (l
 	h.t += RESIDENT_TICK_MS;
 	await h.sup.tick();
 	assert.deepEqual([h.statusWrites.at(-1).state, h.statusWrites.at(-1).egress], ["paused", null]);
+});
+
+test("the pages outlet: its folder is made at the start and kept, read once a minute while the container runs with the secrets it holds, and once more at the stop after the halt; a pass that throws stops nothing (#1162)", async () => {
+	const h = harness({ entries: modelBlock({ heartbeat: false, pages: {} }), money: true, pages: true });
+	await h.sup.boot();
+	assert.equal(fs.statSync(join(h.residentsDir, "triage", "pages")).isDirectory(), true, "made at the start");
+	assert.equal(fs.statSync(join(h.residentsDir, "triage", "pages")).mode & 0o777, 0o700);
+	const reads = (from = 0) => h.calls.slice(from).filter((c) => c[0] === "pages-read");
+	assert.deepEqual(reads(), [], "not read at the start itself");
+	h.t += 55_000;
+	await h.sup.tick();
+	assert.deepEqual(reads(), [], "not before a minute");
+	h.t += 5_000;
+	await h.sup.tick();
+	assert.deepEqual(reads(), [["pages-read", "triage", ["sk-test-start-1"]]], "a minute in, with the key its container holds");
+	h.pagesThrow = true;
+	h.t += 60_000;
+	await h.sup.tick();
+	assert.equal(h.sup.snapshot()[0].state, "running", "a read that throws stops nothing");
+	assert.ok(h.logs.some(([event]) => event === "resident_pages_failed"));
+	h.pagesThrow = false;
+	h.pauses.triage = { by: "cli@mini2", at: new Date(h.t).toISOString(), kind: "person" };
+	h.t += RESIDENT_TICK_MS;
+	const from = h.calls.length;
+	await h.sup.tick();
+	const order = h.names(from).filter((n) => ["stop", "pages-read", "egress-close", "record-close"].includes(n));
+	assert.deepEqual(order, ["stop", "pages-read", "egress-close", "record-close"], "once more at the stop, after the halt and before what follows it");
+	assert.equal(fs.existsSync(join(h.residentsDir, "triage", "pages")), true, "kept across the stop");
+	// An entry without pages: no folder, no read.
+	const none = harness({ entries: block({ heartbeat: false }), pages: true });
+	await none.sup.boot();
+	none.t += 120_000;
+	await none.sup.tick();
+	assert.equal(fs.existsSync(join(none.residentsDir, "triage", "pages")), false);
+	assert.equal(none.calls.some((c) => c[0] === "pages-read"), false);
 });
 
 test("a lease another process of this worker's name holds: each tick leaves the duplicate-name note, outside the fence, kept from when that holder was first seen; another host's holder, or its own lease, leaves none (#1153)", async () => {
@@ -1706,6 +1743,18 @@ test("a writer's start: its venue checked, then its token from the renewable pro
 	assert.deepEqual(h.statusWrites.at(-1).credentials, ["acme-labeler-app"]);
 	assert.equal(h.refreshTicks.length, 1, "the drop is armed for the container's life, with no activity channel");
 	assert.equal(fs.statSync(join(h.residentsDir, "triage", "credentials")).mode & 0o777, 0o700);
+});
+
+test("a writer's pages are read with every secret its container was handed: its forge token and its file secrets, beside no model key, so what it writes into /pages is cleaned of them (#1162)", async () => {
+	const resolveSecrets = async () => ({ ok: true, secrets: {}, secretFiles: { DEPLOY_KEY: "deploy-key-bytes-0123456789" } });
+	const h = harness({ entries: writerBlock({ pages: {}, secretFiles: { DEPLOY_KEY: "op://ci/deploy" } }), credentials: writerSeam({ resolveSecrets }), pages: true });
+	await h.sup.boot();
+	assert.equal(h.sup.snapshot()[0].state, "running");
+	h.t += 60_000;
+	await h.sup.tick();
+	const reads = h.calls.filter((c) => c[0] === "pages-read");
+	assert.equal(reads.length, 1);
+	assert.deepEqual([...reads[0][2]].sort(), ["deploy-key-bytes-0123456789", tokenOf(1)], "the token and the file secret's value");
 });
 
 test("every stop path withdraws a writer's token FIRST: the drop says forge null, then the token is revoked, and only then is the container stopped (#1136)", async () => {

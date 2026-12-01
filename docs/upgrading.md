@@ -497,6 +497,22 @@ console release together. The job image has no change.
 | Valkey keys | A dollar hold's record (`run:budget:<run>` and `resident:budget:<name>:<day>`) may now name up to 60 window keys, where it took 16: three per ledger, for the deployment, the folder or repository row, the project row, the work outside a budget split's projects and each listed model's row. A resident with three model rows and every window set passed 16 and was refused `budget-unreadable`; it now starts. A recoverable run (`run.recover`) with no model list reserves in every model row, and one whose hold would still pass 60 is refused as configuration, named in the worker's log (`run_budget_too_many_windows`), where it was retried as never started. A worker from before never reads a record's keys back: a hold it finds held (after a downgrade, or as a new lease holder) it settles at the floor, as before, and a hold wider than 16 that it would take itself it still refuses before reserving anything. Nothing to move. |
 | Mixed versions | Release the workers before the receivers and the console, then list a fifth model. A segment of an older worker reserves as before; a hold a newer worker recorded is floored by an older one, never read for its keys. |
 
+### Unreleased: a resident's pages outlet, and HTML pages opened with scripts blocked (#1162)
+
+A resident whose entry has `pages` gets a read-write `/pages` folder, which the worker reads once a minute into the
+artifacts store, and the console opens a kept HTML page as a page where its host sets `PI_ARTIFACTS_RENDER_HTML=1`
+([residents](residents.md#its-pages), [artifacts](artifacts.md#on-the-console)). The worker, the receiver, the console
+and the job image release together.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | An entry with `pages` needs `version: 15`, which a writer of this release stamps; an older release refuses the field by name, so the stamp makes it wait (an older worker holds every job, an older receiver keeps its last good file on a reload and refuses to start on a restart, an older console writes nothing). An entry without `pages` keeps its digest, so no resident restarts at the upgrade. Upgrade every worker first, then every receiver, then the console, and only then add `pages`. |
+| Residents folder | `<PI_RESIDENTS_DIR>/<name>/pages`, made at each start of a resident with `pages` and kept across restarts. Nothing to move. |
+| Artifacts store | A new folder, `.residents/<name>/`, beside the runs' folders, with its own manifest and its own sweep (`resident_pages` on the retention timer). Every release's sweep of runs, an older one's included, skips it: no run folder starts with a dot. After a downgrade nothing reads or sweeps it; remove it by hand if you want the room back. |
+| Artifacts channel | A request may name `resident` in place of `run`. A worker of an earlier release answers it `invalid-request`, which a console of this release says as "that host runs an earlier version". |
+| Console setting | `PI_ARTIFACTS_RENDER_HTML`, unset by default: nothing changes until a console's host sets it to 1. A console of an earlier release ignores it and shows an HTML page as text. |
+| Job image | A runner of this release counts `/pages` among a resident's mounts and reads no configuration from under it. A resident image built from an earlier job image still runs with the folder mounted. Rebuild it to get that check. |
+
 ### 5.5.0
 
 #### Where a resident runs elsewhere is read from its lease, and the CLI's pause never writes over another (#1153)

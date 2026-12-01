@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -14,7 +14,8 @@ import { residentAudit, residentBeatKpi, residentEntry, residentFeed, residentHo
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
-import { agentResidents, killSwitchOver, makeResidentsService, readResidentLocal, readResidentsView, residentEntryText, residentFilesHost, residentLastSaid, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
+import { agentResidents, killSwitchOver, makeResidentsService, readResidentLocal, readResidentsView, residentEntryText, residentFilesHost, residentLastSaid, residentPagesOf, residentPagesView, residentsForRole, residentsNeedingAPerson, residentsSwitchLines, residentsSwitchNote } from "../src/residents-view.mjs";
+import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { readResidentPauses, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 
@@ -508,4 +509,64 @@ test("dispatch_resident_resume: refused headless (a resume needs a person's Conf
   assert.match(asked[0], /day hold/, "and what a model side spends");
   assert.equal((await readResidentPauses(liveClient())).pauses[name], undefined, "cleared");
   assert.deepEqual(audit.rows.map((r) => [r.action, r.kind, r.outcome]), [["write", "resident-resume", "ok"], ["write-applied", "resident-resume", "ok"]]);
+});
+
+// ── Issue #1162: a resident's pages ──────────────────────────────────────────────────────────────────────────────────
+
+/** The fixture's block with `pages` on triage (a version 15 file), and triage's pages kept in a store on this host. */
+function pagesDeployment() {
+  const file = { ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, pages: { maxFiles: 10 } } } };
+  const w = deployment(file);
+  const pages = join(w.dir, "pages");
+  const artifactsDir = join(w.dir, "artifacts");
+  mkdirSync(pages);
+  writeFileSync(join(pages, "overview.html"), "<!doctype html><p>open</p>");
+  keepResidentPages({ dir: pages, artifactsDir, name: "triage", limits: { maxFiles: 10, maxFileBytes: 1 << 20, maxTotalBytes: 1 << 20 }, now: () => NOW });
+  return { ...w, artifactsDir };
+}
+
+test("a resident's page reads its pages from this host's store for an operator and a viewer alike; an entry without pages says off; another host's are not read here (issue #1162)", () => {
+  const w = pagesDeployment();
+  const feedRead = () => ({ lines: [], days: 0 });
+  const auditRead = () => ({ rows: [] });
+  for (const operator of [true, false]) {
+    const here = readResidentLocal({ name: "triage", triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: "/residents", artifactsDir: w.artifactsDir, selfHost: "build3", operator, feedRead, auditRead });
+    assert.equal(here.pages.state, "kept");
+    assert.deepEqual(here.pages.files.map((f) => [f.name, f.size, f.changedAt, f.leftAt]), [["overview.html", 26, new Date(NOW).toISOString(), null]]);
+    assert.equal(here.pages.host, "build3");
+  }
+  const off = readResidentLocal({ name: "labeler", triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: "/residents", artifactsDir: w.artifactsDir, selfHost: "build3", feedRead, auditRead });
+  assert.deepEqual(off.pages, { state: "off" });
+  const elsewhere = readResidentLocal({ name: "triage", triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: "/residents", artifactsDir: w.artifactsDir, selfHost: "mini1", feedRead, auditRead, pagesRead: () => assert.fail("not read on another host") });
+  assert.equal(elsewhere.pages, undefined);
+  const none = readResidentLocal({ name: "triage", triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: "/residents", artifactsDir: join(w.dir, "empty"), selfHost: "build3", feedRead, auditRead });
+  assert.deepEqual(none.pages, { state: "none" });
+  assert.deepEqual(residentPagesOf({ unreadable: "EACCES" }), { state: "unreadable" });
+});
+
+test("residentPagesView: what the Pages card draws for each state, the folder's files by name then those that left, each linked through /api/artifact, nothing for an agent (issue #1162)", () => {
+  const file = (name, leftAt = null) => ({ name, size: 2048, type: "text/plain", changedAt: "2026-11-30T09:00:00.000Z", leftAt, keepUntil: leftAt ? "2026-12-14T09:00:00.000Z" : null });
+  const kept = { state: "kept", readAt: "2026-11-30T09:01:00.000Z", maxFiles: 20, files: [file("z.txt"), file("old.txt", "2026-11-29T09:00:00.000Z"), file("a.html"), file("older.txt", "2026-11-28T09:00:00.000Z")], dropped: { size: 1 }, host: "build3" };
+  const view = residentPagesView(kept, { role: "viewer", name: "triage", selfHost: "build3" });
+  assert.deepEqual(view.rows.map((r) => [r.name, r.left, r.sizeText]), [["a.html", false, "2 KB"], ["z.txt", false, "2 KB"], ["old.txt", true, "2 KB"], ["older.txt", true, "2 KB"]]);
+  assert.equal(view.rows[0].href, "/api/artifact?resident=triage&name=a.html", "this host's: no host named");
+  assert.equal(residentPagesView(kept, { role: "operator", name: "triage", selfHost: "mini1" }).rows[0].href, "/api/artifact?resident=triage&name=a.html&host=build3", "another host's: named, so the route asks it");
+  assert.deepEqual([view.readAt, view.dropped, view.host], ["2026-11-30T09:01:00.000Z", { size: 1 }, "build3"]);
+  assert.equal(residentPagesView(kept, { role: "agent", name: "triage" }), null, "an agent reads no file a resident kept");
+  assert.deepEqual(residentPagesView(kept, { role: "viewer", name: "triage", pagesOn: false }), { state: "off" });
+  assert.deepEqual(residentPagesView({ state: "off" }, { role: "viewer", name: "triage" }), { state: "off" });
+  assert.deepEqual(residentPagesView({ ...kept, maxFiles: 0, files: [] }, { role: "viewer", name: "triage" }), { state: "files-off", host: "build3", readAt: kept.readAt });
+  assert.deepEqual(residentPagesView({ unasked: true }, { role: "viewer", name: "triage" }), { state: "unknown" });
+  assert.deepEqual(residentPagesView(null, { role: "viewer", name: "triage" }), { state: "unknown" });
+  assert.deepEqual(residentPagesView({ state: "none" }, { role: "viewer", name: "triage" }), { state: "none" });
+  assert.deepEqual(residentPagesView({ state: "unreadable" }, { role: "viewer", name: "triage" }), { state: "unreadable" });
+  assert.deepEqual(residentPagesView({ state: "elsewhere", host: "mini2", why: "earlier" }, { role: "viewer", name: "triage" }), { state: "elsewhere", why: "earlier", host: "mini2" });
+});
+
+test("the state carries whether a resident's pages are on for an operator and a viewer, and nothing of them for an agent (issue #1162)", async () => {
+  const w = pagesDeployment();
+  const view = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
+  for (const role of ["operator", "viewer"]) assert.deepEqual(residentsForRole(view, role).rows.map((r) => [r.name, r.pagesOn]), [["triage", true], ["labeler", false]], role);
+  assert.ok(agentResidents(view).rows.every((r) => !("pagesOn" in r) && !("pages" in r)), "an agent's rows carry nothing of the pages");
+  assert.ok(agentResidents(residentsForRole(view, "operator")).rows.every((r) => !("pagesOn" in r)));
 });

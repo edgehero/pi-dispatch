@@ -170,7 +170,7 @@ function readDrop(fs, dir) {
  *   audit             `makeResidentAudit`'s, for the renewal and withdrawal rows; `host` this worker's name
  *   spawnFn, timeoutMs, realExecutablePath, now, timers, checkMs, revokeBoundMs, fs, log  seams
  *
- * Returns `{ prepare, arm, withdraw, remove, held }`:
+ * Returns `{ prepare, arm, withdraw, remove, held, secretValues }`:
  *   prepare(entry)    before the container: the token, the fresh drop folder and the file secrets. `{ token, names }` or
  *                     `{ refused }`, a closed word of `RESIDENT_REFUSAL_REASONS`; a refusal after the token was taken
  *                     withdraws it first.
@@ -184,6 +184,7 @@ function readDrop(fs, dir) {
  *                     `token-unknown` (a drop on disk with no token written down).
  *   remove(name)      after the container stopped: its drop and file secrets folders go.
  *   held(name)        whether a token is held for it now.
+ *   secretValues(name)  every token and file secret this process handed its container (issue #1162), for the pages.
  */
 export function makeResidentCredentials({ residentsDir, profiles = {}, resolveSecrets = null, overlayProfiles = () => ({}), hostEnv = process.env, isOwnToken = () => false, revoke = (token) => revokeInstallationToken(token), audit = null, host, spawnFn = nodeSpawn, timeoutMs = 10_000, realExecutablePath = realExecutable, now = () => Date.now(), timers = { setInterval, clearInterval }, checkMs = CREDENTIAL_CHECK_MS, revokeBoundMs = RESIDENT_REVOKE_BOUND_MS, fs = nodeFs, log = () => {} }) {
 	/** name -> the session of the container this process started for it. */
@@ -352,7 +353,7 @@ export function makeResidentCredentials({ residentsDir, profiles = {}, resolveSe
 			say("resident_forge_refused", { resident: entry.name, reason: got.refused, why: got.why });
 			return { refused: got.refused };
 		}
-		const session = { entry, dir: paths.credentials, tokens: new Map([[got.token, got.expiresAt]]), expiresAt: got.expiresAt, refresher: null, withdrawn: false, segment: null, generation: null };
+		const session = { entry, dir: paths.credentials, tokens: new Map([[got.token, got.expiresAt]]), fileValues: [], expiresAt: got.expiresAt, refresher: null, withdrawn: false, segment: null, generation: null };
 		sessions.set(entry.name, session);
 		const giveUp = async (reason) => {
 			await withdraw(entry.name);
@@ -371,6 +372,7 @@ export function makeResidentCredentials({ residentsDir, profiles = {}, resolveSe
 			if (files.refused) return giveUp(files.refused);
 			try {
 				stageResidentSecretFiles(paths.secretFiles, files.contents, { fs });
+				session.fileValues = Object.values(files.contents).filter((value) => typeof value === "string");
 			} catch (err) {
 				say("resident_secret_files_unwritable", { resident: entry.name, code: codeOf(err) });
 				return giveUp("residents-dir-unwritable");
@@ -438,5 +440,14 @@ export function makeResidentCredentials({ residentsDir, profiles = {}, resolveSe
 		withdraw,
 		remove,
 		held: (name) => sessions.has(name) && sessions.get(name).withdrawn === false,
+		/**
+		 * Issue #1162: the secret values this process handed `name`'s container that may still work: each token of its
+		 * session not yet run out (a withdrawn one included, since its code may have written it down) and the contents of
+		 * its file secrets, for cleaning what the resident writes into `/pages`. [] once its session is removed, or with none.
+		 */
+		secretValues(name) {
+			const session = sessions.get(name);
+			return session === undefined ? [] : [...session.tokens.keys(), ...session.fileValues];
+		},
 	};
 }

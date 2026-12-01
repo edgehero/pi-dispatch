@@ -105,6 +105,10 @@ export function consoleConfig({ env, dir, platform = process.platform, tokensFil
   if (bindPublic.refusal) return bindPublic;
   const readOnly = flag(env.PI_CONSOLE_READ_ONLY, "PI_CONSOLE_READ_ONLY");
   if (readOnly.refusal) return readOnly;
+  // Issue #1162: whether an HTML page a job or a resident kept is rendered (sandboxed, `ARTIFACT_HTML_CSP`) rather than
+  // shown as its text. Off unless this host says 1.
+  const renderHtml = flag(env.PI_ARTIFACTS_RENDER_HTML, "PI_ARTIFACTS_RENDER_HTML");
+  if (renderHtml.refusal) return renderHtml;
   const listen = parseListen(String(env.PI_CONSOLE_LISTEN ?? "").trim() || DEFAULT_LISTEN, { bindPublic: bindPublic.value, platform });
   if (listen.refusal) return listen;
 
@@ -142,6 +146,7 @@ export function consoleConfig({ env, dir, platform = process.platform, tokensFil
     tokensPath,
     allowedHosts,
     readOnly: readOnly.value,
+    renderHtml: renderHtml.value,
     bindPublic: bindPublic.value,
     idleMs: idle.value * 60_000,
     maxMs: maxHours.value * 3_600_000,

@@ -54,6 +54,16 @@ that host over the deployment's Valkey, a piece at a time, and a file is only ev
 match what the host recorded. When that host is not running, does not answer or is busy, the card names it and says
 which. See [the console](console.md#a-runs-artifacts).
 
+**HTML pages.** An HTML report is kept as text, like any other text file. Set `PI_ARTIFACTS_RENDER_HTML=1` on the
+console's host and a kept file whose first bytes are `<!doctype html` (in any case, after an optional byte order mark and
+spaces or line breaks) opens as a page instead of its text: the name plays no part. It is sent under its own policy,
+`sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';
+frame-ancestors 'none'`, so the page can draw itself with its own inline styles and inline images, and runs no script,
+loads nothing by address, submits no form and opens nothing. A page built with external stylesheets, scripts or images
+shows without them. With the setting unset or `0`, nothing changes: the page shows as text. It applies to a run's files
+and to a [resident's pages](residents.md#its-pages) alike, wherever they were kept, because the console decides when it
+serves the file and the store records it as text either way.
+
 ## On the issue or pull request
 
 Once a run's outcome is final, and it kept or dropped a file, pi-dispatch posts one comment of its own on the job's issue
@@ -82,7 +92,8 @@ that starts a comment trigger, the names are left out and only the counts are sa
 | `PI_ARTIFACTS_MAX_FILES` | 20 | How many files one run may keep, at most 200. **0 turns the feature off**: no folder is made or mounted and the job is not told of one |
 | `PI_ARTIFACTS_MAX_FILE_MB` | 10 | The largest one file may be, 1 to 1024 MiB |
 | `PI_ARTIFACTS_MAX_RUN_MB` | 25 | The most one run may keep in all, 1 to 4096 MiB |
-| `PI_ARTIFACTS_RETENTION_DAYS` | 14 | Days a run's files are kept. 0 keeps them |
+| `PI_ARTIFACTS_RETENTION_DAYS` | 14 | Days a run's files are kept. 0 keeps them. A resident's page that left its folder is kept this long after it left |
+| `PI_ARTIFACTS_RENDER_HTML` | unset | On a console's host: 1 opens a kept HTML page as a page, in the sandbox above, where unset or 0 shows its text |
 | `PI_CONSOLE_PUBLIC_URL` | unset | The console's address for the comment's link: an `https://` origin, or `http://` on a loopback host. Unset, the comment links nowhere |
 
 A value outside its range stops the worker at start, naming the setting. Lowering the retention also applies to files
@@ -102,6 +113,11 @@ writes to a fixed list of folders that must exist for every job.
 Each run has a folder named after its job id, holding `files/` and a `manifest.json` that lists each file's name, size,
 SHA-256, type and whether it was cleaned, and the counts of what was dropped. Folders and files are this account's
 alone (0700 and 0600). The [backup page](backup.md) lists the store.
+
+A [resident's pages](residents.md#its-pages) are kept in the same store, under `.residents/<name>/`, laid out the same
+way, with a manifest of their own that also says when each file last changed and when a file that left the resident's
+folder goes. The leading dot keeps the folder apart from the runs': no job id can name it, and the sweep of runs' files
+(this release's and every earlier one's) never touches it. It has its own sweep, on the same timer.
 
 ## Upgrading
 

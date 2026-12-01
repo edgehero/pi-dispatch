@@ -2029,7 +2029,11 @@ kept as written, so a screenshot shows whatever the job's screen showed. An agen
 Each file is served at `/api/artifact?id=<job id>&name=<name>`, looked up in the run's manifest, never a path, under a
 policy of its own: a sandboxed page that may run, load and send nothing. Only the four image types and plain text are
 shown in the browser; every other file is a download. Opening one is not written to the audit log, as reading a
-transcript is not.
+transcript is not. Where this console's host sets `PI_ARTIFACTS_RENDER_HTML=1`, a text file that opens with
+`<!doctype html` opens as a page, under a policy that lets it use its own inline styles and inline images and run, load
+and send nothing ([artifacts](artifacts.md#on-the-console)). A resident's pages are served the same way, at
+`/api/artifact?resident=<name>&name=<name>`, to an operator or a viewer, never to an agent token
+([residents](residents.md#its-pages)).
 
 **One console for the whole fleet.** The files stay on the host that ran the job, under that host's retention. The
 console reads its own host's store first; for a run another host kept files for, it asks that host over the

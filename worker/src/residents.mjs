@@ -41,7 +41,14 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 export { RESIDENT_NAME_RE, residentContainerName, residentNameProblem, residentNetworkName };
 
 /** Every field an entry may carry. Strict: any other key refuses the file, so a misspelt field never reads as set. */
-export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project"]);
+export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages"]);
+/**
+ * `pages` (issue #1162): the fields of the outlet's limits, each optional, and their ranges, the artifacts store's own
+ * (`PI_ARTIFACTS_MAX_FILES` and `PI_ARTIFACTS_MAX_FILE_MB`): the worker keeps the smaller of the entry's and the host's.
+ */
+export const RESIDENT_PAGES_FIELDS = Object.freeze(["maxFiles", "maxFileMb"]);
+export const RESIDENT_PAGES_MAX_FILES = 200;
+export const RESIDENT_PAGES_MAX_FILE_MB = 1024;
 /** The venues a resident runs on. OpenShell's are refused by name (`RESIDENT_REFUSED_VENUES`). */
 export const RESIDENT_VENUES = Object.freeze(["local", "podman"]);
 /**
@@ -277,6 +284,7 @@ function normalizeEntry(name, entry, path) {
 	const forge = entry.forge === undefined ? null : forgeOf(entry.forge, refuse);
 	if (entry.secretFiles !== undefined && !isPlainObject(entry.secretFiles)) throw refuse("secretFiles must be an object mapping file names to references");
 	if (entry.project !== undefined && (typeof entry.project !== "string" || !PROJECT_ID_RE.test(entry.project))) throw refuse("project must be a project id (1 to 32 of a-z, 0-9 and -, starting with a letter or digit)");
+	const pages = entry.pages === undefined ? null : pagesOf(entry.pages, refuse);
 
 	// The sides (`CONST-TOKEN-SCOPED-PER-JOB`): one kind of credential, or none, never both. Judged on the declarations.
 	const keys = entry.secrets !== undefined || entry.secretsProfile !== undefined;
@@ -319,7 +327,26 @@ function normalizeEntry(name, entry, path) {
 		secretFiles: entry.secretFiles === undefined ? null : Object.freeze({ ...entry.secretFiles }),
 		project: entry.project ?? null,
 		side: models !== null ? "model" : forge !== null ? "writer" : "none",
+		// Issue #1162: present only when the entry sets it, so an entry without `pages` keeps the digest it had and no
+		// resident restarts at the upgrade (`residentEntryDigest` leaves an absent member out, never a null one).
+		...(pages !== null ? { pages } : {}),
 	});
+}
+
+/**
+ * `pages` (issue #1162): `{ maxFiles?, maxFileMb? }`, strict, each a whole number in the store's own range, `{}` for the
+ * host's limits. Normalized with both fields, null where the entry leaves one to the host.
+ */
+function pagesOf(value, refuse) {
+	if (!isPlainObject(value)) throw refuse("pages must be { maxFiles?, maxFileMb? }, or {} for this host's artifacts limits");
+	for (const key of Object.keys(value)) if (!RESIDENT_PAGES_FIELDS.includes(key)) throw refuse(`pages.${key} is not a field (pages holds ${RESIDENT_PAGES_FIELDS.join(" and ")})`);
+	const bounded = (field, max) => {
+		const n = value[field];
+		if (n === undefined) return null;
+		if (!Number.isSafeInteger(n) || n < 1 || n > max) throw refuse(`pages.${field} must be a whole number from 1 to ${max}`);
+		return n;
+	};
+	return Object.freeze({ maxFiles: bounded("maxFiles", RESIDENT_PAGES_MAX_FILES), maxFileMb: bounded("maxFileMb", RESIDENT_PAGES_MAX_FILE_MB) });
 }
 
 /** A non-empty list of distinct values, each held to `check` (a clause on failure, else null), or [] when absent. */
@@ -452,14 +479,15 @@ export function isResidentsNearMiss(key) {
 
 /**
  * The triggers file version a RAW `residents` block needs beyond its row's 14 (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`
- * in triggers.mjs): 15 when any entry lists more than four models (issue #1163), which a loader of issue #1136 refuses
- * as broken, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
+ * in triggers.mjs): 15 when any entry lists more than four models (issue #1163) or holds `pages` (issue #1162), which a
+ * loader of issue #1136 refuses as broken, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
  * by the loader for what it is.
  */
 export function residentsBlockVersion(block) {
 	if (!isPlainObject(block)) return 1;
 	const entries = Object.values(block).filter(isPlainObject);
-	return entries.some((entry) => Array.isArray(entry.models) && entry.models.length > RESIDENT_MODELS_MAX_V14) ? 15 : 1;
+	// Issue #1162: an entry with `pages`, a field a loader of issue #1136 refuses by name, needs 15 for the same reason.
+	return entries.some((entry) => (Array.isArray(entry.models) && entry.models.length > RESIDENT_MODELS_MAX_V14) || Object.hasOwn(entry, "pages")) ? 15 : 1;
 }
 
 /** JSON with every object's keys sorted, `undefined` members left out: the same text for the same value in any order. */
@@ -585,13 +613,14 @@ export const RESIDENT_HEARTBEAT_CONTAINER_PATH = `${RESIDENT_HEARTBEAT_MOUNT}/${
  * A resident's folders under `PI_RESIDENTS_DIR` on the host (`INT-RESIDENT-RUNTIME-CONTRACT`, "Mounts"): `dir` (0700, the
  * worker's), `heartbeat` (mounted read-write, the only one the resident writes) and its `beat` file, `feed` (its copy of
  * the lifecycle feed, mounted read-only), `credentials` (the writer's drop, mounted read-only) and `secretFiles` (the
- * writer's granted file secrets, mounted read-only at `/run/secrets`). Built from a name that passes the name rule only,
- * so a path is never built from a key the loader did not admit; anything else throws.
+ * writer's granted file secrets, mounted read-only at `/run/secrets`) and `pages` (issue #1162: its pages outlet, mounted
+ * read-write at `/pages` for an entry with `pages`, made by the worker and kept across restarts). Built from a name that
+ * passes the name rule only, so a path is never built from a key the loader did not admit; anything else throws.
  */
 export function residentPaths(residentsDir, name) {
 	if (typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("residentPaths: residentsDir is required");
 	if (residentNameProblem(name) !== null) throw new TypeError("residentPaths: not a resident name");
 	const dir = join(residentsDir, name);
 	const heartbeat = join(dir, "heartbeat");
-	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials"), secretFiles: join(dir, "secret-files") });
+	return Object.freeze({ dir, heartbeat, beat: join(heartbeat, RESIDENT_HEARTBEAT_FILE), feed: join(dir, "feed"), credentials: join(dir, "credentials"), secretFiles: join(dir, "secret-files"), pages: join(dir, "pages") });
 }

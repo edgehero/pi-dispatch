@@ -82,7 +82,7 @@ export const RESIDENT_HOLD_SPENT_WHYS = Object.freeze(["over-cap", "final-payloa
  * no configuration may be read from under one: the agent dir pi reads its extensions, models and credentials from, and
  * every extension entry, must resolve outside them (`assertOutsideResidentMounts`).
  */
-export const RESIDENT_MOUNT_ROOTS = Object.freeze(["/state", "/feed", "/exchange", "/run/pi-dispatch", "/run/secrets"]);
+export const RESIDENT_MOUNT_ROOTS = Object.freeze(["/state", "/feed", "/exchange", "/run/pi-dispatch", "/run/secrets", "/pages"]);
 /**
  * The job inputs a resident never carries. The worker writes a resident's environment from scratch, so any of these is
  * a defect, refused before anything loads rather than read: a session file or a staged package would load what a

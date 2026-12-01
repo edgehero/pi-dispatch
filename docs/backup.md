@@ -16,7 +16,7 @@ Both exist because getting them wrong is silent.
 | Allocation audit | `<PI_LOGS_DIR>/allocations/` | `PI_LOGS_DIR` | The record of each priorities plan applied. The plan in force is in Valkey (`alloc:plan`) |
 | Resident records | `<PI_LOGS_DIR>/residents/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | One record and one log per resident segment (`<name>.s<n>.json` and `.log`, a model-side record with its segment's hold), and the resident audit file in `residents/audit/` (each start, stop, pause, resume, proxy re-attach, token renewal and withdrawal, by UTC month). History only: a resident runs again without them, and the newest record of each resident is never pruned, so its segments keep counting up |
 | Job lifecycle feed | `<PI_LOGS_DIR>/lifecycle/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | History only: one file per UTC day of what happened to each job, for a reader on this host ([lifecycle feed](lifecycle-feed.md)). Nothing needs it to restore: without it the feed starts again at the next line written |
-| Run artifacts | `~/.pi-dispatch/artifacts` | `PI_ARTIFACTS_DIR` (kept for `PI_ARTIFACTS_RETENTION_DAYS`) | The files forge jobs kept in `/artifacts` (screenshots, reports, logs), one folder per run with its `manifest.json`, which the run page lists and serves ([artifacts](artifacts.md)). Agent output: text files are cleaned of the job's secrets, images and other files are kept as written. The run records still say how many each run kept |
+| Run artifacts | `~/.pi-dispatch/artifacts` | `PI_ARTIFACTS_DIR` (kept for `PI_ARTIFACTS_RETENTION_DAYS`) | The files forge jobs kept in `/artifacts` (screenshots, reports, logs), one folder per run with its `manifest.json`, which the run page lists and serves ([artifacts](artifacts.md)), and under `.residents/<name>/` each resident's pages, the latest copy of each file its `/pages` folder holds (issue #1162). Agent output: text files are cleaned of the job's or the resident's secrets, images and other files are kept as written. The run records still say how many each run kept |
 | Touch outbox | `<PI_LOGS_DIR>/touch-outbox/` | `PI_LOGS_DIR` | Interventions (an answer, an approval, a re-run, a steer, a cancel) not yet published to Valkey for the [zero-touch](zero-touch.md) report |
 | Zero touch fix outcomes | `<PI_LOGS_DIR>/zero-touch-outcomes/` | `PI_LOGS_DIR` | How a fix's change ended, kept by the console only while Valkey has not taken its accounting. Without it a settle goes back to the file's bytes for that fix, as before 2026-11-25 ([zero-touch](zero-touch.md#fix-a-recurring-cause)) |
 | Settings overlay | `~/.pi-dispatch/settings.json` | `PI_SETTINGS_FILE` | Every cap you tuned from the panel. **Losing it does not stop jobs, it widens them.** See below |
@@ -174,8 +174,10 @@ These are all regenerated or bounded, and copying them buys nothing:
   inputs, rebuilt from scratch for every job.
 - `PI_RESIDENTS_DIR` (default `<OS temp dir>/pi-dispatch-<uid>/residents`): each resident's heartbeat, its copy of the
   lifecycle feed, a model-side resident's `models.json` copy, and a writer's credential drop and file secrets, all made
-  again when its container starts (a writer's two folders are removed when it stops). What a resident keeps is its
-  own `folder`, which is yours to back up like any folder a job works in.
+  again when its container starts (a writer's two folders are removed when it stops), and its `pages` folder (issue
+  #1162), which the resident writes and the worker keeps across restarts; the worker copies what it holds into the run
+  artifacts store above, so the folder itself needs no backup. What a resident keeps is its own `folder`, which is yours
+  to back up like any folder a job works in.
 - `PI_SANDBOX_DIR` (default `<PI_JOBS_DIR>/sandboxes`): a finished run's workspace, kept for
   `PI_SANDBOX_RETENTION_HOURS` (24 by default) so you can re-open it, and disposable by design.
 - `<deployment>/logs/worker.out.log` and `worker.err.log`: your service manager's capture of the

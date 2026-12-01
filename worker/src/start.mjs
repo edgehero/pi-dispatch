@@ -118,6 +118,7 @@ const UPDATES_RECONCILE_TIMEOUT_MS = 15 * 60 * 1000;
 import { fileURLToPath } from "node:url";
 import { listSandboxes, sandboxDeadline, makeSandboxReaper } from "./sandbox-store.mjs";
 import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./artifacts.mjs";
+import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
 import { makeSessionStore } from "./session-store.mjs";
@@ -1856,6 +1857,12 @@ export async function startWorker(
 	// Issue #920: the artifacts store's sweep, at boot and on the retention timer. It never throws (artifacts.mjs).
 	const reapArtifacts = makeArtifactsReaper({ storeDir: config.artifactsDir, retentionDays: config.artifactsRetentionDays, now, log });
 	await reapArtifacts();
+	// Issue #1162: the residents' pages under the same store (`.residents/`, which the sweep above never touches), on its
+	// own reaper and the same retention. Which residents this host keeps pages for is read from the residents block once
+	// its reader exists below; until then (this boot pass) no resident's folder is removed, only what is past its time.
+	let residentPagesServed = () => null;
+	const reapResidentPages = makeResidentPagesReaper({ storeDir: config.artifactsDir, retentionDays: config.artifactsRetentionDays, served: () => residentPagesServed(), now, log });
+	await reapResidentPages();
 
 	// One raw Redis client, shared by the budget (via the worker) and the scheduler stall guard, so it is
 	// hoisted out of the createWorkerFn arg object.
@@ -3355,6 +3362,10 @@ export async function startWorker(
 	// is reserved before its first start, so jobs never take the room it was promised). It reads the block from the
 	// worker's own triggers file on every tick, by mtime and size, so an edit reaches it without a restart.
 	const residentEntriesNow = makeResidentEntriesReader({ triggersPath: onceTriggersFile, log });
+	residentPagesServed = () => {
+		const entries = residentEntriesNow();
+		return entries === null ? null : Object.values(entries).filter((entry) => entry.worker === config.workerName && entry.pages).map((entry) => entry.name);
+	};
 	const residentLogsDir = config.logsDir;
 	const residentRecords = makeResidentRecords({ logsDir: residentLogsDir, host: config.workerName, now });
 	let residentsDirReady = false;
@@ -3499,6 +3510,8 @@ export async function startWorker(
 	// deployment's windows from the effective settings (the env's when the overlay is invalid), the scoped row of its
 	// folder and the row of its project, and the model rows of its models. No envelope share: residents are outside an
 	// envelope's split, and its deployment windows still count them.
+	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
+	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });
 	const residentSegments = makeResidentSegments({
 		redis,
 		dollarInputs: (entry) => {
@@ -3584,6 +3597,7 @@ export async function startWorker(
 		spend: residentSegments,
 		models: residentModels,
 		credentials: residentCredentials,
+		pages: residentPages,
 		residentsDir: config.residentsDir,
 		maxTurns: config.maxTurns,
 		now,
@@ -4572,6 +4586,8 @@ export async function startWorker(
 					{ name: "sandbox", reap: async (options) => sandboxFollowUps.after(await reapSandboxes(options)) },
 					// Issue #920: the artifacts store, its own retention, beside the sandbox store it is kept apart from.
 					{ name: "artifacts", reap: (options) => reapArtifacts(options) },
+					// Issue #1162: the residents' pages in the same store, on their own reaper.
+					{ name: "resident_pages", reap: (options) => reapResidentPages(options) },
 					{ name: "session", reap: (options) => sessionStore.reapSessions(options) },
 					...(reapForkSources ? [{ name: "fork_source", reap: reapForkSources }] : []),
 					{ name: "recovery_host_lost", reap: reapHostLost },

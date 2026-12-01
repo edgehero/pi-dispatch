@@ -5,7 +5,8 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { ARTIFACTS_CHUNK_BYTES, ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
-import { ARTIFACT_CSP, ARTIFACT_INLINE_TYPES, HOST_ARTIFACT_REFUSALS, artifactHeaders, getArtifact } from "../src/console/artifact-api.mjs";
+import { ARTIFACT_CSP, ARTIFACT_HTML_CSP, ARTIFACT_INLINE_TYPES, HOST_ARTIFACT_REFUSALS, artifactHeaders, getArtifact, htmlDocument } from "../src/console/artifact-api.mjs";
+import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { ROUTES } from "../src/console/server.mjs";
 import { RUN_VIEWER_PANELS, loadPageData, pagePanels } from "../src/console/pages.mjs";
 import { ARTIFACT_STATES, artifactHref } from "../src/console/panels/run.mjs";
@@ -39,9 +40,9 @@ function response({ full = 0 } = {}) {
   return res;
 }
 
-function ctx(query, fleet, role = "viewer", res = response()) {
+function ctx(query, fleet, role = "viewer", res = response(), config = {}) {
   const replies = [];
-  return { replies, res, session: { name: "ana", role }, searchParams: new URLSearchParams(query), deps: { pageDeps: { fleet } }, json(status, body) { replies.push({ status, body }); } };
+  return { replies, res, session: { name: "ana", role }, searchParams: new URLSearchParams(query), deps: { pageDeps: { fleet }, config }, json(status, body) { replies.push({ status, body }); } };
 }
 
 /** All the bytes a response sent. */
@@ -95,7 +96,7 @@ test("a file is sent with its kept type: images and text inline, anything else a
     assert.equal(c.res.body, bytes);
   }
   assert.match(ARTIFACT_CSP, /^sandbox; default-src 'none'/);
-  assert.ok(!ARTIFACT_INLINE_TYPES.some((t) => /svg|html|xml/.test(t)), "no type that can carry script is ever inline");
+  assert.ok(!ARTIFACT_INLINE_TYPES.some((t) => /svg|html|xml/.test(t)), "no type that can carry script is on the inline list: an HTML page is rendered only where the host sets PI_ARTIFACTS_RENDER_HTML, under its own sandbox (issue #1162)");
   assert.equal(artifactHeaders({ type: "image/svg+xml", name: "a", length: 1 })["content-type"], "application/octet-stream");
 });
 
@@ -502,4 +503,122 @@ test("the run page waits for the artifacts read under its deadline, handing it t
   await time.advance(5_000);
   const cut = await loading;
   assert.deepEqual([cut.artifacts, cut.deadlineSpent], [null, true]);
+});
+
+// ── Issue #1162: HTML rendered with nothing allowed, and a resident's pages ──────────────────────────────────────────
+
+test("an HTML document is judged by its first bytes alone: an optional byte order mark, whitespace, then <!doctype html in any case and a delimiter (issue #1162)", () => {
+  for (const text of ["<!doctype html><p>x</p>", "<!DOCTYPE html>\n<html>", "\ufeff<!DocType HTML>", "  \n\t<!doctype html >", "\r\n\f<!doctype html\n>"]) assert.equal(htmlDocument(Buffer.from(text)), true, JSON.stringify(text));
+  for (const text of ["<html><body>", "<!doctype htmlx>", "<!doctype html", "x<!doctype html>", "<!-- c --><!doctype html>", "\u00a0<!doctype html>", ""]) assert.equal(htmlDocument(Buffer.from(text)), false, JSON.stringify(text));
+  assert.equal(htmlDocument("<!doctype html>"), false, "bytes only");
+  assert.equal(ARTIFACT_HTML_CSP, "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+  assert.doesNotMatch(ARTIFACT_HTML_CSP, /allow-/, "the sandbox allows nothing: no script, form, popup or same origin");
+});
+
+test("an HTML file is served as a page only with PI_ARTIFACTS_RENDER_HTML on this host, under its sandbox and nosniff; any other file, or the setting off, is served as before (issue #1162)", async () => {
+  const page = Buffer.from("\ufeff <!DOCTYPE HTML><style>h1{color:red}</style><h1>Overview</h1><script>alert(1)</script>");
+  const fleet = (bytes, type = "text/plain") => ({ artifactFile: () => ({ bytes, type, name: "overview.html" }) });
+  const on = ctx("id=gh-1&name=overview.html", fleet(page), "viewer", response(), { renderHtml: true });
+  await getArtifact(on);
+  assert.deepEqual(on.res.headers, { "content-type": "text/html; charset=utf-8", "content-length": String(page.length), "content-disposition": 'inline; filename="overview.html"', "content-security-policy": ARTIFACT_HTML_CSP, "x-content-type-options": "nosniff" });
+  const off = ctx("id=gh-1&name=overview.html", fleet(page), "viewer", response(), {});
+  await getArtifact(off);
+  assert.deepEqual([off.res.headers["content-type"], off.res.headers["content-security-policy"]], ["text/plain; charset=utf-8", ARTIFACT_CSP], "off: its text, as before");
+  const notHtml = ctx("id=gh-1&name=overview.html", fleet(Buffer.from("<p>no doctype</p>")), "viewer", response(), { renderHtml: true });
+  await getArtifact(notHtml);
+  assert.equal(notHtml.res.headers["content-type"], "text/plain; charset=utf-8", "the name is not the judge");
+  const binary = ctx("id=gh-1&name=x.bin", fleet(Buffer.from("<!doctype html>"), "application/octet-stream"), "viewer", response(), { renderHtml: true });
+  await getArtifact(binary);
+  assert.equal(binary.res.headers["content-type"], "application/octet-stream", "only a file kept as text");
+  assert.equal(artifactHeaders({ type: "image/png", name: "a", length: 1, html: true })["content-type"], "image/png", "html on another type changes nothing");
+});
+
+/** A resident's pages store as the worker writes it, `overview.html` and `notes.txt` in it, read by a real fleet reader. */
+function residentStore({ channel = hostChannel(), live = [] } = {}) {
+  const root = tempDir("pi-console-resident-pages-");
+  const dir = join(root, "pages");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "overview.html"), "<!doctype html><h1>Open</h1>");
+  writeFileSync(join(dir, "notes.txt"), "plain");
+  const artifactsDir = join(root, "artifacts");
+  keepResidentPages({ dir, artifactsDir, name: "triage", limits: { maxFiles: 20, maxFileBytes: 1 << 20, maxTotalBytes: 1 << 20 }, now: () => Date.parse("2026-11-30T09:00:00.000Z") });
+  const redis = { on() {}, disconnect() {}, quit: async () => {} };
+  const reader = createFleetReader({ artifactsDir, logsDir: join(root, "logs"), valkeyUrl: "redis://unused" }, {
+    makeQueueFn: () => ({ name: "pi-jobs", getJob: async () => null, close: async () => {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: live.map((name) => ({ name })) }),
+    discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), dollarEnvFn: () => ({ PI_WORKER_NAME: "mini1" }),
+    readHostArtifactsManifestFn: channel.readHostArtifactsManifestFn, openHostArtifactTransferFn: channel.openHostArtifactTransferFn,
+    artifactsWaitFn: async () => {},
+  });
+  return { root, artifactsDir, reader, channel };
+}
+
+test("a resident's page: /api/artifact takes resident in place of id, serves a listed file of this host's store, renders its HTML only with the setting, and refuses an agent (issue #1162)", async () => {
+  const s = residentStore();
+  const html = ctx("resident=triage&name=overview.html", s.reader, "viewer", response(), { renderHtml: true });
+  await getArtifact(html);
+  assert.deepEqual([html.res.status, html.res.headers["content-type"], html.res.headers["content-security-policy"], sent(html.res).toString()], [200, "text/html; charset=utf-8", ARTIFACT_HTML_CSP, "<!doctype html><h1>Open</h1>"]);
+  const text = ctx("resident=triage&name=notes.txt", s.reader);
+  await getArtifact(text);
+  assert.deepEqual([text.res.status, text.res.headers["content-type"], sent(text.res).toString()], [200, "text/plain; charset=utf-8", "plain"]);
+  for (const [query, status] of [["resident=triage&name=page.json", 404], ["resident=labeler&name=notes.txt", 404], ["resident=triage&id=gh-1&name=notes.txt", 400], ["resident=triage&resident=x&name=a", 400], ["resident=triage", 400], ["resident=pi-x&name=a.txt", 404]]) {
+    const c = ctx(query, s.reader);
+    await getArtifact(c);
+    assert.equal(c.replies[0]?.status, status, query);
+  }
+  const agent = ctx("resident=triage&name=notes.txt", { residentPageFile: () => assert.fail("not read") }, "agent");
+  await getArtifact(agent);
+  assert.equal(agent.replies[0].status, 403);
+  assert.deepEqual(s.reader.residentPageFile("triage", "notes.txt").bytes.toString(), "plain");
+});
+
+test("a resident's page from the host that keeps it: the channel's resident kind, the HTML judged on the first chunk (a text file without the doctype stays text), and a host of an earlier release said as such (issue #1162)", { timeout: 30_000 }, async () => {
+  const bytes = Buffer.from("<!DOCTYPE html><p>remote</p>");
+  const entry = { ...entryOf("overview.html", bytes, "text/plain"), changedAt: "2026-11-30T09:00:00.000Z", leftAt: null, keepUntil: null };
+  const manifest = { v: 1, resident: "triage", readAt: "2026-11-30T09:00:00.000Z", maxFiles: 20, files: [entry], dropped: {} };
+  const asked = [];
+  const channel = hostChannel({ manifest: (args) => (asked.push(args.resident ?? null), { manifest }), chunk: () => ({ offset: 0, data: bytes, last: true }) });
+  const s = residentStore({ channel, live: ["mini2"] });
+  const c = ctx("resident=labeler&name=overview.html&host=mini2", s.reader, "viewer", response(), { renderHtml: true });
+  await getArtifact(c);
+  assert.deepEqual(c.replies[0], { status: 503, body: { error: HOST_ARTIFACT_REFUSALS.unreadable[1] } }, "a manifest that names another resident is not this one's: nothing is sent");
+  assert.equal(c.res.headersSent, false);
+  const right = ctx("resident=triage&name=overview.html&host=mini2", { ...s.reader, residentPageFile: () => ({ missing: true }), hostResidentPageFile: s.reader.hostResidentPageFile }, "viewer", response(), { renderHtml: true });
+  await getArtifact(right);
+  assert.deepEqual([right.res.status, right.res.headers["content-type"], right.res.headers["content-security-policy"], sent(right.res).toString()], [200, "text/html; charset=utf-8", ARTIFACT_HTML_CSP, "<!DOCTYPE html><p>remote</p>"]);
+  assert.ok(asked.includes("triage"), "asked as a resident, never as a run");
+  // A text file with no doctype from the same host, the setting on: judged on its first chunk too, and served as text.
+  const notes = Buffer.from("Notes, no page: <p>kept as text</p>\n");
+  const notesEntry = { ...entryOf("notes.txt", notes, "text/plain"), changedAt: "2026-11-30T09:00:00.000Z", leftAt: null, keepUntil: null };
+  const texts = residentStore({ channel: hostChannel({ manifest: { manifest: { ...manifest, files: [notesEntry] } }, chunk: () => ({ offset: 0, data: notes, last: true }) }), live: ["mini2"] });
+  const plain = ctx("resident=triage&name=notes.txt&host=mini2", { ...texts.reader, residentPageFile: () => ({ missing: true }) }, "viewer", response(), { renderHtml: true });
+  await getArtifact(plain);
+  assert.deepEqual([plain.res.status, plain.res.headers["content-type"], plain.res.headers["content-security-policy"], sent(plain.res).toString()], [200, "text/plain; charset=utf-8", ARTIFACT_CSP, notes.toString()]);
+  const earlier = residentStore({ channel: hostChannel({ manifest: { error: "host-earlier" } }), live: ["mini2"] });
+  const old = ctx("resident=triage&name=a.txt&host=mini2", { residentPageFile: () => ({ missing: true }), hostResidentPageFile: earlier.reader.hostResidentPageFile });
+  await getArtifact(old);
+  assert.deepEqual(old.replies[0], { status: 503, body: { error: HOST_ARTIFACT_REFUSALS.earlier[1] } });
+  assert.equal(HOST_ARTIFACT_REFUSALS.earlier[1], "that host runs an earlier version, which cannot send a resident's pages");
+  // A host that answers the manifest and then, at the first chunk, runs an earlier release (it was rolled back between).
+  let closed = 0;
+  const rolledBack = ctx("resident=triage&name=a.txt&host=mini2", { residentPageFile: () => ({ missing: true }), hostResidentPageFile: async () => ({ entry: { name: "a.txt", type: "text/plain", size: 1, sha256: "a".repeat(64) }, chunk: async () => ({ error: "host-earlier" }), close: () => (closed += 1) }) });
+  await getArtifact(rolledBack);
+  assert.deepEqual(rolledBack.replies[0], { status: 503, body: { error: HOST_ARTIFACT_REFUSALS.earlier[1] } });
+  assert.ok(closed >= 1, "the transfer is closed");
+});
+
+test("residentPages: this host's store first, its names, times and sizes without a digest; another host over the channel; each answer said, and a live tick never asks (issue #1162)", { timeout: 30_000 }, async () => {
+  const s = residentStore();
+  const here = await s.reader.residentPages("triage", "mini1");
+  assert.equal(here.state, "kept");
+  assert.equal(here.host, "mini1");
+  assert.deepEqual(here.files.map((f) => [f.name, f.size, f.type, f.leftAt]), [["notes.txt", 5, "text/plain", null], ["overview.html", 28, "text/plain", null]]);
+  assert.ok(here.files.every((f) => !("sha256" in f)), "no digest in what a page carries");
+  assert.deepEqual(await s.reader.residentPages("labeler", "mini1"), { state: "none" }, "this host keeps none, and is the one named");
+  assert.deepEqual(await s.reader.residentPages("labeler", "mini2", { ask: false }), { unasked: true });
+  assert.deepEqual(await s.reader.residentPages("labeler", "mini2"), { state: "elsewhere", host: "mini2", why: "not-running" });
+  for (const [answer, out] of [[{ missing: true }, { state: "none", host: "mini2" }], [{ error: "host-busy" }, { state: "elsewhere", host: "mini2", why: "busy" }], [{ error: "host-unavailable" }, { state: "elsewhere", host: "mini2", why: "no-answer" }], [{ error: "host-earlier" }, { state: "elsewhere", host: "mini2", why: "earlier" }], [{ error: "artifacts-unreadable" }, { state: "unreadable", host: "mini2" }]]) {
+    const r = residentStore({ channel: hostChannel({ manifest: answer }), live: ["mini2"] });
+    assert.deepEqual(await r.reader.residentPages("labeler", "mini2"), out, JSON.stringify(answer));
+  }
+  assert.deepEqual(await s.reader.residentPages("pi-x", "mini2"), { state: "unreadable" });
 });

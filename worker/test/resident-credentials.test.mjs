@@ -355,6 +355,22 @@ test("file secrets: resolved by the job's resolver, held to its rule, staged 070
 	assert.throws(() => stageResidentSecretFiles(join(tempDir("resident-files-"), "s"), { A: "nul\u0000" }), /outside the rule/);
 });
 
+test("secretValues: the token and the file secrets this process handed the container, a withdrawn token still among them, and none once removed (#1162)", async () => {
+	const token = "ghs_first_token_0123456789";
+	const entry = writer({ secretFiles: { DEPLOY_KEY: "op://ci/deploy/key" } });
+	const h = seam({ reply: () => ({ stdout: answer(token, T0 + 60 * 60_000) }), resolveSecrets: async () => ({ ok: true, secrets: {}, secretFiles: { DEPLOY_KEY: "-----BEGIN KEY-----\nabc\n" } }) });
+	assert.deepEqual(h.c.secretValues("labeler"), [], "nothing before a start");
+	await h.c.prepare(entry);
+	assert.deepEqual(h.c.secretValues("labeler"), [token, "-----BEGIN KEY-----\nabc\n"]);
+	await h.c.withdraw("labeler");
+	assert.deepEqual(h.c.secretValues("labeler"), [token, "-----BEGIN KEY-----\nabc\n"], "its code may have written the token down before the withdrawal");
+	h.c.remove("labeler");
+	assert.deepEqual(h.c.secretValues("labeler"), []);
+	const plain = seam({ reply: () => ({ stdout: answer(token, T0 + 60 * 60_000) }) });
+	await plain.c.prepare(writer());
+	assert.deepEqual(plain.c.secretValues("labeler"), [token], "no file secrets, the token alone");
+});
+
 test("a later start's prepare withdraws a session an earlier one left, before it takes a new token (#1136)", async () => {
 	const tokens = ["ghs_first_token_0123456789", "ghs_second_token_0123456789"];
 	let asked = 0;
