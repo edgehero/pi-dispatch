@@ -2310,6 +2310,14 @@ Open to the resident's page), and the Residents tab's Needs a look names the res
 viewer sees the state, the time and the cue's words, never the resident's words; an agent token reads ids, states and
 counts.
 
+**Right after an answer.** The console keeps its read of the question store for up to 15 seconds. An answer or a
+withdrawal made on this console drops that read and what its open pages hold, so Overview, Needs you, Needs a look,
+Parked and the resident's page say what the question's record now says as soon as the confirm returns: a resident's
+question is answered, a withdrawn one is gone. A skill's question asked without a saved conversation stays open until
+the worker takes the answer from its queue, usually seconds later; for 15 seconds after an answer the console reads the
+store every second, so it shows then. One made in the pi panel, on another host's console, on the forge or with
+`/choose` shows here within 15 seconds.
+
 **Stopping the run an answer started.** Once a fresh-mode question is answered, its new run is queued. Cancelling that
 queued run does not hold: until the new run takes the answer, the worker queues it again every half hour, for up to 30
 days. To stop it, withdraw the question: the Question card of an answered question offers Withdraw to an operator (the

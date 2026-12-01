@@ -163,7 +163,7 @@ export const TOKENS_BACK_LINE = "console: the tokens file is read again; live st
  * text), so a render is never shared across roles, nor across names: no stream is ever written a panel drawn for
  * another session's role.
  *
- * Returns `{ subscribe, subscribeTranscript, endSession, close, tick, size }`. `subscribe({res, sessionId, session,
+ * Returns `{ subscribe, subscribeTranscript, endSession, close, tick, forget, size }`. `subscribe({res, sessionId, session,
  * page, query, lastEventId})` and `subscribeTranscript({res, sessionId, session, jobId, lastEventId})` return an
  * idempotent unsubscribe; the caller wires it to `res.on("close")`. The hub writes only the stream's body; the caller
  * has already sent the headers. `transcriptSince(jobId, after, {count})` is the fleet reader's (issue #643); without it
@@ -224,6 +224,11 @@ export function makeLiveHub({
    * for less than its `pageMinMs` is read again at the next tick; after that its loads are kept as any other's are.
    */
   const partSince = new Map();
+  /**
+   * Issue #1175: moved on by `forget`, a write this console made that the kept loads may not show. A load begun before
+   * it is drawn by its own tick but never kept, so no later tick redraws what the page held before the write.
+   */
+  let loadedEpoch = 0;
   /** Data and view keys that failed at their last attempt, so a lasting failure is logged once. */
   const failing = new Set();
   const failed = (key, line) => {
@@ -472,6 +477,7 @@ export function makeLiveHub({
     // and never by one after it. No cap on how many start at once: one load per data key, and no more keys than
     // streams, of which the server holds `STREAMS_TOTAL_MAX` in all and one token `PI_CONSOLE_MAX_STREAMS`.
     const loading = new Map();
+    const epoch = loadedEpoch;
     for (const [dk, { page, query, subs: group }] of byData) {
       const minMs = Object.hasOwn(pageMinMs, page) ? pageMinMs[page] : 0;
       const refresh = group.some((sub) => sub.refresh);
@@ -509,7 +515,8 @@ export function makeLiveHub({
           if (minMs > 0) {
             // Judged for the widest role watching this load: an operator's page draws cards a viewer's does not, and a
             // read only those cards say is a part unread for a load an operator's stream shows.
-            if (!dataUnread(data, page, viewersOnly ? "viewer" : "operator")) { partSince.delete(dk); loaded.set(dk, { at: t, data, viewersOnly }); }
+            if (epoch !== loadedEpoch) partSince.delete(dk);
+            else if (!dataUnread(data, page, viewersOnly ? "viewer" : "operator")) { partSince.delete(dk); loaded.set(dk, { at: t, data, viewersOnly }); }
             else if (data?.readFailed === true || data?.deadlineSpent === true) partSince.delete(dk);
             else {
               if (!partSince.has(dk)) partSince.set(dk, t);
@@ -799,6 +806,18 @@ export function makeLiveHub({
     },
 
     tick,
+
+    /**
+     * Issue #1175: drop every kept load (each page's `pageMinMs` reuse), after a write this console made that they may
+     * not show, an answer or a withdrawal. The next tick reads every open page again, so Parked, a run's page and a
+     * resident's page never redraw, over the page the browser reloads, the panels they held before the write. A load in
+     * flight is drawn by its tick but not kept.
+     */
+    forget() {
+      loadedEpoch += 1;
+      loaded.clear();
+      partSince.clear();
+    },
 
     /** Open streams and whether the timer runs, for tests and the log. */
     size() {
