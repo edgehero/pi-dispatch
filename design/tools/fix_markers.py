@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneyAnswer", "JourneyFailure", "JourneySetup"],
-    "Overview": ["OverviewScreen", "OverviewAllClear", "OverviewResidents", "OverviewPins", "SetupScreen", "SetupQuestions", "SetupReady"],
+    "Overview": ["OverviewScreen", "OverviewAllClear", "OverviewResidents", "OverviewPins", "SetupScreen", "SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"],
     "Runs": ["SandboxesScreen", "SandboxTerminal", "SandboxGatewaySignIn", "SandboxGatewayStates", "SandboxWorkbench", "RunWorkspace", "RunWorkspaceStates", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates", "RunLoaded", "LoadedStates", "SandboxTerminalRun", "SandboxWatch", "RunsScreen", "RunLive", "RunEnded", "RunRefused", "RunParked", "RunRecovered", "RunSandboxed", "RunChatStates", "RunViewer", "ForkRun", "ApprovalRequest", "ZeroTouchScreen", "ZeroTouchViewer", "ParkedAnswerer", "ParkedDraftViewer"],
     "Fleet": ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "FleetViewer", "ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsCompact", "ResidentPage", "ResidentPageStates", "ResidentPageFlow", "FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatEngine", "FleetChatConfirm", "FleetChatStates"],
     "Spend": ["ModelsScreen", "ModelPoolChecks", "SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen"],
@@ -53,7 +53,7 @@ STATUS = {
     "ApprovalRequest": (BUILT, "Built by #649: budget raises are worker-enforced; external gates are advisory. Model text stays in the transcript."), "ForkRun": (BUILT, "Built by #648, managed fork controls on the run page; the short link beside the id added by #882."),
     **{n: (PROPOSED, "#1192. Pinned kept pages on Overview; a page's scripts run in a sealed frame; its buttons open the console's own previews.") for n in ["OverviewPins", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates"]},
     **{n: (PROPOSED, "#1191. The AI SDK with the pi harness under it, one per deployment; opened by setup's model login; its writes follow the console's marks.") for n in ["FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatEngine", "FleetChatConfirm", "FleetChatStates"]},
-    **{n: (PROPOSED, "#1193. Three setup questions, and starters applied with your own models in one preview.") for n in ["SetupQuestions", "SetupReady", "StarterGallery", "StarterApply"]},
+    **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "StarterGallery", "StarterApply"]},
     "ModelsScreen": (BUILT, "#780. Scoped roles, fallbacks, cooldowns and retained canaries (#773)."),
     "ModelPoolChecks": (PROPOSED, "#1108. A free key read where the provider has one, a paid one-call check behind its preview otherwise."),
     "WatchScreen": (BUILT, "Built by #735: compact retained source, rule and finding view."), "WatchBoard": (BUILT, "Built by #743: retained trace, classifier totals and operator-adopted inert board; live projections remain future work."),

@@ -14,12 +14,14 @@ Applying a starter: one preview of every file and entry it writes, one Confirm, 
 
 **Why it works this way.** One preview for everything keeps a starter from landing half applied. Never overwriting by name means applying one cannot change what a person already runs, and two starters can sit side by side.
 
+**Decided** (Rob, 2 Dec): setup starts with one model login, which opens the fleet chat. The chat leads the setup, and stays afterwards for questions and setups. The chat is the AI SDK with the pi harness under it (#1191).
+
 **Assumed until decided** (#1193's questions):
 1. The first starters are Development light, Marketing and Sales; Development team, Support, Documentation and Research come later.
 2. A starter's flows go into the global overlay, so no repository changes.
 3. Every starter uses two roles, `strong` and `cheap`, and the person picks a model for each.
 4. Every starter sets a small day cap on its own project, $5.00 by default, shown in the preview and changeable there.
-5. The fleet chat sits beside setup once a key is in; the three questions work without it.
+5. The three questions stay available as forms, for anyone who would rather not chat.
 6. No starter ships an MCP server; its README says what to connect, and it drafts until then.
 
 **Fixture note.** acme/site, the flows' line counts, the resident's fields and the cron time are sample data. The clash is Development, team beside Development, light, which the team set includes.
