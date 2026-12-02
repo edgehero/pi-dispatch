@@ -1,7 +1,7 @@
 {
   "card": "TriggerDetail",
   "pr": 750,
-  "words": "cec1936e1b0625f2e3203e93c2e4ef762a35355b70c66c40edb0c1463ddb9a66",
+  "words": "a5b78ce1dfbeada377dcfd8b7814e96be98f9e918bac91395a13b79551358bf0",
   "elements": [
     {"el":"p-trigger-on","kind":"panel","status":"new","source":"admin/src/console/panels/trigger.mjs#triggerOn","golden":["trigger.operator"],"reason":"Issue #750 keeps all configuration functionality in the Pulse kit; the shared confirm slot holds previews."},
     {"el":"p-trigger-runs","kind":"panel","status":"new","source":"admin/src/console/panels/trigger.mjs#triggerRuns","golden":["trigger.operator"],"reason":"Issue #750 keeps all configuration functionality in the Pulse kit; the shared confirm slot holds previews."},
@@ -35,6 +35,7 @@
     {"el":"Local event commands show source, identity, debounce and exact review-author authority","kind":"readme","status":"new","panel":"p-trigger-on","source":"admin/src/console/panels/trigger.mjs#triggerOn","golden":["panels/trigger-local-event.operator"],"shows":["Trigger ID","at most one pending follow-up","No event text is passed"]},
     {"el":"Current generation and one pending follow-up carry safe state only","kind":"readme","status":"new","panel":"p-trigger-runs","source":"admin/src/console/panels/trigger.mjs#triggerRuns","golden":["panels/trigger-local-event.operator"],"shows":["Current generation","Pending follow-up"]},
     {"el":"Local command owner is a By hand field; the source does not promise a clone","kind":"readme","status":"new","panel":"p-trigger-run","source":"admin/src/console/panels/trigger.mjs#triggerRun","golden":["panels/trigger-local-event.operator"],"shows":["run.worker","Only the worker named by run.worker"]},
-    {"el":"Random jobs recheck the current pool and allowed-model list","kind":"readme","status":"new","panel":"p-trigger-change","source":"admin/src/console/panels/trigger.mjs#triggerChange","golden":["trigger.operator"],"shows":"A changed pool or a candidate no longer allowed refuses the old queued policy.","reason":"Issue #922 rechecks current random policy before each pickup; a queued old pool cannot acquire new authority."}
+    {"el":"Random jobs recheck the current pool and allowed-model list","kind":"readme","status":"new","panel":"p-trigger-change","source":"admin/src/console/panels/trigger.mjs#triggerChange","golden":["trigger.operator"],"shows":"A changed pool or a candidate no longer allowed refuses the old queued policy.","reason":"Issue #922 rechecks current random policy before each pickup; a queued old pool cannot acquire new authority."},
+    {"el":"A job the worker would refuse: one row per job, worded as the edit preview words it","kind":"readme","status":"illustrative","reason":"Issue #1135 plans it: the page words a skew row as `gh-c9e1: mcp` and a wait row as `gh-c9e1: 2`, where the edit preview says `gh-c9e1 as trigger-skew (run.mcp)` and `gh-c9e1 as wait-skew (its wait conditions)`."}
   ]
 }

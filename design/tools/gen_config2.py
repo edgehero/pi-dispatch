@@ -217,7 +217,14 @@ def trigger_detail():
   <li class="tone-attention">{ic('attention')}<span><b>Random jobs</b> recheck this trigger's current pool and allowed-model list before starting. A changed pool or a candidate no longer allowed refuses the old queued policy.</span></li>
   <li class="tone-attention">{ic('attention')}<span><b>Inserting a trigger above row 3</b> renumbers it, and jobs in line refer to rows by number.</span></li>
   <li class="tone-failed">{ic('failed')}<span><b>If the file does not load</b>, no trigger fires. The page says why, quoting doctor: <span class="muted">"The triggers file does not load. pi-dispatch doctor on this host (mini1, 2h ago) says: trigger 5: once needs number."</span></span></li>
-</ul>"""
+</ul>
+<h3 class="c2-skew__h">A job the worker would refuse</h3>
+<p class="c2-skew__p">Each one is a row, worded as the edit preview words it. After an edit that adds {code('run.mcp')}:</p>
+<p class="c2-skew__n">1 job in view would be refused now.</p>
+<ul class="rows c2-skew"><li class="rowpill">{runlink('gh-c9e1')}<span>as {code('trigger-skew')} (run.mcp)</span></li></ul>
+<p class="c2-skew__p">The other two shapes a row takes:</p>
+{facts([("Wait conditions changed", f"{runlink('gh-c9e1')} as {code('wait-skew')} (its wait conditions)"),
+        ("The worker's own reason", f"{runlink('gh-c9e1')} as {code('model-selection-policy-changed')} (its model pool)")], 1)}"""
     p_change = card("Before you change it", change, id_="p-trigger-change")
 
     side = f'<div class="stack">{p_instr}{p_kinds}{p_change}</div>'
@@ -232,6 +239,13 @@ TD_CSS = COMMON_CSS + """
 .c2-pad { padding: 0 var(--space-5) var(--space-3); }
 .c2-kv2 { margin-left: var(--space-4); }
 #p-trigger-run .fact { grid-template-columns: 150px minmax(0, 1fr); }
+.c2-skew__h { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.c2-skew__p { margin-top: 8px; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
+.c2-skew__n { margin-top: 10px; font-size: 13px; font-weight: 650; }
+.c2-skew { margin-top: 6px; }
+.c2-skew .rowpill { flex-wrap: wrap; border-radius: var(--radius-md); }
+#p-trigger-change .facts { margin-top: 6px; }
+#p-trigger-change .code { white-space: normal; overflow-wrap: anywhere; }
 .c2-grp + .c2-grp { margin-top: var(--space-5); }
 .c2-grp__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; font-size: 13px; }
 @media (max-width: 760px) { .c2-pad { padding: 0 var(--space-4) var(--space-3); } .c2-kv2 { margin-left: 0; } }
@@ -731,6 +745,12 @@ README = {
 - **Local event commands.** The existing facts show source forge, stable trigger ID, debounce seconds and exact review-author allowlist separately from `run.kind: local`, folder, command and owning worker. These are set in the reviewed file. The runs panel distinguishes a current generation and its one pending follow-up, with event counts and due instants; an unread state is unknown, never idle. No event text reaches the command. Source forge never implies forge MCP or a cloned workspace. A command cannot be fired by a tool or this page.
 - **Other kinds.** A cron trigger shows its next fire and health (on time, overdue, stalls N of 3). A one-shot shows armed or "spent by" a run, and how to re-arm it. Fire now is a paid action with its reserve sentence.
 - **Before you change it.** The trigger-skew rule with the jobs it would refuse now, renumbering, and the file-trouble sentence that quotes doctor. Random jobs recheck this trigger's current pool and allowed-model list before starting; a changed pool or a candidate no longer allowed refuses the old queued policy.
+- **A job the worker would refuse.** The count, then one row per job, worded as the edit preview words it, from one table (`PICKUP_REFUSAL_WHY`):
+  - a field the job lacks: *gh-c9e1 as trigger-skew (run.mcp)*;
+  - changed wait conditions: *gh-c9e1 as wait-skew (its wait conditions)*;
+  - the worker's own reason: *gh-c9e1 as model-selection-policy-changed (its model pool)*.
+
+  Planned by #1135: the page now words these rows as `gh-c9e1: mcp` and `gh-c9e1: 2`.
 
 A viewer sees the same facts and runs, and no Edit, Delete or Fire now.
 

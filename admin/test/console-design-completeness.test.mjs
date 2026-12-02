@@ -29,6 +29,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   DispatchersScreen: "Proposed by #776; grew from #735, outside #751.",
   DispatcherScreen: "Proposed by #776; grew from #735, outside #751.",
   ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
+  ModelPoolChecks: "Proposed by #1108: the Models page's pool check lines; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
