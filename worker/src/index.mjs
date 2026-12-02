@@ -50,6 +50,7 @@ import { DUPLICATE_REQUEST_REASON, duplicateOfId, duplicateRequestComment, isDup
 import { DEFERRED_START_MAX_DEFAULT_MS, isDeferredStartWake } from "./deferred-start.mjs";
 import { answerDeferredStartWake, deferredStartGate, pendingDatedHolds, promoteHeldDated, queuedBeforeDatedEnd, undatedLabelJob } from "./deferred-gate.mjs";
 import { semanticItemOf } from "./forges.mjs";
+import { RECORD_REASON_RE } from "./record-reason.mjs";
 
 
 export const QUEUE = "pi-jobs";
@@ -157,6 +158,17 @@ export const ENDPOINT_BUSY_RECHECK_MS = 7_000;
 // this is a short retry rather than a cadence: the job is deciding nothing and holding nothing while it
 // waits, and the fault it is waiting out is usually seconds long.
 export const SUPERSEDE_RECHECK_MS = 15_000;
+
+// A thrown subscription prepare's code, as a token the retry message may name (issue #1180): `job_failed` logs that
+// message alone, and it said only "could not be prepared", so a provider 429 on the usage read (the adapter's
+// `auth-usage-unavailable`) and a Valkey fault read alike. A code is named when it is a record-reason token or an
+// errno-shaped one (`ECONNRESET`, `EAI_AGAIN`: capitals and underscores only), and never the error's own words, which
+// can name a host, a path or a credential.
+const ERRNO_CODE_RE = /^E[A-Z_]{1,31}$/;
+const preparedCodeNote = (cause) => {
+	const code = cause?.code;
+	return typeof code === "string" && (RECORD_REASON_RE.test(code) || ERRNO_CODE_RE.test(code)) ? ` (${code})` : "";
+};
 
 // The one key the check lease counts under. A single global counter rather than one per profile: what it
 // bounds is this worker's wall-clock spent answering questions, and that is shared whatever is being asked.
@@ -2245,7 +2257,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					prepareSubscriptionAuth: async (j, { renewable = false } = {}) => {
 						subscriptionPreparedFor = j;
 						try { return await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId }); }
-						catch (cause) { throw new InfraRetry("subscription authentication could not be prepared", { cause, reason: "container-never-started", budgetReserved: false }); }
+						catch (cause) { throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, reason: "container-never-started", budgetReserved: false }); }
 					},
 					validateSubscriptionAuth: (snapshots) => deps.subscriptionRuntime.validate(snapshots),
 					// Issue #888, part 3: a running job's snapshot renewed to a later deadline (subscription-runtime.mjs `extend`),

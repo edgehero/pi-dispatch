@@ -7,6 +7,7 @@ import { FAILURE_KINDS, MAX_RESET_MS, SUBSCRIPTION_QUOTA_CODES as RUNNER_QUOTA_C
 import { PROVIDER_FAILURE_KINDS, SUBSCRIPTION_QUOTA_CODES, providerFailureOf } from "../src/model-failover-protocol.mjs";
 import { SUBSCRIPTION_QUOTA_CODES as STORE_QUOTA_CODES } from "../src/subscription-quota.mjs";
 import { modelAttemptIdOf } from "../src/model-attempts.mjs";
+import { authError } from "../src/auth-store.mjs";
 import { test } from "node:test";
 import { failoverListUsable } from "../src/model-ref.mjs";
 import { FAILOVER_PRICED_APIS, MODEL_COOLDOWN_MAX_MS, checkFailoverCandidate, failoverEgressRequired, failoverModelView, markModelCooldown, modelCooldownKey, readModelAttempt, readModelCooldown, readModelCooldowns, selectFailoverJob, writeModelAttempt } from "../src/model-failover.mjs";
@@ -584,6 +585,31 @@ test("a subscription store or transport failure after preview retries before min
 	const fixture = pickupFixture({ data: { fallbackModels: undefined }, extraDeps: { subscriptionRuntime: { check: async () => ({ ok: true }), prepare: async () => { throw Object.assign(new Error("private infrastructure diagnostic"), { code: "ECONNRESET" }); }, validate: async () => true } } });
 	await assert.rejects(fixture.run, (error) => error.name === "InfraRetry" && error.reason === "container-never-started" && !error.message.includes("private infrastructure diagnostic"));
 	assert.deepEqual(fixture.seen, []);
+});
+
+test("a thrown subscription prepare names its error's code token in the retry message, never its text (#1180)", async () => {
+	// `job_failed` logs the retry's message alone. A provider 429 or 5xx on the usage read is thrown by the adapter as
+	// `authError("auth-usage-unavailable")`, and the message said only "could not be prepared". The code is a token, so
+	// it is named; the error's own words, and a code that is not a token, are not.
+	const PREFIX = "subscription authentication could not be prepared";
+	const thrownBy = async (error) => {
+		const fixture = pickupFixture({ data: { fallbackModels: undefined }, extraDeps: { subscriptionRuntime: { check: async () => ({ ok: true }), prepare: async () => { throw error; }, validate: async () => true } } });
+		let caught;
+		await assert.rejects(async () => { try { await fixture.run(); } catch (e) { caught = e; throw e; } });
+		assert.deepEqual(fixture.seen, [], "before the mint and the clone");
+		assert.equal(caught.name, "InfraRetry");
+		assert.equal(caught.reason, "container-never-started");
+		return caught.message;
+	};
+	assert.equal(await thrownBy(authError("auth-usage-unavailable", { transient: true })), `${PREFIX} (auth-usage-unavailable)`);
+	assert.equal(await thrownBy(Object.assign(new Error("connect ECONNRESET 10.0.0.7:6379"), { code: "ECONNRESET" })), `${PREFIX} (ECONNRESET)`);
+	assert.equal(await thrownBy(Object.assign(new Error("getaddrinfo EAI_AGAIN private.example"), { code: "EAI_AGAIN" })), `${PREFIX} (EAI_AGAIN)`);
+	// An errno-shaped code is capitals and underscores after the E, so no digits, no lower case, no space, at most 32.
+	for (const code of [undefined, 429, "Bearer sk-ant-oat01-private", "AKIAPRIVATE0123456789", "x".repeat(65), "auth usage unavailable", "", { code: "auth-x" }, "E1234567", "Eab12Secret", "EPRIVATE0SECRET", `E${"A".repeat(32)}`, "ECONNRESET 10.0.0.7", "E"]) {
+		assert.equal(await thrownBy(Object.assign(new Error("sk-ant-oat01-private diagnostic"), { code })), PREFIX, JSON.stringify(code));
+	}
+	const longest = await thrownBy(authError(`a${"-".repeat(63)}`));
+	assert.ok(longest.length <= 120, "the job_failed line keeps 120 characters, so a longest token still fits whole");
 });
 
 test("a subscription activated during primary selection strengthens the API billing fence", async () => {
