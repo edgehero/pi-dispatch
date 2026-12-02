@@ -473,6 +473,18 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a subscription job that could not be prepared says why in the worker log (#1180)
+
+When preparing a job's subscription authentication throws, for example on a provider's 429 or 5xx answer to the usage
+read, the job is retried as never started, as before. The worker log's `job_failed` line now names the error's code
+when it is a plain token: `subscription authentication could not be prepared (auth-usage-unavailable)`, or
+`(ECONNRESET)` for a connection reset. Never the error's own text. The worker alone.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys, run records | Nothing changes. The record's reason stays `container-never-started`. Nothing to move. |
+| Mixed versions | Nothing to order: the worker alone. |
+
 ### Unreleased: a subscription job with a role map is refused on an older job image before it spends (#1179)
 
 5.4.3's `subscriptionRoles` refusal (`job-image-subscription-roles-unsupported`) never reached a real worker: the worker
