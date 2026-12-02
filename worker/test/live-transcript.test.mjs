@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
 	LIVE_ASSISTANT_TEXT_MAX,
+	LIVE_CALL_ID_MAX,
+	LIVE_CALL_RE,
 	LIVE_KEY_PREFIX,
+	LIVE_LINE_MAX,
+	LIVE_MS_MAX,
+	LIVE_TOOL_HEAD,
 	LIVE_KINDS,
 	LIVE_MAX_ENTRIES,
 	LIVE_OUTCOMES,
@@ -15,15 +20,22 @@ import {
 	LIVE_TTL_LIVE_MS,
 	REFUSED_NOTE,
 	UNPARSEABLE_NOTE,
+	callToken,
 	clip,
+	cutMarker,
 	entriesOf,
+	headAndTail,
 	headOf,
+	lineOf,
+	shortLineOf,
 	outcomeOf,
 	liveKeyFor,
 	makeLiveTranscript,
 	stageLiveFile,
+	tailOf,
 } from "../src/live-transcript.mjs";
 import { makeRedactor } from "../src/redact-secrets.mjs";
+import { PROGRESS_ID_MAX } from "../src/run-progress.mjs";
 import { sanitizeJobId } from "../src/run-history.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -58,8 +70,8 @@ test("pi entries map to display entries: thinking dropped, one tool-call per cal
 	};
 	assert.deepEqual(entriesOf({ type: "message", message: assistant }, 2), [
 		{ kind: "assistant", ts: 2, text: "I will look." },
-		{ kind: "tool-call", ts: 2, tool: "read", text: '{"path":"a.txt"}' },
-		{ kind: "tool-call", ts: 2, tool: "?", text: "{}" },
+		{ kind: "tool-call", ts: 2, tool: "read", text: '{"path":"a.txt"}', call: callToken("1"), line: "a.txt" },
+		{ kind: "tool-call", ts: 2, tool: "?", text: "{}", call: callToken("2") },
 	]);
 	assert.ok(!JSON.stringify(entriesOf({ type: "message", message: assistant }, 2)).includes("private reasoning"));
 	assert.deepEqual(entriesOf({ type: "message", message: { role: "assistant", content: [{ type: "thinking", thinking: "x" }], stopReason: "error", errorMessage: "provider said sk-secret" } }, 3), [{ kind: "note", ts: 3, text: "the model's turn ended: error" }], "no empty assistant entry, and never the provider's message");
@@ -477,6 +489,113 @@ test("the whole text is redacted before any cut: a secret across the cut leaves 
 	assert.equal(first.truncated, "1");
 	assert.equal(second.text, "b".repeat(LIVE_TEXT_MAX));
 	assert.ok(!JSON.stringify(redis.writes).includes("SECRET"));
+});
+
+// --- issue #1201: a call and its result, a short line, and a long text's head and tail ----------------------------
+
+test("a tool call and its result carry one call token, the hash of pi's id and never the id (#1201)", () => {
+	assert.equal(LIVE_CALL_ID_MAX, PROGRESS_ID_MAX, "the progress reducer's bound, for its reason");
+	const token = callToken("toolu_01ABC");
+	assert.match(token, LIVE_CALL_RE);
+	assert.equal(callToken("toolu_01ABC"), token, "stable");
+	assert.notEqual(callToken("toolu_01ABD"), token);
+	assert.match(callToken("call_x|fc_y"), LIVE_CALL_RE, "a responses id with its bar is still a token");
+	assert.match(callToken("i".repeat(LIVE_CALL_ID_MAX)), LIVE_CALL_RE);
+	for (const bad of ["", "i".repeat(LIVE_CALL_ID_MAX + 1), 7, null, undefined, {}]) assert.equal(callToken(bad), null, String(bad).slice(0, 20));
+	const call = { type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "toolu_01ABC", name: "bash", arguments: { command: "false" } }], stopReason: "toolUse" } };
+	const result = { type: "message", message: { role: "toolResult", toolCallId: "toolu_01ABC", toolName: "bash", isError: true, content: [{ type: "text", text: "exit 1" }] } };
+	assert.equal(entriesOf(call, 1)[0].call, token);
+	assert.equal(entriesOf(result, 2)[0].call, token, "the result names the call it answers");
+	assert.ok(!JSON.stringify([entriesOf(call, 1), entriesOf(result, 2)]).includes("toolu_01ABC"), "the provider's id itself is never on an entry");
+	assert.equal(Object.hasOwn(entriesOf(result, 2)[0], "ms"), false, "a result that never ran has no duration");
+	assert.equal(entriesOf({ type: "message", message: { ...result.message, durationMs: 1234 } }, 2)[0].ms, 1234, "pi's durationMs, when the tool ran");
+	for (const bad of [-1, 1.5, "12", LIVE_MS_MAX + 1, null]) assert.equal(Object.hasOwn(entriesOf({ type: "message", message: { ...result.message, durationMs: bad } }, 2)[0], "ms"), false, String(bad));
+	const noId = { type: "message", message: { role: "toolResult", toolCallId: "x".repeat(LIVE_CALL_ID_MAX + 1), toolName: "bash", content: "x" } };
+	assert.equal(Object.hasOwn(entriesOf(noId, 3)[0], "call"), false, "an id too long for a token gives none");
+});
+
+test("a tool call's short line: the command, the path, the pattern, the MCP server and tool (#1201)", () => {
+	assert.equal(lineOf("bash", { command: "npm test" }), "npm test");
+	assert.equal(lineOf("bash", { command: "cd app\nnpm test" }), "cd app\nnpm test", "the field whole: its first line is taken only after redaction");
+	assert.equal(shortLineOf("\n  \ncd app\nnpm test\n\nnpm run lint\n"), "cd app (2 more lines)", "the first line that holds more than spaces, with what follows counted");
+	assert.equal(shortLineOf("a\r\nb"), "a (1 more line)");
+	assert.equal(shortLineOf("  \n "), null);
+	for (const tool of ["read", "edit", "write", "ls"]) assert.equal(lineOf(tool, { path: "src/app.mjs", oldText: "x" }), "src/app.mjs", tool);
+	assert.equal(lineOf("grep", { pattern: "TODO", path: "src" }), "TODO in src");
+	assert.equal(lineOf("find", { pattern: "*.mjs" }), "*.mjs");
+	assert.equal(lineOf("mcp__github__create_issue", { title: "x" }), "github: create_issue");
+	assert.equal(lineOf("mcp__my_server__a__b", null), "my_server: a__b", "the server is the first segment; arguments are not needed");
+	assert.equal(lineOf("codemode", { code: "const r = await tools.search('x');\nreturn r;" }), "const r = await tools.search('x');\nreturn r;");
+	assert.equal(lineOf("subagent", { task: "do it" }), null, "a tool without a short line says none");
+	assert.equal(lineOf("bash", { command: "   " }), null);
+	assert.equal(lineOf("read", { path: 7 }), null);
+	assert.equal(lineOf("grep", { path: "src" }), null, "no pattern, no line");
+	for (const args of [null, [], "x", undefined]) assert.equal(lineOf("bash", args), null, String(args));
+	assert.equal(lineOf(undefined, { command: "x" }), null);
+	const [entry] = entriesOf({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "1", name: "bash", arguments: { command: "rm -rf build" } }], stopReason: "toolUse" } }, 1);
+	assert.equal(entry.line, "rm -rf build");
+	const [none] = entriesOf({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "1", name: "subagent", arguments: {} }], stopReason: "toolUse" } }, 1);
+	assert.equal(Object.hasOwn(none, "line"), false);
+});
+
+test("a short line is taken after the whole field is redacted: a secret of several lines leaves no first line standing (#1201)", async () => {
+	const secret = "first-line-of-a-key\nsecond-line-of-a-key";
+	const { pub, redis, append } = fakeSetup({ redact: makeRedactor({ values: [secret] }) });
+	append(msg({ role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: `echo '${secret}' > key.pem\nchmod 600 key.pem` } }], stopReason: "toolUse" }));
+	await pub.finish("completed");
+	assert.equal(redis.writes[0].line, "echo '[redacted]' > key.pem (1 more line)");
+	assert.ok(!JSON.stringify(redis.writes).includes("first-line-of-a-key"));
+});
+
+test("tailOf counts code points from the end and keeps a surrogate pair whole (#1201)", () => {
+	assert.equal(tailOf("abcdef", 2), "ef");
+	assert.equal(tailOf("abc", 5), "abc");
+	assert.equal(tailOf("a😀😀", 2), "😀😀");
+	assert.equal(tailOf("😀b", 2), "😀b");
+});
+
+test("a long tool text keeps its head and its tail with how much was left out between; other kinds keep the head (#1201)", () => {
+	const text = `HEAD${"m".repeat(20_000)}TAIL`;
+	const cut = headAndTail(text, LIVE_TEXT_MAX);
+	assert.equal(cut.truncated, true);
+	assert.ok([...cut.text].length <= LIVE_TEXT_MAX, `${[...cut.text].length} code points`);
+	assert.ok(cut.text.startsWith(`HEAD${"m".repeat(LIVE_TOOL_HEAD - 4)}\n[... `), "the head is LIVE_TOOL_HEAD code points, then the marker");
+	assert.ok(cut.text.endsWith("mmmTAIL"), "the end survives");
+	const [head, rest] = cut.text.split("\n[... ");
+	const left = Number(rest.split(" characters left out ...]\n")[0]);
+	const tail = rest.split(" characters left out ...]\n")[1];
+	assert.equal(head.length + left + tail.length, text.length, "the count is exactly what the two parts do not show");
+	assert.equal(cut.text.length, LIVE_TEXT_MAX, "plain text fills the limit exactly");
+	assert.deepEqual(headAndTail("short", LIVE_TEXT_MAX), { text: "short", truncated: false });
+	assert.deepEqual(headAndTail("x".repeat(LIVE_TEXT_MAX), LIVE_TEXT_MAX), { text: "x".repeat(LIVE_TEXT_MAX), truncated: false }, "a text that fits is whole");
+	assert.equal(cutMarker(12), "\n[... 12 characters left out ...]\n");
+	const tiny = headAndTail("y".repeat(100), 20);
+	assert.equal(tiny.truncated, true);
+	assert.ok([...tiny.text].length <= 20, "a limit too small for the marker keeps the head alone");
+});
+
+test("published: call and line ride the entries, the line redacted and cut, a long result's tail kept and redacted whole (#1201)", async () => {
+	const secret = "SECRETVALUE0123456789";
+	const { pub, redis, append } = fakeSetup({ redact: makeRedactor({ values: [secret] }) });
+	append(msg({ role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: `curl -H "token: ${secret}" ${"u".repeat(400)}` } }, { type: "toolCall", name: "read", arguments: { path: "a.txt" } }], stopReason: "toolUse" }));
+	// The secret straddles the tail's cut: the whole text is redacted before either part is taken.
+	const room = LIVE_TEXT_MAX - LIVE_TOOL_HEAD - cutMarker(30_000).length;
+	append(msg({ role: "toolResult", toolCallId: "c1", toolName: "bash", isError: true, durationMs: 812, content: [{ type: "text", text: `${"e".repeat(30_000)}${secret}${"z".repeat(room - 5)}` }] }));
+	await pub.finish("completed");
+	const [call, read, result] = redis.writes;
+	assert.equal(call.call, callToken("c1"));
+	assert.ok(call.line.startsWith('curl -H "token: [redacted]" uuu'), call.line.slice(0, 40));
+	assert.equal([...call.line].length, LIVE_LINE_MAX);
+	assert.equal(read.call, undefined, "a call without an id carries no token");
+	assert.equal(read.line, "a.txt");
+	assert.equal(result.call, callToken("c1"), "the result carries its call's token");
+	assert.equal(result.error, "1");
+	assert.equal(result.ms, "812", "how long the tool ran");
+	assert.equal(call.ms, undefined, "a call carries no duration");
+	assert.equal(result.truncated, "1");
+	assert.ok(result.text.endsWith(`cted]${"z".repeat(room - 5)}`), "the tail is kept, starting inside the redaction the whole text got");
+	assert.ok(!JSON.stringify(redis.writes).includes("SECRET"), "no part of the secret stands, at either cut");
+	assert.ok(!JSON.stringify(redis.writes).includes("ECRETVALUE"));
 });
 
 test("redaction runs before escaping: a secret holding a bidi character is still caught (#643)", async () => {

@@ -19712,6 +19712,19 @@ file is the last problem, after every one the card orders. No golden draws it: t
   admin/src/dashboard.ts (LIVE_TAIL), admin/src/index.ts (`panelTailLog`). Since #644: worker/src/live-transcript.mjs
   (`onParsed`, `onReset`, `stream`, and the opener's `transcripts`, `progress` and `makeCommenter`). Since #686:
   worker/src/live-transcript.mjs (`source: "stdio"`, `push`, `skip`, `reset`), worker/src/stderr-transcript.mjs.
+- **AMENDED 2026-12-03 (#1201), what a failed call asked for.** A run page showed a failed result open and its call
+  folded, often far above, and with two calls of one tool in flight nothing said which failed: the stream's entries
+  carried no link between a call and its result, and the console paired them by tool name in order. pi writes a call id
+  on both (`toolCall.id`, `toolResult.toolCallId`), which run-progress.mjs already pairs by, so the stream now carries
+  `call` on both, a token of that id (`callToken`, `INT-LIVE-TRANSCRIPT-STREAM`), and a reader draws a result with its
+  call. A token and not the id, because a provider writes the id: the stream holds no provider text, and a forged
+  megabyte id costs one hash. A call also carries `line`, its short line (`lineOf`), so a failed call says at a glance
+  what it asked before its arguments are opened; its field is taken from the parsed arguments whole, redacted whole,
+  and only then is its first line taken and cut, so a secret of several lines is caught whole. A long tool text keeps its head AND its tail (`headAndTail`): an error, or the end of a long command,
+  is often what explains a failure, and a head alone cut it off. REJECTED: publishing pi's id (provider text, unbounded
+  length); pairing in the reader by order (wrong for a parallel batch, whose results pi saves together); a separate
+  `failed-call` kind (a second copy of the call). Code evidence: worker/src/live-transcript.mjs (`callToken`, `lineOf`,
+  `tailOf`, `headAndTail`, `cutMarker`, `fieldsOf`).
 
 ## DES-RUN-PROGRESS
 
@@ -22612,6 +22625,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1201) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, a dated bullet "what a failed call asked for": a tool call and its result carry a token of pi's call id, so a reader draws a result with its call; a call carries its short line; a long tool text keeps its head and its tail. Why a token and not the id, and the rejected alternatives. |
 | 2026-12-02 (#1181) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, the #1149 bullet at its head, a dated paragraph "the one way a hold is recorded": `recordHold` and its script removed, since nothing in the worker called it after #1149 and #1156 and a caller that reserved first and recorded second would reopen that gap; a hold with no window is recorded by `reserveHold` alone; item 3 marked removed. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`; launch/fixture-deployment.mjs -> the resident day ledger. |
 | 2026-12-02 (#1180) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, after the #1172 bullet "A usage read that lost a race", a dated paragraph "a prepare that throws": the never-started retry of a thrown prepare names the error's code when it is a record-reason or errno-shaped token, never the error's words. **Code evidence**: worker/src/index.mjs -> `preparedCodeNote`. |
 | 2026-12-02 (#1179) | **`DES-CONTAINER-BACKEND-REGISTRY` AMENDED**, its `makeBackendRegistry` bullet, a dated paragraph "every argument reaches the venue": each per-job function whose venue takes the same arguments (the preflights, `bundleGate`, `stopContainer`) hands it every argument it was given, because `imagePreflight` passed the job alone and the processor's `subscriptionAuthRequired` never reached a preflight, so the `subscriptionRoles` row never refused on a real worker; the processor's own `subscriptionAuth` check stays, and an image lacking it and a later row's token is now refused for `subscriptionAuth`, the table's order; the other functions' own shapes named; the rule pinned in a test, as #1104 found the same defect in `containerGone`. **Code evidence**: worker/src/backend-registry.mjs -> `makeBackendRegistry`. |
