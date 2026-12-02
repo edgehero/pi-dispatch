@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" height=710 width=960 subtitle="Every entry kind, with times, folded arguments and results, and the truncated flag" -->
+<!-- @dsCard group="Components" height=850 width=960 subtitle="Every entry kind, with times, folded arguments and results, and the truncated flag" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -12,7 +12,7 @@
 <svg class="sprite" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker></defs></svg>
 <main class="page cmp"><section class="card">
   <div class="card__head"><h2>Live transcript</h2><span class="end"><span class="chip tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>live</span></span></div>
-  <ol class="tx"><li class="tx__e tx__e--user">
+  <div class="tx__bar"><button class="btn btn--sm" type="button">Failed calls: 1</button></div><ol class="tx"><li class="tx__e tx__e--user">
   <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>user</span>
   <div class="tx__b">Issue acme/web#415: the checkout page double-charges when the user presses Pay twice. Labels: pi, bug</div>
   <span class="tx__t">15:27:31</span>
@@ -22,16 +22,12 @@
   <span class="tx__t">15:27:38</span>
 </li><li class="tx__e tx__e--call">
   <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>tool call <span class="code">read</span></span>
-  <div class="tx__b"><details><summary>arguments</summary><pre>{"path":"src/checkout/PayButton.tsx"}</pre></details></div>
+  <div class="tx__b"><p class="tx__line">src/checkout/PayButton.tsx</p><p class="tx__outcome">took 40 ms</p><details><summary>arguments</summary><pre>{"path":"src/checkout/PayButton.tsx"}</pre></details><div><details><summary>result, 212 lines</summary><pre>export function PayButton(...)</pre></details></div><span class="tx__trunc">truncated</span></div>
   <span class="tx__t">15:27:48</span>
-</li><li class="tx__e tx__e--result">
-  <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>tool result <span class="code">read</span></span>
-  <div class="tx__b"><details><summary>result, 212 lines</summary><pre>export function PayButton(...)</pre></details><span class="tx__trunc">truncated</span></div>
-  <span class="tx__t">15:27:49</span>
-</li><li class="tx__e tx__e--error">
-  <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg>tool result <span class="code">bash</span></span>
-  <div class="tx__b"><details open><summary>result</summary><pre>FAIL checkout.test.ts: expected 1 charge, received 2</pre></details></div>
-  <span class="tx__t">15:29:10</span>
+</li><li class="tx__e tx__e--call tx__e--error">
+  <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>tool call <span class="code">bash</span></span>
+  <div class="tx__b"><p class="tx__line">npm test -- checkout</p><p class="tx__outcome">failed, took 2.1 s</p><details open><summary>arguments</summary><pre>{"command":"npm test -- checkout"}</pre></details><div><details open><summary>result</summary><pre>FAIL checkout.test.ts: expected 1 charge, received 2</pre></details></div></div>
+  <span class="tx__t">15:29:08</span>
 </li><li class="tx__e tx__e--steer">
   <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-steer"/></svg>steer</span>
   <div class="tx__b">From ops: keep the idempotency key in the existing payments table.</div>

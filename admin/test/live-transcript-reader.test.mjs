@@ -59,7 +59,7 @@ test("pages with an exclusive cursor: each page starts after the last id it hand
   assert.deepEqual(first.entries.map((e) => e.text), ["line 0", "line 1"]);
   assert.equal(first.next, ids[1], "next is the last entry's own id");
   assert.equal(first.ended, false);
-  assert.deepEqual(first.entries[0], { id: ids[0], kind: "assistant", ts: 1760000000000, text: "line 0", tool: null, error: false, truncated: false, outcome: null });
+  assert.deepEqual(first.entries[0], { id: ids[0], kind: "assistant", ts: 1760000000000, text: "line 0", tool: null, error: false, truncated: false, outcome: null, call: null, line: null, ms: null });
 
   const second = await readTranscriptSince(redis, job, first.next, { count: 2 });
   assert.deepEqual(second.entries.map((e) => e.text), ["line 2", "line 3"], "exclusive: the cursor's own entry is not returned twice");
@@ -96,6 +96,24 @@ test("ended once the reader reaches the end entry, also when it resumes after it
 
   const meta = await readTranscriptMeta(redis, job);
   assert.deepEqual(meta, { exists: true, ended: true, outcome: "policy", length: 4, firstId: before.entries[0].id, lastId: endId });
+});
+
+test("#1201: a tool entry's call, a call's line and a result's duration are read in their shapes, and only where their kind carries them", live, async () => {
+  const redis = await fresh();
+  const job = "gh-acme-web-1201";
+  await add(redis, job, { kind: "tool-call", ts: "1", tool: "bash", text: "{}", call: "0123456789abcdef", line: "npm test", ms: "9" });
+  await add(redis, job, { kind: "tool-result", ts: "2", tool: "bash", error: "1", text: "boom", call: "0123456789abcdef", line: "not on a result", ms: "812" });
+  await add(redis, job, { kind: "tool-result", ts: "3", tool: "bash", text: "x", call: "0123456789ABCDEF", ms: "-1" });
+  await add(redis, job, { kind: "assistant", ts: "4", text: "hi", call: "0123456789abcdef", line: "x", ms: "1" });
+  await add(redis, job, { kind: "tool-result", ts: "5", tool: "bash", text: "x", ms: "604800001" });
+  const { entries } = await readTranscriptSince(redis, job, null);
+  assert.deepEqual(entries.map((e) => [e.kind, e.call, e.line, e.ms]), [
+    ["tool-call", "0123456789abcdef", "npm test", null],
+    ["tool-result", "0123456789abcdef", null, 812],
+    ["tool-result", null, null, null],
+    ["assistant", null, null, null],
+    ["tool-result", null, null, null],
+  ]);
 });
 
 test("an outcome outside the enum reads unknown; an unknown kind is kept as a note; a stream nobody wrote does not exist", live, async () => {

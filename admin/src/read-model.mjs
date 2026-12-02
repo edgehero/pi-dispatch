@@ -107,7 +107,7 @@ import { CAP_SECRET, parseCaps } from "@edgehero/pi-dispatch/capabilities";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 // The live transcript's key, kinds, outcomes and tool charset (issue #643), the worker's own, so the reader and the
 // publisher cannot drift on the stream's contract.
-import { LIVE_KINDS, LIVE_OUTCOMES, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
+import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, progressKeyFor } from "@edgehero/pi-dispatch/run-progress";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
@@ -8578,7 +8578,7 @@ function transcriptEntryOf(row) {
     const name = list[i];
     const value = list[i + 1];
     if (typeof name !== "string" || typeof value !== "string" || Object.hasOwn(f, name)) continue;
-    if (name === "kind" || name === "ts" || name === "text" || name === "tool" || name === "error" || name === "truncated" || name === "outcome") f[name] = value;
+    if (name === "kind" || name === "ts" || name === "text" || name === "tool" || name === "error" || name === "truncated" || name === "outcome" || name === "call" || name === "line" || name === "ms") f[name] = value;
   }
   const kind = LIVE_KINDS.includes(f.kind) ? f.kind : "note";
   let text = typeof f.text === "string" && kind !== "reset" && kind !== "skipped" && kind !== "end" ? f.text : null;
@@ -8596,6 +8596,12 @@ function transcriptEntryOf(row) {
     error: kind === "tool-result" && f.error === "1",
     truncated,
     outcome: kind === "end" ? (LIVE_OUTCOMES.includes(f.outcome) ? f.outcome : "unknown") : null,
+    // Issue #1201: the call a tool entry belongs to, a call's short line and a result's duration, each only where its
+    // kind carries it and only in its contract's shape (INT-LIVE-TRANSCRIPT-STREAM); a reader one version behind never
+    // reads them, and an entry without them is drawn as before.
+    call: (kind === "tool-call" || kind === "tool-result") && typeof f.call === "string" && LIVE_CALL_RE.test(f.call) ? f.call : null,
+    line: kind === "tool-call" && typeof f.line === "string" && f.line !== "" ? dropLoneHighSurrogate(f.line.slice(0, 2 * LIVE_LINE_MAX)) : null,
+    ms: kind === "tool-result" && typeof f.ms === "string" && /^\d{1,9}$/.test(f.ms) && Number(f.ms) <= LIVE_MS_MAX ? Number(f.ms) : null,
   };
 }
 

@@ -80,11 +80,11 @@ test("entry html: Pulse kinds, UTC time, folded arguments, open failed results a
   assert.match(assistant, /<pre>line one\nline\ttwo<\/pre>/);
   assert.match(assistant, /<time class="tx__t" datetime="2026-10-14T12:34:56.000Z">12:34:56 UTC<\/time>/);
   const call = String(transcriptEntryHtml({ id: "2-0", kind: "tool-call", ts, tool: "bash", text: '{"cmd":"ls"}', truncated: true }));
-  assert.match(call, /<details><summary>arguments<\/summary>/);
+  assert.match(call, /<details data-tool-args><summary>arguments<\/summary>/);
   assert.match(call, /class="tx__trunc">truncated/);
   assert.match(call, /data-tool-timer/);
   const result = String(transcriptEntryHtml({ id: "3-0", kind: "tool-result", text: "boom", tool: "bash", error: true }));
-  assert.match(result, /<details open><summary>result<\/summary><pre>boom<\/pre>/);
+  assert.match(result, /<details open data-tool-result><summary>result<\/summary><pre>boom<\/pre>/);
   for (const [raw, word] of [["policy", "refused"], ["unknown", "unknown"]]) assert.match(String(transcriptEntryHtml({ kind: "end", outcome: raw })), new RegExp("The run is over \\(" + word + "\\)"));
   assert.match(String(transcriptEntryHtml({ kind: "end", outcome: "policy" }, { outcomeWord: "cancelled" })), /over \(cancelled\)/);
   assert.match(String(transcriptEntryHtml({ kind: "reset" })), /starts over/);
@@ -92,6 +92,26 @@ test("entry html: Pulse kinds, UTC time, folded arguments, open failed results a
   assert.match(String(transcriptEntryHtml({ kind: "invented", text: "x" })), /data-kind="note"/);
   assert.match(String(transcriptEntryHtml({ kind: "steer", text: "operator: go" })), /data-kind="steer"/);
   for (const h of [assistant, call, result]) assert.doesNotMatch(h, /style=|<script|\son[a-z]+=/i);
+});
+
+test("entry html (#1201): a call and its result carry the call's token, a call its short line, an outcome and a slot for its result", () => {
+  const call = String(transcriptEntryHtml({ id: "5-0", kind: "tool-call", ts: T0, text: '{"command":"npm test"}', tool: "bash", call: "0123456789abcdef", line: "npm test <b>now</b>" }));
+  assert.match(call, /data-call="0123456789abcdef"/);
+  assert.match(call, /<div class="tx__b tx__body"><p class="tx__line">npm test &lt;b&gt;now&lt;\/b&gt;<\/p>/, "the line opens the body, escaped");
+  assert.match(call, /<\/p><p class="tx__outcome" data-call-outcome><\/p><details data-tool-args>/, "an empty outcome the browser fills, under the line");
+  assert.match(call, /<details data-tool-args><summary>arguments<\/summary>/);
+  assert.match(call, /<\/details><div data-call-result><\/div>/, "the slot its result is moved into");
+  const result = String(transcriptEntryHtml({ id: "5-1", kind: "tool-result", ts: T0, text: "exit 1", tool: "bash", error: true, call: "0123456789abcdef", ms: 812 }));
+  assert.match(result, /data-call="0123456789abcdef" data-error="1" data-ms="812"/);
+  assert.match(result, /<details open data-tool-result><summary>result<\/summary>/);
+  assert.doesNotMatch(result, /data-call-result|tx__line/, "a result has no slot and no line");
+  const legacy = String(transcriptEntryHtml({ id: "5-2", kind: "tool-call", ts: T0, text: "{}", tool: "bash" }));
+  assert.doesNotMatch(legacy, /data-call|data-call-outcome/, "an older worker's call is drawn as before, with nothing to pair");
+  const forged = String(transcriptEntryHtml({ id: "5-3", kind: "tool-result", ts: T0, text: "x", tool: "bash", call: '"><script>', ms: 1.5 }));
+  assert.doesNotMatch(forged, /data-call=|data-ms=|<script>/, "a token or duration outside its shape is not drawn");
+  const ok = String(transcriptEntryHtml({ id: "5-4", kind: "tool-result", ts: T0, text: "fine", tool: "read", error: false, call: "0123456789abcdef" }));
+  assert.doesNotMatch(ok, /data-error/);
+  assert.match(String(runTranscriptSection({ role: "operator", query: { id: "gh-1" } })), /<button class="btn btn--sm tx__failed" type="button" data-transcript-failed hidden>Failed calls: 0<\/button>/, "the failed calls button waits hidden");
 });
 
 test("hostile entries are escaped: markup, a fake </pre>, raw control and bidi bytes, spelled-out escapes and very long text", () => {
@@ -681,7 +701,7 @@ test("end to end: the producer's stream reaches the operator's /api/transcript i
   const user = got[1].html;
   assert.ok(user.includes(`${MARK} fix it\n&lt;/pre&gt;&lt;script&gt;alert(1)&lt;/script&gt;\\u{202E}`), user);
   assert.equal((user.match(/<\/pre>/g) ?? []).length, 1);
-  assert.match(got[3].html, /<details><summary>arguments<\/summary><pre>\{&quot;cmd&quot;:&quot;ls &lt;x&gt;&quot;\}<\/pre><\/details>/);
+  assert.match(got[3].html, /<details data-tool-args><summary>arguments<\/summary><pre>\{&quot;cmd&quot;:&quot;ls &lt;x&gt;&quot;\}<\/pre><\/details>/);
 
   // Several subscribers, one read per job per tick (a tick first, to drain the ones the subscribes started).
   await c.hub.tick();
@@ -748,16 +768,24 @@ test("end to end: an expired or unpublished stream gives the run page its reason
 
 // ---- the JSON format (issue #647): the terminal chat's entries ----------------------------------------------------------
 
-const JSON_KEYS = ["error", "id", "kind", "outcome", "text", "tool", "truncated", "ts"];
+const JSON_KEYS = ["call", "error", "id", "kind", "line", "ms", "outcome", "text", "tool", "truncated", "ts"];
 
-test("entry json: exactly {id, kind, ts, text, tool, error, truncated, outcome}, rebuilt by name; a field that is not its type is null or false", () => {
+test("entry json: exactly {id, kind, ts, text, tool, error, truncated, outcome, call, line, ms}, rebuilt by name; a field that is not its type is null or false", () => {
   const ts = Date.UTC(2026, 9, 14, 12, 34, 56);
-  assert.deepEqual(transcriptEntryJson({ id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null, extra: "SMUGGLED" }), { id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null });
+  assert.deepEqual(transcriptEntryJson({ id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null, extra: "SMUGGLED" }), { id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null, call: null, line: null, ms: null });
   assert.deepEqual(transcriptEntryJson({ id: "2-0", kind: "end", ts, text: null, tool: null, error: false, truncated: false, outcome: "completed" }).outcome, "completed");
   assert.equal(transcriptEntryJson({ id: "3-0", kind: "end", outcome: "made up words" }).outcome, "unknown", "an end's outcome is the worker's vocabulary or unknown");
   assert.equal(transcriptEntryJson({ id: "3-1", kind: "assistant", outcome: "completed" }).outcome, null, "only an end carries an outcome");
   const odd = transcriptEntryJson({ id: "not an id", kind: "new-kind", ts: -1, text: 7, tool: "bad tool name!", error: "1", truncated: 1 });
-  assert.deepEqual(odd, { id: null, kind: "note", ts: null, text: null, tool: "?", error: false, truncated: false, outcome: null });
+  assert.deepEqual(odd, { id: null, kind: "note", ts: null, text: null, tool: "?", error: false, truncated: false, outcome: null, call: null, line: null, ms: null });
+  // Issue #1201: a call's token on both tool kinds, a short line on a call, a duration on a result, each in its shape.
+  const call = transcriptEntryJson({ id: "4-0", kind: "tool-call", ts, text: "{}", tool: "bash", call: "0123456789abcdef", line: "npm test", ms: 5 });
+  assert.deepEqual([call.call, call.line, call.ms], ["0123456789abcdef", "npm test", null], "a call carries no duration");
+  const result = transcriptEntryJson({ id: "4-1", kind: "tool-result", ts, text: "x", tool: "bash", call: "0123456789abcdef", line: "smuggled", ms: 812 });
+  assert.deepEqual([result.call, result.line, result.ms], ["0123456789abcdef", null, 812], "a result carries no line");
+  const bad = transcriptEntryJson({ id: "4-2", kind: "tool-result", call: "0123456789ABCDEF", ms: -1 });
+  assert.deepEqual([bad.call, bad.ms], [null, null], "a token outside its shape, a negative duration");
+  assert.equal(transcriptEntryJson({ id: "4-3", kind: "assistant", call: "0123456789abcdef" }).call, null, "only tool entries carry a call");
   assert.deepEqual(Object.keys(transcriptEntryJson(null)).sort(), JSON_KEYS);
   assert.deepEqual(TRANSCRIPT_FORMATS, ["html", "json"]);
 });
@@ -772,7 +800,7 @@ test("hub: a format=json stream gets the structured entry, an html stream beside
   await h.hub.tick();
   const j = entriesIn(asJson.take());
   assert.deepEqual(j.map((e) => e.id), ids);
-  assert.deepEqual(j[1], { id: ids[1], kind: "tool-call", ts: T0, text: "{}", tool: "bash", error: false, truncated: false, outcome: null });
+  assert.deepEqual(j[1], { id: ids[1], kind: "tool-call", ts: T0, text: "{}", tool: "bash", error: false, truncated: false, outcome: null, call: null, line: null, ms: null });
   assert.ok(j.every((e) => !("html" in e)), "no html in a json stream");
   const x = entriesIn(asHtml.take());
   assert.deepEqual(Object.keys(x[0]).sort(), ["html", "id"], "the html stream is what it was");
@@ -816,7 +844,7 @@ test("over HTTP: format=json streams JSON entries, resumes on Last-Event-ID, end
   const endId = streams.add("job-1", { kind: "end", outcome: "completed" });
   await c.hub.tick();
   await resumed.waitFor(/event: done\n/);
-  assert.deepEqual(entriesIn(resumed.text).at(-1), { id: endId, kind: "end", ts: T0, text: null, tool: null, error: false, truncated: false, outcome: "completed" });
+  assert.deepEqual(entriesIn(resumed.text).at(-1), { id: endId, kind: "end", ts: T0, text: null, tool: null, error: false, truncated: false, outcome: "completed", call: null, line: null, ms: null });
   assert.deepEqual(doneIn(resumed.text), [{ outcome: "completed" }]);
   await resumed.done;
   await c.settle(0);

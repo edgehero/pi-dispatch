@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-12-01T22:45:34Z",
-    "note": "SandboxGatewayStates draws the gateway's \"Shell no longer registered\" ending (#1134), in the gateway's own words, which #1129 added."
+    "at": "2026-12-02T23:33:44Z",
+    "note": "Transcript draws a tool call and its result as one entry, the call's short line opening it and a failed call open with its arguments above its error, and the Failed calls button (#1201)."
   }
 }

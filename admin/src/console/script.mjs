@@ -177,7 +177,9 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  *   - the run page's LIVE TRANSCRIPT (issue #747; `[data-transcript]`, drawn for an operator only): uses
  *     the page's one `EventSource`. Each `event: entry` carries `{html}`, server-rendered and
  *     escaped, which is APPENDED to that one element (`insertAdjacentHTML("beforeend")`) and nowhere else. The view
- *     follows the bottom unless the operator has scrolled up. `[data-transcript-status]` says "live", "reconnecting",
+ *     follows the bottom unless the operator has scrolled up. Issue #1201: a tool result that names its call
+ *     (`data-call`) is moved into that call's entry (`pairCalls`), a failed one opened with its arguments, and
+ *     `[data-transcript-failed]` counts the failed calls and steps to each. `[data-transcript-status]` says "live", "reconnecting",
  *     "ended (<outcome>)", "not live" or "signed out", through `textContent`. `event: tdone` ends the transcript only;
  *     the page connection keeps receiving panels. `event: end` is the session handler (above). A dropped stream reconnects by
  *     itself and resends the last entry's id as `Last-Event-ID`, so nothing is appended twice. One the browser closed
@@ -2774,14 +2776,84 @@ ${FIT_JS}
     for (var i = 0; i < buttons.length; i++) buttons[i].setAttribute("aria-pressed", String(buttons[i].getAttribute("data-transcript-filter") === tfilter));
     followingState();
   }
+  // Issue #1201: a tool result is drawn inside the call it answers. The server drew both with the call's token
+  // (data-call) and the call with an empty [data-call-result] slot; the result's fold is MOVED into that slot and the
+  // result's own article removed, so a call and its result are one entry. A failed one opens both folds and says
+  // "failed" in its header, a finished one how long its tool ran. Only nodes the server drew are moved, and only
+  // textContent is written. A result whose call is not in the box (trimmed from the stream's start, or past a reset)
+  // stays where it is, as every result did before.
+  var CALL_TOKEN_RE = /^[0-9a-f]{16}$/;
+  var failedAt = -1;
+  function tookText(ms) {
+    if (!isFinite(ms) || ms < 0) return "";
+    if (ms < 1000) return "took " + Math.round(ms) + " ms";
+    if (ms < 60000) return "took " + (Math.round(ms / 100) / 10) + " s";
+    return "took " + Math.floor(ms / 60000) + " min " + Math.round((ms % 60000) / 1000) + " s";
+  }
+  // Only the entry just appended is paired, once: a result whose call is not in the box is tried when it arrives and then
+  // left, so a stream of orphans costs one look each. It goes with the LAST call of its token that holds no result yet:
+  // a recovery or a reset publishes the same calls again, and the copy it answers is the newest.
+  function pairCalls(result) {
+    if (!tbox || !result || typeof result.getAttribute !== "function" || result.getAttribute("data-kind") !== "tool-result") return;
+    var token = result.getAttribute("data-call") || "";
+    if (!CALL_TOKEN_RE.test(token)) return;
+    var calls = tbox.querySelectorAll('[data-kind="tool-call"][data-call="' + token + '"]');
+    var call = null;
+    for (var i = calls.length - 1; i >= 0; i--) {
+      if (!calls[i].hasAttribute("data-result")) { call = calls[i]; break; }
+    }
+    if (call) {
+      var holder = call.querySelector("[data-call-result]");
+      var fold = result.querySelector("[data-tool-result]");
+      if (!holder || !fold) return;
+      var failed = result.getAttribute("data-error") === "1";
+      holder.appendChild(fold);
+      call.setAttribute("data-result", failed ? "error" : "ok");
+      var outcome = call.querySelector("[data-call-outcome]");
+      var took = result.hasAttribute("data-ms") ? tookText(Number(result.getAttribute("data-ms"))) : "";
+      if (failed) {
+        call.classList.add("tx__e--error");
+        var args = call.querySelector("[data-tool-args]");
+        if (args) args.setAttribute("open", "");
+        fold.setAttribute("open", "");
+      }
+      if (outcome) outcome.textContent = failed ? (took ? "failed, " + took : "failed") : took;
+      result.remove();
+    }
+  }
+  // The failed calls in the box, in order: a paired call that failed, and a failed result drawn alone.
+  function failedEntries() {
+    return tbox ? Array.prototype.slice.call(tbox.querySelectorAll('[data-result="error"], [data-kind="tool-result"][data-error="1"]')) : [];
+  }
+  function failedCount() {
+    var button = document.querySelector("[data-transcript-failed]");
+    if (!button) return;
+    var n = failedEntries().length;
+    button.hidden = n === 0;
+    button.textContent = "Failed calls: " + n;
+  }
+  function nextFailed() {
+    var list = failedEntries();
+    if (list.length === 0) return;
+    failedAt = (failedAt + 1) % list.length;
+    var target = list[failedAt];
+    if (target.hidden) { tfilter = "all"; filterTranscript(); }
+    target.scrollIntoView({ block: "center" });
+    followingState();
+  }
   function transcriptTimers() {
     var entries = transcriptEntries();
+    // A call with a token runs until its result is drawn inside it; one without (an older worker's) is paired with the
+    // results of its tool by order, as before.
     var active = Object.create(null);
+    var open = [];
     entries.forEach(function (entry) {
       var kind = entry.getAttribute("data-kind");
       var tool = entry.getAttribute("data-tool") || "?";
-      if (kind === "reset" || kind === "end") active = Object.create(null);
-      else if (kind === "tool-result" && active[tool]) active[tool].shift();
+      var token = entry.getAttribute("data-call");
+      if (kind === "reset" || kind === "end") { active = Object.create(null); open = []; }
+      else if (kind === "tool-result" && !token && active[tool]) active[tool].shift();
+      else if (kind === "tool-call" && token) { if (!entry.hasAttribute("data-result")) open.push(entry); }
       else if (kind === "tool-call") {
         if (!active[tool]) active[tool] = [];
         active[tool].push(entry);
@@ -2790,8 +2862,8 @@ ${FIT_JS}
       if (old) old.remove();
     });
     if (tdone) return;
-    Object.keys(active).forEach(function (tool) {
-      active[tool].forEach(function (entry) {
+    Object.keys(active).forEach(function (tool) { open = open.concat(active[tool]); });
+    open.forEach(function (entry) {
       var ts = Number(entry.getAttribute("data-ts"));
       if (!isFinite(ts) || ts <= 0) return;
       var span = document.createElement("span");
@@ -2800,7 +2872,6 @@ ${FIT_JS}
       span.textContent = "running " + Math.max(0, Math.floor((Date.now() - ts) / 1000)) + "s";
       var timer = entry.querySelector("[data-tool-timer]") || entry.querySelector("header");
       if (timer) timer.appendChild(span);
-      });
     });
   }
   if (tbox && tjob && es) {
@@ -2821,12 +2892,15 @@ ${FIT_JS}
       if (id) tseen[id] = true;
       var atBottom = transcriptFollowing();
       tbox.insertAdjacentHTML("beforeend", msg.html);
+      var appended = tbox.children ? tbox.children[tbox.children.length - 1] : null;
       // A resumed attempt may publish again after an earlier end on the same run key.
       tdone = false;
       if (transcriptTimer === null) transcriptTimer = setInterval(transcriptTimers, 1000);
       try { localTimes(tbox); } catch (e) { /* keep UTC */ }
+      pairCalls(appended);
       filterTranscript();
       transcriptTimers();
+      failedCount();
       fillRunSlots();
       if (atBottom) tbox.scrollTop = tbox.scrollHeight;
       followingState();
@@ -2854,6 +2928,8 @@ ${FIT_JS}
       if (filter) { tfilter = filter.getAttribute("data-transcript-filter"); filterTranscript(); }
       var newest = ev.target && ev.target.closest ? ev.target.closest("[data-transcript-newest]") : null;
       if (newest) { tbox.scrollTop = tbox.scrollHeight; followingState(); }
+      var failedJump = ev.target && ev.target.closest ? ev.target.closest("[data-transcript-failed]") : null;
+      if (failedJump) nextFailed();
     });
     es.addEventListener("open", function () { if (tstate && tstate.text === "reconnecting" && !tdone) tmark("live", "on"); });
     filterTranscript();

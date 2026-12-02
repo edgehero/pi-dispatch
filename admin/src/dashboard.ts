@@ -4350,13 +4350,21 @@ function activeHostOf(snapshot: any, jobId: any): string | null {
 const TRANSCRIPT_BREAK = /\\u\{000D\}\\u\{000A\}|\\u\{000A\}|\r?\n/;
 
 /** A transcript entry's header line: its kind, its tool, and the error and truncated markers. Never its text. */
-function transcriptHeader(e: any): string {
+function transcriptHeader(e: any, calls: Map<string, string> | null = null): string {
   const kind = cellOf(e?.kind ?? "note");
   if (e?.kind === "reset") return "> reset: the transcript started over";
   if (e?.kind === "skipped") return "> skipped: an oversize or unreadable line";
   const bits = [`> ${kind}`];
   if (typeof e?.tool === "string" && e.tool !== "") bits.push(cellOf(e.tool));
+  // Issue #1201: a call's short line, and on a failed result the line of the call it answers (by its token).
+  const call = typeof e?.call === "string" && /^[0-9a-f]{16}$/.test(e.call) ? e.call : null;
+  if (e?.kind === "tool-call" && typeof e?.line === "string" && e.line !== "") {
+    const line = cellOf(scrubControl(e.line));
+    bits.push(line);
+    if (call !== null && calls) calls.set(call, line);
+  }
   if (e?.error === true) bits.push("ERROR");
+  if (e?.kind === "tool-result" && e?.error === true && call !== null && calls?.has(call)) bits.push(`for ${calls.get(call)}`);
   if (e?.truncated === true) bits.push("(truncated)");
   return bits.join(" ");
 }
@@ -4385,9 +4393,10 @@ function hardWrap(line: string, w: number | null, styler: any): string[] {
 export function transcriptLines(entries: any[], inner: number | null, styler: any): string[] {
   const w = inner === null ? null : Math.max(1, inner - 2);
   const out: string[] = [];
+  const calls = new Map<string, string>();
   for (const e of Array.isArray(entries) ? entries : []) {
     if (e?.kind === "end") continue;
-    out.push(transcriptHeader(e));
+    out.push(transcriptHeader(e, calls));
     if (typeof e?.text !== "string" || e.text === "") continue;
     for (const part of e.text.split(TRANSCRIPT_BREAK)) {
       for (const piece of hardWrap(scrubControl(part), w, styler)) out.push(`  ${piece}`);

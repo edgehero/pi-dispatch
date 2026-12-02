@@ -16729,6 +16729,22 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   job has no record until it ends. The run-text rule holds unchanged: transcript text reaches the
   operator role alone, escaped after the control scrub, only on the run page, never in a list, never in
   `/api/state` and never in a hub panel.
+  - **AMENDED 2026-12-03 (#1201), a call and its result as one entry.** The template draws a tool entry's call token
+    (`INT-LIVE-TRANSCRIPT-STREAM`) as `data-call`, a call's short line at the top of its body with an empty
+    `[data-call-outcome]` under it, and an empty `[data-call-result]` slot, and a result's `data-error` and duration
+    (`data-ms`). The served script moves a result's fold into its call's slot when it arrives (`pairCalls`), into the
+    last call of its token that holds no result yet (a recovery or a reset publishes the same calls again, and the copy
+    it answers is the newest), so a call and its result are one entry, and removes the result's own article; only the
+    entry just appended is paired, so a result whose call is not there is tried once; a failed one opens both folds, so its arguments
+    stand above its error, and its outcome says "failed" with how long the tool ran; a call that worked says how long it
+    took and stays folded. A result whose call is not in the box (trimmed from the stream's start, or past a reset) stays
+    where it is, as every result did. The running-call timer pairs by token, and by tool name in order only for an older
+    worker's entries without one. A "Failed calls: N" button in the transcript bar counts the failed calls and steps to
+    each, showing it whatever the filter hid; Tools then shows one row per call. The script moves only nodes the server
+    drew and writes only `textContent`, so the run-text rule is UNCHANGED, checked. The terminal chat
+    (`worker/src/chat-view.mjs` `entryView`) and the panel's LIVE_TAIL (`transcriptLines`) draw a call's short line in its
+    header and name it on a failed result ("for npm test"), from the calls they keep by token. The `/api/transcript`
+    JSON entry gains `call`, `line` and `ms`, rebuilt by name.
 - **Run progress** (issue #644, `REQ-RUN-PROGRESS`, `DES-RUN-PROGRESS`, `INT-RUN-PROGRESS-KEY`):
   - The active table (`activeTable`, the fleet page's, and the overview's until #737 PR 3b, which counts the running
     jobs in Running and draws them on its timeline instead; REMOVED 2026-11-23, #988: no caller was left, and Fleet's
@@ -22625,6 +22641,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1201) | **`DES-OPERATOR-CONSOLE` AMENDED**, its live transcript bullet: a tool call and its result drawn as one entry by the call's token, a failed call opened with its arguments above its error, the call's short line and duration, and a Failed calls button; the terminal chat and the panel's tail name a failed result's call. The run-text rule is UNCHANGED, checked. |
 | 2026-12-03 (#1201) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, a dated bullet "what a failed call asked for": a tool call and its result carry a token of pi's call id, so a reader draws a result with its call; a call carries its short line; a long tool text keeps its head and its tail. Why a token and not the id, and the rejected alternatives. |
 | 2026-12-02 (#1181) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, the #1149 bullet at its head, a dated paragraph "the one way a hold is recorded": `recordHold` and its script removed, since nothing in the worker called it after #1149 and #1156 and a caller that reserved first and recorded second would reopen that gap; a hold with no window is recorded by `reserveHold` alone; item 3 marked removed. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`; launch/fixture-deployment.mjs -> the resident day ledger. |
 | 2026-12-02 (#1180) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, after the #1172 bullet "A usage read that lost a race", a dated paragraph "a prepare that throws": the never-started retry of a thrown prepare names the error's code when it is a record-reason or errno-shaped token, never the error's words. **Code evidence**: worker/src/index.mjs -> `preparedCodeNote`. |

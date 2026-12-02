@@ -105,7 +105,7 @@ test("two run tabs share transcript reads but keep separate cursors and connecti
   r.hub.close(); assert.equal(a.res.ended, true);
 });
 
-const markup = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><section id="p-chat" data-panel><div data-run-question></div></section><section id="p-tail" data-panel><div data-run-tail></div></section><section id="p-transcript" data-panel><p data-transcript-status></p></section><div data-transcript data-job="gh-747"></div><button data-transcript-filter="all"></button><button data-transcript-filter="messages"></button><button data-transcript-filter="tools"></button><span data-transcript-following></span><button data-transcript-newest></button></main></body></html>`;
+const markup = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><section id="p-chat" data-panel><div data-run-question></div></section><section id="p-tail" data-panel><div data-run-tail></div></section><section id="p-transcript" data-panel><p data-transcript-status></p></section><div data-transcript data-job="gh-747"></div><button data-transcript-filter="all"></button><button data-transcript-filter="messages"></button><button data-transcript-filter="tools"></button><button data-transcript-failed hidden>Failed calls: 0</button><span data-transcript-following></span><button data-transcript-newest></button></main></body></html>`;
 function browserEntry(kind, text, tool = "", ts = AT) {
   return `<article class="tx__entry" data-kind="${kind}" data-tool="${tool}" data-ts="${ts}"><header></header><div class="tx__body"><pre>${text}</pre></div></article>`;
 }
@@ -223,4 +223,81 @@ test("a future record outcome remains authoritative over an older transcript's r
   assert.deepEqual(events(text, "tdone"), [{ outcome: "future-outcome" }]);
   assert.match(events(text, "entry")[0].html, /future-outcome/);
   r.hub.close();
+});
+
+// Issue #1201: a result is drawn inside the call it answers, by the call's token.
+const TOKEN_A = "aaaaaaaaaaaaaaaa";
+const TOKEN_B = "bbbbbbbbbbbbbbbb";
+const tx = (e) => ({ html: String(transcriptEntryHtml({ ts: AT, ...e })) });
+
+test("#1201: a result moves into its call, a failed one opened with its arguments; the failed calls button counts and steps", () => {
+  const d = runConsoleScript(CONSOLE_SCRIPT, markup); const s = d.streams[0];
+  const box = () => d.document.querySelector("[data-transcript]");
+  s.emit("entry", tx({ id: "1-0", kind: "tool-call", tool: "bash", text: '{"command":"npm test"}', call: TOKEN_A, line: "npm test" }), "1-0");
+  s.emit("entry", tx({ id: "2-0", kind: "tool-call", tool: "read", text: '{"path":"a"}', call: TOKEN_B, line: "a" }), "2-0");
+  assert.equal(box().querySelectorAll("[data-call-elapsed]").length, 2, "both run until their results arrive");
+  // The second call's result first: a parallel batch's order is pi's, not the calls'.
+  s.emit("entry", tx({ id: "3-0", kind: "tool-result", tool: "read", text: "contents", call: TOKEN_B, ms: 12 }), "3-0");
+  s.emit("entry", tx({ id: "4-0", kind: "tool-result", tool: "bash", text: "exit 1", error: true, call: TOKEN_A, ms: 812 }), "4-0");
+  assert.equal(box().querySelectorAll("article").length, 2, "a call and its result are one entry");
+  assert.equal(box().querySelectorAll('[data-kind="tool-result"]').length, 0);
+  const failed = box().querySelector(`[data-call="${TOKEN_A}"]`);
+  assert.equal(failed.getAttribute("data-result"), "error");
+  assert.ok(failed.classList.contains("tx__e--error"));
+  assert.ok(failed.querySelector("[data-tool-args]").hasAttribute("open"), "its arguments open above its error");
+  assert.ok(failed.querySelector("[data-call-result] [data-tool-result]").hasAttribute("open"));
+  assert.match(failed.querySelector("[data-call-result] pre").textContent, /exit 1/);
+  assert.equal(failed.querySelector("[data-call-outcome]").textContent, "failed, took 812 ms");
+  const fine = box().querySelector(`[data-call="${TOKEN_B}"]`);
+  assert.equal(fine.getAttribute("data-result"), "ok");
+  assert.equal(fine.querySelector("[data-tool-args]").hasAttribute("open"), false, "a call that worked stays folded");
+  assert.equal(fine.querySelector("[data-call-outcome]").textContent, "took 12 ms");
+  assert.equal(box().querySelectorAll("[data-call-elapsed]").length, 0, "both are done");
+  const button = d.document.querySelector("[data-transcript-failed]");
+  assert.equal(button.hidden, false);
+  assert.equal(button.textContent, "Failed calls: 1");
+  d.document.querySelector('[data-transcript-filter="messages"]').click();
+  assert.equal(failed.hidden, true);
+  button.click();
+  assert.equal(failed.hidden, false, "stepping to a failed call shows it, whatever the filter hid");
+  d.document.querySelector('[data-transcript-filter="tools"]').click();
+  assert.equal([...box().querySelectorAll("article")].filter((a) => !a.hidden).length, 2, "Tools shows one row per call");
+});
+
+test("#1201: a result whose call is not in the box stays alone and counts; an older worker's entries pair by order as before", () => {
+  const d = runConsoleScript(CONSOLE_SCRIPT, markup); const s = d.streams[0];
+  const box = () => d.document.querySelector("[data-transcript]");
+  s.emit("entry", tx({ id: "1-0", kind: "tool-result", tool: "bash", text: "orphan", error: true, call: TOKEN_A }), "1-0");
+  assert.equal(box().querySelectorAll('[data-kind="tool-result"]').length, 1, "its call was trimmed from the stream: the result is drawn as before");
+  assert.equal(d.document.querySelector("[data-transcript-failed]").textContent, "Failed calls: 1");
+  s.emit("entry", tx({ id: "2-0", kind: "tool-call", tool: "bash", text: "{}", ts: 1000 }), "2-0");
+  s.emit("entry", tx({ id: "3-0", kind: "tool-call", tool: "bash", text: "{}", ts: 1100 }), "3-0");
+  assert.equal(box().querySelectorAll("[data-call-elapsed]").length, 2);
+  s.emit("entry", tx({ id: "4-0", kind: "tool-result", tool: "bash", text: "first", ts: 1200 }), "4-0");
+  assert.equal(box().querySelectorAll("[data-call-elapsed]").length, 1, "an untokened result ends the oldest untokened call of its tool");
+  assert.equal(box().querySelectorAll("article").length, 4, "nothing is moved without a token");
+  s.emit("entry", tx({ id: "5-0", kind: "tool-call", tool: "bash", text: "{}", call: TOKEN_B }), "5-0");
+  s.emit("entry", tx({ id: "6-0", kind: "tool-result", tool: "bash", text: "second" }), "6-0");
+  assert.equal(box().querySelectorAll("[data-call-elapsed]").length, 1, "an untokened result never ends a tokened call");
+  assert.equal(box().querySelector(`[data-call="${TOKEN_B}"]`).hasAttribute("data-result"), false);
+});
+
+test("#1201: a call published again (a recovery, a reset) is paired with its newest copy; only the entry just appended is paired", () => {
+  const d = runConsoleScript(CONSOLE_SCRIPT, markup); const s = d.streams[0];
+  const box = () => d.document.querySelector("[data-transcript]");
+  s.emit("entry", tx({ id: "1-0", kind: "tool-call", tool: "bash", text: "{}", call: TOKEN_A, line: "npm test" }), "1-0");
+  s.emit("entry", tx({ id: "2-0", kind: "tool-result", tool: "bash", text: "exit 1", error: true, call: TOKEN_A }), "2-0");
+  s.emit("entry", tx({ id: "3-0", kind: "reset" }), "3-0");
+  s.emit("entry", tx({ id: "4-0", kind: "tool-call", tool: "bash", text: "{}", call: TOKEN_A, line: "npm test" }), "4-0");
+  s.emit("entry", tx({ id: "5-0", kind: "tool-result", tool: "bash", text: "exit 1", error: true, call: TOKEN_A }), "5-0");
+  const calls = [...box().querySelectorAll('[data-kind="tool-call"]')];
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map((c) => c.getAttribute("data-result")), ["error", "error"], "each copy holds its own result");
+  assert.equal(box().querySelectorAll('[data-kind="tool-result"]').length, 0);
+  assert.equal(box().querySelectorAll("[data-call-elapsed]").length, 0, "the copy is not left running");
+  s.emit("entry", tx({ id: "6-0", kind: "tool-result", tool: "bash", text: "late", error: false, call: TOKEN_B }), "6-0");
+  s.emit("entry", tx({ id: "7-0", kind: "tool-call", tool: "bash", text: "{}", call: TOKEN_B }), "7-0");
+  s.emit("entry", tx({ id: "8-0", kind: "note", text: "x" }), "8-0");
+  assert.equal(box().querySelectorAll('[data-kind="tool-result"]').length, 1, "an orphan is tried when it arrives, and then left where it is");
+  assert.equal(box().querySelector(`[data-call="${TOKEN_B}"][data-kind="tool-call"]`).hasAttribute("data-result"), false);
 });
