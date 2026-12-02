@@ -347,10 +347,10 @@ test("live Valkey: list shows a model-side resident's spend today from its day l
 	const ledger = makeRunBudgetLedger({ redis, keyPrefix: RESIDENT_BUDGET_PREFIX, now: () => T0 });
 	const day = `${c}:2026-11-29`;
 	assert.equal(await ledger.nextSeq(day), 1);
-	assert.deepEqual(await ledger.recordHold(day, 1, { amountMicros: 1_500_000, keys: [] }), { ok: true });
+	assert.equal((await ledger.reserveHold(day, 1, { ledgers: [], amountMicros: 1_500_000, now: new Date(T0) })).allowed, true);
 	assert.deepEqual(await ledger.settleHold(day, 1, { amountMicros: 1_500_000, keys: [] }, { deltas: [], settledMicros: 700_000 }), { moved: true, statuses: [] });
 	assert.equal(await ledger.nextSeq(day), 2);
-	assert.deepEqual(await ledger.recordHold(day, 2, { amountMicros: 2_500_000, keys: [] }), { ok: true });
+	assert.equal((await ledger.reserveHold(day, 2, { ledgers: [], amountMicros: 2_500_000, now: new Date(T0) })).allowed, true);
 	const liveUrl = new URL(url);
 	liveUrl.pathname = "/0";
 	const run = async (args) => {

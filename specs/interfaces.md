@@ -10753,7 +10753,7 @@ never touches it.
     `budget:usd:*` windows AND writes `h<seq>` and `s<seq> = held`, in one script over the window keys and the hash:
     nothing when `s<seq>` exists (`exists`), nothing when any window would go over its cap (every window checked before
     any is incremented; answers `reserveDollars`' refusal with `stranded: 0`), otherwise every window incremented (its
-    TTL set on its first write) and the record written as `recordHold` writes it. The windows are dollar-budget.mjs's
+    TTL set on its first write) and the record written (`h<seq>`, `s<seq> = held`, `at`, the TTL). The windows are dollar-budget.mjs's
     `dollarWindowPlan`, the record the same fields. A fault or a lost reply answers `{ error, hold }`, and the caller
     follows with `release(seq)`, refunding the windows only on `moved` (AMENDED 2026-12-01, #1156: `releaseHold(seq,
     hold)`, which refunds them in its own script, only when it finds the hold `held`). The one script here that moved a
@@ -10762,9 +10762,12 @@ never touches it.
     windows }` before anything is asked of Valkey, never `bad-hold`: the processor refuses such a run as configuration
     (`config-refused`, logged `run_budget_too_many_windows` with the two counts), since a retry meets the same windows, and a
     resident's open refuses as `dollar-windows-too-many`.
-  - `recordHold(seq, hold)`: writes `h<seq>` and `s<seq> = held` only when `s<seq>` is absent; answers `ok` or
-    `exists`. The hold is validated first (`validHold`: a non-negative safe integer amount, the keys and the ledgers'
-    flattened keys equal and under their prefixes).
+  - REMOVED 2026-12-02 (#1181): `recordHold(seq, hold)`, which wrote `h<seq>` and `s<seq> = held` only when `s<seq>`
+    was absent, for a hold its caller had reserved itself. No worker path called it after #1149, and a caller that
+    reserves first and records second leaves a reservation no record names if it dies in between. `reserveHold` is the one
+    way a hold is recorded; a hold with no window (an amount of 0, or ledgers with no active window) is reserved in no
+    window and recorded alone, with the same validation (`validHold`: a non-negative safe integer amount, the keys and
+    the ledgers' flattened keys equal and under their prefixes).
   - `releaseHold(seq, hold)` and `settleHold(seq, hold, { deltas, settledMicros?, spent? })` (AMENDED 2026-12-01,
     #1156, in place of `settle(seq)` and `release(seq)`, which moved the state alone and left the caller to adjust or
     refund the windows after a `moved`): `held` to `released` or `settled`, only from `held`, and in the same script
@@ -10786,7 +10789,7 @@ never touches it.
   folder row's, the project row's and `_other`'s) and one per model row reserved in, at most one per listed model, so
   3 x (4 + 16) for a job with a model list, and 3 x (3 + 6) = 27 for a resident, which has no `_other` ledger. It was
   16, which a resident with three model rows and every window set already passed (18, refused `budget-unreadable`), as
-  did any job with six ledgers and every window set. Only `validHold` (on `recordHold` and `reserveHold`) reads the bound: no script reads a record's keys,
+  did any job with six ledgers and every window set. Only `validHold` (on `reserveHold`, and on `recordHold` until #1181 removed it) reads the bound: no script reads a record's keys,
   and `settle`, `release` and `settleCrashed` move the state alone, the windows moved by the caller from the hold it holds
   in memory (AMENDED 2026-12-01, #1156: `releaseHold` and `settleHold` take that hold, held to `validHold` and so to the
   bound, and move its windows in their own script; `settleCrashed` still moves the state alone). A job with no model list reserves in every model row of scoped-limits.json and can still pass it (the
@@ -17748,6 +17751,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-02 (#1181) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `recordHold` REMOVED, since no worker path called it after #1149 and a caller that reserves first and records second reopens #1149's gap; `reserveHold` is the one way a hold is recorded, a hold with no window recorded alone; the `reserveHold` and key-bound bullets no longer lean on it. The hash's fields, states, keys and TTL are unchanged. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold` (`RECORD_SCRIPT` and `recordHold` gone). |
 | 2026-12-02 (#1179) | **`INT-CONTAINER-RUNTIME-CONTRACT` CORRECTED**, its `subscriptionRoles` row: until #1179 the backend registry passed the preflight the job alone, so the row never refused on a real worker; the venue's preflight now gets the pickup's `subscriptionAuthRequired`. The row, its reason and its place are unchanged. **Code evidence**: worker/src/backend-registry.mjs -> `makeBackendRegistry`; worker/src/processor.mjs -> the image preflight call. |
 | 2026-12-01 (#1155) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**, a dated paragraph at its head and two rows in the field list: `imageCaps` and `credProviders`, JSON lists of names of one grammar each, at most 256, unknown as "" and read back as null (an older worker's absent field included), never an empty list; never a value, a variable or a path; no admission reads them. **Code evidence**: worker/src/host-registry.mjs -> `HOST_NAMES_MAX`, `hostNamesField`, `parseHostNames`, `readLiveHosts`; worker/src/start.mjs -> the `imageCaps` and `credProviders` thunks. |
 | 2026-12-01 (#1156) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `releaseHold(seq, hold)` and `settleHold(seq, hold, { deltas, settledMicros?, spent? })` replace the move-only `settle(seq)` and `release(seq)`: one script each over the hold's window keys and the hash, `held` to `released` or `settled` with every window moved in the same script (a release by the whole hold, a settle by one delta per key), `c<seq>` and `spent` as before, answers `{ moved: true, statuses }`, `not-held` (no window moved) or `{ error }` (`bad-hold`, `bad-deltas`, or a fault after which the script ran whole or not at all); `reserveHold`'s unanswered reply followed by `releaseHold`; the key bound paragraph and Failure amended to match. **Code evidence**: worker/src/run-budget-ledger.mjs -> HOLD_MOVE_SCRIPT, releaseHold, settleHold; worker/src/dollar-budget.mjs -> SETTLE_KEY_LUA, holdDeltas. |

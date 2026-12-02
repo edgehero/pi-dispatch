@@ -416,7 +416,7 @@ test("issue #1030: a recovery whose checkpoint ran on the fallback keeps the wal
 			imagePreflight: async () => ({ ok: true, image: "job:current", piVersion: "1.2.0", imageDigest: `sha256:${"d".repeat(64)}`, capabilities: ["exitAuth", "modelPolicy", "modelFailover", "recover"] }),
 			prepareWorkspace: async () => ({ workspaceDir: "/w", workspace: "/j/workspace", jobDir: "/j", sha: base }),
 			workspaceCheckpointer: { readManifest: async () => ({ ok: true, manifest, transcriptPath: "/store/t.jsonl" }), restore: async () => ({ written: 1, removed: 0 }), primeBase: async () => ({ ok: true }), baseSourceUrl: (id) => `file:///store/${id}/repo.git`, remove: async () => ({ removed: true }) },
-			runBudgetLedger: { claimSlot: async () => "carried", nextSeq: async () => 5, recordHold: async () => ({ ok: true }), settleHold: async () => ({ moved: true, statuses: [] }), releaseHold: async () => ({ moved: true, statuses: [] }), settleCrashed: async () => ({ settled: [] }), remove: async () => ({ ok: true }) },
+			runBudgetLedger: { claimSlot: async () => "carried", nextSeq: async () => 5, settleHold: async () => ({ moved: true, statuses: [] }), releaseHold: async () => ({ moved: true, statuses: [] }), settleCrashed: async () => ({ settled: [] }), remove: async () => ({ ok: true }) },
 			readCheckpointPointer: async () => ({ v: 1, host, hostQueue: null, seq: 4, attempt: 1, at: 1, jobDir: "job-abc" }),
 			removeCheckpointPointer: async () => true,
 			enqueueRecovery: async () => ({ enqueued: true, jobId: "old.r2", n: 2 }),

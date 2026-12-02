@@ -10386,7 +10386,7 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   the signed 64-bit range; a leading zero, `-0` and a value past that range included), so no later `INCRBY` can fail
   part-way; otherwise every window is incremented, its TTL set on its first
   write (`reserveDollars`' set-once rule), and `h<seq>`, `s<seq> = held`, `at` and the hash's TTL are written as
-  `recordHold` writes them. The window plan (the keys, caps and TTLs, and the grouping by ledger) is dollar-budget.mjs's
+  item 3's `recordHold` wrote them. The window plan (the keys, caps and TTLs, and the grouping by ledger) is dollar-budget.mjs's
   `dollarWindowPlan`, the one `reserveDollars` walks, and the hold is validated (`validHold`) before the script. A
   Valkey fault or a reply that never came answers `{ error, hold }`: the script ran whole or not at all, so the processor
   counts the hold as maybe recorded, and its never-started catch follows with `release(seq)` (`releaseHold(seq, hold)`
@@ -10395,14 +10395,19 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   never ran, and the record then states nothing reserved; any other answer keeps the floor, and the record names no
   window (doctor's dollar floor must not count money no one knows was reserved). A refusal of the arguments answers `{ error
   }` with no hold, and nothing was sent. Item 3 below is SUPERSEDED by this; a resident's segment reserves through
-  `reserveHold` on its day ledger too (`DES-RESIDENT-SUPERVISOR`), and `recordHold` stays for a caller that reserved
-  the hold itself. An unarmed run keeps `reserveDollars`: it has no ledger, by
+  `reserveHold` on its day ledger too (`DES-RESIDENT-SUPERVISOR`), and `recordHold` stayed for a caller that reserved
+  the hold itself, until issue #1181 removed it (below). An unarmed run keeps `reserveDollars`: it has no ledger, by
   design since #645. **Why one script**: a worker that died between `reserveDollars` and `recordHold` left the
   reservation counted in every window it touched, with no record naming it, until the windows expired, since every
   settle path starts from a recorded hold. A record written first as `reserving` does not close the gap: after a crash
   nobody can tell how many window keys the reserve moved, so the record can be neither released nor trusted.
   **Rejected**: giving the windows back on a fault without the release's answer, since the script may never have run,
-  and giving back a reservation that was never made lowers a window below what was spent.
+  and giving back a reservation that was never made lowers a window below what was spent. **AMENDED 2026-12-02
+  (#1181), the one way a hold is recorded.** `recordHold`, which recorded a hold its caller had reserved itself, is
+  removed with its script: after #1149 and #1156 nothing in the worker called it, and a later caller that reserved
+  first and recorded second would have reopened the gap above. A hold with no window (an amount of 0, or ledgers with no
+  active window) is recorded by `reserveHold` alone, which reserves nothing; tests and the launch fixture seed a held
+  record that way.
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-30 (`makeRunBudgetLedger`'s `keyPrefix` and `settle`'s amount in
   `worker/src/run-budget-ledger.mjs`): resident segments are holds in this ledger.** A resident's day is
   one ledger hash, and each segment's container is one `h<seq>` hold with its `s<seq>` state, one seq per container, so
@@ -10433,7 +10438,7 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
      and `s<seq> = held` only when that seq has no state yet. **Contract: an armed run never runs a container without a
      recorded hold.** Any error releases the hold just reserved and throws a never-started `InfraRetry` before tokens.
      (SUPERSEDED by issue #1149, the bullet at this entry's head: `reserveHold` reserves and records in one script, and
-     the contract stands.)
+     the contract stands. `recordHold` itself REMOVED by issue #1181.)
   4. **Settle and release**: a recorded hold is settled after the exit only by the call that moved it `held` to
      `settled`, and only that call adjusts a window key; given back on a never-started exit only by the call that moved
      it to `released`. Anything else ("not-held", a ledger error) leaves the reservation in every window, the floor.
@@ -22595,6 +22600,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-02 (#1181) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, the #1149 bullet at its head, a dated paragraph "the one way a hold is recorded": `recordHold` and its script removed, since nothing in the worker called it after #1149 and #1156 and a caller that reserved first and recorded second would reopen that gap; a hold with no window is recorded by `reserveHold` alone; item 3 marked removed. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`; launch/fixture-deployment.mjs -> the resident day ledger. |
 | 2026-12-02 (#1180) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, after the #1172 bullet "A usage read that lost a race", a dated paragraph "a prepare that throws": the never-started retry of a thrown prepare names the error's code when it is a record-reason or errno-shaped token, never the error's words. **Code evidence**: worker/src/index.mjs -> `preparedCodeNote`. |
 | 2026-12-02 (#1179) | **`DES-CONTAINER-BACKEND-REGISTRY` AMENDED**, its `makeBackendRegistry` bullet, a dated paragraph "every argument reaches the venue": each per-job function whose venue takes the same arguments (the preflights, `bundleGate`, `stopContainer`) hands it every argument it was given, because `imagePreflight` passed the job alone and the processor's `subscriptionAuthRequired` never reached a preflight, so the `subscriptionRoles` row never refused on a real worker; the processor's own `subscriptionAuth` check stays, and an image lacking it and a later row's token is now refused for `subscriptionAuth`, the table's order; the other functions' own shapes named; the rule pinned in a test, as #1104 found the same defect in `containerGone`. **Code evidence**: worker/src/backend-registry.mjs -> `makeBackendRegistry`. |
 | 2026-12-01 (#1155) | **`DES-HOST-REGISTRY` AMENDED**, a dated bullet at its head, "The image's tokens and the credentialed providers": `imageCaps` (the boot read, then what every preflight answer for the default venue's own image read off its label, a capability refusal's included) and `credProviders` (the pickup's own credential gate asked of every provider a job can name, at most once a minute, the last answer kept on a transient read), JSON lists of names, unknown never an empty list, display only; one field per venue REJECTED. **`DES-MODEL-ROLES` AMENDED**, a dated bullet after "The model gates after the role step", "The checks that read a host's own facts": `lackingCapability` and `hostCredentialProviders` as the one rule each for the worker and the preview, `credentialRoutes` and `declaredKeyName`, the hosts asked, the worker's order, the subscription bindings asked under every set, what leaves a job unjudged; a third field REJECTED. **CORRECTED** in "The model gates after the role step": its last sentence, the two gates not asked, marked SUPERSEDED. **Code evidence**: worker/src/image-preflight.mjs -> `imageCapabilityNeeds`, `lackingCapability`, `declaredCapabilities`; worker/src/provider-key.mjs -> `declaredKeyName`, `credentialRoutes`, `hostCredentialProviders`; worker/src/env-allowlist.mjs -> `declaredProviderKey`; worker/src/processor.mjs -> the credential gate; worker/src/host-registry.mjs -> `hostNamesField`, `parseHostNames`, `heldProviders`, `readLiveHosts`; worker/src/start.mjs -> `checkProviderCredential`, `noteDefaultImage`, `refreshCredProviders`; worker/src/auth-policy.mjs -> `SUBSCRIPTION_PROVIDERS`; admin/src/model-role-plans.mjs -> `hostChecks`, `jobLines`; admin/src/read-model.mjs -> `readModelRoleSkew`, `hostsTaking`. |
