@@ -135,14 +135,6 @@ function fakeLedger({ fail = {} } = {}) {
 			if (fail.reserveHold === "lost") return { error: "ETIMEDOUT", hold: plan.hold };
 			return { allowed: true, hold: plan.hold };
 		},
-		async recordHold(id, seq, hold) {
-			calls.push(["recordHold", id, seq]);
-			if (fail.recordHold) return { error: "valkey" };
-			const r = run(id);
-			if (r.holds.has(seq)) return { error: "exists" };
-			r.holds.set(seq, { state: "held", amountMicros: hold.amountMicros });
-			return { ok: true };
-		},
 		releaseHold: async (id, seq, hold) => moveHold("releaseHold", id, seq, "released", hold, hold.keys.map(() => -hold.amountMicros)),
 		settleHold: async (id, seq, hold, { deltas }) => moveHold("settleHold", id, seq, "settled", hold, deltas),
 		async settleCrashed(id, below) {
@@ -346,7 +338,7 @@ test("settleCrashed is called once, at recovery start, with this container's num
 	// The base: seq 1, a recorded hold the crash left `held`.
 	await ledger.claimSlot(RUN);
 	await ledger.nextSeq(RUN);
-	await ledger.recordHold(RUN, 1, { amountMicros: 2 * USD, keys: [DAY] });
+	await ledger.reserveHold(RUN, 1, { ledgers: [], amountMicros: 2 * USD, now: new Date(NOW) });
 	ledger.calls.length = 0;
 	const { deps: d } = deps({ runBudgetLedger: ledger });
 	await runJob(recoveryJob(1), d);
@@ -471,7 +463,7 @@ test("issue #1149: an armed run's refused reserve wrote nothing and gives nothin
 	assert.deepEqual([r.outcome, r.reason, r.dollars.basis], ["policy", "dollar-cap", "refunded"]);
 	assert.equal(full.store.get(DAY), 9 * USD);
 	assert.deepEqual(full.ops.filter((o) => o[1] === DAY), [], "checked before any window moved, so nothing to give back");
-	assert.deepEqual(refused.ledger.calls.filter((c) => ["reserveHold", "recordHold", "releaseHold"].includes(c[0])).map((c) => c[0]), ["reserveHold"], "one step, and nothing to release");
+	assert.deepEqual(refused.ledger.calls.filter((c) => ["reserveHold", "releaseHold"].includes(c[0])).map((c) => c[0]), ["reserveHold"], "one step, and nothing to release");
 	const plain = deps({ dollarCaps: { day: 10 * USD, week: null, month: null }, runBudgetLedger: null, workspaceCheckpointer: null });
 	await runJob({ kind: "github", repo: "org/repo", provider: "anthropic", model: "m", maxTurns: 20, trigger: { deliveryId: "d2" }, maxCostMicros: 2 * USD }, plain.deps);
 	assert.deepEqual(plain.redis.ops.filter((o) => o[1] === DAY).map((o) => o[0]), ["incrby"], "reserveDollars' own INCRBY");
@@ -498,7 +490,7 @@ test("issue #1149: an armed run stopped at any step before its container leaves 
 				return new Promise(() => {});
 			};
 			for (const m of ["incr", "decr", "incrby", "decrby", "eval", "expire"]) redis[m] = step(redis[m]);
-			for (const m of ["claimSlot", "nextSeq", "recordHold", "reserveHold", "releaseHold", "settleHold"]) if (typeof ledger[m] === "function") ledger[m] = step(ledger[m]);
+			for (const m of ["claimSlot", "nextSeq", "reserveHold", "releaseHold", "settleHold"]) if (typeof ledger[m] === "function") ledger[m] = step(ledger[m]);
 			const { deps: d } = deps({ redis, runBudgetLedger: ledger, dollarCaps: { day: 10 * USD, week: null, month: null }, runContainer: async () => ((started = true), { code: 0, aborted: false }) });
 			const finished = runJob({ ...job, maxCostMicros: 2 * USD }, d).then(() => false, () => false);
 			if (!(await Promise.race([stopped, finished]))) {
@@ -541,7 +533,7 @@ test("issue #1156: an armed run stopped at any step after its container leaves i
 					return new Promise(() => {});
 				};
 				for (const m of ["incr", "decr", "incrby", "decrby", "eval", "expire"]) redis[m] = step(redis[m]);
-				for (const m of ["claimSlot", "nextSeq", "recordHold", "reserveHold", "releaseHold", "settleHold", "settleCrashed", "remove"]) if (typeof ledger[m] === "function") ledger[m] = step(ledger[m]);
+				for (const m of ["claimSlot", "nextSeq", "reserveHold", "releaseHold", "settleHold", "settleCrashed", "remove"]) if (typeof ledger[m] === "function") ledger[m] = step(ledger[m]);
 				const { deps: d } = deps({ redis, runBudgetLedger: ledger, dollarCaps: caps, runContainer: async () => ((started = true), exit) });
 				const finished = runJob({ ...job, maxCostMicros: 2 * USD }, d).then(() => false, () => false);
 				if (!(await Promise.race([stopped, finished]))) {

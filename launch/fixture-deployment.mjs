@@ -623,9 +623,9 @@ export async function seedDeployment({ url, paths, mods, venue = "local" }) {
 		// Today's day ledger, through the worker's own ledger under the resident prefix: 41 settled, 42 held.
 		const { makeRunBudgetLedger } = await import("../worker/src/run-budget-ledger.mjs");
 		const dayLedger = makeRunBudgetLedger({ redis, keyPrefix: RS.RESIDENT_BUDGET_PREFIX, now: () => NOW });
-		await dayLedger.recordHold("triage:2026-10-08", 41, { amountMicros: 4_000_000, keys: [] });
+		await dayLedger.reserveHold("triage:2026-10-08", 41, { ledgers: [], amountMicros: 4_000_000, now: new Date(NOW) });
 		await dayLedger.settleHold("triage:2026-10-08", 41, { amountMicros: 4_000_000, keys: [] }, { deltas: [], settledMicros: 840_000 });
-		await dayLedger.recordHold("triage:2026-10-08", 42, { amountMicros: 3_160_000, keys: [] });
+		await dayLedger.reserveHold("triage:2026-10-08", 42, { ledgers: [], amountMicros: 3_160_000, now: new Date(NOW) });
 
 		// mini1's resident audit rows, through the worker's own writer at each row's instant: the three segments' starts
 		// and the two stops.

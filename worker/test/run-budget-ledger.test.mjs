@@ -50,6 +50,16 @@ const asMove = (answer) => (answer?.moved === true ? "moved" : answer);
 const settle = async (l, id, seq, { hold = HOLD, ...opts } = {}) => asMove(await l.settleHold(id, seq, hold, { deltas: hold.keys.map(() => 0), ...opts }));
 const release = async (l, id, seq, hold = HOLD) => asMove(await l.releaseHold(id, seq, hold));
 
+/**
+ * A held record of HOLD's amount, reserved in no window: since issue #1181 the ledger records a hold only as it reserves
+ * it, and the tests of the hold's own states record one without moving any window. Answers `{ ok: true }` when it
+ * recorded, else the reserve's own answer (`{ error: "exists" }` for a seq that already has a record).
+ */
+const held = async (l, id, seq) => {
+	const answer = await l.reserveHold(id, seq, { ledgers: [], amountMicros: HOLD.amountMicros, now: new Date(AT_MS) });
+	return answer.allowed === true ? { ok: true } : answer;
+};
+
 // --- shape and constants (no server) ---------------------------------------------------------------------------
 
 test("the key is the run mirror's sanitized id under run:budget:, and the constants readers share", () => {
@@ -64,6 +74,13 @@ test("the key is the run mirror's sanitized id under run:budget:, and the consta
 /** A ledger of every window, under a prefix of its own. */
 const everyWindow = (keyPrefix) => ({ keyPrefix, caps: { day: 9_000_000, week: 9_000_000, month: 9_000_000 } });
 const modelRows = (n) => Array.from({ length: n }, (_, i) => everyWindow(`budget:usd:mdl:${String(i).padStart(16, "0")}`));
+
+test("the ledger records a hold only as it reserves it: no method records one a caller reserved itself (#1181)", () => {
+	// `recordHold` did, and nothing in the worker called it after #1149; a caller that reserves first and records second
+	// leaves a reservation no record names if it dies in between. A method added to the ledger is named here on purpose.
+	const l = makeRunBudgetLedger({ redis: {}, now: clock });
+	assert.deepEqual(Object.keys(l).sort(), ["claimSlot", "nextSeq", "read", "releaseHold", "remove", "reserveHold", "settleCrashed", "settleHold"]);
+});
 
 test("the bound is measured, not guessed: the most windows a job with a model list or a resident can reserve in fit it, and one model row more than a list takes does not (#1163)", () => {
 	const plan = (ledgers) => dollarWindowPlan({ ledgers, amountMicros: 1, now: new Date(AT_MS) }).windows.length;
@@ -140,7 +157,7 @@ test("a job's ledger keys are byte for byte what they were: run:budget:<sanitize
 	const l = makeRunBudgetLedger({ redis, now: clock });
 	await l.claimSlot("repeat:abc:17");
 	await l.nextSeq("repeat:abc:17");
-	await l.recordHold("repeat:abc:17", 1, HOLD);
+	await held(l, "repeat:abc:17", 1);
 	await l.settleHold("repeat:abc:17", 1, HOLD, { deltas: [-1_500_000, -1_500_000, 0] });
 	await l.releaseHold("repeat:abc:17", 2, HOLD);
 	await l.settleCrashed("repeat:abc:17", 3);
@@ -205,7 +222,6 @@ test("a Valkey fault returns { error } with the code and never throws, from ever
 		const logs = [];
 		const l = makeRunBudgetLedger({ redis: failing(mode), now: clock, log: (e, f) => logs.push([e, f]) });
 		assert.deepEqual(await l.claimSlot("r"), { error: "ECONNREFUSED" }, mode);
-		assert.deepEqual(await l.recordHold("r", 1, HOLD), { error: "ECONNREFUSED" }, mode);
 		assert.deepEqual(await l.settleHold("r", 1, HOLD, { deltas: [0, 0, 0] }), { error: "ECONNREFUSED" }, mode);
 		assert.deepEqual(await l.releaseHold("r", 1, HOLD), { error: "ECONNREFUSED" }, mode);
 		assert.deepEqual(await l.settleCrashed("r", 2), { error: "ECONNREFUSED" }, mode);
@@ -215,7 +231,7 @@ test("a Valkey fault returns { error } with the code and never throws, from ever
 		// Issue #1149: the reserve may have run before the fault, so its answer carries the hold for the caller to release.
 		const planned = dollarWindowPlan({ ledgers: [{ keyPrefix: SCOPE, caps: { day: 5_000_000, week: null, month: null } }], amountMicros: 1_000_000, now: new Date(AT_MS) }).hold;
 		assert.deepEqual(await l.reserveHold("r", 1, { ledgers: [{ keyPrefix: SCOPE, caps: { day: 5_000_000, week: null, month: null } }], amountMicros: 1_000_000, now: new Date(AT_MS) }), { error: "ECONNREFUSED", hold: planned }, mode);
-		assert.deepEqual(logs, ["claimSlot", "recordHold", "settleHold", "releaseHold", "settleCrashed", "nextSeq", "read", "remove", "reserveHold"].map((op) => ["run_budget_ledger_error", { op, code: "ECONNREFUSED" }]), "exactly { op, code }, nothing more");
+		assert.deepEqual(logs, ["claimSlot", "settleHold", "releaseHold", "settleCrashed", "nextSeq", "read", "remove", "reserveHold"].map((op) => ["run_budget_ledger_error", { op, code: "ECONNREFUSED" }]), "exactly { op, code }, nothing more");
 		assert.ok(!JSON.stringify(logs).includes("run:budget") && !JSON.stringify(logs).includes("budget:usd"), "no key and no value in a log line");
 	}
 	const noCode = makeRunBudgetLedger({ redis: { eval: () => Promise.reject(new Error("x")) }, now: clock });
@@ -226,12 +242,10 @@ test("bad arguments are refused before Valkey is asked, as { error }, never thro
 	let asked = 0;
 	const l = makeRunBudgetLedger({ redis: { eval: async () => (asked++, 1) }, now: clock });
 	for (const seq of [0, -1, 1.5, "1", null, Number.NaN]) {
-		assert.deepEqual(await l.recordHold("r", seq, HOLD), { error: "bad-seq" }, String(seq));
 		assert.deepEqual(await l.settleHold("r", seq, HOLD, { deltas: [0, 0, 0] }), { error: "bad-seq" }, String(seq));
 		assert.deepEqual(await l.releaseHold("r", seq, HOLD), { error: "bad-seq" }, String(seq));
 		assert.deepEqual(await l.settleCrashed("r", seq), { error: "bad-seq" }, String(seq));
 	}
-	assert.deepEqual(await l.recordHold("r", 1, { amountMicros: -1, keys: [] }), { error: "bad-hold" });
 	// Issue #1156: a settle or a release takes the hold it moves the windows of, held to the recorded shape.
 	for (const hold of [null, { amountMicros: -1, keys: [] }, { ...HOLD, keys: ["budget:9999"] }]) {
 		assert.deepEqual(await l.settleHold("r", 1, hold, { deltas: [] }), { error: "bad-hold" }, JSON.stringify(hold));
@@ -281,7 +295,7 @@ test("live Valkey: a resident's day hash under its prefix holds the same fields 
 	const l = makeRunBudgetLedger({ redis: r, now: clock, keyPrefix: "resident:budget:" });
 	const id = `triage${++runs}:2026-11-30`;
 	assert.equal(await l.nextSeq(id), 1);
-	assert.deepEqual(await l.recordHold(id, 1, HOLD), { ok: true });
+	assert.deepEqual(await held(l, id, 1), { ok: true });
 	assert.equal(await settle(l, id, 1, { settledMicros: 700_000 }), "moved");
 	assert.equal(await settle(l, id, 1, { settledMicros: 1 }), "not-held", "settled once");
 	const hash = await r.hgetall(`resident:budget:${id}`);
@@ -291,7 +305,7 @@ test("live Valkey: a resident's day hash under its prefix holds the same fields 
 	const job = makeRunBudgetLedger({ redis: r, now: clock });
 	const run = runId("amount");
 	await job.nextSeq(run);
-	await job.recordHold(run, 1, HOLD);
+	await held(job, run, 1);
 	await settle(job, run, 1);
 	assert.deepEqual((await job.read(run)).holds, [{ seq: 1, state: "settled", amountMicros: 2_000_000 }], "a run's hold reads as it always did");
 	assert.equal(await r.exists(`run:budget:${sanitizeJobId(id)}`), 0, "a resident's day never lands under run:budget:");
@@ -302,14 +316,14 @@ test("live Valkey: the spent mark is written only by the settle that moved the h
 	const l = makeRunBudgetLedger({ redis: r, now: clock, keyPrefix: "resident:budget:" });
 	const id = `spent${++runs}:2026-11-30`;
 	await l.nextSeq(id);
-	await l.recordHold(id, 1, HOLD);
+	await held(l, id, 1);
 	assert.equal((await l.read(id)).spent, undefined, "no mark before");
 	assert.equal(await settle(l, id, 1, { settledMicros: 1_950_000, spent: true }), "moved");
 	assert.equal((await r.hgetall(`resident:budget:${id}`)).spent, "1", "the seq that spent the day");
 	assert.equal((await l.read(id)).spent, true);
 	const other = `spent${++runs}:2026-11-30`;
 	await l.nextSeq(other);
-	await l.recordHold(other, 1, HOLD);
+	await held(l, other, 1);
 	await settle(l, other, 1, { settledMicros: 5 });
 	assert.equal(await settle(l, other, 1, { settledMicros: 5, spent: true }), "not-held", "a hold already settled moves nothing");
 	assert.equal((await r.hgetall(`resident:budget:${other}`)).spent, undefined, "and marks nothing");
@@ -333,36 +347,13 @@ test("two recoveries claiming at once: exactly one reserves the job-count slots"
 	assert.deepEqual(got.sort(), ["carried", "new"]);
 });
 
-test("recordHold writes once per seq, refuses a second write and a bad shape, and a real reserveDollars hold round-trips", { skip: live }, async () => {
-	const r = await client();
-	const l = makeRunBudgetLedger({ redis: r, now: clock });
-	const id = runId("record");
-	assert.deepEqual(await l.recordHold(id, 1, HOLD), { ok: true });
-	assert.deepEqual(await l.recordHold(id, 1, { amountMicros: 1, keys: [] }), { error: "exists" });
-	assert.deepEqual(JSON.parse(await r.hget(runBudgetKeyFor(id), "h1")), { amountMicros: HOLD.amountMicros, keys: HOLD.keys, ledgers: HOLD.ledgers }, "the first record stands");
-	assert.deepEqual(await l.recordHold(id, 2, { ...HOLD, keys: ["budget:9999"] }), { error: "bad-hold" });
-	assert.equal(await r.hexists(runBudgetKeyFor(id), "s2"), 0, "a refused shape writes nothing");
-	assert.equal(await settle(l, id, 1), "moved");
-	assert.deepEqual(await l.recordHold(id, 1, HOLD), { error: "exists" }, "a terminal hold is never put back to held");
-	assert.deepEqual((await l.read(id)).holds, [{ seq: 1, state: "settled", amountMicros: 2_000_000 }]);
-
-	// The hold reserveDollars really returns, in this file's own database, is accepted as it is.
-	const now = new Date(AT_MS);
-	const res = await reserveDollars(r, { ledgers: [{ keyPrefix: "budget:usd", caps: { day: 10_000_000, week: null, month: 10_000_000 } }, { keyPrefix: SCOPE, caps: { day: null, week: 10_000_000, month: null } }], amountMicros: 1_500_000, now });
-	assert.equal(res.allowed, true);
-	assert.deepEqual(await l.recordHold(id, 3, res.hold), { ok: true });
-	assert.deepEqual(JSON.parse(await r.hget(runBudgetKeyFor(id), "h3")), res.hold);
-	const zero = await reserveDollars(r, { ledgers: [], amountMicros: 0, now });
-	assert.deepEqual(await l.recordHold(id, 4, zero.hold), { ok: true }, "the zero hold, which carries no ledgers");
-});
-
 test("settleHold and releaseHold move a hold only from held; the second call is not-held", { skip: live }, async () => {
 	const l = makeRunBudgetLedger({ redis: await client(), now: clock });
 	const id = runId("move");
 	assert.equal(await settle(l, id, 1), "not-held", "no record");
 	assert.equal(await release(l, id, 1, BARE), "not-held", "no record");
 	assert.deepEqual(await l.read(id), { absent: true }, "a refused move on a missing ledger does not create it");
-	for (const seq of [1, 2]) assert.deepEqual(await l.recordHold(id, seq, HOLD), { ok: true });
+	for (const seq of [1, 2]) assert.deepEqual(await held(l, id, seq), { ok: true });
 	assert.equal(await settle(l, id, 1), "moved");
 	assert.equal(await settle(l, id, 1), "not-held");
 	assert.equal(await release(l, id, 1, BARE), "not-held", "a settled hold is never released");
@@ -378,7 +369,7 @@ test("settleCrashed settles only the holds still held below the seq, once", { sk
 	const l = makeRunBudgetLedger({ redis: r, now: clock });
 	const id = runId("crashed");
 	assert.equal(await l.claimSlot(id), "new");
-	for (let seq = 1; seq <= 5; seq++) assert.deepEqual(await l.recordHold(id, seq, HOLD), { ok: true });
+	for (let seq = 1; seq <= 5; seq++) assert.deepEqual(await held(l, id, seq), { ok: true });
 	assert.equal(await release(l, id, 2, BARE), "moved");
 	assert.deepEqual(await l.settleCrashed(id, 4), { settled: [1, 3] }, "2 is released, 4 and 5 are not below");
 	assert.deepEqual(await l.settleCrashed(id, 4), { settled: [] }, "a second call finds none");
@@ -395,7 +386,7 @@ test("settleCrashed settles only the holds still held below the seq, once", { sk
 	assert.deepEqual(await l.read(none), { absent: true });
 	// An expired ledger: written, then gone by its own TTL, then crash-settled.
 	const expired = runId("crashed-expired");
-	await l.recordHold(expired, 1, HOLD);
+	await held(l, expired, 1);
 	await r.pexpire(runBudgetKeyFor(expired), 1);
 	while ((await r.exists(runBudgetKeyFor(expired))) === 1) await new Promise((res) => setTimeout(res, 5));
 	assert.deepEqual(await l.settleCrashed(expired, 10), { settled: [] }, "an expired ledger has no holds to settle");
@@ -403,7 +394,7 @@ test("settleCrashed settles only the holds still held below the seq, once", { sk
 	// A live ledger with nothing held: settleCrashed writes nothing, so neither the TTL nor `at` moves.
 	const idle = runId("crashed-idle");
 	const later = makeRunBudgetLedger({ redis: r, now: () => AT_MS + 60_000 });
-	await l.recordHold(idle, 1, HOLD);
+	await held(l, idle, 1);
 	await settle(l, idle, 1);
 	await r.pexpire(runBudgetKeyFor(idle), 10_000);
 	assert.deepEqual(await later.settleCrashed(idle, 10), { settled: [] });
@@ -411,7 +402,7 @@ test("settleCrashed settles only the holds still held below the seq, once", { sk
 	assert.equal(Number(await r.hget(runBudgetKeyFor(idle), "at")), AT_MS, "nor is `at` stamped");
 	// Ten holds: the comparison is numeric, never lexical ("10" < "4" as text).
 	const big = runId("crashed-numeric");
-	for (let seq = 1; seq <= 11; seq++) await l.recordHold(big, seq, HOLD);
+	for (let seq = 1; seq <= 11; seq++) await held(l, big, seq);
 	assert.deepEqual(await l.settleCrashed(big, 10), { settled: [1, 2, 3, 4, 5, 6, 7, 8, 9] });
 });
 
@@ -419,7 +410,7 @@ test("two settleCrashed calls racing on two clients settle each hold exactly onc
 	const [a, b] = [makeRunBudgetLedger({ redis: await client(), now: clock }), makeRunBudgetLedger({ redis: await client(), now: clock })];
 	for (let round = 0; round < 20; round++) {
 		const id = runId("crashed-race");
-		for (let seq = 1; seq <= 6; seq++) await a.recordHold(id, seq, HOLD);
+		for (let seq = 1; seq <= 6; seq++) await held(a, id, seq);
 		const [x, y] = await Promise.all([a.settleCrashed(id, 6), b.settleCrashed(id, 6)]);
 		assert.deepEqual([...x.settled, ...y.settled].sort((p, q) => p - q), [1, 2, 3, 4, 5], `round ${round}: every hold once, none twice`);
 		assert.ok(x.settled.length === 0 || y.settled.length === 0, "one script ran first and took them all");
@@ -454,11 +445,11 @@ test("every write sets the TTL and refreshes it; a refused write does not revive
 	for (const [why, write] of [
 		["claimSlot carried", () => l.claimSlot(id)],
 		["nextSeq", () => l.nextSeq(id)],
-		["recordHold", () => l.recordHold(id, 1, HOLD)],
+		["a held record", () => held(l, id, 1)],
 		["settleHold", () => settle(l, id, 1)],
-		["recordHold 2", () => l.recordHold(id, 2, HOLD)],
+		["a held record 2", () => held(l, id, 2)],
 		["releaseHold", () => release(l, id, 2, BARE)],
-		["recordHold 3", () => l.recordHold(id, 3, HOLD)],
+		["a held record 3", () => held(l, id, 3)],
 		["settleCrashed", () => l.settleCrashed(id, 4)],
 	]) {
 		await shorten();
@@ -481,7 +472,7 @@ test("remove deletes the ledger at the run's end", { skip: live }, async () => {
 	const l = makeRunBudgetLedger({ redis: await client(), now: clock });
 	const id = runId("remove");
 	await l.claimSlot(id);
-	await l.recordHold(id, 1, HOLD);
+	await held(l, id, 1);
 	assert.deepEqual(await l.remove(id), { ok: true });
 	assert.deepEqual(await l.read(id), { absent: true });
 	assert.deepEqual(await l.remove(id), { ok: true }, "removing an absent ledger is fine");
@@ -525,7 +516,7 @@ test("property: over random interleavings on two clients, no hold leaves a termi
 				const seq = 1 + pick(SEQS);
 				switch (pick(4)) {
 					case 0:
-						return l.recordHold(id, seq, HOLD).then((r) => r.ok && recorded.set(seq, (recorded.get(seq) ?? 0) + 1));
+						return held(l, id, seq).then((r) => r.ok && recorded.set(seq, (recorded.get(seq) ?? 0) + 1));
 					case 1:
 						return settle(l, id, seq).then((r) => r === "moved" && note(seq, "settled"));
 					case 2:
@@ -580,7 +571,7 @@ test("live Valkey: reserveHold reserves every window and records the hold in one
 	for (const [[, ttl], max] of after.map((w, i) => [w, [DAY_TTL_SECONDS, WEEK_TTL_SECONDS, MONTH_TTL_SECONDS][i]])) assert.ok(ttl > max - 10 && ttl <= max, `a TTL set on the first write: ${ttl} of ${max}`);
 	const hash = await r.hgetall(runBudgetKeyFor(id));
 	assert.deepEqual([JSON.parse(hash.h1), hash.s1, hash.at], [got.hold, "held", String(AT_MS)]);
-	assert.ok((await r.pttl(runBudgetKeyFor(id))) > RUN_BUDGET_TTL_MS - 60_000, "the ledger's TTL, as recordHold sets it");
+	assert.ok((await r.pttl(runBudgetKeyFor(id))) > RUN_BUDGET_TTL_MS - 60_000, "the ledger's TTL, as every ledger write sets it");
 	// A second container of the run adds again, and leaves a window's TTL as it was (set once, never pushed forward).
 	await r.expire(got.hold.keys[0], 100);
 	assert.equal((await l.reserveHold(id, 2, { ledgers: [{ keyPrefix: b, caps }], amountMicros: 1_500_000, now: NOW_DATE })).allowed, true);
@@ -660,7 +651,7 @@ test("live Valkey: a seq that already has a record reserves nothing, and a windo
 	const bad = await l.reserveHold(runId("odd"), 1, { ledgers: [{ keyPrefix: scope, caps: { day: 10_000_000, week: null, month: null } }, { keyPrefix: odd, caps: { day: null, week: null, month: 10_000_000 } }], amountMicros: 1, now: NOW_DATE });
 	assert.equal(typeof bad.error, "string");
 	assert.equal(await r.get(`${scope}:2026-10-17`), "2000000", "the window before it untouched");
-	// The zero hold: no window, the record only, as reserveDollars and recordHold wrote it.
+	// The zero hold: no window, the record only, as reserveDollars gives it.
 	const zero = runId("zero");
 	assert.deepEqual(await l.reserveHold(zero, 1, { ledgers, amountMicros: 0, now: NOW_DATE }), { allowed: true, hold: { amountMicros: 0, keys: [] } });
 	assert.equal(await r.hget(runBudgetKeyFor(zero), "h1"), JSON.stringify({ amountMicros: 0, keys: [] }));

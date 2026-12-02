@@ -97,13 +97,6 @@ redis.call('HSET', KEYS[1], 'at', ARGV[2])
 redis.call('PEXPIRE', KEYS[1], ARGV[1])
 return set`;
 
-// recordHold: write `h<seq>` and `s<seq>` = held only when `s<seq>` is absent. A seq that already has a state (held or
-// terminal) is never overwritten: overwriting a terminal state with `held` would let it be settled a second time.
-const RECORD_SCRIPT = `if redis.call('HEXISTS', KEYS[1], 's' .. ARGV[1]) == 1 then return 0 end
-redis.call('HSET', KEYS[1], 'h' .. ARGV[1], ARGV[2], 's' .. ARGV[1], 'held', 'at', ARGV[4])
-redis.call('PEXPIRE', KEYS[1], ARGV[3])
-return 1`;
-
 // Redis's own integer grammar (`isint`), the value INCRBY takes: "0", or an optional minus, a nonzero digit and digits,
 // inside the signed 64-bit range, held by length and by comparing the digits as text, since a Lua number is a double.
 // Both scripts that move windows read every window they move with it before any write: a script that errors part-way
@@ -124,7 +117,9 @@ end`;
 // nothing to give back; a window whose value INCRBY would refuse (`isint`) errors before any write. A value the grammar
 // admits but no cap does (past 2^53) is refused against its cap, so INCRBY never meets a total that would overflow. A
 // total equal to the cap fits. The TTL is set on a window's first write only (budget.mjs's set-once idiom, as
-// `reserveDollars`), and the record and its TTL are RECORD_SCRIPT's. A script runs whole, so two reserves at a window's
+// `reserveDollars`). The record is written only when the seq has none: `h<seq>` (the hold JSON), `s<seq>` = held and
+// `at`, and the ledger's TTL is refreshed. A seq that already has a state (held or terminal) is never overwritten, since a
+// terminal state put back to `held` could be settled a second time. A script runs whole, so two reserves at a window's
 // last room cannot both fit.
 const RESERVE_SCRIPT = `${ISINT_LUA}
 local n = #KEYS - 1
@@ -276,33 +271,10 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		},
 
 		/**
-		 * Record the hold container `seq` runs under, as `held`, only when that seq has no record yet. For a caller that
-		 * reserved the hold itself (`reserveDollars`); a run reserves and records in one step (`reserveHold`, issue #1149),
-		 * since a crash between the two steps here leaves a reservation no record names.
-		 *
-		 * THE CONTRACT: a run.recover job never runs a container without a durable hold record. The caller reserves the
-		 * dollars, calls this, and on ANY `{ error }` (`"bad-seq"`, `"bad-hold"`, `"exists"`, or a Valkey code) releases
-		 * the hold it just reserved (`releaseDollars`) and throws a never-started InfraRetry; the container starts only
-		 * after `{ ok: true }`. A hold that is not recorded is a hold a later recovery cannot see, so it could neither be
-		 * settled at the floor nor kept from a double release. `"exists"` means the seq was already used, which only a
-		 * caller that skipped `nextSeq` can cause; the recorded hold is left exactly as it was.
-		 */
-		async recordHold(runId, seq, hold) {
-			if (!isSeq(seq)) return { error: "bad-seq" };
-			const stored = validHold(hold);
-			if (!stored) return { error: "bad-hold" };
-			const key = keyOf(runId);
-			if (key === null) return { error: "bad-id" };
-			const r = await attempt("recordHold", () => redis.eval(RECORD_SCRIPT, 1, key, String(seq), JSON.stringify(stored), ttl, at()));
-			if (r.error) return { error: r.error };
-			return Number(r.value) === 1 ? { ok: true } : { error: "exists" };
-		},
-
-		/**
 		 * Reserve `amountMicros` in every active window of `ledgers` (dollar-budget.mjs `dollarWindowPlan` at `now`, a Date,
 		 * as `reserveDollars` takes it) and record the hold container `seq` runs under as `held`, in one script (issue
 		 * #1149). The answers are `reserveDollars`' own, so a caller handles either the same way:
-		 *   - `{ allowed: true, hold }`: reserved and recorded (`hold` as `recordHold` stores it);
+		 *   - `{ allowed: true, hold }`: reserved and recorded (`hold` as the record stores it);
 		 *   - `{ allowed: false, reason: "dollar-cap", ledger, window, reservedMicros, capMicros, stranded: 0 }`: the first
 		 *     window the amount would take over its cap, and the total it would have reached. Nothing was written, so
 		 *     nothing is given back and nothing is stranded;
@@ -315,7 +287,11 @@ export function makeRunBudgetLedger({ redis, now = Date.now, ttlMs = RUN_BUDGET_
 		 *     script on the same connection if the script ran at all, and gives `hold` back in its windows in the same step
 		 *     only if it finds the hold held (issue #1156). "not-held" means the script never ran (or someone else finished
 		 *     the hold), and nothing is given back.
-		 * An amount of 0 reserves in no window and records the zero hold, as `reserveDollars` and `recordHold` did.
+		 * An amount of 0, or `ledgers` with no active window, reserves in no window and records the hold alone.
+		 *
+		 * THE ONE WAY A HOLD IS RECORDED (issue #1181): the ledger has no method that records a hold its caller reserved
+		 * itself, since a caller that dies between such a reserve and its record leaves a reservation no record names, the
+		 * gap issue #1149 closed.
 		 */
 		async reserveHold(runId, seq, { ledgers, amountMicros, now = new Date() } = {}) {
 			if (!isSeq(seq)) return { error: "bad-seq" };

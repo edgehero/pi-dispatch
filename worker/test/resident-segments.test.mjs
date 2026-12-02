@@ -211,7 +211,7 @@ test("live Valkey: no verified line settles at the reservation as settled-crashe
 	const ledger = makeRunBudgetLedger({ redis, keyPrefix: RESIDENT_BUDGET_PREFIX, now: () => T });
 	touched.add(residentBudgetKey(r2.name, "2026-11-28"));
 	await ledger.nextSeq(`${r2.name}:2026-11-28`);
-	await ledger.recordHold(`${r2.name}:2026-11-28`, 1, { amountMicros: 5, keys: [] });
+	await ledger.reserveHold(`${r2.name}:2026-11-28`, 1, { ledgers: [], amountMicros: 5, now: new Date(T) });
 	await addResidentBudgetDay(redis, r2.name, "2026-11-28");
 	const walked = await segs2.walk(r2.name);
 	assert.deepEqual(walked.settled.map((s) => s.day), ["2026-11-28", "2026-11-30"], "every listed day's held hold is floored by the walk, today's included");

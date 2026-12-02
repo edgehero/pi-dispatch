@@ -343,7 +343,7 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 			const inputs = dollarInputs(entry) ?? {};
 			const ledgers = dollarLedgers(inputs.caps ?? null, { scope: inputs.scope ?? null, project: inputs.project ?? null, other: inputs.other ?? null, models: inputs.models ?? [] });
 			// Issue #1149: reserved and recorded in one script, so no crash leaves a reservation that no record names; a crash
-			// between `reserveDollars` and `recordHold` did, and every settle path (the walk included) starts from a record.
+			// between a reserve and a separate record did, and every settle path (the walk included) starts from a record.
 			const reservation = await ledger.reserveHold(id, seq, { ledgers, amountMicros: remaining, now: new Date(t) });
 			if (typeof reservation?.allowed !== "boolean") {
 				// Issue #1163: more windows than a record takes, nothing reserved: its own word, since asking again meets it again.
