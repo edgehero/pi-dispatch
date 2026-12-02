@@ -427,3 +427,34 @@ test("createFleetReader's progressOfRun hands the record on: its recoveryOf pick
     await reader.dispose();
   }
 });
+
+test("#1201: readToolLog reads the contract's shape, re-checks every field, and never throws", async () => {
+  const { readToolLog, parseToolLog } = await import("../src/read-model.mjs");
+  const { toolLogKeyFor } = await import("@edgehero/pi-dispatch/run-tool-log");
+  const store = new Map();
+  const redis = { get: async (k) => (store.has(k) ? store.get(k) : null) };
+  const calls = Array.from({ length: 12 }, (_, i) => ({ tool: i === 0 ? "bad tool!" : "bash", line: i === 1 ? "x".repeat(5000) : `step ${i}`, error: "boom", at: i === 2 ? -5 : 1000 + i }));
+  store.set(toolLogKeyFor("gh-1"), JSON.stringify({ v: 1, failed: 12, calls }));
+  const got = await readToolLog(redis, "gh-1");
+  assert.equal(got.failed, 12);
+  assert.equal(got.calls.length, 10, "the newest ten");
+  assert.equal(got.calls[0].line, "step 2");
+  assert.equal(got.calls[0].at, null, "a time that is not one");
+  assert.deepEqual(await readToolLog(redis, "gh-none"), { absent: true });
+  store.set(toolLogKeyFor("gh-2"), "not json");
+  assert.equal(typeof (await readToolLog(redis, "gh-2")).invalid, "string");
+  store.set(toolLogKeyFor("gh-3"), JSON.stringify({ v: 2, failed: 0, calls: [] }));
+  assert.equal(typeof (await readToolLog(redis, "gh-3")).invalid, "string", "a version it does not read");
+  assert.equal(typeof (await readToolLog(redis, "bad id!")).invalid, "string");
+  assert.equal(typeof (await readToolLog(null, "gh-1")).unreachable, "string");
+  const dead = { get: async () => { throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.9:6379"), { code: "ECONNREFUSED" }); } };
+  const failure = await readToolLog(dead, "gh-1");
+  assert.equal(failure.unreachable, "the tool log could not be read (ECONNREFUSED)");
+  const hung = { get: () => new Promise(() => {}) };
+  assert.match((await readToolLog(hung, "gh-1", { timeoutMs: 20 })).unreachable, /timed out/);
+  const parsed = parseToolLog(JSON.stringify({ v: 1, failed: 1, calls: [{ tool: "bash", line: "a\u{1F600}".repeat(600), error: 7, at: 5 }, null, "x"] }));
+  assert.equal(parsed.calls.length, 1, "a call that is not an object is left out");
+  assert.ok(parsed.calls[0].line.length <= 1024, "a line read no longer than its bound");
+  assert.equal(parsed.calls[0].error, null);
+  assert.equal(parseToolLog(JSON.stringify({ v: 1, failed: 0, calls: [{ tool: "bash", line: "l", error: "e", at: 1 }] })).failed, 1, "the count is never below the calls held");
+});

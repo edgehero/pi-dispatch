@@ -15349,7 +15349,11 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     `TOKENS_UNUSABLE` while the tokens file cannot be used.
   - **What it never holds**: a record's free text (`why`, a failure reason), a Job's `.data`, transcript text, or a
     session key (it names a directory of unredacted transcript; a host-local fork re-derives it,
-    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). `run.loaded` holds the names and
+    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-03 (#1201):
+    an OPERATOR's document alone adds `toolLog`, the run's tool log (`INT-RUN-TOOL-LOG-KEY`): `{ "failed", "calls": [ {
+    "tool", "line", "error", "at" } ] }`, `{ "failed": 0, "calls": [] }` when the key keeps none, or null when it could
+    not be read. A call's line and error are the model's and its tools' words, as transcript text is, so a viewer's
+    document and an agent's carry no `toolLog` key at all, and theirs is otherwise unchanged. `run.loaded` holds the names and
     versions of what the deployment staged and configured, the names of the tools those brought (held to a shape, `INT-RUN-HISTORY-FILE-CONTRACT`'s
     residual), closed words and counts.
   - **Stability**: `version` is `RUN_API_VERSION` (1); keys are only ever added within it.
@@ -15782,6 +15786,39 @@ constants are the worker's, exported from `@edgehero/pi-dispatch/run-progress` (
   lists stay free of model text (`INT-CONSOLE-STATE-API`). The full snapshot, phase names included, is read for an
   operator's surface alone (the run page, the panel's ACTIVE row).
 - **Acceptance**: `REQ-RUN-PROGRESS` (a) to (c) and (g).
+
+## INT-RUN-TOOL-LOG-KEY
+
+**worker → Valkey → the read model (the console's run page and an operator's `/api/run`).** One Valkey string per run
+holding its last failed tool calls, kept for as long as its record is listed (issue #1201, `DES-RUN-TOOL-LOG`). The
+worker is its only writer; the read model its only reader. The constants are the worker's, exported from
+`@edgehero/pi-dispatch/run-tool-log` (`TOOL_LOG_KEY_PREFIX`, `toolLogKeyFor`, `TOOL_LOG_VERSION`, `TOOL_LOG_FAILED_MAX`,
+`TOOL_LOG_CALL_MAX_BYTES`, `TOOL_LOG_LINE_MAX`, `TOOL_LOG_ERROR_MAX`, `TOOL_LOG_OPEN_MAX`, `TOOL_LOG_ID_MAX`).
+
+- **Key**: `run:tools:<sanitized job id>`, the id the live stream's key uses (`INT-LIVE-TRANSCRIPT-STREAM`), through
+  `sanitizeJobId`.
+- **Value**: JSON, `{ "v": 1, "failed": <n>, "calls": [ { "tool", "line", "error", "at" } ] }`. `failed` counts every
+  failed call the attempt made; `calls` holds the newest `TOOL_LOG_FAILED_MAX` (10) of them, oldest first. A call's
+  `tool` is in the live stream's charset (`LIVE_TOOL_RE`), else `?`, also when redaction would change it; `line` its
+  short line (`lineOf`, as the stream's `line`) or null; `error` its result's text, its head and tail
+  (`headAndTail`), or null; `at` the result's time in ms. Each text is redacted whole before any cut, then escaped
+  and cut; each call is at most `TOOL_LOG_CALL_MAX_BYTES` (1,024) UTF-8 bytes as JSON, its error cut to 200 code points
+  first and then its line until it fits. A failed call is a `toolResult` pi marked `isError`, paired with its call by
+  pi's id.
+- **Writes**: once per attempt, at its end, inside the live transcript opener's finish and beside the progress sink's
+  (`writeToolLog`): `SET <key> <json> PX <ttl>` when the attempt kept a failed call, else `DEL <key>`, so the key holds
+  the latest attempt's, as the stream does. The TTL is the run mirror's window (`mirrorWindowMs(PI_LOG_RETENTION_DAYS)`,
+  at most 92 days). Only while the live transcript is on: with `PI_LIVE_TRANSCRIPTS=0` nothing is kept and the key is
+  never written. Bounded at 1 s; a failure is logged as `run_tool_log_write_failed` with the job id alone.
+- **Reading** (`admin/src/read-model.mjs`): `readToolLog(redis, jobId, { timeoutMs })` returns `{ failed, calls }`,
+  `{ absent: true }`, `{ invalid }` or `{ unreachable }`, never throwing; `parseToolLog` rebuilds every call by name,
+  re-checking each field (a `tool` outside the charset `?`, a text cut to 1,024 UTF-16 units, an `at` that is not a time
+  null, at most 10 calls), since the words came from a session file the agent could write. The fleet reader's
+  `toolLog(jobId)` runs it on its own client.
+- **Who reads it**: an operator alone, on the run page once the live transcript is gone and in `/api/run`'s `toolLog`
+  (`INT-CONSOLE-STATE-API`). A viewer's and an agent's page data never hold it.
+- **Advisory**: display only. It feeds no classification, budget, retry or outcome; the record keeps its count
+  (`progress.failed`) and nothing of its words.
 
 ## INT-FORGE-TERMINAL-RECEIPT
 
@@ -17784,6 +17821,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1201) | **NEW `INT-RUN-TOOL-LOG-KEY`**: `run:tools:<id>`, a run's newest ten failed tool calls (tool, short line, error's head and tail, time), each at most 1 KiB, written at an attempt's end with the run mirror's lifetime while the live transcript is on, read by the console for an operator alone. **`INT-CONSOLE-STATE-API` AMENDED**, its `/api/run` bullet: an operator's document adds `toolLog`; a viewer's and an agent's carry no such key. |
 | 2026-12-03 (#1201) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its transcript stream: the JSON entry gains `call`, `line` and `ms`, rebuilt by name; the HTML entry carries the call token, a call's short line, an outcome and a result slot, and a result's error mark and duration, for the run page to draw a call with its result. |
 | 2026-12-03 (#1201) | **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED**: a `tool-call` and its `tool-result` carry `call`, a token of pi's call id, so a reader draws a result with its call; a `tool-call` carries `line`, its short line (the command, the path, the pattern, the MCP server and tool); a long tool text keeps its head and its tail with how much was left out between; a `tool-result` carries `ms`, how long the tool ran. The key, the kinds, the caps, the TTLs and the text limit are UNCHANGED, checked. |
 | 2026-12-02 (#1188) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its Admission bullet: the page closes its stream on `pagehide`, since a page the browser kept for back and forward held a stream request still in flight as it left open, and its slot with it, so the next page could meet `429`. Admission, the limits and the events are unchanged. **Code evidence**: admin/src/console/script.mjs -> the `pagehide` listener; admin/test/console-client-states.test.mjs; .github/scripts/console-sandboxes-browser.mjs -> the keeper's wait. |

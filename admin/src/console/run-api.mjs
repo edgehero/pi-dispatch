@@ -613,7 +613,25 @@ export async function getRun(ctx) {
   // Issue #998: the declared variable's name is an operator's, as every secret name a run page shows; a viewer keeps the word.
   const credential = got.doc.run?.mainCredential;
   if (ctx.session?.role !== "operator" && credential?.variable !== undefined) return ctx.json(200, { ...got.doc, run: { ...got.doc.run, mainCredential: { source: credential.source } } });
+  // Issue #1201: the run's last failed tool calls, an operator's alone (the model's and its tools' words).
+  if (ctx.session?.role === "operator") return ctx.json(200, { ...got.doc, toolLog: await toolLogOf(fleet, got.doc.run?.id ?? null) });
   return ctx.json(200, got.doc);
+}
+
+/**
+ * Issue #1201 (`INT-CONSOLE-STATE-API`, `/api/run`): a run's tool log as the operator's document carries it,
+ * `{ failed, calls: [{ tool, line, error, at }] }` (`{ failed: 0, calls: [] }` when the key keeps none), or null when it
+ * could not be read or this fleet reader has none. Never throws.
+ */
+async function toolLogOf(fleet, id) {
+  if (typeof fleet?.toolLog !== "function" || typeof id !== "string" || !RUN_ID_RE.test(id)) return null;
+  try {
+    const got = await fleet.toolLog(id);
+    if (Array.isArray(got?.calls)) return { failed: got.failed, calls: got.calls.map((c) => ({ tool: c.tool, line: c.line, error: c.error, at: c.at })) };
+    return got?.absent === true ? { failed: 0, calls: [] } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

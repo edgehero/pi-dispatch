@@ -208,6 +208,7 @@ const KEY_FAMILIES = new Map([
 	["run:held:*", [["worker/src/held-replies.mjs", "`run:held:"]]],
 	["run:live:*", [["worker/src/live-transcript.mjs", '"run:live:"']]],
 	["run:progress:*", [["worker/src/run-progress.mjs", '"run:progress:"']]],
+	["run:tools:*", [["worker/src/run-tool-log.mjs", '"run:tools:"']]],
 	["wait:*", [["worker/src/wait-state.mjs", '"wait:held"'], ["worker/src/fleet-lease.mjs", "`wait:check:"]]],
 	["defer:job:*", [["worker/src/defer-reasons.mjs", '"defer:job:"']]],
 	["cancel:*", [["worker/src/cancel-state.mjs", "`cancel:req:"]]],

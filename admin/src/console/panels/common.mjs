@@ -654,6 +654,9 @@ const PAGE_UNREAD = Object.freeze({
     if (operator && shellsShort(d) === "unread") return true;
     if (refused) return operator && (d.snapshot === null || unreached(d.snapshot?.doctor) || windowUnread(d.runsWindow));
     if ([d.transcript, d.chat, d.chatAnswer].some(unreached) || d.chatAnswer?.unread === true || d.chat?.says === CHAT_REFUSALS.parkedUnknown) return true;
+    // Issue #1201: the run's tool log, which an operator's Live transcript card says it could not read once the stream
+    // is gone (run.mjs `failedCallsKept`); a viewer's and an agent's page never read it.
+    if (operator && d.transcript?.exists === false && unreached(d.toolLog)) return true;
     // The progress key is the page's only source of progress while there is no record; with one, the card draws the
     // record's. The hosts' doctor runs are no mark here: the card that holds a run against them says which other
     // hosts lack what it loaded, and says nothing of hosts it could not ask.

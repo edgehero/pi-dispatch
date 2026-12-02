@@ -685,7 +685,7 @@ export const PAGE_READS = Object.freeze({
   "zero-touch": ["parkedCount"],
   overview: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
-  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts"],
+  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog"],
   parked: ["snapshot", "parkedChecks", "questionChoices"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
@@ -1284,6 +1284,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       }
     }
   };
+  // Issue #1201: the run's tool log, its last failed calls kept beside the record, read for an OPERATOR alone: a call's
+  // line and error are the model's and its tools' words, as the live transcript's are. A viewer's and an agent's page
+  // data never holds it.
+  const toolLogRead = async () => {
+    if (reads.includes("toolLog") && who?.role === "operator" && typeof deps.fleet?.toolLog === "function") {
+      try {
+        const got = await asked(() => deps.fleet.toolLog(q.id));
+        data.toolLog = got !== null && typeof got === "object" && Array.isArray(got.calls) ? got : got?.absent === true ? { absent: true } : { unreachable: true };
+      } catch {
+        data.toolLog = { unreachable: true };
+      }
+    }
+  };
   const progressRead = async () => {
     if (reads.includes("progress") && typeof deps.fleet?.progress === "function") {
       // Issue #644: the run's progress snapshot, WHOLE (its phase names and note included), read once for both roles as
@@ -1624,7 +1637,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     watchRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, toolLogRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the

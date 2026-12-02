@@ -110,6 +110,7 @@ import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, progressKeyFor } from "@edgehero/pi-dispatch/run-progress";
+import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest, readStagedSkills } from "@edgehero/pi-dispatch/packages";
@@ -6864,6 +6865,11 @@ export function createFleetReader(
     async progressFor(jobIds) {
       return readProgressMany(redis, jobIds, { timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
+    // A run's tool log (issue #1201): its last failed calls, kept beside the record, for an operator's surface alone.
+    // Never throws.
+    async toolLog(jobId) {
+      return readToolLog(redis, jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
     // The run page's progress (issue #662): the key read by the job's RUN id, and whether this attempt's run continues as
     // a recovery job (`readRunProgress`). Never throws.
     async progressOfRun(jobId, record = null) {
@@ -8787,6 +8793,50 @@ export const isProgressSnapshot = (got) => isPlainObject(got) && got.v === 1;
  * write), `{ invalid }` for a key that is not the contract's or a job id outside the run-id charset (checked before the
  * key is built), or `{ unreachable }` (an error code at most, never the error's text). One GET, bounded. Never throws.
  */
+/**
+ * A run's tool log (issue #1201, `INT-RUN-TOOL-LOG-KEY`): the last failed tool calls the worker kept beside the record,
+ * `{ failed, calls: [{ tool, line, error, at }] }`, `{ absent: true }` when the key holds none, `{ invalid }` for a value
+ * that is not the contract's, or `{ unreachable }`. An OPERATOR's: a call's line and error are the model's and its tools'
+ * words, as the live transcript's are, and only an operator's surface draws them. Every field is re-checked here: the
+ * key is the worker's to write but its words came from a session file the agent could write. Never throws.
+ */
+export async function readToolLog(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {
+  if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: "a run id is letters, digits and . _ : -, at most 200 characters" };
+  if (!redis) return { unreachable: "no Valkey client" };
+  const ms = Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : PROGRESS_TIMEOUT_MS;
+  try {
+    const raw = await withTimeout(redis.get(toolLogKeyFor(jobId)), ms, Symbol.for("tool-log-timeout"));
+    if (raw === Symbol.for("tool-log-timeout")) return { unreachable: "timed out reaching the tool log" };
+    if (raw === null || raw === undefined) return { absent: true };
+    return parseToolLog(raw);
+  } catch (err) {
+    const code = typeof err?.code === "string" && TRANSCRIPT_ERROR_CODE_RE.test(err.code) ? err.code : null;
+    return { unreachable: code ? `the tool log could not be read (${code})` : "the tool log could not be read" };
+  }
+}
+
+/** The most UTF-16 units a kept call's text is read as: its 1 KiB bound, which no code point exceeds in units. */
+const TOOL_LOG_TEXT_UNITS = TOOL_LOG_CALL_MAX_BYTES;
+
+/** A tool log value as the contract's shape, or `{ invalid }`: each call rebuilt by name, its texts cut to their bound. */
+export function parseToolLog(raw) {
+  let v;
+  try {
+    v = typeof raw === "string" && raw.length <= 64 * 1024 ? JSON.parse(raw) : null;
+  } catch {
+    v = null;
+  }
+  if (v === null || typeof v !== "object" || Array.isArray(v) || v.v !== TOOL_LOG_VERSION || !Number.isSafeInteger(v.failed) || v.failed < 0 || !Array.isArray(v.calls)) return { invalid: "the tool log is not the shape this console reads" };
+  const text = (t) => (typeof t === "string" && t !== "" ? dropLoneHighSurrogate(t.slice(0, TOOL_LOG_TEXT_UNITS)) : null);
+  const calls = v.calls.slice(-TOOL_LOG_FAILED_MAX).filter((c) => c !== null && typeof c === "object" && !Array.isArray(c)).map((c) => ({
+    tool: typeof c.tool === "string" && LIVE_TOOL_RE.test(c.tool) ? c.tool : "?",
+    line: text(c.line),
+    error: text(c.error),
+    at: Number.isSafeInteger(c.at) && c.at >= 0 && c.at <= 8.64e15 ? c.at : null,
+  }));
+  return { failed: Math.max(v.failed, calls.length), calls };
+}
+
 export async function readProgress(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: "a run id is letters, digits and . _ : -, at most 200 characters" };
   if (!redis) return { unreachable: "no Valkey client" };

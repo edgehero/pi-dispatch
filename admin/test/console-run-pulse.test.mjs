@@ -141,3 +141,38 @@ test("queued jobs claim no sandbox and an unread live venue is unknown rather th
   assert.doesNotMatch(running, /could not/);
   assert.doesNotMatch(running, /local run from before|Kept on|Who holds the credentials/);
 });
+
+test("#1201: once the transcript is gone an operator's page lists the failed tool calls kept beside the record, escaped; a viewer's lists none", () => {
+  const rec = { jobId: "gh-1201", outcome: "failed", host: "mini", startedAt: "2026-12-03T10:00:00.000Z", endedAt: "2026-12-03T10:05:00.000Z" };
+  const toolLog = { failed: 12, calls: [{ tool: "bash", line: "npm test <b>x</b>", error: "FAIL\n<script>alert(1)</script>", at: Date.UTC(2026, 11, 3, 10, 4) }, { tool: "?", line: null, error: null, at: null }] };
+  const view = (role, transcript) => ({ role, query: { id: "gh-1201" }, data: { run: { record: rec }, transcript, toolLog: role === "operator" ? toolLog : undefined } });
+  const gone = String(runTranscriptState(view("operator", { exists: false })));
+  assert.match(gone, /<b>Failed tool calls\.<\/b> Kept with the run after its transcript: the last 2 of 12\./);
+  assert.match(gone, /<p class="tx__line">npm test &lt;b&gt;x&lt;\/b&gt;<\/p>/);
+  assert.match(gone, /<pre>FAIL\n&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/pre>/);
+  assert.match(gone, /Its error was not kept\./);
+  assert.doesNotMatch(gone, /<script>/);
+  assert.doesNotMatch(String(runTranscriptState(view("operator", { exists: true, ended: true }))), /Failed tool calls/, "while the stream lives, the transcript says it");
+  assert.doesNotMatch(String(runTranscriptState(view("viewer", { exists: false }))), /Failed tool calls|npm test/);
+  const unread = { role: "operator", query: { id: "gh-1201" }, data: { run: { record: rec }, transcript: { exists: false }, toolLog: { unreachable: true } } };
+  assert.match(String(runTranscriptState(unread)), /Its failed tool calls could not be read\./);
+  const none = { role: "operator", query: { id: "gh-1201" }, data: { run: { record: rec }, transcript: { exists: false }, toolLog: { absent: true } } };
+  assert.doesNotMatch(String(runTranscriptState(none)), /failed tool calls/i);
+});
+
+test("#1201: the run page reads the tool log for an operator alone; a viewer's and an agent's page data never hold it", async () => {
+  const asked = [];
+  const fleet = { runById: async () => ({ record: record() }), toolLog: async (id) => { asked.push(id); return { failed: 1, calls: [{ tool: "bash", line: "npm test", error: "boom", at: AT }] }; } };
+  const op = await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { role: "operator" });
+  assert.deepEqual(op.toolLog.calls.map((c) => c.line), ["npm test"]);
+  assert.deepEqual(asked, ["gh-pulse"]);
+  for (const role of ["viewer", "agent"]) {
+    const data = await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { role });
+    assert.equal(Object.hasOwn(data, "toolLog"), false, role);
+  }
+  assert.equal(asked.length, 1, "never read for them at all");
+  fleet.toolLog = async () => { throw new Error("down"); };
+  assert.deepEqual((await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { role: "operator" })).toolLog, { unreachable: true });
+  fleet.toolLog = async () => ({ absent: true });
+  assert.deepEqual((await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { role: "operator" })).toolLog, { absent: true });
+});

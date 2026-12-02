@@ -70,6 +70,7 @@
     "./history-reader": "./src/history-reader.mjs",
     "./artifacts-channel": "./src/artifacts-channel.mjs",
     "./run-progress": "./src/run-progress.mjs",
+    "./run-tool-log": "./src/run-tool-log.mjs",
     "./reserve-estimate": "./src/reserve-estimate.mjs",
     "./endpoint-status": "./src/endpoint-status.mjs",
     "./model-endpoints": "./src/model-endpoints.mjs",

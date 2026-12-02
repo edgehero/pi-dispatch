@@ -39,6 +39,7 @@ import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-intern
 import { ARTIFACT_DROP_REASONS, ARTIFACT_DROP_TEXT, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { changesOffered, plural, SEC, MIN, cell, ageText, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, parkedAnswerForm, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
@@ -1201,7 +1202,21 @@ export function runTranscriptState(view) {
   const meta = view.data?.transcript;
   const r = recordOf(view);
   const state = meta?.exists ? meta.ended ? `Ended (${outcomeWord(r?.outcome ?? meta.outcome, recordReason(r)).word ?? r?.outcome ?? meta.outcome ?? "unknown"}); kept 24 hours after the end.` : `Streamed from ${r?.host ?? view.data?.activeRun?.host ?? "the worker"} as it happens.` : meta?.unreachable ? TRANSCRIPT_UNREAD_TEXT : r ? transcriptAbsentText(r) : "Waiting for the run's live transcript. It attaches here when it starts.";
-  return titled("Live transcript", html`<p data-transcript-status role="status" aria-live="polite">${state}</p>`);
+  return titled("Live transcript", html`<p data-transcript-status role="status" aria-live="polite">${state}</p>${meta?.exists ? null : failedCallsKept(view)}`);
+}
+
+/**
+ * Issue #1201: the run's last failed tool calls, kept beside the record (`INT-RUN-TOOL-LOG-KEY`), for an operator once
+ * the live transcript is gone, so a run page next week still says which call failed and what it asked. Each call's tool,
+ * its short line and its error's head and tail, escaped, and when it failed. Nothing for a viewer or an agent, whose page
+ * data never holds it, and nothing when the log keeps no call.
+ */
+function failedCallsKept(view) {
+  const log = view.role === "operator" ? view.data?.toolLog : null;
+  if (log?.unreachable) return html`<p class="muted">Its failed tool calls could not be read.</p>`;
+  if (!Array.isArray(log?.calls) || log.calls.length === 0) return null;
+  const more = log.failed > log.calls.length ? ` of ${log.failed}` : "";
+  return html`<p><b>Failed tool calls.</b> Kept with the run after its transcript: the last ${log.calls.length}${more}.</p><ol class="tx run-failed-calls">${log.calls.map((c) => html`<li class="tx__e tx__e--error"><span class="tx__k">${ui.icon("failed", { size: "sm" })}tool call <span class="code">${c.tool}</span></span><div class="tx__b">${c.line ? html`<p class="tx__line">${c.line}</p>` : null}${c.error ? html`<pre>${preText(c.error)}</pre>` : html`<p class="muted">Its error was not kept.</p>`}</div>${Number.isSafeInteger(c.at) ? html`<span class="tx__t">${timeHtml(c.at)}</span>` : null}</li>`)}</ol>`;
 }
 
 export function runTerminal(view) {
