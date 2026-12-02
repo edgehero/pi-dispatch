@@ -15575,8 +15575,8 @@ holding a redacted, compact copy of its pi transcript (issue #643, `DES-LIVE-TRA
 `REQ-LIVE-TRANSCRIPT`). The worker is its only writer; the read model is its only reader. The constants are the
 worker's, exported from `@edgehero/pi-dispatch/live-transcript` (`liveKeyFor`, `LIVE_KEY_PREFIX`,
 `LIVE_MAX_ENTRIES`, `LIVE_TTL_LIVE_MS`, `LIVE_TTL_ENDED_MS`, `LIVE_KINDS`, `LIVE_OUTCOMES`, `LIVE_TEXT_MAX`,
-`LIVE_ASSISTANT_TEXT_MAX`, `LIVE_LINE_MAX_BYTES`, `LIVE_TOOL_RE`, `UNPARSEABLE_NOTE`), so the reader and the
-publisher cannot drift.
+`LIVE_ASSISTANT_TEXT_MAX`, `LIVE_LINE_MAX_BYTES`, `LIVE_TOOL_RE`, `UNPARSEABLE_NOTE`, and since #1201 `LIVE_CALL_RE`,
+`LIVE_CALL_ID_MAX`, `LIVE_LINE_MAX`, `LIVE_TOOL_HEAD`, `LIVE_MS_MAX`), so the reader and the publisher cannot drift.
 
 - **Key**: `run:live:<sanitized job id>`, the queue's job id through `sanitizeJobId`, the sanitizer the run mirror
   uses for `runs:rec:`. Since issue #645 the id is the RUN id (`runIdOf`), so a recovery job `<runId>.r<n>` writes its
@@ -15592,6 +15592,9 @@ publisher cannot drift.
   error      "1" on a tool-result pi marked isError; absent otherwise
   truncated  "1" when text was cut; absent otherwise
   outcome    on end only: completed | policy | failed | unknown; never free text
+  call       on tool-call and tool-result only (#1201): [0-9a-f]{16}, the call's token; absent when pi wrote no usable id
+  line       on tool-call only (#1201): the call's short line, redacted, escaped, cut to 200 code points; absent when none
+  ms         on tool-result only (#1201): pi's durationMs, 0 to 604800000, decimal; absent when the tool never ran
   ```
 - **Kinds**: `user`, `assistant`, `tool-call`, `tool-result`, `compaction` and `note` are the transcript. One
   assistant message is one `assistant` entry for its text (omitted when blank) and one `tool-call` per call, whose
@@ -15652,6 +15655,23 @@ publisher cannot drift.
   bounded at 2 s.
 - **Acceptance**: `REQ-LIVE-TRANSCRIPT` (b) to (e).
 
+- **AMENDED 2026-12-03 (#1201), a call and its result, a short line, and a long tool text's head and tail.** (1) `call`:
+  a `tool-call` and the `tool-result` that answers it carry the same token, the first 16 hex characters of the SHA-256 of
+  pi's call id (`toolCall.id`, `toolResult.toolCallId`; `callToken`). Never the id itself, which a provider writes; an id
+  that is not a non-empty string of at most `LIVE_CALL_ID_MAX` (128, run-progress.mjs's `PROGRESS_ID_MAX`) units gives no
+  `call`. A reader pairs a result with its call by it, and a reader one version behind ignores it. (2) `line`: a
+  `tool-call`'s short line from its parsed arguments (`lineOf`): `bash` its command, `read`, `edit`, `write` and `ls`
+  the `path`, `grep` and `find` the pattern and the path, a direct MCP tool (`mcp__<server>__<tool>`) its server and
+  tool, `codemode` its code; none for any other tool or a missing field. The field is redacted WHOLE, then its first line
+  that holds more than spaces is taken, with how many lines follow (`shortLineOf`), then it is escaped and cut to
+  `LIVE_LINE_MAX` (200) code points, so a secret of several lines is caught whole.
+  (3) Head and tail: a `tool-call`'s or a `tool-result`'s `text` over `LIVE_TEXT_MAX` keeps its first `LIVE_TOOL_HEAD`
+  (3,072) code points, then `\n[... <n> characters left out ...]\n`, then its last code points up to the limit, with
+  `truncated: "1"`; the whole text is still redacted before either part is taken. Every other kind keeps its head as
+  before. (4) `ms`: a `tool-result`'s duration, pi's `durationMs`, which pi sets only when the tool ran (a result
+  refused before it ran has none), at most `LIVE_MS_MAX` (seven days); timestamps are not a duration, since pi saves a
+  parallel batch's results together. UNCHANGED, checked: the key, `LIVE_KINDS`, the caps, the TTLs, the outcome vocabulary and `text`'s limit. Tests:
+  `worker/test/live-transcript.test.mjs`.
 - **AMENDED 2026-10-28 (#747), `steer`.** `LIVE_KINDS` includes `steer` for a delivered custom message whose
   `customType` is exactly `pi-dispatch-inbox`; its text remains the redacted delivered message with attribution.
   The ack details never leave the publisher. Consumers that do not recognize `steer` render it as a note, just as
@@ -17759,6 +17779,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1201) | **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED**: a `tool-call` and its `tool-result` carry `call`, a token of pi's call id, so a reader draws a result with its call; a `tool-call` carries `line`, its short line (the command, the path, the pattern, the MCP server and tool); a long tool text keeps its head and its tail with how much was left out between; a `tool-result` carries `ms`, how long the tool ran. The key, the kinds, the caps, the TTLs and the text limit are UNCHANGED, checked. |
 | 2026-12-02 (#1188) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its Admission bullet: the page closes its stream on `pagehide`, since a page the browser kept for back and forward held a stream request still in flight as it left open, and its slot with it, so the next page could meet `429`. Admission, the limits and the events are unchanged. **Code evidence**: admin/src/console/script.mjs -> the `pagehide` listener; admin/test/console-client-states.test.mjs; .github/scripts/console-sandboxes-browser.mjs -> the keeper's wait. |
 | 2026-12-02 (#1181) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `recordHold` REMOVED, since no worker path called it after #1149 and a caller that reserves first and records second reopens #1149's gap; `reserveHold` is the one way a hold is recorded, a hold with no window recorded alone; the `reserveHold` and key-bound bullets no longer lean on it. The hash's fields, states, keys and TTL are unchanged. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold` (`RECORD_SCRIPT` and `recordHold` gone). |
 | 2026-12-02 (#1179) | **`INT-CONTAINER-RUNTIME-CONTRACT` CORRECTED**, its `subscriptionRoles` row: until #1179 the backend registry passed the preflight the job alone, so the row never refused on a real worker; the venue's preflight now gets the pickup's `subscriptionAuthRequired`. The row, its reason and its place are unchanged. **Code evidence**: worker/src/backend-registry.mjs -> `makeBackendRegistry`; worker/src/processor.mjs -> the image preflight call. |

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants as fsConstants, lstatSync as fsLstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { lstat as fsLstat, open as fsOpen } from "node:fs/promises";
 import { join } from "node:path";
@@ -46,6 +47,23 @@ export const LIVE_ASSISTANT_TEXT_MAX = 8192;
 export const LIVE_LINE_MAX_BYTES = 1024 * 1024;
 /** The `tool` charset; anything else is published as `?`. */
 export const LIVE_TOOL_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+/**
+ * Issue #1201: the `call` a `tool-call` and its `tool-result` both carry, so a reader can draw a result with the call it
+ * answers. The first 16 hex characters of the SHA-256 of pi's own call id (`toolCall.id`, `toolResult.toolCallId`), never
+ * the id itself: a provider writes the id, so it is held to a closed token, and a forged megabyte id costs one hash.
+ */
+export const LIVE_CALL_RE = /^[0-9a-f]{16}$/;
+/** The longest pi call id given a token, in UTF-16 units: run-progress.mjs's `PROGRESS_ID_MAX`, for its reason. A test holds the two equal. */
+export const LIVE_CALL_ID_MAX = 128;
+/** Issue #1201: the largest `ms` a tool result carries, pi's `durationMs`: seven days, past any job's limit. */
+export const LIVE_MS_MAX = 7 * 24 * 60 * 60 * 1000;
+/** Issue #1201: the most code points a tool call's `line` carries, the short line a reader shows before its arguments. */
+export const LIVE_LINE_MAX = 200;
+/**
+ * Issue #1201: of a tool call's or a tool result's text over `LIVE_TEXT_MAX`, the code points kept from its head; the rest
+ * of the limit, less the marker, is its tail. An error often names the end of what was asked, so the end is kept too.
+ */
+export const LIVE_TOOL_HEAD = 3072;
 
 /** The fixed text an unparseable line becomes. Never the raw bytes: the line is agent-written. */
 export const UNPARSEABLE_NOTE = "a transcript line that is not JSON was left out";
@@ -143,6 +161,53 @@ export function headOf(text, points) {
 	return text.slice(0, i);
 }
 
+/** The last `points` code points of `text`, cheaply: `headOf` from the other end, a low surrogate kept with its high one. */
+export function tailOf(text, points) {
+	if (text.length <= points) return text;
+	let i = text.length;
+	let n = 0;
+	while (i > 0 && n < points) {
+		const c = text.charCodeAt(i - 1);
+		i -= c >= 0xdc00 && c <= 0xdfff && i - 2 >= 0 && text.charCodeAt(i - 2) >= 0xd800 && text.charCodeAt(i - 2) <= 0xdbff ? 2 : 1;
+		n += 1;
+	}
+	return text.slice(i);
+}
+
+/** How many code points `text` holds, without building an array of them. */
+function pointsOf(text) {
+	let n = 0;
+	for (let i = 0; i < text.length; i += 1) {
+		const c = text.charCodeAt(i);
+		if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) i += 1;
+		n += 1;
+	}
+	return n;
+}
+
+/** The marker between a cut text's head and its tail; `n` the code points left out. */
+export const cutMarker = (n) => `\n[... ${n} characters left out ...]\n`;
+
+/**
+ * Issue #1201: a REDACTED tool text as at most `max` code points, its head and its tail kept with the marker between, so
+ * the end of a long command or of an error survives the cut. Each part is cut down before it is escaped (as `fieldsOf`
+ * does for a head alone), then escaped, then cut to its share by code points: the head by `clip`, the tail by dropping its
+ * first code points. A text that fits is escaped whole. The count in the marker is the redacted text's code points less
+ * what the two parts show, exact for text without escapes.
+ */
+export function headAndTail(text, max) {
+	const whole = clip(escapeText(headOf(text, 2 * max + 2)), max);
+	if (!whole.truncated) return whole;
+	const headMax = Math.min(LIVE_TOOL_HEAD, max);
+	const room = max - headMax - cutMarker(pointsOf(text)).length;
+	if (room <= 0) return whole;
+	const head = clip(escapeText(headOf(text, 2 * headMax + 2)), headMax).text;
+	const tailPoints = [...escapeText(tailOf(text, 2 * room + 2))];
+	const tail = tailPoints.slice(Math.max(0, tailPoints.length - room)).join("");
+	const left = Math.max(0, pointsOf(text) - pointsOf(head) - pointsOf(tail));
+	return { text: `${head}${cutMarker(left)}${tail}`, truncated: true };
+}
+
 /** Text truncated to `max` code points, without leaving half of an `escapeControls` escape at the cut. */
 export function clip(text, max) {
 	const points = [...text];
@@ -164,8 +229,69 @@ function contentText(content) {
 
 const toolName = (name) => (typeof name === "string" && LIVE_TOOL_RE.test(name) ? name : "?");
 
+/** Issue #1201: a pi call id's token (`LIVE_CALL_RE`), or null for an id that is not a non-empty string of at most `LIVE_CALL_ID_MAX` units. */
+export function callToken(id) {
+	if (typeof id !== "string" || id === "" || id.length > LIVE_CALL_ID_MAX) return null;
+	return createHash("sha256").update(id).digest("hex").slice(0, 16);
+}
+
 /**
- * One pi session entry as the display entries it becomes: `[{ kind, ts, text?, tool?, error? }]`, before redaction.
+ * The first line of `text` that holds more than spaces, with how many lines follow it, or null: a tool call's short line
+ * as shown. Taken from the REDACTED field (`fieldsOf`, run-tool-log.mjs), never before redaction, since the redactor
+ * matches whole values and a secret of several lines would leave its first line standing.
+ */
+export function shortLineOf(text) {
+	if (typeof text !== "string") return null;
+	const lines = text.split(/\r\n|\r|\n/);
+	const at = lines.findIndex((l) => l.trim() !== "");
+	if (at < 0) return null;
+	const rest = lines.slice(at + 1).filter((l) => l.trim() !== "").length;
+	return rest > 0 ? `${lines[at].trim()} (${rest} more ${rest === 1 ? "line" : "lines"})` : lines[at].trim();
+}
+
+const nonEmpty = (v) => (typeof v === "string" && v.trim() !== "" ? v : null);
+/** A direct MCP tool's name, `mcp__<server>__<tool>` (image/runner/src/mcp.mjs), as its server and tool. */
+const MCP_TOOL_RE = /^mcp__([A-Za-z0-9_]+?)__(.+)$/;
+
+/**
+ * Issue #1201: the field a tool call's short line is taken from, WHOLE and before redaction: `fieldsOf` redacts it whole,
+ * then takes its first line (`shortLineOf`), then escapes and cuts it as it does `text`. What a reader shows before the
+ * arguments, so a failed call says at a glance what it asked: `bash` its command, `read`, `edit`, `write` and `ls` the
+ * path, `grep` and `find` the pattern and the path, a direct MCP tool its server and tool, `codemode` its code. Null for any other tool and for arguments that do
+ * not have the field: pi's own tools are the ones named, and any other tool's arguments say what they say.
+ */
+export function lineOf(name, args) {
+	if (typeof name !== "string") return null;
+	const mcp = MCP_TOOL_RE.exec(name);
+	if (mcp) return `${mcp[1]}: ${mcp[2]}`;
+	if (args === null || typeof args !== "object" || Array.isArray(args)) return null;
+	switch (name) {
+		case "bash":
+			return nonEmpty(args.command);
+		case "codemode":
+			return nonEmpty(args.code);
+		case "read":
+		case "edit":
+		case "write":
+		case "ls":
+			return nonEmpty(args.path);
+		case "grep":
+		case "find": {
+			const pattern = nonEmpty(args.pattern);
+			if (pattern === null) return null;
+			const path = nonEmpty(args.path);
+			return path === null ? pattern : `${pattern} in ${path}`;
+		}
+		default:
+			return null;
+	}
+}
+
+/**
+ * One pi session entry as the display entries it becomes: `[{ kind, ts, text?, tool?, error?, call?, line? }]`, before
+ * redaction. Issue #1201: a tool call and its result each carry `call`, the token of pi's call id (`callToken`), where pi
+ * wrote one, a tool call its short line (`lineOf`) where its tool has one, and a result `ms`, pi's `durationMs`, where
+ * the tool ran.
  * Shapes are the pinned pi's (`@earendil-works/pi-coding-agent` dist/core/session-manager.js, and pi-ai's message
  * types): the `session` header, `message` entries with role `user`, `assistant` or `toolResult` (and pi's own
  * `bashExecution`), `custom_message`, `compaction`, `branch_summary`, `model_change`, `thinking_level_change`,
@@ -197,14 +323,20 @@ export function entriesOf(line, ts) {
 						} catch {
 							args = "";
 						}
-						out.push({ kind: "tool-call", ts, tool: toolName(part.name), text: args });
+						const call = callToken(part.id);
+						const line = lineOf(part.name, part.arguments);
+						out.push({ kind: "tool-call", ts, tool: toolName(part.name), text: args, ...(call ? { call } : {}), ...(line ? { line } : {}) });
 					}
 					// The stop reason only when the turn did not end normally, as a token, never the provider's message.
 					if (message.stopReason === "error" || message.stopReason === "aborted") out.push({ kind: "note", ts, text: `the model's turn ended: ${message.stopReason}` });
 					return out;
 				}
-				case "toolResult":
-					return [{ kind: "tool-result", ts, tool: toolName(message.toolName), text: contentText(message.content), ...(message.isError === true ? { error: true } : {}) }];
+				case "toolResult": {
+					const call = callToken(message.toolCallId);
+					// pi's `durationMs`, set only when the tool actually ran (run-progress.mjs says why it is the one honest duration).
+					const ms = Number.isSafeInteger(message.durationMs) && message.durationMs >= 0 && message.durationMs <= LIVE_MS_MAX ? message.durationMs : null;
+					return [{ kind: "tool-result", ts, tool: toolName(message.toolName), text: contentText(message.content), ...(message.isError === true ? { error: true } : {}), ...(call ? { call } : {}), ...(ms !== null ? { ms } : {}) }];
+				}
 				case "bashExecution":
 					return [{ kind: "tool-result", ts, tool: "bash", text: `$ ${typeof message.command === "string" ? message.command : ""}\n${typeof message.output === "string" ? message.output : ""}` }];
 				default:
@@ -367,7 +499,9 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
 	/**
 	 * The flat field list of one entry, every value a string: the text redacted (the WHOLE text, before any cut), then
 	 * cut to a head that cannot shrink below the limit when escaped (`\r\n` becoming `\n` is the only shrink, by half),
-	 * then escaped, then cut by code points. The tool name redacted too, `?` when that changed it. The timestamp the pi
+	 * then escaped, then cut by code points; a tool call's or result's text keeps its head AND its tail (issue #1201,
+	 * `headAndTail`). A tool call's `line` takes the same path to `LIVE_LINE_MAX`, and `call` is written as the token it
+	 * is. The tool name redacted too, `?` when that changed it. The timestamp the pi
 	 * entry's own when it is a sane integer (not negative, not more than a day ahead), else the publish time. Null when
 	 * the redactor threw: that entry is not published at all, never its raw text.
 	 */
@@ -383,13 +517,22 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
 			}
 			if (typeof entry.text === "string") {
 				const max = entry.kind === "assistant" ? LIVE_ASSISTANT_TEXT_MAX : LIVE_TEXT_MAX;
-				const { text, truncated } = clip(escapeText(headOf(String(redact(entry.text)), 2 * max + 2)), max);
+				const redacted = String(redact(entry.text));
+				const toolText = entry.kind === "tool-call" || entry.kind === "tool-result";
+				const { text, truncated } = toolText ? headAndTail(redacted, max) : clip(escapeText(headOf(redacted, 2 * max + 2)), max);
 				fields.push("text", text);
 				if (tool !== undefined) fields.push("tool", tool);
 				if (entry.error === true) fields.push("error", "1");
 				if (truncated) fields.push("truncated", "1");
 			} else if (tool !== undefined) {
 				fields.push("tool", tool);
+			}
+			if ((entry.kind === "tool-call" || entry.kind === "tool-result") && typeof entry.call === "string" && LIVE_CALL_RE.test(entry.call)) fields.push("call", entry.call);
+			if (entry.kind === "tool-result" && Number.isSafeInteger(entry.ms) && entry.ms >= 0 && entry.ms <= LIVE_MS_MAX) fields.push("ms", String(entry.ms));
+			if (entry.kind === "tool-call" && typeof entry.line === "string" && entry.line !== "") {
+				// Redacted WHOLE, then its first line taken, then escaped and cut: a secret of several lines is caught whole.
+				const line = clip(escapeText(headOf(shortLineOf(String(redact(entry.line))) ?? "", 2 * LIVE_LINE_MAX + 2)), LIVE_LINE_MAX).text;
+				if (line !== "") fields.push("line", line);
 			}
 		} catch {
 			return null;
