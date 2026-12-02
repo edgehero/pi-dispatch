@@ -46,6 +46,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SetupReady: "Proposed by #1193: what is ready after setup; its ledger arrives when it is built.",
   StarterGallery: "Proposed by #1193: the starters; its ledger arrives when it is built.",
   StarterApply: "Proposed by #1193: applying a starter in one preview; its ledger arrives when it is built.",
+  DispatcherShadow: "Proposed by #1097: a dispatcher's first build in shadow mode; its ledger arrives when it is built.",
+  DispatcherWorkflow: "Proposed by #789: a dispatcher workflow between fresh step jobs; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {

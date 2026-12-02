@@ -17,7 +17,7 @@ GROUPS = {
     "Access and audit": ["SignIn", "AccessStates", "AuditScreen", "ErrorPage"],
     "Phone": ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
               "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone"],
-    "Planned and proposed": ["DispatchersScreen", "DispatcherScreen"],
+    "Planned and proposed": ["DispatchersScreen", "DispatcherScreen", "DispatcherShadow", "DispatcherWorkflow"],
     "Components": ["Shell", "Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists",
                    "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -54,11 +54,13 @@ STATUS = {
     **{n: (PROPOSED, "#1192. Pinned kept pages on Overview; a page's scripts run in a sealed frame; its buttons open the console's own previews.") for n in ["OverviewPins", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates"]},
     **{n: (PROPOSED, "#1191. The AI SDK with the pi harness under it, one per deployment; opened by setup's model login; its writes follow the console's marks.") for n in ["FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatEngine", "FleetChatConfirm", "FleetChatStates"]},
     **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "StarterGallery", "StarterApply"]},
+    "DispatcherShadow": (PROPOSED, "#1097. Watch sources in, a fresh decision per admitted event, a journal with proof; shadow mode, nothing started."),
+    "DispatcherWorkflow": (PROPOSED, "#789. Waits for a time or an event between fresh, budgeted step jobs; its checkpoint text is never shown."),
     "ModelsScreen": (BUILT, "#780. Scoped roles, fallbacks, cooldowns and retained canaries (#773)."),
     "ModelPoolChecks": (PROPOSED, "#1108. A free key read where the provider has one, a paid one-call check behind its preview otherwise."),
     "WatchScreen": (BUILT, "Built by #735: compact retained source, rule and finding view."), "WatchBoard": (BUILT, "Built by #743: retained trace, classifier totals and operator-adopted inert board; live projections remain future work."),
-    "DispatchersScreen": (PROPOSED, "#776, specs only. A resident decision container for dispatchers and forge starts are rejected; long LLM runs are deferred. Residents for operator code are a separate kind (#1136)."),
-    "DispatcherScreen": (PROPOSED, "#776, specs only. Fresh decision containers and local read-only starts; adopting proposals always needs a person."),
+    "DispatchersScreen": (PROPOSED, "#776, specs only. A resident decision container for dispatchers and forge starts are rejected; long LLM runs are deferred. Residents for operator code are a separate kind (#1136). The first build is #1097, in shadow mode."),
+    "DispatcherScreen": (PROPOSED, "#776, specs only. Fresh decision containers and local read-only starts; adopting proposals always needs a person. The first build is #1097, in shadow mode."),
     # Residents were the first use of DECIDE, then Planned while #1136 was built in five parts; the console is the last.
     # #1167 built the resident page with its living page first (#1164, #1166) and its Pages card (#1162), and the calmer tab.
     "ResidentPage": (BUILT, "Built by PR #1174 (#1167): its living page first (#1164), its questions (#1166) and its Pages card (#1162), the rest one line per kind or folded."),
