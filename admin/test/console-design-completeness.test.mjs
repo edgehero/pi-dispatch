@@ -35,6 +35,9 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ArtifactButtonPreview: "Proposed by #1192: a page's button opening the console's own preview; its ledger arrives when it is built.",
   ArtifactStates: "Proposed by #1192: pinning, the frame's states and the message list; its ledger arrives when it is built.",
   FleetChat: "Proposed by #1191: the fleet chat page; its ledger arrives when it is built.",
+  FleetChatSidebar: "Proposed by #1191: the fleet chat docked on the right of every page; its ledger arrives when it is built.",
+  FleetChatOverlay: "Proposed by #1191: the fleet chat over the page; its ledger arrives when it is built.",
+  FleetChatEngine: "Proposed by #1191: how the fleet chat is built on the AI SDK and pi; its ledger arrives when it is built.",
   FleetChatConfirm: "Proposed by #1191: the console's marks in a chat; its ledger arrives when it is built.",
   FleetChatStates: "Proposed by #1191: the fleet chat as a resident and its states; its ledger arrives when it is built.",
 });
