@@ -250,15 +250,17 @@ export function makeBackendRegistry({ bundles = [], defaultName, blessed = null,
 			const withVerbs = isPausable(bundle) ? { ...args, pause: bundle.pause, unpause: bundle.unpause } : args;
 			return bundle.runContainer(args?.job?.steer === true ? { ...withVerbs, binds: bundle.binds === true } : withVerbs);
 		},
-		imagePreflight: (job) => backendFor(job).imagePreflight(job),
-		egressPreflight: (job) => backendFor(job).egressPreflight(job),
+		// Every argument after the job reaches the venue too (issue #1179): `imagePreflight` once took the job alone, so the
+		// processor's `{ subscriptionAuthRequired }` never reached a preflight and the `subscriptionRoles` row never refused.
+		imagePreflight: (job, ...rest) => backendFor(job).imagePreflight(job, ...rest),
+		egressPreflight: (job, ...rest) => backendFor(job).egressPreflight(job, ...rest),
 		// The OPTIONAL per-venue preflights (issue #354; `bundleGate`, #704 part 3), dispatched through the same
 		// resolution as every required one, so an unregistered name still throws BACKEND_NOT_REGISTERED rather than being waved
 		// through by a default. A venue that carries none gets the answer the processor's own defaults give.
-		observationPreflight: (job) => optionalPreflight(backendFor(job), "observationPreflight", job),
-		jobUserPreflight: (job, opts) => optionalPreflight(backendFor(job), "jobUserPreflight", job, opts),
-		bundleGate: (job, opts) => optionalPreflight(backendFor(job), "bundleGate", job, opts),
-		stopContainer: (name, job) => backendFor(job).stopContainer(name, job),
+		observationPreflight: (job, ...rest) => optionalPreflight(backendFor(job), "observationPreflight", job, ...rest),
+		jobUserPreflight: (job, ...rest) => optionalPreflight(backendFor(job), "jobUserPreflight", job, ...rest),
+		bundleGate: (job, ...rest) => optionalPreflight(backendFor(job), "bundleGate", job, ...rest),
+		stopContainer: (name, job, ...rest) => backendFor(job).stopContainer(name, job, ...rest),
 		// Issue #645: whether this job's venue can freeze it, and the verbs themselves, dispatched like every per-job
 		// function. A venue without verbs answers `{ ok: false, reason: "not-pausable" }`, never a throw: the caller is a
 		// best-effort checkpoint beside a running job.
