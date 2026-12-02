@@ -4,6 +4,7 @@ import { lstat as fsLstat, open as fsOpen } from "node:fs/promises";
 import { join } from "node:path";
 import { escapeControls } from "./projects.mjs";
 import { makeProgressSink } from "./run-progress.mjs";
+import { makeToolLog, writeToolLog } from "./run-tool-log.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 
 /**
@@ -60,8 +61,9 @@ export const LIVE_MS_MAX = 7 * 24 * 60 * 60 * 1000;
 /** Issue #1201: the most code points a tool call's `line` carries, the short line a reader shows before its arguments. */
 export const LIVE_LINE_MAX = 200;
 /**
- * Issue #1201: of a tool call's or a tool result's text over `LIVE_TEXT_MAX`, the code points kept from its head; the rest
- * of the limit, less the marker, is its tail. An error often names the end of what was asked, so the end is kept too.
+ * Issue #1201: of a tool call's or a tool result's text over `LIVE_TEXT_MAX`, the code points kept from its head (a smaller
+ * limit keeps three quarters of itself); the rest of the limit, less the marker, is its tail. An error often names the end
+ * of what was asked, so the end is kept too.
  */
 export const LIVE_TOOL_HEAD = 3072;
 
@@ -198,7 +200,8 @@ export const cutMarker = (n) => `\n[... ${n} characters left out ...]\n`;
 export function headAndTail(text, max) {
 	const whole = clip(escapeText(headOf(text, 2 * max + 2)), max);
 	if (!whole.truncated) return whole;
-	const headMax = Math.min(LIVE_TOOL_HEAD, max);
+	// Three quarters of the limit, at most LIVE_TOOL_HEAD: the stream's 4,096 keeps 3,072, a smaller limit its share.
+	const headMax = Math.min(LIVE_TOOL_HEAD, Math.floor((max * 3) / 4));
 	const room = max - headMax - cutMarker(pointsOf(text)).length;
 	if (room <= 0) return whole;
 	const head = clip(escapeText(headOf(text, 2 * headMax + 2)), headMax).text;
@@ -215,8 +218,8 @@ export function clip(text, max) {
 	return { text: points.slice(0, max).join("").replace(/\\u\{[0-9A-F]{0,6}$|\\u$|\\$/, ""), truncated: true };
 }
 
-/** The text parts of a pi content value (a string, or text and image parts), images as `[image]`. */
-function contentText(content) {
+/** The text parts of a pi content value (a string, or text and image parts), images as `[image]`. Exported for run-tool-log.mjs (issue #1201). */
+export function contentText(content) {
 	if (typeof content === "string") return content;
 	if (!Array.isArray(content)) return "";
 	const parts = [];
@@ -915,6 +918,9 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
  *     hangs. The comment's final edit is not in it: start.mjs makes that one from the run record. The checkpoint handle
  *     is NOT closed here: runContainer closes it, so it can stop new live checkpoints before this final read.
  *   - `progressSummary()` is the record's `progress` (run-history.mjs `recordedProgress`), or null with progress off.
+ *   - `toolLogTtlMs` (issue #1201): the lifetime of the run's tool log key (run-tool-log.mjs), the record mirror's
+ *     window. With the stream on and a lifetime given, each attempt's failed calls are kept and written at its `finish`,
+ *     beside the sink's; `toolLogSummary()` is what will be written, or null when it is off.
  *   - `steer` (issue #646): the factory flag says this deployment can arm steering, so the opener is built even with
  *     every other reader off; per job, `steer` is the ack consumer (steer-ack.mjs `makeSteerAck`) runContainer hands for
  *     an ARMED attempt. It is the third consumer of every parsed line and hears `onBaseline`, and like the checkpoint
@@ -928,7 +934,7 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
  *     file on the host, and there is none until the download). Every other consumer reads the pushed lines as it reads
  *     tailed ones. Absent, `"file"`, and the opener is exactly what it was.
  */
-export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Date.now(), pollMs = 500, transcripts = true, progress = false, makeCommenter = null, progressWriter = {}, checkpoint = null, steer = false } = {}) {
+export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Date.now(), pollMs = 500, transcripts = true, progress = false, makeCommenter = null, progressWriter = {}, checkpoint = null, steer = false, toolLogTtlMs = null } = {}) {
 	const streamOn = Boolean(redis) && transcripts;
 	const progressOn = Boolean(redis) && progress;
 	if (!streamOn && !progressOn && typeof checkpoint !== "function" && steer !== true) return null;
@@ -959,12 +965,16 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 					makeCommenter: typeof makeCommenter === "function" && job?.statusComment === true ? (opts) => makeCommenter({ job, ...opts }) : null,
 				})
 			: null;
+		// Issue #1201: the run's tool log (run-tool-log.mjs), the last failed calls kept for the record's lifetime. It is
+		// the transcript's text, so it is on exactly when the stream is, and only with a lifetime to write it for.
+		const toolLog = streamOn && Number.isSafeInteger(toolLogTtlMs) && toolLogTtlMs > 0 ? makeToolLog({ redact, now }) : null;
 		// Each consumer guarded on its own, so a throw in one never starves another of the line. The steer ack (issue #646)
-		// is the third, beside the progress sink and the checkpoint handle.
+		// is the third, beside the progress sink and the checkpoint handle; the tool log (issue #1201) the fourth.
 		const parsedConsumers = [];
 		if (sink) parsedConsumers.push({ consume: (parsed, ts, flags) => sink.consume(parsed, ts, flags), reset: () => sink.reset() });
 		if (handle) parsedConsumers.push({ consume: (parsed, ts, flags) => handle.consume(parsed, ts, flags?.end, flags), reset: () => handle.reset() });
 		if (steerAck) parsedConsumers.push({ consume: (parsed, ts, flags) => steerAck.consume(parsed, ts, flags), reset: () => steerAck.reset?.() });
+		if (toolLog) parsedConsumers.push({ consume: (parsed, ts, flags) => toolLog.consume(parsed, ts, flags), reset: () => toolLog.reset() });
 		const consumers =
 			parsedConsumers.length > 0
 				? {
@@ -1002,13 +1012,20 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 					try {
 						await live.finish(outcome);
 					} catch {}
-					try {
-						await sink?.finish(outcome);
-					} catch {}
+					// The tool log's one bounded write (1 s) runs beside the sink's finish, so a run's end waits no longer.
+					await Promise.all([
+						(async () => {
+							try {
+								await sink?.finish(outcome);
+							} catch {}
+						})(),
+						toolLog ? writeToolLog(redis, jobId, toolLog.summary(), { ttlMs: toolLogTtlMs, log }) : null,
+					]);
 				})();
 				return finishing;
 			},
 			progressSummary: () => (sink ? sink.summary() : null),
+			toolLogSummary: () => (toolLog ? toolLog.summary() : null),
 			checkpoint: handle,
 		};
 	};

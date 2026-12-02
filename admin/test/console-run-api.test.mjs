@@ -357,7 +357,8 @@ test("/api/run: the keys, a finished run's fork, and no free text, job data or s
   assert.equal(res.headers["content-type"], "application/json; charset=utf-8");
   assert.ok(res.headers["content-security-policy"], "the security headers");
   const doc = res.json();
-  assert.deepEqual(Object.keys(doc).sort(), TOP_KEYS);
+  assert.deepEqual(Object.keys(doc).sort(), [...TOP_KEYS, "toolLog"].sort(), "an operator's document adds the run's tool log (#1201)");
+  assert.equal(doc.toolLog, null, "a fleet reader without one: not read, never none");
   assert.deepEqual(Object.keys(doc.run).sort(), RUN_KEYS);
   assert.deepEqual(doc.run, {
     id: "gh-1",
@@ -399,10 +400,11 @@ test("/api/run: the keys, a finished run's fork, and no free text, job data or s
   assert.equal(doc.newerRunOnTarget, null);
   assert.ok(!res.text.includes(CANARY), "no record free text, no job data, no session key");
   assert.doesNotMatch(res.text, /[0-9a-f]{32}/, "nothing shaped like a session key");
-  // A viewer gets the same document: there is nothing in it to withhold.
+  // A viewer gets the same document but the operator's tool log (#1201): nothing else in it to withhold.
   const v = await c.get("/api/run?id=gh-1", c.viewer);
   assert.equal(v.status, 200);
-  assert.deepEqual(v.json(), doc);
+  const { toolLog: _operatorsAlone, ...shared } = doc;
+  assert.deepEqual(v.json(), shared);
   const anon = await c.get("/api/run?id=gh-1", "pdc_session=none");
   assert.equal(anon.status, 401);
   assert.ok(!anon.text.includes("acme"));
@@ -1041,4 +1043,27 @@ test("issue #917: a park that names a question is answered by its record, never 
   const choice = await runConsole(withQuestion({ question: { id: QID, state: "open", mode: "resume", cue: "decision", options: "choice", choiceKeys: ["fix", "skip"], choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], generation: 1, askCount: 1 } }));
   const said = (await choice.get("/api/run?id=gh-q")).json().question;
   assert.deepEqual(said, { id: QID, role: "ask", mode: "resume", cue: "decision", options: "choice", choiceKeys: ["fix", "skip"], state: "open", generation: 1, askCount: 1 });
+});
+
+test("#1201: /api/run carries the run's tool log to an operator alone; a viewer and an agent read none of it", async () => {
+  const r = record("gh-tool-log");
+  const fleet = fakeFleet({ records: { [r.jobId]: r } });
+  const calls = [{ tool: "bash", line: "npm test", error: `FAIL ${CANARY}`, at: T0 }];
+  fleet.toolLog = async (id) => (id === r.jobId ? { failed: 3, calls } : { absent: true });
+  const c = await runConsole(fleet);
+  const op = await c.get(`/api/run?id=${r.jobId}`, c.op);
+  assert.equal(op.status, 200, op.text);
+  assert.deepEqual(op.json().toolLog, { failed: 3, calls });
+  for (const cookie of [c.viewer, c.agent]) {
+    const res = await c.get(`/api/run?id=${r.jobId}`, cookie);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(Object.hasOwn(res.json(), "toolLog"), false);
+    assert.ok(!res.text.includes(CANARY) && !res.text.includes("npm test"), "no word of a failed call");
+  }
+  fleet.toolLog = async () => ({ absent: true });
+  assert.deepEqual((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, { failed: 0, calls: [] }, "a key that keeps none");
+  fleet.toolLog = async () => ({ unreachable: "down" });
+  assert.equal((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, null, "a log that could not be read is null, never none");
+  fleet.toolLog = async () => { throw new Error("boom"); };
+  assert.equal((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, null);
 });

@@ -158,7 +158,7 @@ import { makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
 import { buildRecord, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
-import { makeRunMirror, readMirroredRecord } from "./run-mirror.mjs";
+import { makeRunMirror, mirrorWindowMs, readMirroredRecord } from "./run-mirror.mjs";
 import { makeLiveTranscriptOpener } from "./live-transcript.mjs";
 import { makeInboxRelay } from "./inbox-relay.mjs";
 import { makeLateForge, settleInbox } from "./inbox-settle.mjs";
@@ -2219,7 +2219,7 @@ export async function startWorker(
 	const steerWired = Boolean(redis);
 	const openLiveTranscript =
 		config.liveTranscripts || config.runProgress || runCheckpointer || steerWired
-			? makeLiveTranscriptOpenerFn({ redis, log, transcripts: config.liveTranscripts, progress: config.runProgress, makeCommenter: makeProgressCommenter, ...(runCheckpointer ? { checkpoint: (args) => runCheckpointer.open(args) } : {}), ...(steerWired ? { steer: true } : {}) })
+			? makeLiveTranscriptOpenerFn({ redis, log, transcripts: config.liveTranscripts, progress: config.runProgress, makeCommenter: makeProgressCommenter, toolLogTtlMs: mirrorWindowMs(config.logRetentionDays), ...(runCheckpointer ? { checkpoint: (args) => runCheckpointer.open(args) } : {}), ...(steerWired ? { steer: true } : {}) })
 			: null;
 	// Issue #646 (DES-STEER-VIA-READONLY-INBOX-MOUNT): the inbox relay's opener, handed to every venue's runContainer, which
 	// opens one per steer-ARMED attempt (on openshell, issue #686, one writing frames on the exec's stdin). Bound here to the worker's client and to the host name the run checkpointer

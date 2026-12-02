@@ -399,7 +399,8 @@ test("end to end: token sign-in, /api/run, the JSON transcript with a Last-Event
   const vcookie = vlogin.headers["set-cookie"][0].split(";")[0];
   const vrun = await c.send({ path: "/api/run?id=gh-live", headers: { cookie: vcookie } });
   assert.equal(vrun.status, 200);
-  assert.deepEqual(vrun.json(), (await c.send({ path: "/api/run?id=gh-live", headers: { cookie } })).json(), "the same document for a viewer");
+  const { toolLog: _operatorsAlone, ...shared } = (await c.send({ path: "/api/run?id=gh-live", headers: { cookie } })).json();
+  assert.deepEqual(vrun.json(), shared, "the same document for a viewer, but the operator's tool log (#1201)");
   const vt = await c.stream(vcookie, "/api/transcript?id=gh-live&format=json");
   assert.equal(vt.status, 403);
   await vt.done;
