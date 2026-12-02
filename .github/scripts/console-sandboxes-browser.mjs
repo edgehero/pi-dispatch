@@ -245,6 +245,16 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     await fixture.pauseTicks();
     const cookies = await tab.send("Network.getCookies", { urls: [fixture.origin] });
     const cookie = cookies.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+    // Issue #1188: the keeper met the token's cap (4) and got 429. The extra streams were the Overview page's, opened
+    // just as the sign-in navigated away and kept open by Chrome's back-forward cache until the page closed its stream on
+    // pagehide; and the console frees a slot only when it sees the response close. Wait until the console holds no
+    // stream beyond the current page's, so a stream that is merely closing cannot fail this, and one that never closes
+    // fails naming them.
+    const settledBy = Date.now() + 10000;
+    while (fixture.liveSize().streams > 1) {
+      if (Date.now() > settledBy) throw new Error(`the earlier pages' live streams were still open after 10 s: ${JSON.stringify(fixture.liveSize())}`);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
     keeperAbort = new AbortController();
     const keeperSignal = AbortSignal.any([keeperAbort.signal, AbortSignal.timeout(15000)]);
     const warm = await fetch(fixture.origin + "/api/events?page=sandboxes&as=ops.operator&" + path.split("?")[1], { headers: { cookie, accept: "text/event-stream" }, signal: keeperSignal });

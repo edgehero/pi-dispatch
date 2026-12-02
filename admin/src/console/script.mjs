@@ -1325,6 +1325,10 @@ ${FIT_JS}
   }
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("pagehide", endSetupPrivate);
+    // Issue #1188: the live stream goes with the page. A page the browser keeps for back and forward kept a stream request
+    // still in flight as it left open on the server, holding one of the token's live-stream slots until the browser let
+    // the page go, so a quick reader met the stream limit on the next page. A restored page reloads with its own stream.
+    window.addEventListener("pagehide", function () { closeStreams(); });
     window.addEventListener("pageshow", function (ev) { if (ev.persisted) location.reload(); });
   }
   function forgetSetupInvitation() {
