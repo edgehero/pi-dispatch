@@ -34,6 +34,9 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ArtifactPage: "Proposed by #1192: a kept page inside the console in a sealed frame; its ledger arrives when it is built.",
   ArtifactButtonPreview: "Proposed by #1192: a page's button opening the console's own preview; its ledger arrives when it is built.",
   ArtifactStates: "Proposed by #1192: pinning, the frame's states and the message list; its ledger arrives when it is built.",
+  FleetChat: "Proposed by #1191: the fleet chat page; its ledger arrives when it is built.",
+  FleetChatConfirm: "Proposed by #1191: the console's marks in a chat; its ledger arrives when it is built.",
+  FleetChatStates: "Proposed by #1191: the fleet chat as a resident and its states; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
