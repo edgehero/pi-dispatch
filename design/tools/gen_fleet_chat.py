@@ -57,6 +57,12 @@ def me(text, at):
     return f'<li class="fc-msg fc-msg--me"><p class="fc-who">ops <span>{at} UTC</span></p><div class="fc-bubble">{text}</div></li>'
 
 
+def held(at, why="It looked like a key, so the console did not send it.", fix="Use the key form on Connections."):
+    """A message the console caught before sending: nothing reached the chat or its model."""
+    return (f'<li class="fc-msg fc-msg--me"><p class="fc-who">ops <span>{at} UTC</span></p>'
+            f'<div class="fc-bubble fc-bubble--held">{sm("shield")}<span><b>Not sent.</b> {why} {fix}</span></div></li>')
+
+
 def think(secs):
     return f'<details class="fc-think"><summary>{sm("chev")}Thought for {secs}s</summary></details>'
 
@@ -217,7 +223,7 @@ def overlay_page():
     convo = "".join([
         me("add a nightly check that acme/web&#39;s docs still match the code", "15:41"),
         it("<p>The <b>docs-check</b> flow does that, on the cheap role.</p>", "15:41", "$0.003 · 2 tool calls · 2s",
-           tool("Read flows", "dispatch_flows") + tool("Asked you a time", "ask_choice"), secs=1, after=when),
+           tool("Read flows", "dispatch_flows"), secs=1, after=when),
         it("", "15:42", "$0.002 · 1 tool call", tool("Add a trigger", "dispatch_trigger_add", "wait"),
            after=f'<div class="fc-appr"><p class="fc-appr__h">{sm("hourglass")}Needs your approval</p>{diff_}<div class="fc-gap"></div>{pv}</div>'),
     ])
@@ -289,7 +295,7 @@ STATES = [
     ("attention", "attention", "Login expired", "The provider refused the login. Sign in again on Connections; the conversation waits."),
 ]
 
-NEVER = ["Confirm a write that needs a person&#39;s confirm.", "Read or write a secret&#39;s value or a resolver, or read a provider key.",
+NEVER = ["Receive a key or a token: the console holds back a message that looks like one.", "Confirm a write that needs a person&#39;s confirm.", "Read or write a secret&#39;s value or a resolver, or read a provider key.",
          "Answer a parked question or a resident&#39;s question in a person&#39;s name.", "Raise a cap or the envelope.",
          "Comment, push or merge on a forge.", "Be reached with a viewer&#39;s or an agent&#39;s token.",
          "Act with no person in the chat."]
@@ -451,6 +457,8 @@ CSS = COMMON_CSS + """
 .fc-ask-w { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
 .fc-ask-w__q { font-weight: 650; font-size: 13.5px; }
 .fc-sug--on { background: var(--ink); color: var(--surface); box-shadow: none; }
+.fc-bubble--held { display: flex; gap: 8px; align-items: flex-start; background: var(--attention-tint); color: var(--attention-ink); }
+.fc-bubble--held .ic { margin-top: 3px; flex: none; }
 .fc-gap { height: 10px; }
 #p-chat-overlay .diff__b > span { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fc-stop { display: flex; justify-content: center; }
