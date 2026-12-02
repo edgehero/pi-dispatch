@@ -15546,6 +15546,11 @@ script is its only intended client; it is documented so that what a stream may c
     redacted text with controls already escaped, as a JSON string, or null, `tool` the `LIVE_TOOL_RE`-checked name,
     `?` for one that fails, or null, `error` and `truncated` booleans, `outcome` the live outcome (else `unknown`) on
     an `end` entry and null otherwise. `done`, `end`, `: ping`, the ids and the resume are the same in both formats.
+    AMENDED 2026-12-03 (#1201): the structured entry also carries `call` (a tool entry's `[0-9a-f]{16}` token, else
+    null), `line` (a tool call's short line, else null) and `ms` (a tool result's duration in milliseconds, else
+    null), each in the shape `INT-LIVE-TRANSCRIPT-STREAM` gives it; the HTML entry carries the token as `data-call`, a
+    call's short line at the top of its body with an empty outcome and result slot for the run page's script, and a
+    result's `data-error` and `data-ms`. A client one version behind ignores them.
   - **What it reads**: each tick, `transcriptSince` from the stream's own cursor on the fleet reader's client, at most
     200 entries a read, non-blocking, ONCE per job however many streams follow it and in whichever formats; each entry
     is rendered once per format a stream asked for. It never carries the `.log`, and transcript text appears in no `panel` event.
@@ -15643,7 +15648,7 @@ worker's, exported from `@edgehero/pi-dispatch/live-transcript` (`liveKeyFor`, `
   at most a poll. Writes are best effort and bounded at 1 s each (3 s for the final read and `end`): entries
   written while Valkey is unreachable are lost and counted, never buffered past 2,000.
 - **Reading** (`admin/src/read-model.mjs`): `readTranscriptSince(redis, jobId, after, { count, timeoutMs })` returns
-  `{ entries: [{ id, kind, ts, text, tool, error, truncated, outcome }], next, ended, outcome }`, `{ invalid }` or
+  `{ entries: [{ id, kind, ts, text, tool, error, truncated, outcome, call, line, ms }], next, ended, outcome }` (the last three since #1201, null where an entry does not carry them), `{ invalid }` or
   `{ unreachable }`; `readTranscriptMeta(redis, jobId)` returns `{ exists, ended, outcome, length, firstId, lastId }`,
   `{ invalid }` or `{ unreachable }`. The job id must match the run-id charset (`[A-Za-z0-9._:-]{1,200}`) and a cursor
   `TRANSCRIPT_ID_RE` (`^\d{1,16}-\d{1,10}$`), both checked before a key is built. A read is non-blocking (`XRANGE`
@@ -17779,6 +17784,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1201) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its transcript stream: the JSON entry gains `call`, `line` and `ms`, rebuilt by name; the HTML entry carries the call token, a call's short line, an outcome and a result slot, and a result's error mark and duration, for the run page to draw a call with its result. |
 | 2026-12-03 (#1201) | **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED**: a `tool-call` and its `tool-result` carry `call`, a token of pi's call id, so a reader draws a result with its call; a `tool-call` carries `line`, its short line (the command, the path, the pattern, the MCP server and tool); a long tool text keeps its head and its tail with how much was left out between; a `tool-result` carries `ms`, how long the tool ran. The key, the kinds, the caps, the TTLs and the text limit are UNCHANGED, checked. |
 | 2026-12-02 (#1188) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its Admission bullet: the page closes its stream on `pagehide`, since a page the browser kept for back and forward held a stream request still in flight as it left open, and its slot with it, so the next page could meet `429`. Admission, the limits and the events are unchanged. **Code evidence**: admin/src/console/script.mjs -> the `pagehide` listener; admin/test/console-client-states.test.mjs; .github/scripts/console-sandboxes-browser.mjs -> the keeper's wait. |
 | 2026-12-02 (#1181) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `recordHold` REMOVED, since no worker path called it after #1149 and a caller that reserves first and records second reopens #1149's gap; `reserveHold` is the one way a hold is recorded, a hold with no window recorded alone; the `reserveHold` and key-bound bullets no longer lean on it. The hash's fields, states, keys and TTL are unchanged. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold` (`RECORD_SCRIPT` and `recordHold` gone). |

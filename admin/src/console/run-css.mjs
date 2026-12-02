@@ -70,6 +70,12 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .tx__k { flex-wrap: wrap; }
 .tx__k .code { white-space: nowrap; overflow-wrap: normal; }
 .tx__e pre { white-space: pre-wrap; }
+.tx__line { margin: 0; font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.tx__outcome { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.tx__outcome:empty { display: none; }
+.tx__e--error .tx__outcome { color: var(--failed-ink); }
+[data-call-result] > details { margin-top: 6px; }
+.tx__failed { color: var(--failed-ink); }
 [data-run-question] { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 18px; line-height: 1.5; }
 [data-run-tail] .tx__e { grid-template-columns: minmax(0, 1fr); margin-bottom: 8px; }
 [data-run-tail] .tx__t { text-align: left; }

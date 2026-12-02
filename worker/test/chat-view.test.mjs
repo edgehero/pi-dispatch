@@ -655,3 +655,16 @@ test("the poll leaves an open stream to reach done, and a steer goes to the job 
 	assert.equal(got.ended, true);
 	assert.equal(got.outcome, "completed");
 });
+
+test("#1201: entryView puts a call's short line in its header and names it on a failed result, from the calls the screen keeps", async () => {
+	const { CALL_LINES_MAX } = await import("../src/chat-view.mjs");
+	const calls = new Map();
+	assert.equal(entryView({ kind: "tool-call", tool: "bash", text: "{}", ts: 0, call: "aaaaaaaaaaaaaaaa", line: "npm test" }, calls).header, "tool call  bash  npm test  00:00:00 UTC");
+	assert.equal(entryView({ kind: "tool-result", tool: "bash", text: "exit 1", ts: 0, error: true, call: "aaaaaaaaaaaaaaaa" }, calls).header, "tool result  bash  error  for npm test  00:00:00 UTC");
+	assert.equal(entryView({ kind: "tool-result", tool: "bash", text: "ok", ts: 0, call: "aaaaaaaaaaaaaaaa" }, calls).header, "tool result  bash  00:00:00 UTC", "a result that worked needs no pointer");
+	assert.equal(entryView({ kind: "tool-result", tool: "bash", text: "x", ts: 0, error: true, call: "AAAA" }, calls).header, "tool result  bash  error  00:00:00 UTC", "a token outside its shape is not looked up");
+	assert.ok(!entryView({ kind: "tool-call", tool: "bash", text: "{}", line: `x${ESC}[2J\nnext` }, calls).header.includes(ESC), "the line is scrubbed and kept on one line");
+	for (let i = 0; i < CALL_LINES_MAX + 10; i++) entryView({ kind: "tool-call", tool: "bash", text: "{}", call: i.toString(16).padStart(16, "0"), line: `c${i}` }, calls);
+	assert.equal(calls.size, CALL_LINES_MAX, "the screen keeps a bounded number of calls, the newest");
+	assert.equal(entryView({ kind: "tool-call", tool: "bash", text: "{}", line: "no map" }).header, "tool call  bash  no map", "without a map the line is still drawn");
+});

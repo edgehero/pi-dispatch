@@ -568,3 +568,18 @@ test("an initialTail of spaces is outside the run-id charset: the overlay opens 
   assert.doesNotMatch(out, /┌─ live/);
   assert.equal(s.calls.length, 0, "no tail was read");
 });
+
+test("#1201: a call's header carries its short line, and a failed result names the call it answers by its token", () => {
+  const plainStyler = { visibleLen };
+  const lines = transcriptLines([
+    { id: "1-1", kind: "tool-call", tool: "bash", text: "{}", call: "aaaaaaaaaaaaaaaa", line: "npm test" },
+    { id: "1-2", kind: "tool-call", tool: "read", text: "{}", call: "bbbbbbbbbbbbbbbb", line: "src/a.mjs" },
+    { id: "1-3", kind: "tool-result", tool: "bash", text: "exit 1", error: true, call: "aaaaaaaaaaaaaaaa" },
+    { id: "1-4", kind: "tool-result", tool: "read", text: "ok", call: "bbbbbbbbbbbbbbbb" },
+    { id: "1-5", kind: "tool-result", tool: "bash", text: "boom", error: true, call: "cccccccccccccccc" },
+    { id: "1-6", kind: "tool-call", tool: "bash", text: "{}", call: "not a token", line: "x\u001b[2J" },
+  ], null, plainStyler);
+  const headers = lines.filter((l) => l.startsWith(">"));
+  assert.deepEqual(headers.slice(0, 5), ["> tool-call bash npm test", "> tool-call read src/a.mjs", "> tool-result bash ERROR for npm test", "> tool-result read", "> tool-result bash ERROR"], "a result that worked, or whose call is not held, says nothing more");
+  assert.ok(!headers[5].includes("\u001b"), "the line is scrubbed");
+});

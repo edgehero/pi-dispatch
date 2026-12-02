@@ -227,18 +227,32 @@ export function statusText(info) {
 
 const KINDS = Object.freeze({ user: "user", assistant: "assistant", "tool-call": "tool call", "tool-result": "tool result", compaction: "compaction", note: "note", reset: "restart", skipped: "skipped", end: "end" });
 
+/** Issue #1201: the most calls whose short line a screen remembers, so a failed result can name what it asked. */
+export const CALL_LINES_MAX = 256;
+const CALL_TOKEN_RE = /^[0-9a-f]{16}$/;
+
 /**
- * One JSON transcript entry (`{id, kind, ts, text, tool, error, truncated, outcome}`, the console's
+ * One JSON transcript entry (`{id, kind, ts, text, tool, error, truncated, outcome, call, line, ms}`, the console's
  * `/api/transcript?format=json` data) as what the screen draws: a header, the scrubbed body, and whether it is drawn as
  * markdown (assistant text) or plain. Null for an event that is not an entry. Every field is re-checked here; nothing
  * the stream sent is used by shape alone.
+ *
+ * Issue #1201: a tool call's header carries its short line (`line`), and `calls` (a Map of call token to that line, which
+ * the screen keeps) lets a failed result's header say which call it answers: "for npm test". Both scrubbed.
  */
-export function entryView(raw) {
+export function entryView(raw, calls = null) {
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
 	const kind = Object.hasOwn(KINDS, raw.kind) ? raw.kind : "note";
 	const tool = typeof raw.tool === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(raw.tool) ? raw.tool : null;
 	const ts = Number.isSafeInteger(raw.ts) && raw.ts >= 0 && raw.ts < 8.64e15 ? new Date(raw.ts).toISOString().slice(11, 19) : null;
-	const header = [KINDS[kind], tool, raw.error === true ? "error" : null, ts ? `${ts} UTC` : null, raw.truncated === true ? "truncated" : null].filter(Boolean).join("  ");
+	const call = (kind === "tool-call" || kind === "tool-result") && typeof raw.call === "string" && CALL_TOKEN_RE.test(raw.call) ? raw.call : null;
+	const line = kind === "tool-call" && typeof raw.line === "string" && raw.line !== "" ? scrubForTerminal(raw.line, { maxBytes: 800 }).replace(/\n/g, " ") : null;
+	if (line !== null && call !== null && calls instanceof Map) {
+		calls.set(call, line);
+		while (calls.size > CALL_LINES_MAX) calls.delete(calls.keys().next().value);
+	}
+	const answers = kind === "tool-result" && raw.error === true && call !== null && calls instanceof Map && calls.has(call) ? `for ${calls.get(call)}` : null;
+	const header = [KINDS[kind], tool, line, raw.error === true ? "error" : null, answers, ts ? `${ts} UTC` : null, raw.truncated === true ? "truncated" : null].filter(Boolean).join("  ");
 	let body;
 	if (kind === "reset") body = "The session file was rewritten; what follows starts over.";
 	else if (kind === "skipped") body = "A line was left out (too large or unreadable).";
@@ -300,6 +314,8 @@ export function makeChatScreen({ pi, terminal, theme = chatTheme(), onSubmit = (
 	pi.setCapabilityOverrides({ hyperlinks: false, images: null });
 	const tui = new pi.TuiAltScreen(terminal, true);
 	const entries = [];
+	// Issue #1201: each call's short line by its token, so a failed result can say which call it answers.
+	const callLines = new Map();
 	let expanded = false;
 	let pending = null;
 	let running = false;
@@ -435,7 +451,7 @@ export function makeChatScreen({ pi, terminal, theme = chatTheme(), onSubmit = (
 		editor,
 		/** Add one raw transcript entry (the stream's JSON); returns false for a value that is not one. */
 		addEntry(raw) {
-			const v = entryView(raw);
+			const v = entryView(raw, callLines);
 			if (!v) return false;
 			entries.push(blockOf(v));
 			if (entries.length > ENTRIES_MAX) entries.splice(0, entries.length - ENTRIES_MAX);

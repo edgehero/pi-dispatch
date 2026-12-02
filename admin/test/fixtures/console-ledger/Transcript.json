@@ -1,7 +1,7 @@
 {
   "card": "Transcript",
   "pr": 5,
-  "words": "062ccfcd07176acd07b06ed215293f89f8faefb01f5cf84a9c50db0ab9a9ce16",
+  "words": "7b0ea03618810613fecaa07e4587b49960892e6b628aeefc7424f267232d7e39",
   "elements": [
     {
       "el": "Transcript entries for every kind: user, assistant, tool call, tool result, steer, compaction, note, restart, skipped and end.",
@@ -14,6 +14,13 @@
       "kind": "readme",
       "status": "illustrative",
       "reason": "#747 excludes point-in-time forking (#648), Watch (#735), and exact sample fixture text and marker timestamps. Production uses real records and catalog words; the card\u2019s sample values are not runtime contracts."
+    },
+    {
+      "el": "A tool call and its result are one entry: its short line opens it, then how long it took, and a failed call opens with its arguments above its error. Failed calls counts them and steps to each.",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+      "holds": "function pairCalls"
     }
   ]
 }
