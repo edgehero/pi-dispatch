@@ -349,6 +349,33 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.5.1: a resident's pages, living page and questions, named choices, and six models
+
+5.5.1 ships everything since 5.5.0. Its number is a patch number, but it brings a new triggers file version (15), a
+question record version (2) and new Valkey keys, so read this before you upgrade. Follow [the normal order](#the-order):
+the job image first, then every worker, then every receiver and the poller, then the console.
+
+- **The job image moves with the worker.** Only this release's image offers a question's named choices
+  (`PI_QUESTION_CHOICE`, #1165) and keeps a resident's `/pages` and `/inbox` folders out of what it reads as
+  configuration (#1162, #1166). Build each resident's image again from it before you give its entry `pages`.
+- **A subscription job with a role map needs a job image of 5.4.3 or later.** A worker of 5.5.1 refuses one on an
+  older image before it spends (`job-image-subscription-roles-unsupported`, #1179). A worker of 5.5.0 let it run
+  and stop at its first role child.
+- **Reinstall every receiver after the workers.** The receiver reads the triggers file with the worker package's loader,
+  so its dependency range moves to `^5.5.1`: only that loader reads a version 15 file.
+- **Version 15 waits for the whole fleet.** A resident entry with `pages` (#1162), or with more than four models
+  (#1163), stamps the triggers file version 15. Add either only once every worker, receiver and console runs 5.5.1: an
+  older worker defers or holds such a file's jobs, an older receiver keeps the rules it had, and an older console defers
+  or refuses the file.
+- **The console moves with the worker** for a resident's living page, its questions, the calmer Residents pages
+  (#1164, #1166, #1167, #1168, #1157, #1158) and the model role edit preview's host checks (#1155). A console of
+  5.5.0 does not show a question with named choices or a resident's question (both are question records of version 2).
+- **Switch a resident's questions on last** (`"pages": {"questions": true}`), once its worker, the consoles and its
+  image all run 5.5.1 (#1166).
+- **A viewer no longer reads a resident's purpose** in the console or in `/api/state` (#1176).
+
+Each part's stored-state changes and mixed-version notes are in [5.5.1](#551) below.
+
 ## 5.5.0: resident services, skill questions and dated requests
 
 5.5.0 ships everything since 5.4.4, and several of its parts move together. Follow [the normal order](#the-order):
@@ -473,7 +500,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a console page closes its live stream as it leaves (#1188)
+### 5.5.1
+
+#### A console page closes its live stream as it leaves (#1188)
 
 A console page now closes its live-update stream when the browser leaves it. A page the browser kept for back and
 forward could keep a stream that was still connecting as it left, and that stream counted against the token's
@@ -486,7 +515,7 @@ restored with the back button reloads, as before. The console alone.
 | Valkey keys, files | Nothing changes. Nothing to move. |
 | Mixed versions | Nothing to order: the console alone. A page an older console served keeps the old behaviour until it is reloaded. |
 
-### Unreleased: a subscription job that could not be prepared says why in the worker log (#1180)
+#### A subscription job that could not be prepared says why in the worker log (#1180)
 
 When preparing a job's subscription authentication throws, for example on a provider's 429 or 5xx answer to the usage
 read, the job is retried as never started, as before. The worker log's `job_failed` line now names the error's code
@@ -498,7 +527,7 @@ when it is a plain token: `subscription authentication could not be prepared (au
 | Valkey keys, run records | Nothing changes. The record's reason stays `container-never-started`. Nothing to move. |
 | Mixed versions | Nothing to order: the worker alone. |
 
-### Unreleased: a subscription job with a role map is refused on an older job image before it spends (#1179)
+#### A subscription job with a role map is refused on an older job image before it spends (#1179)
 
 5.4.3's `subscriptionRoles` refusal (`job-image-subscription-roles-unsupported`) never reached a real worker: the worker
 asked its venue's image check without saying the job holds a subscription, so the check always read an API-key job.
@@ -514,7 +543,7 @@ the later feature, both before anything is spent. The worker alone.
 | Valkey keys, run records | Nothing changes. Nothing to move. |
 | Mixed versions | Nothing to order: the worker alone. An older worker keeps running such a job until its first role child. |
 
-### Unreleased: a durable run and a resident's segment settle or give back their dollar hold and its windows in one step (#1156)
+#### A durable run and a resident's segment settle or give back their dollar hold and its windows in one step (#1156)
 
 The other end of #1149's change. A worker from this release settles a `run.recover` run's dollar hold, or gives it back
 when its container never started, and settles or gives back a resident segment's, in one Valkey script that moves the
@@ -531,7 +560,7 @@ The worker's `run_budget_ledger_error` line names these operations `settleHold` 
 | `run:budget:*`, `resident:budget:*`, `budget:usd:*` | Nothing changes: the same fields, states, keys and TTLs. Nothing to move. |
 | Mixed versions | Nothing to order: the worker alone. An older worker settles and releases the holds a newer one recorded, in its two steps, and a newer one those an older one recorded. |
 
-### Unreleased: a usage read that lost a race with another write to its quota record no longer fails the job (#1172)
+#### A usage read that lost a race with another write to its quota record no longer fails the job (#1172)
 
 Two jobs admitted on one Claude connection within seconds, or one admission beside another write to the connection's
 quota record, could fail the one whose write came second with `subscription authentication unavailable`, retried as
@@ -547,7 +576,7 @@ receiver, the console and the job image have no change.
 | Valkey keys | Nothing changes: the same `dispatch:subscription-quota:` record, under the same rules. Nothing to move. |
 | Mixed versions | Nothing to order: the worker alone. An older worker keeps failing such a job and retrying it. |
 
-### Unreleased: a question can offer named choices, answered by a button or `/choose` (#1165)
+#### A question can offer named choices, answered by a button or `/choose` (#1165)
 
 A skill's question can take `options: "choice"` with 2 to 4 named choices, answered by a console button or by
 `/choose <key>` on the forge ([questions](questions.md#worked-example-fix-review-or-skip)). The worker and the job image
@@ -559,7 +588,7 @@ release together, and the console with them for the buttons. The receiver and th
 | Valkey keys | A `choice` question's record in `run:question:q:<id>` is `version: 2`, with its `choices` and, once answered, `answer.choice`; every other record stays at 1. A record once at 2 stays at 2 when it is asked again without a choice. An answer rule's row for a resume-mode choice question's park (`answerer:meta:*`) holds the new pass reason `choice-question`, and no draft job is started for it. Nothing to move. |
 | Mixed versions | Release the worker and the job image together, then the console. An older console does not show a `choice` question: it skips a version 2 record as one a newer release wrote, so its Parked page and Needs you leave the question out, and its trigger edit preview's question counts become floors while one is open. An older worker picks up a `/choose <key>` comment as an ordinary comment job, and holds a console answer to a choice question as `newer-release` until a worker of this release takes it. An older console does not read an answer rule's row holding `choice-question`: it leaves that row out of its answer-rule results and reads them as partial. |
 
-### Unreleased: a resident may list six models, room for a decision pool (#1163)
+#### A resident may list six models, room for a decision pool (#1163)
 
 A model-side resident may list up to six models, still on at most two providers, so a pool of decision models fits
 beside a chat model ([residents](residents.md#the-model-side-keys-and-a-day-hold)). The worker, the receiver and the
@@ -571,7 +600,7 @@ console release together. The job image has no change.
 | Valkey keys | A dollar hold's record (`run:budget:<run>` and `resident:budget:<name>:<day>`) may now name up to 60 window keys, where it took 16: three per ledger, for the deployment, the folder or repository row, the project row, the work outside a budget split's projects and each listed model's row. A resident with three model rows and every window set passed 16 and was refused `budget-unreadable`; it now starts. A recoverable run (`run.recover`) with no model list reserves in every model row, and one whose hold would still pass 60 is refused as configuration, named in the worker's log (`run_budget_too_many_windows`), where it was retried as never started. A worker from before never reads a record's keys back: a hold it finds held (after a downgrade, or as a new lease holder) it settles at the floor, as before, and a hold wider than 16 that it would take itself it still refuses before reserving anything. Nothing to move. |
 | Mixed versions | Release the workers before the receivers and the console, then list a fifth model. A segment of an older worker reserves as before; a hold a newer worker recorded is floored by an older one, never read for its keys. |
 
-### Unreleased: a resident's pages outlet, and HTML pages opened with scripts blocked (#1162)
+#### A resident's pages outlet, and HTML pages opened with scripts blocked (#1162)
 
 A resident whose entry has `pages` gets a read-write `/pages` folder, which the worker reads once a minute into the
 artifacts store, and the console opens a kept HTML page as a page where its host sets `PI_ARTIFACTS_RENDER_HTML=1`
@@ -587,7 +616,7 @@ and the job image release together.
 | Console setting | `PI_ARTIFACTS_RENDER_HTML`, unset by default: nothing changes until a console's host sets it to 1. A console of an earlier release ignores it and shows an HTML page as text. |
 | Job image | A runner of this release counts `/pages` among a resident's mounts and reads no configuration from under it. A resident image built from an earlier job image still runs with the folder mounted. Rebuild it to get that check. |
 
-### Unreleased: a resident's living page, page.json, checked and published (#1164)
+#### A resident's living page, page.json, checked and published (#1164)
 
 A resident with `pages` may keep `page.json` in its `/pages` folder; the worker checks it and publishes it in Valkey for
 every console ([residents](residents.md#its-living-page)). The worker and the console release together. The receiver
@@ -598,7 +627,7 @@ has no change beyond #1162's version 15, and the job image none.
 | Valkey keys | A new key family, `resident:page:<name>`, a hash of the page, its head, the time the worker first read it, its digest and, after a refusal, the reason. Written behind the resident's lease, 35 days from each write, and deleted when the entry or its `pages` goes. Derived: the next read writes it again. Nothing to move. |
 | Mixed versions | Release the workers, then the consoles. A worker of an earlier release reads no `page.json` and writes no key, so the residents rows of a console of this release carry no page for it (`page` says none was published). A console of an earlier release reads none of the key. A console of this release reading a head in a shape it cannot take (a later release's) carries its times and its refusal, and no tone or counts. |
 
-### Unreleased: a resident asks questions on its living page, answered into a read-only /inbox (#1166)
+#### A resident asks questions on its living page, answered into a read-only /inbox (#1166)
 
 A resident whose entry says `"pages": {"questions": true}` may put up to three `question` blocks on its `page.json`; a
 person answers them in the console, and the resident's worker writes each answer into its read-only `/inbox`
@@ -613,7 +642,7 @@ version 15.
 | Valkey keys | A resident's question is a record in `run:question:q:<id>`, keyed by the resident's name and the block's key, always `version: 2`, in the record-only mode `page`, with no item, flow or run; its subject set (`run:question:item:<id>`) holds its open, answered and delivered records. Its answer keeps the console token's name for an operator's read, and its delivery `{ seq, at }`. A record may end `withdrawn` or `closed` with the new cause `page`. Nothing to move. |
 | Mixed versions | An earlier console skips a version 2 record as one a newer release wrote: its Parked page and Needs you leave a resident's question out without saying so, and its trigger edit preview's question counts become floors while one is open. An earlier worker reads no `page.json` at all, so it opens no record and delivers no answer; its sweep skips a resident's record as newer. A resident image built from an earlier job image reads configuration from `/inbox` as from any path; rebuild it from this release's job image, whose runner counts `/inbox` among a resident's mounts. |
 
-### Unreleased: a resident's egress check says when it could not read the proxy (#1158)
+#### A resident's egress check says when it could not read the proxy (#1158)
 
 A resident's 30-second egress check that cannot read the egress proxy at all (removed, or not answering) now leaves a
 fact in the resident's status: since when no check could read it, until a check does. Doctor, `pi-dispatch resident
@@ -626,7 +655,7 @@ receiver and the job image have no change.
 | `resident:status:<name>` | A new top-level field, `egressUnread`: null, or `{ since }` while no check has read the proxy since one could not; `v` stays 1. It is not inside `egress`, which a 5.5.0 reader refuses with any key but `lost`: a 5.5.0 reader builds the row from the fields it knows, so it drops this one and reads the rest as before. Derived: the next tick writes it again. Nothing to move. |
 | Mixed versions | Release the worker and the console together. A worker of 5.5.0 writes no such field, so a console of this release shows none for its residents, as before. A console, doctor or CLI of 5.5.0 reading a row a worker of this release wrote shows the rest of the row and says nothing of a proxy no check could read, as 5.5.0 never did. |
 
-### Unreleased: the model role edit preview also names the jobs a host's job image or keys refuse (#1155)
+#### The model role edit preview also names the jobs a host's job image or keys refuse (#1155)
 
 A worker from this release publishes two more facts in its registry row: its job image's capability tokens and the
 providers it holds a key for without a job's own secret (names only). A console from this release reads them in a model
@@ -641,7 +670,7 @@ receiver and the job image have no change.
 | `host:h:<name>` | Two new fields, `imageCaps` and `credProviders`, each JSON of a sorted list of names, "" while not yet known. Rewritten every beat, gone with the row. Nothing to move. |
 | Mixed versions | Release the worker and the console together. A worker of 5.5.0 publishes neither field, so a console of this release cannot judge, on that host, a job the edit adds a capability or a provider to, and its preview says the jobs in line could not all be read, naming these reasons. A console of 5.5.0 ignores the fields. The worker package newly exports `@edgehero/pi-dispatch/image-preflight` and, from `@edgehero/pi-dispatch/provider-key`, the credential rule; the console's build inlines both, and the worker refuses and admits exactly as before. |
 
-### Unreleased: a viewer no longer reads a resident's purpose (#1176)
+#### A viewer no longer reads a resident's purpose (#1176)
 
 A resident entry's `purpose` is its operator's own words. The console now shows it to an operator alone: a viewer's
 Residents cards and the line under a resident page's title leave it out, as Overview's chip already did, and a viewer's
