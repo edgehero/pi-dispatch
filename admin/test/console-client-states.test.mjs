@@ -2370,6 +2370,22 @@ stateTest("back-forward cache restoration reloads after private input was discar
   assert.equal(w.fetch.calls.length, 0, "a discarded, unsubmitted key never becomes a request");
 });
 
+stateTest("a page leaving for the back-forward cache closes its live stream, so its slot is free again; a restore still reloads (#1188)", () => {
+  // Chrome keeps a page it may restore, and a stream request still in flight as it left stayed open on the server,
+  // holding one of the token's live-stream slots (4) until the browser let the page go: a quick reader met 429 on the
+  // next page, and so did the sandbox browser check. The page closes its stream as it leaves, cached or not.
+  for (const persisted of [true, false]) {
+    const w = boot(fleetPage());
+    const [es] = w.streams;
+    assert.equal(es.closed, false);
+    w.windowEvent("pagehide", { persisted });
+    assert.equal(es.closed, true, `persisted: ${persisted}`);
+    w.windowEvent("pageshow", { persisted });
+    assert.equal(w.location.reloads, persisted ? 1 : 0, "a restored page loads again, with a stream of its own");
+    assert.equal(w.streams.length, 1, "nothing reopens the closed one");
+  }
+});
+
 stateTest("Replace key requires fresh input after Preview again and proactively disposes an expired private ticket", async () => {
   const w = await bootProviderKeys(), form = keyMode(w, "replace"), key = form.querySelector('[name="value"]');
   w.type(key, "synthetic-replace-replay-key");

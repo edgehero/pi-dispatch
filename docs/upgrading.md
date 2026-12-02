@@ -473,6 +473,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a console page closes its live stream as it leaves (#1188)
+
+A console page now closes its live-update stream when the browser leaves it. A page the browser kept for back and
+forward could keep a stream that was still connecting as it left, and that stream counted against the token's
+`PI_CONSOLE_MAX_STREAMS` (4 by default) until the browser let the page go. Moving quickly between pages could then
+open one that stayed still, its pill saying Not live and its note naming the limit, with no other tab open. A page
+restored with the back button reloads, as before. The console alone.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys, files | Nothing changes. Nothing to move. |
+| Mixed versions | Nothing to order: the console alone. A page an older console served keeps the old behaviour until it is reloaded. |
+
 ### Unreleased: a subscription job that could not be prepared says why in the worker log (#1180)
 
 When preparing a job's subscription authentication throws, for example on a provider's 429 or 5xx answer to the usage

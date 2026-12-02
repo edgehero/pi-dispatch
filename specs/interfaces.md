@@ -15381,7 +15381,10 @@ script is its only intended client; it is documented so that what a stream may c
   sessions, and at most 32 in the process, of which 8 are kept for the operator role; a stream over any of these is
   answered `429` with `Retry-After` and opens nothing. `HEAD` is answered `405`. The slot is taken before the response
   starts and released on the response's `close`, however it ends. 32 is half of the server's 64 connections, so
-  streams can never hold every connection.
+  streams can never hold every connection. AMENDED 2026-12-02 (#1188): the page closes its stream on `pagehide`, cached
+  for back and forward or not. A page the browser kept for back and forward otherwise kept a stream request still in
+  flight as it left open, so its slot was held until the browser let the page go, and a quick reader (and the sandbox
+  browser check) met `429` on the next page. A restored page reloads, as before, and opens a stream of its own.
 - **Response**: `200` with the security headers of every console response, plus `Content-Type: text/event-stream`,
   `Cache-Control: no-store` and `X-Accel-Buffering: no`. The body is a sequence of events:
   ```
@@ -17751,6 +17754,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-02 (#1188) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its Admission bullet: the page closes its stream on `pagehide`, since a page the browser kept for back and forward held a stream request still in flight as it left open, and its slot with it, so the next page could meet `429`. Admission, the limits and the events are unchanged. **Code evidence**: admin/src/console/script.mjs -> the `pagehide` listener; admin/test/console-client-states.test.mjs; .github/scripts/console-sandboxes-browser.mjs -> the keeper's wait. |
 | 2026-12-02 (#1181) | **`INT-RUN-BUDGET-LEDGER` AMENDED**, its Scripts: `recordHold` REMOVED, since no worker path called it after #1149 and a caller that reserves first and records second reopens #1149's gap; `reserveHold` is the one way a hold is recorded, a hold with no window recorded alone; the `reserveHold` and key-bound bullets no longer lean on it. The hash's fields, states, keys and TTL are unchanged. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold` (`RECORD_SCRIPT` and `recordHold` gone). |
 | 2026-12-02 (#1179) | **`INT-CONTAINER-RUNTIME-CONTRACT` CORRECTED**, its `subscriptionRoles` row: until #1179 the backend registry passed the preflight the job alone, so the row never refused on a real worker; the venue's preflight now gets the pickup's `subscriptionAuthRequired`. The row, its reason and its place are unchanged. **Code evidence**: worker/src/backend-registry.mjs -> `makeBackendRegistry`; worker/src/processor.mjs -> the image preflight call. |
 | 2026-12-01 (#1155) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**, a dated paragraph at its head and two rows in the field list: `imageCaps` and `credProviders`, JSON lists of names of one grammar each, at most 256, unknown as "" and read back as null (an older worker's absent field included), never an empty list; never a value, a variable or a path; no admission reads them. **Code evidence**: worker/src/host-registry.mjs -> `HOST_NAMES_MAX`, `hostNamesField`, `parseHostNames`, `readLiveHosts`; worker/src/start.mjs -> the `imageCaps` and `credProviders` thunks. |

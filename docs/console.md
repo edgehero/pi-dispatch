@@ -2750,7 +2750,8 @@ its sign-ins, and the console 32 in all, of which 8 are kept for operators. The 
 each second, so 32 open run pages mean about 37 connections to Valkey at once where there were 7; on a Valkey whose
 `maxclients` is lower (16, say) the refused connects are tried again and no page is drawn stale or unread, only later. A page opened past either limit still loads, but stays still until you reload it after closing
 another tab; its pill then says Not live, and its note says how many live tabs one token may hold, with Reload. A
-run page with its transcript open counts as one, so two run tabs leave two slots spare at the default limit. The terminal chat's separate `/api/transcript` connection also counts as one.
+run page with its transcript open counts as one, so two run tabs leave two slots spare at the default limit. The terminal chat's separate `/api/transcript` connection also counts as one. A page closes its connection as you leave it, so a page the
+browser keeps for the back button holds none, and comes back reloaded.
 
 **An open page does not keep you signed in.** Only a page load or a request counts as activity. A page left open
 (in a browser that is not remembered) signs out after `PI_CONSOLE_IDLE_MINUTES`, and its updates stop and send you to the sign-in page when:
