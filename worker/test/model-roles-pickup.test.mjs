@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
+import { makeBackendRegistry } from "../src/backend-registry.mjs";
 import { makeImagePreflight } from "../src/image-preflight.mjs";
 import { makeProcessor } from "../src/index.mjs";
 
@@ -8,6 +9,8 @@ const NOW = Date.parse("2026-10-29T12:00:00Z");
 function fixture({ roles = { default: { editor: "openai/first", explorer: "openai/small" } }, data = {}, capabilities = ["exitAuth", "modelPolicy", "modelRoles"], stage = async () => {}, imagePreflight = async () => ({ ok: true, capabilities }), result = { code: 0, aborted: false }, readRoles = null, canaryBusy = undefined, subscription = false } = {}) {
 	const events = [];
 	const records = [];
+	const comments = [];
+	const logs = [];
 	const store = new Map();
 	const redis = {
 		get: async (key) => store.get(key) ?? null,
@@ -22,10 +25,10 @@ function fixture({ roles = { default: { editor: "openai/first", explorer: "opena
 		readModelRoles: readRoles ?? (() => map), recordRun: (row) => records.push(row),
 		deps: { canaryBusy, now: new Date(NOW), imagePreflight, subscriptionAuthRequired: async () => subscription, mintToken: async () => { events.push("mint"); return "token"; }, isDefaultBranchProtected: async () => true,
 			prepareWorkspace: async () => { events.push("clone"); return { workspace: "/w", jobDir: "/j" }; }, stageModelRoleInputs: async (job, prepared) => { events.push({ stage: job }); return stage(job, prepared); },
-			cleanup: async () => {}, comment: async () => {}, log: () => {}, runContainer: async ({ job }) => { events.push({ run: job }); return result; } },
+			cleanup: async () => {}, comment: async (_job, text) => { comments.push(text); }, log: (event, fields) => logs.push([event, fields]), runContainer: async ({ job }) => { events.push({ run: job }); return result; } },
 	});
 	let seq = 0;
-	return { events, records, setMap: (value) => { map = value; }, run: () => processor({ id: `roles-${++seq}`, moveToDelayed: async () => events.push("defer"), attemptsMade: 0, name: "github", data: { kind: "github", repo: "org/repo", model: "role:editor", ...data } }, "lock", new AbortController().signal) };
+	return { events, records, comments, logs, setMap: (value) => { map = value; }, run: () => processor({ id: `roles-${++seq}`, moveToDelayed: async () => events.push("defer"), attemptsMade: 0, name: "github", data: { kind: "github", repo: "org/repo", model: "role:editor", ...data } }, "lock", new AbortController().signal) };
 }
 
 test("unknown role and provider conflict refuse before token, clone, snapshot or budget reservation", async () => {
@@ -83,18 +86,52 @@ test("a tool exclusion on an image whose role child would keep the tool refuses 
 	assert.equal((await fresh.run()).outcome, "completed");
 });
 
+// The real preflight over an image inspect that declares `capabilities`.
+const labelledImage = (capabilities) => makeImagePreflight({ image: "pi-job:test", spawnFn: () => {
+	const child = new EventEmitter(); child.stdout = new EventEmitter();
+	queueMicrotask(() => { child.stdout.emit("data", `sha256:abc|1.6.0|github|${capabilities}`); child.emit("close", 0); });
+	return child;
+} });
+
+// The preflight as the worker wires it: the backend registry's, over one venue whose preflight is `preflight`.
+const throughRegistry = (preflight) => makeBackendRegistry({ defaultName: "local", bundles: [{
+	name: "local", imagePreflight: preflight, egressPreflight: async () => ({ ok: true }), stopContainer: async () => {}, reap: async () => ({ reaped: true }),
+	runContainer: async () => assert.fail("the processor's own runContainer runs the job"), neverStartedExits: [125, 126, 127],
+	containerName: (id) => `pi-job-${id}`, listJobContainers: async () => [], containerGone: async () => true,
+}] }).imagePreflight;
+
 test("a subscription job with a role map on an image that would start its child as a separate pi process refuses free, through the real pickup (#946)", async () => {
-	const image = (capabilities) => makeImagePreflight({ image: "pi-job:test", spawnFn: () => {
-		const child = new EventEmitter(); child.stdout = new EventEmitter();
-		queueMicrotask(() => { child.stdout.emit("data", `sha256:abc|1.6.0|github|${capabilities}`); child.emit("close", 0); });
-		return child;
-	} });
+	const image = labelledImage;
 	const older = "exitAuth,modelPolicy,modelRoles,subscriptionAuth";
 	const refused = fixture({ subscription: true, imagePreflight: image(older) });
 	assert.equal((await refused.run()).reason, "job-image-subscription-roles-unsupported");
 	assert.deepEqual(refused.events, [], "before the mint, the clone, the snapshot and the reservation");
 	const apiKey = fixture({ imagePreflight: image(older) });
 	assert.equal((await apiKey.run()).outcome, "completed", "an API-key job's role child is a pi process on every image");
+});
+
+test("the same refusal through the backend registry the worker wires, which once dropped the preflight's options (#1179)", async () => {
+	// The test above hands the processor the venue's preflight itself. The worker hands it the registry's, which passed the
+	// job alone, so in production the preflight read `subscriptionAuthRequired: false` and this job ran, spent, and then
+	// stopped at its first child.
+	const older = "exitAuth,modelPolicy,modelRoles,subscriptionAuth";
+	const refused = fixture({ subscription: true, imagePreflight: throughRegistry(labelledImage(older)) });
+	assert.equal((await refused.run()).reason, "job-image-subscription-roles-unsupported");
+	assert.deepEqual(refused.events, [], "before the mint, the clone, the snapshot and the reservation");
+	assert.equal((await fixture({ subscription: true, imagePreflight: throughRegistry(labelledImage(`${older},subscriptionRoles`)) }).run()).outcome, "completed");
+	// An image without subscription authentication at all: the preflight now refuses it itself, and the record and the
+	// comment are the ones the processor's own check gave when the preflight never heard of the subscription.
+	const noAuth = "exitAuth,modelPolicy,modelRoles";
+	const viaPreflight = fixture({ subscription: true, imagePreflight: throughRegistry(labelledImage(noAuth)) });
+	const viaBackstop = fixture({ subscription: true, imagePreflight: (job) => labelledImage(noAuth)(job) });
+	const [preflightRecord, backstopRecord] = [await viaPreflight.run(), await viaBackstop.run()];
+	assert.equal(preflightRecord.reason, "job-image-subscription-auth-unsupported");
+	assert.deepEqual(preflightRecord, backstopRecord);
+	assert.deepEqual(viaPreflight.comments, viaBackstop.comments);
+	assert.equal(viaPreflight.comments.length, 1);
+	assert.deepEqual(viaPreflight.logs.filter(([event]) => event.startsWith("refused_image")), viaBackstop.logs.filter(([event]) => event.startsWith("refused_image")));
+	assert.equal(viaPreflight.logs.filter(([event]) => event === "refused_image_subscription_auth_unsupported").length, 1);
+	assert.deepEqual([viaPreflight.events, viaBackstop.events], [[], []]);
 });
 
 test("invalid base agent snapshot refuses before the count reservation and container", async () => {

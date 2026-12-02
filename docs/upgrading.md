@@ -473,6 +473,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a subscription job with a role map is refused on an older job image before it spends (#1179)
+
+5.4.3's `subscriptionRoles` refusal (`job-image-subscription-roles-unsupported`) never reached a real worker: the worker
+asked its venue's image check without saying the job holds a subscription, so the check always read an API-key job.
+On an image without `subscriptionRoles`, such a job ran, spent, and stopped at its first role child as
+`model-not-allowed`. A worker from this release refuses it before anything is spent, as 5.4.3's row already says.
+A subscription job on an image without `subscriptionAuth` is refused as before, with the same reason and comment when
+that is all the image lacks. One whose image also lacks a later feature the job uses (`loadExclusions`,
+`subscriptionAllowance`, `mergePolicy`, ...) is now refused as `job-image-subscription-auth-unsupported` rather than for
+the later feature, both before anything is spent. The worker alone.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys, run records | Nothing changes. Nothing to move. |
+| Mixed versions | Nothing to order: the worker alone. An older worker keeps running such a job until its first role child. |
+
 ### Unreleased: a durable run and a resident's segment settle or give back their dollar hold and its windows in one step (#1156)
 
 The other end of #1149's change. A worker from this release settles a `run.recover` run's dollar hold, or gives it back

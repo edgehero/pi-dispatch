@@ -39,6 +39,38 @@ test("every per-job function resolves the SAME way, so none can be forgotten", (
 	);
 });
 
+test("a per-job function whose venue takes the same arguments hands it every argument it was given; each other function says why not (#1179)", async () => {
+	// The registry's `imagePreflight` once took the job alone, so the processor's `{ subscriptionAuthRequired }` never
+	// reached a venue: the preflight always read `false` and the `subscriptionRoles` capability row never refused. #1104
+	// was the same defect in `containerGone`. So the rule is pinned for each such function at once, an argument nobody
+	// passes today included, and every other function of the registry is named with the shape it keeps: one added later
+	// fails here until it is put in one list or the other.
+	const forwarding = ["imagePreflight", "egressPreflight", "observationPreflight", "jobUserPreflight", "bundleGate", "stopContainer"];
+	const ownShape = {
+		backendFor: "the resolution itself, answering the venue's bundle",
+		runContainer: "one call bag, handed on whole with the venue's freezer verbs (and `binds` for a steer job) added",
+		containerName: "the job's id, the one thing a container name is built from",
+		pause: "a venue's freezer verb takes the container name alone",
+		unpause: "a venue's freezer verb takes the container name alone",
+		pausable: "a fact of the job's venue; no venue function is called",
+		containerGone: "`(name, venue, options)` on every side, the signature issue #1104 fixed",
+		listers: "per venue, not per job",
+		neverStartedExits: "a fact of the job's venue; no venue function is called",
+	};
+	const all = makeBackendRegistry({ bundles: [bundle("local")], defaultName: "local" });
+	assert.deepEqual(Object.keys(all).filter((k) => typeof all[k] === "function").sort(), [...forwarding, ...Object.keys(ownShape)].sort());
+	const seen = [];
+	const recorder = (fn) => async (...args) => (seen.push([fn, args]), {});
+	const venue = { ...bundle("far"), imagePreflight: recorder("imagePreflight"), egressPreflight: recorder("egressPreflight"), stopContainer: recorder("stopContainer"), observationPreflight: recorder("observationPreflight"), jobUserPreflight: recorder("jobUserPreflight"), bundleGate: recorder("bundleGate") };
+	const reg = makeBackendRegistry({ bundles: [bundle("local"), venue], defaultName: "local" });
+	const job = { id: "j", backend: "far" };
+	const extra = [{ subscriptionAuthRequired: true }, "second"];
+	const jobFirst = forwarding.filter((fn) => fn !== "stopContainer");
+	for (const fn of jobFirst) await reg[fn](job, ...extra);
+	await reg.stopContainer("pi-job-j", job, ...extra);
+	assert.deepEqual(seen, [...jobFirst.map((fn) => [fn, [job, ...extra]]), ["stopContainer", ["pi-job-j", job, ...extra]]]);
+});
+
 test("dispatch resolves a venue exactly as the stores that record it do (#277)", () => {
 	// The run record writes down `resolveBackendName`'s answer. If the registry resolved any other way, the
 	// record would name a venue dispatch never chose.
