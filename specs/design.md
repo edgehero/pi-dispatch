@@ -19969,6 +19969,9 @@ file is the last problem, after every one the card orders. No golden draws it: t
   the operator's surfaces, never the exit line or the record (loaded.mjs's hostile-name rule holds). REJECTED: matching
   read paths in the worker (it would guess the container's layout and miss a skill its frontmatter renamed); an image
   capability for it (the marker says the same without a flag through every venue).
+- **A recovery's log**: the worker writes the key under the run's id (`runIdOf`), as the live stream's, so a recovery's
+  page reads it through its record's `recoveryOf`, and the attempt whose run went on as a recovery shows none of it (the
+  key then holds the recovery's), as its progress card shows its own record's.
 - **Why only with the transcript on**: it is the transcript's text, and an operator who turned the transcript off
   (`PI_LIVE_TRANSCRIPTS=0`) turned off the keeping of that text with it.
 - **Advisory and forgeable**: `/session` is writable by the job, as `DES-RUN-PROGRESS` says, so the log is display only

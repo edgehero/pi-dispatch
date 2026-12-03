@@ -1291,14 +1291,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       }
     }
   };
-  // Issue #1201: the run's tool log, its last failed calls kept beside the record, read for an OPERATOR alone: a call's
-  // line and error are the model's and its tools' words, as the live transcript's are. A viewer's and an agent's page
-  // data never holds it.
+  // Issue #1201: the run's tool log, its last failed calls kept beside the record, read for an OPERATOR alone (and for the
+  // hub's load of an operator group, which names no role, as every operator-only read here): a call's line and error are
+  // the model's and its tools' words, as the live transcript's are. A viewer's and an agent's page data never holds it.
+  // By the run's id, through the record (a recovery's log is its run's); a run that went on as a recovery shows none.
   const toolLogRead = async () => {
-    if (reads.includes("toolLog") && who?.role === "operator" && typeof deps.fleet?.toolLog === "function") {
+    if (reads.includes("toolLog") && (who?.role === "operator" || (who?.live === true && who?.role === undefined)) && typeof deps.fleet?.toolLog === "function") {
       try {
-        const got = await asked(() => deps.fleet.toolLog(q.id));
-        data.toolLog = got !== null && typeof got === "object" && Array.isArray(got.calls) ? got : got?.absent === true ? { absent: true } : { unreachable: true };
+        const got = await asked(() => deps.fleet.toolLog(q.id, data.run?.record ?? null));
+        data.toolLog = got !== null && typeof got === "object" && Array.isArray(got.calls) ? got : got?.absent === true ? { absent: true } : got?.continues === true ? { continues: true } : { unreachable: true };
       } catch {
         data.toolLog = { unreachable: true };
       }
@@ -1552,7 +1553,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const recordReads = async () => {
     await runRead();
     await together([
-      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead,
+      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead,
       async () => {
         await together([runChatRead, relatedRead]);
         // The live facts of a run with no record look the job up by its id, as the chat facts just did (issue #988):
@@ -1644,7 +1645,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     watchRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, toolLogRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the

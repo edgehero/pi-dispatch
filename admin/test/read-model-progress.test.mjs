@@ -482,3 +482,20 @@ test("#1201: a tool log's skills are re-checked, and many runs' skills are count
   assert.match((await readSkillsUsedMany({ mget: () => new Promise(() => {}) }, ["r1"], { timeoutMs: 20 })).unreachable, /timed out/);
   assert.equal(typeof (await readSkillsUsedMany(null, ["r1"])).unreachable, "string");
 });
+
+test("#1201: the fleet reader's tool log is read by the run's id: a recovery's is its run's, and a run that went on as one answers continues", async () => {
+  const { createFleetReader } = await import("../src/read-model.mjs");
+  const { toolLogKeyFor } = await import("@edgehero/pi-dispatch/run-tool-log");
+  const asked = [];
+  const redis = { get: async (k) => { asked.push(k); return k === toolLogKeyFor("gh-run") ? JSON.stringify({ v: 1, failed: 1, calls: [{ tool: "bash", line: "x", error: "y", at: 1 }] }) : null; }, on() {}, quit: async () => {}, disconnect() {} };
+  const reader = createFleetReader({ logsDir: "/nonexistent-logs", valkeyUrl: "redis://unused" }, { makeQueueFn: () => ({ close: async () => {} }), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }) });
+  try {
+    assert.equal((await reader.toolLog("gh-run.r1", { jobId: "gh-run.r1", recoveryOf: "gh-run", outcome: "failed" })).calls.length, 1, "a recovery reads its run's key");
+    assert.deepEqual(asked, [toolLogKeyFor("gh-run")]);
+    assert.deepEqual(await reader.toolLog("gh-run", { jobId: "gh-run", reason: "recovery-enqueued", outcome: "failed" }), { continues: true }, "the attempt that went on as a recovery");
+    assert.equal(asked.length, 1, "and nothing is read for it");
+    assert.equal((await reader.toolLog("gh-run")).calls.length, 1, "no record: the page's id");
+  } finally {
+    await reader.close?.();
+  }
+});

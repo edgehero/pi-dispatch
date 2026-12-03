@@ -196,3 +196,20 @@ test("#1201: the Loaded card's Used line, an operator's: the skills read, the fl
   assert.equal(dataUnread(unread.data, "run", "operator"), true, "a Used line that says it could not read marks the page");
   assert.equal(dataUnread(unread.data, "run", "viewer"), false, "a viewer's page never read it");
 });
+
+test("#1201: the hub's load of an operator group reads the tool log, by the record; a viewer group's does not; a continued run draws none", async () => {
+  const { runTranscriptState, skillsUsedRow } = await import("../src/console/panels/run.mjs");
+  const asked = [];
+  const rec = record();
+  const fleet = { runById: async () => ({ record: rec }), toolLog: async (id, r) => { asked.push([id, r?.jobId ?? null]); return { failed: 1, calls: [{ tool: "bash", line: "npm test", error: "boom", at: AT }], skills: [], skillsReported: true }; } };
+  const live = await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { readOnly: false, live: true });
+  assert.equal(live.toolLog.calls.length, 1, "an operator group's live load, which names no role");
+  assert.deepEqual(asked, [["gh-pulse", rec.jobId]], "read with the run's record");
+  await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { role: "viewer", readOnly: false, live: true });
+  assert.equal(asked.length, 1, "a viewer group's live load never reads it");
+  fleet.toolLog = async () => ({ continues: true });
+  const continued = await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { role: "operator" });
+  assert.deepEqual(continued.toolLog, { continues: true });
+  assert.equal(skillsUsedRow(continued.toolLog), null);
+  assert.doesNotMatch(String(runTranscriptState({ role: "operator", query: { id: "gh-pulse" }, data: { ...continued, transcript: { exists: false } } })), /Failed tool calls|could not be read/);
+});

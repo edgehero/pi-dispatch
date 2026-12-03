@@ -1174,7 +1174,7 @@ const USED_TIER_WORDS = Object.freeze({ package: "a staged package", repository:
  */
 export function skillsUsedRow(log, flow = null) {
   const row = (value, more = null) => ({ icon: "skill", label: "Used", value, more });
-  if (log === undefined || log === null) return null;
+  if (log === undefined || log === null || log.continues === true) return null;
   if (log.unreachable) return row("not known", "which skills it used could not be read");
   const skills = Array.isArray(log.skills) ? log.skills : [];
   if (log.absent === true || (log.skillsReported !== true && skills.length === 0)) return row("not known", "its job image does not say which skills a run used, or its live transcript was off");

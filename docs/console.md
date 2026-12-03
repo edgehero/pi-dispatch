@@ -2919,8 +2919,9 @@ words, times and numbers, and in `run.loaded` the names and versions of what the
 never a record's free text, a job's data, transcript text or a session key. `run.outcomeNote` is the word a row says for
 a completed run that lacked its flow or an extension ([What a run loaded](#what-a-run-loaded)). An agent's copy has no `loaded`, and carries that word as `run.note`. An
 operator's copy alone adds `toolLog`: the run's last failed tool calls and the skills it used (`{ failed, calls: [{
-tool, line, error, at }], skills: [{ name, tier, count }], skillsReported }`), `{ failed: 0, calls: [] }` when none is
-kept, or null when it could not be read; a viewer's and an agent's copy have no such key. This is what
+tool, line, error, at }], skills: [{ name, tier, count }], skillsReported, continues }`), the lists empty when none is
+kept, `continues` true for a run that went on as a recovery (its recovery's page has them), or null when it could not
+be read; a viewer's and an agent's copy have no such key. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be

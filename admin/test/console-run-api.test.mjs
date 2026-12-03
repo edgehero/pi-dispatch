@@ -1053,7 +1053,7 @@ test("#1201: /api/run carries the run's tool log to an operator alone; a viewer 
   const c = await runConsole(fleet);
   const op = await c.get(`/api/run?id=${r.jobId}`, c.op);
   assert.equal(op.status, 200, op.text);
-  assert.deepEqual(op.json().toolLog, { failed: 3, calls });
+  assert.deepEqual(op.json().toolLog, { failed: 3, calls, skills: [], skillsReported: false, continues: false });
   for (const cookie of [c.viewer, c.agent]) {
     const res = await c.get(`/api/run?id=${r.jobId}`, cookie);
     assert.equal(res.status, 200, res.text);
@@ -1061,7 +1061,11 @@ test("#1201: /api/run carries the run's tool log to an operator alone; a viewer 
     assert.ok(!res.text.includes(CANARY) && !res.text.includes("npm test"), "no word of a failed call");
   }
   fleet.toolLog = async () => ({ absent: true });
-  assert.deepEqual((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, { failed: 0, calls: [] }, "a key that keeps none");
+  assert.deepEqual((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, { failed: 0, calls: [], skills: [], skillsReported: false, continues: false }, "a key that keeps none");
+  fleet.toolLog = async () => ({ failed: 0, calls: [], skills: [{ name: "fix", tier: "repository", count: 2 }], skillsReported: true });
+  assert.deepEqual((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog.skills, [{ name: "fix", tier: "repository", count: 2 }], "and the skills it used");
+  fleet.toolLog = async (_id, rec) => (rec?.jobId === r.jobId ? { continues: true } : { absent: true });
+  assert.equal((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog.continues, true, "read with the run's record; a run that went on says so");
   fleet.toolLog = async () => ({ unreachable: "down" });
   assert.equal((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, null, "a log that could not be read is null, never none");
   fleet.toolLog = async () => { throw new Error("boom"); };
