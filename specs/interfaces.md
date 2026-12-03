@@ -15351,8 +15351,9 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     session key (it names a directory of unredacted transcript; a host-local fork re-derives it,
     `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-03 (#1201):
     an OPERATOR's document alone adds `toolLog`, the run's tool log (`INT-RUN-TOOL-LOG-KEY`): `{ "failed", "calls": [ {
-    "tool", "line", "error", "at" } ] }`, `{ "failed": 0, "calls": [] }` when the key keeps none, or null when it could
-    not be read. A call's line and error are the model's and its tools' words, as transcript text is, so a viewer's
+    "tool", "line", "error", "at" } ], "skills": [ { "name", "tier", "count" } ], "skillsReported", "continues" }`, the
+    lists empty when the key keeps none, `continues` true (and the lists empty) for an attempt whose run went on as a
+    recovery, whose log is the recovery's; or null when it could not be read. A call's line and error are the model's and its tools' words, as transcript text is, so a viewer's
     document and an agent's carry no `toolLog` key at all, and theirs is otherwise unchanged. `run.loaded` holds the names and
     versions of what the deployment staged and configured, the names of the tools those brought (held to a shape, `INT-RUN-HISTORY-FILE-CONTRACT`'s
     residual), closed words and counts.
@@ -15825,7 +15826,9 @@ worker is its only writer; the read model its only reader. The constants are the
   `{ absent: true }`, `{ invalid }` or `{ unreachable }`, never throwing; `parseToolLog` rebuilds every call by name,
   re-checking each field (a `tool` outside the charset `?`, a text cut to 1,024 UTF-16 units, an `at` that is not a time
   null, at most 10 calls, at most 32 skills), since the words came from a session file the agent could write. The fleet
-  reader's `toolLog(jobId)` runs it on its own client; `readSkillsUsedMany(redis, jobIds)` (the fleet reader's
+  reader's `toolLog(jobId, record)` runs it on its own client by the run's id: a recovery's record names its run
+  (`recoveryOf`), whose key it reads, and an attempt whose run went on as a recovery (`recovery-enqueued`) answers
+  `{ continues: true }` without a read, since the key holds the recovery's; `readSkillsUsedMany(redis, jobIds)` (the fleet reader's
   `skillsUsedFor`) reads at most `TOOL_LOG_BATCH_MAX` (200) runs' logs in one `MGET` and counts how many runs used
   each skill, for a project's What its runs load.
 - **Who reads it**: an operator alone: the run page's failed calls once the live transcript is gone, its Loaded card's

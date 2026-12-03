@@ -6867,8 +6867,12 @@ export function createFleetReader(
     },
     // A run's tool log (issue #1201): its last failed calls, kept beside the record, for an operator's surface alone.
     // Never throws.
-    async toolLog(jobId) {
-      return readToolLog(redis, jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
+    // By the run's id (#645): a recovery's log is its run's, written under `recoveryOf`; an attempt whose run went on as a
+    // recovery (`recovery-enqueued`) answers `{ continues: true }`, since the key holds the recovery's.
+    async toolLog(jobId, record = null) {
+      if (record?.reason === "recovery-enqueued") return { continues: true };
+      const of = record && Object.hasOwn(record, "recoveryOf") ? recordedRecoveryOf(record.recoveryOf) : null;
+      return readToolLog(redis, of !== null && RUN_ID_RE.test(of) ? of : jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
     async skillsUsedFor(jobIds) {
       return readSkillsUsedMany(redis, jobIds, { timeoutMs: FLEET_READ_TIMEOUT_MS });
@@ -8794,12 +8798,6 @@ export function parseProgress(raw) {
 export const isProgressSnapshot = (got) => isPlainObject(got) && got.v === 1;
 
 /**
- * A job's progress snapshot ON A CLIENT THE CALLER OWNS (never disconnected): the snapshot (`parseProgress`), `{ absent:
- * true }` for no key (never published, `PI_RUN_PROGRESS=0`, or expired: 24 h after the end, 7 days after the first
- * write), `{ invalid }` for a key that is not the contract's or a job id outside the run-id charset (checked before the
- * key is built), or `{ unreachable }` (an error code at most, never the error's text). One GET, bounded. Never throws.
- */
-/**
  * A run's tool log (issue #1201, `INT-RUN-TOOL-LOG-KEY`): the last failed tool calls the worker kept beside the record,
  * `{ failed, calls: [{ tool, line, error, at }] }`, `{ absent: true }` when the key holds none, `{ invalid }` for a value
  * that is not the contract's, or `{ unreachable }`. An OPERATOR's: a call's line and error are the model's and its tools'
@@ -8890,6 +8888,12 @@ export function parseToolLog(raw) {
   return { failed: Math.max(v.failed, calls.length), calls, skills, skillsReported: v.skillsReported === true || skills.length > 0 };
 }
 
+/**
+ * A job's progress snapshot ON A CLIENT THE CALLER OWNS (never disconnected): the snapshot (`parseProgress`), `{ absent:
+ * true }` for no key (never published, `PI_RUN_PROGRESS=0`, or expired: 24 h after the end, 7 days after the first
+ * write), `{ invalid }` for a key that is not the contract's or a job id outside the run-id charset (checked before the
+ * key is built), or `{ unreachable }` (an error code at most, never the error's text). One GET, bounded. Never throws.
+ */
 export async function readProgress(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: "a run id is letters, digits and . _ : -, at most 200 characters" };
   if (!redis) return { unreachable: "no Valkey client" };

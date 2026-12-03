@@ -614,21 +614,23 @@ export async function getRun(ctx) {
   const credential = got.doc.run?.mainCredential;
   if (ctx.session?.role !== "operator" && credential?.variable !== undefined) return ctx.json(200, { ...got.doc, run: { ...got.doc.run, mainCredential: { source: credential.source } } });
   // Issue #1201: the run's last failed tool calls, an operator's alone (the model's and its tools' words).
-  if (ctx.session?.role === "operator") return ctx.json(200, { ...got.doc, toolLog: await toolLogOf(fleet, got.doc.run?.id ?? null) });
+  if (ctx.session?.role === "operator") return ctx.json(200, { ...got.doc, toolLog: await toolLogOf(fleet, got.doc.run?.id ?? null, got.record ?? null) });
   return ctx.json(200, got.doc);
 }
 
 /**
  * Issue #1201 (`INT-CONSOLE-STATE-API`, `/api/run`): a run's tool log as the operator's document carries it,
- * `{ failed, calls: [{ tool, line, error, at }] }` (`{ failed: 0, calls: [] }` when the key keeps none), or null when it
- * could not be read or this fleet reader has none. Never throws.
+ * `{ failed, calls: [{ tool, line, error, at }], skills: [{ name, tier, count }], skillsReported, continues }`, the lists
+ * empty when the key keeps none, `continues` true (and the lists empty) for an attempt whose run went on as a recovery,
+ * whose log is the recovery's; or null when it could not be read or this fleet reader has none. Never throws.
  */
-async function toolLogOf(fleet, id) {
+async function toolLogOf(fleet, id, record = null) {
   if (typeof fleet?.toolLog !== "function" || typeof id !== "string" || !RUN_ID_RE.test(id)) return null;
+  const none = (continues) => ({ failed: 0, calls: [], skills: [], skillsReported: false, continues });
   try {
-    const got = await fleet.toolLog(id);
-    if (Array.isArray(got?.calls)) return { failed: got.failed, calls: got.calls.map((c) => ({ tool: c.tool, line: c.line, error: c.error, at: c.at })) };
-    return got?.absent === true ? { failed: 0, calls: [] } : null;
+    const got = await fleet.toolLog(id, record);
+    if (Array.isArray(got?.calls)) return { failed: got.failed, calls: got.calls.map((c) => ({ tool: c.tool, line: c.line, error: c.error, at: c.at })), skills: (Array.isArray(got.skills) ? got.skills : []).map((k) => ({ name: k.name, tier: k.tier, count: k.count })), skillsReported: got.skillsReported === true, continues: false };
+    return got?.absent === true ? none(false) : got?.continues === true ? none(true) : null;
   } catch {
     return null;
   }

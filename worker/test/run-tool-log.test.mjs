@@ -231,3 +231,13 @@ test("the write keeps a log that only says which skills were used, or that none 
 	assert.deepEqual(await writeToolLog(redis, "gh:s", { v: 1, failed: 0, calls: [], skills: [{ name: "fix", tier: "repository", count: 1 }], skillsReported: true }, { ttlMs: 5000 }), { written: "set" });
 	assert.deepEqual(await writeToolLog(redis, "gh:s", { v: 1, failed: 0, calls: [], skills: [], skillsReported: false }, { ttlMs: 5000 }), { written: "deleted" }, "an older image: nothing to say");
 });
+
+test("a kept short line is taken after the whole field is redacted, and a call waiting for its result holds only that", () => {
+	const secret = "first-line-of-a-key\nsecond-line-of-a-key";
+	const t = makeToolLog({ redact: makeRedactor({ values: [secret] }) });
+	t.consume(turn(call("a", "bash", { command: `echo '${secret}'\n${"x".repeat(2_000_000)}` })), AT);
+	t.consume(result("a", "bash", "no"), AT);
+	const [kept] = t.summary().calls;
+	assert.equal(kept.line, "echo '[redacted]' (1 more line)");
+	assert.ok(!JSON.stringify(t.summary()).includes("first-line-of-a-key"));
+});

@@ -1,4 +1,4 @@
-import { contentText, escapeText, headAndTail, headOf, clip, lineOf, LIVE_TOOL_RE, skillNoteOf, SKILLS_REPORTED_TYPE } from "./live-transcript.mjs";
+import { contentText, escapeText, headAndTail, headOf, clip, lineOf, LIVE_TOOL_RE, shortLineOf, skillNoteOf, SKILLS_REPORTED_TYPE } from "./live-transcript.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 
 /**
@@ -24,9 +24,11 @@ import { sanitizeJobId } from "./run-history.mjs";
  *
  * THE BOUNDS. At most `TOOL_LOG_FAILED_MAX` (10) failed calls, the newest kept, each at most `TOOL_LOG_CALL_MAX_BYTES`
  * (1 KiB) as its JSON: its tool (the live stream's charset, `?` otherwise or when redaction would change it), its short
- * line (`lineOf`, as the stream's) and the head and tail of its error (`headAndTail`), each redacted WHOLE before any cut,
- * then escaped, then cut, shrunk further until the call fits: the error to 200 code points first, then the line. At most `TOOL_LOG_OPEN_MAX` calls are open at once, the
- * oldest dropped, each keyed by an id of at most `TOOL_LOG_ID_MAX` units.
+ * line (`lineOf` and `shortLineOf`, as the stream's) and the head and tail of its error (`headAndTail`), each redacted
+ * WHOLE before any cut, then escaped, then cut, shrunk further until the call fits: the error to 200 code points first,
+ * then the line. At most `TOOL_LOG_OPEN_MAX` calls are open at once, the oldest dropped, each keyed by an id of at most
+ * `TOOL_LOG_ID_MAX` units and holding only its checked tool name and its short line already redacted and cut, so a forged
+ * call of a megabyte holds no megabyte while it waits for a result.
  *
  * THE SKILLS A RUN USED (issue #1201). The runner notes each skill the agent read as a custom session entry, once, and
  * marks at its first agent start that it reports them (image/runner/src/skills-used.mjs). The log keeps each skill's
@@ -93,22 +95,31 @@ export function makeToolLog({ redact = (t) => String(t ?? ""), now = () => Date.
 		}
 	};
 
-	/** A text redacted whole, then cut to `max` code points: its head and tail for an error, its head for a line. Null when the redactor threw. */
-	const safe = (text, max, { tail }) => {
+	/** A text redacted whole, or null when it is none or the redactor threw (never the raw text). */
+	const redacted = (text) => {
 		if (typeof text !== "string" || text === "") return null;
 		try {
-			const redacted = String(redact(text));
-			return tail ? headAndTail(redacted, max).text : clip(escapeText(headOf(redacted, 2 * max + 2)), max).text;
+			return String(redact(text));
 		} catch {
 			return null;
 		}
 	};
 
-	/** One kept call within `TOOL_LOG_CALL_MAX_BYTES`: the error, then the line, are cut shorter until its JSON fits. */
-	const fitted = (tool, rawLine, rawError, at) => {
-		// The error first down to 200 code points (enough for its head, the marker and its tail), then the line, then both.
-		for (const [lineMax, errorMax] of [[TOOL_LOG_LINE_MAX, TOOL_LOG_ERROR_MAX], [TOOL_LOG_LINE_MAX, 400], [120, 400], [120, 200], [60, 200], [0, 200], [0, 120], [0, 60], [0, 0]]) {
-			const call = { tool, line: lineMax > 0 ? safe(rawLine, lineMax, { tail: false }) : null, error: errorMax > 0 ? safe(rawError, errorMax, { tail: true }) : null, at };
+	/** A call's short line as kept: its field redacted whole, then its first line, escaped and cut to `TOOL_LOG_LINE_MAX`. */
+	const keptLine = (raw) => {
+		const whole = redacted(raw);
+		const first = whole === null ? null : shortLineOf(whole);
+		return first === null ? null : clip(escapeText(headOf(first, 2 * TOOL_LOG_LINE_MAX + 2)), TOOL_LOG_LINE_MAX).text || null;
+	};
+
+	/**
+	 * One kept call within `TOOL_LOG_CALL_MAX_BYTES`. The error is redacted ONCE; each step only cuts: the error down to
+	 * 200 code points first (enough for its head, the marker and its tail), then the line, then both.
+	 */
+	const fitted = (tool, line, rawError, at) => {
+		const error = redacted(rawError);
+		for (const [lineMax, errorMax] of [[TOOL_LOG_LINE_MAX, TOOL_LOG_ERROR_MAX], [TOOL_LOG_LINE_MAX, 400], [TOOL_LOG_LINE_MAX, 200], [120, 200], [60, 200], [0, 200], [0, 120], [0, 60], [0, 0]]) {
+			const call = { tool, line: lineMax > 0 && line !== null ? clip(line, lineMax).text || null : null, error: errorMax > 0 && error !== null ? headAndTail(error, errorMax).text : null, at };
 			if (Buffer.byteLength(JSON.stringify(call)) <= TOOL_LOG_CALL_MAX_BYTES) return call;
 		}
 		return { tool, line: null, error: null, at };
@@ -142,7 +153,7 @@ export function makeToolLog({ redact = (t) => String(t ?? ""), now = () => Date.
 					for (const part of message.content) {
 						if (part?.type !== "toolCall" || !isCallId(part.id)) continue;
 						open.delete(part.id);
-						open.set(part.id, { tool: part.name, line: lineOf(part.name, part.arguments) });
+						open.set(part.id, { tool: toolOf(part.name), line: keptLine(lineOf(part.name, part.arguments)) });
 						while (open.size > TOOL_LOG_OPEN_MAX) open.delete(open.keys().next().value);
 					}
 					return;
@@ -154,7 +165,7 @@ export function makeToolLog({ redact = (t) => String(t ?? ""), now = () => Date.
 				if (id !== null) open.delete(id);
 				if (message.isError !== true) return;
 				failed += 1;
-				keep(fitted(toolOf(call?.tool ?? message.toolName), call?.line ?? null, contentText(message.content), isTime(ts) ? ts : now()));
+				keep(fitted(call?.tool ?? toolOf(message.toolName), call?.line ?? null, contentText(message.content), isTime(ts) ? ts : now()));
 			} catch {}
 		},
 		reset() {},
