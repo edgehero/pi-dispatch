@@ -38,6 +38,7 @@ import {
 import { promptAdditionsOf } from "./src/prompt-additions.mjs";
 import { buildLoadedResourceLoader, buildRoleChildResourceLoader, GLOBAL_PI_DIR, JOB_PI_DIR, TRIGGER_SKILLS_DIR, WORKSPACE } from "./src/loader.mjs";
 import { createSkillsUsed } from "./src/skills-used.mjs";
+import { createResidentPins } from "./src/resident-pins.mjs";
 import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
 import {
@@ -635,7 +636,9 @@ async function main() {
 	// Issue #1201: the skills the agent reads, noted in the session for the worker to show (src/skills-used.mjs). A job's
 	// alone: a resident loads only what its image baked in, and has no run page to show them on.
 	const skillsUsed = resident === null ? createSkillsUsed({ cwd: WORKSPACE }) : null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? [])];
+	// Issue #1192: a resident's own pin tools, where its entry has pages (the folder is mounted; src/resident-pins.mjs).
+	const residentPins = resident !== null ? createResidentPins() : null;
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
 	if (answerTools && !await answerTools.initialize()) {

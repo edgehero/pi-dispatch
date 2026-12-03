@@ -224,7 +224,7 @@ const living = (head = LIVE_HEAD, records = OPEN_RECORDS) => async () => ({ read
 /** The snapshot's read with triage's page head on its row (`readResidents`' `page`). */
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
-async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null } = {}) {
+async function draw(page, { role = "operator", name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = snap ?? FLEET_CARD_SNAPSHOT({ residents, hostBudgets: FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (h.name === "build3" ? { ...h, residentMemMiB: "1536", residentCpuCenti: "75", residentCount: "2" } : h)), ...over });
@@ -236,6 +236,8 @@ async function draw(page, { role = "operator", name = "triage", read = RESIDENTS
     killSwitchPlan: () => null,
     residentLocal: (n, { operator }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, now: NOW }),
     hostCapacity: async () => null,
+    // Issue #1192: the pins as the worker's reader answers them, where a drawing names some.
+    ...(pins === null ? {} : { pins: { read: async () => pins } }),
   };
   const data = await loadPageData(page, parsed.query, deps, { role });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly: false, theme: null, maxStreams: 4 });
@@ -283,7 +285,26 @@ const MANY_READ = withPage(Object.freeze({
   unreadable: null,
 }));
 
+/**
+ * Issue #1192: the OverviewPins card's four pins, as the worker's reader answers them: triage's decisions.html (pinned by
+ * triage itself), gh-9575's after.png and e2e-report.txt (by ops and by an agent), and gh-40a1's report.html, whose host's
+ * retention removed it (its frame says so; the row never reads a file).
+ */
+export const OVERVIEW_PINS = Object.freeze({
+  pins: [
+    { id: "resident|build3|triage|decisions.html", kind: "resident", host: "build3", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: NOW - 3 * HOUR },
+    { id: "run|mini1|gh-9575|after.png", kind: "run", host: "mini1", subject: "gh-9575", name: "after.png", type: "image/png", by: { role: "operator", who: "ops" }, at: NOW - 2 * HOUR },
+    { id: "run|mini1|gh-9575|e2e-report.txt", kind: "run", host: "mini1", subject: "gh-9575", name: "e2e-report.txt", type: "text/plain", by: { role: "agent", who: "ops-bot" }, at: NOW - 90 * MIN },
+    { id: "run|mini1|gh-40a1|report.html", kind: "run", host: "mini1", subject: "gh-40a1", name: "report.html", type: "text/plain", by: { role: "operator", who: "ops" }, at: NOW - HOUR },
+  ],
+  unreadable: 0,
+});
+
 export const RESIDENTS_DRAW = Object.freeze({
+  // Issue #1192: Overview with its Pinned row, for both roles, and the row where the pins could not be read.
+  "overview-pins.operator": () => draw("overview", { pins: OVERVIEW_PINS }),
+  "overview-pins.viewer": () => draw("overview", { role: "viewer", pins: OVERVIEW_PINS }),
+  "overview-pins-unread.operator": () => draw("overview", { pins: { unread: "ETIMEDOUT" } }),
   "residents.operator": () => draw("residents"),
   "residents.viewer": () => draw("residents", { role: "viewer" }),
   "residents-needs.operator": () => draw("residents", { read: NEEDS_READ }),

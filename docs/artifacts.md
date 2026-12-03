@@ -109,6 +109,10 @@ A button needs a line of script, inline, since a page can load none by address:
 `'*'` is the target origin because the page's own origin is opaque and the console is its parent whatever its address;
 the console, not the page, decides what a message may do.
 
+**Pinned to Overview.** A kept file or a resident's page can be pinned to Overview, where every console shows it until
+someone unpins it, at most 8 in all, by an operator, an agent or the resident itself
+([the console](console.md#pinned)). A pin names the file and the host that keeps it; nothing is copied.
+
 ## On the issue or pull request
 
 Once a run's outcome is final, and it kept or dropped a file, pi-dispatch posts one comment of its own on the job's issue

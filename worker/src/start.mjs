@@ -119,6 +119,7 @@ import { fileURLToPath } from "node:url";
 import { listSandboxes, sandboxDeadline, makeSandboxReaper } from "./sandbox-store.mjs";
 import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./artifacts.mjs";
 import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
+import { makeResidentPinsSync } from "./resident-pins.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { endedReceipt, terminalReceipt } from "./terminal-receipt.mjs";
@@ -3698,6 +3699,8 @@ export async function startWorker(
 		credentials: residentCredentials,
 		pages: residentPages,
 		questions: residentQuestions,
+		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
+		pins: makeResidentPinsSync({ redis, now, log }),
 		residentsDir: config.residentsDir,
 		maxTurns: config.maxTurns,
 		now,

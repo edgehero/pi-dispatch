@@ -29,6 +29,7 @@ import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } 
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentFilesHost, residentItemLinked, residentLastSaid, residentModelRate, residentNeedKinds, residentPageState, residentPagesView, residentPauseKindWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { html } from "../html.mjs";
+import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, ageText, canAct, timeHtml, unreadText } from "./common.mjs";
 
@@ -920,7 +921,8 @@ export function residentPagesCard(view) {
   if (v.state === "unreadable") return ui.card({ title, sub, body: html`<p class="note">Its pages' manifest could not be read.</p>` });
   if (v.state === "unknown") return ui.card({ title, sub, body: html`<p class="note">Not known: its pages were not read on this load.</p>` });
   if (v.state === "elsewhere") return ui.card({ title, sub, body: html`<p class="note">${(PAGES_ELSEWHERE[v.why] ?? PAGES_ELSEWHERE["no-answer"])(v.host ?? "its host")}${v.host ? html` <a href="${hostHref(v.host)}">${v.host}</a>` : null}</p>` });
-  const rows = v.rows.map((f) => html`<li class="rowpill">${ui.icon("folder", { size: "sm" })}<b class="code">${f.name}</b><span>${f.left ? html`left ${timeOf(f.leftAt)}, kept until ${timeOf(f.keepUntil)}` : timeOf(f.changedAt)}, ${f.sizeText}</span><a class="rowpill__act" href="${f.href}">Open</a></li>`);
+  // Issue #1192: Pin, or Pinned, beside Open, for a page still in its folder (one that left is not followed any more).
+  const rows = v.rows.map((f) => html`<li class="rowpill">${ui.icon("folder", { size: "sm" })}<b class="code">${f.name}</b><span>${f.left ? html`left ${timeOf(f.leftAt)}, kept until ${timeOf(f.keepUntil)}` : timeOf(f.changedAt)}, ${f.sizeText}</span>${f.left || v.host === null ? null : pinControl(view, { kind: "resident", host: v.host, subject: r.name, name: f.name })}<a class="rowpill__act" href="${f.href}">Open</a></li>`);
   const list_ = rows.length ? html`<ul class="rows">${rows}</ul>` : html`<p class="note">It keeps no page now; page.json is drawn above as Its page.</p>`;
   return ui.card({ title, sub, body: html`${list_}<p class="lp-foot">${ui.icon("shield", { size: "sm" })}<span>Opened inside the console in a sealed frame: an HTML page as a page where this console's host sets PI_ARTIFACTS_RENDER_HTML=1, its own scripts running only with PI_ARTIFACTS_SCRIPTS=1 too, never with your session; otherwise as text. page.json is drawn as Its page, never listed here.${v.host ? ` Kept on ${v.host}.` : ""}</span></p>` });
 }

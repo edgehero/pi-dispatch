@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { TRIGGER_DRAW } from "./trigger-goldens.mjs";
 import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
-import { RESIDENTS_DRAW } from "./residents-goldens.mjs";
+import { OVERVIEW_PINS, RESIDENTS_DRAW } from "./residents-goldens.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import * as nodeFs from "node:fs";
@@ -194,7 +194,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -229,7 +229,7 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     sessions: { setFlash: () => true },
     writePauseWindows: RM.writePauseWindows,
     hub: null,
-    actionDeps: { ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(pins ? { pins } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1123,6 +1123,13 @@ const DRAW = {
     const page = String(await ARTIFACT_DRAW["artifact.viewer"]());
     const shown = once(page, "data-artifact-ask hidden>", "data-artifact-ask>", "the viewer's ask box");
     return once(shown, "<p class=\"confirm__note\" data-artifact-ask-what></p>", String(html`<p class="confirm__note" data-artifact-ask-what>${'question-answer with {"questionId":"5bb1b3e0c985d3d14e4cdb9fdc20b259","generation":1,"decision":"choice","choice":"fix"}'}</p>`), "what the page asked for");
+  },
+  // Issue #1192: Unpin on triage's own page, pinned by triage: the preview says the page is held against it for 7 days.
+  "overview-pins-unpin.operator": async () => {
+    const pins = { read: async () => OVERVIEW_PINS, remove: async () => "removed" };
+    const answer = await actionWorld({ pins }).preview("artifact-unpin", { pin: OVERVIEW_PINS.pins[0].id });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    return openSlotAfter(await RESIDENTS_DRAW["overview-pins.operator"](), "p-ov-pins", { inner: answerHtml(answer, 200, "artifact-unpin") });
   },
   ...MARKS_DRAW,
   ...RUN_CARD_STATES,

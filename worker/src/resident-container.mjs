@@ -194,7 +194,8 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
  *   mounts         `{ state, heartbeat, feed, exchangeOut?, exchangeIn?, credentials?, secretFiles?, models?, pages?, inbox? }`
  *                  host paths; `models` is the per-resident models.json copy, mounted read-only as a file at
  *                  `RESIDENT_MOUNTS.models`, `pages` the pages outlet (issue #1162), read-write at `RESIDENT_MOUNTS.pages`,
- *                  and `inbox` the answers to its questions (issue #1166), read-only at `RESIDENT_MOUNTS.inbox`
+ *                  and `inbox` the answers to its questions (issue #1166) and to its pins (issue #1192), read-only at
+ *                  `RESIDENT_MOUNTS.inbox`, for every entry with `pages`
  *   env            the closed map, `residentEnv`'s
  *
  * Throws on anything outside those rules: a builder refusal is a resident that does not start, never a container with
@@ -457,7 +458,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 			cgroupParent: chosen?.cgroupParent === null ? null : RESIDENT_CGROUP_PARENT,
 			user,
 			relabel: chosen?.relabel === true,
-			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null, inbox: entry.pages?.questions === true ? paths.inbox : null },
+			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null, inbox: entry.pages ? paths.inbox : null },
 			env,
 		});
 		return { env, args };

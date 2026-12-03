@@ -54,6 +54,7 @@ import { noChangeText, ageText, beatAgeOf, canAct, changesOffered, hostPartCase,
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactDescription, artifactPanel, artifactTitleEnd } from "./panels/artifact.mjs";
+import { overviewPins } from "./panels/pins.mjs";
 import { BACKEND_NAMES, BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { REPLICAS_MAX } from "@edgehero/pi-dispatch/triggers";
@@ -216,7 +217,7 @@ const PAGE_PANELS = Object.freeze({
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-ov-pins", overviewPins], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
   artifact: [["p-artifact", artifactPanel]],
   run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
@@ -303,7 +304,8 @@ const PAGE_LAYOUT = Object.freeze({
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     Object.freeze({ cls: "cards-4", slotAfter: true, items: Object.freeze(["p-needs", "p-waiting", "p-active", "p-spend"]) }),
-    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-timeline"]) }),
+    // Issue #1192: the Pinned row under Residents, above the timeline (the OverviewPins card).
+    Object.freeze({ cls: "stack", items: Object.freeze(["p-ov-residents", "p-ov-pins", "p-timeline"]) }),
     Object.freeze({ cls: "cols", items: Object.freeze([Object.freeze({ cls: "stack", items: Object.freeze(["p-agent-writes", "p-caps"]) }), Object.freeze({ cls: "stack", items: Object.freeze(["p-waitlists", "p-hosts"]) })]) }),
   ]),
 });
@@ -707,10 +709,10 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting"],
+  overview: ["snapshot", "waiting", "pins"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
-  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog"],
-  artifact: ["artifactEntry", "parkedCount"],
+  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins"],
+  artifact: ["artifactEntry", "parkedCount", "pins"],
   parked: ["snapshot", "parkedChecks", "questionChoices"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
@@ -720,7 +722,7 @@ export const PAGE_READS = Object.freeze({
   "insights-flows": ["insights", "parkedCount"],
   fleet: ["snapshot", "waiting"],
   residents: ["snapshot"],
-  resident: ["snapshot", "residentLocal", "residentLiving"],
+  resident: ["snapshot", "residentLocal", "residentLiving", "pins"],
   host: ["snapshot", "waiting", "hostCapacity"],
   venue: ["snapshot"],
   config: ["snapshot"],
@@ -1588,6 +1590,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       },
     ]);
   };
+  // Issue #1192: the pins (`INT-ARTIFACT-PINS-KEY`), one HGETALL, for Overview's Pinned row and a file's Pin or Pinned.
+  // An agent's load reads them too: its page names each pin and where it points (`agentReadProjection`), never a file.
+  const pinsRead = async () => {
+    if (!reads.includes("pins") || typeof deps.pins?.read !== "function") return;
+    try { data.pins = await drawn(() => deps.pins.read()); }
+    catch { data.pins = { unread: "error" }; }
+  };
   // Issue #1192: the one file the `/artifact` page draws, by its manifest entry, never its bytes (the frame asks for those),
   // and this console's two settings for the strip. A run's through `artifacts` once its record is read (the record names
   // the host that kept them), a resident's through `residentPages`; either may ask another host, once, on this load (the
@@ -1620,7 +1629,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (!run?.record) { data.artifactEntry = { state: run?.missing === true ? "no-run" : "unread" }; return; }
       const got = await drawn(() => deps.fleet.artifacts(q.id, run.record, { within, ask: true }));
       // A run whose record holds no kept file has none to show; the host it ran on is the record's.
-      data.artifactEntry = got === null ? { state: "missing", host: run.record.host ?? null } : entryOf(got);
+      const entry = got === null ? { state: "missing", host: run.record.host ?? null } : entryOf(got);
+      // This host's own store answers with no host: the run's is its record's, which a pin names (`pinControl`).
+      if (entry.state === "kept" && entry.host === null && typeof run.record.host === "string") entry.host = run.record.host;
+      data.artifactEntry = entry;
     } catch {
       data.artifactEntry = { state: "unread" };
     }
@@ -1707,7 +1719,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     watchRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the

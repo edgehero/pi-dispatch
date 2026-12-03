@@ -230,6 +230,7 @@ const KEY_FAMILIES = new Map([
 	["sandbox:*", [["worker/src/sandbox-sessions.mjs", '"sandbox:shells"'], ["worker/src/sandbox-inventory.mjs", '"sandbox:inventory:hosts"'], ["worker/src/sandbox-prepare-requests.mjs", "`sandbox:prepare:pending:"]]],
 	["sandbox-gateway:*", [["worker/src/sandbox-gateway-protocol.mjs", 'prefix = "sandbox-gateway:"']]],
 	["updates:*", [["worker/src/updates.mjs", '"updates:hosts"']]],
+	["artifact:pins*", [["worker/src/artifact-pins.mjs", '"artifact:pins"'], ["worker/src/artifact-pins.mjs", '"artifact:pins:held"']]],
 	["poll:*", [["receiver/src/poller.mjs", "`poll:"]]],
 	["steer:steered:*", [["receiver/src/steer.mjs", "`steer:steered:"]]],
 	["local:event:*", [["worker/src/local-event-store.mjs", '"local:event:state:"'], ["worker/src/local-event-store.mjs", '"local:event:receipt:"'], ["worker/src/local-event-store.mjs", '"local:event:index"']]],

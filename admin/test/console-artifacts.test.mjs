@@ -632,7 +632,9 @@ test("residentPages: this host's store first, its names, times and sizes without
 test("the frame's route is a viewer's and read-only, beside /api/artifact; its policies are the file's with frame-ancestors 'self', and the scripts one sandboxes with allow-scripts alone and sends nothing by address (issue #1192)", () => {
   const route = ROUTES.find((r) => r.path === "/api/artifact/frame");
   assert.deepEqual([route.method, route.auth, route.write], ["GET", "viewer", false]);
-  assert.equal(ARTIFACT_FRAME_CSP, ARTIFACT_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+  // Text takes the browser viewer's own inline style, which wraps its lines; it holds no markup of its author's.
+  assert.equal(ARTIFACT_FRAME_CSP, ARTIFACT_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'").replace("style-src 'none'", "style-src 'unsafe-inline'"));
+  assert.equal(artifactFrameHeaders({ type: "text/plain", name: "a.txt", length: 1 })["content-type"], "text/plain; charset=utf-8", "that policy goes only with text served as text");
   assert.equal(ARTIFACT_HTML_FRAME_CSP, ARTIFACT_HTML_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
   assert.equal(ARTIFACT_SCRIPTS_CSP, "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
   // Sealed twice: the answer's own sandbox, so a page opened by itself is still an origin of its own.

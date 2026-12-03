@@ -2318,7 +2318,7 @@ refactor apart.
   | `/run/pi-dispatch/credentials` | read-only | writer side only: the credential drop (`INT-CREDENTIAL-DROP`) |
   | `/run/secrets` | read-only | writer side only: its granted file secrets (issue #919's per-container directory) |
   | `/pages` | read-write | AMENDED 2026-12-01 (#1162), an entry with `pages` only: `<residentsDir>/<name>/pages`, the pages outlet, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are; the worker reads it (`INT-ARTIFACTS-STORE-CONTRACT`, "A resident's pages") and the runner counts it among `RESIDENT_MOUNT_ROOTS`, so no configuration is read from under it |
-  | `/inbox` | read-only | AMENDED 2026-12-01 (#1166), an entry with `pages.questions` only: `<residentsDir>/<name>/inbox`, the answers a person gave its page's questions, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are, written only by the worker (`INT-STEER-INBOX-CONTRACT`, "A resident's answers") with its counter `inbox.seq` beside it, never mounted; the runner counts it among `RESIDENT_MOUNT_ROOTS`, and `PI_STEER` stays refused, so the job inbox's reader never reads it |
+  | `/inbox` | read-only | AMENDED 2026-12-03 (#1192): every entry with `pages`, for its pins' answer (`pins.json`, "Its pins" below). AMENDED 2026-12-01 (#1166), an entry with `pages.questions` only: `<residentsDir>/<name>/inbox`, the answers a person gave its page's questions, made by the worker at each start (0700) and never removed at a stop, relabelled as the worker's own folders are, written only by the worker (`INT-STEER-INBOX-CONTRACT`, "A resident's answers") with its counter `inbox.seq` beside it, never mounted; the runner counts it among `RESIDENT_MOUNT_ROOTS`, and `PI_STEER` stays refused, so the job inbox's reader never reads it |
   | `/opt/pi-global/models.json` | read-only | model side only, when there is one: `<residentsDir>/<name>/models.json`, the worker's copy of the overlay's `models.json` with the listed models' providers, definitions and overrides and no `apiKey`, rebuilt at each start (a job reads its custom models at this path from the overlay folder the worker mounts) |
 - **Its living page (AMENDED 2026-12-01, #1164)**: `page.json` in `/pages` (`RESIDENT_PAGE_FILE`) is never kept as a file;
   the worker reads it beside the other pages, whatever the file limits say, by the same rules (a plain file, never
@@ -2332,6 +2332,19 @@ refactor apart.
   a `question` block where the entry does not ask questions, `page-questions-too-many` for more than three), the last
   good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
   the console's own components (#1167).
+- **Its pins (AMENDED 2026-12-03, #1192)**: `pins.json` in `/pages` (`RESIDENT_PINS_FILE`), never kept as a page,
+  lists the resident's own pages it asks Overview to show: `{ "version": 1, "pins": [<page name>, ...] }`, at most 8
+  distinct names in the pages rule, at most 2,048 bytes; anything else is refused whole and changes nothing. The runner
+  gives a resident with `pages` two tools that keep it, `pin_page` and `unpin_page` (image/runner/src/resident-pins.mjs,
+  written whole by a rename of a leading-dot name); its own code may write it too. On each pages pass the worker makes
+  the resident's own pins in `INT-ARTIFACT-PINS-KEY` say what the file lists, behind the lease (a pin a person or an
+  agent made is never touched; a name its pages store does not hold is `not-a-page`), and writes the answer into
+  `/inbox` as `pins.json`, whole by a rename: `{ "version": 1, "at": <ISO>, "limit": 8, "pins": [{ "name", "state",
+  "until"? }] }`, `state` one of `pinned`, `full`, `held` (a person unpinned it, until `until`), `not-a-page`, or
+  `{ "version": 1, "at", "refused": <why> }`; written only when it says something new. No file asks for none, and the
+  resident's own pins are removed. An image of an earlier release has no tools, and a worker of an earlier release
+  keeps `pins.json` as a page and pins nothing. Tests: `worker/test/resident-pins.test.mjs`,
+  `image/runner/test/resident-pins.test.mjs`.
 - **Its questions (AMENDED 2026-12-01, #1166)**: with `pages.questions`, a page may hold up to three `question` blocks
   (`RESIDENT_PAGE_QUESTIONS_MAX`), each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
   (`QUESTION_CUES`), `options` (`QUESTION_OPTIONS`, `choices` with `choice` and only with it, `normalizeChoices`),
@@ -15810,6 +15823,34 @@ constants are the worker's, exported from `@edgehero/pi-dispatch/run-progress` (
   operator's surface alone (the run page, the panel's ACTIVE row).
 - **Acceptance**: `REQ-RUN-PROGRESS` (a) to (c) and (g).
 
+## INT-ARTIFACT-PINS-KEY
+
+**The console, an agent's tools and a resident's worker → Valkey → every console's Overview.** The kept files and pages
+pinned to Overview, the same on every console (issue #1192), and the holds a person's unpin puts on a resident's page.
+The module is the worker's, `@edgehero/pi-dispatch/artifact-pins` (`ARTIFACT_PINS_KEY`, `ARTIFACT_PINS_HELD_KEY`,
+`ARTIFACT_PINS_MAX`, `ARTIFACT_PIN_HOLD_MS`, `artifactPinId`, `addArtifactPin`, `removeArtifactPin`, `readArtifactPins`,
+`readArtifactPinHolds`); the console's actions (`artifact-pin`, `artifact-unpin`, `REQ-OPERATOR-CONSOLE-ACTIONS`) and a
+resident's worker (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its pins") are its writers.
+
+- **Keys**: `artifact:pins`, a hash, field the pin's id `run|<host>|<run id>|<name>` or
+  `resident|<host>|<resident>|<name>` (`|` is in none of those charsets, so an id splits into exactly its parts), value
+  `{ "v": 1, "kind", "host", "subject", "name", "type", "by": { "role", "who" }, "at" }`: `kind` `run` or `resident`,
+  `host` the worker that keeps the file, `subject` the run id or the resident's name, `type` one of the artifact store's
+  types, `by.role` one of `operator`, `agent`, `resident` and `by.who` a name of at most 64 of `A-Za-z0-9._@-`, `at` ms.
+  And `artifact:pins:held`, a hash, field `<host>|<resident>|<name>`, value the ms until which that resident may not pin
+  that page again.
+- **Writes**: one Lua step each. A pin is added only where its id is absent, the hash holds fewer than 8, and, for a
+  resident's own pin, its page is not held; answered `added`, `exists`, `full` or `held`. An unpin is `HDEL` (`removed`
+  or `missing`), with the hold written in the same step where a person unpins a page its resident pinned (7 days), and
+  every expired hold pruned. Neither key has a TTL: a pin stays until someone unpins it.
+- **Reads**: every console's Overview, a run's page, a resident's page and a kept file's page read the whole hash once
+  per load (`HGETALL`); a value that is not a pin, or not stored under its own id, is counted and never drawn. An agent's
+  page reads each pin's id, place, kind and `by.role`, never `by.who` and never a file.
+- **Not a store of record, and no bytes**: a pin names where a file is; every console fetches the file from its host when
+  it draws the pin. A lost key empties the Pinned row and loses nothing else.
+- **Acceptance**: `worker/test/artifact-pins.test.mjs` (the id, the eight under a race, the hold and its pruning,
+  unreadable values), `admin/test/console-actions.test.mjs`, `admin/test/console-pins.test.mjs`.
+
 ## INT-RUN-TOOL-LOG-KEY
 
 **worker → Valkey → the read model (the console's run page and an operator's `/api/run`).** One Valkey string per run
@@ -17854,6 +17895,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1192) | **NEW `INT-ARTIFACT-PINS-KEY`**: `artifact:pins` and `artifact:pins:held`, the pin's id and value, the one-step writes (eight in all, a resident's hold), the reads and what an agent reads. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row (every entry with `pages`), and a new bullet "Its pins": `pins.json` in `/pages`, the runner's `pin_page` and `unpin_page`, the worker's reconcile and its answer in `/inbox`. UNCHANGED, checked: `INT-CONSOLE-STATE-API` (the pins are a page's read, not the state's), `INT-ARTIFACTS-STORE-CONTRACT` (`pins.json` is never kept, as `page.json` is not). |
 | 2026-12-03 (#1192) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `asked` on a `write` row, the kept page whose button asked for it, after `reason`; an older verifier reads past it. |
 | 2026-12-03 (#1192) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, a new bullet "Inside the console": `/api/artifact/frame`, the store's second consumer route, its three policies with `frame-ancestors 'self'`, text alone, its refusals as text; the store and manifest unchanged. UNCHANGED, checked: `INT-ARTIFACTS-CHANNEL` (the same transfer), `INT-CONSOLE-STATE-API` (nothing new in the state), `INT-CONSOLE-AUDIT-LOG` (a read stays unaudited). |
 | 2026-12-03 (#1204, pi 1.8.0) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**, a row: an OpenRouter empty stop (no text and no tool call, a native finish reason in `rawStopReason` that is not a clean stop) is `1` / `error`, retryable, as pi 1.7.0 made it, where pi 1.8.0 leaves it a `stop`; a role child that ends so is a failed result. **Code evidence**: image/runner/src/outcome.mjs -> `OPENROUTER_CLEAN_STOPS`, `openRouterEmptyStop`, `classifyStopReason`; image/runner/src/role-child-session.mjs -> `roleChildResult`; image/runner/test/outcome.test.mjs, image/runner/test/pinned-api.test.mjs. |

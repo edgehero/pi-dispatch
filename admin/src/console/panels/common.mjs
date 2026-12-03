@@ -615,7 +615,8 @@ const PAGE_UNREAD = Object.freeze({
   // the waiting set's (`waitingMarked`), a queue Valkey answered with an error (`queueErrors`, in none of the counts),
   // and a schedule list read in part (`schedulersReadInPart`).
   // Issue #1136: the residents too, which Needs you counts and says could not be read whole (`residentsReadWhole`).
-  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot),
+  // Issue #1192: and the pins, whose card says they could not be read.
+  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread),
   // The held jobs too: Fleet's own card says "The held jobs could not be read." and its header "held jobs unreadable".
   fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),

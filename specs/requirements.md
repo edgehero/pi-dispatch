@@ -1456,7 +1456,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from the overlay (add / edit-flow / delete, writing `triggers.json`, validated by the shared
   `parseTriggers` and atomic, and reloaded **live** by both services and by the receiver's poller (since issue #947), `OQ-008`; one exception, issue #879: a GitHub rule
   added where the receiver started without a GitHub route takes webhooks from its next start, and the receiver says so). The model-callable tools are
-  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
@@ -1812,7 +1812,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   console's own pages: `/api/artifact/frame`, with `/api/artifact`'s query and every guarantee above, serving text alone
   (any other type refused with a sentence, never sent into a frame as an attachment). Each of its answers, a refusal
   too, shall be the file or a plain-text sentence under `frame-ancestors 'self'` and `x-frame-options: SAMEORIGIN`
-  (`ARTIFACT_FRAME_CSP`, `ARTIFACT_HTML_FRAME_CSP`); every other answer keeps `frame-ancestors 'none'` and `DENY`, and the
+  (`ARTIFACT_FRAME_CSP`, `ARTIFACT_HTML_FRAME_CSP`; text there takes inline styles, the browser viewer's own that wrap
+  its lines, since a `text/plain` answer holds no markup); every other answer keeps `frame-ancestors 'none'` and `DENY`, and the
   console's own policy gains `frame-src 'self'` and nothing else. An HTML page there shall run its scripts only where the
   console's host sets both `PI_ARTIFACTS_RENDER_HTML=1` and `PI_ARTIFACTS_SCRIPTS=1`, under `ARTIFACT_SCRIPTS_CSP`
   (`sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;
@@ -4465,6 +4466,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `.github/scripts/console-width-check.mjs --require`.
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
+
+- **AMENDED 2026-12-03 (#1192), pins**: two actions, `artifact-pin` (`id` or `resident`, `name`, `host`) and
+  `artifact-unpin` (`pin`), each unattended (an agent may do it alone, through `dispatch_artifact_pin` and
+  `dispatch_artifact_unpin`) and audited as a `write` row whose `kind` names it. A pin's preview shall find the file
+  where its page would (a run's in the manifest of the host its record names, a resident's in the pages of the host its
+  entry names) and refuse one not kept; an id already pinned is no change; a ninth is refused before a ticket, the
+  limit of 8 shared by people, agents and residents (`INT-ARTIFACT-PINS-KEY`), and the write is the one step that holds
+  it under a race. An unpin touches no file; a person's unpin of a page its resident pinned holds that page against its
+  resident for 7 days. Tests: `admin/test/console-actions.test.mjs`.
 
 - **AMENDED 2026-12-03 (#1192), a kept page's ask**: a kept page in the console's frame (`REQ-FORGE-JOB-ARTIFACTS`)
   may ask for any action's preview but a setup one (`PAGE_ASKABLE_ACTIONS`), by posting a message the console's own
@@ -10894,6 +10904,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1192) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** again, a dated bullet "pins": `artifact-pin` and `artifact-unpin`, unattended, where the preview finds the file, eight in all, a person's unpin of a resident's page held 7 days. **`REQ-ADMIN-VIA-PI-EXTENSION`'s tool list**: `dispatch_artifact_pin`, `dispatch_artifact_unpin`. **`REQ-CONSOLE-SECURITY`**, its frame bullet: text in the frame takes the browser viewer's own inline style, so its lines wrap. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` (its pages outlet as it was; its pins are `INT-RESIDENT-RUNTIME-CONTRACT`'s). |
 | 2026-12-03 (#1192) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet at its head, "a kept page's ask": any action's preview but a setup one, the action's own rules, the page named first and kept on the ticket and every audit row (a bulk write's too), the refusals, Confirm a second later and once the pointer is off the bar, Try again asking as the page did, one ask at a time, a viewer told and nothing sent, a frame load the page started itself refused. **`REQ-CONSOLE-SECURITY` AMENDED** again, the frame's bullet: a page's messages taken only from its frame's window, in two closed shapes, the rest dropped and counted, nothing posted back. |
 | 2026-12-03 (#1192) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, a dated bullet after #1162's: a run's text file and a resident's page open inside the console (`/artifact`), in a frame from `/api/artifact/frame`; `PI_ARTIFACTS_SCRIPTS=1` beside `PI_ARTIFACTS_RENDER_HTML=1` runs an HTML page's own scripts there; both read from the deployment's `.env` (`PI_ARTIFACTS_RENDER_HTML` was not). **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet after #1162's: the frame's route is the one answer the console's own pages may frame, its refusals text under the frame's headers, the scripts policy sealed twice, `frame-src 'self'` alone added to the console's policy, and what no policy closes said. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (a new page, said in `DES-OPERATOR-CONSOLE`), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action yet), `REQ-RESIDENT-SERVICES` (the pages outlet as it was). |
 | 2026-12-03 (#1201) | **`REQ-LIVE-TRANSCRIPT` AMENDED**, (f)'s JSON format: an entry's data also carries `call`, `line` and `ms`, a tool entry's call token, a call's short line and a result's duration. |

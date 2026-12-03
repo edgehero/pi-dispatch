@@ -54,7 +54,7 @@ test("the links: text opens the console's page, which frames the frame's route; 
 
 test("the read: a run's file by its manifest entry once the record is read, a resident's through its pages, every state the page draws, never the bytes, never for an agent (issue #1192)", async () => {
   const kept = await load({ id: "gh-9575", name: "decisions.html", host: null });
-  assert.deepEqual(kept.artifactEntry, { state: "kept", name: "decisions.html", type: "text/plain", size: 9216, changedAt: "2026-12-03T09:05:00.000Z", host: null, remote: false });
+  assert.deepEqual(kept.artifactEntry, { state: "kept", name: "decisions.html", type: "text/plain", size: 9216, changedAt: "2026-12-03T09:05:00.000Z", host: "mini1", remote: false }, "a local file names its record's host, which Pin needs (issue #1192)");
   assert.deepEqual(kept.artifactSettings, { renderHtml: true, scripts: true });
   const remote = await load({ id: "gh-9575", name: "after.png", host: null }, fleetOf({ artifacts: { state: "kept", counts: RECORD.artifacts, files: FILES, dropped: {}, keepUntil: null, host: "mini2" } }));
   assert.deepEqual([remote.artifactEntry.state, remote.artifactEntry.host, remote.artifactEntry.remote], ["kept", "mini2", true]);
@@ -82,7 +82,7 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
     assert.equal(status, 200, role);
     assert.match(html, /<h1>decisions\.html<\/h1>/);
     assert.match(html, /<a class="back" href="\/run\?id=gh-9575">/);
-    assert.match(html, /gh-9575&#39;s file · updated <time[^>]*>2026-12-03 09:05 UTC<\/time> · 9 KB/);
+    assert.match(html, /gh-9575&#39;s file on mini1 · updated <time[^>]*>2026-12-03 09:05 UTC<\/time> · 9 KB/);
     // Its address in data-src: the console's script loads it once its message listener is attached.
     assert.match(html, /<iframe class="ap-frame__if" data-src="\/api\/artifact\/frame\?id=gh-9575&amp;name=decisions\.html" sandbox="allow-scripts" referrerpolicy="no-referrer" title="decisions\.html" data-artifact-frame data-asked-by="id=gh-9575&amp;name=decisions\.html"><\/iframe>/);
     assert.doesNotMatch(html, /allow-same-origin/);

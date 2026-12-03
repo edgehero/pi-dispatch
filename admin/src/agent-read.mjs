@@ -65,12 +65,24 @@ const replyCode = (value) => (typeof value === "string" && REPLY_CODE.test(value
 /** The kinds a load marks its failed snapshot read with (`snapshotFailureOf`); "silent" is no mark. */
 const SNAPSHOT_FAILURES = new Set(["error", "late", "fault"]);
 
+/** An agent's copy of the pins read (`readArtifactPins`): names and where they point, the role that pinned each. */
+export function agentPins(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (typeof value.unread === "string") return { unread: AGENT_UNREAD_WORD };
+  if (!Array.isArray(value.pins)) return undefined;
+  const pins = value.pins.filter((p) => p && typeof p.id === "string" && p.id.split("|").length === 4).slice(0, 64).map((p) => ({ id: p.id, kind: p.kind, host: p.host, subject: p.subject, name: p.name, type: p.type, by: { role: p.by?.role }, at: p.at }));
+  return { pins, unreadable: Number.isSafeInteger(value.unreadable) ? value.unreadable : 0 };
+}
+
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));
   }
   if (key === "modelSelection") return recordedModelSelection(value);
+  // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
+  // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
+  if (key === "pins") return agentPins(value);
   // Issue #1136: the residents, rebuilt by name from ids, times, counts and closed words (`agentResidents`), never by the
   // rules below: a resident's purpose, entry, folder and exchange paths, egress hosts and credential names reach no agent.
   if (key === "residents") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentResidents(value) : undefined;

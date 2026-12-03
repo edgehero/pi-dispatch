@@ -339,6 +339,24 @@ console's host sets `PI_ARTIFACTS_RENDER_HTML=1`, and its own inline scripts run
 `PI_ARTIFACTS_SCRIPTS=1`, never with your session ([artifacts](artifacts.md#on-the-console)). Asked for a page that a worker of an earlier release keeps, the console
 answers that the host runs an earlier version.
 
+## Its pins
+
+A resident can pin its own pages to the console's Overview (issue #1192), where every console shows them until someone
+unpins them ([the console](console.md#pinned)). It needs no console login: its runner gives it two tools, `pin_page`
+and `unpin_page`, which keep a list in its `/pages` folder, `pins.json`:
+
+```json
+{ "version": 1, "pins": ["decisions.html"] }
+```
+
+Its own code may write that file too (by a rename, as every page): at most 8 distinct names of its own pages, at most
+2 KiB. Its worker reads it on each pages pass, about once a minute, pins what it lists and unpins what it no longer
+lists, and writes what happened into its read-only `/inbox` as `pins.json`: each name `pinned`, `full` (Overview holds 8
+already, shared by people, agents and residents), `held` (a person unpinned it, with until when: 7 days) or
+`not-a-page` (its folder keeps no page of that name). A file that is not one is refused whole and said there. A pin a
+person or an agent made is theirs: a resident's list never removes it. `/inbox` is mounted for every entry with
+`pages` now, for that answer.
+
 ## Its living page
 
 A resident can also keep one page of its state, as data rather than a file: `page.json` in its `/pages` folder.

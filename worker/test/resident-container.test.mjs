@@ -276,7 +276,7 @@ test("the pages outlet: an entry with pages gets its own folder read-write at /p
 	assert.throws(() => buildResidentRunArgs(spec({ mounts: { ...spec().mounts, pages: "rel/pages" } })), /refusing pages/);
 });
 
-test("the inbox: an entry with pages.questions gets its own folder read-only at /inbox, relabelled as the worker's own; one with pages alone, or none, gets no such mount (#1166)", () => {
+test("the inbox: an entry with pages gets its own folder read-only at /inbox (its questions' answers, #1166, and its pins' answer, #1192), relabelled as the worker's own; one without pages gets no such mount", () => {
 	const dir = tempDir("resident-runner-inbox-");
 	const base = { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false };
 	const seen = [];
@@ -291,7 +291,8 @@ test("the inbox: an entry with pages.questions gets its own folder read-only at 
 	assert.ok(mountsOf(seen[0]).includes(`${inbox}:/inbox:ro`), "read-only");
 	assert.ok(mountsOf(seen[1]).includes(`${inbox}:/inbox:ro,Z`), "the worker's own folder carries the relabel");
 	assert.ok(mountsOf(seen[0]).includes(`${join(dir, "residents", "triage", "pages")}:/pages`), "beside its pages");
-	for (const args of seen.slice(2)) assert.ok(!mountsOf(args).some((m) => m.includes("/inbox")), "no questions, no mount");
+	for (const args of seen.slice(2, 4)) assert.ok(mountsOf(args).includes(`${inbox}:/inbox:ro`), "pages without questions: the pins' answer comes here (#1192)");
+	assert.ok(!mountsOf(seen[4]).some((m) => m.includes("/inbox")), "no pages, no mount");
 	assert.ok(!mountsOf(seen[0]).some((m) => m.includes("inbox.seq")), "the counter file beside it is never mounted");
 	assert.ok(!mountsOf(seen[0]).some((m) => m.startsWith(`${inbox}:/state`) || m.endsWith(":/state/inbox")), "never under /state");
 	assert.equal(RESIDENT_MOUNTS.inbox, "/inbox");
