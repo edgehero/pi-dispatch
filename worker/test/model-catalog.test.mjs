@@ -34,9 +34,9 @@ test("every builtin model at the pin is known, chat, image and classifier alike 
 });
 
 test("matching is exact on both halves: case, the provider, and prototype keys never pass", () => {
-	assert.equal(knownModel({ provider: "anthropic", id: "claude-sonnet-4-5-20250929" }), true);
+	assert.equal(knownModel({ provider: "anthropic", id: "claude-opus-4-5-20251101" }), true);
 	assert.equal(knownModel({ provider: "anthropic", id: "Claude-Sonnet-4-5-20250929" }), false, "pi resolves ids case-sensitively");
-	assert.equal(knownModel({ provider: "openai", id: "claude-sonnet-4-5-20250929" }), false, "a real id under the wrong provider is not a model");
+	assert.equal(knownModel({ provider: "openai", id: "claude-opus-4-5-20251101" }), false, "a real id under the wrong provider is not a model");
 	assert.equal(knownModel({ provider: "anthropic", id: "claude-sonnet-9" }), false);
 	for (const [provider, id] of [["__proto__", "x"], ["constructor", "name"], ["anthropic", "__proto__"], [7, "x"], ["anthropic", null]]) {
 		assert.equal(knownModel({ provider, id }), false, `${String(provider)}/${String(id)}`);
@@ -54,11 +54,11 @@ test("an overlay models.json declares custom ids, under a custom provider or a b
 test("checkModelsKnown: the overlay is read at most once per job, builtin jobs included; the first unknown ref is named", () => {
 	let reads = 0;
 	const readOverlay = () => (reads++, JSON.parse(OVERLAY));
-	assert.deepEqual(checkModelsKnown([{ provider: "anthropic", id: "claude-sonnet-4-5-20250929" }, { provider: "anthropic", id: "claude-haiku-4-5" }], { readOverlay }), { ok: true });
+	assert.deepEqual(checkModelsKnown([{ provider: "anthropic", id: "claude-opus-4-5-20251101" }, { provider: "anthropic", id: "claude-haiku-4-5" }], { readOverlay }), { ok: true });
 	assert.equal(reads, 1, "a builtin job reads it too, since its provider's entry decides whether pi keeps the operator's endpoint (PR #536's review, round 3)");
 	assert.deepEqual(checkModelsKnown([{ provider: "openai", id: "qwen2.5:0.5b" }, { provider: "ollama", id: "qwen3:0.6b" }], { readOverlay }), { ok: true });
 	assert.equal(reads, 2, "one read per job, however many refs need it");
-	assert.deepEqual(checkModelsKnown([{ provider: "anthropic", id: "claude-sonnet-4-5-20250929" }, { provider: "ollama", id: "qwen9:1b" }], { readOverlay }), { unknown: { provider: "ollama", id: "qwen9:1b" }, why: "not-in-catalog" });
+	assert.deepEqual(checkModelsKnown([{ provider: "anthropic", id: "claude-opus-4-5-20251101" }, { provider: "ollama", id: "qwen9:1b" }], { readOverlay }), { unknown: { provider: "ollama", id: "qwen9:1b" }, why: "not-in-catalog" });
 	// A transient read holds up a builtin job too (issue #552): the file may route its provider.
 	const eio = () => {
 		throw Object.assign(new Error("EIO"), { code: "EIO" });

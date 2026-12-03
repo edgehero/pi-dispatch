@@ -207,7 +207,7 @@ record("SECOPT", options.some((o) => o.split(",").includes("name=selinux")) && !
 // --- 5. the runner's refusals, with the argv a job gets -------------------------------------------------------------
 // A /job the worker would make (0700, relabelled), and a workspace or overlay it would NOT relabel. The control has
 // everything relabelled and must get past its inputs to the auth check, so a refusal is not something else failing.
-const RUNNER_ENV = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5-20250929", PI_MAX_TURNS: "1", HOME: CONTAINER_HOME };
+const RUNNER_ENV = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-opus-4-5-20251101", PI_MAX_TURNS: "1", HOME: CONTAINER_HOME };
 const jobDir = scratchDir(homedir(), "job");
 writeFileSync(join(jobDir, "prompt.md"), "pd-hostcheck\n");
 const runner = async (name, opts) => {

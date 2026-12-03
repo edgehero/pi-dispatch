@@ -7470,9 +7470,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   reason): an image without the capabilities above (`image-capability`); a model the built-in catalog or the operator's
   overlay does not know (`checkModelsKnown`); a classifier outside the question-grouping model's rule
   (`worker/src/question-group-runtime.mjs`: filed as a classifier, an api the runner's bound prices, `runnerPricesApi`,
-  a finite input rate, output 0 and a known context window), so Radius's `pi-decision` models are refused, first because
-  the built-in catalog does not list them and also because their api is unpriced, as a watch rule's `decide` refuses
-  them at load; a chat model the runner's bound cannot price (`failoverModelStatus`); an `egress` host off the
+  a finite input rate, output 0 and a known context window), so Radius's `pi-decision` models are refused because their
+  api is unpriced (`model-unpriced`; the built-in catalog lists them since pi 1.8.0, #1204, and before that they were
+  `model-unknown`), as a watch rule's `decide` refuses them at load; a chat model the runner's bound cannot price (`failoverModelStatus`); an `egress` host off the
   deployment's allowlist, or, for a writer, a host the operator's overlay names for a provider; a private endpoint
   `private-endpoints.json` does not declare; `dayHoldUsd` above the deployment's day cap; `memory` or `cpus` above
   `PI_RESIDENT_MAX_MEMORY` or `PI_RESIDENT_MAX_CPUS`; a `project` the projects file does not list; and a `folder` or
@@ -17838,6 +17838,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1204, pi 1.8.0) | **`INT-RESIDENTS-BLOCK` CORRECTED**: Radius's `pi-decision` models are refused as `model-unpriced`, since pi 1.8.0's catalog lists them. **Code evidence**: worker/src/resident-models.mjs -> `residentModelAdmission` (unchanged); worker/test/resident-models.test.mjs. |
 | 2026-12-03 (#1201) | **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED** again: the `skill` kind, a skill the agent read as the runner noted it, with `skill` and `tier`; **`INT-CONSOLE-EVENT-STREAM`**'s JSON entry gains `skill` and `tier`. |
 | 2026-12-03 (#1201) | **NEW `INT-RUN-TOOL-LOG-KEY`**: `run:tools:<id>`, a run's newest ten failed tool calls (tool, short line, error's head and tail, time), each at most 1 KiB, and the skills the agent read with whether its runner says so, written at an attempt's end with the run mirror's lifetime while the live transcript is on, read by the console for an operator alone. **`INT-CONSOLE-STATE-API` AMENDED**, its `/api/run` bullet: an operator's document adds `toolLog`; a viewer's and an agent's carry no such key. |
 | 2026-12-03 (#1201) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its transcript stream: the JSON entry gains `call`, `line` and `ms`, rebuilt by name; the HTML entry carries the call token, a call's short line, an outcome and a result slot, and a result's error mark and duration, for the run page to draw a call with its result. |

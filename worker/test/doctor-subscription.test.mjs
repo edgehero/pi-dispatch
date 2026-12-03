@@ -130,7 +130,7 @@ test("doctor entry reads subscription paths from the deployment service env with
 // Issue #968: a random pool whose candidates fall in both billing classes on this host. anthropic is bound to a connection
 // here and openrouter is not, so the pool holds one subscription candidate and one API-key candidate.
 const claude = { ok: true, managed: true, provider: "anthropic", id: "claude", connectionId: "claude", ownerHost: "owner-a", extraUsageCreditMicros: null };
-const mixedPool = ["anthropic/claude-sonnet-4-5", "openrouter/deepseek/deepseek-chat"];
+const mixedPool = ["anthropic/claude-opus-4-5", "openrouter/deepseek/deepseek-chat"];
 const MIXED = /random pool mixes billing classes on this host/;
 async function poolChecks(run, { row = claude, shell = {}, candidates = mixedPool } = {}) {
 	const root = tempDir("doctor-mixed-pool-");
@@ -147,7 +147,7 @@ test("doctor fails a random pool mixing billing classes on this host without a c
 		assert.equal(lines.length, 1, JSON.stringify({ shell, row: row.reason ?? "ready" }));
 		assert.equal(lines[0].ok, false);
 		assert.notEqual(lines[0].warn, true, "a failure, not a warning: every job of the trigger is refused");
-		assert.match(lines[0].label, /^label trigger #0: .*\(subscription: anthropic\/claude-sonnet-4-5; API key: openrouter\/deepseek\/deepseek-chat\) and the trigger sets no positive run\.maxCostUsd$/);
+		assert.match(lines[0].label, /^label trigger #0: .*\(subscription: anthropic\/claude-opus-4-5; API key: openrouter\/deepseek\/deepseek-chat\) and the trigger sets no positive run\.maxCostUsd$/);
 		assert.match(lines[0].fix, /^set a positive run\.maxCostUsd, or keep the pool in one billing class/);
 		assert.match(lines[0].fix, /auth-route-unbounded/);
 	}
@@ -176,18 +176,18 @@ test("doctor's mixed pool line names the trigger's subscription allowance read f
 	assert.equal(set.ok, true);
 	assert.match(set.label, /a draw on a subscription without paid extra usage is notional: its calls leave the cap and the dollar windows, and the trigger's \$12\.50 run\.maxSubscriptionUsd \(its calls' settled list price, checked between calls\), its quota and the job's turn and time limits bound it/);
 	assert.match((await fact({ maxCostUsd: "2" })).label, /only its quota and the job's turn and time limits bound it, as the trigger sets no run\.maxSubscriptionUsd/);
-	const warning = (await capChecks({ provider: "anthropic", model: "claude-sonnet-4-5", models: ["anthropic/claude-sonnet-4-5"], maxCostUsd: "2" })).find((c) => BOUNDS_NOTHING.test(c.label));
+	const warning = (await capChecks({ provider: "anthropic", model: "claude-opus-4-5", models: ["anthropic/claude-opus-4-5"], maxCostUsd: "2" })).find((c) => BOUNDS_NOTHING.test(c.label));
 	assert.match(warning.fix, /^set run\.maxSubscriptionUsd to give its subscription calls a list-price allowance/);
 	assert.match(warning.label, /so its jobs are bounded only by the subscription's quota and their turn and time limits$/);
 	// A trigger that sets one is bounded by it, and the line says so rather than "only the quota".
-	const allowed = (await capChecks({ provider: "anthropic", model: "claude-sonnet-4-5", models: ["anthropic/claude-sonnet-4-5"], maxCostUsd: "2", maxSubscriptionUsd: "12.50" })).find((c) => BOUNDS_NOTHING.test(c.label));
+	const allowed = (await capChecks({ provider: "anthropic", model: "claude-opus-4-5", models: ["anthropic/claude-opus-4-5"], maxCostUsd: "2", maxSubscriptionUsd: "12.50" })).find((c) => BOUNDS_NOTHING.test(c.label));
 	assert.match(allowed.label, /so its jobs are bounded by its \$12\.50 run\.maxSubscriptionUsd at list price, the subscription's quota and their turn and time limits$/);
 	assert.match(allowed.fix, /^limit its turns or minutes/);
 });
 
 test("doctor says nothing of a random pool in one billing class on this host, capped or not (issue #968)", async () => {
 	assert.equal((await poolChecks({}, { row: { ok: true, managed: false } })).some((c) => MIXED.test(c.label)), false, "nothing bound here: all API keys");
-	assert.equal((await poolChecks({}, { candidates: ["anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5"] })).some((c) => MIXED.test(c.label)), false, "all subscription");
+	assert.equal((await poolChecks({}, { candidates: ["anthropic/claude-opus-4-5", "anthropic/claude-haiku-4-5"] })).some((c) => MIXED.test(c.label)), false, "all subscription");
 });
 
 // Issue #996: a weighted pool's shares, of the whole pool and in whole percent; grouped by billing class where the pool mixes them.
@@ -196,12 +196,12 @@ test("doctor names each candidate's share of a weighted pool, per billing class 
 	const TAIL = ". A candidate that cannot run at pickup leaves that draw, and the others keep their relative shares";
 	const weighted = { strategy: "random", candidates: mixedPool, weights: { [mixedPool[0]]: 3 } };
 	const mixedLines = (await poolChecks({ maxCostUsd: "2", modelSelection: weighted })).filter((c) => WEIGHTED.test(c.label));
-	assert.deepEqual(mixedLines, [{ ok: true, label: `label trigger #0: its random pool is weighted; each candidate's share of the pool, by billing class on this host: subscription 75% (anthropic/claude-sonnet-4-5 75%); API key 25% (openrouter/deepseek/deepseek-chat 25%)${TAIL}` }]);
+	assert.deepEqual(mixedLines, [{ ok: true, label: `label trigger #0: its random pool is weighted; each candidate's share of the pool, by billing class on this host: subscription 75% (anthropic/claude-opus-4-5 75%); API key 25% (openrouter/deepseek/deepseek-chat 25%)${TAIL}` }]);
 	const oneClass = (await poolChecks({ modelSelection: weighted }, { row: { ok: true, managed: false } })).filter((c) => WEIGHTED.test(c.label));
-	assert.deepEqual(oneClass, [{ ok: true, label: `label trigger #0: its random pool is weighted; each candidate's share of the pool: anthropic/claude-sonnet-4-5 75%, openrouter/deepseek/deepseek-chat 25%${TAIL}` }]);
-	const three = ["anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5", "openrouter/deepseek/deepseek-chat"];
+	assert.deepEqual(oneClass, [{ ok: true, label: `label trigger #0: its random pool is weighted; each candidate's share of the pool: anthropic/claude-opus-4-5 75%, openrouter/deepseek/deepseek-chat 25%${TAIL}` }]);
+	const three = ["anthropic/claude-opus-4-5", "anthropic/claude-haiku-4-5", "openrouter/deepseek/deepseek-chat"];
 	const tiny = (await poolChecks({ maxCostUsd: "2", modelSelection: { strategy: "random", candidates: three, weights: { [three[0]]: 100, [three[2]]: 100 } } }, { candidates: three })).find((c) => WEIGHTED.test(c.label));
-	assert.match(tiny.label, /subscription 50% \(anthropic\/claude-sonnet-4-5 50%, anthropic\/claude-haiku-4-5 under 1%\); API key 50% \(openrouter\/deepseek\/deepseek-chat 50%\)/);
+	assert.match(tiny.label, /subscription 50% \(anthropic\/claude-opus-4-5 50%, anthropic\/claude-haiku-4-5 under 1%\); API key 50% \(openrouter\/deepseek\/deepseek-chat 50%\)/);
 	for (const run of [{ maxCostUsd: "2" }, {}]) assert.equal((await poolChecks(run)).some((c) => WEIGHTED.test(c.label) || /share/.test(c.label)), false, "a pool without weights says nothing new");
 });
 
@@ -216,13 +216,13 @@ async function capChecks(run, { row = claude } = {}) {
 }
 
 test("doctor warns when a trigger's own run.maxCostUsd bounds nothing on this host: every model it may call is a notional subscription (issue #1008)", async () => {
-	const single = { provider: "anthropic", model: "claude-sonnet-4-5", models: ["anthropic/claude-sonnet-4-5"], maxCostUsd: "2" };
+	const single = { provider: "anthropic", model: "claude-opus-4-5", models: ["anthropic/claude-opus-4-5"], maxCostUsd: "2" };
 	const warning = (await capChecks(single)).find((c) => BOUNDS_NOTHING.test(c.label));
 	assert.equal(warning.ok, false);
 	assert.equal(warning.warn, true, "a warning: the cap may still be needed");
 	assert.match(warning.label, /^label trigger #0: its run\.maxCostUsd \(\$2\.00\) bounds nothing on this host: every model it may call is on a subscription connection without paid extra usage \(anthropic\)/);
 	assert.match(warning.fix, /run\.maxTurns, run\.maxMinutes/);
-	const pool = { models: ["anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5"], modelSelection: { strategy: "random", candidates: ["anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5"] }, maxCostUsd: "2" };
+	const pool = { models: ["anthropic/claude-opus-4-5", "anthropic/claude-haiku-4-5"], modelSelection: { strategy: "random", candidates: ["anthropic/claude-opus-4-5", "anthropic/claude-haiku-4-5"] }, maxCostUsd: "2" };
 	assert.equal((await capChecks(pool)).filter((c) => BOUNDS_NOTHING.test(c.label)).length, 1, "a random pool of notional candidates, one line for the trigger");
 	// Each of these leaves the cap something to bound, or no cap of the trigger's own: no line.
 	for (const [why, run, row] of [
@@ -237,7 +237,7 @@ test("doctor warns when a trigger's own run.maxCostUsd bounds nothing on this ho
 test("a failed or unreadable subscription check never reads as notional: no false bounds-nothing line (issue #1008)", async () => {
 	// Doctor answers `managed: true` for a check that failed, for any provider: such a verdict states no credit, so it
 	// proves nothing about whether the connection's calls are billed.
-	const subject = { label: "label trigger #0", main: { provider: "anthropic", id: "claude-sonnet-4-5" }, list: [{ provider: "anthropic", id: "claude-sonnet-4-5" }], auxiliaryModels: [], decisionModel: null, triggerCap: 2_000_000 };
+	const subject = { label: "label trigger #0", main: { provider: "anthropic", id: "claude-opus-4-5" }, list: [{ provider: "anthropic", id: "claude-opus-4-5" }], auxiliaryModels: [], decisionModel: null, triggerCap: 2_000_000 };
 	for (const [why, verdict] of [
 		["another owner host", { ok: false, managed: true, reason: "auth-owner-host", unavailable: false }],
 		["sign-in required", { ok: false, managed: true, reason: "auth-reauth-required", unavailable: false }],
@@ -264,9 +264,9 @@ test("issue #1008: doctor does not judge a model bound here to a subscription wi
 	const capFit = async (row) => {
 		const root = tempDir("doctor-notional-fit-");
 		const path = join(root, "triggers.json");
-		writeFileSync(path, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", provider: "anthropic", model: "claude-sonnet-4-5-20250929", models: ["anthropic/claude-sonnet-4-5-20250929"], maxCostUsd: "1" } }] }));
+		writeFileSync(path, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", provider: "anthropic", model: "claude-opus-4-5-20251101", models: ["anthropic/claude-opus-4-5-20251101"], maxCostUsd: "1" } }] }));
 		const checks = await collectChecks({ ...env, PI_TRIGGERS_FILE: path }, { cwd: root, home: root, out() {}, spawn: missingBinary, fileExists: (p) => p === path, probeValkey: async () => false, nodeVersion: "22.19.0", platform: "linux", agentDir: join(root, "agent"), wallClock: now, modelCatalog: async () => import("../src/model-catalog.mjs"), subscriptionFactory: () => ({ auth: { async check(provider) { return provider === "anthropic" ? row : { ok: true, managed: false }; } } }) });
-		return checks.filter((c) => /needs at least \$1\.00608 a call under a \$1\.00 cap/.test(c.label));
+		return checks.filter((c) => /needs at least \$1\.6768 a call under a \$1\.00 cap/.test(c.label));
 	};
 	assert.deepEqual(await capFit(claude), [], "bound here with no paid extra usage: the runner admits its calls with no bound");
 	assert.equal((await capFit({ ...claude, extraUsageCreditMicros: 5_000_000 })).length, 1, "paid extra usage: every call counts against the cap");

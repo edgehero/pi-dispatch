@@ -297,7 +297,7 @@ const jobDirFor = (prompt) => {
 	nodeFs.writeFileSync(join(jobDir, "session", "current.jsonl"), "");
 	return { jobDir, workspace: join(jobDir, "workspace"), live: { hostDir: join(jobDir, "session") } };
 };
-const JOB = { id: "conformance", kind: "github", repo: "edgehero/pi-dispatch-conformance", provider: "anthropic", model: "claude-sonnet-4-5-20250929", maxTurns: 1 };
+const JOB = { id: "conformance", kind: "github", repo: "edgehero/pi-dispatch-conformance", provider: "anthropic", model: "claude-opus-4-5-20251101", maxTurns: 1 };
 
 async function probe(b, { exitCode, aborted = false }) {
 	const ac = new AbortController();

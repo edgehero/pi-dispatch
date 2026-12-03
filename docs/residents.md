@@ -150,9 +150,9 @@ model for agent turns.
 
 **Models.** Each listed model is a chat model or a decision model (a pi `classifier`). `openrouter/nace-ai/drex-max` is
 a classifier priced on its input only, so its cost bound is known before a call is sent. Before every start each model
-is checked against pi's catalog and your overlay's `models.json`: a model neither knows is refused (`model-unknown`, which
-covers Radius's `pi-decision` models, whose cost comes from Radius's server), and so is one the runner's cost bound
-cannot price (`model-unpriced`). The container may call the listed models and no other: a call on another is refused
+is checked against pi's catalog and your overlay's `models.json`: a model neither knows is refused (`model-unknown`), and
+so is one the runner's cost bound cannot price (`model-unpriced`, which covers Radius's decision models, whose cost
+comes from Radius's server). The container may call the listed models and no other: a call on another is refused
 before it is sent and stops the resident as `exit-2` (`resident-model-unlisted`). Its session model, for agent turns, is
 the first listed chat model; an entry that lists only classifiers has none. The resident must list its provider's host
 in `egress`, since it reaches nothing else.

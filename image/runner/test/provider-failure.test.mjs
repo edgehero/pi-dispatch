@@ -247,7 +247,7 @@ test("pinned SDK prompt resolves on 429 yet terminal events retain reset evidenc
 	const AuthStorage = await loadPiAuthStorage();
 	const runtime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, AuthStorage, agentDir: root, modelsPath: join(root, "models.json"), readFile: () => "{}" });
 	await runtime.setRuntimeApiKey("anthropic", "fake-key");
-	const model = runtime.getModel("anthropic", "claude-sonnet-4-5-20250929");
+	const model = runtime.getModel("anthropic", "claude-opus-4-5-20251101");
 	assert.ok(model);
 	const settingsManager = pi.SettingsManager.inMemory(jobSettings({ maxRetries: 0, baseDelayMs: 1 }));
 	const resourceLoader = new pi.DefaultResourceLoader({ cwd: root, agentDir: root, settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true });

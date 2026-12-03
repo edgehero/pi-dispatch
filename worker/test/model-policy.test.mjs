@@ -227,7 +227,7 @@ test("the model-exists gate reads the EFFECTIVE model: one the overlay or env su
 	assert.equal(h.redis.incrCalls, 0);
 	assert.deepEqual(h.seen.logs.find((l) => l.event === "refused_model_unknown").fields, { provider: "anthropic", model: "claude-sonnet-9", why: "not-in-catalog" });
 	// And a real builtin passes.
-	const ok = harness({ getSettings: SETTINGS({ provider: "anthropic", model: "claude-sonnet-4-5-20250929" }), extraDeps: { checkModelsKnown: (refs) => checkModelsKnown(refs) } });
+	const ok = harness({ getSettings: SETTINGS({ provider: "anthropic", model: "claude-opus-4-5-20251101" }), extraDeps: { checkModelsKnown: (refs) => checkModelsKnown(refs) } });
 	assert.equal((await run(ok, LOCAL)).outcome, "completed");
 });
 

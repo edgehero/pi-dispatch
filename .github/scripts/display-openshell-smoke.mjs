@@ -49,7 +49,7 @@ exit "$code"
 		else text += String(chunk);
 	} });
 	timer = setTimeout(() => { abort.abort(); backend.stopContainer(name).catch(() => {}); }, 360_000);
-	const result = await backend.runContainer({ job: { id: "display", kind: "github", repo: "edgehero/pi-dispatch-conformance", provider: "anthropic", model: "claude-sonnet-4-5-20250929", maxTurns: 1 }, prepared: { jobDir, workspace, live: { hostDir: session } }, name, signal: abort.signal, size: DEFAULT_JOB_SIZE });
+	const result = await backend.runContainer({ job: { id: "display", kind: "github", repo: "edgehero/pi-dispatch-conformance", provider: "anthropic", model: "claude-opus-4-5-20251101", maxTurns: 1 }, prepared: { jobDir, workspace, live: { hostDir: session } }, name, signal: abort.signal, size: DEFAULT_JOB_SIZE });
 	const screenshot = join(workspace, "display.png");
 	const gone = await backend.containerGone(name) === true;
 	const verdict = !gone ? { ok: false, reason: "probe-cleanup-failed" } : displayResult({ code: result.code, stdout: outputExceeded ? "" : text.trim() }, () => {

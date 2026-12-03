@@ -1,7 +1,7 @@
 import { LAYOUT } from "./layout.mjs";
 import { accessSync, constants, readFileSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
-import { isJsonRpcResponse, McpHttpError, StdioTransport, StreamableHttpTransport } from "@earendil-works/pi-mcp";
+import { isJsonRpcResponse, McpHttpError, StdioTransport, StreamableHttpTransport, SUPPORTED_PROTOCOL_VERSIONS } from "@earendil-works/pi-mcp";
 import { CHILD_LEDGER_ENV, RUNNER_PID_ENV } from "./usage-meter.mjs";
 import { configError, EXIT_INFRA } from "./outcome.mjs";
 
@@ -368,6 +368,12 @@ function readiness(names) {
  * pi tolerates), on a start or send that throws, or on a close before ready. A close that follows a transient failure on
  * the same transport is pi closing it before its next attempt, and leaves the server pending. A subclass, not a
  * wrapper, since pi treats a `StdioTransport` instance specially (its stderr tail, its close on exit).
+ *
+ * THE STATELESS REVISION. pi 1.8.0 also speaks MCP 2026-07-28, which has no handshake: to a server that rejects
+ * `initialize` or answers it with that revision, pi sends `server/discover` instead and never `notifications/initialized`
+ * (and a stdio server that rejected it is started once more on that revision). A job does not take that revision, so
+ * such a server is FAILED here, as it was at pi 1.7.0, which gave the connection up: an `initialize` answer whose
+ * revision is not one of the handshake's, or a `server/discover` sent. Left pending, it would only run out the wait.
  */
 function observed(Base, name, track, live, { network = false } = {}) {
 	return class extends Base {
@@ -387,6 +393,8 @@ function observed(Base, name, track, live, { network = false } = {}) {
 				if (method === undefined) return;
 				this.#requests.delete(message.id);
 				if (message.error !== undefined && (method === "initialize" || method === "tools/list")) return this.#fail(new Error(`${method} refused`));
+				// The stateless revision's answer: pi carries on with `server/discover`, which a job does not take.
+				if (method === "initialize" && !SUPPORTED_PROTOCOL_VERSIONS.includes(message.result?.protocolVersion)) return this.#fail(new Error("initialize answered with a revision outside the handshake's"));
 				// Truthy, as pi asks it (runtime.js connectOnce): a server declaring `tools: null` is asked for none.
 				if (method === "initialize") this.#tools = Boolean(message.result?.capabilities?.tools);
 				if (method === "tools/list") {
@@ -431,6 +439,8 @@ function observed(Base, name, track, live, { network = false } = {}) {
 			const request = message?.id !== undefined && typeof message.method === "string";
 			if (request) this.#requests.set(message.id, message.method);
 			if (message?.method === "initialize") track.restarted(name);
+			// pi speaking the stateless revision, after an `initialize` rejected or answered with it, or on a restart.
+			if (message?.method === "server/discover") this.#fail(new Error("server/discover"));
 			// A request pi gave up on (its timeout, or one it tolerates failing) is answered by nothing.
 			if (message?.method === "notifications/cancelled" && this.#requests.delete(message.params?.requestId)) this.#check();
 			try {

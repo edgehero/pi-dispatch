@@ -251,7 +251,7 @@ else
 				echo "Reply with the single word ok." >"$cost_job/prompt.md"
 				chmod -R a+rX "$cost_job"
 				cost_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$cost_job:/job:ro" \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 \
 					"$IMAGE_REF" 2>&1) && cost_code=0 || cost_code=$?
 				rm -rf "$cost_job"
@@ -270,7 +270,7 @@ else
 				echo "Reply with the single word ok." >"$model_job/prompt.md"
 				chmod -R a+rX "$model_job"
 				model_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$model_job:/job:ro" \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_ALLOWED_MODELS=anthropic/claude-haiku-4-5-20251001 \
 					"$IMAGE_REF" 2>&1) && model_code=0 || model_code=$?
 				rm -rf "$model_job"
@@ -319,9 +319,9 @@ AGENTS
 				chmod -R a+rX "$failover_job"
 				failover_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 				failover_out=$(printf '%s\n' "$failover_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges -v "$failover_job:/job:ro" \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_RETRY_MAX=1 -e PI_RETRY_BASE_MS=1 -e PI_EXIT_AUTH=stdin \
-					-e PI_ALLOWED_MODELS=anthropic/claude-sonnet-4-5-20250929 -e PI_MAX_COST_MICROS=100000000 \
+					-e PI_ALLOWED_MODELS=anthropic/claude-opus-4-5-20251101 -e PI_MAX_COST_MICROS=100000000 \
 					-e NODE_OPTIONS=--import=/app/image/runner/test/fixtures/provider-failure-fetch.mjs \
 					"$IMAGE_REF" 2>&1) && failover_code=0 || failover_code=$?
 				rm -rf "$failover_job"
@@ -364,7 +364,7 @@ DOC
 				chmod -R a+rX "$mcp_job"
 				mcp_started=$(date +%s)
 				mcp_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$mcp_job:/job:ro" \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 \
 					-e PI_MCP_SERVERS=stub -e STUB_TOKEN=named \
 					"$IMAGE_REF" 2>&1) && mcp_code=0 || mcp_code=$?
@@ -452,7 +452,7 @@ PROBE
 				chmod -R a+rX "$auth_job"
 				auth_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 				auth_out=$(printf '%s\n' "$auth_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges -v "$auth_job:/job:ro" \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin \
 					"$IMAGE_REF" 2>&1) || true
 				rm -rf "$auth_job"
@@ -601,7 +601,7 @@ assert.throws(() => assertThinkingLevel({ reasoning: false }, "high"));
 				chmod 0777 "$layout_ws"
 				layout_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$layout_job:/sandbox/job:ro" -v "$layout_ws:/sandbox/workspace" --workdir /sandbox/workspace \
-					-e PI_JOB_LAYOUT=sandbox -e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_JOB_LAYOUT=sandbox -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 \
 					"$IMAGE_REF" 2>&1) && layout_code=0 || layout_code=$?
 				layout_exit=$(echo "$layout_out" | grep '"event":"exit"' | tail -1)
@@ -666,7 +666,7 @@ assert.throws(() => assertThinkingLevel({ reasoning: false }, "high"));
 				tr_other=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 				tr_out=$(printf '%s\n' "$tr_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$tr_job:/job:ro" -v "$tr_session:/session" \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin \
 					-e PI_JOB_ID=pi-job-verify-transcript -e PI_SESSION_FILE=/session/current.jsonl -e PI_TRANSCRIPT=stderr \
 					"$IMAGE_REF" 2>"$tr_err") || true
@@ -739,7 +739,7 @@ STPROBE
 				st_writer=$!
 				st_out=$(docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$st_dir/job:/job:ro" -v "$st_dir/ws:/workspace" -v "$st_dir/session:/session" --workdir /workspace \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin-frames -e PI_STEER=1 \
 					-e PI_JOB_ID="$st_run" -e PI_SESSION_FILE=/session/current.jsonl \
 					"$IMAGE_REF" <"$st_dir/stdin" 2>&1) || true
@@ -814,7 +814,7 @@ SFPROBE
 					docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 						--user "$(id -u):$(id -g)" -v "$sf_dir/job:/job:ro" -v "$sf_dir/ws:/workspace" \
 						-v "$sf_dir/secrets:/run/secrets:ro" --workdir /workspace \
-						-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+						-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 						-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 \
 						-e PI_SECRET_FILES=VERIFY_FILE -e VERIFY_FILE=/run/secrets/VERIFY_FILE "$IMAGE_REF" 2>&1
 				}
@@ -849,7 +849,7 @@ BEPROBE
 				chmod -R a+rwX "$be_dir/ws"
 				be_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$be_dir/job:/job:ro" -v "$be_dir/ws:/workspace" --workdir /workspace \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_BUNDLE_ENV=1 \
 					"$IMAGE_REF" 2>&1) || true
 				rm -rf "$be_dir"
@@ -866,7 +866,7 @@ BEPROBE
 				chmod -R a+rX "$ad_dir"
 				ad_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$ad_dir/job:/job:ro" -v "$ad_dir/ws:/workspace:ro" --workdir /workspace \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 "$IMAGE_REF" 2>&1) && ad_code=0 || ad_code=$?
 				rm -rf "$ad_dir"
 				[ "$ad_code" = 2 ] && echo "$ad_out" | grep -q '"reason":"answer-draft-refused"' \
@@ -888,7 +888,7 @@ BEPROBE
 				chmod -R a+rX "$pc_dir"
 				pc_run() {
 					docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$pc_dir/job:/job:ro" \
-						-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+						-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 						-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 "$@" "$IMAGE_REF" 2>&1 | grep '"event":"exit"' | tail -1
 				}
 				pc_as() { pc_run -e "PI_PACKAGES=/job/canary/$1" -e "PI_PACKAGE_CANARY=/job/canary/$1"; }
@@ -923,7 +923,7 @@ LEGONE
 				chmod -R a+rX "$le_dir"
 				le_run() {
 					docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$le_dir/job:/job:ro" -v "$le_dir/global:/opt/pi-global:ro" \
-						-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+						-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 						-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 "$@" "$IMAGE_REF" 2>&1
 				}
 				le_control=$(le_run) || true
@@ -961,7 +961,7 @@ IWHANG
 				chmod 0666 "$iw_dir/session/current.jsonl"
 				iw_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$iw_dir/job:/job:ro" \
 					-v "$iw_dir/global:/opt/pi-global:ro" -v "$iw_dir/session:/session" -e PI_SESSION_FILE=/session/current.jsonl \
-					-e PI_COMMAND=hang -e PI_JOB_IDLE_MS=3000 -e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_COMMAND=hang -e PI_JOB_IDLE_MS=3000 -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 "$IMAGE_REF" 2>&1) && iw_code=0 || iw_code=$?
 				iw_exit=$(echo "$iw_out" | grep '"event":"exit"' | tail -1)
 				iw_counters=$(cat "$iw_dir/session/activity.json" 2>/dev/null || true)
@@ -985,7 +985,7 @@ IWHANG
 				echo "Reply with the single word ok." >"$sa_job/prompt.md"
 				chmod -R a+rX "$sa_job"
 				sa_run=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$sa_job:/job:ro" \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_SUBSCRIPTION_ALLOWANCE_MICROS=not-a-number \
 					"$IMAGE_REF" 2>&1) && sa_run_code=0 || sa_run_code=$?
 				rm -rf "$sa_job"
@@ -1043,7 +1043,7 @@ CRSHOW
 				cr_run() {
 					docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$cr_dir/job:/job:ro" \
 						-v "$cr_dir/global:/opt/pi-global:ro" -v "$cr_dir/creds:/run/pi-dispatch/credentials:ro" \
-						-e PI_COMMAND=show -e GH_TOKEN=ghs_original_token_old1 -e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+						-e PI_COMMAND=show -e GH_TOKEN=ghs_original_token_old1 -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 						-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 "$@" "$IMAGE_REF" 2>&1
 				}
 				cr_on=$(cr_run -e PI_CREDENTIAL_REFRESH=1) || true
@@ -1069,7 +1069,7 @@ QUESTIONGROUP
 				qg_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 				qg_out=$(printf '%s\n' "$qg_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$qg_dir/job:/job:ro" -v "$qg_dir/ws:/workspace:ro" -v "$qg_dir/outbox:/outbox" --workdir /workspace \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e OPENROUTER_API_KEY=not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin \
 					"$IMAGE_REF" 2>&1) && qg_code=0 || qg_code=$?
 				qg_exit=$(echo "$qg_out" | grep '"event":"exit"' | tail -1)
@@ -1100,7 +1100,7 @@ QUESTIONGROUP
 				chmod a+rwx "$watch_dir" "$watch_dir/outbox"
 				watch_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$watch_dir/job:/job:ro" -v "$watch_dir/ws:/workspace:ro" -v "$watch_dir/outbox:/outbox" --workdir /workspace \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXCLUDE_TOOLS=bash,edit,write,powershell \
 					"$IMAGE_REF" 2>&1) && watch_code=0 || watch_code=$?
 				watch_exit=$(echo "$watch_out" | grep '"event":"exit"' | tail -1)
@@ -1116,7 +1116,7 @@ WATCHDECIDE
 				watch_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 				watch_gate=$(printf '%s\n' "$watch_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
 					-v "$watch_dir/job:/job:ro" -v "$watch_dir/ws:/workspace:ro" -v "$watch_dir/outbox:/outbox" --workdir /workspace \
-					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
 					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e OPENROUTER_API_KEY=not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin \
 					"$IMAGE_REF" 2>&1) && watch_gate_code=0 || watch_gate_code=$?
 				watch_gate_exit=$(echo "$watch_gate" | grep '"event":"exit"' | tail -1)

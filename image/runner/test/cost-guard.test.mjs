@@ -29,7 +29,7 @@ import {
 } from "../src/usage-meter.mjs";
 import { COST_CAP, COST_REFUSALS, MODEL_NOT_ALLOWED, TOKEN_BUDGET } from "../src/outcome.mjs";
 import { dollarSettlement } from "../../../worker/src/dollar-budget.mjs";
-import { AZURE_GPT_5_4, CODEX_LUNA, FABLE_5, GPT_5_4, GPT_5_5, GPT_6_1_CODEX, SONNET_4_5 } from "./helpers/catalog-models.mjs";
+import { AZURE_GPT_5_4, CODEX_LUNA, FABLE_5, GPT_5_4, GPT_5_5, GPT_6_1_CODEX, OPUS_4_5 } from "./helpers/catalog-models.mjs";
 
 /**
  * Issue #501, part 2: the per-job cost cap, checked before every provider call (REQ-TOKEN-ACCOUNTING-AND-CAPS (d),
@@ -73,28 +73,28 @@ test("callCostBound: gpt-5.4's tier applies once the input bound passes 272k, an
 	assert.equal(callCostBound("streamSimple", GPT_5_4, inputOf(200_000), { maxTokens: 100, apiKey: "sk-test" }, NO_ENV), (200_000 * 2.5 + 100 * 15) * 2);
 });
 
-test("callCostBound: sonnet-4.5 prices a 1h cache write at 2 x input only when retention is long, resolved as pi does", () => {
-	const short = 100_000 * 3.75 + 64_000 * 15; // cacheWrite 3.75 is the dearest input-side rate
-	const long = 100_000 * 6 + 64_000 * 15; // 2 x input 3 = 6
+test("callCostBound: opus-4.5 prices a 1h cache write at 2 x input only when retention is long, resolved as pi does", () => {
+	const short = 100_000 * 6.25 + 64_000 * 25; // cacheWrite 6.25 is the dearest input-side rate
+	const long = 100_000 * 10 + 64_000 * 25; // 2 x input 5 = 10
 	const ctx = inputOf(100_000);
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, ctx, {}, NO_ENV), short);
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, ctx, { cacheRetention: "long" }, NO_ENV), long, "options.cacheRetention");
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, ctx, { env: { PI_CACHE_RETENTION: "long" } }, NO_ENV), long, "options.env.PI_CACHE_RETENTION");
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, ctx, {}, { PI_CACHE_RETENTION: "long" }), long, "the process env");
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, ctx, { cacheRetention: "short" }, { PI_CACHE_RETENTION: "long" }), short, "an explicit cacheRetention wins over the env");
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, ctx, { env: { PI_CACHE_RETENTION: "short" } }, { PI_CACHE_RETENTION: "long" }), short, "options.env wins over the process env (getProviderEnvValue's ||)");
-	assert.equal(callCostBound("streamSimple", { ...SONNET_4_5, api: "bedrock-converse-stream" }, ctx, { cacheRetention: "long" }, NO_ENV), long, "bedrock reports cacheWrite1h too");
-	assert.equal(callCostBound("streamSimple", { ...FLAT, cost: SONNET_4_5.cost, maxTokens: 64_000 }, ctx, { cacheRetention: "long" }, NO_ENV), short, "no other api writes a 1h entry");
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, ctx, {}, NO_ENV), short);
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, ctx, { cacheRetention: "long" }, NO_ENV), long, "options.cacheRetention");
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, ctx, { env: { PI_CACHE_RETENTION: "long" } }, NO_ENV), long, "options.env.PI_CACHE_RETENTION");
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, ctx, {}, { PI_CACHE_RETENTION: "long" }), long, "the process env");
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, ctx, { cacheRetention: "short" }, { PI_CACHE_RETENTION: "long" }), short, "an explicit cacheRetention wins over the env");
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, ctx, { env: { PI_CACHE_RETENTION: "short" } }, { PI_CACHE_RETENTION: "long" }), short, "options.env wins over the process env (getProviderEnvValue's ||)");
+	assert.equal(callCostBound("streamSimple", { ...OPUS_4_5, api: "bedrock-converse-stream" }, ctx, { cacheRetention: "long" }, NO_ENV), long, "bedrock reports cacheWrite1h too");
+	assert.equal(callCostBound("streamSimple", { ...FLAT, cost: OPUS_4_5.cost, maxTokens: 64_000 }, ctx, { cacheRetention: "long" }, NO_ENV), short, "no other api writes a 1h entry");
 });
 
 test("callCostBound: the synthetic long-context tier above 200k on the two Anthropic apis, for a table with no tiers", () => {
-	// 2 x input, cache read and cache write, 1.5 x output: input 6, output 22.5, cacheRead 0.6, cacheWrite 7.5.
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, inputOf(300_000), {}, NO_ENV), 300_000 * 7.5 + 64_000 * 22.5);
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, inputOf(300_000), { cacheRetention: "long" }, NO_ENV), 300_000 * 12 + 64_000 * 22.5, "1h write at 2 x the tier's input");
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, inputOf(200_000), {}, NO_ENV), 200_000 * 3.75 + 64_000 * 15, "exactly 200k is not above it");
+	// 2 x input, cache read and cache write, 1.5 x output: input 10, output 37.5, cacheRead 1, cacheWrite 12.5.
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, inputOf(300_000), {}, NO_ENV), 300_000 * 12.5 + 64_000 * 37.5);
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, inputOf(300_000), { cacheRetention: "long" }, NO_ENV), 300_000 * 20 + 64_000 * 37.5, "1h write at 2 x the tier's input");
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, inputOf(200_000), {}, NO_ENV), 200_000 * 6.25 + 64_000 * 25, "exactly 200k is not above it");
 	// A catalog tier, where one exists, is the price: no synthetic one on top.
-	const tiered = { ...SONNET_4_5, cost: { ...SONNET_4_5.cost, tiers: [{ inputTokensAbove: 500_000, input: 4, output: 16, cacheRead: 0.4, cacheWrite: 5 }] } };
-	assert.equal(callCostBound("streamSimple", tiered, inputOf(300_000), {}, NO_ENV), 300_000 * 3.75 + 64_000 * 15);
+	const tiered = { ...OPUS_4_5, cost: { ...OPUS_4_5.cost, tiers: [{ inputTokensAbove: 500_000, input: 7, output: 30, cacheRead: 0.7, cacheWrite: 8.75 }] } };
+	assert.equal(callCostBound("streamSimple", tiered, inputOf(300_000), {}, NO_ENV), 300_000 * 6.25 + 64_000 * 25);
 	// Not on other apis.
 	assert.equal(callCostBound("streamSimple", { ...FLAT, maxTokens: 10 }, inputOf(300_000), {}, NO_ENV), 300_000 + 20);
 });
@@ -126,9 +126,9 @@ test("callCostBound: an Anthropic model's fallback rates are tables too", () => 
 });
 
 test("callCostBound: reasoning raises the output to the model's cap; classify is input only, or unboundable", () => {
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, inputOf(100_000), { maxTokens: 1000 }, NO_ENV), 100_000 * 3.75 + 1000 * 15);
-	assert.equal(callCostBound("streamSimple", SONNET_4_5, inputOf(100_000), { maxTokens: 1000, reasoning: "high" }, NO_ENV), 100_000 * 3.75 + 64_000 * 15, "a thinking budget can lift maxTokens up to model.maxTokens");
-	assert.equal(callCostBound("streamSimple", { ...SONNET_4_5, maxTokens: undefined }, inputOf(100_000), { maxTokens: 1000, reasoning: "high" }, NO_ENV), Infinity, "no model cap to raise to");
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, inputOf(100_000), { maxTokens: 1000 }, NO_ENV), 100_000 * 6.25 + 1000 * 25);
+	assert.equal(callCostBound("streamSimple", OPUS_4_5, inputOf(100_000), { maxTokens: 1000, reasoning: "high" }, NO_ENV), 100_000 * 6.25 + 64_000 * 25, "a thinking budget can lift maxTokens up to model.maxTokens");
+	assert.equal(callCostBound("streamSimple", { ...OPUS_4_5, maxTokens: undefined }, inputOf(100_000), { maxTokens: 1000, reasoning: "high" }, NO_ENV), Infinity, "no model cap to raise to");
 	assert.equal(callCostBound("classify", { ...FLAT, cost: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }, inputOf(10_000), {}, NO_ENV), 10_000);
 	assert.equal(callCostBound("classify", FLAT, inputOf(10_000), {}, NO_ENV), Infinity, "an output rate with no output bound");
 });
@@ -334,12 +334,12 @@ test("settle: a long-context Anthropic call is counted and charged at the synthe
 		await flush();
 	};
 	// 250k input priced by pi at the base rate: input $0.75, output $0.15.
-	await settleOn(SONNET_4_5, { input: 250_000, output: 10_000, cacheRead: 0, cacheWrite: 0, cost: { input: 0.75, output: 0.15, cacheRead: 0, cacheWrite: 0, total: 0.9 } });
+	await settleOn(OPUS_4_5, { input: 250_000, output: 10_000, cacheRead: 0, cacheWrite: 0, cost: { input: 0.75, output: 0.15, cacheRead: 0, cacheWrite: 0, total: 0.9 } });
 	assert.deepEqual([guard.state.longContext, guard.state.spent], [1, 2 * 750_000 + 1.5 * 150_000], "charged at 2 x input and 1.5 x output");
 	// Cache counts toward the 200k; under it, or with catalog tiers, or on another api: not counted.
-	await settleOn(SONNET_4_5, { input: 1000, output: 0, cacheRead: 199_000, cacheWrite: 1, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } });
+	await settleOn(OPUS_4_5, { input: 1000, output: 0, cacheRead: 199_000, cacheWrite: 1, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } });
 	assert.equal(guard.state.longContext, 2);
-	await settleOn(SONNET_4_5, { input: 200_000, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } });
+	await settleOn(OPUS_4_5, { input: 200_000, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } });
 	await settleOn(GPT_5_4, { input: 300_000, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } });
 	await settleOn({ ...FLAT, api: "anthropic-messages" }, { input: 300_000, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } });
 	assert.equal(guard.state.longContext, 3, "only the flat table with no tiers on anthropic-messages counted");
@@ -745,7 +745,7 @@ test("an image block counts at least its api's per-image ceiling, not its base64
 	assert.equal(callCostBound("streamSimple", zeroOut("google-generative-ai"), context, {}, NO_ENV), bytes + 8192 + (5334 - blockBytes));
 	// 100 tiny images on sonnet-4.5: the review's 348,308 under-bound now covers the real ~492,030.
 	const hundred = { messages: [{ role: "user", content: Array.from({ length: 100 }, () => ({ ...image })) }] };
-	assert.ok(callCostBound("streamSimple", { ...SONNET_4_5, maxTokens: 1 }, hundred, {}, NO_ENV) > 100 * 5334 * 3.75);
+	assert.ok(callCostBound("streamSimple", { ...OPUS_4_5, maxTokens: 1 }, hundred, {}, NO_ENV) > 100 * 5334 * 6.25);
 	// Ten references to ONE block are sent ten times, so they count ten times.
 	const shared = { messages: [{ role: "user", content: Array.from({ length: 10 }, () => image) }] };
 	const sharedBytes = Buffer.byteLength(JSON.stringify(shared));
@@ -776,7 +776,7 @@ test("samplingParams that override the output cap widen the bound, n multiplies 
 	const custom = { ...GPT_5_4, baseUrl: "http://127.0.0.1:1/v1" };
 	assert.equal(callCostBound("streamSimple", custom, ctx, { maxTokens: 100, samplingParams: { max_output_tokens: 1000 } }, NO_ENV), (10_000 * 2.5 + 1000 * 15) * 2);
 	// Not on an api that does not merge them after the cap.
-	assert.equal(callCostBound("streamSimple", { ...SONNET_4_5, samplingParams: { max_tokens: 999_999 } }, inputOf(100_000), {}, NO_ENV), 100_000 * 3.75 + 64_000 * 15);
+	assert.equal(callCostBound("streamSimple", { ...OPUS_4_5, samplingParams: { max_tokens: 999_999 } }, inputOf(100_000), {}, NO_ENV), 100_000 * 6.25 + 64_000 * 25);
 });
 
 test("samplingParamsByThinkingLevel: every level counts, whatever level the call asks for (issue #587)", () => {
@@ -803,7 +803,7 @@ test("samplingParamsByThinkingLevel: every level counts, whatever level the call
 	assert.equal(guard.admit({ method: "streamSimple", model: leveled({ high: { model: "o1-pro" } }), args: [ctx, {}] }), COST_CAP, "a level's model key");
 	assert.equal(guard.admit({ method: "streamSimple", model: leveled({ high: { max_tokens: 2000 } }), args: [ctx, {}] }), null, "a bounded level under the cap");
 	// Not on an api that does not merge them after the cap.
-	assert.equal(callCostBound("streamSimple", { ...SONNET_4_5, samplingParamsByThinkingLevel: { high: { max_tokens: 999_999, model: "x" } } }, inputOf(100_000), {}, NO_ENV), 100_000 * 3.75 + 64_000 * 15);
+	assert.equal(callCostBound("streamSimple", { ...OPUS_4_5, samplingParamsByThinkingLevel: { high: { max_tokens: 999_999, model: "x" } } }, inputOf(100_000), {}, NO_ENV), 100_000 * 6.25 + 64_000 * 25);
 });
 
 test("a present maxTokens that is not a finite number is unboundable; null is absent", () => {
@@ -902,7 +902,7 @@ test("samplingParams holding any key outside the safe list make the call unbound
 		assert.equal(callCostBound("streamSimple", FLAT, ctx, { samplingParams: unsafe }, NO_ENV), Infinity, `call's ${JSON.stringify(unsafe)}`);
 	}
 	// On an api that does not merge them, they reach no request.
-	assert.equal(callCostBound("streamSimple", { ...SONNET_4_5, samplingParams: { model: "x" } }, inputOf(100_000), {}, NO_ENV), 100_000 * 3.75 + 64_000 * 15);
+	assert.equal(callCostBound("streamSimple", { ...OPUS_4_5, samplingParams: { model: "x" } }, inputOf(100_000), {}, NO_ENV), 100_000 * 6.25 + 64_000 * 25);
 });
 
 test("a failed call that STARTED is charged at least its bound; one that never started is metered and counted", async () => {
@@ -2081,7 +2081,7 @@ test("issue #985: charges() says what the cap charged, the part above pi's own p
 	await settleOne(1000, (s) => s.end(message(0.0003, { input: 0 })));
 	assert.deepEqual(guard.charges(), { spentMicros: 5200, liftedMicros: 2600, waited: 0 }, "no input reported: its bound, 1000 - 300 above");
 	// Long context on anthropic-messages with no tiers: 2 x input-side and 1.5 x output above pi's base price.
-	await settleOne(50_000_000, (s) => s.end({ role: "assistant", usage: { input: 250_000, output: 10_000, cacheRead: 0, cacheWrite: 0, cost: { input: 0.75, output: 0.15, cacheRead: 0, cacheWrite: 0, total: 0.9 } } }), { ...SONNET_4_5, bound: 50_000_000 });
+	await settleOne(50_000_000, (s) => s.end({ role: "assistant", usage: { input: 250_000, output: 10_000, cacheRead: 0, cacheWrite: 0, cost: { input: 0.75, output: 0.15, cacheRead: 0, cacheWrite: 0, total: 0.9 } } }), { ...OPUS_4_5, bound: 50_000_000 });
 	assert.deepEqual(guard.charges(), { spentMicros: 5200 + 1_725_000, liftedMicros: 2600 + 1_725_000 - 900_000, waited: 0 }, "the synthetic tier, 1,725,000, of which 825,000 is above pi's 900,000");
 	assert.equal(guard.charges().spentMicros - guard.charges().liftedMicros, 200 + 2000 + 0 + 100 + 300 + 900_000, "the charge less the lift: each call's own price, rounded up");
 	// A waiter counts once, whether it waited at admission only or also at its final payload.

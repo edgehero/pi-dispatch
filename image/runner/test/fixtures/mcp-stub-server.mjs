@@ -6,8 +6,10 @@
 // it is initialized, "pingfirst" sends a request of its own with id 1 before answering, and "orphan" starts a process
 // in a session of its own that holds its stdout open for a minute, and "pingecho" sends a request of its own with the
 // id of pi's tools/list before answering it, "badtool" lists a tool with no input schema (pi refuses the list),
-// "toolsnull" declares `tools: null`, "reshang" never answers resources/list, and "respmethod" answers initialize with a
-// stray `method` member (pi still reads it as the answer).
+// "toolsnull" declares `tools: null`, "reshang" never answers resources/list, "respmethod" answers initialize with a
+// stray `method` member (pi still reads it as the answer), and the two of MCP's stateless revision (2026-07-28), which
+// answer `server/discover`: "stateless" answers initialize with that revision, "statelessonly" rejects it with that
+// revision's error code.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -37,8 +39,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 	}
 	if (message.method === "notifications/initialized" && mode === "exitinit") process.exit(4);
 	if (message.id === undefined || mode === "silent" || message.method === undefined) return;
+	if (message.method === "server/discover" && mode.startsWith("stateless")) return send({ id: message.id, result: { supportedVersions: ["2026-07-28"], capabilities: { tools: {} } } });
 	if (message.method === "initialize") {
 		if (mode === "refuse") return send({ id: message.id, error: { code: -32603, message: "not today" } });
+		if (mode === "statelessonly") return send({ id: message.id, error: { code: -32021, message: "this server speaks 2026-07-28 only" } });
+		if (mode === "stateless") return send({ id: message.id, result: { protocolVersion: "2026-07-28", capabilities: { tools: {} }, serverInfo: { name: "stub", version: "1.0.0" } } });
 		const capabilities = { tools: mode === "toolsnull" ? null : {}, resources: {} };
 		return send({ id: message.id, ...(mode === "respmethod" && { method: "x" }), result: { protocolVersion: message.params.protocolVersion, capabilities, serverInfo: { name: "stub", version: "1.0.0" }, instructions: "A stub." } });
 	}

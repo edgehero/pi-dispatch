@@ -31,7 +31,7 @@ import { BUMP_PATHS } from "./pi-bump.mjs";
 
 /** Shaped like an Anthropic key (prefix, 93 characters, the AA tail) and not one. */
 export const FAKE_KEY = `sk-ant-api03-${"0".repeat(93)}AA`;
-export const MODEL = "claude-sonnet-4-5-20250929";
+export const MODEL = "claude-opus-4-5-20251101";
 export const CAP_MICROS = "5000000";
 /** A flow no tier of this image's empty job holds, so the record's `none` comes off the real loader (issue #800). */
 export const MISSING_FLOW = "no-such-flow";

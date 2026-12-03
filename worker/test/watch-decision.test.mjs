@@ -53,16 +53,20 @@ test("valid low-threshold fallback retains probabilities so operators can explai
 });
 
 // pi 1.6.1: which decision models a watch rule may name, read through the real triggers loader and the pinned catalog.
-test("a decide block loads Copilot's gpt-6-luna-decisions, and every builtin classifier the price rule admits is on an api the runner prices (pi 1.6.1)", () => {
+test("a decide block loads Copilot's gpt-6-luna-decisions, and every builtin classifier the price rule admits on an api the runner does not price is refused at load (pi 1.6.1, 1.8.0)", () => {
 	const folder = tempDir("pi-watch-decide-");
 	const load = (model) => parseTriggersDocument(JSON.stringify({ watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } }, triggers: [{ on: { type: "watch", id: "shop", source: "prod", fingerprint: ["service"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 4 }, run: { kind: "local", mode: "investigate", folder, flow: "triage", task: "Investigate", maxCostUsd: "0.40", issue: { kind: "github", repo: "acme/shop" } }, decide: { ...config(), model } }] }), join(folder, "triggers.json"));
 	for (const model of ["github-copilot/gpt-6-luna-decisions", "github-copilot/microsoft-decision-1", "openrouter/typesafe/jev-1.13", "openai/gpt-6-luna"]) assert.doesNotThrow(() => load(model), model);
 	assert.throws(() => load("radius/balanced"), /decide-refused/, "a Radius model is no builtin classifier");
-	// The load check refuses a classifier on an api the runner's bound does not price. None of today's builtin
-	// classifiers is one; a pi that files one there names it here, and every rule naming it is refused at load.
+	// The load check refuses a classifier on an api the runner's bound does not price. pi 1.8.0 files Radius's decision
+	// models in the catalog under pi-decision, which the runner does not price (Radius's server reports their usage, as
+	// it does pi-messages'), so the price rule admits them and the load check refuses every rule naming one. Any other
+	// unpriced api a pi files a classifier under names itself here.
 	const admitted = getBuiltinProviders().flatMap((provider) => getAllBuiltinModels(provider).filter((m) => m?.type === "classifier" && Number.isFinite(m.cost?.input) && m.cost.input >= 0 && m.cost.output === 0).map((m) => ({ ref: `${provider}/${m.id}`, api: m.api })));
 	assert.ok(admitted.length > 0);
-	assert.deepEqual(admitted.filter((m) => !runnerPricesApi(m.api)), []);
+	const unpriced = admitted.filter((m) => !runnerPricesApi(m.api));
+	assert.deepEqual([...new Set(unpriced.map((m) => m.api))], ["pi-decision"]);
+	for (const { ref } of unpriced) assert.throws(() => load(ref), /decide-refused/, ref);
 	assert.equal(runnerPricesApi("pi-decision"), false);
 	assert.equal(runnerPricesApi("pi-messages"), false);
 	assert.equal(runnerPricesApi("openai-decisions"), true);

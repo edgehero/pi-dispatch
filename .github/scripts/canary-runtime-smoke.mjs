@@ -32,7 +32,7 @@ try {
 	await git(["-C", workspace, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture"]);
 	const baseSha = await git(["-C", workspace, "rev-parse", "HEAD"]);
 	writeFileSync(join(workspace, "fixture"), "original edits must survive\n");
-	const model = "claude-sonnet-4-5-20250929";
+	const model = "claude-opus-4-5-20251101";
 	assert.ok(builtinChatModels("anthropic").some((m) => m.id === model), "the same pinned cost-guard fixture as image/verify-image.sh exists");
 	const candidate = `anthropic/${model}`;
 	const instant = Date.now();

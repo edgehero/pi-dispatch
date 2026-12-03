@@ -70,6 +70,9 @@ const SITES_FILE = new URL("./fixtures/provider-steering-sites.json", import.met
 // 1.6.0 adds GIT_SSH_COMMAND: package-manager.js reads it only to keep a user's own value when it makes git
 // non-interactive for a captured install (else `ssh -o BatchMode=yes`). git reads that variable itself either way, so pi
 // reading it adds no way in, and it steers no provider and nothing a job's spend depends on.
+// 1.8.0 adds `schema`: mcp-config-schema.js and pi-mcp's config-schema.js build the JSON schema of `mcp.json`, where a
+// stdio server's `env` is a field of that schema (`env: opt(...)`), so `env.schema` reads no environment. The same
+// release passes a Windows Git Bash command in PI_BASH_COMMAND, which is pi's own namespace and set, never read.
 const OUTSIDE_PI_NAMESPACE = [
 	"ALACRITTY_WINDOW_ID", "CI", "COLORFGBG", "COLORTERM", "COLUMNS", "DISPLAY", "EDITOR", "GHOSTTY_RESOURCES_DIR", "GIT_SSH_COMMAND", "HF_HOME",
 	"HF_TOKEN", "HF_TOKEN_PATH", "HTTPS_PROXY", "HTTP_PROXY", "ITERM_SESSION_ID", "KITTY_WINDOW_ID", "LINES",
@@ -77,7 +80,7 @@ const OUTSIDE_PI_NAMESPACE = [
 	"SSH_CONNECTION", "SSH_TTY", "STY", "SystemRoot", "TERM", "TERMINAL_EMULATOR", "TERMUX_VERSION",
 	"TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TMUX", "VISUAL", "WARP_SESSION_ID", "WARP_TERMINAL_SESSION_UUID",
 	"WAYLAND_DISPLAY", "WEZTERM_PANE", "WSLENV", "WSL_DISTRO_NAME", "WSL_INTEROP", "WT_SESSION",
-	"XDG_CACHE_HOME", "XDG_SESSION_TYPE", "ZELLIJ", "error", "hasError", "off", "sessionId", "stack",
+	"XDG_CACHE_HOME", "XDG_SESSION_TYPE", "ZELLIJ", "error", "hasError", "off", "schema", "sessionId", "stack",
 ];
 
 /** Every .js/.mjs/.cjs file under `dir`, ignoring nested dependencies and any path `skipDir` names. */

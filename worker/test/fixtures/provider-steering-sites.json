@@ -324,7 +324,11 @@
 	},
 	"@earendil-works/pi-coding-agent/dist/core/keybindings.js": {
 		"= process.platform, env = process.env) { re": 1,
-		"ess.platform, env = process.env) { return platform": 1
+		"ess.platform, env = process.env) { return platform": 1,
+		"|| isWSL(platform, env); } const windowsKeybin": 1
+	},
+	"@earendil-works/pi-coding-agent/dist/core/mcp-config-schema.js": {
+		"tory.\", }), env: opt(annotated(mcpStdio": 1
 	},
 	"@earendil-works/pi-coding-agent/dist/core/model-registry.js": {
 		"}), env: resolution.env,": 1,
@@ -398,6 +402,8 @@
 		"EnvVarNames(config, env).length === 0; }": 1,
 		"ConfigValue(config, env) { const reference": 1,
 		"te(reference.parts, env); } function executeWit": 1,
+		"utf-8\", env: transport === \"env\" ?": 1,
+		"sport === \"env\" ? { ...process.env, [SHELL_COMMAND_ENV_VAR": 1,
 		"lueUncached(config, env) { const reference": 1,
 		"te(reference.parts, env); } export function res": 1,
 		"onfig, description, env) { const resolvedVa": 1,
@@ -412,8 +418,8 @@
 	},
 	"@earendil-works/pi-coding-agent/dist/core/tools/bash.js": {
 		"a, signal, timeout, env }) => { con": 1,
-		"2\", env: env ?? getShellEnv(),": 1,
-		"env: env ?? getShellEnv(),": 1,
+		"const shellEnv = env ?? getShellEnv();": 1,
+		"2\", env: transport === \"env\" ?": 1,
 		"t, ctx) { const env = { ...getShellEnv() };": 1,
 		"Env() }; delete env.PI_SESSION_ID; dele": 1,
 		"SION_ID; delete env.PI_SESSION_FILE; de": 1,
@@ -427,7 +433,8 @@
 		"gLevel) env.PI_REASONING_LEVEL = ct": 1,
 		"t = { command, cwd, env }; return spawnHook": 1,
 		"env: spawnContext.env,": 1,
-		"env: spawnContext.env, })": 1
+		"env: spawnContext.env, })": 1,
+		"V_VAR]: command } : shellEnv, stdio:": 1
 	},
 	"@earendil-works/pi-coding-agent/dist/extensions/llama/huggingface.js": {
 		"indHuggingFaceToken(env = process.env) { co": 1,
@@ -485,14 +492,14 @@
 		"ptions) { const env = options?.env ?? proce": 1,
 		") { const env = options?.env ?? process.env; con": 1,
 		"v = options?.env ?? process.env; const platform = o": 1,
-		"const wsl = isWSL(env); if (isWayland": 1,
+		"l = isWSL(platform, env); if (isWayland": 1,
 		"f (isWaylandSession(env) || wsl) {": 1
 	},
 	"@earendil-works/pi-coding-agent/dist/utils/clipboard.js": {
 		"ion isRemoteSession(env) { return Boolean(e": 1,
 		"atform(); const env = process.env; let": 1,
 		"(); const env = process.env; let copied = false": 1,
-		"== \"linux\" && isWSL(env)) {": 1,
+		"!copied && isWSL(p, env)) {": 1,
 		"&& (isRemoteSession(env) || (!copied && headles": 1
 	},
 	"@earendil-works/pi-coding-agent/dist/utils/shell.js": {
@@ -502,8 +509,11 @@
 		"return { ...process.env, [pathKey]: upd": 1
 	},
 	"@earendil-works/pi-coding-agent/dist/utils/wsl.js": {
-		"port function isWSL(env = process.env) { if": 1,
-		"unction isWSL(env = process.env) { if (env.WSL_DIST": 1
+		"= process.platform, env = process.env) { if": 1,
+		"ess.platform, env = process.env) { if (platform !==": 1
+	},
+	"@earendil-works/pi-mcp/dist/config-schema.js": {
+		"command.\" })), env: opt(map(str(), {": 1
 	},
 	"@earendil-works/pi-mcp/dist/config.js": {
 		"{ const { args, env, cwd } = entry; if": 1,

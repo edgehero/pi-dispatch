@@ -6924,6 +6924,13 @@ what OpenRouter reports billing) and the new `pi-image` (Radius's, priced from i
 job reaches `openrouter-images` through codemode's `models.generateImages()` and no `pi-image` model (the catalog
 files none, and a job's runtime never asks Radius's gateway). Rejected: pricing an image call from the table, which
 the provider's reported total replaces and which knows no output bound (an image model carries no `maxTokens`).
+AMENDED 2026-12-03 (pi 1.8.0, #1204): OpenRouter's image models are on two apis. `openrouter-chat-images` is the chat
+completions one, renamed (12 models), and `openrouter-images` is now OpenRouter's `POST /images` (56 models), which may
+report only the billed total; both price through `openrouter-images-shared` as before and send through `json-request`.
+The catalog also files Radius's models under `pi-image` (7) and `pi-decision` (7), so a job's runtime now holds them.
+None of the three image apis nor `pi-decision` joins `PRICED_APIS`: a `generateImages` call is refused under a cap
+whatever its api, and `pi-decision` is taken out by name (its usage is still the server's), so a classify on a Radius
+decision model is still refused under a cap as `unboundable`.
 
 
 - **Decision**: A per-job dollar cap (`PI_MAX_COST_MICROS`, integer micro-dollars) is enforced by the RUNNER,
@@ -8826,8 +8833,13 @@ the provider's reported total replaces and which knows no output bound (an image
   runner builds as pi's connect runs: ready once `notifications/initialized` is sent, `tools/list` has answered when
   the server declares tools, and no request of that connect is unanswered, one turn of the event loop later, by when
   pi has registered the tools. Since pi 1.2.0 the connect asks no resource list (the resource tools list them on
-  demand), and the transport's `send` takes the client's `{ signal }`, which the observed transport passes through so a
-  request pi gave up on is not dispatched after it. Answers are matched to requests as responses, so a server's own request reusing an id
+  demand), and the transport's `send` takes the client's `{ signal }` (and since pi-mcp 1.8.0 a request's `headers`),
+  which the observed transport passes through so a request pi gave up on is not dispatched after it. pi 1.8.0 also
+  speaks MCP's stateless revision (2026-07-28), which has no handshake: to a server that rejects `initialize` or
+  answers it with that revision it sends `server/discover` and never `notifications/initialized` (and starts a stdio
+  server that rejected it once more on that revision). A job does not take that revision, so an `initialize` answer
+  whose revision is not one of pi-mcp's `SUPPORTED_PROTOCOL_VERSIONS`, or a `server/discover` sent, is a refusal, as
+  pi 1.7.0's own giving up was; left pending, such a server would only run out the wait (issue #1204). Answers are matched to requests as responses, so a server's own request reusing an id
   is not one. A refusal (an error answer to `initialize` or `tools/list`, a failed send of either or of `initialized`,
   a close before ready, a non-transient HTTP status, a redirect, a transport that cannot be built) is
   `mcp-unavailable` (exit 2); a server still pending is `mcp-unreachable` (exit 1, retried). Pending includes a
@@ -8845,7 +8857,9 @@ the provider's reported total replaces and which knows no output bound (an image
   counting a server ready on its `initialize` answer (pi still checks the protocol version and lists the tools, and a
   server that fails either would have let the job run without it); letting the first prompt connect the servers in
   the background as the CLI does (a server that never answers would let the job run its flow without it and report
-  success); trusting pi to close the servers (dispose does not).
+  success); trusting pi to close the servers (dispose does not); taking the stateless revision in a job (issue #1204:
+  its readiness would need rules of its own, `server/discover`'s answer for the handshake, the open
+  `subscriptions/listen` request not waited for, a stdio server started twice, for servers no job has needed yet).
 - **Residuals**: a server that answers the handshake and then fails each call is the agent's to report; a server's
   tools, resources and instructions are untrusted text the model reads, like an issue's; a `tools/list_changed` the
   server sends before its first tool list makes a failed refresh read as a failed connect; a hand-run container's
@@ -8905,6 +8919,13 @@ the provider's reported total replaces and which knows no output bound (an image
   free model) settle at zero only when OpenRouter reports no billed cost. The
   new `pi-image` api (Radius's image models) has no model in a job's runtime: the catalog files none and the runtime
   never asks Radius's gateway (`DES-DOLLAR-RESERVE-AND-SETTLE`).
+- **Amended at pi 1.8.0 (issue #1204)**: a job reaches image models on three apis, all from the catalog:
+  `openrouter-chat-images` (OpenRouter's chat completions, the api above renamed), `openrouter-images` (OpenRouter's
+  `POST /images`, which may report only the billed total) and `pi-image` (Radius's, now filed in the catalog). Each is
+  refused under a cap as before (pinned per api). The residual covers OpenRouter's three auto routers, the only image
+  models the catalog prices at zero. pi 1.8.0 also passes the session id with a script's `models.*` calls, so the
+  meter files their spend under the job's own session (`rootTotal`) where it was unattributed (`looseTotal`): a
+  report's split, never a cap's total.
 
 ## DES-FORGE-MCP
 
@@ -21327,7 +21348,7 @@ rejected. A resident service (`REQ-RESIDENT-SERVICES`) is a separate kind for op
 models among its `models` and call `classify` inside its own container, and those models are admitted before each
 start by the question-grouping model's rule (`worker/src/question-group-runtime.mjs`: a classifier the catalog lists,
 an api `runnerPricesApi` prices, input priced, output 0 and a known context window), so Radius's `pi-decision` is
-refused there too, first because the built-in catalog does not list it; each call is bounded and metered by the
+refused there too, since its api is unpriced (pi 1.8.0's catalog lists its models, #1204); each call is bounded and metered by the
 runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision models").
 
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
@@ -22237,8 +22258,8 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
   question-grouping model's rule (`worker/src/question-group-runtime.mjs`: the catalog files it as a classifier, its
   api is one `runnerPricesApi` prices, its input rate is finite, its output rate 0 and its context window known, which
   makes the input-only ceiling), and a chat model goes through `failoverModelStatus` (known, priced api, boundable
-  output). Radius's `pi-decision` is refused first because the built-in catalog does not list it
-  (`builtinClassifier("radius", ...)` finds nothing), and its api is unpriced too, since its cost comes from Radius's
+  output). Radius's `pi-decision` is refused because its api is unpriced (`model-unpriced`; before pi 1.8.0 the
+  built-in catalog did not list it, so it was `model-unknown`; #1204), since its cost comes from Radius's
   server. Built (2026-11-30, #1136, `residentModelAdmission` in `worker/src/resident-models.mjs`, asked in the worker's
   pre-start refusals and again at each start): the refusals are `model-unknown` (neither the catalog nor the overlay
   knows it, a Radius decision model among them, or pi would not load the overlay), `model-unpriced` (a classifier
@@ -22696,6 +22717,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1204, pi 1.8.0) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, a dated paragraph: OpenRouter's image models on two apis (`openrouter-chat-images`, the chat completions one renamed, and `openrouter-images`, now `POST /images`), Radius's `pi-image` and `pi-decision` models filed in the catalog, and none of them priced (`pi-decision` taken out by name, its usage still the server's). **`DES-MCP-CODEMODE-MODELS` AMENDED**: image models on three apis, each refused under a cap; the zero-priced residual is OpenRouter's three auto routers; a script's `models.*` calls now carry the session id, so their spend is filed under the job's own session. **`DES-MCP-TARGETED-LIFECYCLE` AMENDED**: `send` passes a request's `headers` through; pi's stateless MCP revision (2026-07-28) is refused (an `initialize` answer outside `SUPPORTED_PROTOCOL_VERSIONS`, or a `server/discover` sent) rather than left to run out the wait; taking that revision is rejected. **`DES-DECISION-MODEL-BEFORE-THE-JOB` and `DES-RESIDENT-SUPERVISOR` CORRECTED**: a Radius decision model is refused because its api is unpriced (`model-unpriced`), since the catalog now lists it. **Code evidence**: image/runner/src/mcp.mjs -> `observed` (`SUPPORTED_PROTOCOL_VERSIONS`, `server/discover`); image/runner/test/pinned-api.test.mjs -> the image api, priced api, hooked module, codex and pi-mcp pins; image/runner/test/mcp.test.mjs -> the stateless refusal; worker/test/resident-models.test.mjs, worker/test/watch-decision.test.mjs -> Radius decision models. |
 | 2026-12-03 (#1201) | **NEW `DES-RUN-TOOL-LOG`**, with the skills a run used: the runner notes each skill whose file the agent read as a custom session entry and marks that it reports them; an operator's Loaded card says which, a project's What its runs load counts them. **`DES-OPERATOR-CONSOLE` AMENDED** by those two lines. A run's newest ten failed tool calls kept beside its record in `run:tools:<id>`, for as long as the record is listed, while the live transcript is on; shown to an operator on the run page once the stream is gone, and in an operator's `/api/run`. Why beside the record and not in it (the record's integers-and-closed-words rule), and the rejected alternatives. **`DES-RUN-PROGRESS` UNCHANGED, checked**: the record's `progress` keeps its counts and no word of a failed call. |
 | 2026-12-03 (#1201) | **`DES-OPERATOR-CONSOLE` AMENDED**, its live transcript bullet: a tool call and its result drawn as one entry by the call's token, a failed call opened with its arguments above its error, the call's short line and duration, and a Failed calls button; the terminal chat and the panel's tail name a failed result's call. The run-text rule is UNCHANGED, checked. |
 | 2026-12-03 (#1201) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, a dated bullet "what a failed call asked for": a tool call and its result carry a token of pi's call id, so a reader draws a result with its call; a call carries its short line; a long tool text keeps its head and its tail. Why a token and not the id, and the rejected alternatives. |

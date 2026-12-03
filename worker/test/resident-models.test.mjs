@@ -23,7 +23,10 @@ test("admission: drex max is admitted as a classifier priced on input only, with
 	assert.deepEqual(admit([SONNET, DREX]).sessionModel, { provider: "anthropic", model: "claude-sonnet-5-5" }, "the first listed chat model");
 });
 
-test("admission: Radius's pi-decision is refused first as unknown, since the catalog lists none; a Radius chat model is unpriced; an image model is neither (#1136)", () => {
+test("admission: Radius's pi-decision models are unpriced, a name the catalog lists none of unknown; a Radius chat model is unpriced; an image model is neither (#1136, #1204)", () => {
+	// pi 1.8.0 lists Radius's decision models in its catalog (pi-decision), so they are known now and refused as unpriced:
+	// their cost comes from Radius's server.
+	for (const ref of ["radius/clef", "radius/jev"]) assert.deepEqual(admit([ref]), { refused: "model-unpriced" }, ref);
 	assert.deepEqual(admit(["radius/pi-decision"]), { refused: "model-unknown" });
 	assert.deepEqual(admit([DREX, "radius/decision-small"]), { refused: "model-unknown" }, "one unknown model refuses the entry");
 	assert.deepEqual(admit(["radius/balanced"]), { refused: "model-unpriced" }, "pi-messages: its cost comes from Radius's server");
