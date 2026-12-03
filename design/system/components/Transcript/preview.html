@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" height=850 width=960 subtitle="Every entry kind, with times, folded arguments and results, and the truncated flag" -->
+<!-- @dsCard group="Components" height=1000 width=960 subtitle="Every entry kind, with times, folded arguments and results, and the truncated flag" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -20,6 +20,15 @@
   <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>assistant</span>
   <div class="tx__b">I'll start by surveying the checkout flow and the payment handler to find where a second submit is not guarded.</div>
   <span class="tx__t">15:27:38</span>
+</li><li class="tx__e tx__e--call">
+  <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>tool call <span class="code">read</span></span>
+  <div class="tx__b"><p class="tx__line">.pi/skills/fix/SKILL.md</p><p class="tx__outcome">took 6 ms</p><details><summary>arguments</summary><pre>{"path":".pi/skills/fix/SKILL.md"}</pre></details><div><details><summary>result, 48 lines</summary><pre>---
+name: fix</pre></details></div></div>
+  <span class="tx__t">15:27:41</span>
+</li><li class="tx__e tx__e--skill">
+  <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-skill"/></svg>skill <span class="code">fix</span></span>
+  <div class="tx__b">used skill fix, from the repository</div>
+  <span class="tx__t">15:27:41</span>
 </li><li class="tx__e tx__e--call">
   <span class="tx__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-terminal"/></svg>tool call <span class="code">read</span></span>
   <div class="tx__b"><p class="tx__line">src/checkout/PayButton.tsx</p><p class="tx__outcome">took 40 ms</p><details><summary>arguments</summary><pre>{"path":"src/checkout/PayButton.tsx"}</pre></details><div><details><summary>result, 212 lines</summary><pre>export function PayButton(...)</pre></details></div><span class="tx__trunc">truncated</span></div>

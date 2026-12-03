@@ -1,10 +1,10 @@
 {
   "card": "Transcript",
   "pr": 5,
-  "words": "7b0ea03618810613fecaa07e4587b49960892e6b628aeefc7424f267232d7e39",
+  "words": "e5a820b5ffee84df3b8a5c1d3ad49a9a4e28ef20f03d30178fa3c33bdcdb11c0",
   "elements": [
     {
-      "el": "Transcript entries for every kind: user, assistant, tool call, tool result, steer, compaction, note, restart, skipped and end.",
+      "el": "Transcript entries for every kind: user, assistant, tool call, tool result, skill, steer, compaction, note, restart, skipped and end.",
       "kind": "readme",
       "status": "new",
       "source": "admin/src/console/transcript.mjs#transcriptEntryHtml"
@@ -21,6 +21,13 @@
       "status": "new",
       "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
       "holds": "function pairCalls"
+    },
+    {
+      "el": "A skill entry says which skill the agent opened, where it came from, and when: right after the read of its file.",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/transcript.mjs#transcriptEntryHtml",
+      "holds": "kind === \"skill\""
     }
   ]
 }

@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-12-03T00:04:15Z",
-    "note": "RunLoaded and ProjectLoads gain an operator's Used line, the skills a run read and those a project's runs read; Transcript draws a tool call and its result as one entry and the Failed calls button (#1201)."
+    "at": "2026-12-03T06:42:39Z",
+    "note": "RunLoaded and ProjectLoads gain an operator's Used line, the skills a run read and those a project's runs read; Transcript draws a tool call and its result as one entry, the Failed calls button and a skill entry (#1201)."
   }
 }
