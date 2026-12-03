@@ -135,7 +135,7 @@ def page():
 </section>"""
     proposal = banner("attention", "info", "Proposed boundaries, nothing built",
                       "A resident decision container for a dispatcher and forge job starts are rejected in #776; residents (#1136) are a separate kind, for an operator's own code. All starts are local and read-only. "
-                      "CloudWatch, deployment and git-change adapters remain proposed; long LLM runs are deferred.").replace("\n  \n", "\n\n")
+                      "CloudWatch, deployment and git-change adapters remain proposed. The first build (#1097) reads the watch sources in shadow mode; workflows that wait between fresh jobs are #789.").replace("\n  \n", "\n\n")
     inner = (trigger_tabs("Dispatchers") + proposal + KPIS + ACTIVITY + f'<div class="ds-grid">{cards}</div>' +
              MEET)
     end = btn("How to add one", "", "info", sm=False)

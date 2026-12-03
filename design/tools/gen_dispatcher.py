@@ -128,7 +128,7 @@ JOBS = card("Jobs it started", f"""<ul class="rows dp-jobs">
 def page():
     proposal = banner("attention", "info", "Proposed boundaries, nothing built",
                       "A deterministic service starts fresh decision containers. Resident decision loops and forge starts are rejected for dispatchers. "
-                      "CloudWatch, deployment and git-change adapters remain proposed; adoption always needs a person.").replace("\n  \n", "\n\n")
+                      "CloudWatch, deployment and git-change adapters remain proposed; adoption always needs a person. Its first build (#1097) reads prod-logs in shadow mode and starts nothing.").replace("\n  \n", "\n\n")
     inner = (trigger_tabs("Dispatchers") + proposal + KPIS + BOUNDARY +
              f'<div class="cols"><div class="stack">{LIVE}</div><div class="stack">{ENGINES}{JOBS}</div></div>{PROPS}')
     end = f'<span class="badge tone-running">{ic("running")}Jev service, running</span>{btn("Pause", "danger", "pause", sm=False)}'

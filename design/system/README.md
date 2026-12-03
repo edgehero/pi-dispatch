@@ -32,7 +32,7 @@ Start with **Start here**: the concept map shows how the pieces connect, the glo
 | Configuration | Configuration, Secrets, Connections, Project detail, what a project's runs load by host (#800), Updates, and proposed (#1193): starters and applying one |
 | Access and audit | Sign-in, Access states (one-time link, operator, viewer, read-only), Audit, Error |
 | Phone | Overview, Runs, Parked, Spend, Run live, Fleet, Triggers, Parked with a draft, Zero touch, Residents |
-| Planned and proposed | Dispatchers (#776, specs only): durable services with fresh Jev decision containers or bounded ordinary LLM jobs, only starting listed local read-only jobs and proposing triggers for a person; a resident decision container for dispatchers and forge starts are rejected, long LLM runs deferred. |
+| Planned and proposed | Dispatchers (#776, specs only): durable services with fresh Jev decision containers or bounded ordinary LLM jobs, only starting listed local read-only jobs and proposing triggers for a person; a resident decision container for dispatchers and forge starts are rejected, long LLM runs deferred. Its first build in shadow mode, with a decision journal (#1097), and a workflow that waits between fresh step jobs (#789). |
 | Components | Shell, Status, Actions and confirm, Cards and banners, Data table, Facts and levels, Timeline and waitlists, Transcript, Fields, diff and command, Confirm states, Live states |
 
 Each screen is built only from `components/bundle.css`, the page kit's helpers and a small page style. Its README says how a person uses it, which panels it has, what the server provides, what a viewer sees, and which data is sample.
