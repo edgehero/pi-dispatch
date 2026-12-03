@@ -2382,7 +2382,7 @@ test("integration: every real page renders through the server, and a real live s
   const viewer = await login(VIEW_TOKEN);
 
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
-    const path = name === "project" ? `${spec.path}?id=billing` : name === "run" ? `${spec.path}?id=job-1` : name === "watch-board" ? `${spec.path}?rule=shop` : name === "host" ? `${spec.path}?name=build3` : name === "venue" ? `${spec.path}?name=local` : name === "resident" ? `${spec.path}?name=triage` : name === "trigger" ? `${spec.path}?index=0` : spec.path;
+    const path = name === "project" ? `${spec.path}?id=billing` : name === "run" ? `${spec.path}?id=job-1` : name === "watch-board" ? `${spec.path}?rule=shop` : name === "host" ? `${spec.path}?name=build3` : name === "venue" ? `${spec.path}?name=local` : name === "resident" ? `${spec.path}?name=triage` : name === "trigger" ? `${spec.path}?index=0` : name === "artifact" ? `${spec.path}?id=job-1&name=report.html` : spec.path;
     const res = await send({ path, headers: { cookie: op } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 300)}`);
     assert.match(res.text, /<link rel="stylesheet" href="\/static\/console.css">|href="\/static\/console.css"/, `${path} links the stylesheet`);

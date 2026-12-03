@@ -868,6 +868,7 @@ readers ([Live updates](#live-updates)).
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, by project and by cause ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
+| `/artifact?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/parked` | A card for each question a resident asked on its living page (the resident linked to its page, its cue's words, for an operator its words and its answer forms, which start nothing; [questions a resident asks](questions.md#questions-a-resident-asks)), and a card for each run waiting for an answer: who asked (the run, linked to its page), how long it has waited, its project, a link to where the question was asked, its forge and how many times the session was resumed, and where to read the question (on its issue or pull request, or on its run page while the live transcript is kept); the card never shows the question itself. Then how it can be answered: being answered by a run (linked), not known, an answer box, or why it cannot be answered here ([A parked run](#outcomes-and-reasons)). |
 | `/parked/rules` | Operators only: the answer rules, read only, as `triggers.json` declares them ([Answer rules](answer-rules.md)). |
 | `/insights?range=30d` | Spend's five linked views: Spend, Budget split (`/insights/budget-split`), Capacity (`/insights/capacity`), Breakdown (`/insights/breakdown`) and Flows map (`/insights/flows`, also `view=list`). All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
@@ -2048,8 +2049,8 @@ release recorded, show no row.
 
 A forge job may leave files in `/artifacts` (a screenshot of what it ran, a test report, a log), and the worker keeps
 them for `PI_ARTIFACTS_RETENTION_DAYS` ([artifacts](artifacts.md)). The run page's **Artifacts** card lists them: each
-name opens the file, an image is drawn small under its name and opens whole, text opens as text, and anything else
-downloads. A file that was not kept is one line with its reason. **Viewers see this card and can open the files**, since
+name opens the file, an image is drawn small under its name and opens whole, text opens inside the console
+([A kept file inside the console](#a-kept-file-inside-the-console)), and anything else downloads. A file that was not kept is one line with its reason. **Viewers see this card and can open the files**, since
 the evidence is for a pull request's reviewer; text files were cleaned of the job's secrets, images and other files were
 kept as written, so a screenshot shows whatever the job's screen showed. An agent token cannot open them.
 
@@ -2061,6 +2062,38 @@ transcript is not. Where this console's host sets `PI_ARTIFACTS_RENDER_HTML=1`, 
 and send nothing ([artifacts](artifacts.md#on-the-console)). A resident's pages are served the same way, at
 `/api/artifact?resident=<name>&name=<name>`, to an operator or a viewer, never to an agent token
 ([residents](residents.md#its-pages)).
+
+### A kept file inside the console
+
+A text file a run kept, and a resident's page, open at `/artifact` (issue #1192): the console's own header and title
+around it (the file's name, whose it is, the host that keeps it, its size and when it changed), Back to the run or the
+resident, and **Download** for the bare file. The file itself is drawn in a frame the console never draws into, from
+`/api/artifact/frame`, which takes `/api/artifact`'s own query and serves text alone. A strip above it says what the
+frame allows on this console:
+
+- `PI_ARTIFACTS_RENDER_HTML` unset: an HTML page is shown as its text.
+- `PI_ARTIFACTS_RENDER_HTML=1`: drawn as a page with no scripts, forms or loads, as before.
+- `PI_ARTIFACTS_RENDER_HTML=1` and `PI_ARTIFACTS_SCRIPTS=1`: drawn as a page whose own inline scripts run, so a chart can
+  be hovered, a table sorted and a tab switched.
+
+Its scripts are **sealed twice**. The frame is `sandbox="allow-scripts"` without `allow-same-origin`, and the frame's
+answer carries the same sandbox in its own policy, so the page runs as an origin of its own even when its address is
+opened by itself in a tab. It reads no console cookie or storage, calls no console route in your name, and loads,
+fetches, posts and opens nothing by address, nor navigates away (the console's own `frame-src 'self'` stops that). The
+frame's answer is the one answer the console lets its own pages frame; every other answer still refuses to be framed
+anywhere. Browsers leave a few channels outside every policy (WebRTC, DNS prefetch), so a page could tell a server that
+it was opened; it holds nothing of the console's to send, and nothing its job could not already send.
+
+Viewers open it as operators do, as they open the files today; an agent token is refused it, as it is the file.
+
+| State | The page says | What to do |
+|---|---|---|
+| `kept` | The strip and the frame for text, the image drawn whole, or a line saying Download gives the file. | Nothing. |
+| `missing` | No longer kept: the host keeps no file of this name for that run or resident. | The file was never kept under that name, or a resident's retention removed it; open the run or the resident for what it keeps now. |
+| `expired` | No longer kept: the host removed the run's files after its retention. | Nothing brings them back; `PI_ARTIFACTS_RETENTION_DAYS` keeps the next run's longer. |
+| `elsewhere` | The host that keeps it is not running, did not answer, is busy, or runs an earlier version. | Reload once the host runs, or once it has sent its other files. |
+| `no-run` | No run with this id is kept on this host or in the fleet's run mirror. | Check the id; a run past the mirror's retention is gone from every console. |
+| `unread` | Not known: the file could not be read on this load. | Reload; the console's log says which read failed. |
 
 A resident's [living page](residents.md#its-living-page) reaches every console through Valkey. The state's residents
 rows carry its head: its tone, its own time, the time the worker read it, its counts per kind and, after a refusal, the
@@ -2970,6 +3003,8 @@ through the same code, so the two never disagree about what is waiting.
 | `PI_CONSOLE_BIND_PUBLIC` | off | `1` allows a non-loopback IP literal in `PI_CONSOLE_LISTEN`. |
 | `PI_CONSOLE_LAN` | off | `1` adds a listener on this host's network address, announced as `pi-dispatch.local`, in plain HTTP and never remembered ([From a phone on the same network](#from-a-phone-on-the-same-network)). |
 | `PI_CONSOLE_LAN_PORT` | 80 on macOS when free, else the console's port | The port of that listener, 1 to 65535. |
+| `PI_ARTIFACTS_RENDER_HTML` | off | `1` draws a kept HTML page as a page, in the frame of [A kept file inside the console](#a-kept-file-inside-the-console), rather than as its text. |
+| `PI_ARTIFACTS_SCRIPTS` | off | `1` runs such a page's own inline scripts there, sealed; it needs `PI_ARTIFACTS_RENDER_HTML=1`, and `serve` refuses it alone. |
 | `PI_CONSOLE_IDLE_MINUTES` | 60 | Idle limit of a session, 5 to 1440. |
 | `PI_CONSOLE_MAX_HOURS` | 12 | Absolute limit of a session, 1 to 168. |
 | `PI_CONSOLE_MAX_STREAMS` | 4 | Live pages one token may hold open across its sign-ins, 1 to 32. The whole console holds at most 32, 8 of them kept for operators. |

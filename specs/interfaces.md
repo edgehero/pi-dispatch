@@ -7761,6 +7761,13 @@ validator rather than a second copy of it.
   name, the sweep with an injected clock), `worker/test/artifacts-processor.test.mjs` (staged, collected and recorded
   through the processor; never after an abort), `worker/test/run-container.test.mjs` (the mount on a binding venue,
   none on a copying one), `worker/test/sandbox-store.test.mjs` (no second copy in a kept sandbox).
+- **Inside the console (AMENDED 2026-12-03, #1192)**: a second consumer route, `GET /api/artifact/frame`, takes
+  `/api/artifact`'s query and lookup and serves a `text/plain` entry alone for the console's own frame: as text under
+  `ARTIFACT_FRAME_CSP`, as a page under `ARTIFACT_HTML_FRAME_CSP` where the console's host sets
+  `PI_ARTIFACTS_RENDER_HTML=1`, and as a page with its own scripts under `ARTIFACT_SCRIPTS_CSP` where it also sets
+  `PI_ARTIFACTS_SCRIPTS=1`, each with `frame-ancestors 'self'` and `x-frame-options: SAMEORIGIN`; any other type, and
+  every refusal, is a plain-text sentence under the same frame headers. The store and its manifest are unchanged: the
+  type stays `text/plain` and the decision stays the serving console's (`admin/src/console/artifact-api.mjs`).
 - **A resident's pages (NEW 2026-12-01, #1162)**: the files a resident with `pages` writes into `/pages`
   (`INT-RESIDENT-RUNTIME-CONTRACT`), kept under `<PI_ARTIFACTS_DIR>/.residents/<name>/` (`RESIDENT_PAGES_STORE`,
   `residentPagesDirOf`), laid out as a run's folder (`files/<name>` 0600, `manifest.json`, 0700 folders), with the
@@ -17843,6 +17850,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1192) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, a new bullet "Inside the console": `/api/artifact/frame`, the store's second consumer route, its three policies with `frame-ancestors 'self'`, text alone, its refusals as text; the store and manifest unchanged. UNCHANGED, checked: `INT-ARTIFACTS-CHANNEL` (the same transfer), `INT-CONSOLE-STATE-API` (nothing new in the state), `INT-CONSOLE-AUDIT-LOG` (a read stays unaudited). |
 | 2026-12-03 (#1204, pi 1.8.0) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**, a row: an OpenRouter empty stop (no text and no tool call, a native finish reason in `rawStopReason` that is not a clean stop) is `1` / `error`, retryable, as pi 1.7.0 made it, where pi 1.8.0 leaves it a `stop`; a role child that ends so is a failed result. **Code evidence**: image/runner/src/outcome.mjs -> `OPENROUTER_CLEAN_STOPS`, `openRouterEmptyStop`, `classifyStopReason`; image/runner/src/role-child-session.mjs -> `roleChildResult`; image/runner/test/outcome.test.mjs, image/runner/test/pinned-api.test.mjs. |
 | 2026-12-03 (#1204, pi 1.8.0) | **`INT-OVERLAY-MCP-CONFIG` AMENDED**: a top-level `$schema` string is read and never passed on; a server's `protocol` (pi 1.8.0's choice of MCP revision) is refused with a reason; a non-string `$schema` refuses the file. **Code evidence**: worker/src/mcp-config.mjs -> `MCP_TOP_KEYS`, `MCP_REFUSED_KEYS`, `parseOverlayMcp`; worker/test/mcp-config.test.mjs. |
 | 2026-12-03 (#1204, pi 1.8.0) | **`INT-RESIDENTS-BLOCK` CORRECTED**: Radius's `pi-decision` models are refused as `model-unpriced`, since pi 1.8.0's catalog lists them. **Code evidence**: worker/src/resident-models.mjs -> `residentModelAdmission` (unchanged); worker/test/resident-models.test.mjs. |

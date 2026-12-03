@@ -52,6 +52,8 @@ import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { readTriggerEditor, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
 import { noChangeText, ageText, beatAgeOf, canAct, changesOffered, hostPartCase, hostsUnread } from "./panels/common.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
+import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
+import { artifactDescription, artifactPanel, artifactTitleEnd } from "./panels/artifact.mjs";
 import { BACKEND_NAMES, BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { REPLICAS_MAX } from "@edgehero/pi-dispatch/triggers";
@@ -166,6 +168,8 @@ export const PAGES = Object.freeze({
   sandboxes: Object.freeze({ path: "/runs/sandboxes", auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box" }),
   "zero-touch": Object.freeze({ path: "/runs/zero-touch", auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag" }),
   run: Object.freeze({ path: "/run", auth: "viewer", live: true, title: "Run", nav: null, icon: "runs" }),
+  // Issue #1192: one kept file inside the console, a run's or a resident's, in the frame `/api/artifact/frame` fills.
+  artifact: Object.freeze({ path: "/artifact", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs" }),
   parked: Object.freeze({ path: "/parked", auth: "viewer", live: true, title: "Parked inbox", nav: "Parked", icon: "parked" }),
   "answer-rules": Object.freeze({ path: "/parked/rules", auth: "operator", live: false, title: "Answer rules", nav: null, icon: "parked" }),
   insights: Object.freeze({ path: "/insights", auth: "viewer", live: false, title: SPEND_TITLE, nav: SPEND_TITLE, icon: "spend" }),
@@ -214,6 +218,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
   overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-needs", overviewNeeds], ["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-spend", overviewSpend], ["p-ov-residents", overviewResidents], ["p-agent-writes", overviewAgentWrites], ["p-timeline", overviewTimeline], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
+  artifact: [["p-artifact", artifactPanel]],
   run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
   parked: [["p-questions", parkedQuestions]],
   "answer-rules": [["p-questions", parkedQuestions]],
@@ -344,6 +349,7 @@ const PAGE_PARAMS = Object.freeze({
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
   "zero-touch": ["days", "project", "scope"],
   run: ["id", "historyHost"],
+  artifact: ["id", "resident", "name", "host"],
   models: [],
   parked: [],
   "answer-rules": [],
@@ -473,6 +479,17 @@ export function parsePageQuery(name, searchParams) {
       if (name === "host" && !WORKER_NAME_RE.test(value)) return { refusal: "name must be a worker name (letters, digits, '.', '_', '-', at most 64 characters)" };
       if (name === "venue" && !BACKEND_NAMES.includes(value)) return { refusal: `name must be one of ${BACKEND_NAMES.join(", ")}` };
       return { query: Object.freeze({ name: value }) };
+    }
+    case "artifact": {
+      // Issue #1192: `/api/artifact`'s own query (one run id or one resident, one file name, at most one host), each
+      // held to its rule before any read, so the frame's address this page draws is one the route takes.
+      const id = one("id"), resident = one("resident"), file = one("name"), host = one("host");
+      if ((id === null) === (resident === null)) return { refusal: "the artifact page names one run (?id=) or one resident (?resident=)" };
+      if (id !== null && !RUN_ID_RE.test(id)) return { refusal: "id must be a run id" };
+      if (resident !== null && residentNameRefusal(resident) !== null) return { refusal: residentNameRefusal(resident) };
+      if (file === null || !ARTIFACT_NAME_RE.test(file)) return { refusal: "name must be a kept file's name" };
+      if (host !== null && !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name" };
+      return { query: Object.freeze({ ...(id !== null ? { id } : { resident }), name: file, host }) };
     }
     case "resident": {
       // Issue #1136: the worker's name rule, before any read: a name that is no resident's name is refused here, and one
@@ -613,6 +630,13 @@ export function pageQueryString(name, query) {
     if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
   } else if ((name === "host" || name === "venue" || name === "resident") && q.name) p.set("name", q.name);
   else if ((name === "run" || name === "project") && q.id) p.set("id", q.id);
+  else if (name === "artifact") {
+    // Issue #1192: the subject, the file and the host, in /api/artifact's own order.
+    if (q.id) p.set("id", q.id);
+    if (q.resident) p.set("resident", q.resident);
+    if (q.name) p.set("name", q.name);
+    if (q.host) p.set("host", q.host);
+  }
   else if (name.startsWith("insights")) {
     for (const k of PAGE_PARAMS[name]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   }
@@ -686,6 +710,7 @@ export const PAGE_READS = Object.freeze({
   overview: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog"],
+  artifact: ["artifactEntry", "parkedCount"],
   parked: ["snapshot", "parkedChecks", "questionChoices"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
@@ -1563,6 +1588,41 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       },
     ]);
   };
+  // Issue #1192: the one file the `/artifact` page draws, by its manifest entry, never its bytes (the frame asks for those),
+  // and this console's two settings for the strip. A run's through `artifacts` once its record is read (the record names
+  // the host that kept them), a resident's through `residentPages`; either may ask another host, once, on this load (the
+  // page is not live, so no tick asks again). Never for an agent, whose page is refused.
+  const artifactEntryRead = async () => {
+    if (!reads.includes("artifactEntry") || who?.role === "agent") return;
+    data.artifactSettings = typeof deps.artifactSettings === "function" ? deps.artifactSettings() : { renderHtml: false, scripts: false };
+    const entryOf = (got) => {
+      if (got?.state === "kept") {
+        const f = (got.files ?? []).find((x) => x?.name === q.name);
+        const host = typeof got.host === "string" ? got.host : null;
+        if (!f) return { state: "missing", host };
+        return { state: "kept", name: f.name, type: f.type, size: f.size, changedAt: f.changedAt ?? null, host, remote: host !== null && host !== (typeof deps.selfHost === "function" ? deps.selfHost() : null) };
+      }
+      if (got?.state === "elsewhere") return { state: "elsewhere", host: got.host ?? null, why: got.why ?? "no-answer" };
+      if (got?.state === "expired") return { state: "expired", host: got.host ?? null };
+      if (got === null || got?.state === "none" || got?.state === "dropped") return { state: "missing", host: got?.host ?? null };
+      return { state: "unread" };
+    };
+    try {
+      if (typeof q.resident === "string") {
+        if (typeof deps.fleet?.residentPages !== "function") { data.artifactEntry = { state: "unread" }; return; }
+        data.artifactEntry = entryOf(await drawn(() => deps.fleet.residentPages(q.resident, q.host, { within, ask: true })));
+        return;
+      }
+      if (typeof deps.fleet?.runById !== "function" || typeof deps.fleet?.artifacts !== "function") { data.artifactEntry = { state: "unread" }; return; }
+      const run = await runByIdOf(q.id);
+      if (!run?.record) { data.artifactEntry = { state: run?.missing === true ? "no-run" : "unread" }; return; }
+      const got = await drawn(() => deps.fleet.artifacts(q.id, run.record, { within, ask: true }));
+      // A run whose record holds no kept file has none to show; the host it ran on is the record's.
+      data.artifactEntry = got === null ? { state: "missing", host: run.record.host ?? null } : entryOf(got);
+    } catch {
+      data.artifactEntry = { state: "unread" };
+    }
+  };
   // Issue #1136: a resident's page reads the triggers file's block (whether the name is one) and, on the resident's own host
   // only, its feed copy and, for an operator's load, its audit rows and its entry's text (`readResidentLocal`). Files
   // alone, so nothing here asks Valkey, started beside the others; never for an agent, whose page holds none of them.
@@ -1645,7 +1705,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     watchRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the
@@ -1842,7 +1902,8 @@ export async function renderPage(name, ctx) {
   const query = pageQueryString(name, ctx?.query);
   const theme = ctx?.theme ?? null;
   // Remembered browsers are people's (issue #849): an agent token has none, may remove none, and is refused the page as a viewer is refused an operator's.
-  if (meta.auth === "operator" && role !== "operator" || name === "devices" && role === "agent") {
+  // Issue #1192: a kept file's page is a person's, as the file is (#1177).
+  if (meta.auth === "operator" && role !== "operator" || (name === "devices" || name === "artifact") && role === "agent") {
     const body = shellHtml(name, ctx, meta.auth === "operator" ? forbiddenContent() : peopleOnlyContent());
     return { status: 403, html: page({ title: `pi-dispatch console: ${meta.title}`, name, body, theme }) };
   }
@@ -1870,12 +1931,12 @@ export async function renderPage(name, ctx) {
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
   const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : null;
-  const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;
   const body = shellHtml(name, ctx, html`${["runs", "zero-touch", "sandboxes"].includes(name) ? zeroTouchTabs(viewOf(name, ctx)) : name.startsWith("insights") ? spendTabs(viewOf(name, ctx)) : null}${ctx?.query?.becauseRun ? html`<p class="note">Configuration fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero.", end: zeroTouchControls(viewOf(name, ctx)) } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
   const status = name === "project" && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;
-  return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "resident"].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null }) };
+  return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "resident", "artifact"].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null }) };
 }

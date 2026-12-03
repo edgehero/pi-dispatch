@@ -46,7 +46,7 @@ A run that left nothing records nothing. A retry of the same job replaces its ea
 ## On the console
 
 The run page's **Artifacts** card lists what a run kept: each name opens the file, an image is drawn small under its
-name, text opens as text, anything else downloads, and a file that was not kept is one line with its reason. **Viewers
+name, text opens inside the console (below), anything else downloads, and a file that was not kept is one line with its reason. **Viewers
 see the card and can open the files too**, because the evidence is for the person reviewing the pull request; an agent
 token cannot. Each file is served under a policy that lets it run, load and send nothing, and only images and plain text
 are shown in the browser. The console reads its own host's store first; for a run another host kept files for, it asks
@@ -63,6 +63,20 @@ loads nothing by address, submits no form and opens nothing. A page built with e
 shows without them. With the setting unset or `0`, nothing changes: the page shows as text. It applies to a run's files
 and to a [resident's pages](residents.md#its-pages) alike, wherever they were kept, because the console decides when it
 serves the file and the store records it as text either way.
+
+**Inside the console, with its scripts.** A text file, and an HTML page, opens at `/artifact`, inside the console: its
+header and title around the file, Back to the run or the resident, and Download for the bare file
+([the console](console.md#a-kept-file-inside-the-console)). The file is drawn in a frame the console never draws into.
+Set `PI_ARTIFACTS_SCRIPTS=1` beside `PI_ARTIFACTS_RENDER_HTML=1` and an HTML page's own inline scripts run there, so a
+chart can be hovered, a table sorted and a tab switched. They are sealed twice: the frame has no origin of its own
+(`sandbox="allow-scripts"`, never `allow-same-origin`), and the page's own answer carries
+`sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;
+connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`, so even its address opened by itself
+runs that way. Such a page reads no cookie or storage of the console's, calls nothing of the console's in your name, and
+loads, fetches, posts, opens or navigates to nothing by address. Browsers leave a few channels outside every policy
+(WebRTC, DNS prefetch), so a page could tell a server it was opened; it holds nothing of the console's to send.
+Scripts and styles must be inline, and images `data:` URLs: a page that loads anything by address shows without it.
+`PI_ARTIFACTS_SCRIPTS=1` alone stops the console at start, since a page shown as text has no scripts to run.
 
 ## On the issue or pull request
 
@@ -94,9 +108,11 @@ that starts a comment trigger, the names are left out and only the counts are sa
 | `PI_ARTIFACTS_MAX_RUN_MB` | 25 | The most one run may keep in all, 1 to 4096 MiB |
 | `PI_ARTIFACTS_RETENTION_DAYS` | 14 | Days a run's files are kept. 0 keeps them. A resident's page that left its folder is kept this long after it left |
 | `PI_ARTIFACTS_RENDER_HTML` | unset | On a console's host: 1 opens a kept HTML page as a page, in the sandbox above, where unset or 0 shows its text |
+| `PI_ARTIFACTS_SCRIPTS` | unset | On a console's host, beside `PI_ARTIFACTS_RENDER_HTML=1`: 1 runs such a page's own inline scripts inside the console, sealed as above |
 | `PI_CONSOLE_PUBLIC_URL` | unset | The console's address for the comment's link: an `https://` origin, or `http://` on a loopback host. Unset, the comment links nowhere |
 
-A value outside its range stops the worker at start, naming the setting. Lowering the retention also applies to files
+A value outside its range stops the worker at start, naming the setting. The console reads its two settings from the
+deployment's `.env`, as it reads its own, and a value other than 1 or unset stops it at start, naming the setting. Lowering the retention also applies to files
 already kept: a run's files go at the earlier of the time recorded when they were kept and its start plus today's
 setting. The sweep runs at start and with the other retention sweeps (`PI_SWEEP_INTERVAL_HOURS`).
 

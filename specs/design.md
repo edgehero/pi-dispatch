@@ -9078,6 +9078,22 @@ decision model is still refused under a cap as `unboundable`.
   console of the deployment can now show and serve them by asking that host over its artifacts channel
   (`INT-ARTIFACTS-CHANNEL`, `DES-OPERATOR-CONSOLE` "another host's artifacts"). The comment's link names the host
   (`historyHost`), so the run page finds the record on that host after the fleet's run mirror has dropped it.
+- **Inside the console (AMENDED 2026-12-03, #1192)**: a text file opens at `/artifact`, the console's header around a
+  frame filled from a second route, `/api/artifact/frame`, which shares `/api/artifact`'s one path (query, role, lookup,
+  another host's transfer) and differs only in its headers, its plain-text refusals and its taking text alone. A page's
+  own scripts run there where `PI_ARTIFACTS_SCRIPTS=1` joins `PI_ARTIFACTS_RENDER_HTML=1`, sealed twice: the frame has no
+  `allow-same-origin`, and the answer's own policy is `sandbox allow-scripts`, so the address opened by itself is still
+  an origin of its own. The page reads the file's manifest entry, never its bytes, for its title line and to choose a
+  frame, an image or a download. REJECTED:
+  - *Framing `/api/artifact` itself*: every file answer would become frameable, and the bare file's no-script policy
+    would have to carry a script exception for the one case that wants one.
+  - *A separate address for kept files* (`PI_ARTIFACTS_ORIGIN`): the owner chose the console's own address, sealed twice
+    (#1192, question 5), which needs no second listener; the docs say what the sandbox does not close.
+  - *`srcdoc`*: it would put the job's bytes inside the console's own page, and an escaping slip there is the console's.
+  - *A third value of `PI_ARTIFACTS_RENDER_HTML`*: a second flag keeps the first's meaning for every console already
+    set to it, and lets the pair be refused when only scripts is asked for.
+  - *Refusing a frame request as JSON*: under the console's `frame-ancestors 'none'` it draws a blocked frame that says
+    nothing, so each refusal is a sentence under the frame's own headers.
 - **Traces to**: `REQ-FORGE-JOB-ARTIFACTS`, `INT-ARTIFACTS-STORE-CONTRACT`, `INT-ARTIFACTS-CHANNEL`,
   `CONST-ISOLATION-CONTAINER-PER-JOB`, `DES-JOB-OUTBOX-CHAINING`, `DES-SANDBOX-IS-A-FRESH-CONTAINER`.
 
@@ -15770,6 +15786,15 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   worker/src/run-container.mjs, worker/src/processor.mjs (`peakReachedLimit`), image/verify-image.sh.
 
 ## DES-OPERATOR-CONSOLE
+
+- **AMENDED 2026-12-03 (#1192), a kept file inside the console.** `/artifact?id=` or `?resident=`, with `name` and an
+  optional `host` (the file route's own query, held to its rules before any read), draws one kept file inside the
+  console: its name as the title, whose it is, its host, size and time under it, Back to the run or the resident, and
+  Download for the bare file; one panel, `p-artifact`, a strip saying what this console's two settings allow and the
+  frame, or the image, or why there is nothing to draw (`ARTIFACT_PAGE_STATES`). Not live: it reads the manifest once
+  (another host asked once, as a run page's first draw does) and no tick asks again. A viewer's page is an operator's;
+  an agent token is refused the page as the file. The Artifacts card and the Pages card open text here, an image and
+  any other file as before. Its rules are the ArtifactPage card's, copied intact (`artifact-css.mjs`).
 
 - **AMENDED 2026-11-21 (#1000), the triggers that bring their own provider key.** The Provider API keys card's badge
   and source sentence are the deployment's own sources, while since #967 a trigger's `run.secrets` may carry its
@@ -22717,6 +22742,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1192) | **`DES-FORGE-JOB-ARTIFACTS` AMENDED**, a new bullet "Inside the console": the frame's own route beside the file's, sealed twice, the page reading the manifest alone, and what was rejected (framing `/api/artifact`, a separate address, `srcdoc`, a third value of the HTML setting, JSON refusals). **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet at its head: the `/artifact` page, its one panel and states, not live, the cards that open it. UNCHANGED, checked: `DES-RESIDENT-SUPERVISOR` (its pages bullet). |
 | 2026-12-03 (#1204, pi 1.8.0) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, a dated paragraph: OpenRouter's image models on two apis (`openrouter-chat-images`, the chat completions one renamed, and `openrouter-images`, now `POST /images`), Radius's `pi-image` and `pi-decision` models filed in the catalog, and none of them priced (`pi-decision` taken out by name, its usage still the server's). **`DES-MCP-CODEMODE-MODELS` AMENDED**: image models on three apis, each refused under a cap; the zero-priced residual is OpenRouter's three auto routers; a script's `models.*` calls now carry the session id, so their spend is filed under the job's own session. **`DES-MCP-TARGETED-LIFECYCLE` AMENDED**: `send` passes a request's `headers` through; pi's stateless MCP revision (2026-07-28) is refused (an `initialize` answer outside `SUPPORTED_PROTOCOL_VERSIONS`, or a `server/discover` sent) rather than left to run out the wait; taking that revision is rejected. **`DES-DECISION-MODEL-BEFORE-THE-JOB` and `DES-RESIDENT-SUPERVISOR` CORRECTED**: a Radius decision model is refused because its api is unpriced (`model-unpriced`), since the catalog now lists it. **Code evidence**: image/runner/src/mcp.mjs -> `observed` (`SUPPORTED_PROTOCOL_VERSIONS`, `server/discover`); image/runner/test/pinned-api.test.mjs -> the image api, priced api, hooked module, codex and pi-mcp pins; image/runner/test/mcp.test.mjs -> the stateless refusal; worker/test/resident-models.test.mjs, worker/test/watch-decision.test.mjs -> Radius decision models. |
 | 2026-12-03 (#1201) | **NEW `DES-RUN-TOOL-LOG`**, with the skills a run used: the runner notes each skill whose file the agent read as a custom session entry and marks that it reports them; an operator's Loaded card says which, a project's What its runs load counts them. **`DES-OPERATOR-CONSOLE` AMENDED** by those two lines. A run's newest ten failed tool calls kept beside its record in `run:tools:<id>`, for as long as the record is listed, while the live transcript is on; shown to an operator on the run page once the stream is gone, and in an operator's `/api/run`. Why beside the record and not in it (the record's integers-and-closed-words rule), and the rejected alternatives. **`DES-RUN-PROGRESS` UNCHANGED, checked**: the record's `progress` keeps its counts and no word of a failed call. |
 | 2026-12-03 (#1201) | **`DES-OPERATOR-CONSOLE` AMENDED**, its live transcript bullet: a tool call and its result drawn as one entry by the call's token, a failed call opened with its arguments above its error, the call's short line and duration, and a Failed calls button; the terminal chat and the panel's tail name a failed result's call. The run-text rule is UNCHANGED, checked. |

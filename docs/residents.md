@@ -332,10 +332,11 @@ minute.
 
 A console serves a kept page at `/api/artifact?resident=<name>&name=<file>` (with `&host=<host>` for a page another host
 keeps), to a person who signs in, an operator or a viewer alike; an agent token reads none. The resident's page lists
-them in its Pages card, each with its time and size and opened by that address, and says "None kept" where the host
-that keeps them keeps no file ([In the console](#in-the-console)). An HTML page opens as a page only where the console's host sets
-`PI_ARTIFACTS_RENDER_HTML=1`, under a policy that runs no script and loads nothing
-([artifacts](artifacts.md#on-the-console)). Asked for a page that a worker of an earlier release keeps, the console
+them in its Pages card, each with its time and size, and says "None kept" where the host that keeps them keeps no file
+([In the console](#in-the-console)). Open draws a text page inside the console, at `/artifact?resident=<name>&name=<file>`,
+in a sealed frame ([the console](console.md#a-kept-file-inside-the-console)). An HTML page opens as a page only where the
+console's host sets `PI_ARTIFACTS_RENDER_HTML=1`, and its own inline scripts run only where it also sets
+`PI_ARTIFACTS_SCRIPTS=1`, never with your session ([artifacts](artifacts.md#on-the-console)). Asked for a page that a worker of an earlier release keeps, the console
 answers that the host runs an earlier version.
 
 ## Its living page

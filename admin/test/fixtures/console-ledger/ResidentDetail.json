@@ -1,7 +1,7 @@
 {
   "card": "ResidentDetail",
   "pr": 1136,
-  "words": "0bc2ee9fddb33c3bab634b82abdea060a4e8806e12499f8a1753961e6be0a4b0",
+  "words": "500005fd523e9b7727377839ed28ea361f977a4e5373028192681d16c7068524",
   "elements": [
     {"el":"p-rd-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentTabs","golden":["panels/resident-page.operator"],"shows":["Fleet views"]},
     {"el":"p-lp-status","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentStatus","golden":["panels/resident-page.operator"],"shows":["in segment 42","settled today: spent, it runs without its model key until 00:00 UTC"]},

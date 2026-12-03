@@ -22,6 +22,7 @@ import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASON
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { artifactFileHref, artifactPageHref } from "./artifact-links.mjs";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { queueErrorsOf } from "./words.mjs";
 
@@ -839,7 +840,8 @@ export function residentPagesOf(read, host = null) {
  *     by name, then those that left, most recent first), `readAt`, `dropped` and `host`;
  *   - `none` (nothing kept yet), `unreadable`, `unknown` (not asked yet on a live tick), and `elsewhere` with `why`
  *     (`not-running`, `no-answer`, `busy`, `earlier`) and `host`.
- * `href` opens the file through `/api/artifact`, naming the host only where another host keeps it. The names are kept
+ * `href` opens the file: text inside the console (`/artifact`, issue #1192), an HTML page in its sealed frame, anything else
+ * through `/api/artifact`; each names the host only where another host keeps it. The names are kept
  * file names (`ARTIFACT_NAME_RE`), so a viewer sees them as an operator does, as for a run's artifacts.
  */
 export function residentPagesView(pages, { role, name, pagesOn = true, selfHost = null } = {}) {
@@ -850,10 +852,10 @@ export function residentPagesView(pages, { role, name, pagesOn = true, selfHost 
   if (pages.state !== "kept") return { state: pages.state === "none" ? "none" : "unreadable" };
   if (pages.maxFiles === 0) return { state: "files-off", host: pages.host ?? null, readAt: pages.readAt };
   const remote = typeof pages.host === "string" && pages.host !== selfHost;
-  const hrefOf = (file) => `/api/artifact?resident=${encodeURIComponent(name)}&name=${encodeURIComponent(file)}${remote ? `&host=${encodeURIComponent(pages.host)}` : ""}`;
+  const hrefOf = (file, type) => (type === "text/plain" ? artifactPageHref : artifactFileHref)({ resident: name }, file, remote ? pages.host : null);
   const held = pages.files.filter((f) => f.leftAt === null).sort((a, b) => a.name.localeCompare(b.name));
   const gone = pages.files.filter((f) => f.leftAt !== null).sort((a, b) => (a.leftAt === b.leftAt ? a.name.localeCompare(b.name) : a.leftAt < b.leftAt ? 1 : -1));
-  const rows = [...held, ...gone].map((f) => ({ name: f.name, size: f.size, sizeText: artifactSizeText(f.size), changedAt: f.changedAt, left: f.leftAt !== null, leftAt: f.leftAt, keepUntil: f.keepUntil, href: hrefOf(f.name) }));
+  const rows = [...held, ...gone].map((f) => ({ name: f.name, size: f.size, sizeText: artifactSizeText(f.size), changedAt: f.changedAt, left: f.leftAt !== null, leftAt: f.leftAt, keepUntil: f.keepUntil, href: hrefOf(f.name, f.type) }));
   return { state: "kept", rows, readAt: pages.readAt, dropped: { ...pages.dropped }, host: pages.host ?? null };
 }
 

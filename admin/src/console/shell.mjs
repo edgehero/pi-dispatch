@@ -344,18 +344,28 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  * title alone: the run page's short link (`run-path.mjs`). Drawn once, with the page: a run's target never changes.
  * Null, the default, draws the `<h1>` as every other page has it.
  */
+/**
+ * Issue #1192: a kept file's page goes back to whose it is, the resident's page or the run's, named by the query that
+ * `parsePageQuery` already held to its rules.
+ */
+function artifactBack(q) {
+  if (typeof q?.resident === "string") return html`<a class="back" href="${`${PAGES.resident.path}?name=${encodeURIComponent(q.resident)}`}">${ui.icon("chev-l", { size: "sm" })}${q.resident}</a>`;
+  if (typeof q?.id === "string") return html`<a class="back" href="${`${PAGES.run.path}?id=${encodeURIComponent(q.id)}`}">${ui.icon("chev-l", { size: "sm" })}${q.id}</a>`;
+  return null;
+}
+
 export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null } = {}) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
-  const here = !mayOpen(name, role) ? null : name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes"].includes(name) ? "runs" : ["host", "venue", "residents", "resident"].includes(name) ? "fleet" : ["watch", "watch-board", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
+  const here = !mayOpen(name, role) ? null : name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes"].includes(name) ? "runs" : name === "artifact" ? (typeof ctx?.query?.resident === "string" ? "fleet" : "runs") : ["host", "venue", "residents", "resident"].includes(name) ? "fleet" : ["watch", "watch-board", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
   // Drawn on a live page always, so the stream has a panel to fill; elsewhere only when there is a count to show.
   const count = navParkedHtml(ctx?.data);
   const parked = meta.live || String(count) !== "" ? html`<span id="${NAV_PARKED_ID}" data-panel>${count}</span>` : null;
   const start = LIVE_STATES.start;
   const glyphs = Object.entries(LIVE_GLYPHS).map(([state, glyph]) => liveGlyph(state, glyph));
   const liveHtml = meta.live ? html`<span id="live-status" class="${start.cls}" role="status" aria-live="polite" title="${start.title}"${dataUnread(ctx?.data, name, role) ? html` data-unread` : null}><span class="dot"></span>${glyphs}<span data-live-word>${start.word}</span></span>` : null;
-  const back = ["secrets", "connections", "updates", "devices", "project"].includes(name) ? html`<a class="back" href="${PAGES.config.path}">${ui.icon("chev-l", { size: "sm" })}Configuration</a>` : name === "run" ? html`<a class="back" href="${PAGES.runs.path}">${ui.icon("chev-l", { size: "sm" })}${PAGES.runs.nav}</a>` : ["host", "venue"].includes(name) ? html`<a class="back" href="${PAGES.fleet.path}">${ui.icon("chev-l", { size: "sm" })}Fleet</a>` : name === "resident" ? html`<a class="back" href="${PAGES.residents.path}">${ui.icon("chev-l", { size: "sm" })}Residents</a>` : null;
+  const back = ["secrets", "connections", "updates", "devices", "project"].includes(name) ? html`<a class="back" href="${PAGES.config.path}">${ui.icon("chev-l", { size: "sm" })}Configuration</a>` : name === "run" ? html`<a class="back" href="${PAGES.runs.path}">${ui.icon("chev-l", { size: "sm" })}${PAGES.runs.nav}</a>` : ["host", "venue"].includes(name) ? html`<a class="back" href="${PAGES.fleet.path}">${ui.icon("chev-l", { size: "sm" })}Fleet</a>` : name === "resident" ? html`<a class="back" href="${PAGES.residents.path}">${ui.icon("chev-l", { size: "sm" })}Residents</a>` : name === "artifact" ? artifactBack(ctx?.query) : null;
   const heading = title ?? (name === "run" && typeof ctx?.query?.id === "string" && ctx.query.id !== "" ? html`${ctx.query.id}` : ["host", "venue", "resident"].includes(name) && typeof ctx?.query?.name === "string" ? html`${ctx.query.name}` : meta.title);
   const reload = mayOpen(name, role) ? selfHref(name, ctx?.query) : null;
   const drawn = !meta.live && reload !== null ? drawnHtml(ctx?.data?.now, reload, end) : end;

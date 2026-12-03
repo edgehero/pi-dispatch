@@ -151,10 +151,16 @@ import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
 import { checkTimelineBrowser } from "./console-timeline-browser.mjs";
 import { frozenDateSource, openChrome } from "../../launch/chrome-pipe.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "../../admin/src/console/timeline-assets.generated.mjs";
+import { artifactFrameHeaders } from "../../admin/src/console/artifact-api.mjs";
 
 // What `/api/artifact` answers here (issue #920): a run's kept image, drawn by the Artifacts card at the thumbnail's own
 // fixed width, so one transparent pixel measures the card as a real screenshot would. A 404 would draw the browser's
 // broken-image box instead, whose size is the browser's and not the console's.
+// What `/api/artifact/frame` answers here (issue #1192): a kept file's page frames the file, and the check measures the
+// page around the frame, never inside it (a frame's content cannot widen its page). One short line under the frame's
+// own headers, so the frame draws as the console's would, where a 404 under the console's frame-ancestors 'none'
+// would draw the browser's blocked-frame box.
+const ARTIFACT_FRAME_TEXT = Buffer.from("A kept page, drawn in the console's sealed frame.\n");
 const ARTIFACT_PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 import { findOnPath } from "../../launch/server-binary.mjs";
 
@@ -2148,6 +2154,8 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			req.on("close", () => held.delete(res));
 		} else if (path === "/api/artifact") {
 			res.writeHead(200, { "content-type": "image/png" }).end(ARTIFACT_PIXEL);
+		} else if (path === "/api/artifact/frame") {
+			res.writeHead(200, artifactFrameHeaders({ type: "text/plain", name: "page.txt", length: ARTIFACT_FRAME_TEXT.length })).end(ARTIFACT_FRAME_TEXT);
 		} else if (path === "/api/whoami") {
 			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
 		} else {

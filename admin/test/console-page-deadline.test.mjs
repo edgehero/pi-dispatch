@@ -317,6 +317,10 @@ const CASES = [
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   { page: "trigger", qs: "index=0" }, { page: "triggers" }, { page: "trigger-check" }, { page: "trigger-add" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
+  // Issue #1192: a kept file's page, a resident's (its pages from the host that keeps them) and a run's.
+  // Its pages are asked at once: the query names the host, so nothing of the resident's own files is waited for.
+  { page: "artifact", qs: "resident=triage&name=decisions.html&host=build3", label: "a resident's page", starts: { "fleet.residentPages": [0] } },
+  { page: "artifact", qs: "id=gh-1&name=report.html", label: "a run's file" },
 ];
 const queryOf = (c) => {
   const parsed = parsePageQuery(c.page, new URLSearchParams(c.qs ?? ""));

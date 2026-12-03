@@ -1,0 +1,33 @@
+/**
+ * Issue #1192: a kept file opened inside the console (`/artifact`). Its rules are the ArtifactPage card's own, copied
+ * intact from design/tools/gen_artifact_pages.py (console-artifact-page.test.mjs holds each one to the published card),
+ * then the few the console's own frame needs beside them: the card draws the kept page as markup of its own, where the
+ * console draws a real `<iframe>`, which has no height until it is given one.
+ */
+
+/** The card's rules, as gen_artifact_pages.py writes them. */
+export const ARTIFACT_DESIGN_CSS = `
+.ap-st { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--tone-ink); font-weight: 600; line-height: 18px; }
+.ap-st .ic { margin-top: 2px; flex: none; }
+.ap-st > span { min-width: 0; overflow-wrap: anywhere; }
+.ap-frame { border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; background: var(--surface); }
+.ap-frame__l { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 12px; color: var(--ink-muted); }
+.ap-frame__l .code { white-space: normal; overflow-wrap: anywhere; }
+.ap-frame__in { overflow: hidden; }
+.ap-strip { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; margin-bottom: var(--space-4); padding: 12px 16px; border-radius: var(--radius-md); background: var(--surface); font-size: 13px; line-height: 19px; }
+.ap-img { display: block; width: 100%; max-width: 240px; height: auto; }
+.ap-gone { padding: 10px 0; font-size: 13px; }
+`;
+
+/**
+ * The console's own: the frame fills its box at a height a page of a report reads in, white as a browser draws a page
+ * that sets no colour of its own (a kept page keeps its own look; the console draws nothing inside it), and an image is
+ * drawn at its own width up to the card's.
+ */
+const ARTIFACT_OWN_CSS = `
+.ap-frame__if { display: block; width: 100%; height: 72vh; min-height: 360px; border: 0; background: #fff; }
+.ap-img--page { max-width: 100%; }
+.ap-dl { display: inline-flex; align-items: center; gap: 6px; }
+`;
+
+export const ARTIFACT_CSS = `${ARTIFACT_DESIGN_CSS}${ARTIFACT_OWN_CSS}`;
