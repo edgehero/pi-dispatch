@@ -1184,6 +1184,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (reads.includes("project")) {
       try { data.projectView = typeof deps.projectView === "function" ? await drawn(() => deps.projectView(q.id, data.snapshot, { within })) : { id: q.id, state: "unreadable" }; }
       catch { data.projectView = { id: q.id, state: "unreadable" }; }
+      // Issue #1201: which skills the window's runs used, from their tool logs, for an operator's page alone (a
+      // repository's skill names). One MGET of at most TOOL_LOG_BATCH_MAX runs, the newest.
+      const ids = data.projectView?.loads?.jobIds;
+      if (who?.role === "operator" && Array.isArray(ids) && ids.length > 0 && typeof deps.fleet?.skillsUsedFor === "function") {
+        try { data.projectView.loads.skillsUsed = await asked(() => deps.fleet.skillsUsedFor(ids)); }
+        catch { data.projectView.loads.skillsUsed = { unreachable: true }; }
+      }
     }
   };
   const triggerListRead = async () => {

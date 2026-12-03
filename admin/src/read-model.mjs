@@ -107,10 +107,10 @@ import { CAP_SECRET, parseCaps } from "@edgehero/pi-dispatch/capabilities";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 // The live transcript's key, kinds, outcomes and tool charset (issue #643), the worker's own, so the reader and the
 // publisher cannot drift on the stream's contract.
-import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
+import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, progressKeyFor } from "@edgehero/pi-dispatch/run-progress";
-import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
+import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_SKILLS_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest, readStagedSkills } from "@edgehero/pi-dispatch/packages";
@@ -6870,6 +6870,9 @@ export function createFleetReader(
     async toolLog(jobId) {
       return readToolLog(redis, jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
+    async skillsUsedFor(jobIds) {
+      return readSkillsUsedMany(redis, jobIds, { timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
     // The run page's progress (issue #662): the key read by the job's RUN id, and whether this attempt's run continues as
     // a recovery job (`readRunProgress`). Never throws.
     async progressOfRun(jobId, record = null) {
@@ -8584,7 +8587,7 @@ function transcriptEntryOf(row) {
     const name = list[i];
     const value = list[i + 1];
     if (typeof name !== "string" || typeof value !== "string" || Object.hasOwn(f, name)) continue;
-    if (name === "kind" || name === "ts" || name === "text" || name === "tool" || name === "error" || name === "truncated" || name === "outcome" || name === "call" || name === "line" || name === "ms") f[name] = value;
+    if (name === "kind" || name === "ts" || name === "text" || name === "tool" || name === "error" || name === "truncated" || name === "outcome" || name === "call" || name === "line" || name === "ms" || name === "skill" || name === "tier") f[name] = value;
   }
   const kind = LIVE_KINDS.includes(f.kind) ? f.kind : "note";
   let text = typeof f.text === "string" && kind !== "reset" && kind !== "skipped" && kind !== "end" ? f.text : null;
@@ -8608,6 +8611,9 @@ function transcriptEntryOf(row) {
     call: (kind === "tool-call" || kind === "tool-result") && typeof f.call === "string" && LIVE_CALL_RE.test(f.call) ? f.call : null,
     line: kind === "tool-call" && typeof f.line === "string" && f.line !== "" ? dropLoneHighSurrogate(f.line.slice(0, 2 * LIVE_LINE_MAX)) : null,
     ms: kind === "tool-result" && typeof f.ms === "string" && /^\d{1,9}$/.test(f.ms) && Number(f.ms) <= LIVE_MS_MAX ? Number(f.ms) : null,
+    // Issue #1201: a skill entry's skill and where it came from, in their shapes.
+    skill: kind === "skill" && typeof f.skill === "string" && (f.skill === "?" || LIVE_SKILL_NAME_RE.test(f.skill)) ? f.skill : null,
+    tier: kind === "skill" && LIVE_SKILL_TIERS.includes(f.tier) ? f.tier : null,
   };
 }
 
@@ -8815,6 +8821,46 @@ export async function readToolLog(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_M
   }
 }
 
+/** The most runs whose tool logs one MGET reads (a project's last 7 days, the newest first). */
+export const TOOL_LOG_BATCH_MAX = 200;
+
+/**
+ * Issue #1201: the skills many runs used, in ONE MGET of their tool logs, for a project's What its runs load:
+ * `{ read, skills: [{ name, tier, runs }], reported }`, `read` the runs whose log was read (a log absent counts as read,
+ * since its run said nothing), `reported` the runs whose runner said which skills it used, `skills` by how many of
+ * those runs used each, the most used first. `{ unreachable }` for the whole batch. At most `TOOL_LOG_BATCH_MAX` ids,
+ * in the order given. An OPERATOR's: a repository's skill names. Never throws.
+ */
+export async function readSkillsUsedMany(redis, jobIds, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {
+  const ids = [...new Set((Array.isArray(jobIds) ? jobIds : []).filter((id) => typeof id === "string" && RUN_ID_RE.test(id)))].slice(0, TOOL_LOG_BATCH_MAX);
+  if (ids.length === 0) return { read: 0, reported: 0, skills: [] };
+  if (!redis) return { unreachable: "no Valkey client" };
+  const ms = Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : PROGRESS_TIMEOUT_MS;
+  try {
+    const values = await withTimeout(redis.mget(...ids.map((id) => toolLogKeyFor(id))), ms, Symbol.for("tool-log-timeout"));
+    if (!Array.isArray(values)) return { unreachable: "timed out reaching the tool logs" };
+    const byKey = new Map();
+    let reported = 0;
+    for (const raw of values) {
+      if (raw === null || raw === undefined) continue;
+      const log = parseToolLog(raw);
+      if (log.invalid || log.skillsReported !== true) continue;
+      reported += 1;
+      for (const k of log.skills) {
+        const key = `${k.tier}\u0000${k.name}`;
+        const kept = byKey.get(key) ?? { name: k.name, tier: k.tier, runs: 0 };
+        kept.runs += 1;
+        byKey.set(key, kept);
+      }
+    }
+    const skills = [...byKey.values()].sort((a, b) => b.runs - a.runs || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return { read: ids.length, reported, skills };
+  } catch (err) {
+    const code = typeof err?.code === "string" && TRANSCRIPT_ERROR_CODE_RE.test(err.code) ? err.code : null;
+    return { unreachable: code ? `the tool logs could not be read (${code})` : "the tool logs could not be read" };
+  }
+}
+
 /** The most UTF-16 units a kept call's text is read as: its 1 KiB bound, which no code point exceeds in units. */
 const TOOL_LOG_TEXT_UNITS = TOOL_LOG_CALL_MAX_BYTES;
 
@@ -8834,7 +8880,14 @@ export function parseToolLog(raw) {
     error: text(c.error),
     at: Number.isSafeInteger(c.at) && c.at >= 0 && c.at <= 8.64e15 ? c.at : null,
   }));
-  return { failed: Math.max(v.failed, calls.length), calls };
+  // Issue #1201: the skills the run used, each name in pi's rule (else `?`), its tier one of the five, its count a
+  // positive integer; and whether its runner says which skills it used (false: an image from before this).
+  const skills = (Array.isArray(v.skills) ? v.skills : []).slice(0, TOOL_LOG_SKILLS_MAX).filter((k) => k !== null && typeof k === "object" && !Array.isArray(k)).map((k) => ({
+    name: typeof k.name === "string" && (k.name === "?" || LIVE_SKILL_NAME_RE.test(k.name)) ? k.name : "?",
+    tier: LIVE_SKILL_TIERS.includes(k.tier) ? k.tier : "other",
+    count: Number.isSafeInteger(k.count) && k.count > 0 ? k.count : 1,
+  }));
+  return { failed: Math.max(v.failed, calls.length), calls, skills, skillsReported: v.skillsReported === true || skills.length > 0 };
 }
 
 export async function readProgress(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {

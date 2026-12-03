@@ -304,7 +304,11 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
     spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : historyFloor || historyIncomplete, shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
     allocation: { window, shareMicros: amount(allocation?.state?.allocations?.[id]), totalMicros: amount(allocation?.totalMicros), floorMicros: amount(allocation?.floors?.[id]), weight: amount(weights[id]), totalWeight: amount(totalWeight), split: allocation?.state ? { id: allocation.state.planId ?? null, writer: allocation.state.writer ?? null, appliedAt: allocation.state.appliedAt ?? null, validUntil: allocation.state.validUntil ?? null } : null, refused: selected.filter((r) => recordReason(r) === "allocation-cap").length, unset: !envelope, problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read." : null },
     size, sizing: sizingView, sizingUnreadable: (registryUnreadable && !registryPart) || !sizing || Boolean(sizing.unreachable) || !sl || Boolean(sl.invalid || sl.unreadable), ...(registryPart ? { sizingReadInPart: true } : {}), limits: limitRows, limitsUnreadable: !sl || Boolean(sl.invalid || sl.unreadable), ...(!sl || sl.invalid || sl.unreadable ? { limitsFile: fileWordOf(fileCaseOfView(sl, "limits")) } : {}), bundle, bundleKnown,
-    loads: projectLoadsOf(recorded.filter((r) => instant(r) >= now - LOADS_WINDOW_MS), { historyIncomplete }),
+    // Issue #1201: the window's run ids too, newest first, for an operator's page to read which skills they used.
+    loads: (() => {
+      const inWindow = recorded.filter((r) => instant(r) >= now - LOADS_WINDOW_MS);
+      return { ...projectLoadsOf(inWindow, { historyIncomplete }), jobIds: inWindow.map((r) => r.jobId).filter((id) => typeof id === "string") };
+    })(),
     triggers: [...triggerCounts.values()].sort((a, b) => a.index - b.index), triggersKnown: triggersFile === null, ...(triggersFile === null ? {} : { triggersFile }), editRefusal: projectRefusal(edit, id, "edit", fileWords), deleteRefusal: projectRefusal(deletion, id, "delete", fileWords),
   };
 }

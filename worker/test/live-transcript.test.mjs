@@ -54,7 +54,7 @@ test("the constants readers share, and the key is the run mirror's sanitized id"
 	assert.equal(LIVE_MAX_ENTRIES, 2000);
 	assert.equal(LIVE_TTL_LIVE_MS, 7 * 24 * 3600 * 1000);
 	assert.equal(LIVE_TTL_ENDED_MS, 24 * 3600 * 1000);
-	assert.deepEqual([...LIVE_KINDS], ["user", "assistant", "tool-call", "tool-result", "steer", "compaction", "note", "reset", "skipped", "end"]);
+	assert.deepEqual([...LIVE_KINDS], ["user", "assistant", "tool-call", "tool-result", "steer", "compaction", "note", "reset", "skipped", "end", "skill"]);
 	assert.deepEqual([...LIVE_OUTCOMES], ["completed", "policy", "failed", "unknown"]);
 	assert.equal(liveKeyFor("repeat:abc:17"), `run:live:${sanitizeJobId("repeat:abc:17")}`);
 	assert.equal(liveKeyFor("repeat:abc:17"), "run:live:repeat_abc_17");
@@ -536,6 +536,25 @@ test("a tool call's short line: the command, the path, the pattern, the MCP serv
 	assert.equal(entry.line, "rm -rf build");
 	const [none] = entriesOf({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "1", name: "subagent", arguments: {} }], stopReason: "toolUse" } }, 1);
 	assert.equal(Object.hasOwn(none, "line"), false);
+});
+
+test("a skill the runner noted is a skill entry with its name and tier; the marker and every other custom entry are left out (#1201)", async () => {
+	const runner = await import("../../image/runner/src/skills-used.mjs");
+	const { SKILL_USED_TYPE, SKILLS_REPORTED_TYPE, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS } = await import("../src/live-transcript.mjs");
+	const { LOADED_TIERS } = await import("../src/loaded-record.mjs");
+	assert.equal(SKILL_USED_TYPE, runner.SKILL_USED_TYPE, "the runner's type, written out here");
+	assert.equal(SKILLS_REPORTED_TYPE, runner.SKILLS_REPORTED_TYPE);
+	assert.equal(String(LIVE_SKILL_NAME_RE), String(runner.SKILL_NAME_RE));
+	assert.deepEqual([...LIVE_SKILL_TIERS], [...LOADED_TIERS]);
+	assert.deepEqual(entriesOf({ type: "custom", customType: SKILL_USED_TYPE, data: { name: "fix", tier: "repository" } }, 5), [{ kind: "skill", ts: 5, skill: "fix", tier: "repository", text: "used skill fix, from the repository" }]);
+	assert.deepEqual(entriesOf({ type: "custom", customType: SKILL_USED_TYPE, data: { name: "Evil Name\u202e", tier: "nowhere" } }, 5), [{ kind: "skill", ts: 5, skill: "?", tier: "other", text: "used skill ?, from elsewhere" }], "a name outside pi's rule and an unknown tier");
+	assert.deepEqual(entriesOf({ type: "custom", customType: SKILLS_REPORTED_TYPE, data: { reporting: true } }, 5), [], "the marker is the log's, not the stream's");
+	assert.deepEqual(entriesOf({ type: "custom", customType: SKILL_USED_TYPE, data: null }, 5), []);
+	assert.deepEqual(entriesOf({ type: "custom", customType: "someone-else", data: { name: "fix" } }, 5), []);
+	const { pub, redis, append } = fakeSetup();
+	append(`${JSON.stringify({ type: "custom", customType: SKILL_USED_TYPE, data: { name: "deploy", tier: "overlay" }, id: "x", parentId: null, timestamp: AT })}\n`);
+	await pub.finish("completed");
+	assert.deepEqual([redis.writes[0].kind, redis.writes[0].skill, redis.writes[0].tier, redis.writes[0].text], ["skill", "deploy", "overlay", "used skill deploy, from the host's overlay"]);
 });
 
 test("a short line is taken after the whole field is redacted: a secret of several lines leaves no first line standing (#1201)", async () => {

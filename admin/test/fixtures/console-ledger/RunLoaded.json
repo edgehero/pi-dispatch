@@ -1,7 +1,7 @@
 {
   "card": "RunLoaded",
   "pr": 800,
-  "words": "ae5e8b30cffd8c6f95d351fd2dd31ac010bd62c4623e2c2de6c14ac44d0ffa54",
+  "words": "697067d68e1fe8fc382e758584d9e16d5ce1279344b2e304e1e256317cc0b4d7",
   "elements": [
     {
       "el": "p-outcome",
@@ -320,6 +320,12 @@
       "kind": "readme",
       "status": "new",
       "source": "admin/src/console/run-path.mjs#runPathLink"
+    },
+    {
+      "el": "Used (an operator's): the skills whose file the agent read, each with where it came from and the flow's marked; none when the runner said it read none, and not known when its job image does not say",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/run.mjs#skillsUsedRow"
     }
   ]
 }

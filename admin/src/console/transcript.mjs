@@ -14,7 +14,7 @@
  * entry, only the empty `[data-transcript]` element the browser script fills, and a viewer gets a sentence instead.
  * Nothing here reaches `/api/state`, a hub panel or a list.
  */
-import { LIVE_CALL_RE, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_TOOL_RE } from "@edgehero/pi-dispatch/live-transcript";
+import { LIVE_CALL_RE, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE } from "@edgehero/pi-dispatch/live-transcript";
 import { TRANSCRIPT_ID_RE, transcriptAbsentText } from "../read-model.mjs";
 import { html } from "./html.mjs";
 import { icon } from "./kit.mjs";
@@ -35,6 +35,7 @@ const KIND_LABEL = Object.freeze({
   reset: "restart",
   skipped: "skipped",
   end: "end",
+  skill: "skill",
 });
 
 /** An entry's time as `HH:MM:SS UTC` plus the ISO instant for `datetime`, or null for a time that is not one. */
@@ -80,8 +81,8 @@ export function transcriptEntryHtml(entry, options = {}) {
   const ms = kind === "tool-result" && Number.isSafeInteger(e.ms) && e.ms >= 0 && e.ms <= LIVE_MS_MAX ? e.ms : null;
   const time = timeOf(e.ts);
   // Use the sprite's stable icons; an unknown transcript kind is still a note.
-  const marks = { user: "comment", assistant: "running", "tool-call": "terminal", "tool-result": e.error ? "failed" : "done", steer: "comment", compaction: "more", note: "info", reset: "rerun", skipped: "attention", end: "done" };
-  const header = html`<span class="tx__k">${icon(marks[kind], { size: "sm" })}${KIND_LABEL[kind]}${typeof e.tool === "string" && e.tool !== "" ? html` <span class="code">${e.tool}</span>` : null}${e.error ? html` <span>error</span>` : null}</span>`;
+  const marks = { user: "comment", assistant: "running", "tool-call": "terminal", "tool-result": e.error ? "failed" : "done", steer: "comment", compaction: "more", note: "info", reset: "rerun", skipped: "attention", end: "done", skill: "skill" };
+  const header = html`<span class="tx__k">${icon(marks[kind], { size: "sm" })}${KIND_LABEL[kind]}${typeof e.tool === "string" && e.tool !== "" ? html` <span class="code">${e.tool}</span>` : null}${e.error ? html` <span>error</span>` : null}${kind === "skill" && typeof e.skill === "string" ? html` <span class="code">${e.skill}</span>` : null}</span>`;
   let body;
   if (kind === "reset") body = html`<p>The session file was rewritten; what follows starts over.</p>`;
   else if (kind === "skipped") body = html`<p>A line was left out (too large or unreadable).</p>`;
@@ -97,7 +98,7 @@ export const TRANSCRIPT_FORMATS = Object.freeze(["html", "json"]);
 
 /**
  * One transcript entry as the JSON stream's `data` (issue #647, `/api/transcript?format=json`): `{ id, kind, ts, text,
- * tool, error, truncated, outcome, call, line, ms }` (the last three since issue #1201), REBUILT BY NAME from `readTranscriptSince`'s entry, so a field another reader or a
+ * tool, error, truncated, outcome, call, line, ms, skill, tier }` (the last five since issue #1201), REBUILT BY NAME from `readTranscriptSince`'s entry, so a field another reader or a
  * later change put on the entry cannot ride along to a terminal. The text is the worker's, already redacted and with
  * every control and bidi character written as `\u{XXXX}`; it stays a JSON STRING (JSON.stringify escapes every newline,
  * so an entry can never break the SSE framing), and the terminal client scrubs it again before it reaches a screen.
@@ -122,6 +123,8 @@ export function transcriptEntryJson(entry) {
     call: callOf(e, kind),
     line: kind === "tool-call" && typeof e.line === "string" && e.line !== "" ? e.line : null,
     ms: kind === "tool-result" && Number.isSafeInteger(e.ms) && e.ms >= 0 && e.ms <= LIVE_MS_MAX ? e.ms : null,
+    skill: kind === "skill" && typeof e.skill === "string" && (e.skill === "?" || LIVE_SKILL_NAME_RE.test(e.skill)) ? e.skill : null,
+    tier: kind === "skill" && LIVE_SKILL_TIERS.includes(e.tier) ? e.tier : null,
   };
 }
 

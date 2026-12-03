@@ -37,6 +37,7 @@ import {
 } from "./src/config.mjs";
 import { promptAdditionsOf } from "./src/prompt-additions.mjs";
 import { buildLoadedResourceLoader, buildRoleChildResourceLoader, GLOBAL_PI_DIR, JOB_PI_DIR, TRIGGER_SKILLS_DIR, WORKSPACE } from "./src/loader.mjs";
+import { createSkillsUsed } from "./src/skills-used.mjs";
 import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
 import {
@@ -631,7 +632,10 @@ async function main() {
 	// And at 70% of the time limit, only when the worker handed one: what had passed when it built the environment
 	// (`maxMs - leftMs`) plus this process's monotonic clock, which counts from the process's own start.
 	if (warnsTurnsAndTime && timeLimit !== null) costWarnings.watch({ name: TIME_LIMIT, limit: timeLimit.maxMs, settled: () => timeLimit.maxMs - timeLimit.leftMs + performance.now() });
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : [])];
+	// Issue #1201: the skills the agent reads, noted in the session for the worker to show (src/skills-used.mjs). A job's
+	// alone: a resident loads only what its image baked in, and has no run page to show them on.
+	const skillsUsed = resident === null ? createSkillsUsed({ cwd: WORKSPACE }) : null;
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
 	if (answerTools && !await answerTools.initialize()) {
@@ -672,6 +676,7 @@ async function main() {
 	const protectedRoots = [`${JOB_PI_DIR}/skills`, TRIGGER_SKILLS_DIR, `${GLOBAL_PI_DIR}/skills`];
 	const shadowed = findShadowedSkills(diagnostics, { packageRoots: cfg.packages, protectedRoots });
 	const loadRoots = { packages: cfg.packages, jobPi: JOB_PI_DIR, triggerSkills: TRIGGER_SKILLS_DIR, overlay: GLOBAL_PI_DIR, workspace: WORKSPACE };
+	skillsUsed?.setSkills(skills, loadRoots);
 	loaded.record("loader", () => ({
 		roots: loadRoots,
 		promptAdditions: promptAdditionsOf(resourceLoader),

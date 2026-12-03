@@ -7,7 +7,7 @@ import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { bundleDeclaredText } from "../../read-model.mjs";
 import { OUTCOME_KEY_WORDS, reasonWords, shortSentence } from "../../words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
-import { noChangeText, canAct, changesOffered, runLink, timeHtml, usdText, moneyHtml, waitingFloor } from "./common.mjs";
+import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, usdText, moneyHtml, waitingFloor } from "./common.mjs";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
 import { actForm } from "./config-ui.mjs";
@@ -102,7 +102,30 @@ export function projectLoads(v) {
   const opens = v.role === "operator" ? l.links.map((fix) => html`<a class="link" href="${fix.href}">${fix.label}</a> `) : null;
   const top = html`<p class="ld-top">${stateLine(l.tone, l.icon, l.top)} ${opens}${l.small.map((text) => html`<small>${text}</small>`)}</p>`;
   const hosts = l.hosts.length === 0 ? null : html`<div class="ld-more ld-host">${ui.tbl({ caption: "What its runs load, by host", stack: true, heads: [{ label: "Host", l: "" }, { label: "Runs", num: true }, { label: "Recorded", num: true }, "Extensions", "Flow"], rows: l.hosts.map((host) => [html`<b class="code">${host.name}</b> ${host.backend === null ? null : ui.vtag(host.backend)}`, { html: String(host.runs), num: true }, { html: String(host.recorded), num: true }, { html: wordsHtml(host.extensions), wide: true }, host.flows.length > 0 ? html`${host.flows.map((flow, at) => html`${at > 0 ? ", " : null}<span class="code">${flow}</span>`)}` : "-"]) })}</div>`;
-  return card(LOADED_WORDS.projectTitle, html`${top}${l.rows.length > 0 ? loadedList(l.rows) : null}${hosts}${l.foot === null ? null : loadedFoot(l.foot)}`, l.sub);
+  const used = v.role === "operator" ? projectSkillsUsedRow(l.skillsUsed, Array.isArray(l.jobIds) ? l.jobIds.length : 0) : null;
+  const rows = used ? [...l.rows, used] : l.rows;
+  return card(LOADED_WORDS.projectTitle, html`${top}${rows.length > 0 ? loadedList(rows) : null}${hosts}${l.foot === null ? null : loadedFoot(l.foot)}`, l.sub);
+}
+
+/**
+ * Issue #1201: the skills a project's runs of the last 7 days used, from their tool logs, an operator's alone: the most
+ * used first, each with how many of the runs that say used it; "none" where those runs used none; "not known" where no
+ * run's job image says, and "could not be read" where the logs could not be. Of at most the newest 200 runs.
+ */
+export function projectSkillsUsedRow(u, runs) {
+  const row = (value, more = null) => ({ icon: "skill", label: "Used", value, more });
+  if (u === undefined || u === null || runs === 0) return null;
+  if (u.unreachable) return row("not known", "which skills its runs used could not be read");
+  const among = u.read < runs ? `, among the newest ${u.read}` : "";
+  if (u.reported === 0) return row("not known", `no run says which skills it used${among}: a job image from before this says nothing, and neither does a run with its live transcript off`);
+  if (u.skills.length === 0) return row("none", `the ${plural(u.reported, "run")} that say read no skill's file${among}`);
+  const parts = [];
+  u.skills.slice(0, 8).forEach((k, i) => {
+    if (i > 0) parts.push(", ");
+    parts.push({ code: k.name }, ` in ${plural(k.runs, "run")}`);
+  });
+  const more = u.skills.length > 8 ? `and ${u.skills.length - 8} more; ` : "";
+  return row(parts, `${more}of the ${plural(u.reported, "run")} that say which skills they used${among}`);
 }
 
 export function projectMembers(v) {

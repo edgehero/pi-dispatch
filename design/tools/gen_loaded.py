@@ -134,6 +134,7 @@ def loaded_panel():
         row("skill", "Skills", "<b>fix</b>, the flow, from the repository", "and 3 more: 2 from the repository, 1 from pi-test-runner"),
         row("plug", "MCP", "none", "trigger 3 names no server"),
         row("flows", "Tools", "10 active", "read, bash, edit and write, 5 from the extensions, and report_progress, the job’s own; none removed"),
+        row("skill", "Used", f'{code("fix")} from the repository <b>(its flow)</b>, {code("test-plan")} from a staged package', "each skill whose file the agent read"),
     ])
     rows = [
         ("Image", code("sha256:7c1e0b4…"), "", "The image id on this host; two local builds of one tag differ, so it never counts as a host difference."),
@@ -305,6 +306,7 @@ def loads_card():
         row("plug", "MCP", "none", "no recorded run names a server"),
         row("refused", "Missing", "nothing", "no record says a run lacked its flow or an extension, or was stopped by an MCP server"),
         row("minus", "Not read", "3 of 24 runs", f"{run_link('gh-e9a0')} was refused before its container started; {run_link('gh-4a7e')}’s runner did not say what it loaded; an older release wrote {run_link('gh-c3f8')}’s record"),
+        row("skill", "Used", f'{code("fix")} in 15 runs, {code("review")} in 6 runs, {code("db-migrate")} in 2 runs', "of the 21 runs that say which skills they used"),
     ])
     hosts = [
         [(f'<b class="code">build3</b> {venue("podman")}', ""), ("18", "num"), ("15", "num"),
@@ -393,6 +395,7 @@ A completed run's **Loaded** card: what the job had when it started, one line pe
   - **Skills:** the flow and where it was found (repository, the trigger's skills folder, the overlay or a staged package), and how many more loaded, by tier.
   - **MCP:** each server the trigger names, its state and how many tools it brought.
   - **Tools:** how many were active, pi's own and the job's own by name, and which the trigger removed. A run's `report_progress` counts here: `run.progress` registers it (`image/runner/run-job.mjs`), so gh-9575's 10 are pi's 4, the extensions' 5 and that one.
+  - **Used** (an operator's): the skills whose file the agent read, each with where it came from and the flow's marked; "none" when the runner said it read none, and "not known" when its job image does not say.
 - **What was left out on purpose** is said as such, never as missing: tools a trigger removes (`run.excludeTools`), staged packages a trigger withholds (`"packages": false`) and the overlay's extensions where this job's switch is off (`PI_GLOBAL_ALLOW_EXTENSIONS=0` on its host, or a model canary's replay).
 - **Each item, and where it came from** folds a table with every name and count, its version and its source. That includes what no top line mentions: the skills a package had replaced, the themes and the extensions the guard dropped. On a phone a row reads kind, then name or count, with *Version* only where there is one.
 
@@ -467,6 +470,7 @@ The project page's **What its runs load**: what its runs had in the last 7 days,
 - **The top line** says what differs. Here build3's overlay adds git-guard, so the 15 recorded runs of acme/billing on build3 load an extension the 6 on mini2 do not. *Open build3*. A host's fact comes from the newest of its runs able to show that fact: pi and its image from its newest run on the host's own image, its packages from its newest run that did not withhold them, was no canary and kept their whole list, and its overlay from its newest run with the overlay open and its whole list kept. So a host that ran 1.4.2 and then 1.4.3 has 1.4.3 whichever trigger ran last, and a routine Adopt is no difference.
 - **One line per kind:** pi and image, models, extensions, flows and where each was found, MCP servers, what was missing, and the runs it could not read. Extensions says what each host's newest run able to show them had, and the rest count recorded runs: of the 18 on build3, gh-e9a0 was refused before its container started, gh-4a7e's runner did not say what it loaded, and an older release wrote gh-c3f8's record. A record cannot tell why a runner did not say (an older image, a runner that died), so none is claimed; a cancel with a live runner does write its line, on SIGTERM, so cancelled alone does not mean not recorded.
 - **By host:** a table of each host's runs, how many of them are recorded, the extensions its newest runs able to show them had, and the flows.
+- **Used** (an operator's): the skills the runs read, the most used first, each with how many of the runs that say used it; "not known" where no run's job image says.
 - **While most runs have no record** (`p-proj-loads-incomplete`): the same card, whose top line says how few it read and why, and that runs may differ in ways it does not show. It claims no sameness on what it cannot read, and says why for each host it cannot. A difference between two hosts it did read stands, however few runs that was: the card above then says how few under its top line. A run with no agent loads nothing, so the card leaves it out and says how many it left out.
 - **When no host differs** (`p-proj-loads-same`): one green line naming the hosts, on web, whose 8 runs in the last 7 days are all it counts. It is green only with nothing missing: when a run lacked its flow or an extension, or an MCP server stopped it, Missing says so and the line takes the attention tone, however well the hosts agree.
 - **When nothing has a record** (`p-proj-loads-none`): one muted line, on shop, saying so, with no rows to read.

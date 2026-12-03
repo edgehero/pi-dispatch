@@ -225,7 +225,7 @@ export function statusText(info) {
 	return scrubForTerminal(parts.join("  |  "), { maxBytes: 1024 }).replace(/\n/g, " ");
 }
 
-const KINDS = Object.freeze({ user: "user", assistant: "assistant", "tool-call": "tool call", "tool-result": "tool result", compaction: "compaction", note: "note", reset: "restart", skipped: "skipped", end: "end" });
+const KINDS = Object.freeze({ user: "user", assistant: "assistant", "tool-call": "tool call", "tool-result": "tool result", compaction: "compaction", note: "note", reset: "restart", skipped: "skipped", end: "end", skill: "skill" });
 
 /** Issue #1201: the most calls whose short line a screen remembers, so a failed result can name what it asked. */
 export const CALL_LINES_MAX = 256;

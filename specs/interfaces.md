@@ -15551,8 +15551,8 @@ script is its only intended client; it is documented so that what a stream may c
     `?` for one that fails, or null, `error` and `truncated` booleans, `outcome` the live outcome (else `unknown`) on
     an `end` entry and null otherwise. `done`, `end`, `: ping`, the ids and the resume are the same in both formats.
     AMENDED 2026-12-03 (#1201): the structured entry also carries `call` (a tool entry's `[0-9a-f]{16}` token, else
-    null), `line` (a tool call's short line, else null) and `ms` (a tool result's duration in milliseconds, else
-    null), each in the shape `INT-LIVE-TRANSCRIPT-STREAM` gives it; the HTML entry carries the token as `data-call`, a
+    null), `line` (a tool call's short line, else null), `ms` (a tool result's duration in milliseconds, else null),
+    and `skill` and `tier` (a skill entry's, else null), each in the shape `INT-LIVE-TRANSCRIPT-STREAM` gives it; the HTML entry carries the token as `data-call`, a
     call's short line at the top of its body with an empty outcome and result slot for the run page's script, and a
     result's `data-error` and `data-ms`. A client one version behind ignores them.
   - **What it reads**: each tick, `transcriptSince` from the stream's own cursor on the fleet reader's client, at most
@@ -15604,6 +15604,8 @@ worker's, exported from `@edgehero/pi-dispatch/live-transcript` (`liveKeyFor`, `
   call       on tool-call and tool-result only (#1201): [0-9a-f]{16}, the call's token; absent when pi wrote no usable id
   line       on tool-call only (#1201): the call's short line, redacted, escaped, cut to 200 code points; absent when none
   ms         on tool-result only (#1201): pi's durationMs, 0 to 604800000, decimal; absent when the tool never ran
+  skill      on skill only (#1201): the skill's name, pi's rule [a-z0-9-]{1,64}, else "?"
+  tier       on skill only (#1201): package | repository | trigger | overlay | other
   ```
 - **Kinds**: `user`, `assistant`, `tool-call`, `tool-result`, `compaction` and `note` are the transcript. One
   assistant message is one `assistant` entry for its text (omitted when blank) and one `tool-call` per call, whose
@@ -15679,7 +15681,11 @@ worker's, exported from `@edgehero/pi-dispatch/live-transcript` (`liveKeyFor`, `
   `truncated: "1"`; the whole text is still redacted before either part is taken. Every other kind keeps its head as
   before. (4) `ms`: a `tool-result`'s duration, pi's `durationMs`, which pi sets only when the tool ran (a result
   refused before it ran has none), at most `LIVE_MS_MAX` (seven days); timestamps are not a duration, since pi saves a
-  parallel batch's results together. UNCHANGED, checked: the key, `LIVE_KINDS`, the caps, the TTLs, the outcome vocabulary and `text`'s limit. Tests:
+  parallel batch's results together. (5) The kind `skill` joins `LIVE_KINDS`: a skill the agent read, from the custom session
+  entry the runner appends (`pi-dispatch-skill` with `{ name, tier }`, image/runner/src/skills-used.mjs), with `skill` and
+  `tier` and a `text` that says it ("used skill fix, from the repository"), so a reader one version behind shows it as the
+  note it reads an unknown kind as. The runner's marker (`pi-dispatch-skills`) and every other custom entry stay out.
+  UNCHANGED, checked: the key, the caps, the TTLs, the outcome vocabulary and `text`'s limit. Tests:
   `worker/test/live-transcript.test.mjs`.
 - **AMENDED 2026-10-28 (#747), `steer`.** `LIVE_KINDS` includes `steer` for a delivered custom message whose
   `customType` is exactly `pi-dispatch-inbox`; its text remains the redacted delivered message with attribution.
@@ -15797,26 +15803,34 @@ worker is its only writer; the read model its only reader. The constants are the
 
 - **Key**: `run:tools:<sanitized job id>`, the id the live stream's key uses (`INT-LIVE-TRANSCRIPT-STREAM`), through
   `sanitizeJobId`.
-- **Value**: JSON, `{ "v": 1, "failed": <n>, "calls": [ { "tool", "line", "error", "at" } ] }`. `failed` counts every
+- **Value**: JSON, `{ "v": 1, "failed": <n>, "calls": [ { "tool", "line", "error", "at" } ], "skills": [ { "name", "tier",
+  "count" } ], "skillsReported": <bool> }`. `failed` counts every
   failed call the attempt made; `calls` holds the newest `TOOL_LOG_FAILED_MAX` (10) of them, oldest first. A call's
   `tool` is in the live stream's charset (`LIVE_TOOL_RE`), else `?`, also when redaction would change it; `line` its
   short line (`lineOf`, as the stream's `line`) or null; `error` its result's text, its head and tail
   (`headAndTail`), or null; `at` the result's time in ms. Each text is redacted whole before any cut, then escaped
   and cut; each call is at most `TOOL_LOG_CALL_MAX_BYTES` (1,024) UTF-8 bytes as JSON, its error cut to 200 code points
   first and then its line until it fits. A failed call is a `toolResult` pi marked `isError`, paired with its call by
-  pi's id.
+  pi's id. `skills` are the skills the agent read, from the runner's custom session entries (`pi-dispatch-skill`, a
+  name in pi's rule else `?`, a tier of the five else `other`), with how often each was noted, at most
+  `TOOL_LOG_SKILLS_MAX` (32), first noted first; `skillsReported` is true once the runner's marker (`pi-dispatch-skills`)
+  or a note was seen, so false means a job image that says nothing, never a run that used none.
 - **Writes**: once per attempt, at its end, inside the live transcript opener's finish and beside the progress sink's
-  (`writeToolLog`): `SET <key> <json> PX <ttl>` when the attempt kept a failed call, else `DEL <key>`, so the key holds
+  (`writeToolLog`): `SET <key> <json> PX <ttl>` when the attempt kept a failed call, a skill or the runner's word that
+  it reports skills, else `DEL <key>`, so the key holds
   the latest attempt's, as the stream does. The TTL is the run mirror's window (`mirrorWindowMs(PI_LOG_RETENTION_DAYS)`,
   at most 92 days). Only while the live transcript is on: with `PI_LIVE_TRANSCRIPTS=0` nothing is kept and the key is
   never written. Bounded at 1 s; a failure is logged as `run_tool_log_write_failed` with the job id alone.
 - **Reading** (`admin/src/read-model.mjs`): `readToolLog(redis, jobId, { timeoutMs })` returns `{ failed, calls }`,
   `{ absent: true }`, `{ invalid }` or `{ unreachable }`, never throwing; `parseToolLog` rebuilds every call by name,
   re-checking each field (a `tool` outside the charset `?`, a text cut to 1,024 UTF-16 units, an `at` that is not a time
-  null, at most 10 calls), since the words came from a session file the agent could write. The fleet reader's
-  `toolLog(jobId)` runs it on its own client.
-- **Who reads it**: an operator alone, on the run page once the live transcript is gone and in `/api/run`'s `toolLog`
-  (`INT-CONSOLE-STATE-API`). A viewer's and an agent's page data never hold it.
+  null, at most 10 calls, at most 32 skills), since the words came from a session file the agent could write. The fleet
+  reader's `toolLog(jobId)` runs it on its own client; `readSkillsUsedMany(redis, jobIds)` (the fleet reader's
+  `skillsUsedFor`) reads at most `TOOL_LOG_BATCH_MAX` (200) runs' logs in one `MGET` and counts how many runs used
+  each skill, for a project's What its runs load.
+- **Who reads it**: an operator alone: the run page's failed calls once the live transcript is gone, its Loaded card's
+  Used line, a project's What its runs load, and `/api/run`'s `toolLog` (`INT-CONSOLE-STATE-API`). A viewer's and an
+  agent's page data never hold it.
 - **Advisory**: display only. It feeds no classification, budget, retry or outcome; the record keeps its count
   (`progress.failed`) and nothing of its words.
 
@@ -17821,7 +17835,8 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
-| 2026-12-03 (#1201) | **NEW `INT-RUN-TOOL-LOG-KEY`**: `run:tools:<id>`, a run's newest ten failed tool calls (tool, short line, error's head and tail, time), each at most 1 KiB, written at an attempt's end with the run mirror's lifetime while the live transcript is on, read by the console for an operator alone. **`INT-CONSOLE-STATE-API` AMENDED**, its `/api/run` bullet: an operator's document adds `toolLog`; a viewer's and an agent's carry no such key. |
+| 2026-12-03 (#1201) | **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED** again: the `skill` kind, a skill the agent read as the runner noted it, with `skill` and `tier`; **`INT-CONSOLE-EVENT-STREAM`**'s JSON entry gains `skill` and `tier`. |
+| 2026-12-03 (#1201) | **NEW `INT-RUN-TOOL-LOG-KEY`**: `run:tools:<id>`, a run's newest ten failed tool calls (tool, short line, error's head and tail, time), each at most 1 KiB, and the skills the agent read with whether its runner says so, written at an attempt's end with the run mirror's lifetime while the live transcript is on, read by the console for an operator alone. **`INT-CONSOLE-STATE-API` AMENDED**, its `/api/run` bullet: an operator's document adds `toolLog`; a viewer's and an agent's carry no such key. |
 | 2026-12-03 (#1201) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its transcript stream: the JSON entry gains `call`, `line` and `ms`, rebuilt by name; the HTML entry carries the call token, a call's short line, an outcome and a result slot, and a result's error mark and duration, for the run page to draw a call with its result. |
 | 2026-12-03 (#1201) | **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED**: a `tool-call` and its `tool-result` carry `call`, a token of pi's call id, so a reader draws a result with its call; a `tool-call` carries `line`, its short line (the command, the path, the pattern, the MCP server and tool); a long tool text keeps its head and its tail with how much was left out between; a `tool-result` carries `ms`, how long the tool ran. The key, the kinds, the caps, the TTLs and the text limit are UNCHANGED, checked. |
 | 2026-12-02 (#1188) | **`INT-CONSOLE-EVENT-STREAM` AMENDED**, its Admission bullet: the page closes its stream on `pagehide`, since a page the browser kept for back and forward held a stream request still in flight as it left open, and its slot with it, so the next page could meet `429`. Admission, the limits and the events are unchanged. **Code evidence**: admin/src/console/script.mjs -> the `pagehide` listener; admin/test/console-client-states.test.mjs; .github/scripts/console-sandboxes-browser.mjs -> the keeper's wait. |

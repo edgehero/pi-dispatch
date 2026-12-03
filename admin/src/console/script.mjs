@@ -2769,7 +2769,7 @@ ${FIT_JS}
   function filterTranscript() {
     transcriptEntries().forEach(function (entry) {
       var kind = entry.getAttribute("data-kind");
-      var tool = kind === "tool-call" || kind === "tool-result";
+      var tool = kind === "tool-call" || kind === "tool-result" || kind === "skill";
       entry.hidden = tfilter === "tools" ? !tool : tfilter === "messages" ? kind !== "user" && kind !== "assistant" && kind !== "steer" : false;
     });
     var buttons = document.querySelectorAll("[data-transcript-filter]");

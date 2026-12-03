@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-12-02T23:33:44Z",
-    "note": "Transcript draws a tool call and its result as one entry, the call's short line opening it and a failed call open with its arguments above its error, and the Failed calls button (#1201)."
+    "at": "2026-12-03T00:04:15Z",
+    "note": "RunLoaded and ProjectLoads gain an operator's Used line, the skills a run read and those a project's runs read; Transcript draws a tool call and its result as one entry and the Failed calls button (#1201)."
   }
 }

@@ -59,7 +59,7 @@ test("pages with an exclusive cursor: each page starts after the last id it hand
   assert.deepEqual(first.entries.map((e) => e.text), ["line 0", "line 1"]);
   assert.equal(first.next, ids[1], "next is the last entry's own id");
   assert.equal(first.ended, false);
-  assert.deepEqual(first.entries[0], { id: ids[0], kind: "assistant", ts: 1760000000000, text: "line 0", tool: null, error: false, truncated: false, outcome: null, call: null, line: null, ms: null });
+  assert.deepEqual(first.entries[0], { id: ids[0], kind: "assistant", ts: 1760000000000, text: "line 0", tool: null, error: false, truncated: false, outcome: null, call: null, line: null, ms: null, skill: null, tier: null });
 
   const second = await readTranscriptSince(redis, job, first.next, { count: 2 });
   assert.deepEqual(second.entries.map((e) => e.text), ["line 2", "line 3"], "exclusive: the cursor's own entry is not returned twice");
@@ -106,13 +106,18 @@ test("#1201: a tool entry's call, a call's line and a result's duration are read
   await add(redis, job, { kind: "tool-result", ts: "3", tool: "bash", text: "x", call: "0123456789ABCDEF", ms: "-1" });
   await add(redis, job, { kind: "assistant", ts: "4", text: "hi", call: "0123456789abcdef", line: "x", ms: "1" });
   await add(redis, job, { kind: "tool-result", ts: "5", tool: "bash", text: "x", ms: "604800001" });
+  await add(redis, job, { kind: "skill", ts: "6", text: "used skill fix, from the repository", skill: "fix", tier: "repository" });
+  await add(redis, job, { kind: "skill", ts: "7", text: "x", skill: "Bad Name", tier: "moon" });
   const { entries } = await readTranscriptSince(redis, job, null);
+  assert.deepEqual(entries.slice(5).map((e) => [e.kind, e.skill, e.tier]), [["skill", "fix", "repository"], ["skill", null, null]], "a skill entry's name and tier in their shapes");
   assert.deepEqual(entries.map((e) => [e.kind, e.call, e.line, e.ms]), [
     ["tool-call", "0123456789abcdef", "npm test", null],
     ["tool-result", "0123456789abcdef", null, 812],
     ["tool-result", null, null, null],
     ["assistant", null, null, null],
     ["tool-result", null, null, null],
+    ["skill", null, null, null],
+    ["skill", null, null, null],
   ]);
 });
 
