@@ -1917,6 +1917,12 @@ is what ran.
   ([One project](#one-project)).
 - **Sandboxes**, in **What opens** ([Opening a sandbox](#opening-a-sandbox)).
 - **`GET /api/run`**, as `run.loaded` and `run.outcomeNote` ([The state API](#the-state-api)).
+- **Which skills it used**, an operator's: the Loaded card's **Used** line names each skill whose file the agent read,
+  with where it came from, the flow's marked. It says "none" when the job's runner said it read none, and "not known"
+  for a job image of an earlier release (which says nothing of skills), a run with the live transcript off, or one past
+  the record's lifetime. A repository's skill names are said here, as an operator reads them in the transcript; a
+  viewer's card keeps the counts. A project's What its runs load has the same line, counting the skills its runs of the
+  last 7 days used ([One project](#one-project)).
 
 A running job's card says it arrives when the run ends, because the record is written from the job's exit line. A run
 from an older release, or one that never reached its container, has no list, and the card says so rather than guess.
@@ -2098,6 +2104,23 @@ and how it ended. Tool arguments and results are folded; a failed result is open
 to operators only." A run with no transcript says "No live transcript: not published (PI_LIVE_TRANSCRIPTS=0), expired,
 or not started yet."
 
+- **A call and its result are one entry.** A tool's result is drawn inside the call it answers, so a failed call opens
+  with the arguments it was called with above its error, and says under its short line how long the tool ran
+  ("failed, took 2.1 s"); a call that worked says how long it took and stays folded. A call's short line opens it: bash's command, the
+  path a read, edit, write or ls was given, grep's and find's pattern, a direct MCP tool's server and tool, codemode's
+  first line. **Failed calls: N** in the bar counts the failed calls and steps to each, whatever the filter hides, and
+  Tools shows one row per call. A run from a worker of an earlier release has no link between its calls and results, so
+  each is drawn on its own, as before.
+- **A long call or result keeps its end.** One past 4,096 characters keeps its first 3,072 and its last ones, with how
+  many were left out between, since an error, or the end of a long command, is often what explains a failure.
+- **The skills it used.** A skill whose file the agent read is an entry of its own, "used skill fix, from the
+  repository", which Tools shows with the calls. Its job image notes it; an image of an earlier release says nothing of
+  skills.
+- **Failed calls after the transcript.** Once the transcript has expired, the run's last ten failed tool calls stay on
+  its page under Live transcript, for as long as the run is listed (`PI_LOG_RETENTION_DAYS`, at most 92 days): each
+  call's tool, its short line and the start and end of its error, at most 1 KiB each, with when it failed. They are
+  kept beside the run record, never in it, and only while the transcript is on: with `PI_LIVE_TRANSCRIPTS=0` nothing is
+  kept. An operator's alone.
 - **Operators only.** A viewer sees a sentence saying transcripts are shown to operators, and nothing of the text.
 - **It is the transcript, not the raw log.** The model's thinking is not shown, and a job's `.log`
   (`PI_CAPTURE_JOB_LOGS`) still stays on its host and is shown by no page.
@@ -2894,7 +2917,10 @@ its target that takes its answer (`pendingRunOnTarget`). `steer.armed` is null w
 number, among the newest 2000 runs it searches. Both roles may read it: it carries ids, fixed
 words, times and numbers, and in `run.loaded` the names and versions of what the deployment staged and configured,
 never a record's free text, a job's data, transcript text or a session key. `run.outcomeNote` is the word a row says for
-a completed run that lacked its flow or an extension ([What a run loaded](#what-a-run-loaded)). An agent's copy has no `loaded`, and carries that word as `run.note`. This is what
+a completed run that lacked its flow or an extension ([What a run loaded](#what-a-run-loaded)). An agent's copy has no `loaded`, and carries that word as `run.note`. An
+operator's copy alone adds `toolLog`: the run's last failed tool calls and the skills it used (`{ failed, calls: [{
+tool, line, error, at }], skills: [{ name, tier, count }], skillsReported }`), `{ failed: 0, calls: [] }` when none is
+kept, or null when it could not be read; a viewer's and an agent's copy have no such key. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be
@@ -3437,7 +3463,9 @@ Open a project row's link, `/config/project?id=<id>`. The title gives its name/i
 filename, with **Open in Runs** filtered to that id. An unknown id in a readable projects file has its own
 not-found page; an unreadable file is an unavailable state.
 
-**What its runs load**, first in the main column, reads the records of the project's runs in the last 7 days; Members, under it,
+**What its runs load**, first in the main column, reads the records of the project's runs in the last 7 days (and, for an
+operator, a **Used** line: the skills those runs read, the most used first, from the newest 200 runs' tool logs, or
+"not known" where no run's job image says); Members, under it,
 counts this week, so the two can differ. It says the runs differ by host, and how, when two hosts it can read differ, however few
 runs it read, and it then says how few. It says they load the same only when every host that ran something has a record that says
 so and the history could be read whole; otherwise it says how many runs it read and why it will not say more. A trigger that
