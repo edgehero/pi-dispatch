@@ -1623,7 +1623,7 @@ The same thing by hand, for a folder you want to control yourself:
 
 ```bash
 npm init -y
-npm install --save-exact @edgehero/pi-dispatch@5.5.1 @edgehero/pi-dispatch-admin@5.5.1 @earendil-works/pi-coding-agent@1.7.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+npm install --save-exact @edgehero/pi-dispatch@5.5.1 @edgehero/pi-dispatch-admin@5.5.1 @earendil-works/pi-coding-agent@1.8.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
