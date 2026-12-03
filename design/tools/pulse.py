@@ -185,9 +185,9 @@ def outcome(kind, word, title, nxt, actions):
 
 def tx(kind, time, body, tone="", label="", trunc=False, fork=False, forkpoint=False, extra_cls="", line="", outcome=""):
     icons = {"user": "parked", "assistant": "spend", "call": "terminal", "result": "done", "error": "failed", "compaction": "queue",
-             "note": "doctor", "restart": "rerun", "skipped": "hourglass", "end": "cancel", "steer": "steer"}
+             "note": "doctor", "restart": "rerun", "skipped": "hourglass", "end": "cancel", "steer": "steer", "skill": "skill"}
     names = {"user": "user", "assistant": "assistant", "call": "tool call", "result": "tool result", "error": "tool result",
-             "compaction": "compaction", "note": "note", "restart": "restart", "skipped": "skipped", "end": "end", "steer": "steer"}
+             "compaction": "compaction", "note": "note", "restart": "restart", "skipped": "skipped", "end": "end", "steer": "steer", "skill": "skill"}
     cls = {"user": "user", "assistant": "assistant", "error": "error"}.get(kind, kind)
     t = f'<span class="tx__trunc">truncated</span>' if trunc else ""
     f = f'<a class="btn btn--sm btn--ghost tx__fork" href="#">{ic("git", "ic ic--sm")}Fork from here</a>' if fork else ""
