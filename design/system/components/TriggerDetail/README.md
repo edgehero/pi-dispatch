@@ -14,6 +14,12 @@ One trigger on its own page: what starts it, every run field with where it can c
 - **Local event commands.** The existing facts show source forge, stable trigger ID, debounce seconds and exact review-author allowlist separately from `run.kind: local`, folder, command and owning worker. These are set in the reviewed file. The runs panel distinguishes a current generation and its one pending follow-up, with event counts and due instants; an unread state is unknown, never idle. No event text reaches the command. Source forge never implies forge MCP or a cloned workspace. A command cannot be fired by a tool or this page.
 - **Other kinds.** A cron trigger shows its next fire and health (on time, overdue, stalls N of 3). A one-shot shows armed or "spent by" a run, and how to re-arm it. Fire now is a paid action with its reserve sentence.
 - **Before you change it.** The trigger-skew rule with the jobs it would refuse now, renumbering, and the file-trouble sentence that quotes doctor. Random jobs recheck this trigger's current pool and allowed-model list before starting; a changed pool or a candidate no longer allowed refuses the old queued policy.
+- **A job the worker would refuse.** The count, then one row per job, worded as the edit preview words it, from one table (`PICKUP_REFUSAL_WHY`):
+  - a field the job lacks: *gh-c9e1 as trigger-skew (run.mcp)*;
+  - changed wait conditions: *gh-c9e1 as wait-skew (its wait conditions)*;
+  - the worker's own reason: *gh-c9e1 as model-selection-policy-changed (its model pool)*.
+
+  Planned by #1135: the page now words these rows as `gh-c9e1: mcp` and `gh-c9e1: 2`.
 
 A viewer sees the same facts and runs, and no Edit, Delete or Fire now.
 
