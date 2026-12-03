@@ -47,8 +47,8 @@ export const MCP_CONFIG_MAX_BYTES = 64 * 1024;
 export const MCP_SERVER_NAME_RE = /^(?=[a-z0-9-]{1,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The exposures pi 1.1.0 takes, by their current names (pi's alias `codemode-deferred` is refused, not translated). */
 export const MCP_EXPOSURES = Object.freeze(["codemode", "deferred", "direct", "hidden"]);
-/** Top-level keys. */
-export const MCP_TOP_KEYS = Object.freeze(["autoEnableCodemode", "codemodeModels", "mcpServers"]);
+/** Top-level keys. `$schema` (pi 1.8.0) only names the schema an editor checks the file against; it is never passed on. */
+export const MCP_TOP_KEYS = Object.freeze(["$schema", "autoEnableCodemode", "codemodeModels", "mcpServers"]);
 /** Keys every server may carry. */
 const COMMON_KEYS = ["type", "description", "exposure", "toolExposure", "timeout", "enabled"];
 /** Keys of a streamable HTTP server. */
@@ -60,6 +60,7 @@ export const MCP_REFUSED_KEYS = Object.freeze({
 	auth: "it sends a pi login's token, which a job does not hold",
 	oauth: "OAuth needs a sign-in in a browser and a token file, and a job has neither",
 	cwd: "a job runs its servers in the checkout",
+	protocol: "a job connects with MCP's handshake, and the stateless revision this chooses (2026-07-28, pi 1.8.0) is not taken",
 });
 /**
  * Commands that fetch the server they run from a package registry at start (`npx -y pkg`, `uvx pkg`). A job reaches a
@@ -261,6 +262,7 @@ export function parseOverlayMcp(text, path = MCP_CONFIG_FILE_NAME) {
 	for (const key of Object.keys(value)) {
 		if (!MCP_TOP_KEYS.includes(key)) throw fail(`${shown(key)} is not a top-level key here (accepted: ${MCP_TOP_KEYS.join(", ")})`);
 	}
+	if (value.$schema !== undefined && typeof value.$schema !== "string") throw fail("`$schema` must be a string, the schema an editor checks the file against");
 	if (value.autoEnableCodemode !== undefined && typeof value.autoEnableCodemode !== "boolean") throw fail("`autoEnableCodemode` must be true or false");
 	// pi-dispatch's own (pi's loader ignores a top-level key it does not know): whether a job's codemode scripts may call
 	// `models.classify()` and `models.generateImages()`. On by default, as in the pi CLI; every such call is metered,

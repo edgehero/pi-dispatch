@@ -532,8 +532,8 @@ Jobs, the worker and the console run on pi 1.8.0. What moves for an operator:
 - pi retries a few more provider errors on its own (Google `MALFORMED_RESPONSE`, Amazon Bedrock "Too many tokens",
   "upstream SSE stream failed"); each retry is a model call the job's cap counts. `opencode`'s default model is now
   `kimi-k3.1-pro`.
-- A server that only speaks MCP's stateless revision is refused when its job starts (`mcp-unavailable`), as with
-  pi 1.7.0.
+- An overlay `mcp.json` may carry pi's `"$schema"`. A server with `protocol` is refused, and a server that only speaks
+  MCP's stateless revision is refused when its job starts (`mcp-unavailable`), as with pi 1.7.0.
 
 | Stored state | What changes and how to move it |
 |---|---|

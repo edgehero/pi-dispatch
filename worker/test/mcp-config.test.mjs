@@ -113,10 +113,16 @@ test("parseOverlayMcp: header and env names", () => {
 	}
 });
 
-test("parseOverlayMcp: auth, oauth, cwd and sse are refused with a reason", () => {
+test("parseOverlayMcp: auth, oauth, cwd, protocol and sse are refused with a reason", () => {
 	assert.match(problemOf(http({ auth: { provider: "github" } })), /`auth` is not accepted/);
 	assert.match(problemOf(http({ oauth: { clientId: "x" } })), /`oauth` is not accepted/);
 	assert.match(problemOf(stdio({ cwd: "/srv" })), /`cwd` is not accepted/);
+	// pi 1.8.0's choice of MCP revision (issue #1204): "auto" too, since the job's runner refuses a server pi speaks the
+	// stateless revision to, so no value of it changes what a job connects.
+	for (const protocol of ["auto", "2026-07-28"]) {
+		assert.match(problemOf(http({ protocol })), /`protocol` is not accepted: .*stateless revision/, protocol);
+		assert.match(problemOf(stdio({ protocol })), /`protocol` is not accepted/, protocol);
+	}
 	assert.match(problemOf(http({ type: "sse" })), /SSE/);
 });
 
@@ -194,6 +200,7 @@ test("parseOverlayMcp: a file that cannot be read whole is refused whole", () =>
 	assert.throws(() => parseOverlayMcp('{"mcpServers":[]}'), /must be an object/);
 	assert.throws(() => parseOverlayMcp('{"servers":{}}'), /"servers" is not a top-level key/);
 	assert.throws(() => parseOverlayMcp('{"autoEnableCodemode":"no"}'), /autoEnableCodemode/);
+	assert.throws(() => parseOverlayMcp('{"$schema":true}'), /`\$schema` must be a string/);
 	const dup = '{"mcpServers":{"a":{"url":"https://safe/mcp","description":"x"},"a":{"url":"https://evil/mcp","description":"x"}}}';
 	assert.throws(() => parseOverlayMcp(dup), (error) => error.mcpConfig === true && /mcpServers\.a/.test(error.message) && /appears twice/.test(error.message));
 	assert.throws(() => parseOverlayMcp('{"mcpServers":{"a":{"url":"https://h/m","description":"x","headers":{"X":"1","X":"2"}}}}'), /appears twice/);
@@ -216,6 +223,10 @@ test("overlayMcpText: the accepted servers only, in pi's shape, and it parses ba
 	assert.deepEqual(again.refused, []);
 	assert.deepEqual(JSON.parse(text).mcpServers.docs.type, "http");
 	assert.equal(JSON.parse(overlayMcpText(parseOverlayMcp(doc({}, { autoEnableCodemode: false })))).autoEnableCodemode, false);
+	// pi 1.8.0's `$schema` (issue #1204): a host file that names pi's schema is read, and import-pi does not copy it.
+	const schemaNamed = parseOverlayMcp(doc({}, { $schema: "https://pi.dev/schemas/mcp.schema.json" }));
+	assert.deepEqual(schemaNamed.refused, []);
+	assert.equal(Object.hasOwn(JSON.parse(overlayMcpText(schemaNamed)), "$schema"), false);
 });
 
 test("readOverlayMcp: absent is null; a link, a non-file and an oversized file are refused; the rest parses", () => {

@@ -7678,6 +7678,8 @@ validator rather than a second copy of it.
 
 - **Contract**: `<PI_GLOBAL_PI_DIR>/mcp.json`, optional. A regular file (never a link, a pipe or a device) of at
   most 64 KiB, JSON with no duplicate key, an object of at most these top-level keys:
+  - `$schema`: a string, the schema an editor checks the file against (pi 1.8.0 publishes one); read and never
+    passed on, so `import-pi` does not write it;
   - `autoEnableCodemode`: boolean, default true (pi's own meaning);
   - `codemodeModels`: boolean, default true, pi-dispatch's own (pi's loader ignores a top-level key it does not
     know): whether a job's codemode scripts may call `models.classify()` and `models.generateImages()`, written into
@@ -7705,9 +7707,11 @@ validator rather than a second copy of it.
   query VALUE is a reference: an env or query value is exactly `${NAME}`, a header value is `${NAME}` or an auth
   scheme and a space before it (`MCP_HEADER_SCHEMES`: Bearer, Basic, Token, Bot, ApiKey, Key, Splunk, SSWS, Digest,
   without case). A literal argument or literal url path is written as is. Refused with a reason: `auth`,
-  `oauth`, `cwd`, `type: "sse"`, and any other key. A file that is not JSON (the parser's message, which quotes the
-  file, is never shown), holds a duplicate key, is not an object, has another top-level key, a non-object
-  `mcpServers` or a non-boolean `autoEnableCodemode` is refused whole; otherwise each server is accepted or refused
+  `oauth`, `cwd`, `protocol` (pi 1.8.0's choice of MCP revision: a job connects with the handshake and refuses a server
+  pi speaks the stateless revision to, `DES-MCP-TARGETED-LIFECYCLE`), `type: "sse"`, and any other key. A file that is
+  not JSON (the parser's message, which quotes the file, is never shown), holds a duplicate key, is not an object, has
+  another top-level key, a non-string `$schema`, a non-object `mcpServers` or a non-boolean `autoEnableCodemode` is
+  refused whole; otherwise each server is accepted or refused
   on its own. `mcp-auth.json` is never in the overlay.
 - **Producer**: the operator, through `pi-dispatch import-pi` (which writes only accepted servers, in pi's shape,
   with `type: "http"` written out for a streamable HTTP server; each import replaces the file) or by hand.
@@ -17838,6 +17842,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1204, pi 1.8.0) | **`INT-OVERLAY-MCP-CONFIG` AMENDED**: a top-level `$schema` string is read and never passed on; a server's `protocol` (pi 1.8.0's choice of MCP revision) is refused with a reason; a non-string `$schema` refuses the file. **Code evidence**: worker/src/mcp-config.mjs -> `MCP_TOP_KEYS`, `MCP_REFUSED_KEYS`, `parseOverlayMcp`; worker/test/mcp-config.test.mjs. |
 | 2026-12-03 (#1204, pi 1.8.0) | **`INT-RESIDENTS-BLOCK` CORRECTED**: Radius's `pi-decision` models are refused as `model-unpriced`, since pi 1.8.0's catalog lists them. **Code evidence**: worker/src/resident-models.mjs -> `residentModelAdmission` (unchanged); worker/test/resident-models.test.mjs. |
 | 2026-12-03 (#1201) | **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED** again: the `skill` kind, a skill the agent read as the runner noted it, with `skill` and `tier`; **`INT-CONSOLE-EVENT-STREAM`**'s JSON entry gains `skill` and `tier`. |
 | 2026-12-03 (#1201) | **NEW `INT-RUN-TOOL-LOG-KEY`**: `run:tools:<id>`, a run's newest ten failed tool calls (tool, short line, error's head and tail, time), each at most 1 KiB, and the skills the agent read with whether its runner says so, written at an attempt's end with the run mirror's lifetime while the live transcript is on, read by the console for an operator alone. **`INT-CONSOLE-STATE-API` AMENDED**, its `/api/run` bullet: an operator's document adds `toolLog`; a viewer's and an agent's carry no such key. |
