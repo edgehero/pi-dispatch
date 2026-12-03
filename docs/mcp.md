@@ -98,8 +98,13 @@ reference, and check what you stage: `import-pi` prints each server it staged.
 - `auth` and `oauth`: a job cannot finish a sign-in in a browser, and must not hold pi's `mcp-auth.json`. Give the
   server a token in a header instead.
 - `cwd`: a job runs its servers in the checkout.
+- `protocol`: pi 1.8.0 can speak MCP's newer stateless revision (2026-07-28) to a server. A job connects with the
+  handshake only, and a server pi would speak that revision to is refused when the job starts, as if it had refused
+  the handshake.
 - The legacy SSE transport. Use the server's streamable HTTP URL.
 - Any other key. A key a newer pi adds is refused until pi-dispatch knows what it does in a job.
+
+A top-level `"$schema"` (the schema pi 1.8.0 publishes for editors) is accepted and left out of the overlay.
 
 ## Naming servers in a trigger
 
