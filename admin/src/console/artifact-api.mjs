@@ -39,8 +39,12 @@
  *     person's session, and loads, fetches, posts and navigates to nothing by address (the console's own `frame-src
  *     'self'` also stops the frame navigating itself elsewhere). Browsers leave WebRTC and DNS prefetch outside every
  *     policy, so a page could tell a server that it was opened; it holds nothing of the console's to send.
- * Every answer of this route, a refusal too, is text a person reads inside the frame, under the frame's own headers: a
- * JSON error under the console's `frame-ancestors 'none'` would draw as a blocked frame that says nothing.
+ * Every answer of this route's handler, a refusal too, is text a person reads inside the frame, under the frame's own
+ * headers: a JSON error under the console's `frame-ancestors 'none'` would draw as a blocked frame that says nothing.
+ * The server's own refusals before any handler runs (a session that ended, a refused Host, a store it cannot read) stay
+ * JSON under `DENY`, so such a frame draws blank and closed, and the page around it says the session ended.
+ * A load the framed page started itself (`Sec-Fetch-Site: cross-site`, its origin being opaque) is refused, so a page
+ * cannot put another kept file in its own place.
  *
  * ANOTHER HOST'S FILE (issue #942, `INT-ARTIFACTS-CHANNEL`): asked for only where this host's store does not hold the run
  * or the file and `host` names a live host other than this one (`hostArtifactFile`, read-model.mjs). Every rule above
@@ -155,6 +159,9 @@ export function artifactFrameHeaders({ type, name, length, html = false, scripts
   };
 }
 
+/** What the frame says to a load that a framed page started rather than the console's own page (issue #1192). */
+export const ARTIFACT_FRAME_ELSEWHERE = "a kept page is opened from its own page on this console, never by another page";
+
 /** What the frame says for a file that is not text: the page draws an image itself, and anything else is a download. */
 export const ARTIFACT_FRAME_NOT_TEXT = "this file is not text, so it is not drawn here; download it from its page";
 
@@ -191,6 +198,11 @@ export async function getArtifactFrame(ctx) {
 async function serveArtifact(ctx, frame) {
   const refuse = (status, sentence) => (frame ? frameSays(ctx, status, sentence) : ctx.json(status, { error: sentence }));
   if (ctx.session?.role === "agent") return refuse(403, ARTIFACT_AGENT_REFUSAL);
+  // Issue #1192: the frame is loaded by the console's own page (`same-origin`) or opened by itself (`none`); a load a
+  // framed page started (its origin opaque, so `cross-site`) would let one kept page put another in its place and have
+  // its buttons' asks named as the first page's. Refused; a browser that sends no such header is not refused for it.
+  const site = ctx.req?.headers?.["sec-fetch-site"];
+  if (frame && typeof site === "string" && site !== "same-origin" && site !== "none") return refuse(403, ARTIFACT_FRAME_ELSEWHERE);
   const params = ctx.searchParams;
   const host = params.get("host");
   // Exactly one subject: a run (`id`) or, since issue #1162, a resident (`resident`).

@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { ARTIFACTS_CHUNK_BYTES, ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
-import { ARTIFACT_AGENT_REFUSAL, ARTIFACT_CSP, ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_NOT_TEXT, ARTIFACT_HTML_CSP, ARTIFACT_HTML_FRAME_CSP, ARTIFACT_INLINE_TYPES, ARTIFACT_SCRIPTS_CSP, HOST_ARTIFACT_REFUSALS, artifactFrameHeaders, artifactHeaders, getArtifact, getArtifactFrame, htmlDocument } from "../src/console/artifact-api.mjs";
+import { ARTIFACT_AGENT_REFUSAL, ARTIFACT_CSP, ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_ELSEWHERE, ARTIFACT_FRAME_NOT_TEXT, ARTIFACT_HTML_CSP, ARTIFACT_HTML_FRAME_CSP, ARTIFACT_INLINE_TYPES, ARTIFACT_SCRIPTS_CSP, HOST_ARTIFACT_REFUSALS, artifactFrameHeaders, artifactHeaders, getArtifact, getArtifactFrame, htmlDocument } from "../src/console/artifact-api.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { ROUTES } from "../src/console/server.mjs";
 import { RUN_VIEWER_PANELS, loadPageData, pagePanels } from "../src/console/pages.mjs";
@@ -711,4 +711,24 @@ test("a resident's page from the host that keeps it is framed with its scripts b
   const local = ctx("resident=triage&name=overview.html", s.reader, "viewer", response(), { renderHtml: true, scripts: true });
   await getArtifactFrame(local);
   assert.deepEqual([local.res.headers["content-security-policy"], sent(local.res).toString()], [ARTIFACT_SCRIPTS_CSP, "<!doctype html><h1>Open</h1>"]);
+});
+
+test("a frame load a framed page started itself is refused, so one kept page cannot put another in its place; the console's own page and a tab opening it are served (#1192)", async () => {
+  const fleet = { residentPageFile: () => ({ bytes: Buffer.from("<!doctype html><p>x</p>"), type: "text/plain", name: "d.html" }) };
+  const load = async (site) => {
+    const c = ctx("resident=triage&name=d.html", fleet, "viewer", response(), { renderHtml: true, scripts: true });
+    if (site !== undefined) c.req = { headers: { "sec-fetch-site": site } };
+    await getArtifactFrame(c);
+    return c.res;
+  };
+  for (const site of ["same-origin", "none", undefined]) assert.equal((await load(site)).status, 200, String(site));
+  for (const site of ["cross-site", "same-site"]) {
+    const res = await load(site);
+    assert.deepEqual([res.status, res.headers["x-frame-options"], sent(res).toString()], [403, "SAMEORIGIN", `${ARTIFACT_FRAME_ELSEWHERE}\n`], site);
+  }
+  // The bare file is not the frame's: its own rules, as before.
+  const bare = ctx("resident=triage&name=d.html", fleet, "viewer", response(), { renderHtml: true });
+  bare.req = { headers: { "sec-fetch-site": "cross-site" } };
+  await getArtifact(bare);
+  assert.equal(bare.res.status, 200);
 });

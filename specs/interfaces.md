@@ -14618,6 +14618,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `read-only`, `role`, `auth`, and since #737 (PR 2) `person`, a write from a page drawn for another person than the
     session's) followed by the console's own refusal sentence, which may name a refused Host
     hostname but never quotes a header value, a cookie or a body.
+  - `asked` (optional, ADDED 2026-12-03, #1192): on a `write` row whose preview a kept page's button asked for, the page
+    that asked, as the console names it ("decisions.html, triage's page on mini2"), a short string as `target` and
+    `reason` are, after `reason`. Absent on every other row. An older verifier reads past it, as it reads past any key
+    it does not judge.
   - `beforeDigest`, `afterDigest` (optional): digests of the file before and after a write, so a row ties to a change
     without holding it. `ticket` (optional): the first 12 hex characters of the sha256 of the confirm ticket the
     write redeemed, never the ticket. A confirm appends its `ok` row BEFORE the write; when the write is then refused
@@ -17850,6 +17854,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1192) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `asked` on a `write` row, the kept page whose button asked for it, after `reason`; an older verifier reads past it. |
 | 2026-12-03 (#1192) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, a new bullet "Inside the console": `/api/artifact/frame`, the store's second consumer route, its three policies with `frame-ancestors 'self'`, text alone, its refusals as text; the store and manifest unchanged. UNCHANGED, checked: `INT-ARTIFACTS-CHANNEL` (the same transfer), `INT-CONSOLE-STATE-API` (nothing new in the state), `INT-CONSOLE-AUDIT-LOG` (a read stays unaudited). |
 | 2026-12-03 (#1204, pi 1.8.0) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**, a row: an OpenRouter empty stop (no text and no tool call, a native finish reason in `rawStopReason` that is not a clean stop) is `1` / `error`, retryable, as pi 1.7.0 made it, where pi 1.8.0 leaves it a `stop`; a role child that ends so is a failed result. **Code evidence**: image/runner/src/outcome.mjs -> `OPENROUTER_CLEAN_STOPS`, `openRouterEmptyStop`, `classifyStopReason`; image/runner/src/role-child-session.mjs -> `roleChildResult`; image/runner/test/outcome.test.mjs, image/runner/test/pinned-api.test.mjs. |
 | 2026-12-03 (#1204, pi 1.8.0) | **`INT-OVERLAY-MCP-CONFIG` AMENDED**: a top-level `$schema` string is read and never passed on; a server's `protocol` (pi 1.8.0's choice of MCP revision) is refused with a reason; a non-string `$schema` refuses the file. **Code evidence**: worker/src/mcp-config.mjs -> `MCP_TOP_KEYS`, `MCP_REFUSED_KEYS`, `parseOverlayMcp`; worker/test/mcp-config.test.mjs. |

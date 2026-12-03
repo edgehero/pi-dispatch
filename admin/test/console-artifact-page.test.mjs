@@ -83,7 +83,8 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
     assert.match(html, /<h1>decisions\.html<\/h1>/);
     assert.match(html, /<a class="back" href="\/run\?id=gh-9575">/);
     assert.match(html, /gh-9575&#39;s file · updated <time[^>]*>2026-12-03 09:05 UTC<\/time> · 9 KB/);
-    assert.match(html, /<iframe class="ap-frame__if" src="\/api\/artifact\/frame\?id=gh-9575&amp;name=decisions\.html" sandbox="allow-scripts" referrerpolicy="no-referrer" title="decisions\.html" data-artifact-frame><\/iframe>/);
+    // Its address in data-src: the console's script loads it once its message listener is attached.
+    assert.match(html, /<iframe class="ap-frame__if" data-src="\/api\/artifact\/frame\?id=gh-9575&amp;name=decisions\.html" sandbox="allow-scripts" referrerpolicy="no-referrer" title="decisions\.html" data-artifact-frame data-asked-by="id=gh-9575&amp;name=decisions\.html"><\/iframe>/);
     assert.doesNotMatch(html, /allow-same-origin/);
     assert.match(html, /Runs sealed: no cookie, no console, nothing loaded or sent by address\./);
     assert.match(html, /<a class="btn btn--ghost ap-dl" href="\/api\/artifact\?id=gh-9575&amp;name=decisions\.html" download="decisions\.html">Download<\/a>/);
@@ -100,7 +101,7 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
   const resident = await draw(residentQuery, await load(residentQuery, fleetOf({ pages })));
   assert.match(resident.html, /<a class="back" href="\/fleet\/resident\?name=triage">/);
   assert.match(resident.html, /triage&#39;s page on mini2/);
-  assert.match(resident.html, /src="\/api\/artifact\/frame\?resident=triage&amp;name=decisions\.html&amp;host=mini2"/);
+  assert.match(resident.html, /data-src="\/api\/artifact\/frame\?resident=triage&amp;name=decisions\.html&amp;host=mini2"/);
   const missing = await draw({ ...query, name: "gone.txt" }, await load({ ...query, name: "gone.txt" }));
   assert.match(missing.html, /No longer kept: this host keeps no file of this name for gh-9575\./);
   assert.doesNotMatch(missing.html, /Download/);
@@ -157,4 +158,19 @@ test("a manifest read that never answers is cut at the page's deadline: the page
   const { status, html } = await draw({ id: "gh-9575", name: "decisions.html", host: null }, data);
   assert.equal(status, 200);
   assert.match(html, /Not known: this file could not be read on this load; reload to ask again\./);
+});
+
+test("a run whose record only its own host keeps is read with that host, as a run page's historyHost; an operator on a read-only console is told why nothing can be confirmed (#1192)", async () => {
+  const { ARTIFACT_ASK_READ_ONLY, ARTIFACT_ASK_VIEWER } = await import("../src/console/panels/artifact.mjs");
+  const asked = [];
+  const fleet = { ...fleetOf(), runById: async (id, opts) => { asked.push([id, opts.historyHost]); return { record: RECORD, source: "host" }; } };
+  await load({ id: "gh-9575", name: "decisions.html", host: "mini2" }, fleet);
+  await load({ id: "gh-9575", name: "decisions.html", host: null }, fleet);
+  assert.deepEqual(asked, [["gh-9575", "mini2"], ["gh-9575", null]]);
+  const query = { id: "gh-9575", name: "decisions.html", host: null };
+  const data = await load(query);
+  const readOnly = String((await renderPage("artifact", { session: { name: "ops", role: "operator" }, query, data, readOnly: true })).html);
+  assert.ok(readOnly.includes(ARTIFACT_ASK_READ_ONLY.replace("'", "&#39;")) && !readOnly.includes(ARTIFACT_ASK_VIEWER));
+  const viewer = (await draw(query, data, "viewer")).html;
+  assert.ok(viewer.includes(ARTIFACT_ASK_VIEWER) && !viewer.includes(ARTIFACT_ASK_READ_ONLY.replace("'", "&#39;")));
 });

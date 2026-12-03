@@ -20,6 +20,13 @@
  *   - the servers got the console page, its script, the frame and nothing else, and the top page did not move;
  *   - the frame's address opened by itself in a tab still runs as an origin of its own, with no cookie, and loads
  *     nothing.
+ * Then its buttons (#1192): the console's real `/artifact` page (the operator's, drawn by the page table) and its real
+ * script, around a page whose own script posts two messages of no shape the console takes, then an action, then, two
+ * seconds later, an open. It fails unless the strip counts the two, the action's preview is asked for with the page's
+ * header and drawn in the slot with Confirm disabled, Confirm is ready a second later, and the open moves the top page to
+ * the console's own route; so the frame is known by `source` and a page's message is a plain object in a real browser,
+ * where the fake DOM of the unit tests can only assume both. And a page that loads another kept file into its own frame
+ * is refused: the browser marks that load `cross-site`, the page's origin being opaque.
  * A negative control first frames the same bytes with no policy and `allow-same-origin` beside `allow-scripts`, and fails
  * unless its script reads the cookie and its fetch, image and navigation reach the servers, so a check that could see
  * nothing never passes.
@@ -34,6 +41,11 @@ import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
 import { ARTIFACT_SCRIPTS_CSP, getArtifactFrame } from "../../admin/src/console/artifact-api.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
+import { CONSOLE_CSS } from "../../admin/src/console/style.mjs";
+import { CONSOLE_SCRIPT } from "../../admin/src/console/script.mjs";
+import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
+import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
+import { ARTIFACT_DRAW } from "../../admin/test/helpers/artifact-goldens.mjs";
 
 /** The kept page: tries every reach, reports what it found to its parent, then tries to leave for `away`. */
 export const reachingPage = (away) => [
@@ -63,6 +75,17 @@ const FRAME_PATH = "/api/artifact/frame?resident=triage&name=decisions.html";
  */
 const ALONE_PATH = "/api/artifact/frame?resident=triage&name=alone.html";
 const ALONE_PAGE = '<!DOCTYPE html><html><head><title>kept</title></head><body><script>fetch("/api/state").catch(() => {}); new Image().src = "/by-address.png"; document.title = "ran";</script></body></html>';
+/** A page that puts another kept file in its own frame: the frame route must refuse a load the framed page started. */
+const HOP_PAGE = '<!DOCTYPE html><html><head><title>hop</title></head><body><script>setTimeout(() => { location.href = "/api/artifact/frame?resident=triage&name=alone.html"; }, 100);</script></body></html>';
+/** A page with buttons, as triage's decisions.html would post: two messages of no shape, an action, and later an open. */
+const BUTTONS_PAGE = [
+	"<!DOCTYPE html><html><head><title>decisions</title></head><body><h1>Decisions</h1><script>",
+	'parent.postMessage("queue a fix", "*");',
+	'parent.postMessage({ open: "page", id: "audit" }, "*");',
+	'parent.postMessage({ action: "setting-set", body: { key: "maxTurns", value: "40" } }, "*");',
+	'setTimeout(() => parent.postMessage({ open: "page", id: "runs" }, "*"), 4000);',
+	"</script></body></html>",
+].join("");
 /** The console's page: a cookie, the console's own script by address, and the frame as `/artifact` draws it. */
 const consolePage = (src, sandbox) => `<!DOCTYPE html><html><head><title>console</title><script src="/parent.js"></script></head><body><iframe sandbox="${sandbox}" referrerpolicy="no-referrer" src="${src}" data-artifact-frame></iframe></body></html>`;
 /** The parent's script: every message a frame posts, written into its own document for DevTools to read. */
@@ -91,7 +114,14 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 			res.end("away");
 		});
 		const bytes = Buffer.from(reachingPage(`${away.origin}/away`));
-		const fleet = { residentPageFile: (resident, name) => (name === "alone.html" ? { bytes: Buffer.from(ALONE_PAGE), type: "text/plain", name } : { bytes, type: "text/plain", name: "decisions.html" }) };
+		// The buttons' page is triage's decisions.html as the console's `/artifact` page frames it (`ARTIFACT_DRAW`);
+		// the reaching page answers its own path.
+		let buttons = false;
+		const fleet = { residentPageFile: (resident, name) => (name === "alone.html" ? { bytes: Buffer.from(ALONE_PAGE), type: "text/plain", name } : name === "hop.html" ? { bytes: Buffer.from(HOP_PAGE), type: "text/plain", name } : { bytes: buttons ? Buffer.from(BUTTONS_PAGE) : bytes, type: "text/plain", name: "decisions.html" }) };
+		// What the frame route answered, by request: its status and the Sec-Fetch-Site the browser sent with it.
+		const frameAnswers = [];
+		const asks = [];
+		const artifactPage = String(await ARTIFACT_DRAW["artifact.operator"]());
 		consoleServer = await listen((req, res) => {
 			const url = new URL(req.url, "http://127.0.0.1");
 			if (url.pathname === "/control") {
@@ -108,12 +138,35 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8", "set-cookie": "sid=console-cookie; Path=/; SameSite=Strict" });
 				return res.end(consolePage(FRAME_PATH, "allow-scripts"));
 			}
+			if (url.pathname === "/static/console.css") {
+				res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
+				return res.end(CONSOLE_CSS);
+			}
+			if (url.pathname === "/static/console.js") {
+				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+				return res.end(CONSOLE_SCRIPT);
+			}
+			if (url.pathname === "/artifact") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				return res.end(artifactPage);
+			}
+			if (url.pathname === "/api/act/setting-set/preview" && req.method === "POST") {
+				asks.push(req.headers[ASKED_BY_HEADER] ?? null);
+				res.writeHead(200, { "content-type": "application/json" });
+				return res.end(JSON.stringify({ ticket: "tk-1", action: "setting-set", html: String(previewBarHtml({ title: "Set maxTurns to 40", lines: ["Asked by decisions.html"], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Set it" })) }));
+			}
 			if (url.pathname === "/parent.js") {
 				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
 				return res.end(PARENT_JS);
 			}
+			if (url.pathname === "/hop") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				return res.end(consolePage("/api/artifact/frame?resident=triage&name=hop.html", "allow-scripts"));
+			}
 			if (url.pathname === "/api/artifact/frame") {
-				const ctx = { res, session: { name: "ana", role: "viewer" }, searchParams: url.searchParams, deps: { pageDeps: { fleet }, config: { renderHtml: true, scripts: true } }, json: (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); } };
+				const head = res.writeHead.bind(res);
+				res.writeHead = (status, headers) => (frameAnswers.push({ name: url.searchParams.get("name"), site: req.headers["sec-fetch-site"] ?? null, status }), head(status, headers));
+				const ctx = { req, res, session: { name: "ana", role: "viewer" }, searchParams: url.searchParams, deps: { pageDeps: { fleet }, config: { renderHtml: true, scripts: true } }, json: (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); } };
 				return void getArtifactFrame(ctx);
 			}
 			res.writeHead(404);
@@ -171,7 +224,39 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		assert.equal(await evaluate("document.title"), "ran", "its script runs");
 		assert.equal(await evaluate("(() => { try { return document.cookie; } catch { return 'threw'; } })()"), "threw", "no cookie");
 		assert.deepEqual(consoleServer.requests, [ALONE_PATH], "nothing but the page reached the console: no fetch, no image by address");
-		return { ok: true, csp: ARTIFACT_SCRIPTS_CSP, report: sealed };
+
+		// A page that loads another kept file into its own frame: the console's page loaded it as same-origin; the page's
+		// own load is cross-site (its origin is opaque) and refused.
+		frameAnswers.length = 0;
+		await open("/hop");
+		assert.deepEqual(frameAnswers.map((a) => [a.name, a.site, a.status]), [["hop.html", "same-origin", 200], ["alone.html", "cross-site", 403]], "the console's load served, the page's own refused");
+
+		// Its buttons, through the console's real page and script.
+		buttons = true;
+		const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "page load");
+		loaded.catch(() => {});
+		consoleServer.requests.length = 0;
+		await tab.send("Page.navigate", { url: `${consoleServer.origin}/artifact?resident=triage&name=decisions.html&host=mini2` });
+		await loaded;
+		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+		// Until `test` holds, a tenth of a second at a time, for at most `ms`: a frame's timers run when its browser runs them.
+		const until = async (test, ms, what) => {
+			for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await test()) return;
+			assert.fail(`within ${ms / 1000} s: ${what}`);
+		};
+		const confirmState = () => evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); return b ? (b.disabled ? 'disabled' : 'armed') : 'none'; })()");
+		await until(async () => (await confirmState()) !== "none", 5000, "the preview's bar is drawn");
+		assert.equal(await confirmState(), "disabled", "not ready when the bar arrives");
+		assert.match(String(await evaluate("document.querySelector('[data-artifact-dropped]').textContent")), /^2 messages from this page dropped, never acted on/, "the two are counted");
+		assert.deepEqual(asks, ["resident=triage&name=decisions.html&host=mini2"], "the action's preview was asked for once, naming the page");
+		assert.equal(await evaluate("document.querySelector('[data-artifact-ask]').nextElementSibling === document.getElementById('confirm-slot')"), true, "above the frame");
+		// The slot was placed before it was focused: a focused node moved in a real browser loses the focus to the body.
+		assert.equal(await evaluate("document.getElementById('confirm-slot').contains(document.activeElement)"), true, "the focus is in the slot");
+		const drawnAt = Date.now();
+		await until(async () => (await confirmState()) === "armed", 3000, "Confirm is armed");
+		assert.ok(Date.now() - drawnAt >= 800, `armed about a second after the bar, not at once (${Date.now() - drawnAt} ms)`);
+		await until(async () => consoleServer.requests.includes("/runs"), 8000, "the open moves the top page to /runs");
+		return { ok: true, csp: ARTIFACT_SCRIPTS_CSP, report: sealed, asked: asks[0] };
 	} finally {
 		if (tab) await tab.close().catch(() => {});
 		if (browser) {

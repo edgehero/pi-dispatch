@@ -83,6 +83,7 @@ import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html } from "./html.mjs";
+import { ASKED_BY_HEADER, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_SETUP_REFUSAL, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { cmd } from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE } from "./watch.mjs";
@@ -3104,6 +3105,13 @@ export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => ac
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
 export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
 
+/**
+ * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
+ * preview starts a provider's sign-in. The browser script drops a message naming any other, and the preview refuses
+ * one again (`PAGE_ASK_SETUP_REFUSAL`) whatever a script sends.
+ */
+export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-")));
+
 /** The action named `name`, or null. */
 export function actionNamed(name) {
   return ACTIONS.find((a) => a.name === name) ?? null;
@@ -3236,6 +3244,12 @@ export async function previewAction(ctx, action) {
   const { deps, session } = ctx;
   ctx.agentAction = action.name;
   if (session.role === "agent" && (action.agent.mode === "person" || action.agent.mode === "confirm" && !["setting-set", "limit-add", "limit-edit", "trigger-edit", "rerun"].includes(action.name))) return refuse(ctx, "preview", 403, `${action.name} is ${action.agent.mode}: ${action.agent.reason}`, null, null, true);
+  // Issue #1192: a kept page's button asked for this preview (`page-ask.mjs`): the page held to its rules, never an
+  // agent's, never a setup action, and named in the bar and on the ticket, so the confirm's audit row says it.
+  const asked = askedByOf(ctx.req?.headers?.[ASKED_BY_HEADER]);
+  if (asked?.refusal) return refuse(ctx, "preview", 400, asked.refusal);
+  if (asked !== null && session.role === "agent") return refuse(ctx, "preview", 403, PAGE_ASK_AGENT_REFUSAL, null, null, true);
+  if (asked !== null && action.name.startsWith("setup-")) return refuse(ctx, "preview", 403, PAGE_ASK_SETUP_REFUSAL);
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
   if (action.name.startsWith("setup-") && typeof ctx.res?.once === "function") {
@@ -3291,6 +3305,7 @@ export async function previewAction(ctx, action) {
   }
   meta.policyTransition = transition;
   meta.issuedRole = session.role;
+  if (asked !== null) meta.askedBy = asked.text;
   const issued = deps.tickets.issue({
     sessionId: session.id,
     action: action.name,
@@ -3313,7 +3328,9 @@ export async function previewAction(ctx, action) {
   const confirmLabel = String(action.confirmLabel(out));
   // The bar's lines: the action's own markup of them where it has one (`barLines`: a change's values in bold), else the
   // summary's. A blank line is a paragraph break in the TUI's dialog, which a list has no use for, so none is drawn.
-  const lines = (session.role !== "agent" && Array.isArray(out.barLines) ? out.barLines : summary.slice(1)).filter((l) => !(typeof l === "string" && l.trim() === ""));
+  const own = (session.role !== "agent" && Array.isArray(out.barLines) ? out.barLines : summary.slice(1)).filter((l) => !(typeof l === "string" && l.trim() === ""));
+  // Issue #1192: a page's ask names the page first, so the person reads who chose this before what it does.
+  const lines = asked === null ? own : [askedLine(asked), ...own];
   return ctx.json(200, {
     ticket: issued.ticket,
     action: action.name,
@@ -3482,7 +3499,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   const log = (line) => deps.log(String(line).replace(/^panel: /, "console: "));
   const AUDIT = Symbol("audit");
   const audit = capturingAudit(deps.audit);
-  const row = { actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? null : String(entry.target), beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag };
+  const row = { actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? null : String(entry.target), beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) };
   // Only a write whose `ok` row was appended has an outcome to record: `auditedWrite` calls the write after that row.
   let started = false;
   flight.abandon = () => {
@@ -3496,7 +3513,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   let result;
   try {
     result = await auditedWrite(
-      { audit, actor, kind: action.kind, target: entry.target, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, failure: r => { const why = failureOf(r); return session.role === "agent" && why ? agentFailure(r) : why; }, note: (r) => auditNoteOf(r, session.role), refusal: () => ({ [AUDIT]: true }), log },
+      { audit, actor, kind: action.kind, target: entry.target, asked: typeof entry.meta?.askedBy === "string" ? entry.meta.askedBy : null, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, failure: r => { const why = failureOf(r); return session.role === "agent" && why ? agentFailure(r) : why; }, note: (r) => auditNoteOf(r, session.role), refusal: () => ({ [AUDIT]: true }), log },
       () => {
         started = true;
         return action.apply(entry, actx);
@@ -3548,7 +3565,8 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
   const targets = Array.isArray(entry.targets) ? entry.targets : [];
   const count = targets.length;
   const reserveBy = new Map(targets.map((t) => [t.jobId, reserveMicros(t.reserve)]));
-  const rowOf = (jobId) => ({ actor, action: "write", kind: action.kind, target: jobId, count, reserve: reserveBy.get(jobId) ?? null, ticket: tag });
+  // Issue #1192: a bulk write a kept page's button asked for says so on every row, as a single write's rows do.
+  const rowOf = (jobId) => ({ actor, action: "write", kind: action.kind, target: jobId, count, reserve: reserveBy.get(jobId) ?? null, ticket: tag, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) });
   const compensate = (jobId, reason, unconfirmed = false) => {
     try {
       audit.append({ ...rowOf(jobId), outcome: "failed", reason: actor.role === "agent" ? (unconfirmed ? AGENT_UNCONFIRMED : AGENT_REFUSED) : String(reason) });

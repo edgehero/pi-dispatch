@@ -1822,7 +1822,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   a person's session, and load, fetch, post, open or navigate to nothing by address. What no policy closes shall be said,
   not hidden: WebRTC and DNS prefetch can tell a server that a page was opened, and the page holds nothing of the
   console's to send. `/api/artifact` itself is unchanged. Tests: `admin/test/console-artifacts.test.mjs`,
-  `admin/test/console-artifact-page.test.mjs`, and in a real browser `.github/scripts/console-artifact-frame-browser.mjs`:
+  `admin/test/console-artifact-page.test.mjs`, and in a real browser `.github/scripts/console-artifact-frame-browser.mjs`.
+  AMENDED again the same day (#1192), a page's messages: the console's script shall take a message only from the
+  window of one of its own artifact frames (by `source`, the origin being opaque), only as a plain object of at most
+  4 KiB as JSON in one of two closed shapes, `{open, id}` (a run, a resident, a trigger by its index, a host or one of
+  seven console pages, each id held to its rule) and `{action, body}` (`REQ-OPERATOR-CONSOLE-ACTIONS`), and shall drop
+  and count anything else; it shall post nothing back to a frame, and the page's own markup in a bar is never drawn.
+  The browser check:
   a page's script in the frame runs from an origin of its own and reads no cookie, storage or parent document, its
   fetch, image, form, window, top move and leave for another origin reach no server, and its address opened by itself
   stays sealed, beside a control with `allow-same-origin` and no policy that reaches them all.
@@ -4459,6 +4465,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `.github/scripts/console-width-check.mjs --require`.
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
+
+- **AMENDED 2026-12-03 (#1192), a kept page's ask**: a kept page in the console's frame (`REQ-FORGE-JOB-ARTIFACTS`)
+  may ask for any action's preview but a setup one (`PAGE_ASKABLE_ACTIONS`), by posting a message the console's own
+  script takes; the page never confirms. The preview shall be the action's own, under every rule it has (role, agent
+  mark, fields, ticket), and shall name the page that asked as its first line, in the attention colour; the ticket
+  shall keep the page, and the confirm's `write` rows shall carry it as `asked` (`INT-CONSOLE-AUDIT-LOG`). A request
+  naming a page shall be refused when the page is not one kept file's page (`/api/artifact`'s own query), when the
+  session is an agent's, and for a setup action, whose preview starts a sign-in. In the browser, Confirm shall be ready
+  a second after the bar arrives and only once the pointer is off the bar (which pushes the page down under a pointer
+  that was clicking in it), Try again and Preview again shall ask as the page did, and one ask shall be open at a time.
+  The frame's route shall refuse a load the framed page started itself (`Sec-Fetch-Site: cross-site`), so a page cannot
+  put another kept file in its place and have its asks named as the first's. A viewer, or an operator on a read-only console,
+  shall be told what the page asked for and that nothing was sent, and no request shall be made. Tests:
+  `admin/test/console-actions.test.mjs`, `admin/test/console-artifact-ask.test.mjs`,
+  `.github/scripts/console-artifact-frame-browser.mjs` (a real browser).
 
 - **AMENDED 2026-11-30 (#1136)**: two actions on a resident (`REQ-RESIDENT-SERVICES`), each audited by the action
   funnel as a `write` row whose `kind` names it (`INT-CONSOLE-AUDIT-LOG`): `resident-pause` (unattended, as
@@ -10873,6 +10894,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1192) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet at its head, "a kept page's ask": any action's preview but a setup one, the action's own rules, the page named first and kept on the ticket and every audit row (a bulk write's too), the refusals, Confirm a second later and once the pointer is off the bar, Try again asking as the page did, one ask at a time, a viewer told and nothing sent, a frame load the page started itself refused. **`REQ-CONSOLE-SECURITY` AMENDED** again, the frame's bullet: a page's messages taken only from its frame's window, in two closed shapes, the rest dropped and counted, nothing posted back. |
 | 2026-12-03 (#1192) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, a dated bullet after #1162's: a run's text file and a resident's page open inside the console (`/artifact`), in a frame from `/api/artifact/frame`; `PI_ARTIFACTS_SCRIPTS=1` beside `PI_ARTIFACTS_RENDER_HTML=1` runs an HTML page's own scripts there; both read from the deployment's `.env` (`PI_ARTIFACTS_RENDER_HTML` was not). **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet after #1162's: the frame's route is the one answer the console's own pages may frame, its refusals text under the frame's headers, the scripts policy sealed twice, `frame-src 'self'` alone added to the console's policy, and what no policy closes said. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (a new page, said in `DES-OPERATOR-CONSOLE`), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action yet), `REQ-RESIDENT-SERVICES` (the pages outlet as it was). |
 | 2026-12-03 (#1201) | **`REQ-LIVE-TRANSCRIPT` AMENDED**, (f)'s JSON format: an entry's data also carries `call`, `line` and `ms`, a tool entry's call token, a call's short line and a result's duration. |
 | 2026-12-01 (#1176) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the #1167 sentence of the Residents tab's cards: a card's purpose is an operator's alone; a viewer's card draws none. UNCHANGED, checked: every other part of the cards and the tab. **Code evidence**: admin/src/residents-view.mjs -> residentsForRole; admin/src/console/panels/residents.mjs -> residentCard; admin/test/console-residents.test.mjs. |

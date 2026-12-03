@@ -1,0 +1,59 @@
+/**
+ * A kept page's ask (issue #1192, the ArtifactButtonPreview card): a page in the console's sealed frame posts a message,
+ * and the console's own script opens that action's preview for the signed-in person, saying which page asked. The page
+ * reaches the server only through that script, which names the page in one request header, `x-pi-dispatch-asked-by`,
+ * as `/api/artifact`'s own query (`id=<run>&name=<file>[&host=]` or `resident=<name>&name=<file>[&host=]`), held here to
+ * that route's rules before anything else is read.
+ *
+ * The page never confirms: what it can do is open a preview a person reads. So the preview names the page in the
+ * attention colour, the ticket keeps it, and the confirm's audit row says it (`asked`). Two refusals on top of the
+ * action's own: an agent session (an agent token opens no kept page, so no page of its can ask), and a setup action,
+ * whose preview is not inert (it starts a provider's sign-in, and one carries a key).
+ */
+import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
+import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
+import { RUN_ID_RE } from "../read-model.mjs";
+import { residentNameRefusal } from "../residents-view.mjs";
+import { html } from "./html.mjs";
+import * as ui from "./kit.mjs";
+
+/** The request header that names the page that asked (lowercase, as Node hands headers). */
+export const ASKED_BY_HEADER = "x-pi-dispatch-asked-by";
+/** The longest header taken: a run id of 200, a name of 64 and a host of 64, encoded, with room. */
+export const ASKED_BY_MAX = 512;
+
+export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host); nothing was previewed";
+export const PAGE_ASK_AGENT_REFUSAL = "a page's ask is a person's: an agent token opens no kept page";
+export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup action: its preview starts a sign-in";
+
+/**
+ * The page a header names: null where the header is absent, `{ refusal }` where it is not one page, else
+ * `{ id | resident, name, host, text }`, `text` the words the preview and the audit row say ("report.html, gh-9575's file
+ * on mini1").
+ */
+export function askedByOf(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string" || raw === "" || raw.length > ASKED_BY_MAX) return { refusal: PAGE_ASK_MALFORMED };
+  let params;
+  try {
+    params = new URLSearchParams(raw);
+  } catch {
+    return { refusal: PAGE_ASK_MALFORMED };
+  }
+  const keys = [...params.keys()];
+  const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
+  const subject = resident ? "resident" : "id";
+  if (keys.some((k) => k !== subject && k !== "name" && k !== "host") || params.getAll(subject).length !== 1 || params.getAll("name").length !== 1 || params.getAll("host").length > 1) return { refusal: PAGE_ASK_MALFORMED };
+  const who = params.get(subject);
+  const name = params.get("name");
+  const host = params.get("host");
+  if (!ARTIFACT_NAME_RE.test(name) || (host !== null && !WORKER_NAME_RE.test(host))) return { refusal: PAGE_ASK_MALFORMED };
+  if (resident ? residentNameRefusal(who) !== null : !RUN_ID_RE.test(who)) return { refusal: PAGE_ASK_MALFORMED };
+  const whose = resident ? `${who}'s page` : `${who}'s file`;
+  return { ...(resident ? { resident: who } : { id: who }), name, host, text: `${name}, ${whose}${host === null ? "" : ` on ${host}`}` };
+}
+
+/** The preview's first line for a page's ask: which page asked, in the attention colour, and to check its choice. */
+export function askedLine(asked) {
+  return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>${asked.name}</b>, ${asked.text.slice(asked.name.length + 2)}. The page chose what this does: check it is what you mean.</span></span>`;
+}

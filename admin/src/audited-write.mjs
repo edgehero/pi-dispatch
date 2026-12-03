@@ -143,8 +143,9 @@ function thrownAgentWord(kind, e, failure) {
  *      must not repeat the action. A person's and the panel's result is handed back as it is: their write landed, and
  *      the page then says its outcome is unknown, which is what the log can say of it.
  */
-export function auditedWrite({ audit, actor, kind, target, beforeDigest = null, afterDigest = null, reserve = null, count = null, failure = defaultFailure, note = () => null, refusal = (s) => ({ ok: false, invalid: s, refused: s }), log = () => {}, ticket = writeTicket() }, fn) {
-  const row = { actor, action: "write", kind, target: target === null || target === undefined ? null : String(target), beforeDigest, afterDigest, reserve, count, ticket };
+export function auditedWrite({ audit, actor, kind, target, beforeDigest = null, afterDigest = null, reserve = null, count = null, asked = null, failure = defaultFailure, note = () => null, refusal = (s) => ({ ok: false, invalid: s, refused: s }), log = () => {}, ticket = writeTicket() }, fn) {
+  // Issue #1192: `asked`, the kept page whose button asked for this write, on each of its rows where one did.
+  const row = { actor, action: "write", kind, target: target === null || target === undefined ? null : String(target), beforeDigest, afterDigest, reserve, count, ticket, ...(typeof asked === "string" && asked !== "" ? { asked } : {}) };
   try {
     audit.append({ ...row, outcome: "ok" });
   } catch (e) {

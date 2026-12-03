@@ -191,8 +191,9 @@ function auditRowBody(input) {
 	const driver = consoleAuditDriver(input.driver);
 	if (WATCH_AUDIT_KINDS.has(input.kind) ? !driver : !absent("driver")) throw new Error("console audit row: driver is required only on watch attachment rows");
 	// In reading order: who, did what (and which write), to what, how it went, why, what it holds and how many, then the
-	// digests and the ticket that tie it to a change.
-	return { ...body, ...(absent("kind") ? {} : { kind: input.kind }), ...optional("target"), outcome, ...optional("reason"), ...number("reserve"), ...number("count"), ...optional("beforeDigest"), ...optional("afterDigest"), ...optional("ticket"), ...(driver ? { driver } : {}) };
+	// digests and the ticket that tie it to a change. Issue #1192: `asked`, after why, names the kept page whose button
+	// asked for a write a person then confirmed (its file, whose it is, its host), a string like any other here.
+	return { ...body, ...(absent("kind") ? {} : { kind: input.kind }), ...optional("target"), outcome, ...optional("reason"), ...optional("asked"), ...number("reserve"), ...number("count"), ...optional("beforeDigest"), ...optional("afterDigest"), ...optional("ticket"), ...(driver ? { driver } : {}) };
 }
 
 /**

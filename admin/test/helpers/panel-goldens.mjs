@@ -246,7 +246,8 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     return a;
   };
   return {
-    preview: (name, body = {}) => previewAction(ctxOf(name, "preview", body), named(name)),
+    // `headers`, a request's own (issue #1192: a kept page's ask names its page in one).
+    preview: (name, body = {}, headers = null) => previewAction({ ...ctxOf(name, "preview", body), ...(headers ? { req: { headers } } : {}) }, named(name)),
     confirm: (name, ticket) => confirmAction(ctxOf(name, "confirm", { ticket }), named(name)),
     /** Preview then confirm; the confirm's answer. */
     async both(name, body = {}) {
@@ -1106,6 +1107,23 @@ const DRAW = {
   ...FLEET_DRAW,
   ...RESIDENTS_DRAW,
   ...ARTIFACT_DRAW,
+  // Issue #1192: a kept page's button asked for a change, and the console opened that action's own preview above the
+  // frame, as the script places it (after the page's own ask box), naming the page first; and a viewer's page, whose box
+  // says what the page asked for, filled as the script fills it, and that nothing was sent.
+  "artifact-ask-preview.operator": async () => {
+    const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "40" }, { "x-pi-dispatch-asked-by": "resident=triage&name=decisions.html&host=mini2" });
+    const page = String(await ARTIFACT_DRAW["artifact.operator"]());
+    const closed = String(confirmSlotHtml());
+    const out = once(page, closed, "", "the shell's closed slot");
+    const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
+    const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "a page's ask")}</div>`;
+    return once(out, '<div class="ap-frame">', `${slot}<div class="ap-frame">`, "the frame, which the slot goes above");
+  },
+  "artifact-ask-viewer.viewer": async () => {
+    const page = String(await ARTIFACT_DRAW["artifact.viewer"]());
+    const shown = once(page, "data-artifact-ask hidden>", "data-artifact-ask>", "the viewer's ask box");
+    return once(shown, "<p class=\"confirm__note\" data-artifact-ask-what></p>", String(html`<p class="confirm__note" data-artifact-ask-what>${'question-answer with {"questionId":"5bb1b3e0c985d3d14e4cdb9fdc20b259","generation":1,"decision":"choice","choice":"fix"}'}</p>`), "what the page asked for");
+  },
   ...MARKS_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.

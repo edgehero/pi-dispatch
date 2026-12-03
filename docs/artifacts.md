@@ -78,6 +78,37 @@ loads, fetches, posts, opens or navigates to nothing by address. Browsers leave 
 Scripts and styles must be inline, and images `data:` URLs: a page that loads anything by address shows without it.
 `PI_ARTIFACTS_SCRIPTS=1` alone stops the console at start, since a page shown as text has no scripts to run.
 
+**Buttons into the console.** A page whose scripts run can post a message to the console, and nothing else reaches it.
+The console takes a message only from the page's own frame, only as a plain object of at most 4 KiB, and only of one of
+these shapes:
+
+| The page posts | The console |
+|---|---|
+| `{"open": "run", "id": "gh-03a9"}` | Goes to the run's page. |
+| `{"open": "resident", "id": "labeler"}` | Goes to the resident's page. |
+| `{"open": "trigger", "id": 2}` | Goes to the trigger's page, by its index in the triggers file. |
+| `{"open": "host", "id": "mini2"}` | Goes to the host's page. |
+| `{"open": "page", "id": "spend"}` | Goes to one of `overview`, `runs`, `parked`, `fleet`, `spend`, `triggers`, `models`. |
+| `{"action": "<name>", "body": {...}}` | Opens that action's own preview above the page, as its own form would, any action's but a setup one's. |
+
+Anything else is dropped, never acted on, and the strip counts it for as long as the page is open. A preview a page
+asked for names the page as its first line, in the attention colour; it is the action's own preview, with its own
+checks, its five-minute ticket and its role rules, and a person confirms it (Confirm is ready a second after it opens,
+and only once the pointer is off the bar, since the bar pushes the page down under a pointer that was clicking in it;
+one ask is open at a time). A page cannot load another kept file into its own frame: the console refuses a frame load
+the page started itself. The audit row of a confirmed change says which page asked (`asked`). A viewer, or an
+operator on a read-only console, sees what the page asked for and that nothing was sent. The page never hears back.
+
+A button needs a line of script, inline, since a page can load none by address:
+
+```html
+<button onclick="parent.postMessage({ open: 'run', id: 'gh-03a9' }, '*')">Open run gh-03a9</button>
+<button onclick="parent.postMessage({ action: 'resident-pause', body: { name: 'labeler' } }, '*')">Pause labeler</button>
+```
+
+`'*'` is the target origin because the page's own origin is opaque and the console is its parent whatever its address;
+the console, not the page, decides what a message may do.
+
 ## On the issue or pull request
 
 Once a run's outcome is final, and it kept or dropped a file, pi-dispatch posts one comment of its own on the job's issue
