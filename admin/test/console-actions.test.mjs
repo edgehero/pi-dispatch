@@ -364,6 +364,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "queue-pause": "queue-pause",
     "queue-resume": "queue-resume",
     "resident-pause": "resident-pause",
+    "artifact-pin": "artifact-pin", "artifact-unpin": "artifact-unpin",
     "resident-resume": "resident-resume",
     "pause-windows": "pause-windows-set",
     "trigger-add": "trigger-add",
@@ -414,6 +415,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"],
+    "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -425,7 +427,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 68 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 70 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -565,6 +567,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["queue-resume", { payload: { queue: "pi-jobs" } }, twice("Pause queue pi-jobs again"), { action: "queue-pause", body: { queue: "pi-jobs" } }, "Resume", "Resumed queue pi-jobs"],
     ["resident-pause", { payload: { name: "triage" } }, twice("Resume triage, with Confirm"), { action: "resident-resume", body: { name: "triage" } }, "Pause triage", "Paused resident triage"],
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
+    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
+    ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["pause-windows", { beforeText: json({ windows: [windows] }), extra: { before: [windows] } }, twice("Put the previous pause windows back"), { action: "pause-windows", body: { windows: [windows] } }, "Confirm", "Replaced the pause windows"],
     ["pause-windows", { beforeText: '{ "later": true }', extra: { before: [] } }, [U.tooBig, U.tooBigAfter], null, "Confirm", "Replaced the pause windows"],
     ["pause-windows", { beforeText: json({ windows: [{ scope: "*", from: "25:00", to: "02:00" }] }), target: "pw.json", extra: { before: [{ scope: "*", from: "25:00", to: "02:00" }] } }, [U.refusedList, U.refusedListAfter], null, "Confirm", "Replaced the pause windows"],
@@ -6252,6 +6256,85 @@ test("each setup registration uses the generated HTTP preview and confirmed appl
   }
 });
 
+// ---- issue #1192: pins ---------------------------------------------------------------------------------------------
+
+/** The pins as the worker's module keeps them, in memory: the same answers, the same rules of eight and of a hold. */
+function pinsFake({ now = () => T0 } = {}) {
+  const pins = new Map();
+  const removed = [];
+  return {
+    pins, removed,
+    async read() { return { pins: [...pins.values()], unreadable: 0 }; },
+    async add(pin) {
+      const id = `${pin.kind}|${pin.host}|${pin.subject}|${pin.name}`;
+      if (pins.has(id)) return "exists";
+      if (pins.size >= 8) return "full";
+      pins.set(id, { id, ...pin });
+      return "added";
+    },
+    async remove(id, opts) { removed.push([id, opts?.holdUntilMs ?? null, now()]); return pins.delete(id) ? "removed" : "missing"; },
+  };
+}
+const PIN_FLEET = {
+  snapshot: async () => ({}),
+  runById: async (id) => (id === "gh-9575" ? { record: { jobId: id, host: "mini1" } } : { missing: true }),
+  artifacts: async () => ({ state: "kept", counts: { kept: 2 }, files: [{ name: "report.html", type: "text/plain", size: 9 }, { name: "after.png", type: "image/png", size: 9 }], dropped: {} }),
+  residentPages: async () => ({ state: "kept", host: "mini2", files: [{ name: "decisions.html", type: "text/plain", size: 9, changedAt: null, leftAt: null, keepUntil: null }] }),
+};
+const PIN_RESIDENTS = { block: () => ({ entries: { triage: { worker: "mini2" } } }) };
+
+test("artifact-pin over its route: the file found where its page would find it, the pin written with who pinned it; already pinned is no change; a ninth, a name not kept and a run not known are refused (#1192)", async () => {
+  const { paths } = deployment();
+  const pins = pinsFake();
+  const c = await start({ paths, a: { pins, fleet: PIN_FLEET, residents: PIN_RESIDENTS } });
+  const { preview, confirm } = await c.both("artifact-pin", { id: "gh-9575", name: "report.html" });
+  assert.equal(preview.agent.mode, "unattended");
+  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Overview", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
+  assert.equal(confirm.status, 200, confirm.text);
+  const pin = pins.pins.get("run|mini1|gh-9575|report.html");
+  assert.deepEqual([pin.type, pin.by, typeof pin.at], ["text/plain", { role: "operator", who: "alice" }, "number"]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["artifact-pin", "run|mini1|gh-9575|report.html", "ok"]);
+  assert.equal((await c.act("artifact-pin", { id: "gh-9575", name: "report.html" })).json().unchanged, true);
+  // A resident's page: its host is its entry's, and the pin follows its latest copy.
+  const page = (await c.act("artifact-pin", { resident: "triage", name: "decisions.html" })).json();
+  assert.equal(page.summary[2], "It follows triage's latest copy of decisions.html");
+  for (let i = 0; pins.pins.size < 8; i++) pins.pins.set(`run|mini1|gh-${i}|a.txt`, { id: `run|mini1|gh-${i}|a.txt`, kind: "run", host: "mini1", subject: `gh-${i}`, name: "a.txt", type: "text/plain", by: { role: "agent", who: "bot" }, at: T0 });
+  const ninth = await c.act("artifact-pin", { id: "gh-9575", name: "after.png" });
+  assert.deepEqual([ninth.status, ninth.json().error], [409, "Overview holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
+  assert.equal((await c.act("artifact-pin", { id: "gh-9575", name: "gone.html" })).status, 404);
+  assert.equal((await c.act("artifact-pin", { id: "gh-1", name: "a.txt" })).status, 404);
+  assert.equal((await c.act("artifact-pin", { id: "gh-9575", resident: "triage", name: "a.txt" })).status, 400);
+  // An agent token pins too: the owner's decision.
+  pins.pins.clear();
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const byAgent = await c.act("artifact-pin", { id: "gh-9575", name: "after.png" }, agent);
+  assert.equal(byAgent.status, 200, byAgent.text);
+  assert.equal((await c.confirm("artifact-pin", byAgent.json().ticket, agent)).status, 200);
+  assert.deepEqual(pins.pins.get("run|mini1|gh-9575|after.png").by, { role: "agent", who: "automation" });
+});
+
+test("artifact-unpin over its route: the pin goes and the file stays; a person's unpin of a resident's own pin holds its page for 7 days, an agent's holds nothing (#1192)", async () => {
+  const { paths } = deployment();
+  const pins = pinsFake();
+  const c = await start({ paths, a: { pins, fleet: PIN_FLEET, residents: PIN_RESIDENTS } });
+  const id = "resident|mini2|triage|decisions.html";
+  pins.pins.set(id, { id, kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: T0 });
+  const { preview, confirm } = await c.both("artifact-unpin", { pin: id });
+  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Overview on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.equal(pins.pins.has(id), false);
+  const [[, holdUntil, at]] = pins.removed;
+  assert.equal(holdUntil - at, 7 * 24 * 60 * 60 * 1000);
+  assert.equal((await c.act("artifact-unpin", { pin: id })).json().unchanged, true);
+  assert.equal((await c.act("artifact-unpin", { pin: "not|a|pin" })).status, 400);
+  // An agent's unpin of the same holds nothing.
+  pins.pins.set(id, { id, kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: T0 });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const byAgent = await c.act("artifact-unpin", { pin: id }, agent);
+  assert.equal((await c.confirm("artifact-unpin", byAgent.json().ticket, agent)).status, 200);
+  assert.equal(pins.removed.at(-1)[1], null);
+});
+
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
   assert.deepEqual(ACTIONS.map((a) => a.name).filter((n) => !seen.previewed.has(n)), [], "every action previewed through act()");
 });
@@ -7056,3 +7139,4 @@ test("a bulk write a kept page asked for says so on every row, as a single write
   assert.ok(rows.length >= 2, JSON.stringify(c.audit.rows.map((r) => r.kind)));
   for (const row of rows) assert.equal(row.asked, "report.html, gh-9575's file on mini1", row.target);
 });
+

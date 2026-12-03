@@ -76,8 +76,12 @@ export const ARTIFACT_HTML_CSP = "sandbox; default-src 'none'; style-src 'unsafe
  * The frame's policies (issue #1192): `ARTIFACT_CSP` and `ARTIFACT_HTML_CSP` with `frame-ancestors 'self'`, so the
  * console's own pages may frame them, and `ARTIFACT_SCRIPTS_CSP` for a page whose scripts run: the sandbox with
  * `allow-scripts` alone, scripts and styles inline only, `data:` images, and nothing by address.
+ *
+ * Text in the frame takes inline styles, where `ARTIFACT_CSP` takes none: a `text/plain` answer (nosniff) holds no markup
+ * of its author's, and the one inline style is the browser's own viewer's, which wraps the lines. Without it Chrome
+ * draws each line whole, so a pin 150 pixels high showed a sentence cut at its frame's edge.
  */
-export const ARTIFACT_FRAME_CSP = "sandbox; default-src 'none'; img-src 'self'; style-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+export const ARTIFACT_FRAME_CSP = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 export const ARTIFACT_HTML_FRAME_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 export const ARTIFACT_SCRIPTS_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 

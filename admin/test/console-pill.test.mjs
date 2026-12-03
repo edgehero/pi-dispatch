@@ -225,6 +225,8 @@ const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
   ...["agent-writes-partial", "agent-writes-populated", "agent-writes-unavailable", "confirm-preview-many-queues"].map((name) => [`panels/${name}.operator`, BY_HAND("the run history, the spend per hour and the waiting jobs of the overview's snapshot")]),
   // Issue #1136: Overview's resident rows over Fleet's card snapshot, which holds no run history or spend per hour.
   ["panels/overview-residents.operator", BY_HAND("the run history and the spend per hour of the overview's snapshot")],
+  // Issue #1192: Overview's Pinned row, drawn over the same snapshot.
+  ...["overview-pins.operator", "overview-pins.viewer", "overview-pins-unpin.operator"].map((name) => [`panels/${name}`, BY_HAND("the run history and the spend per hour of the overview's snapshot")]),
   ...[
     "confirm-bulk-preview.operator", "confirm-bulk-results.operator", "confirm-done-no-undo.operator", "confirm-done-rerun.operator", "confirm-done.operator", "confirm-preview-cancel-queued.operator",
     "confirm-preview-danger.operator", "confirm-preview-paid.operator", "confirm-previewing.operator", "confirm-refused-confirm.operator", "confirm-refused-partial.operator", "confirm-refused-person.operator",

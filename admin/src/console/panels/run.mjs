@@ -38,6 +38,7 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
 import { ARTIFACT_DROP_REASONS, ARTIFACT_DROP_TEXT, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
+import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
@@ -1453,7 +1454,7 @@ export function runArtifacts(view) {
   const r = view.data?.run?.record;
   const a = view.data?.artifacts;
   if (!r || refusedBeforeStart(r) || !a || !ARTIFACT_STATES.includes(a.state)) return html``;
-  return titled("Artifacts", artifactsBody(r, a));
+  return titled("Artifacts", artifactsBody(r, a, view));
 }
 
 /**
@@ -1467,7 +1468,7 @@ function elsewhereWhy(host, why) {
   return html`They could not be fetched from ${host}; reload to ask again.`;
 }
 
-function artifactsBody(r, a) {
+function artifactsBody(r, a, view = null) {
   const kept = a.counts?.kept ?? 0;
   // The host that keeps the files, where it is not this console's (issue #942): the reader names it then alone.
   const host = typeof a.host === "string" && a.host !== "" ? a.host : null;
@@ -1483,8 +1484,10 @@ function artifactsBody(r, a) {
     // Issue #1192: text opens inside the console (`/artifact`), an HTML page in its sealed frame; an image opens whole in
     // its own tab; anything else is a download, as the route sends it.
     const link = text ? html`<a class="mono" href="${artifactPageHref({ id: r.jobId }, f.name, host)}">${f.name}</a>` : image ? html`<a class="mono" href="${href}" target="_blank" rel="noopener noreferrer">${f.name}</a>` : html`<a class="mono" href="${href}" download="${f.name}">${f.name}</a>`;
+    // Issue #1192: Pin, or Pinned, beside the file, for the host that keeps it (`pinControl`).
+    const pin = view === null ? null : pinControl(view, { kind: "run", host: host ?? r.host, subject: r.jobId, name: f.name });
     return [
-      image ? html`${link}<br><a href="${href}" target="_blank" rel="noopener noreferrer"><img src="${href}" alt="${f.name}" width="240" loading="lazy"></a>` : link,
+      image ? html`${link}${pin === null ? null : html` ${pin}`}<br><a href="${href}" target="_blank" rel="noopener noreferrer"><img src="${href}" alt="${f.name}" width="240" loading="lazy"></a>` : html`${link}${pin === null ? null : html` ${pin}`}`,
       artifactSizeText(f.size),
       image ? "image" : text ? (f.scrubbed ? "text, cleaned of the job's secrets" : "text") : "download",
     ];

@@ -294,6 +294,8 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   pages         `makeResidentPagesRuntime`'s (`read(entry, { secretValues })`), or null: an entry's `pages` folder is
  *                 made and mounted either way, and read only with it (issue #1162); its answer's `page` is the living
  *                 page, published through `state.writePage`, `state.refusePage` and deleted by `state.clearPage` (#1164)
+ *   pins          `makeResidentPinsSync`'s (`sync`), or null: a resident's own pins, from its `/pages/pins.json`, reconciled
+ *                 on each pages pass behind the lease, the answer written into its `/inbox` (issue #1192)
  *   questions     `makeResidentQuestions`'s (`sync`, `deliver`, `withdrawAll`), or null: an entry's inbox folder is made and
  *                 mounted either way, and its page's questions are kept and answered only with it (issue #1166)
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
@@ -302,7 +304,7 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, questions = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, questions = null, pins = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -339,6 +341,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			log("resident_pages_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 		}
 		if (got?.page) await publishPage(slot, got.page, secretValues);
+		// Issue #1192: its own pins, as its pins file lists them, and what happened, into its /inbox (`resident-pins.mjs`).
+		if (pins !== null && got && held(slot)) await pins.sync({ name: slot.name, host, file: got.pinsFile, kept: got.kept ?? [], inbox: residentPaths(residentsDir, slot.name).inbox, held: () => held(slot) });
 	};
 	/**
 	 * Issue #1164: the living page, judged (`judgeResidentPage`) and published behind the fence (`state.writePage`, or
@@ -964,8 +968,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		const paths = residentPaths(residentsDir, slot.name);
 		try {
 			// Issue #1162: the pages outlet too, kept across restarts (nothing removes it at a stop), for an entry with `pages`,
-			// and its inbox (issue #1166) for an entry that asks questions, likewise.
-			for (const dir of [paths.dir, paths.heartbeat, paths.feed, ...(entry.pages ? [paths.pages] : []), ...(entry.pages?.questions === true ? [paths.inbox] : [])]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			// and its inbox likewise: issue #1166's answers for an entry that asks questions, and since issue #1192 the
+			// answer to its pins for every entry with `pages`.
+			for (const dir of [paths.dir, paths.heartbeat, paths.feed, ...(entry.pages ? [paths.pages, paths.inbox] : [])]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 			// A beat from the last container never counts for this one.
 			fs.rmSync(paths.beat, { force: true });
 		} catch {

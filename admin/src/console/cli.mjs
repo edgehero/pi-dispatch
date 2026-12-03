@@ -52,6 +52,7 @@ import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
+import { makePinsService } from "../pins-view.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
@@ -973,6 +974,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       modelsView,
       // Issue #849: the grant alone, for the overview, fleet and host pages (`data.setupGranted`), without the provider and allowlist reads `setup` makes.
       setupGranted: () => setup?.granted?.() === true,
+      // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
+      pins: makePinsService({ redis, now }),
       // Issue #1192: how this console opens a kept HTML page, for the `/artifact` page's strip (the routes read the config).
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
@@ -1122,6 +1125,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1136: a resident's pause and resume, and the residents a fleet switch names: the triggers file's block, and the
     // worker's own reads and writes of the pause hash over the console's held client.
     residents: makeResidentsService({ triggersPath: side.paths.triggersPath, redis, fs, now }),
+    // Issue #1192: the pins Overview shows, over the same held client.
+    pins: makePinsService({ redis, now }),
     grantsEnv: shellEnv,
     fleet,
     killSwitchPlanFn,

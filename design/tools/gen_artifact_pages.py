@@ -103,13 +103,13 @@ def pins(viewer=False):
     items = [
         pin("folder", "decisions.html", "triage's page, mini2",
             frame(decisions_page(small=True), "decisions.html", height=150, label=False),
-            f"Follows its latest copy: updated {utc(TODAY, '15:30')}. Pinned by triage itself.", viewer=viewer),
-        pin("folder", "after.png", "gh-9575's file, mini1", THUMB, "Kept until 2 Dec, 15:12 UTC. Pinned by ops.", viewer=viewer),
+            f"Follows its latest copy. Pinned by triage itself, {utc(TODAY, '12:31')}.", viewer=viewer),
+        pin("folder", "after.png", "gh-9575's file, mini1", THUMB, f"That one file, until its host's retention removes it. Pinned by ops, {utc(TODAY, '13:31')}.", viewer=viewer),
         pin("folder", "e2e-report.txt", "gh-9575's file, mini1",
-            '<pre class="ap-txt">' + "\n".join(E(t) for t in TEXT) + '</pre>', "Its text, in the sealed frame. Pinned by an agent, ops-bot.", viewer=viewer),
+            '<pre class="ap-txt">' + "\n".join(E(t) for t in TEXT) + '</pre>', f"That one file, until its host's retention removes it. Pinned by an agent, ops-bot, {utc(TODAY, '14:01')}.", viewer=viewer),
         pin("folder", "report.html", "gh-40a1's file, mini1",
-            f'<p class="ap-gone">{line("idle", "info", "No longer kept: mini1 removed it after its retention.")}</p>',
-            "The pin stays until someone unpins it.", tone="idle", act=False, viewer=viewer),
+            f'<p class="ap-gone">{line("idle", "info", "No longer kept: the host that keeps this run&#39;s files keeps no such file.")}</p>',
+            f"That one file, until its host's retention removes it. Pinned by ops, {utc(TODAY, '14:31')}. The pin stays until someone unpins it.", tone="idle", act=False, viewer=viewer),
     ]
     sub = f"{len(items)} of {LIMIT}, the same on every console"
     return card("Pinned", f'<ul class="ap-pins">{"".join(items)}</ul>', sub=sub, id_="p-ov-pins")
@@ -172,7 +172,7 @@ FRAME_STATES = [
     ("idle", "info", "HTML off", "Neither setting: it opens as text, in the frame on its page and in a pin."),
     ("idle", "clock", "No longer kept", "The host removed it after its retention. The pin says so until someone unpins it."),
     ("attention", "attention", "Host not answering", "mini2 did not answer in time. The pin keeps its place and says so; the next draw asks again."),
-    ("attention", "attention", "Messages dropped", "3 messages from this page had no shape the console takes while it was open. Counted in this browser, never acted on."),
+    ("attention", "attention", "Messages dropped", "3 messages from this page dropped, never acted on: no shape the console takes, or an ask while another was open. Counted in this browser while the page is open."),
 ]
 
 MESSAGES = [

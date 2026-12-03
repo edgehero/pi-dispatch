@@ -16,6 +16,7 @@ import { artifactFileHref, artifactFrameHref } from "../../artifact-links.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { timeHtml } from "./common.mjs";
+import { pinControl } from "./pins.mjs";
 
 /** The states the page draws (docs/console.md's table, console-doc-tables.test.mjs). */
 export const ARTIFACT_PAGE_STATES = Object.freeze(["kept", "missing", "expired", "elsewhere", "no-run", "unread"]);
@@ -101,5 +102,8 @@ export function artifactDescription(view) {
 export function artifactTitleEnd(view) {
   const e = view.data?.artifactEntry ?? null;
   if (e?.state !== "kept") return null;
-  return html`<a class="btn btn--ghost ap-dl" href="${artifactFileHref(subjectOf(view.query), e.name, e.remote ? e.host : null)}" download="${e.name}">Download</a>`;
+  const q = view.query ?? {};
+  // Issue #1192: Pin, or Pinned, beside Download, for the host that keeps the file.
+  const pin = typeof e.host === "string" ? pinControl(view, { kind: typeof q.resident === "string" ? "resident" : "run", host: e.host, subject: q.resident ?? q.id, name: e.name }) : null;
+  return html`${pin}<a class="btn btn--ghost ap-dl" href="${artifactFileHref(subjectOf(view.query), e.name, e.remote ? e.host : null)}" download="${e.name}">Download</a>`;
 }

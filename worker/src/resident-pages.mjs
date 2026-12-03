@@ -38,6 +38,7 @@ import { join } from "node:path";
 import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGE_FILE, RESIDENT_PAGES_MANIFEST_VERSION, RESIDENT_PAGES_STORE, residentPagesDirOf, residentPagesManifestOf } from "./artifacts-record.mjs";
 import { artifactTypeOf } from "./artifacts.mjs";
 import { RESIDENT_PAGE_MAX_BYTES } from "./resident-page.mjs";
+import { RESIDENT_PINS_FILE, readResidentPinsFile } from "./resident-pins.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { residentPaths } from "./residents.mjs";
 
@@ -186,8 +187,9 @@ export function keepResidentPages({ dir, artifactsDir, name, limits, secretValue
 			total += entry.size;
 		};
 		for (const file of maxFiles === 0 ? [] : [...names].sort()) {
-			// A temporary name (written, then renamed into place) and the living page are never this pass's files.
-			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE) continue;
+			// A temporary name (written, then renamed into place), the living page and its pins (issue #1192) are never this
+			// pass's files.
+			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE) continue;
 			if (!ARTIFACT_NAME_RE.test(file)) { drop("name"); continue; }
 			held.add(file);
 			if (secrets.some((s) => file.includes(s.toString()))) { drop("secret"); continue; }
@@ -342,7 +344,10 @@ export function makeResidentPagesRuntime({ residentsDir, storeDir, limits = {}, 
 			if (!seenOf.has(entry.name)) seenOf.set(entry.name, new Map());
 			const kept = keepResidentPages({ dir, artifactsDir: storeDir, name: entry.name, limits: residentPagesLimits(entry.pages, limits), secretValues, retentionDays, seen: seenOf.get(entry.name), now, fs, log });
 			// Issue #1164: the living page beside them, read whatever the store kept, `PI_ARTIFACTS_MAX_FILES=0` included.
-			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs }) };
+			// Issue #1192: its pins file, and the pages its store holds in its folder now, which a pin may name.
+			const manifest = readResidentPagesManifest(storeDir, entry.name, { fs }).manifest;
+			const held = manifest ? manifest.files.filter((f) => f.leftAt === null).map((f) => ({ name: f.name, type: f.type })) : [];
+			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs }), pinsFile: readResidentPinsFile(dir, { fs }), kept: held };
 		},
 		forget(name) {
 			seenOf.delete(name);

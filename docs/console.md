@@ -1469,6 +1469,21 @@ is still here, or one click away:
 - the running jobs with their progress: the fleet page's Active jobs table ([Run progress](#run-progress)); the
   overview counts them in Running and draws each one on the timeline.
 
+### Pinned
+
+A row on Overview, under Residents, of the kept files and pages someone pinned (issue #1192): at most 8, the same on
+every console, for every operator and viewer. An operator pins from a run's Artifacts card, a resident's Pages card or
+a kept file's own page (Pin beside the file, Pinned once it is), an agent through `dispatch_artifact_pin`, and a
+resident its own pages through its `pin_page` tool ([residents](residents.md#its-pins)). Each pin says whose file it
+is, its host, who pinned it and when. A page or text is drawn in the sealed frame of
+[A kept file inside the console](#a-kept-file-inside-the-console), 150 pixels high, with Open for the whole page; an
+image small; anything else is a download. A resident's page follows its latest copy; a run's file is that one file,
+and once its host's retention removes it, its frame says it is no longer kept, and the pin stays until someone
+unpins it. Pin and Unpin each open a preview first, audited as `artifact-pin` and `artifact-unpin`. A ninth pin is
+refused: unpin one first. When a person unpins a page its resident pinned, that resident cannot pin it again for 7
+days. The pins live in Valkey (`artifact:pins`); the row never reads a file to draw itself. An agent's page names each
+pin and where it points, never the file.
+
 ### The overview's timeline
 
 **Runs by project** uses an interactive timeline across the Overview's width. Drag horizontally or scroll sideways
