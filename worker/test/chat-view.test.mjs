@@ -668,3 +668,7 @@ test("#1201: entryView puts a call's short line in its header and names it on a 
 	assert.equal(calls.size, CALL_LINES_MAX, "the screen keeps a bounded number of calls, the newest");
 	assert.equal(entryView({ kind: "tool-call", tool: "bash", text: "{}", line: "no map" }).header, "tool call  bash  no map", "without a map the line is still drawn");
 });
+
+test("#1201: a skill entry is drawn as a skill, not as a note", () => {
+	assert.equal(entryView({ kind: "skill", text: "used skill fix, from the repository", ts: 0, skill: "fix", tier: "repository" }).header, "skill  00:00:00 UTC");
+});

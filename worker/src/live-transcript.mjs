@@ -38,7 +38,7 @@ export const LIVE_TTL_LIVE_MS = 7 * 24 * 60 * 60 * 1000;
 /** The key's lifetime after the `end` entry. */
 export const LIVE_TTL_ENDED_MS = 24 * 60 * 60 * 1000;
 /** Every `kind` an entry can carry; readers refuse anything else. */
-export const LIVE_KINDS = Object.freeze(["user", "assistant", "tool-call", "tool-result", "steer", "compaction", "note", "reset", "skipped", "end"]);
+export const LIVE_KINDS = Object.freeze(["user", "assistant", "tool-call", "tool-result", "steer", "compaction", "note", "reset", "skipped", "end", "skill"]);
 /** The `outcome` an `end` entry carries: the run's outcome, or `unknown`. Never free text. */
 export const LIVE_OUTCOMES = Object.freeze(["completed", "policy", "failed", "unknown"]);
 /** The most code points a `text` carries; an `assistant` entry gets the larger one. */
@@ -56,6 +56,25 @@ export const LIVE_TOOL_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 export const LIVE_CALL_RE = /^[0-9a-f]{16}$/;
 /** The longest pi call id given a token, in UTF-16 units: run-progress.mjs's `PROGRESS_ID_MAX`, for its reason. A test holds the two equal. */
 export const LIVE_CALL_ID_MAX = 128;
+/**
+ * Issue #1201: the custom entries the runner appends for the skills a job used (image/runner/src/skills-used.mjs): one
+ * per skill the agent read (`{ name, tier }`), and the marker that says the runner reports them. Written out here, as
+ * the runner's module reads pi and this one reads none; a test holds the two equal.
+ */
+export const SKILL_USED_TYPE = "pi-dispatch-skill";
+export const SKILLS_REPORTED_TYPE = "pi-dispatch-skills";
+/** pi's skill-name rule (the Agent Skills specification); any other name is `?`. */
+export const LIVE_SKILL_NAME_RE = /^[a-z0-9-]{1,64}$/;
+/** Where a skill came from: the runner's `LOADED_TIERS` (loaded-record.mjs holds the same five). */
+export const LIVE_SKILL_TIERS = Object.freeze(["package", "repository", "trigger", "overlay", "other"]);
+/** A skill note's name and tier as the stream and the tool log hold them, or null for one that is not a note. */
+export function skillNoteOf(line) {
+	if (line?.type !== "custom" || line.customType !== SKILL_USED_TYPE || line.data === null || typeof line.data !== "object") return null;
+	return { name: typeof line.data.name === "string" && LIVE_SKILL_NAME_RE.test(line.data.name) ? line.data.name : "?", tier: LIVE_SKILL_TIERS.includes(line.data.tier) ? line.data.tier : "other" };
+}
+/** The tier as a skill entry's text says it. */
+const TIER_WORDS = Object.freeze({ package: "a staged package", repository: "the repository", trigger: "the trigger's skills folder", overlay: "the host's overlay", other: "elsewhere" });
+
 /** Issue #1201: the largest `ms` a tool result carries, pi's `durationMs`: seven days, past any job's limit. */
 export const LIVE_MS_MAX = 7 * 24 * 60 * 60 * 1000;
 /** Issue #1201: the most code points a tool call's `line` carries, the short line a reader shows before its arguments. */
@@ -298,7 +317,8 @@ export function lineOf(name, args) {
  * Shapes are the pinned pi's (`@earendil-works/pi-coding-agent` dist/core/session-manager.js, and pi-ai's message
  * types): the `session` header, `message` entries with role `user`, `assistant` or `toolResult` (and pi's own
  * `bashExecution`), `custom_message`, `compaction`, `branch_summary`, `model_change`, `thinking_level_change`,
- * `context_edit`. `usage`, `custom`, `session_info` and `label` carry nothing a reader needs and are left out.
+ * `context_edit`. `usage`, `session_info` and `label` carry nothing a reader needs and are left out, and so does a
+ * `custom` entry, except the runner's note of a skill the agent read (issue #1201), which is a `skill` entry.
  * Thinking is dropped: a model's private reasoning is not shown.
  */
 export function entriesOf(line, ts) {
@@ -358,6 +378,12 @@ export function entriesOf(line, ts) {
 			return [{ kind: "note", ts, text: `thinking level: ${toolName(line.thinkingLevel)}` }];
 		case "context_edit":
 			return [{ kind: "note", ts, text: "an earlier message was edited out of the context" }];
+		case "custom": {
+			// Issue #1201: a skill the agent read, as the runner noted it. Every other custom entry (and the runner's marker)
+			// carries nothing a reader needs and is left out, as before.
+			const note = skillNoteOf(line);
+			return note === null ? [] : [{ kind: "skill", ts, skill: note.name, tier: note.tier, text: `used skill ${note.name}, from ${TIER_WORDS[note.tier]}` }];
+		}
 		default:
 			return [];
 	}
@@ -532,6 +558,7 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
 			}
 			if ((entry.kind === "tool-call" || entry.kind === "tool-result") && typeof entry.call === "string" && LIVE_CALL_RE.test(entry.call)) fields.push("call", entry.call);
 			if (entry.kind === "tool-result" && Number.isSafeInteger(entry.ms) && entry.ms >= 0 && entry.ms <= LIVE_MS_MAX) fields.push("ms", String(entry.ms));
+			if (entry.kind === "skill" && typeof entry.skill === "string" && (entry.skill === "?" || LIVE_SKILL_NAME_RE.test(entry.skill)) && LIVE_SKILL_TIERS.includes(entry.tier)) fields.push("skill", entry.skill, "tier", entry.tier);
 			if (entry.kind === "tool-call" && typeof entry.line === "string" && entry.line !== "") {
 				// Redacted WHOLE, then its first line taken, then escaped and cut: a secret of several lines is caught whole.
 				const line = clip(escapeText(headOf(shortLineOf(String(redact(entry.line))) ?? "", 2 * LIVE_LINE_MAX + 2)), LIVE_LINE_MAX).text;

@@ -298,3 +298,17 @@ test("normalized null limit fields are omitted and actual settings read in human
   assert.match(markup, /not set; a local folder still runs one job at a time/);
   assert.doesNotMatch(markup, /null|day:|week:|concurrent:|minJobs:/);
 });
+
+test("#1201: What its runs load counts the skills a project's runs used, an operator's alone, and says when it cannot", async () => {
+  const { projectSkillsUsedRow } = await import("../src/console/panels/project.mjs");
+  const u = { read: 3, reported: 2, skills: [{ name: "fix", tier: "repository", runs: 2 }, { name: "deploy", tier: "overlay", runs: 1 }] };
+  assert.deepEqual(projectSkillsUsedRow(u, 3), { icon: "skill", label: "Used", value: [{ code: "fix" }, " in 2 runs", ", ", { code: "deploy" }, " in 1 run"], more: "of the 2 runs that say which skills they used" });
+  assert.match(projectSkillsUsedRow(u, 250).more, /among the newest 3$/, "a window past the batch says how many were read");
+  assert.equal(projectSkillsUsedRow({ ...u, skills: [] }, 3).value, "none");
+  assert.equal(projectSkillsUsedRow({ ...u, reported: 0, skills: [] }, 3).value, "not known");
+  assert.equal(projectSkillsUsedRow({ unreachable: true }, 3).more, "which skills its runs used could not be read");
+  assert.equal(projectSkillsUsedRow(undefined, 3), null);
+  assert.equal(projectSkillsUsedRow(u, 0), null, "no run in the window, nothing to say");
+  const many = { read: 20, reported: 20, skills: Array.from({ length: 10 }, (_, i) => ({ name: `s${i}`, tier: "repository", runs: 10 - i })) };
+  assert.match(projectSkillsUsedRow(many, 20).more, /^and 2 more; /);
+});

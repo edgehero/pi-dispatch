@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { skillsUsedRow } from "../src/console/panels/run.mjs";
+import { projectSkillsUsedRow } from "../src/console/panels/project.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -458,8 +460,11 @@ test("the cards draw what the console says: each line from the cards' own sample
     });
   };
   const consoleRows = (rows) => rows.map((row) => [row.label, said(row.value), row.more ? said(row.more) : ""]);
-  assert.deepEqual(cardRows("RunLoaded", "p-loaded"), consoleRows(loadedRows(S.everything())));
-  assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads"), consoleRows(projectLoadsOf(billingRecords()).rows));
+  // Issue #1201: an operator's card adds the Used line (run.mjs `skillsUsedRow`, project.mjs `projectSkillsUsedRow`).
+  const used = skillsUsedRow({ skills: [{ name: "fix", tier: "repository", count: 1 }, { name: "test-plan", tier: "package", count: 1 }], skillsReported: true }, "fix");
+  assert.deepEqual(cardRows("RunLoaded", "p-loaded"), consoleRows([...loadedRows(S.everything()), used]));
+  const projectUsed = projectSkillsUsedRow({ read: 24, reported: 21, skills: [{ name: "fix", tier: "repository", runs: 15 }, { name: "review", tier: "overlay", runs: 6 }, { name: "db-migrate", tier: "repository", runs: 2 }] }, 24);
+  assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads"), consoleRows([...projectLoadsOf(billingRecords()).rows, projectUsed]));
   assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads-incomplete"), consoleRows(projectLoadsOf(incompleteRecords()).rows));
   assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads-same"), consoleRows(projectLoadsOf(webRecords()).rows));
   for (const row of loadedFold(S.everything())) {

@@ -176,3 +176,23 @@ test("#1201: the run page reads the tool log for an operator alone; a viewer's a
   fleet.toolLog = async () => ({ absent: true });
   assert.deepEqual((await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT }, { role: "operator" })).toolLog, { absent: true });
 });
+
+test("#1201: the Loaded card's Used line, an operator's: the skills read, the flow marked, none, not known, or not read", async () => {
+  const { runLoaded, skillsUsedRow } = await import("../src/console/panels/run.mjs");
+  const { dataUnread } = await import("../src/console/panels/common.mjs");
+  const log = { failed: 0, calls: [], skills: [{ name: "fix", tier: "repository", count: 2 }, { name: "deploy", tier: "overlay", count: 1 }], skillsReported: true };
+  assert.deepEqual(skillsUsedRow(log, "fix").value, [{ code: "fix" }, " from the repository", { b: " (its flow)" }, ", ", { code: "deploy" }, " from the host's overlay"]);
+  assert.deepEqual([skillsUsedRow({ ...log, skills: [] }).value, skillsUsedRow({ ...log, skills: [] }).more], ["none", "the agent read no skill's file"]);
+  assert.equal(skillsUsedRow({ ...log, skills: [], skillsReported: false }).value, "not known", "an image that says nothing");
+  assert.equal(skillsUsedRow({ absent: true }).value, "not known");
+  assert.equal(skillsUsedRow({ unreachable: true }).more, "which skills it used could not be read");
+  assert.equal(skillsUsedRow(undefined), null, "a page that did not read it draws no line");
+  const rec = record();
+  const view = (role, toolLog) => ({ role, query: { id: rec.jobId }, data: { run: { record: rec }, toolLog } });
+  assert.match(String(runLoaded(view("operator", log))), /Used<\/span><span class="ld-v"><span class="code">fix<\/span> from the repository/);
+  assert.doesNotMatch(String(runLoaded(view("viewer", undefined))), />Used</, "a viewer's card keeps its counts");
+  assert.doesNotMatch(String(runLoaded(view("viewer", log))), />Used<|test-plan|>fix</, "and draws no Used line even from data that held a log");
+  const unread = { role: "operator", query: { id: rec.jobId }, page: "run", data: { run: { record: rec }, transcript: { exists: true }, toolLog: { unreachable: true } } };
+  assert.equal(dataUnread(unread.data, "run", "operator"), true, "a Used line that says it could not read marks the page");
+  assert.equal(dataUnread(unread.data, "run", "viewer"), false, "a viewer's page never read it");
+});

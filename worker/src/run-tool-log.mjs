@@ -1,4 +1,4 @@
-import { contentText, escapeText, headAndTail, headOf, clip, lineOf, LIVE_TOOL_RE } from "./live-transcript.mjs";
+import { contentText, escapeText, headAndTail, headOf, clip, lineOf, LIVE_TOOL_RE, skillNoteOf, SKILLS_REPORTED_TYPE } from "./live-transcript.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 
 /**
@@ -28,6 +28,11 @@ import { sanitizeJobId } from "./run-history.mjs";
  * then escaped, then cut, shrunk further until the call fits: the error to 200 code points first, then the line. At most `TOOL_LOG_OPEN_MAX` calls are open at once, the
  * oldest dropped, each keyed by an id of at most `TOOL_LOG_ID_MAX` units.
  *
+ * THE SKILLS A RUN USED (issue #1201). The runner notes each skill the agent read as a custom session entry, once, and
+ * marks at its first agent start that it reports them (image/runner/src/skills-used.mjs). The log keeps each skill's
+ * name and tier with how often it was noted (at most `TOOL_LOG_SKILLS_MAX`), and `skillsReported`, true once the marker
+ * or a note was seen: false is an image from before this, which says nothing, never a run that used none.
+ *
  * PRIOR AND REPLAY. A resumed session's earlier lines (`prior`) are an earlier run's and count nothing. After a reset
  * (the file rewritten), a `replay` line counts nothing either, except a result that closes a call still open, since that
  * call is this attempt's and its result only arrived inside the rewrite (run-progress.mjs's reset rule).
@@ -51,6 +56,8 @@ export const TOOL_LOG_ERROR_MAX = 800;
 export const TOOL_LOG_OPEN_MAX = 256;
 /** The longest pi call id kept: run-progress.mjs's `PROGRESS_ID_MAX`. A test holds the two equal. */
 export const TOOL_LOG_ID_MAX = 128;
+/** The most skills kept, the first noted. */
+export const TOOL_LOG_SKILLS_MAX = 32;
 /** Each Valkey call's bound, as the stream's. */
 const OP_TIMEOUT_MS = 1_000;
 
@@ -63,14 +70,18 @@ const isTime = (ts) => Number.isSafeInteger(ts) && ts >= 0;
  * `makeToolLog({ redact, now })` returns `{ consume(parsed, ts, flags), reset(), summary() }`: the consumer the live
  * transcript's opener feeds, and what it writes at the attempt's end. Never throws.
  *
- *   - `summary()` is `{ v, failed, calls }`: `failed` every failed call this attempt made (forged lines included, as
- *     progress counts them), `calls` the newest `TOOL_LOG_FAILED_MAX` of them, oldest first, each
- *     `{ tool, line, error, at }` (`line` null where the tool has none, `at` the result's time in ms).
+ *   - `summary()` is `{ v, failed, calls, skills, skillsReported }`: `failed` every failed call this attempt made (forged
+ *     lines included, as progress counts them), `calls` the newest `TOOL_LOG_FAILED_MAX` of them, oldest first, each
+ *     `{ tool, line, error, at }` (`line` null where the tool has none, `at` the result's time in ms); `skills` the
+ *     skills the agent read, `{ name, tier, count }` in the order first noted; `skillsReported` whether the runner says
+ *     which skills it used.
  */
 export function makeToolLog({ redact = (t) => String(t ?? ""), now = () => Date.now() } = {}) {
 	const open = new Map(); // pi call id -> { tool, line }
 	const calls = [];
 	let failed = 0;
+	const skills = new Map(); // `${tier}\0${name}` -> { name, tier, count }
+	let skillsReported = false;
 
 	/** The tool's name as the stream shows it: its charset, and `?` when redaction would change it or throws. */
 	const toolOf = (name) => {
@@ -111,7 +122,19 @@ export function makeToolLog({ redact = (t) => String(t ?? ""), now = () => Date.
 	return {
 		consume(parsed, ts, flags = {}) {
 			try {
-				if (parsed?.type !== "message" || flags?.prior === true) return;
+				if (flags?.prior === true) return;
+				if (parsed?.type === "custom") {
+					if (parsed.customType === SKILLS_REPORTED_TYPE) skillsReported = true;
+					const note = skillNoteOf(parsed);
+					if (note === null || flags?.replay === true) return;
+					skillsReported = true;
+					const key = `${note.tier}\u0000${note.name}`;
+					const kept = skills.get(key);
+					if (kept) kept.count += 1;
+					else if (skills.size < TOOL_LOG_SKILLS_MAX) skills.set(key, { ...note, count: 1 });
+					return;
+				}
+				if (parsed?.type !== "message") return;
 				const message = parsed.message ?? {};
 				if (message.role === "assistant") {
 					// A replayed call was seen before the rewrite; an errored or aborted turn's calls never run.
@@ -136,7 +159,7 @@ export function makeToolLog({ redact = (t) => String(t ?? ""), now = () => Date.
 		},
 		reset() {},
 		summary() {
-			return { v: TOOL_LOG_VERSION, failed, calls: calls.map((c) => ({ ...c })) };
+			return { v: TOOL_LOG_VERSION, failed, calls: calls.map((c) => ({ ...c })), skills: [...skills.values()].map((k) => ({ ...k })), skillsReported };
 		},
 	};
 }
@@ -152,7 +175,8 @@ function bounded(promise, ms) {
 }
 
 /**
- * Writes an attempt's tool log at its end: `SET <key> <json> PX <ttlMs>` when it kept a failed call, else `DEL <key>`,
+ * Writes an attempt's tool log at its end: `SET <key> <json> PX <ttlMs>` when it kept a failed call, a skill, or the
+ * runner's word that it reports skills (so "used none" is said), else `DEL <key>`,
  * so the key always holds the latest attempt's, as the live stream does (a retry's clean end clears an earlier
  * attempt's failures). Bounded by `timeoutMs`; never throws. Returns `{ written: "set" | "deleted" | "skipped" | "failed" }`.
  */
@@ -160,7 +184,8 @@ export async function writeToolLog(redis, jobId, summary, { ttlMs, timeoutMs = O
 	if (!redis || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) return { written: "skipped" };
 	const key = toolLogKeyFor(jobId);
 	try {
-		if (summary && Array.isArray(summary.calls) && summary.calls.length > 0) {
+		const says = summary && ((Array.isArray(summary.calls) && summary.calls.length > 0) || (Array.isArray(summary.skills) && summary.skills.length > 0) || summary.skillsReported === true);
+		if (says) {
 			await bounded(redis.set(key, JSON.stringify(summary), "PX", ttlMs), timeoutMs);
 			return { written: "set" };
 		}

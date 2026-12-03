@@ -16744,7 +16744,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     drew and writes only `textContent`, so the run-text rule is UNCHANGED, checked. The terminal chat
     (`worker/src/chat-view.mjs` `entryView`) and the panel's LIVE_TAIL (`transcriptLines`) draw a call's short line in its
     header and name it on a failed result ("for npm test"), from the calls they keep by token. The `/api/transcript`
-    JSON entry gains `call`, `line` and `ms`, rebuilt by name.
+    JSON entry gains `call`, `line` and `ms`, rebuilt by name. A `skill` entry (a skill the agent read) is drawn with
+    its name and counted with the tools by the Tools filter. From the run's tool log (`DES-RUN-TOOL-LOG`), an
+    operator's page also lists the run's last failed calls under this card once the stream is gone, its Loaded card
+    gains a Used line (the skills read, the flow's marked, "none" or "not known"), and a project's What its runs load a
+    Used line counting them over its 7 days; each says when it could not be read, and the run page's pill is then Not
+    live. A viewer's and an agent's pages read none of it.
 - **Run progress** (issue #644, `REQ-RUN-PROGRESS`, `DES-RUN-PROGRESS`, `INT-RUN-PROGRESS-KEY`):
   - The active table (`activeTable`, the fleet page's, and the overview's until #737 PR 3b, which counts the running
     jobs in Running and draws them on its timeline instead; REMOVED 2026-11-23, #988: no caller was left, and Fleet's
@@ -19953,6 +19958,17 @@ file is the last problem, after every one the card orders. No golden draws it: t
   error are the model's and its tools' words, the live transcript's kind of text, which only an operator reads. The
   owner's decision ("the last 10 failed calls, 1 KiB each") is kept in full; where they are kept follows the record's
   rule. The record keeps its count, `progress.failed`, as before.
+- **The skills a run used**: pi lists each loaded skill in the prompt and the agent reads a skill's `SKILL.md` when it
+  chooses to, so a skill loaded is not a skill used. The runner knows every loaded skill's real name, its file and its
+  tier (image/runner/src/skills-used.mjs, `tierOf`), so it notes each skill whose file a successful `read` opened, once,
+  as a custom session entry pi never sends to the model (`appendEntry("pi-dispatch-skill", { name, tier })`), and at its
+  first agent start a marker (`pi-dispatch-skills`) that says it reports them. The worker's tail shows each as a
+  `skill` transcript entry and the log keeps them, so an operator's Loaded card says which skills the run used (the
+  flow's marked, a repository's names included, as the owner decided), "none", or "not known" for an image from before
+  this, and a project's What its runs load counts them over its 7 days. A repository's names reach the session file and
+  the operator's surfaces, never the exit line or the record (loaded.mjs's hostile-name rule holds). REJECTED: matching
+  read paths in the worker (it would guess the container's layout and miss a skill its frontmatter renamed); an image
+  capability for it (the marker says the same without a flag through every venue).
 - **Why only with the transcript on**: it is the transcript's text, and an operator who turned the transcript off
   (`PI_LIVE_TRANSCRIPTS=0`) turned off the keeping of that text with it.
 - **Advisory and forgeable**: `/session` is writable by the job, as `DES-RUN-PROGRESS` says, so the log is display only
@@ -19963,11 +19979,14 @@ file is the last problem, after every one the card orders. No golden draws it: t
   token is denied in the transcript and the artifacts).
 - **Traces to**: `INT-RUN-TOOL-LOG-KEY`, `INT-LIVE-TRANSCRIPT-STREAM`, `INT-CONSOLE-STATE-API`, `DES-LIVE-TRANSCRIPT-STREAM`,
   `DES-RUN-PROGRESS`, `DES-OPERATOR-CONSOLE`, `REQ-LIVE-TRANSCRIPT`.
-- **Code evidence**: worker/src/run-tool-log.mjs (`makeToolLog`, `writeToolLog`, `toolLogKeyFor`, the `TOOL_LOG_*`
-  constants), worker/src/live-transcript.mjs (`makeLiveTranscriptOpener`'s `toolLogTtlMs`, `contentText`),
+- **Code evidence**: image/runner/src/skills-used.mjs (`createSkillsUsed`, `resolveReadArg`), image/runner/run-job.mjs,
+  worker/src/run-tool-log.mjs (`makeToolLog`, `writeToolLog`, `toolLogKeyFor`, the `TOOL_LOG_*`
+  constants), worker/src/live-transcript.mjs (`makeLiveTranscriptOpener`'s `toolLogTtlMs`, `contentText`, `skillNoteOf`),
   worker/src/start.mjs (`mirrorWindowMs`), admin/src/read-model.mjs (`readToolLog`, `parseToolLog`, the fleet reader's
-  `toolLog`), admin/src/console/pages.mjs (`toolLogRead`), admin/src/console/panels/run.mjs (`failedCallsKept`),
-  admin/src/console/run-api.mjs (`toolLogOf`).
+  `toolLog`, `readSkillsUsedMany`), admin/src/console/pages.mjs (`toolLogRead`, the project read),
+  admin/src/console/panels/run.mjs (`failedCallsKept`, `skillsUsedRow`), admin/src/console/panels/project.mjs
+  (`projectSkillsUsedRow`), admin/src/console/run-api.mjs (`toolLogOf`), admin/src/project-view.mjs (the window's
+  `jobIds`).
 
 ## DES-TERMINAL-CHAT
 
@@ -22674,7 +22693,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
-| 2026-12-03 (#1201) | **NEW `DES-RUN-TOOL-LOG`**: a run's newest ten failed tool calls kept beside its record in `run:tools:<id>`, for as long as the record is listed, while the live transcript is on; shown to an operator on the run page once the stream is gone, and in an operator's `/api/run`. Why beside the record and not in it (the record's integers-and-closed-words rule), and the rejected alternatives. **`DES-RUN-PROGRESS` UNCHANGED, checked**: the record's `progress` keeps its counts and no word of a failed call. |
+| 2026-12-03 (#1201) | **NEW `DES-RUN-TOOL-LOG`**, with the skills a run used: the runner notes each skill whose file the agent read as a custom session entry and marks that it reports them; an operator's Loaded card says which, a project's What its runs load counts them. **`DES-OPERATOR-CONSOLE` AMENDED** by those two lines. A run's newest ten failed tool calls kept beside its record in `run:tools:<id>`, for as long as the record is listed, while the live transcript is on; shown to an operator on the run page once the stream is gone, and in an operator's `/api/run`. Why beside the record and not in it (the record's integers-and-closed-words rule), and the rejected alternatives. **`DES-RUN-PROGRESS` UNCHANGED, checked**: the record's `progress` keeps its counts and no word of a failed call. |
 | 2026-12-03 (#1201) | **`DES-OPERATOR-CONSOLE` AMENDED**, its live transcript bullet: a tool call and its result drawn as one entry by the call's token, a failed call opened with its arguments above its error, the call's short line and duration, and a Failed calls button; the terminal chat and the panel's tail name a failed result's call. The run-text rule is UNCHANGED, checked. |
 | 2026-12-03 (#1201) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, a dated bullet "what a failed call asked for": a tool call and its result carry a token of pi's call id, so a reader draws a result with its call; a call carries its short line; a long tool text keeps its head and its tail. Why a token and not the id, and the rejected alternatives. |
 | 2026-12-02 (#1181) | **`DES-RUN-BUDGET-LEDGER` AMENDED**, the #1149 bullet at its head, a dated paragraph "the one way a hold is recorded": `recordHold` and its script removed, since nothing in the worker called it after #1149 and #1156 and a caller that reserved first and recorded second would reopen that gap; a hold with no window is recorded by `reserveHold` alone; item 3 marked removed. **Code evidence**: worker/src/run-budget-ledger.mjs -> `reserveHold`; launch/fixture-deployment.mjs -> the resident day ledger. |

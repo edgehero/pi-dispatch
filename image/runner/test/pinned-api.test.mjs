@@ -2827,3 +2827,14 @@ test("managed forks use pinned public tree and thinking contracts (#648)", { ski
 	assert.equal(typeof compat.clampThinkingLevel, "function");
 	assert.deepEqual(compat.getSupportedThinkingLevels({ reasoning: true, thinkingLevelMap: { xhigh: "xhigh", max: "max" } }), THINKING_LEVELS, "the fork thinking vocabulary must follow the pinned provider's complete level list");
 });
+
+test("an extension's appendEntry persists a custom entry, and tool_result carries the call's tool name, arguments and error flag (issue #1201)", { skip }, () => {
+	const session = agentDistFile("core", "agent-session.js");
+	// src/skills-used.mjs notes a skill with appendEntry, which the worker's tail reads as a `custom` line of the file.
+	assert.match(session, /appendEntry: \(customType, data\) => \{\n\s*const entryId = this\.sessionManager\.appendCustomEntry\(customType, data\);/, "an extension's appendEntry no longer appends a custom entry");
+	assert.match(piMethod(agentDistFile("core", "session-manager.js"), "appendCustomEntry"), /const entry = \{\n\s*type: "custom",\n\s*customType,\n\s*data,/, "a custom entry no longer carries its type and data as the worker reads them");
+	// It matches a read of a skill's file by the result's tool name, its arguments and its error flag.
+	assert.match(session, /type: "tool_result",\n\s*toolName: toolCall\.name,\n\s*toolCallId: toolCall\.id,\n[\s\S]{0,120}?input: args,\n[\s\S]{0,300}?isError,/, "tool_result no longer carries toolName, input and isError as src/skills-used.mjs reads them");
+	assert.match(agentDistFile("core", "extensions", "types.d.ts"), /appendEntry<T = unknown>\(customType: string, data\?: T\): void;/);
+	assert.match(agentDistFile("core", "extensions", "types.d.ts"), /\/\*\* Append a custom entry to the session for state persistence \(not sent to LLM\)\. \*\//, "a custom entry may now reach the model: re-read src/skills-used.mjs");
+});

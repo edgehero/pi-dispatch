@@ -114,6 +114,13 @@ test("entry html (#1201): a call and its result carry the call's token, a call i
   assert.match(String(runTranscriptSection({ role: "operator", query: { id: "gh-1" } })), /<button class="btn btn--sm tx__failed" type="button" data-transcript-failed hidden>Failed calls: 0<\/button>/, "the failed calls button waits hidden");
 });
 
+test("entry html (#1201): a skill entry names the skill in its header and says where it came from", () => {
+  const h = String(transcriptEntryHtml({ id: "6-0", kind: "skill", ts: T0, text: "used skill fix, from the repository", skill: "fix", tier: "repository" }));
+  assert.match(h, /data-kind="skill"/);
+  assert.match(h, /<use href="#i-skill"><\/use><\/svg>skill <span class="code">fix<\/span><\/span>/);
+  assert.match(h, /<pre>used skill fix, from the repository<\/pre>/);
+});
+
 test("hostile entries are escaped: markup, a fake </pre>, raw control and bidi bytes, spelled-out escapes and very long text", () => {
   const hostile = `</pre><script>alert(1)</script><img src=x onerror=alert(2)>${ESC}[31m red ${RLO}gnp.exe ${NUL} \\u{202E} & "q" 'a'`;
   const out = String(transcriptEntryHtml({ id: "1-0", kind: "user", ts: 1, text: `${hostile}\n${hostile}` }));
@@ -768,16 +775,16 @@ test("end to end: an expired or unpublished stream gives the run page its reason
 
 // ---- the JSON format (issue #647): the terminal chat's entries ----------------------------------------------------------
 
-const JSON_KEYS = ["call", "error", "id", "kind", "line", "ms", "outcome", "text", "tool", "truncated", "ts"];
+const JSON_KEYS = ["call", "error", "id", "kind", "line", "ms", "outcome", "skill", "text", "tier", "tool", "truncated", "ts"];
 
 test("entry json: exactly {id, kind, ts, text, tool, error, truncated, outcome, call, line, ms}, rebuilt by name; a field that is not its type is null or false", () => {
   const ts = Date.UTC(2026, 9, 14, 12, 34, 56);
-  assert.deepEqual(transcriptEntryJson({ id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null, extra: "SMUGGLED" }), { id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null, call: null, line: null, ms: null });
+  assert.deepEqual(transcriptEntryJson({ id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null, extra: "SMUGGLED" }), { id: "1-0", kind: "tool-result", ts, text: "out", tool: "bash", error: true, truncated: true, outcome: null, call: null, line: null, ms: null, skill: null, tier: null });
   assert.deepEqual(transcriptEntryJson({ id: "2-0", kind: "end", ts, text: null, tool: null, error: false, truncated: false, outcome: "completed" }).outcome, "completed");
   assert.equal(transcriptEntryJson({ id: "3-0", kind: "end", outcome: "made up words" }).outcome, "unknown", "an end's outcome is the worker's vocabulary or unknown");
   assert.equal(transcriptEntryJson({ id: "3-1", kind: "assistant", outcome: "completed" }).outcome, null, "only an end carries an outcome");
   const odd = transcriptEntryJson({ id: "not an id", kind: "new-kind", ts: -1, text: 7, tool: "bad tool name!", error: "1", truncated: 1 });
-  assert.deepEqual(odd, { id: null, kind: "note", ts: null, text: null, tool: "?", error: false, truncated: false, outcome: null, call: null, line: null, ms: null });
+  assert.deepEqual(odd, { id: null, kind: "note", ts: null, text: null, tool: "?", error: false, truncated: false, outcome: null, call: null, line: null, ms: null, skill: null, tier: null });
   // Issue #1201: a call's token on both tool kinds, a short line on a call, a duration on a result, each in its shape.
   const call = transcriptEntryJson({ id: "4-0", kind: "tool-call", ts, text: "{}", tool: "bash", call: "0123456789abcdef", line: "npm test", ms: 5 });
   assert.deepEqual([call.call, call.line, call.ms], ["0123456789abcdef", "npm test", null], "a call carries no duration");
@@ -786,6 +793,10 @@ test("entry json: exactly {id, kind, ts, text, tool, error, truncated, outcome, 
   const bad = transcriptEntryJson({ id: "4-2", kind: "tool-result", call: "0123456789ABCDEF", ms: -1 });
   assert.deepEqual([bad.call, bad.ms], [null, null], "a token outside its shape, a negative duration");
   assert.equal(transcriptEntryJson({ id: "4-3", kind: "assistant", call: "0123456789abcdef" }).call, null, "only tool entries carry a call");
+  const skill = transcriptEntryJson({ id: "4-4", kind: "skill", ts, text: "used skill fix, from the repository", skill: "fix", tier: "repository" });
+  assert.deepEqual([skill.kind, skill.skill, skill.tier], ["skill", "fix", "repository"]);
+  assert.deepEqual([transcriptEntryJson({ id: "4-5", kind: "skill", skill: "Bad!", tier: "moon" }).skill, transcriptEntryJson({ id: "4-5", kind: "skill", skill: "Bad!", tier: "moon" }).tier], [null, null]);
+  assert.equal(transcriptEntryJson({ id: "4-6", kind: "note", skill: "fix", tier: "repository" }).skill, null, "only a skill entry carries one");
   assert.deepEqual(Object.keys(transcriptEntryJson(null)).sort(), JSON_KEYS);
   assert.deepEqual(TRANSCRIPT_FORMATS, ["html", "json"]);
 });
@@ -800,7 +811,7 @@ test("hub: a format=json stream gets the structured entry, an html stream beside
   await h.hub.tick();
   const j = entriesIn(asJson.take());
   assert.deepEqual(j.map((e) => e.id), ids);
-  assert.deepEqual(j[1], { id: ids[1], kind: "tool-call", ts: T0, text: "{}", tool: "bash", error: false, truncated: false, outcome: null, call: null, line: null, ms: null });
+  assert.deepEqual(j[1], { id: ids[1], kind: "tool-call", ts: T0, text: "{}", tool: "bash", error: false, truncated: false, outcome: null, call: null, line: null, ms: null, skill: null, tier: null });
   assert.ok(j.every((e) => !("html" in e)), "no html in a json stream");
   const x = entriesIn(asHtml.take());
   assert.deepEqual(Object.keys(x[0]).sort(), ["html", "id"], "the html stream is what it was");
@@ -844,7 +855,7 @@ test("over HTTP: format=json streams JSON entries, resumes on Last-Event-ID, end
   const endId = streams.add("job-1", { kind: "end", outcome: "completed" });
   await c.hub.tick();
   await resumed.waitFor(/event: done\n/);
-  assert.deepEqual(entriesIn(resumed.text).at(-1), { id: endId, kind: "end", ts: T0, text: null, tool: null, error: false, truncated: false, outcome: "completed", call: null, line: null, ms: null });
+  assert.deepEqual(entriesIn(resumed.text).at(-1), { id: endId, kind: "end", ts: T0, text: null, tool: null, error: false, truncated: false, outcome: "completed", call: null, line: null, ms: null, skill: null, tier: null });
   assert.deepEqual(doneIn(resumed.text), [{ outcome: "completed" }]);
   await resumed.done;
   await c.settle(0);

@@ -1,7 +1,7 @@
 {
   "card": "ProjectLoads",
   "pr": 800,
-  "words": "4d651caaf0f980e3e8bb711b5d2d440b092aa02fc490729cdb036a265f4f3176",
+  "words": "3495f1fcd8713a0bc43a506d96dd1bc67b236ab4f542beac55f679133a3b472e",
   "elements": [
     {
       "el": "p-proj-loads",
@@ -229,6 +229,12 @@
       "kind": "sample",
       "status": "illustrative",
       "reason": "Sample values, as on ProjectDetail."
+    },
+    {
+      "el": "Used (an operator's): the skills the runs read, the most used first, each with how many of the runs that say used it; not known where no run's job image says",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/project.mjs#projectSkillsUsedRow"
     }
   ]
 }

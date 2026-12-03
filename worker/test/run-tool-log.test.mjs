@@ -6,8 +6,10 @@ import { LIVE_LINE_MAX, makeLiveTranscriptOpener } from "../src/live-transcript.
 import { makeRedactor } from "../src/redact-secrets.mjs";
 import { sanitizeJobId } from "../src/run-history.mjs";
 import { PROGRESS_ID_MAX, PROGRESS_OPEN_MAX } from "../src/run-progress.mjs";
+import { SKILL_USED_TYPE, SKILLS_REPORTED_TYPE } from "../src/live-transcript.mjs";
 import {
 	makeToolLog,
+	TOOL_LOG_SKILLS_MAX,
 	TOOL_LOG_CALL_MAX_BYTES,
 	TOOL_LOG_FAILED_MAX,
 	TOOL_LOG_ID_MAX,
@@ -51,6 +53,8 @@ test("a failed call is kept with what it asked; a call that worked is not; paral
 			{ tool: "grep", line: "TODO in src", error: "no match", at: AT + 3 },
 			{ tool: "bash", line: "npm test", error: "exit 1", at: AT + 1 },
 		],
+		skills: [],
+		skillsReported: false,
 	});
 });
 
@@ -193,4 +197,37 @@ test("the opener: with the stream on and a lifetime, an attempt's failed calls a
 	assert.equal(off.toolLogSummary(), null, "the transcript off: nothing of its text is kept");
 	const noTtl = makeLiveTranscriptOpener({ redis, transcripts: true, pollMs: 3_600_000 })({ file, jobId: "gh:tools-3", redact: (t) => String(t) });
 	assert.equal(noTtl.toolLogSummary(), null, "no lifetime given: no log");
+});
+
+const skillNote = (name, tier) => ({ type: "custom", customType: SKILL_USED_TYPE, data: { name, tier } });
+
+test("the skills a run used: each kept once with how often it was noted; the marker says the runner reports them", () => {
+	const t = makeToolLog();
+	assert.equal(t.summary().skillsReported, false, "an image that says nothing");
+	t.consume({ type: "custom", customType: SKILLS_REPORTED_TYPE, data: { reporting: true } }, AT);
+	assert.deepEqual([t.summary().skills, t.summary().skillsReported], [[], true], "used none, and said so");
+	t.consume(skillNote("fix", "repository"), AT);
+	t.consume(skillNote("deploy", "overlay"), AT);
+	t.consume(skillNote("fix", "repository"), AT);
+	t.consume(skillNote("fix", "package"), AT);
+	t.consume(skillNote("bad name!", "nowhere"), AT);
+	t.consume(skillNote("old", "repository"), AT, { prior: true });
+	t.consume(skillNote("deploy", "overlay"), AT, { replay: true });
+	assert.deepEqual(t.summary().skills, [
+		{ name: "fix", tier: "repository", count: 2 },
+		{ name: "deploy", tier: "overlay", count: 1 },
+		{ name: "fix", tier: "package", count: 1 },
+		{ name: "?", tier: "other", count: 1 },
+	]);
+	const many = makeToolLog();
+	for (let i = 0; i < TOOL_LOG_SKILLS_MAX + 5; i++) many.consume(skillNote(`s${i}`, "repository"), AT);
+	assert.equal(many.summary().skills.length, TOOL_LOG_SKILLS_MAX);
+	assert.equal(many.summary().skillsReported, true, "a note alone says the runner reports");
+});
+
+test("the write keeps a log that only says which skills were used, or that none were", async () => {
+	const redis = fakeClient();
+	assert.deepEqual(await writeToolLog(redis, "gh:s", { v: 1, failed: 0, calls: [], skills: [], skillsReported: true }, { ttlMs: 5000 }), { written: "set" }, "used none is worth saying");
+	assert.deepEqual(await writeToolLog(redis, "gh:s", { v: 1, failed: 0, calls: [], skills: [{ name: "fix", tier: "repository", count: 1 }], skillsReported: true }, { ttlMs: 5000 }), { written: "set" });
+	assert.deepEqual(await writeToolLog(redis, "gh:s", { v: 1, failed: 0, calls: [], skills: [], skillsReported: false }, { ttlMs: 5000 }), { written: "deleted" }, "an older image: nothing to say");
 });

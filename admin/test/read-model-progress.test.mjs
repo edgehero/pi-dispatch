@@ -458,3 +458,27 @@ test("#1201: readToolLog reads the contract's shape, re-checks every field, and 
   assert.equal(parsed.calls[0].error, null);
   assert.equal(parseToolLog(JSON.stringify({ v: 1, failed: 0, calls: [{ tool: "bash", line: "l", error: "e", at: 1 }] })).failed, 1, "the count is never below the calls held");
 });
+
+test("#1201: a tool log's skills are re-checked, and many runs' skills are counted in one MGET", async () => {
+  const { parseToolLog, readSkillsUsedMany, TOOL_LOG_BATCH_MAX } = await import("../src/read-model.mjs");
+  const { toolLogKeyFor } = await import("@edgehero/pi-dispatch/run-tool-log");
+  const parsed = parseToolLog(JSON.stringify({ v: 1, failed: 0, calls: [], skills: [{ name: "fix", tier: "repository", count: 3 }, { name: "Bad Name", tier: "moon", count: -1 }, null], skillsReported: false }));
+  assert.deepEqual(parsed.skills, [{ name: "fix", tier: "repository", count: 3 }, { name: "?", tier: "other", count: 1 }]);
+  assert.equal(parsed.skillsReported, true, "skills noted say the runner reports them");
+  assert.equal(parseToolLog(JSON.stringify({ v: 1, failed: 0, calls: [] })).skillsReported, false, "a log without the word");
+  const store = new Map([
+    [toolLogKeyFor("r1"), JSON.stringify({ v: 1, failed: 0, calls: [], skills: [{ name: "fix", tier: "repository", count: 2 }], skillsReported: true })],
+    [toolLogKeyFor("r2"), JSON.stringify({ v: 1, failed: 0, calls: [], skills: [{ name: "fix", tier: "repository", count: 1 }, { name: "deploy", tier: "overlay", count: 1 }], skillsReported: true })],
+    [toolLogKeyFor("r3"), JSON.stringify({ v: 1, failed: 1, calls: [{ tool: "bash", line: null, error: "x", at: 1 }], skills: [], skillsReported: false })],
+    [toolLogKeyFor("r4"), "junk"],
+  ]);
+  const asked = [];
+  const redis = { mget: async (...keys) => { asked.push(keys.length); return keys.map((k) => store.get(k) ?? null); } };
+  assert.deepEqual(await readSkillsUsedMany(redis, ["r1", "r2", "r3", "r4", "r5", "bad id!"]), { read: 5, reported: 2, skills: [{ name: "fix", tier: "repository", runs: 2 }, { name: "deploy", tier: "overlay", runs: 1 }] });
+  assert.deepEqual(asked, [5], "one MGET, ids outside the charset left out");
+  await readSkillsUsedMany(redis, Array.from({ length: TOOL_LOG_BATCH_MAX + 50 }, (_, i) => `r${i}`));
+  assert.equal(asked.at(-1), TOOL_LOG_BATCH_MAX);
+  assert.deepEqual(await readSkillsUsedMany(redis, []), { read: 0, reported: 0, skills: [] });
+  assert.match((await readSkillsUsedMany({ mget: () => new Promise(() => {}) }, ["r1"], { timeoutMs: 20 })).unreachable, /timed out/);
+  assert.equal(typeof (await readSkillsUsedMany(null, ["r1"])).unreachable, "string");
+});

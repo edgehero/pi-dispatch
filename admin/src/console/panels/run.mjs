@@ -1162,6 +1162,32 @@ export function runSummary(view) {
   return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", timeHtml(msOf(a.queuedAt))], ["Started", timeHtml(msOf(a.startedAt))]]));
 }
 
+/** Where a used skill came from, as the Used line says it. */
+const USED_TIER_WORDS = Object.freeze({ package: "a staged package", repository: "the repository", trigger: "the trigger's skills folder", overlay: "the host's overlay", other: "elsewhere" });
+
+/**
+ * Issue #1201: the Loaded card's Used line, an operator's alone: the skills the agent read, from the run's tool log
+ * (`INT-RUN-TOOL-LOG-KEY`), each with where it came from and the flow's marked; "none" when the runner said it read none;
+ * "not known" when its job image does not say (an image from before this writes no word of it), the log was not kept (the
+ * live transcript off, or past its lifetime), or could not be read. A repository's names included, as an operator reads
+ * them in the transcript; a viewer's card keeps the counts it had.
+ */
+export function skillsUsedRow(log, flow = null) {
+  const row = (value, more = null) => ({ icon: "skill", label: "Used", value, more });
+  if (log === undefined || log === null) return null;
+  if (log.unreachable) return row("not known", "which skills it used could not be read");
+  const skills = Array.isArray(log.skills) ? log.skills : [];
+  if (log.absent === true || (log.skillsReported !== true && skills.length === 0)) return row("not known", "its job image does not say which skills a run used, or its live transcript was off");
+  if (skills.length === 0) return row("none", "the agent read no skill's file");
+  const parts = [];
+  skills.forEach((k, i) => {
+    if (i > 0) parts.push(", ");
+    parts.push({ code: k.name }, ` from ${USED_TIER_WORDS[k.tier] ?? "elsewhere"}`);
+    if (typeof flow === "string" && k.name === flow) parts.push({ b: " (its flow)" });
+  });
+  return row(parts, "each skill whose file the agent read");
+}
+
 /**
  * The Loaded card (issue #800, the RunLoaded and LoadedStates cards): what the job had when it started, from its record, one
  * line per kind with the details folded. Its top line says whether everything the trigger asks for loaded, or names what
@@ -1183,7 +1209,8 @@ export function runLoaded(view) {
   const top = v.tone === "idle" ? html`<span class="muted">${line(v)}</span>` : stateLine(v.tone, v.icon, line(v, v.lead));
   const small = v.small.map((text) => html`<small>${text}</small>`);
   const also = v.also.map((entry) => html`<p class="ld-top">${stateLine(entry.tone, entry.icon, line(entry))} ${fix(entry)}</p>`);
-  const rows = r ? loadedRows(r) : [];
+  const used = operator && r && !refusedBeforeStart(r) ? skillsUsedRow(view.data?.toolLog, r.flow) : null;
+  const rows = r ? [...loadedRows(r), ...(used ? [used] : [])] : [];
   const fold = r ? loadedFold(r) : [];
   const folded = fold.length === 0 ? null : html`<details class="ld-more"><summary>${LOADED_WORDS.fold}</summary><div class="tbl-wrap"><table class="tbl tbl--stack ld-fold"><caption class="sr">What ${r.jobId} loaded</caption><thead><tr><th scope="col">Kind</th><th scope="col">Name or count</th><th scope="col">Version</th><th scope="col">From</th></tr></thead><tbody>${fold.map((row) => html`<tr><td>${row.kind}</td><td class="ld-fold__n">${wordsHtml(row.name)}</td><td${row.version ? html` data-l="Version"` : null}>${row.version}</td><td class="wide">${wordsHtml(row.from, { repositoryHref })}</td></tr>`)}</tbody></table></div></details>`;
   return ui.card({ title: LOADED_WORDS.title, sub: LOADED_WORDS.sub, body: html`<p class="ld-top">${top} ${fix(v)}${small}</p>${also}${rows.length > 0 ? loadedList(rows) : null}${folded}${fold.length > 0 ? loadedFoot(LOADED_WORDS.foot) : null}` });
