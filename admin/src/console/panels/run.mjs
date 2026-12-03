@@ -37,6 +37,7 @@ import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
 import { ARTIFACT_DROP_REASONS, ARTIFACT_DROP_TEXT, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
@@ -1430,7 +1431,7 @@ export const ARTIFACT_STATES = Object.freeze(["kept", "dropped", "expired", "els
  * only for a file another host keeps (issue #942), which the route then asks that host for.
  */
 export function artifactHref(jobId, name, host = null) {
-  return `/api/artifact?id=${encodeURIComponent(jobId)}&name=${encodeURIComponent(name)}${typeof host === "string" ? `&host=${encodeURIComponent(host)}` : ""}`;
+  return artifactFileHref({ id: jobId }, name, host);
 }
 
 /** One line per drop reason that happened, in the closed list's order. */
@@ -1479,8 +1480,9 @@ function artifactsBody(r, a) {
     const href = artifactHref(r.jobId, f.name, host);
     const image = f.type.startsWith("image/");
     const text = f.type === "text/plain";
-    // A download for anything that is neither an image nor text: the route sends it as an attachment too.
-    const link = image || text ? html`<a class="mono" href="${href}" target="_blank" rel="noopener noreferrer">${f.name}</a>` : html`<a class="mono" href="${href}" download="${f.name}">${f.name}</a>`;
+    // Issue #1192: text opens inside the console (`/artifact`), an HTML page in its sealed frame; an image opens whole in
+    // its own tab; anything else is a download, as the route sends it.
+    const link = text ? html`<a class="mono" href="${artifactPageHref({ id: r.jobId }, f.name, host)}">${f.name}</a>` : image ? html`<a class="mono" href="${href}" target="_blank" rel="noopener noreferrer">${f.name}</a>` : html`<a class="mono" href="${href}" download="${f.name}">${f.name}</a>`;
     return [
       image ? html`${link}<br><a href="${href}" target="_blank" rel="noopener noreferrer"><img src="${href}" alt="${f.name}" width="240" loading="lazy"></a>` : link,
       artifactSizeText(f.size),

@@ -765,6 +765,16 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   store shall keep recording such a file as `text/plain`, so an older console reads the same store, and with the
   setting off nothing shall change. Tests: `admin/test/console-artifacts.test.mjs`,
   `.github/scripts/console-html-artifact-browser.mjs` (a real browser).
+- **AMENDED 2026-12-03 (#1192), a kept page inside the console**: a run's text file and a resident's page shall open
+  inside the console (`/artifact`), the console's header around a frame the console never draws into, filled from
+  `/api/artifact/frame`; an image shall be drawn whole there and any other file shall stay a download. Where the
+  console's host also sets `PI_ARTIFACTS_SCRIPTS=1` (refused without `PI_ARTIFACTS_RENDER_HTML=1`), an HTML page's own
+  inline scripts shall run in that frame, sealed (`REQ-CONSOLE-SECURITY`); with it unset a page changes only where it
+  opens. Both settings shall be read from the deployment's `.env` as the console's own keys are (`CONSOLE_ENV_KEYS`):
+  `PI_ARTIFACTS_RENDER_HTML` was read only from the console process's environment, which the service unit never fills
+  from `.env`, so a line in `.env` did nothing. A viewer shall open the page as an operator does; an agent token shall be
+  refused it, as it is the file. Tests: `admin/test/console-artifact-page.test.mjs`,
+  `admin/test/console-artifacts.test.mjs`, `.github/scripts/console-artifact-frame-browser.mjs` (a real browser).
 - **Why**: a job that tests more than code (it starts an application with a virtual display, runs an end to end suite,
   talks to a test device) proves its result with files, and without a home for them a reviewer reads only the job's
   own sentence that it passed, while the evidence sits in a folder on the worker host that is swept within a day.
@@ -1798,6 +1808,24 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`.github/scripts/console-html-artifact-browser.mjs`, in CI). `resident=<name>` in place of `id` shall serve a
   resident's pages by every guarantee above, an operator or a viewer, never an agent token, a page of another host asked
   over the channel's resident kind and one from a host of an earlier release refused with a sentence that says so.
+- **AMENDED 2026-12-03 (#1192), the frame and a page's scripts**: one answer shall be frameable, and only by the
+  console's own pages: `/api/artifact/frame`, with `/api/artifact`'s query and every guarantee above, serving text alone
+  (any other type refused with a sentence, never sent into a frame as an attachment). Each of its answers, a refusal
+  too, shall be the file or a plain-text sentence under `frame-ancestors 'self'` and `x-frame-options: SAMEORIGIN`
+  (`ARTIFACT_FRAME_CSP`, `ARTIFACT_HTML_FRAME_CSP`); every other answer keeps `frame-ancestors 'none'` and `DENY`, and the
+  console's own policy gains `frame-src 'self'` and nothing else. An HTML page there shall run its scripts only where the
+  console's host sets both `PI_ARTIFACTS_RENDER_HTML=1` and `PI_ARTIFACTS_SCRIPTS=1`, under `ARTIFACT_SCRIPTS_CSP`
+  (`sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;
+  connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`), sealed twice: the frame is
+  `sandbox="allow-scripts"` without `allow-same-origin`, and the answer's own sandbox keeps the page an origin of its own
+  when its address is opened by itself. Such a page shall read no console cookie or storage, call no console route with
+  a person's session, and load, fetch, post, open or navigate to nothing by address. What no policy closes shall be said,
+  not hidden: WebRTC and DNS prefetch can tell a server that a page was opened, and the page holds nothing of the
+  console's to send. `/api/artifact` itself is unchanged. Tests: `admin/test/console-artifacts.test.mjs`,
+  `admin/test/console-artifact-page.test.mjs`, and in a real browser `.github/scripts/console-artifact-frame-browser.mjs`:
+  a page's script in the frame runs from an origin of its own and reads no cookie, storage or parent document, its
+  fetch, image, form, window, top move and leave for another origin reach no server, and its address opened by itself
+  stays sealed, beside a control with `allow-same-origin` and no policy that reaches them all.
   Tests: `admin/test/console-artifacts.test.mjs`.
 - **AMENDED 2026-11-14 (#882, part 7), the console on the local network, opt-in**: given `PI_CONSOLE_LAN=1` (off by
   default; any other value but unset refuses `serve`, as does a `PI_CONSOLE_LAN_PORT` that is not a whole number from
@@ -10845,6 +10873,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-03 (#1192) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, a dated bullet after #1162's: a run's text file and a resident's page open inside the console (`/artifact`), in a frame from `/api/artifact/frame`; `PI_ARTIFACTS_SCRIPTS=1` beside `PI_ARTIFACTS_RENDER_HTML=1` runs an HTML page's own scripts there; both read from the deployment's `.env` (`PI_ARTIFACTS_RENDER_HTML` was not). **`REQ-CONSOLE-SECURITY` AMENDED**, a dated bullet after #1162's: the frame's route is the one answer the console's own pages may frame, its refusals text under the frame's headers, the scripts policy sealed twice, `frame-src 'self'` alone added to the console's policy, and what no policy closes said. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (a new page, said in `DES-OPERATOR-CONSOLE`), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action yet), `REQ-RESIDENT-SERVICES` (the pages outlet as it was). |
 | 2026-12-03 (#1201) | **`REQ-LIVE-TRANSCRIPT` AMENDED**, (f)'s JSON format: an entry's data also carries `call`, `line` and `ms`, a tool entry's call token, a call's short line and a result's duration. |
 | 2026-12-01 (#1176) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the #1167 sentence of the Residents tab's cards: a card's purpose is an operator's alone; a viewer's card draws none. UNCHANGED, checked: every other part of the cards and the tab. **Code evidence**: admin/src/residents-view.mjs -> residentsForRole; admin/src/console/panels/residents.mjs -> residentCard; admin/test/console-residents.test.mjs. |
 | 2026-12-01 (#1155) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet after "The later model gates a role edit reaches", "The host checks a role edit reaches": the preview asks what the edit adds of the image capability and credential gates of each live host that may take a job, against the facts the hosts publish, and names a job a host refuses by reason and host, in the worker's order; a declared key, a job every host passes and one refused before are not named; what leaves a job unjudged; the incomplete sentence's added reasons. **CORRECTED** in "The later model gates a role edit reaches": its last sentence, the two gates not asked, marked SUPERSEDED. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (the Models bullet's words for the preview stay true). **Code evidence**: admin/src/model-role-plans.mjs -> `hostChecks`, `jobLines`; admin/src/read-model.mjs -> `readModelRoleSkew`, `hostsTaking`; worker/src/image-preflight.mjs -> `lackingCapability`; worker/src/provider-key.mjs -> `hostCredentialProviders`; worker/src/host-registry.mjs -> `parseHostNames`. |

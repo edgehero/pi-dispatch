@@ -35,6 +35,11 @@ export const CONSOLE_ENV_KEYS = Object.freeze([
   "PI_PAUSE_WINDOWS_FILE",
   "PI_CONSOLE_LAN",
   "PI_CONSOLE_LAN_PORT",
+  // Issue #1192: the two settings that decide how a kept HTML page opens. Read from the deployment's `.env` like the
+  // console's own keys: the service unit loads no EnvironmentFile (deploy/console.service), so a key missing here is
+  // one an operator writes into `.env` and the console never sees, which is what PI_ARTIFACTS_RENDER_HTML was until now.
+  "PI_ARTIFACTS_RENDER_HTML",
+  "PI_ARTIFACTS_SCRIPTS",
 ]);
 
 // Path-valued keys a `.env` may write relative; resolved against the deployment folder, as panelEnv does.
@@ -109,6 +114,12 @@ export function consoleConfig({ env, dir, platform = process.platform, tokensFil
   // shown as its text. Off unless this host says 1.
   const renderHtml = flag(env.PI_ARTIFACTS_RENDER_HTML, "PI_ARTIFACTS_RENDER_HTML");
   if (renderHtml.refusal) return renderHtml;
+  // Issue #1192: whether such a page's own scripts run, inside the console's sealed frame (`ARTIFACT_SCRIPTS_CSP`,
+  // artifact-api.mjs). Off unless this host says 1, and only beside PI_ARTIFACTS_RENDER_HTML=1: scripts in a page that is
+  // shown as text would be a setting that does nothing, so the pair is refused rather than quietly ignored.
+  const scripts = flag(env.PI_ARTIFACTS_SCRIPTS, "PI_ARTIFACTS_SCRIPTS");
+  if (scripts.refusal) return scripts;
+  if (scripts.value && !renderHtml.value) return { refusal: "PI_ARTIFACTS_SCRIPTS=1 needs PI_ARTIFACTS_RENDER_HTML=1: a page's scripts run only where it is opened as a page" };
   const listen = parseListen(String(env.PI_CONSOLE_LISTEN ?? "").trim() || DEFAULT_LISTEN, { bindPublic: bindPublic.value, platform });
   if (listen.refusal) return listen;
 
@@ -147,6 +158,7 @@ export function consoleConfig({ env, dir, platform = process.platform, tokensFil
     allowedHosts,
     readOnly: readOnly.value,
     renderHtml: renderHtml.value,
+    scripts: scripts.value,
     bindPublic: bindPublic.value,
     idleMs: idle.value * 60_000,
     maxMs: maxHours.value * 3_600_000,

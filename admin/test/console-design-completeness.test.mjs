@@ -31,7 +31,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
   ModelPoolChecks: "Proposed by #1108: the Models page's pool check lines; its ledger arrives when it is built.",
   OverviewPins: "Proposed by #1192: Overview's Pinned row; its ledger arrives when it is built.",
-  ArtifactPage: "Proposed by #1192: a kept page inside the console in a sealed frame; its ledger arrives when it is built.",
   ArtifactButtonPreview: "Proposed by #1192: a page's button opening the console's own preview; its ledger arrives when it is built.",
   ArtifactStates: "Proposed by #1192: pinning, the frame's states and the message list; its ledger arrives when it is built.",
   FleetChat: "Proposed by #1191: the fleet chat page; its ledger arrives when it is built.",

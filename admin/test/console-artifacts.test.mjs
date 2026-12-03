@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { ARTIFACTS_CHUNK_BYTES, ARTIFACTS_READ_MS } from "@edgehero/pi-dispatch/artifacts-channel";
-import { ARTIFACT_AGENT_REFUSAL, ARTIFACT_CSP, ARTIFACT_HTML_CSP, ARTIFACT_INLINE_TYPES, HOST_ARTIFACT_REFUSALS, artifactHeaders, getArtifact, htmlDocument } from "../src/console/artifact-api.mjs";
+import { ARTIFACT_AGENT_REFUSAL, ARTIFACT_CSP, ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_NOT_TEXT, ARTIFACT_HTML_CSP, ARTIFACT_HTML_FRAME_CSP, ARTIFACT_INLINE_TYPES, ARTIFACT_SCRIPTS_CSP, HOST_ARTIFACT_REFUSALS, artifactFrameHeaders, artifactHeaders, getArtifact, getArtifactFrame, htmlDocument } from "../src/console/artifact-api.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
 import { ROUTES } from "../src/console/server.mjs";
 import { RUN_VIEWER_PANELS, loadPageData, pagePanels } from "../src/console/pages.mjs";
@@ -625,4 +625,90 @@ test("residentPages: this host's store first, its names, times and sizes without
     assert.deepEqual(await r.reader.residentPages("labeler", "mini2"), out, JSON.stringify(answer));
   }
   assert.deepEqual(await s.reader.residentPages("pi-x", "mini2"), { state: "unreadable" });
+});
+
+// ── Issue #1192: the same file for the console's own frame, its scripts sealed where the host allows them ────────────
+
+test("the frame's route is a viewer's and read-only, beside /api/artifact; its policies are the file's with frame-ancestors 'self', and the scripts one sandboxes with allow-scripts alone and sends nothing by address (issue #1192)", () => {
+  const route = ROUTES.find((r) => r.path === "/api/artifact/frame");
+  assert.deepEqual([route.method, route.auth, route.write], ["GET", "viewer", false]);
+  assert.equal(ARTIFACT_FRAME_CSP, ARTIFACT_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+  assert.equal(ARTIFACT_HTML_FRAME_CSP, ARTIFACT_HTML_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+  assert.equal(ARTIFACT_SCRIPTS_CSP, "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
+  // Sealed twice: the answer's own sandbox, so a page opened by itself is still an origin of its own.
+  for (const csp of [ARTIFACT_FRAME_CSP, ARTIFACT_HTML_FRAME_CSP, ARTIFACT_SCRIPTS_CSP]) {
+    assert.match(csp, /^sandbox[;\s]/, csp);
+    assert.doesNotMatch(csp, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals|allow-downloads/, csp);
+  }
+  assert.deepEqual(ARTIFACT_SCRIPTS_CSP.split(";")[0].trim().split(/\s+/), ["sandbox", "allow-scripts"], "allow-scripts and nothing else");
+  assert.equal(artifactFrameHeaders({ type: "image/png", name: "a.png", length: 1 }), null, "the frame takes text alone");
+  assert.equal(artifactFrameHeaders({ type: "application/octet-stream", name: "a.bin", length: 1, html: true, scripts: true }), null);
+});
+
+test("the frame serves an HTML page with its scripts only where both settings are on, as a page with none where only PI_ARTIFACTS_RENDER_HTML is, as text otherwise, and plain text as text; every answer may be framed by the console alone (issue #1192)", async () => {
+  const page = Buffer.from("<!doctype html><h1>Decisions</h1><script>document.title = 'x'</script>");
+  const fleet = (bytes) => ({ artifactFile: () => ({ bytes, type: "text/plain", name: "decisions.html" }) });
+  const frame = async (bytes, config) => {
+    const c = ctx("id=gh-1&name=decisions.html", fleet(bytes), "viewer", response(), config);
+    await getArtifactFrame(c);
+    return c.res;
+  };
+  const both = await frame(page, { renderHtml: true, scripts: true });
+  assert.deepEqual([both.status, both.headers], [200, { "content-type": "text/html; charset=utf-8", "content-length": String(page.length), "content-disposition": 'inline; filename="decisions.html"', "content-security-policy": ARTIFACT_SCRIPTS_CSP, "x-content-type-options": "nosniff", "x-frame-options": "SAMEORIGIN" }]);
+  assert.equal(sent(both).toString(), page.toString());
+  const render = await frame(page, { renderHtml: true });
+  assert.deepEqual([render.headers["content-type"], render.headers["content-security-policy"], render.headers["x-frame-options"]], ["text/html; charset=utf-8", ARTIFACT_HTML_FRAME_CSP, "SAMEORIGIN"]);
+  // A config that says scripts without the HTML setting runs none: the route holds the pair as the config does.
+  for (const config of [{}, { scripts: true }]) {
+    const off = await frame(page, config);
+    assert.deepEqual([off.headers["content-type"], off.headers["content-security-policy"], off.headers["x-frame-options"]], ["text/plain; charset=utf-8", ARTIFACT_FRAME_CSP, "SAMEORIGIN"], JSON.stringify(config));
+  }
+  const plain = await frame(Buffer.from("<p>no doctype</p>"), { renderHtml: true, scripts: true });
+  assert.deepEqual([plain.headers["content-type"], plain.headers["content-security-policy"]], ["text/plain; charset=utf-8", ARTIFACT_FRAME_CSP], "the bytes judge, never the name");
+  // The bare file is as it was, scripts on or not: never framed, never a script.
+  const bare = ctx("id=gh-1&name=decisions.html", fleet(page), "viewer", response(), { renderHtml: true, scripts: true });
+  await getArtifact(bare);
+  assert.deepEqual([bare.res.headers["content-security-policy"], bare.res.headers["x-frame-options"]], [ARTIFACT_HTML_CSP, undefined]);
+});
+
+test("every refusal of the frame is a sentence in the frame, under the frame's own headers: an agent, a malformed query, a file not kept, one that is not text, one another host cannot send (issue #1192)", { timeout: 30_000 }, async () => {
+  const says = (c, status, sentence) => {
+    assert.equal(c.replies.length, 0, "never JSON under the console's frame-ancestors 'none'");
+    assert.deepEqual([c.res.status, c.res.headers["content-type"], c.res.headers["content-security-policy"], c.res.headers["x-frame-options"], sent(c.res).toString()], [status, "text/plain; charset=utf-8", ARTIFACT_FRAME_CSP, "SAMEORIGIN", `${sentence}\n`]);
+  };
+  const agent = ctx("id=gh-1&name=a.txt", { artifactFile: () => assert.fail("not read") }, "agent");
+  await getArtifactFrame(agent);
+  says(agent, 403, ARTIFACT_AGENT_REFUSAL);
+  const bad = ctx("id=gh-1&name=a.txt&extra=1", {});
+  await getArtifactFrame(bad);
+  says(bad, 400, "name exactly one run id or one resident, one file name, and at most one host by its worker name");
+  const missing = ctx("id=gh-1&name=a.txt", { artifactFile: () => ({ missing: true }) });
+  await getArtifactFrame(missing);
+  says(missing, 404, "this host keeps no such file for that run");
+  const image = ctx("id=gh-1&name=a.png", { artifactFile: () => ({ bytes: Buffer.from([0x89]), type: "image/png", name: "a.png" }) });
+  await getArtifactFrame(image);
+  says(image, 415, ARTIFACT_FRAME_NOT_TEXT);
+  // Another host's file: its refusal and a type the frame does not take, both before a byte.
+  const bytes = Buffer.from([1, 2, 3]);
+  const channel = hostChannel({ manifest: { manifest: manifestOf("gh-1", [entryOf("a.bin", bytes, "application/octet-stream")]) }, chunk: () => ({ offset: 0, data: bytes, last: true }) });
+  const s = residentStore({ channel, live: ["mini2"] });
+  const remote = ctx("id=gh-1&name=a.bin&host=mini2", { artifactFile: () => ({ missing: true }), hostArtifactFile: s.reader.hostArtifactFile }, "viewer", response(), { renderHtml: true, scripts: true });
+  await getArtifactFrame(remote);
+  says(remote, 415, ARTIFACT_FRAME_NOT_TEXT);
+  const gone = ctx("id=gh-1&name=a.txt&host=mini3", { artifactFile: () => ({ missing: true }), hostArtifactFile: async () => ({ unavailable: "not-running" }) });
+  await getArtifactFrame(gone);
+  says(gone, 503, HOST_ARTIFACT_REFUSALS["not-running"][1]);
+});
+
+test("a resident's page from the host that keeps it is framed with its scripts by the same rule, judged on its first chunk (issue #1192)", { timeout: 30_000 }, async () => {
+  const bytes = Buffer.from("<!DOCTYPE html><p>remote</p><script>1</script>");
+  const entry = { ...entryOf("overview.html", bytes, "text/plain"), changedAt: "2026-11-30T09:00:00.000Z", leftAt: null, keepUntil: null };
+  const manifest = { v: 1, resident: "triage", readAt: "2026-11-30T09:00:00.000Z", maxFiles: 20, files: [entry], dropped: {} };
+  const s = residentStore({ channel: hostChannel({ manifest: { manifest }, chunk: () => ({ offset: 0, data: bytes, last: true }) }), live: ["mini2"] });
+  const c = ctx("resident=triage&name=overview.html&host=mini2", { ...s.reader, residentPageFile: () => ({ missing: true }) }, "viewer", response(), { renderHtml: true, scripts: true });
+  await getArtifactFrame(c);
+  assert.deepEqual([c.res.status, c.res.headers["content-type"], c.res.headers["content-security-policy"], c.res.headers["x-frame-options"], sent(c.res).toString()], [200, "text/html; charset=utf-8", ARTIFACT_SCRIPTS_CSP, "SAMEORIGIN", bytes.toString()]);
+  const local = ctx("resident=triage&name=overview.html", s.reader, "viewer", response(), { renderHtml: true, scripts: true });
+  await getArtifactFrame(local);
+  assert.deepEqual([local.res.headers["content-security-policy"], sent(local.res).toString()], [ARTIFACT_SCRIPTS_CSP, "<!doctype html><h1>Open</h1>"]);
 });

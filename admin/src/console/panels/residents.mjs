@@ -901,8 +901,8 @@ export const PAGES_NONE_KEPT_TEXT = "None kept: the host that keeps them keeps n
 
 /**
  * Pages (issue #1162, the ResidentPage card's): the files it keeps in `/pages`, `page.json` aside, each with its time and
- * size and opened through `/api/artifact` (an HTML page rendered with scripts, forms and loads blocked where the console's
- * host allows it), those that left with when they go. "None kept" where its host keeps no file. A viewer sees them as a
+ * size and opened inside the console (`/artifact`, issue #1192: an HTML page in its sealed frame, drawn as a page and its
+ * scripts run as the console's host allows), those that left with when they go. "None kept" where its host keeps no file. A viewer sees them as a
  * run's artifacts; an agent's page reads none.
  */
 export function residentPagesCard(view) {
@@ -922,7 +922,7 @@ export function residentPagesCard(view) {
   if (v.state === "elsewhere") return ui.card({ title, sub, body: html`<p class="note">${(PAGES_ELSEWHERE[v.why] ?? PAGES_ELSEWHERE["no-answer"])(v.host ?? "its host")}${v.host ? html` <a href="${hostHref(v.host)}">${v.host}</a>` : null}</p>` });
   const rows = v.rows.map((f) => html`<li class="rowpill">${ui.icon("folder", { size: "sm" })}<b class="code">${f.name}</b><span>${f.left ? html`left ${timeOf(f.leftAt)}, kept until ${timeOf(f.keepUntil)}` : timeOf(f.changedAt)}, ${f.sizeText}</span><a class="rowpill__act" href="${f.href}">Open</a></li>`);
   const list_ = rows.length ? html`<ul class="rows">${rows}</ul>` : html`<p class="note">It keeps no page now; page.json is drawn above as Its page.</p>`;
-  return ui.card({ title, sub, body: html`${list_}<p class="lp-foot">${ui.icon("shield", { size: "sm" })}<span>Opened through the console as a page with scripts, forms and loads blocked, on a console whose host sets PI_ARTIFACTS_RENDER_HTML=1; otherwise as text. page.json is drawn as Its page, never listed here.${v.host ? ` Kept on ${v.host}.` : ""}</span></p>` });
+  return ui.card({ title, sub, body: html`${list_}<p class="lp-foot">${ui.icon("shield", { size: "sm" })}<span>Opened inside the console in a sealed frame: an HTML page as a page where this console's host sets PI_ARTIFACTS_RENDER_HTML=1, its own scripts running only with PI_ARTIFACTS_SCRIPTS=1 too, never with your session; otherwise as text. page.json is drawn as Its page, never listed here.${v.host ? ` Kept on ${v.host}.` : ""}</span></p>` });
 }
 
 // ---- More: the feed, the entry and the audit, folded (issue #1167) ------------------------------------------------------

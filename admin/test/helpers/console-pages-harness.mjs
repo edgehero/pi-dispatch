@@ -90,6 +90,9 @@ export const SHOTS = Object.freeze([
   // Issue #1136: the Residents tab of Fleet and a resident's page, over the fixture's two residents.
   ["residents", "residents", ""],
   ["resident", "resident", "name=triage"],
+  // Issue #1192: a run's kept HTML report inside the console, its scripts on (the fixture keeps no file, so the shot's
+  // manifest is canned: `ARTIFACT_SHOT`).
+  ["artifact", "artifact", "id=gh-2f6a&name=report.html"],
   ["triggers", "triggers", ""],
   ["triggers-filtered", "triggers", "kind=comment"],
   ["trigger-check", "trigger-check", ""],
@@ -503,10 +506,17 @@ async function renderInChild() {
       const rendered = await P.renderPage(name, full);
       return { status: rendered.status, html: String(rendered.html), panels: await P.pagePanels(name, full) };
     };
+    // Issue #1192: the fixture deployment keeps no artifact, so the artifact page's shot reads the run's real record and
+    // a canned manifest of one kept HTML report, on a console whose host runs a page's scripts.
+    const ARTIFACT_SHOT = {
+      ...deps,
+      fleet: { ...deps.fleet, artifacts: async () => ({ state: "kept", counts: { kept: 1, bytes: 11_571, dropped: {} }, files: [{ name: "report.html", size: 11_571, type: "text/plain", sha256: "c".repeat(64), scrubbed: true }], dropped: {}, keepUntil: new Date(NOW + 14 * 24 * 3_600_000).toISOString() }) },
+      artifactSettings: () => ({ renderHtml: true, scripts: true }),
+    };
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, deps);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : deps);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.

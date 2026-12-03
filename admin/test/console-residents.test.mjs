@@ -728,13 +728,15 @@ test("a resident's page reads its pages from this host's store for an operator a
   assert.deepEqual(residentPagesOf({ unreadable: "EACCES" }), { state: "unreadable" });
 });
 
-test("residentPagesView: what the Pages card draws for each state, the folder's files by name then those that left, each linked through /api/artifact, nothing for an agent (issue #1162)", () => {
+test("residentPagesView: what the Pages card draws for each state, the folder's files by name then those that left, text opened inside the console (#1192) and anything else through /api/artifact, nothing for an agent (issue #1162)", () => {
   const file = (name, leftAt = null) => ({ name, size: 2048, type: "text/plain", changedAt: "2026-11-30T09:00:00.000Z", leftAt, keepUntil: leftAt ? "2026-12-14T09:00:00.000Z" : null });
   const kept = { state: "kept", readAt: "2026-11-30T09:01:00.000Z", maxFiles: 20, files: [file("z.txt"), file("old.txt", "2026-11-29T09:00:00.000Z"), file("a.html"), file("older.txt", "2026-11-28T09:00:00.000Z")], dropped: { size: 1 }, host: "build3" };
   const view = residentPagesView(kept, { role: "viewer", name: "triage", selfHost: "build3" });
   assert.deepEqual(view.rows.map((r) => [r.name, r.left, r.sizeText]), [["a.html", false, "2 KB"], ["z.txt", false, "2 KB"], ["old.txt", true, "2 KB"], ["older.txt", true, "2 KB"]]);
-  assert.equal(view.rows[0].href, "/api/artifact?resident=triage&name=a.html", "this host's: no host named");
-  assert.equal(residentPagesView(kept, { role: "operator", name: "triage", selfHost: "mini1" }).rows[0].href, "/api/artifact?resident=triage&name=a.html&host=build3", "another host's: named, so the route asks it");
+  assert.equal(view.rows[0].href, "/artifact?resident=triage&name=a.html", "this host's text: the console's own page, no host named");
+  assert.equal(residentPagesView(kept, { role: "operator", name: "triage", selfHost: "mini1" }).rows[0].href, "/artifact?resident=triage&name=a.html&host=build3", "another host's: named, so the frame's route asks it");
+  const image = residentPagesView({ ...kept, files: [{ ...file("chart.png"), type: "image/png" }] }, { role: "viewer", name: "triage", selfHost: "build3" });
+  assert.equal(image.rows[0].href, "/api/artifact?resident=triage&name=chart.png", "an image is the file itself, which the route draws inline");
   assert.deepEqual([view.readAt, view.dropped, view.host], ["2026-11-30T09:01:00.000Z", { size: 1 }, "build3"]);
   assert.equal(residentPagesView(kept, { role: "agent", name: "triage" }), null, "an agent reads no file a resident kept");
   assert.deepEqual(residentPagesView(kept, { role: "viewer", name: "triage", pagesOn: false }), { state: "off" });
@@ -1030,13 +1032,14 @@ test("issue #1167: What it gets says one line per kind: a model's input rate fro
   }
 });
 
-test("issue #1167: Pages lists the files a resident keeps, each opened through /api/artifact; none kept where its host keeps no file; a viewer sees them as an operator does, an agent none", () => {
+test("issue #1167: Pages lists the files a resident keeps, a text file opened inside the console (#1192); none kept where its host keeps no file; a viewer sees them as an operator does, an agent none", () => {
   const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: {}, restart: {} }, status: null, paused: null, lease: null, segments: [] }] };
   const file = { name: "overview.html", size: 18_432, type: "text/plain", changedAt: "2026-10-08T15:30:00.000Z", leftAt: null, keepUntil: null };
   const kept = { state: "kept", readAt: READ_AT, maxFiles: 10, files: [file], dropped: {}, host: "build3" };
   const card = (role, pages) => String(residentPagesCard({ role, now: NOW, query: { name: "triage" }, data: { snapshot: { residents }, residentLocal: { block: "read", known: true, here: true, selfHost: "build3", entryPages: {} }, residentPages: pages } }));
   for (const role of ["operator", "viewer"]) {
-    assert.match(card(role, kept), /<b class="code">overview\.html<\/b><span><time[^>]*>2026-10-08 15:30 UTC<\/time>, 18 KB<\/span><a class="rowpill__act" href="\/api\/artifact\?resident=triage&amp;name=overview\.html">Open<\/a>/, role);
+    assert.match(card(role, kept), /<b class="code">overview\.html<\/b><span><time[^>]*>2026-10-08 15:30 UTC<\/time>, 18 KB<\/span><a class="rowpill__act" href="\/artifact\?resident=triage&amp;name=overview\.html">Open<\/a>/, role);
+    assert.match(card(role, kept), /Opened inside the console in a sealed frame: an HTML page as a page where this console's host sets PI_ARTIFACTS_RENDER_HTML=1, its own scripts running only with PI_ARTIFACTS_SCRIPTS=1 too, never with your session; otherwise as text\./, role);
   }
   assert.match(card("operator", { ...kept, maxFiles: 0, files: [] }), /None kept: the host that keeps them keeps no file \(PI_ARTIFACTS_MAX_FILES=0\)\. Its living page and its questions still work\./);
   assert.match(card("agent", kept), /An agent's page reads no file a resident kept\./);

@@ -25,6 +25,23 @@
  *     sets them, and an HTML answer repeats nosniff.
  *   - A read is not audited, as a transcript's is not (`INT-CONSOLE-AUDIT-LOG` names writes, sign-ins and refusals).
  *
+ * `GET /api/artifact/frame` (issue #1192, `INT-ARTIFACTS-STORE-CONTRACT` "Inside the console"): the same file, by the same
+ * query and every rule above, for the frame the console's `/artifact` page and an Overview pin draw it in. It differs in
+ * three things and no other:
+ *   - it is the ONE answer the console lets a page of its own frame (`frame-ancestors 'self'`, `x-frame-options:
+ *     SAMEORIGIN`); every other answer keeps `frame-ancestors 'none'` and `DENY`;
+ *   - it serves text alone (a page or plain text): an image is drawn by the page itself from `/api/artifact`, and any other
+ *     file is refused with a sentence, never sent as an attachment into a frame;
+ *   - with `PI_ARTIFACTS_SCRIPTS=1` beside `PI_ARTIFACTS_RENDER_HTML=1`, an HTML document runs its own inline scripts under
+ *     `ARTIFACT_SCRIPTS_CSP`. Sealed twice: the frame carries `sandbox="allow-scripts"` and never `allow-same-origin`,
+ *     and this answer's own policy carries the same sandbox, so the page is an opaque origin even when the frame's
+ *     address is opened by itself in a tab. It reads no console cookie or storage, calls no console route with a
+ *     person's session, and loads, fetches, posts and navigates to nothing by address (the console's own `frame-src
+ *     'self'` also stops the frame navigating itself elsewhere). Browsers leave WebRTC and DNS prefetch outside every
+ *     policy, so a page could tell a server that it was opened; it holds nothing of the console's to send.
+ * Every answer of this route, a refusal too, is text a person reads inside the frame, under the frame's own headers: a
+ * JSON error under the console's `frame-ancestors 'none'` would draw as a blocked frame that says nothing.
+ *
  * ANOTHER HOST'S FILE (issue #942, `INT-ARTIFACTS-CHANNEL`): asked for only where this host's store does not hold the run
  * or the file and `host` names a live host other than this one (`hostArtifactFile`, read-model.mjs). Every rule above
  * holds, and one more: the bytes are the manifest's. The entry (name, type, size, sha256) is the one in the manifest
@@ -50,6 +67,15 @@ export const ARTIFACT_CSP = "sandbox; default-src 'none'; img-src 'self'; style-
  * or same origin), its own inline styles and `data:` images, and nothing else from anywhere.
  */
 export const ARTIFACT_HTML_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+/**
+ * The frame's policies (issue #1192): `ARTIFACT_CSP` and `ARTIFACT_HTML_CSP` with `frame-ancestors 'self'`, so the
+ * console's own pages may frame them, and `ARTIFACT_SCRIPTS_CSP` for a page whose scripts run: the sandbox with
+ * `allow-scripts` alone, scripts and styles inline only, `data:` images, and nothing by address.
+ */
+export const ARTIFACT_FRAME_CSP = "sandbox; default-src 'none'; img-src 'self'; style-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+export const ARTIFACT_HTML_FRAME_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+export const ARTIFACT_SCRIPTS_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
 /** The bytes after an optional UTF-8 byte order mark and ASCII whitespace that open an HTML document, any case. */
 const HTML_DOCTYPE = Buffer.from("<!doctype html");
@@ -113,30 +139,84 @@ export function artifactHeaders({ type, name, length, html = false }) {
 }
 
 /**
+ * The headers of a frame's answer (issue #1192), or null for a type the frame does not take (anything but text). `html`
+ * as `artifactHeaders` takes it; `scripts` is this host's `PI_ARTIFACTS_SCRIPTS`, which only an HTML document uses.
+ */
+export function artifactFrameHeaders({ type, name, length, html = false, scripts = false }) {
+  if (type !== "text/plain") return null;
+  const page = html === true;
+  return {
+    "content-type": page ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",
+    "content-length": String(length),
+    "content-disposition": `inline; filename="${name}"`,
+    "content-security-policy": page ? (scripts === true ? ARTIFACT_SCRIPTS_CSP : ARTIFACT_HTML_FRAME_CSP) : ARTIFACT_FRAME_CSP,
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "SAMEORIGIN",
+  };
+}
+
+/** What the frame says for a file that is not text: the page draws an image itself, and anything else is a download. */
+export const ARTIFACT_FRAME_NOT_TEXT = "this file is not text, so it is not drawn here; download it from its page";
+
+/**
+ * A frame's refusal (issue #1192): the sentence as plain text under the frame's own headers, so it reads inside the frame
+ * where a JSON error under the console's `frame-ancestors 'none'` would draw nothing.
+ */
+function frameSays(ctx, status, sentence) {
+  if (ctx.res.headersSent) return;
+  const body = Buffer.from(`${sentence}\n`, "utf8");
+  ctx.res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "content-length": String(body.length), "content-security-policy": ARTIFACT_FRAME_CSP, "x-content-type-options": "nosniff", "x-frame-options": "SAMEORIGIN" });
+  ctx.res.end(body);
+}
+
+/**
  * What an agent token is told for either subject, a run's files or a resident's pages (issue #1177): the refusal holds
  * for both, so its words name both.
  */
 export const ARTIFACT_AGENT_REFUSAL = "an agent token cannot open a run's or a resident's files; sign in as a person";
 
 export async function getArtifact(ctx) {
-  if (ctx.session?.role === "agent") return ctx.json(403, { error: ARTIFACT_AGENT_REFUSAL });
+  return serveArtifact(ctx, false);
+}
+
+/** `GET /api/artifact/frame` (issue #1192): the same file for the console's own frame (see the header). */
+export async function getArtifactFrame(ctx) {
+  return serveArtifact(ctx, true);
+}
+
+/**
+ * Both routes' one path. `frame` picks the frame's headers and its plain-text refusals; the query, the role, the lookup
+ * and the other host's transfer are the same, so the frame can serve nothing `/api/artifact` would refuse.
+ */
+async function serveArtifact(ctx, frame) {
+  const refuse = (status, sentence) => (frame ? frameSays(ctx, status, sentence) : ctx.json(status, { error: sentence }));
+  if (ctx.session?.role === "agent") return refuse(403, ARTIFACT_AGENT_REFUSAL);
   const params = ctx.searchParams;
   const host = params.get("host");
   // Exactly one subject: a run (`id`) or, since issue #1162, a resident (`resident`).
   const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
   const subject = resident ? "resident" : "id";
   if ([...params.keys()].some((k) => k !== subject && k !== "name" && k !== "host") || params.getAll(subject).length !== 1 || params.getAll("name").length !== 1 || params.getAll("host").length > 1 || (host !== null && !WORKER_NAME_RE.test(host))) {
-    return ctx.json(400, { error: "name exactly one run id or one resident, one file name, and at most one host by its worker name" });
+    return refuse(400, "name exactly one run id or one resident, one file name, and at most one host by its worker name");
   }
   const fleet = ctx.deps.pageDeps?.fleet;
   const renderHtml = ctx.deps.config?.renderHtml === true;
+  // Issue #1192: scripts only beside the HTML setting, which the config already holds to; checked again here so a
+  // config built some other way can never run a script in a page that is not rendered as one.
+  const scripts = renderHtml && ctx.deps.config?.scripts === true;
+  const headersOf = ({ type, name, length, bytes }) => {
+    const html = renderHtml && type === "text/plain" && htmlDocument(bytes);
+    return frame ? artifactFrameHeaders({ type, name, length, html, scripts }) : artifactHeaders({ type, name, length, html });
+  };
   const local = resident ? fleet?.residentPageFile : fleet?.artifactFile;
   const got = typeof local === "function" ? local.call(fleet, params.get(subject), params.get("name")) : { unreadable: true };
-  if (got?.missing && host !== null) return sendHostArtifact(ctx, fleet, host, { resident, renderHtml });
-  if (got?.missing) return ctx.json(404, { error: resident ? "this host keeps no such page for that resident" : "this host keeps no such file for that run" });
-  if (!Buffer.isBuffer(got?.bytes)) return ctx.json(503, { error: "the file could not be read here" });
+  if (got?.missing && host !== null) return sendHostArtifact(ctx, fleet, host, { resident, headersOf, refuse });
+  if (got?.missing) return refuse(404, resident ? "this host keeps no such page for that resident" : "this host keeps no such file for that run");
+  if (!Buffer.isBuffer(got?.bytes)) return refuse(503, "the file could not be read here");
+  const headers = headersOf({ type: got.type, name: got.name, length: got.bytes.length, bytes: got.bytes });
+  if (headers === null) return refuse(415, ARTIFACT_FRAME_NOT_TEXT);
   if (ctx.res.headersSent) return;
-  ctx.res.writeHead(200, artifactHeaders({ type: got.type, name: got.name, length: got.bytes.length, html: renderHtml && got.type === "text/plain" && htmlDocument(got.bytes) }));
+  ctx.res.writeHead(200, headers);
   ctx.res.end(got.bytes);
 }
 
@@ -176,7 +256,7 @@ function drained(res) {
  * Another host's file (see the header). The transfer is closed on every path, once the answer is sent or the browser
  * has gone, which also stops the requests: a closed transfer asks the host for nothing more.
  */
-async function sendHostArtifact(ctx, fleet, host, { resident = false, renderHtml = false } = {}) {
+async function sendHostArtifact(ctx, fleet, host, { resident = false, headersOf, refuse: say }) {
   const { res, searchParams: params } = ctx;
   let remote = null;
   let gone = res.destroyed === true;
@@ -191,7 +271,7 @@ async function sendHostArtifact(ctx, fleet, host, { resident = false, renderHtml
     if (gone) return;
     const refuse = (got) => {
       const [status, sentence] = HOST_ARTIFACT_REFUSALS[hostRefusalOf(got)];
-      return ctx.json(status, { error: sentence });
+      return say(status, sentence);
     };
     if (typeof remote?.chunk !== "function" || typeof remote.entry !== "object" || remote.entry === null) return refuse(remote);
     const { entry } = remote;
@@ -200,9 +280,11 @@ async function sendHostArtifact(ctx, fleet, host, { resident = false, renderHtml
     // Before the headers, an answer that is no chunk is refused by its own word, and a chunk that is not the first one
     // of this entry as unreadable.
     if (!chunkAt(got, 0, entry.size)) return refuse(got?.data === undefined ? got : null);
-    if (res.headersSent) return;
     // The first chunk is the start of the file the manifest validated, so it is what an HTML document is judged by.
-    res.writeHead(200, artifactHeaders({ type: entry.type, name: entry.name, length: entry.size, html: renderHtml && entry.type === "text/plain" && htmlDocument(got.data) }));
+    const headers = headersOf({ type: entry.type, name: entry.name, length: entry.size, bytes: got.data });
+    if (headers === null) return say(415, ARTIFACT_FRAME_NOT_TEXT);
+    if (res.headersSent) return;
+    res.writeHead(200, headers);
     const digest = createHash("sha256");
     let offset = 0;
     for (;;) {

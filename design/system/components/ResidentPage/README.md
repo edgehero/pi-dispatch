@@ -11,7 +11,7 @@ A resident's page (`/fleet/resident?name=`) with its **living page** first: what
   - its tables, its lists folded and its text, in its own order; an item linked only for a repository its entry reads, a run only where it exists.
 - **What it gets** (`p-lp-gets`), one line per kind as a run's Loaded card: its image and where it runs (with its lease, and who holds it where that is elsewhere), its models with each one's input rate and its keys by name (more than two models folded, as *5 decision models and 1 chat model on openrouter*), what it reaches (with a grant found not holding or a proxy no check could read), what it reads, its exchange, its pages.
 - **Segments** (`p-lp-segments`): started, lasted, why it ended, settled. How a segment settles is said once, under the table.
-- **Pages** (`p-lp-pages`, #1162): the files it keeps in `/pages`, each with its time and size, opened through the console: an HTML page with scripts, forms and loads blocked where the console's host sets `PI_ARTIFACTS_RENDER_HTML=1`, as text otherwise; *None kept* where its host keeps no file.
+- **Pages** (`p-lp-pages`, #1162): the files it keeps in `/pages`, each with its time and size, opened inside the console (ArtifactPage, #1192): an HTML page in a sealed frame, drawn as a page where the console's host sets `PI_ARTIFACTS_RENDER_HTML=1` and its own scripts running only with `PI_ARTIFACTS_SCRIPTS=1` too, as text otherwise; *None kept* where its host keeps no file.
 - **More** (`p-lp-more`): the lifecycle feed, its entry and its audit, folded.
 
 **Panels.** `p-rd-tabs`, `p-lp-status`, `p-lp-page`, `p-lp-segments`, `p-lp-gets`, `p-lp-pages`, `p-lp-more`.

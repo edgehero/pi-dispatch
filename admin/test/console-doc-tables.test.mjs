@@ -145,6 +145,13 @@ test("docs/console.md's table of the Artifacts card's states: one row per ARTIFA
   for (const [state, says, todo] of rows) assert.ok(says.length > 0 && todo.length > 0, `${state} says what it means and what to do`);
 });
 
+test("docs/console.md's table of a kept file's page states: one row per ARTIFACT_PAGE_STATES member, in order, each saying what to do (issue #1192)", async () => {
+  const { ARTIFACT_PAGE_STATES } = await import("../src/console/panels/artifact.mjs");
+  const rows = tableRows(read("docs/console.md"), "| State | The page says | What to do |");
+  assert.deepEqual(rows.map(([state]) => state), ARTIFACT_PAGE_STATES.map((state) => `\`${state}\``));
+  for (const [state, says, todo] of rows) assert.ok(says.length > 0 && todo.length > 0, `${state} says what it means and what to do`);
+});
+
 test("docs/console.md's table of the Loaded card's top lines: one row per LOADED_STATES member, in order, each saying what to do", () => {
   const rows = tableRows(read("docs/console.md"), "| State | The top line says | What to do |");
   assert.deepEqual(rows.map(([state]) => state), LOADED_STATES.map((state) => `\`${state}\``));
