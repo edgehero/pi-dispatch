@@ -349,6 +349,31 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.5.2: kept pages inside the console and pinned to Overview, failed tool calls with their arguments, and pi 1.8.0
+
+5.5.2 ships everything since 5.5.1. It brings no new triggers file, job data or record version, but pi 1.8.0 drops
+models from its catalog and the job image, the worker and the console move together, so read this before you upgrade.
+Follow [the normal order](#the-order): the job image first, then every worker, then every receiver and the poller, then
+the console.
+
+- **Check the models you name.** pi 1.8.0's catalog drops 97 models, among them `anthropic/claude-sonnet-4-5` and
+  Google Vertex's `gemini-2.5-flash`, `gemini-2.5-flash-lite` and `gemini-2.5-pro` (#1204). A trigger, a resident,
+  `PI_MODEL` or `PI_ALLOWED_MODELS` that names one is refused before its job starts (`model-unknown`), and
+  `pi-dispatch doctor` of 5.5.2 names each. Move it to a model the catalog lists, or define it in the overlay's
+  `models.json`. A chat completions image model there with `"api": "openrouter-images"` needs
+  `"openrouter-chat-images"`.
+- **The job image moves with the worker.** Both run pi 1.8.0 (#1204). Only this release's image notes the skills a run
+  used (#1201) and gives a resident `pin_page` and `unpin_page` (#1192): build each resident's image again from it. A
+  worker of 5.5.1 admits a job naming a dropped model that the new image then refuses.
+- **Reinstall every receiver after the workers.** Its dependency range moves to `^5.5.2`.
+- **The console moves with the worker** for a failed tool call drawn with what it asked for and a run's last ten failed
+  calls (#1201), and for Overview's Pinned row (#1192). A console of 5.5.1 draws no pins and each tool result on its own.
+- **Check `PI_ARTIFACTS_RENDER_HTML` in the deployment's `.env`.** The console now reads it, and the new
+  `PI_ARTIFACTS_SCRIPTS`, from there (#1192): a line written there did nothing before. With `PI_ARTIFACTS_SCRIPTS`
+  unset, a kept page only changes where it opens.
+
+Each part's stored-state changes and mixed-version notes are in [5.5.2](#552) below.
+
 ## 5.5.1: a resident's pages, living page and questions, named choices, and six models
 
 5.5.1 ships everything since 5.5.0. Its number is a patch number, but it brings a new triggers file version (15), a
@@ -500,7 +525,9 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a kept page inside the console, its scripts sealed, its buttons, and pins (#1192)
+### 5.5.2
+
+#### A kept page inside the console, its scripts sealed, its buttons, and pins (#1192)
 
 A run's text file and a resident's page now open inside the console, at `/artifact`, in a frame the console never draws
 into; the Artifacts and Pages cards link there. A new console setting, `PI_ARTIFACTS_SCRIPTS=1` beside
@@ -520,7 +547,7 @@ Pinned row: up to 8 kept files and pages, pinned by an operator, an agent (`disp
 | Console settings | New `PI_ARTIFACTS_SCRIPTS`, unset by default; with it unset a page only changes where it opens. `PI_ARTIFACTS_SCRIPTS=1` without `PI_ARTIFACTS_RENDER_HTML=1` stops the console at start. Both are read from the deployment's `.env` now. |
 | Mixed versions | Release the job image, the worker and the console together. A console of an earlier release ignores the new setting, opens a file as before and draws no pins. A worker of an earlier release keeps a resident's `pins.json` as a page and pins nothing; a job image of an earlier release gives a resident no pin tools. |
 
-### Unreleased: a failed tool call shown with what it asked for, and the skills a run used (#1201)
+#### A failed tool call shown with what it asked for, and the skills a run used (#1201)
 
 The run page draws a tool's result inside the call it answers, by a token of pi's call id the live stream now carries,
 so a failed call opens with its arguments above its error; a call's short line opens it, and a long call or result
@@ -536,7 +563,7 @@ custom session entry, so an operator's Loaded card and a project's What its runs
 | Run records | UNCHANGED, checked: the record keeps its count of failed calls and no word of them. |
 | Mixed versions | Release the job image, the worker and the console together. A worker of an earlier release writes no call tokens (each result is drawn on its own, as before) and no `run:tools:` key. A job image of an earlier release notes no skill, so its runs' Used line says "not known". |
 
-### Unreleased: pi 1.8.0 (#1204)
+#### pi 1.8.0 (#1204)
 
 Jobs, the worker and the console run on pi 1.8.0. What moves for an operator:
 
