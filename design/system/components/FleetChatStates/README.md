@@ -1,0 +1,28 @@
+The fleet chat as a resident with the console side, its states, what it never does, and who may chat.
+
+**How a person uses it.**
+- **As a resident.** Its chip as on Overview's Residents card and the Residents tab, then one line each: what it runs on (an AI SDK `HarnessAgent` with the pi harness), the console side (the model login made at setup and an agent console token, made at each start and withdrawn before each stop), what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.
+- **Fleet paused.** The banner the chat page shows when the fleet switch stopped it.
+- **What it never does**, one line each.
+- **Who may chat**: operators; viewers get no chat; an agent token is refused.
+- **How the fleet chat reads**: running, fleet paused, day hold spent, stopped, starting, entry refused, no model login yet, and a login that expired.
+
+**Panels.** `p-chat-as-resident`, `p-chat-paused`, `p-chat-never`, `p-chat-who`, `p-chat-states`.
+
+**The server provides.** The resident's entry and status as for any resident, plus its side and whether its console token is current; the fleet switch; the loader's refusal for an entry that pairs the console side with a forge token.
+
+**Why it works this way.** A resident holds one kind of credential. The console side is a third kind, so the fleet chat never holds a forge token or a key that jobs use, and the loader refuses an entry that tries.
+
+**Decided** (Rob, 2 Dec):
+- The chat is built on an AI library, the AI SDK's `HarnessAgent`, with the pi harness under it: the same pi as every job.
+- Setup starts with one model login, which opens the chat. The chat helps with setup, and later with questions and setups.
+
+**Assumed until decided** (#1191's questions):
+1. It reads everything an operator reads (suggestion b). Once run text, a kept file or a question's words enter a conversation, every write in that conversation needs a person's confirm.
+2. Operators only. A viewer gets no chat.
+3. It acts only while a person is in the chat; nothing on a schedule.
+4. One per deployment, held by one worker under a lease, as a resident is.
+5. Residents: pause, resume and restart only. No resident entry is added or changed.
+6. The fleet switch stops it like every resident; a person resumes the fleet from the console.
+
+**Fixture note.** fleet-chat, mini1, its model, day hold, spend, uptime and beat are sample data.
