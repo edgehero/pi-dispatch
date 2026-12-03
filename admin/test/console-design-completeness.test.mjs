@@ -30,6 +30,10 @@ const OUTSIDE_LEDGERS = Object.freeze({
   DispatcherScreen: "Proposed by #776; grew from #735, outside #751.",
   ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
   ModelPoolChecks: "Proposed by #1108: the Models page's pool check lines; its ledger arrives when it is built.",
+  OverviewPins: "Proposed by #1192: Overview's Pinned row; its ledger arrives when it is built.",
+  ArtifactPage: "Proposed by #1192: a kept page inside the console in a sealed frame; its ledger arrives when it is built.",
+  ArtifactButtonPreview: "Proposed by #1192: a page's button opening the console's own preview; its ledger arrives when it is built.",
+  ArtifactStates: "Proposed by #1192: pinning, the frame's states and the message list; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
