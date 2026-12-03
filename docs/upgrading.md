@@ -500,6 +500,22 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a failed tool call shown with what it asked for, and the skills a run used (#1201)
+
+The run page draws a tool's result inside the call it answers, by a token of pi's call id the live stream now carries,
+so a failed call opens with its arguments above its error; a call's short line opens it, and a long call or result
+keeps its end. Once a run's transcript has expired, its last ten failed tool calls stay on its page for as long as the
+run is listed, kept beside the record in a new key. The job's runner notes each skill whose file the agent read as a
+custom session entry, so an operator's Loaded card and a project's What its runs load say which skills its runs used.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | New `run:tools:<id>`: JSON (`v`, `failed`, `calls`, `skills`, `skillsReported`), a run's newest ten failed tool calls (each at most 1 KiB) and the skills it used, written at an attempt's end with the run mirror's lifetime (`PI_LOG_RETENTION_DAYS`, at most 92 days), while the live transcript is on. It is a display: losing it loses those lines and nothing else. |
+| `run:live:<id>` | Tool entries gain `call`, a call `line`, a result `ms`; a long tool text keeps its head and its tail; the new kind `skill` carries `skill` and `tier`. A console of an earlier release ignores the fields and draws a `skill` entry as a note. |
+| Session file | The runner appends custom entries (`pi-dispatch-skill`, `pi-dispatch-skills`) that pi never sends to the model. A resumed session from an earlier image simply has none. |
+| Run records | UNCHANGED, checked: the record keeps its count of failed calls and no word of them. |
+| Mixed versions | Release the job image, the worker and the console together. A worker of an earlier release writes no call tokens (each result is drawn on its own, as before) and no `run:tools:` key. A job image of an earlier release notes no skill, so its runs' Used line says "not known". |
+
 ### 5.5.1
 
 #### A console page closes its live stream as it leaves (#1188)
