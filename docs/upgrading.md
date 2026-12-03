@@ -500,17 +500,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a kept page inside the console, its scripts sealed (#1192)
+### Unreleased: a kept page inside the console, its scripts sealed, and its buttons (#1192)
 
 A run's text file and a resident's page now open inside the console, at `/artifact`, in a frame the console never draws
 into; the Artifacts and Pages cards link there. A new console setting, `PI_ARTIFACTS_SCRIPTS=1` beside
 `PI_ARTIFACTS_RENDER_HTML=1`, runs an HTML page's own inline scripts in that frame, sealed twice. The console now reads
 both settings from the deployment's `.env`: `PI_ARTIFACTS_RENDER_HTML` written there did nothing before, since the
-console service loads no environment file, so check the line says what you want before you upgrade.
+console service loads no environment file, so check the line says what you want before you upgrade. A page's
+buttons can then go to a console page or open an action's own preview, which a person confirms.
 
 | Stored state | What changes and how to move it |
 |---|---|
 | Valkey keys, files, run records | Nothing changes. Nothing to move. |
+| Console audit log | A `write` row whose preview a kept page's button asked for carries `asked`, the page that asked. A console of an earlier release verifies such a row as it verifies any row: it reads past a key it does not judge. |
 | Console settings | New `PI_ARTIFACTS_SCRIPTS`, unset by default; with it unset a page only changes where it opens. `PI_ARTIFACTS_SCRIPTS=1` without `PI_ARTIFACTS_RENDER_HTML=1` stops the console at start. Both are read from the deployment's `.env` now. |
 | Mixed versions | The console alone. A console of an earlier release ignores the new setting and opens a file as before. |
 

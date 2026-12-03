@@ -2047,9 +2047,10 @@ test("the script's closed lists are written in from their one source each, never
   assert.deepEqual(named("note"), Object.keys(LIVE_NOTES).sort(), "each live note shown somewhere, and no other");
   assert.deepEqual(named("unnote"), ["retry", "stale"]);
   assert.deepEqual(named("mark"), Object.keys(LIVE_STATES).filter((k) => k !== "start").sort());
-  // The sign-in page goes where a reason is the console's own, and nowhere else.
+  // The sign-in page goes where a reason is the console's own, and nowhere else. Issue #1192: and a kept page's open,
+  // to a route the script builds itself from a closed list (`askOpenOf`), never one the page wrote.
   // Sign-out's only one is its 200's (issue #737): an unconfirmed sign-out stays on the page.
-  assert.deepEqual(CONSOLE_SCRIPT.match(/location\.assign\(.*?\);/g), ['location.assign(query.length ? "/login?" + query.join("&") : "/login");', 'location.assign(ownPage(r.body && r.body.next));', 'location.assign(ownPage(a.body && a.body.next));', 'location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");', 'location.assign("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', 'location.assign("/" + destination.search);']);
+  assert.deepEqual(CONSOLE_SCRIPT.match(/location\.assign\(.*?\);/g), ['location.assign(query.length ? "/login?" + query.join("&") : "/login");', 'location.assign(ownPage(r.body && r.body.next));', 'location.assign(ownPage(a.body && a.body.next));', 'location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");', 'location.assign("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', 'location.assign(shape.open);', 'location.assign("/" + destination.search);']);
   assert.match(CONSOLE_SCRIPT, /if \(r\.status === 200\) location\.assign\(r\.body && r\.body\.device === "unerased" \? "\/login\?ended=device-kept" : "\/login"\);\n\s+else unconfirmed\(\);\n\s+\}, unconfirmed\);/);
   // The signed-out sentence is said as text, in the slot's message line (slotSays), never as markup.
   assert.match(CONSOLE_SCRIPT, /function signedOut\(r\) \{[^]*?slotSays\(CONFIRM_SIGNED_OUT\);/);

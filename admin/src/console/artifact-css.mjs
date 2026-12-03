@@ -17,6 +17,9 @@ export const ARTIFACT_DESIGN_CSS = `
 .ap-strip { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; margin-bottom: var(--space-4); padding: 12px 16px; border-radius: var(--radius-md); background: var(--surface); font-size: 13px; line-height: 19px; }
 .ap-img { display: block; width: 100%; max-width: 240px; height: auto; }
 .ap-gone { padding: 10px 0; font-size: 13px; }
+.ap-ask { display: inline-flex; gap: 6px; align-items: flex-start; color: var(--attention-ink); }
+.ap-ask .ic { margin-top: 2px; flex: none; }
+.ap-ro { box-shadow: inset 0 0 0 1px var(--line-strong); }
 `;
 
 /**
@@ -28,6 +31,7 @@ const ARTIFACT_OWN_CSS = `
 .ap-frame__if { display: block; width: 100%; height: 72vh; min-height: 360px; border: 0; background: #fff; }
 .ap-img--page { max-width: 100%; }
 .ap-dl { display: inline-flex; align-items: center; gap: 6px; }
+[data-artifact-ask], [data-artifact-ask] + #confirm-slot { margin-bottom: var(--space-4); }
 `;
 
 export const ARTIFACT_CSS = `${ARTIFACT_DESIGN_CSS}${ARTIFACT_OWN_CSS}`;

@@ -1614,7 +1614,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         return;
       }
       if (typeof deps.fleet?.runById !== "function" || typeof deps.fleet?.artifacts !== "function") { data.artifactEntry = { state: "unread" }; return; }
-      const run = await runByIdOf(q.id);
+      // The host the query names is where the run's record may be when the fleet's mirror has let it go, as a run
+      // page's `historyHost` is (the Artifacts card names it in the link for a file another host keeps).
+      const run = await runByIdOf(q.id, { historyHost: q.host ?? null });
       if (!run?.record) { data.artifactEntry = { state: run?.missing === true ? "no-run" : "unread" }; return; }
       const got = await drawn(() => deps.fleet.artifacts(q.id, run.record, { within, ask: true }));
       // A run whose record holds no kept file has none to show; the host it ran on is the record's.

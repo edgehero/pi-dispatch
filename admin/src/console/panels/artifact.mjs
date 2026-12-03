@@ -31,12 +31,28 @@ const line = (tone, glyph, text) => html`<span class="ap-st tone-${tone}">${ui.i
  */
 export function artifactStrip(settings) {
   if (settings?.renderHtml === true && settings?.scripts === true) {
-    return html`<div class="ap-strip">${line("ok", "shield", "Runs sealed: no cookie, no console, nothing loaded or sent by address.")}<span class="muted">An HTML page's own scripts run here, in a frame with no origin of its own, so it can call nothing of the console's in your name.</span></div>`;
+    // Issue #1192: the count of messages the page sent that had no shape the console takes, filled by the browser
+    // script, which counts them for as long as the page is open (they are acted on never, and recorded nowhere else).
+    return html`<div class="ap-strip">${line("ok", "shield", "Runs sealed: no cookie, no console, nothing loaded or sent by address.")}<span class="muted">An HTML page's own scripts run here, in a frame with no origin of its own, so it can call nothing of the console's in your name. Its buttons can open a run, a resident, a trigger, a host or a console page, or ask for an action, which opens that action's own preview here.</span><span class="ap-st tone-attention" data-artifact-dropped hidden></span></div>`;
   }
   if (settings?.renderHtml === true) {
     return html`<div class="ap-strip">${line("idle", "info", "Drawn as a page with no scripts, forms or loads.")}<span class="muted">PI_ARTIFACTS_SCRIPTS=1 on this console's host would run an HTML page's own scripts here, sealed.</span></div>`;
   }
   return html`<div class="ap-strip">${line("idle", "info", "Shown as its text.")}<span class="muted">PI_ARTIFACTS_RENDER_HTML=1 on this console's host draws an HTML page as a page here.</span></div>`;
+}
+
+/** What a viewer reads when a page's button asks for an action: never sent. */
+export const ARTIFACT_ASK_VIEWER = "Only an operator can confirm this. Nothing was sent.";
+/** What an operator reads there on a read-only console (PI_CONSOLE_READ_ONLY=1): never sent either. */
+export const ARTIFACT_ASK_READ_ONLY = "This console is read-only, so nothing can be confirmed here. Nothing was sent.";
+
+/**
+ * The box a page's ask fills where this console draws no preview (issue #1192, the ArtifactStates card's "A viewer
+ * presses the same button"): hidden until the browser script fills what the page asked for, as text.
+ */
+function askedBox(view) {
+  const says = view.role === "operator" && view.readOnly ? ARTIFACT_ASK_READ_ONLY : ARTIFACT_ASK_VIEWER;
+  return html`<div class="confirm ap-ro" data-artifact-ask hidden><p class="confirm__h">${ui.icon("eye")}What the page asks for</p><p class="confirm__note" data-artifact-ask-what></p><p class="confirm__undo">${ui.icon("info", { size: "sm" })}<span>${says}</span></p><div class="confirm__act"><button class="btn btn--ghost" type="button" data-artifact-ask-close>Close</button></div></div>`;
 }
 
 /** Why another host's file cannot be shown now, by the reader's `why`. */
@@ -61,8 +77,10 @@ export function artifactPanel(view) {
   if (e.state === "elsewhere") return gone(elsewhereText(e.host, e.why));
   const host = e.remote ? e.host : null;
   if (e.type === "text/plain") {
-    const frame = html`<div class="ap-frame"><p class="ap-frame__l">${ui.icon("shield", { size: "sm" })}<span><b class="code">${e.name}</b> · its own look, in a sealed frame</span></p><div class="ap-frame__in"><iframe class="ap-frame__if" src="${artifactFrameHref(subject, e.name, host)}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${e.name}" data-artifact-frame></iframe></div></div>`;
-    return html`${artifactStrip(view.data?.artifactSettings)}${frame}`;
+    // `data-asked-by`: the page as `/api/artifact`'s query names it, which a preview its button opens carries (page-ask.mjs).
+    // `data-src`, not `src`: the console's script loads the frame once its message listener is attached (`loadFrames`).
+    const frame = html`<div class="ap-frame"><p class="ap-frame__l">${ui.icon("shield", { size: "sm" })}<span><b class="code">${e.name}</b> · its own look, in a sealed frame</span></p><div class="ap-frame__in"><iframe class="ap-frame__if" data-src="${artifactFrameHref(subject, e.name, host)}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${e.name}" data-artifact-frame data-asked-by="${artifactFrameHref(subject, e.name, host).split("?")[1]}"></iframe></div></div>`;
+    return html`${artifactStrip(view.data?.artifactSettings)}${askedBox(view)}${frame}`;
   }
   if (e.type.startsWith("image/")) return ui.card({ body: html`<img class="ap-img ap-img--page" src="${artifactFileHref(subject, e.name, host)}" alt="${e.name}">` });
   return ui.card({ body: html`<p class="ap-gone">${line("idle", "info", "Neither text nor an image, so it is not drawn here: Download gives the file.")}</p>` });

@@ -6994,3 +6994,65 @@ test("Run after (issue #1126): a person's preview hands the judged date to the p
     assert.equal(asked[0].after, undefined, `${name}: no field, no date`);
   }
 });
+
+// ---- issue #1192: a kept page's ask --------------------------------------------------------------------------------
+
+test("a kept page's ask: the preview names the page first and keeps it on the ticket, the confirm's audit row says it; malformed, an agent's and a setup action's are refused; without the header nothing changes (#1192)", async () => {
+  const { ASKED_BY_HEADER, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_MALFORMED, PAGE_ASK_SETUP_REFUSAL } = await import("../src/console/page-ask.mjs");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const { paths } = deployment();
+  const c = await start({ paths });
+  const asked = "resident=triage&name=decisions.html&host=mini2";
+  const p = await c.post("/api/act/setting-set/preview", { key: "maxTurns", value: "40" }, { cookie: c.op, [ASKED_BY_HEADER]: asked });
+  assert.equal(p.status, 200, p.text);
+  const bar = confirmHtml(p.json());
+  assert.ok(bar.includes('<ul class="confirm__list"><li><span class="ap-ask">'), "the page is the bar's first line");
+  assert.ok(bar.includes(`Asked by <b>decisions.html</b>, ${esc("triage's page on mini2")}. The page chose what this does: check it is what you mean.`), bar);
+  const done = await c.confirm("setting-set", p.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome, lastWrite(c).asked], ["setting-set", "ok", "decisions.html, triage's page on mini2"]);
+  // The same preview without the header: no line, and no `asked` on its row.
+  const plain = await c.both("setting-set", { key: "maxTurns", value: "41" });
+  assert.ok(!plain.preview.html.includes("ap-ask"));
+  assert.equal(plain.confirm.status, 200);
+  assert.equal(lastWrite(c).asked, undefined);
+  // Malformed: refused before the action's own preview, nothing issued.
+  for (const bad of ["", "name=a.html", "id=gh-1&resident=triage&name=a.html", "id=gh 1&name=a", "id=gh-1&name=../a", "resident=pi-x&name=a", "id=gh-1&name=a&host=a b", "id=gh-1&name=a&x=1", `id=${"g".repeat(600)}&name=a`]) {
+    const r = await c.post("/api/act/setting-set/preview", { key: "maxTurns", value: "42" }, { cookie: c.op, [ASKED_BY_HEADER]: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.match(r.json().error, new RegExp(PAGE_ASK_MALFORMED.slice(0, 40).replace(/[()]/g, "\\$&")));
+  }
+  // A setup action is never a page's to ask for, and is not on the browser's list either.
+  const setup = await c.post("/api/act/setup-provider-key/preview", { provider: "anthropic", value: "x" }, { cookie: c.op, [ASKED_BY_HEADER]: asked });
+  assert.equal(setup.status, 403, setup.text);
+  assert.equal(setup.json().error, PAGE_ASK_SETUP_REFUSAL);
+  assert.ok(PAGE_ASKABLE_ACTIONS.length > 40 && PAGE_ASKABLE_ACTIONS.every((n) => !n.startsWith("setup-")) && PAGE_ASKABLE_ACTIONS.includes("rerun") && PAGE_ASKABLE_ACTIONS.includes("question-answer"));
+  // An agent token opens no kept page, so no page of its can ask; refused before the action's own preview.
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const byAgent = await c.post("/api/act/setting-set/preview", { key: "maxTurns", value: "43" }, { cookie: agent, [ASKED_BY_HEADER]: asked });
+  assert.equal(byAgent.status, 403, byAgent.text);
+  assert.equal(byAgent.json().error, PAGE_ASK_AGENT_REFUSAL);
+});
+
+test("askedByOf: the page as /api/artifact's own query, held to its rules, and the words the bar and the audit say (#1192)", async () => {
+  const { askedByOf, PAGE_ASK_MALFORMED } = await import("../src/console/page-ask.mjs");
+  assert.equal(askedByOf(undefined), null);
+  assert.deepEqual(askedByOf("id=gh-9575%3Ar2&name=report.html"), { id: "gh-9575:r2", name: "report.html", host: null, text: "report.html, gh-9575:r2's file" });
+  assert.deepEqual(askedByOf("resident=triage&name=decisions.html&host=mini2"), { resident: "triage", name: "decisions.html", host: "mini2", text: "decisions.html, triage's page on mini2" });
+  for (const bad of [42, "", "id=a&id=b&name=x", "id=a&name=x&name=y", "id=a&name=x&host=h&host=g", "id=a&name=.x"]) assert.deepEqual(askedByOf(bad), { refusal: PAGE_ASK_MALFORMED }, String(bad));
+});
+
+test("a bulk write a kept page asked for says so on every row, as a single write's rows do (#1192)", async () => {
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { paths } = deployment();
+  const held = [{ jobId: "gh-h1", label: "jira" }, { jobId: "gh-h2", label: "jira" }];
+  const rm = { ...RM, cancelHeldJob: async ({ jobId }) => ({ ok: true, jobId, attemptsMade: 0 }) };
+  const c = await start({ paths, a: { fleet: { snapshot: async () => ({ held: { rows: held } }) }, rm } });
+  const p = await c.post("/api/act/cancel-all-held/preview", {}, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
+  assert.equal(p.status, 200, p.text);
+  const done = await c.confirm("cancel-all-held", p.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  const rows = c.audit.rows.filter((r) => r.action === "write" && r.kind === "held-cancel-all");
+  assert.ok(rows.length >= 2, JSON.stringify(c.audit.rows.map((r) => r.kind)));
+  for (const row of rows) assert.equal(row.asked, "report.html, gh-9575's file on mini1", row.target);
+});

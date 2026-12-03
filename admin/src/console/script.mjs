@@ -200,7 +200,11 @@ import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
  * would be Node's own (its `fetch` reaches the network).
  */
 import { PR_ACTIONS } from "@edgehero/pi-dispatch/triggers";
-import { CONFIG_FIX_ACTIONS } from "./actions.mjs";
+import { CONFIG_FIX_ACTIONS, PAGE_ASKABLE_ACTIONS } from "./actions.mjs";
+import { ASKED_BY_HEADER } from "./page-ask.mjs";
+import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
+import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
+import { RUN_ID_RE } from "../read-model.mjs";
 import { FIT_JS } from "../graph-html.mjs";
 import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
@@ -342,11 +346,13 @@ export const CONSOLE_SCRIPT = `"use strict";
   var pagePerson = typeof pageName === "string" && typeof pageRole === "string" ? pageName + "." + pageRole : null;
   // What an event stream's URL ends with to say the page's person (an EventSource can send no header), or nothing.
   var personQuery = pagePerson === null ? "" : "&" + PERSON_PARAM + "=" + encodeURIComponent(pagePerson);
-  // A JSON post; \`mine\` sends the page's person with it (a preview or a confirm, made on the session's behalf).
-  function post(path, body, mine, signal) {
+  // A JSON post; \`mine\` sends the page's person with it (a preview or a confirm, made on the session's behalf), and
+  // \`asked\` the kept page whose button asked for it (issue #1192, \`page-ask.mjs\`).
+  function post(path, body, mine, signal, asked) {
     if (typeof fetch !== "function") return Promise.reject(new Error("this browser cannot send a request"));
     var headers = { "content-type": "application/json" };
     if (mine && pagePerson !== null) headers[PERSON_HEADER] = pagePerson;
+    if (typeof asked === "string" && asked !== "") headers[${JSON.stringify(ASKED_BY_HEADER)}] = asked;
     return fetch(path, {
       method: "POST",
       credentials: "same-origin",
@@ -1306,6 +1312,9 @@ ${FIT_JS}
   var slotLabel = "";
   var slotTicket = null;
   var slotBody = null;
+  // Issue #1192: the kept page's ask the slot holds ({ frame, action, body }), else null: Try again and Preview again
+  // ask as the page did, never as a form (the frame is no form), and with the page named again.
+  var slotAsk = null;
   var slotPreviewController = null;
   function abortSetupPreview() {
     if (slotPreviewController) slotPreviewController.abort();
@@ -1494,7 +1503,9 @@ ${FIT_JS}
     for (var at = anchor.parentElement; at; at = at.parentElement) if (typeof at.hasAttribute === "function" && at.hasAttribute("data-slot-after")) anchor = at;
     return anchor;
   }
-  function openSlot(form, action, label, opener) {
+  // \`at\`, where given (issue #1192: a kept page's ask, above its frame), is where the slot goes in place of
+  // \`slotAnchor\`'s place, so it is there before it is brought into view and focused.
+  function openSlot(form, action, label, opener, at) {
     abortSetupPreview();
     cancelSetupTicket();
     forgetSetupInvitation();
@@ -1504,7 +1515,7 @@ ${FIT_JS}
     var title = inSlot("[data-slot-title]");
     if (title) title.textContent = "Previewing: " + label;
     slotDisable("[data-confirm]", true);
-    var anchor = slotAnchor(form);
+    var anchor = at || slotAnchor(form);
     if (typeof anchor.after === "function") anchor.after(slot);
     slot.hidden = false;
     slotInView();
@@ -1518,6 +1529,7 @@ ${FIT_JS}
     slotAction = action;
     slotLabel = label;
     slotTicket = null;
+    slotAsk = null;
     slotEnded = null;
     // The slot moved on from another panel: that one is no longer held by it.
     if (was && was !== slotOwner) release();
@@ -1586,6 +1598,7 @@ ${FIT_JS}
     slotFind = null;
     slotAction = null;
     slotTicket = null;
+    slotAsk = null;
     slotEnded = null;
     // The held panels first: the release decides whether the button is still in the page, or which one replaced it.
     release();
@@ -1740,7 +1753,7 @@ ${FIT_JS}
     var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-confirm], [data-cancel], [data-close], [data-again], [data-reload]") : null;
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
-    else if (t.hasAttribute("data-again")) { if (slotForm) preview(slotForm, slotAction, slotLabel, slotOpener); }
+    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotAction, slotLabel, slotOpener); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else location.reload(); } }
     else closeSlot();
   });
@@ -1810,6 +1823,7 @@ ${FIT_JS}
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
       try { foldBars(el); } catch (e) { /* the swapped panel's filters stay shown */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
+      try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
     });
     if (keep) keepFocus(el, keep);
   }
@@ -2259,6 +2273,143 @@ ${FIT_JS}
     var action = form.getAttribute("data-action") || "";
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
     preview(form, action, submitText(form, ev), submitterOf(form, ev));
+  });
+  // ---- a kept page's buttons (issue #1192, the ArtifactButtonPreview and ArtifactStates cards) ----
+  // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
+  // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A
+  // message of one of two closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
+  // is ever posted back:
+  //   - {open, id}: go to a run, a resident, a trigger (by its index), a host, or one of the console's pages;
+  //   - {action, body}: open that action's own preview, as a form would, naming the page in the request
+  //     (ASKED_BY_HEADER). Confirm is ready a second after the bar arrives, so a click meant for the page cannot land
+  //     on it as the layout moves, and one ask is open at a time. A viewer, or a read-only console, has no slot: the
+  //     page's box says what it asked for and that nothing was sent.
+  var ASKABLE = ${JSON.stringify(PAGE_ASKABLE_ACTIONS)};
+  var OPEN_PAGES = ${JSON.stringify({ overview: "/", runs: "/runs", parked: "/parked", fleet: "/fleet", spend: "/insights", triggers: "/triggers", models: "/models" })};
+  var ASK_RUN_RE = new RegExp(${JSON.stringify(RUN_ID_RE.source)});
+  var ASK_RESIDENT_RE = new RegExp(${JSON.stringify(RESIDENT_NAME_RE.source)});
+  var ASK_HOST_RE = new RegExp(${JSON.stringify(WORKER_NAME_RE.source)});
+  var askDropped = 0;
+  function askFrameOf(source) {
+    if (!source || typeof document.querySelectorAll !== "function") return null;
+    var frames = document.querySelectorAll("iframe[data-artifact-frame]");
+    for (var i = 0; i < frames.length; i++) if (frames[i].contentWindow === source) return frames[i];
+    return null;
+  }
+  function askPlain(o) {
+    return o !== null && typeof o === "object" && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
+  }
+  // Where an open goes, or null for one this console does not take.
+  function askOpenOf(d) {
+    var id = d.id;
+    if (d.open === "run" && typeof id === "string" && ASK_RUN_RE.test(id)) return "/run?id=" + encodeURIComponent(id);
+    // A resident's name by the worker's whole rule (\`residentNameProblem\`): its pattern, no "--" and no "pi-".
+    if (d.open === "resident" && typeof id === "string" && ASK_RESIDENT_RE.test(id) && id.indexOf("--") < 0 && id.indexOf("pi-") < 0) return "/fleet/resident?name=" + encodeURIComponent(id);
+    if (d.open === "trigger" && typeof id === "number" && id >= 0 && id < 1000000 && Math.floor(id) === id) return "/config/trigger?index=" + id;
+    if (d.open === "host" && typeof id === "string" && ASK_HOST_RE.test(id)) return "/fleet/host?name=" + encodeURIComponent(id);
+    if (d.open === "page" && typeof id === "string" && Object.prototype.hasOwnProperty.call(OPEN_PAGES, id)) return OPEN_PAGES[id];
+    return null;
+  }
+  // The message's shape, \`{ open }\` or \`{ action, body }\`, or null: a plain object of at most 4 KiB as JSON and exactly
+  // one shape's keys.
+  function askShape(d) {
+    var text;
+    try { text = JSON.stringify(d); } catch (e) { return null; }
+    if (typeof text !== "string" || text.length > 4096 || !askPlain(d)) return null;
+    var keys = Object.keys(d).sort().join(",");
+    if (keys === "id,open") {
+      var to = askOpenOf(d);
+      return to === null ? null : { open: to };
+    }
+    if (keys === "action,body" && typeof d.action === "string" && ASKABLE.indexOf(d.action) >= 0 && askPlain(d.body)) return { action: d.action, body: d.body };
+    return null;
+  }
+  function askDrop() {
+    askDropped += 1;
+    var said = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-artifact-dropped]") : [];
+    for (var i = 0; i < said.length; i++) {
+      said[i].textContent = askDropped + (askDropped === 1 ? " message" : " messages") + " from this page dropped, never acted on: no shape the console takes, or an ask while another was open.";
+      said[i].hidden = false;
+    }
+  }
+  // A viewer's, or a read-only console's: what the page asked for, in the page's box, and that nothing was sent.
+  function askSays(frame, action, body) {
+    var panel = typeof frame.closest === "function" ? frame.closest("section[data-panel]") : null;
+    var box = panel ? panel.querySelector("[data-artifact-ask]") : null;
+    var what = box ? box.querySelector("[data-artifact-ask-what]") : null;
+    if (!box || !what) return;
+    var shown = JSON.stringify(body);
+    what.textContent = action + (shown === "{}" ? "" : " with " + (shown.length > 300 ? shown.slice(0, 300) + "..." : shown));
+    box.hidden = false;
+  }
+  // Confirm is armed a second after the bar arrives, and then only once the pointer is not over the slot: the bar is drawn
+  // above the frame and pushes the page down, so a pointer that was clicking in the page may now rest on Confirm. A
+  // pointer over it at the second arms it when it leaves; a keyboard reaches Confirm by Tab once armed.
+  function askArm(mine) {
+    if (mine !== slotGen || slotTicket === null) return;
+    var over = false;
+    try { over = typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
+    if (!over) return slotDisable("[data-confirm]", false);
+    var left = function () {
+      slot.removeEventListener("pointerleave", left);
+      if (mine === slotGen && slotTicket !== null) slotDisable("[data-confirm]", false);
+    };
+    slot.addEventListener("pointerleave", left);
+  }
+  function askAction(frame, action, body, again) {
+    if (!slot) return askSays(frame, action, body);
+    if (!again && !slot.hidden) return askDrop();
+    var asked = frame.getAttribute("data-asked-by") || "";
+    // Above the page, as the card draws it, not after a frame most of a screen tall: the box the page's own panel keeps
+    // for its ask is right above the frame. A kept file's page is never swapped by the stream, so the slot may sit inside
+    // its panel there.
+    var panel = typeof frame.closest === "function" ? frame.closest("section[data-panel]") : null;
+    var above = panel ? panel.querySelector("[data-artifact-ask]") : null;
+    var mine = openSlot(frame, action, action, null, above);
+    slotAsk = { frame: frame, action: action, body: body };
+    post("/api/act/" + action + "/preview", body, true, undefined, asked).then(function (r) {
+      if (mine !== slotGen) return;
+      var b = r.body || {};
+      if (signedOut(r)) return;
+      if (typeof b.html === "string") {
+        answerBar(b);
+        if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
+          slotTicket = b.ticket;
+          startCountdown();
+          slotDisable("[data-confirm]", true);
+          setTimeout(function () { askArm(mine); }, 1000);
+        }
+        return;
+      }
+      slotSays(r.ok ? "The console answered with no preview to show; nothing was changed." : errorOf(r));
+    }, function () {
+      if (mine === slotGen) slotSays("The console could not be reached, so nothing was previewed or changed.");
+    });
+  }
+  if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
+    window.addEventListener("message", function (e) {
+      var frame = askFrameOf(e && e.source);
+      if (!frame) return;
+      var shape = askShape(e.data);
+      if (shape === null) return askDrop();
+      if (shape.open) return location.assign(shape.open);
+      askAction(frame, shape.action, shape.body);
+    });
+  }
+  // A kept page's frame is drawn with its address in data-src, and loaded here, once the listener above is attached.
+  // console.js is deferred, so a frame drawn with its address could load and post before the listener exists: its
+  // first messages were then lost, never counted, while a later one was acted on. A panel swapped in loads its own.
+  function loadFrames(root) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    var frames = root.querySelectorAll("iframe[data-artifact-frame][data-src]");
+    for (var i = 0; i < frames.length; i++) if (!frames[i].getAttribute("src")) frames[i].setAttribute("src", frames[i].getAttribute("data-src"));
+  }
+  try { loadFrames(document); } catch (e) { /* a frame not loaded shows nothing, and Open and Download still work */ }
+  document.addEventListener("click", function (e) {
+    var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-artifact-ask-close]") : null;
+    if (!t) return;
+    var box = t.closest("[data-artifact-ask]");
+    if (box) box.hidden = true;
   });
   // The hypothetical checker never submits a navigation or a paid action. Its one markup sink accepts only the
   // server's rendered answer; descriptions and transport failures stay in controls or text nodes.

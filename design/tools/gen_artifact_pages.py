@@ -370,7 +370,7 @@ README = {
 - On decisions.html, Queue a fix (marked) posts `{{"action": "question-answer", "body": {{"questionId": "…", "generation": 1, "decision": "choice", "choice": "fix"}}}}`.
 - The console checks the message's shape, and that it names an action that is not a setup one, then opens that action's own preview above the page, as on triage's page. The preview's own checks decide the rest.
 - **The preview names the page that asked**, in the attention colour, and says the page chose the answer, so the person checks it is the one they mean.
-- **Confirm** is ready a second after the preview opens, so a click meant for the page cannot land on it. It sends the answer to triage's read-only /inbox, audited as `question-answer` with the page that asked (`asked`). Cancel sends nothing.
+- **Confirm** is ready a second after the preview opens, and only once the pointer is off the bar, so a click meant for the page cannot land on it. It sends the answer to triage's read-only /inbox, audited as `question-answer` with the page that asked (`asked`). Cancel sends nothing.
 - One ask at a time: while a page's preview is open, another ask from a page is dropped and counted.
 
 **Panels.** `p-artifact-ask` over the page.
