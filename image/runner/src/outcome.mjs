@@ -538,6 +538,32 @@ export function capExitMessage(outcome) {
 }
 
 /**
+ * The native finish reasons pi-ai 1.7.0 read as a clean stop on an OpenRouter turn (utils/openrouter-finish-reason.js,
+ * CLEAN_STOP_NATIVE_REASONS), lowercase. pi 1.8.0 dropped the list (issue #1204): it turns an OpenRouter `stop` with no
+ * visible output into a retryable error only for MALFORMED_RESPONSE, and leaves every other empty stop a `stop`, with
+ * OpenRouter's native reason in `rawStopReason` as "stop.<native>". Some upstreams report a failure that way (Gemini's
+ * OTHER, DeepSeek's insufficient_system_resource, both left out of this list on purpose), so such a turn would end a
+ * job as completed with no answer. A missing clean reason here costs a retried job; a missing failure reason would end
+ * a job as completed, so the list stays an allowlist, as pi's was.
+ */
+export const OPENROUTER_CLEAN_STOPS = Object.freeze(["stop", "end_turn", "stop_sequence", "eos", "complete", "completed", "pause_turn", "compaction", "end_of_stream"]);
+
+/**
+ * An OpenRouter turn that stopped with no visible output (no text, no tool call; reasoning does not count) and a native
+ * reason that is not a clean stop: what pi 1.7.0 made a retryable error. Read off `rawStopReason`, which on
+ * openai-completions only pi's OpenRouter native reason writes in the "stop.<native>" form. Returns the native reason, or
+ * null.
+ */
+export function openRouterEmptyStop(terminal) {
+	if (terminal?.api !== "openai-completions" || typeof terminal.rawStopReason !== "string") return null;
+	const native = /^stop\.(.+)$/s.exec(terminal.rawStopReason)?.[1];
+	if (native === undefined || OPENROUTER_CLEAN_STOPS.includes(native.toLowerCase())) return null;
+	const content = Array.isArray(terminal.content) ? terminal.content : [];
+	const visible = content.some((block) => block?.type === "toolCall" || (block?.type === "text" && typeof block.text === "string" && block.text.trim().length > 0));
+	return visible ? null : native;
+}
+
+/**
  * Map the terminal assistant message's stopReason to an exit code.
  *
  * `session.prompt()` returns Promise<void>, so there is nothing to inspect; the message
@@ -592,7 +618,16 @@ export function classifyStopReason(terminal, isRetryable = null, measured = null
 			// branch would hide it entirely. Succeed loudly.
 			return { code: EXIT_COMPLETED, reason: "length", truncated: true };
 
-		case "stop":
+		case "stop": {
+			// pi 1.8.0's quiet OpenRouter empty stop (issue #1204): retryable, as pi 1.7.0 made it. The native reason is
+			// named only when it is a plain word; it is the provider's text.
+			const native = openRouterEmptyStop(terminal);
+			if (native !== null) {
+				const named = /^[A-Za-z_]{1,64}$/.test(native) ? ` (native_finish_reason: ${native})` : "";
+				return { code: EXIT_INFRA, reason: "error", message: `OpenRouter returned an empty response${named}` };
+			}
+			return { code: EXIT_COMPLETED, reason: "stop" };
+		}
 		case "toolUse":
 			return { code: EXIT_COMPLETED, reason: terminal.stopReason };
 

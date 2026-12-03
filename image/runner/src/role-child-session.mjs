@@ -21,9 +21,24 @@
  * CLI child's, counted on the text of the child's answers, all of them, where the CLI child counts every byte of its JSON stdout.
  */
 import { createAgentSession, getAgentDir, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { openRouterEmptyStop } from "./outcome.mjs";
 
 /** The CLI child's stdout limit (model-roles.mjs `runRoleChild`), held here on the text the child answers with. */
 export const ROLE_CHILD_OUTPUT_LIMIT = 1048576;
+
+/**
+ * A finished child's result for the parent. A child stopped by the call's signal, or whose last answer ended in an error,
+ * did not finish its task, so the parent reads a failed result and a chain stops there. So does one whose last answer
+ * is an OpenRouter empty stop that is not a clean stop, which pi 1.7.0 made an error and pi 1.8.0 leaves a stop
+ * (issue #1204, outcome.mjs `openRouterEmptyStop`). A failure is told to the parent as failed, never with the error,
+ * which may carry a provider detail.
+ */
+export function roleChildResult({ last, failed = false, aborted = false, text = "" }) {
+	const errored = last?.stopReason === "error" || (last != null && openRouterEmptyStop(last) !== null);
+	const exitCode = failed || aborted || last == null || errored || last.stopReason === "aborted" ? 1 : 0;
+	const failure = exitCode !== 0 && (failed || errored);
+	return { exitCode, text: text || (failure ? "the subagent failed" : "the subagent returned no text") };
+}
 
 const textOf = (message) => (message.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
 
@@ -92,12 +107,7 @@ export function createRoleChildSessions({ modelRuntime, settingsManager, loader,
 			session.dispose();
 		}
 		if (limited) return { exitCode: 1, text: "the subagent exceeded its output limit" };
-		// A child stopped by the call's signal, or whose last answer ended in an error, did not finish its task, so the
-		// parent reads a failed result and a chain stops there.
-		const exitCode = failed || signal?.aborted || last === null || last.stopReason === "error" || last.stopReason === "aborted" ? 1 : 0;
-		// One that ended in an error is told to the parent as failed, never with the error, which may carry a provider detail.
-		const failure = exitCode !== 0 && (failed || last?.stopReason === "error");
-		return { exitCode, text: text || (failure ? "the subagent failed" : "the subagent returned no text") };
+		return roleChildResult({ last, failed, aborted: Boolean(signal?.aborted), text });
 	}
 	return { model, run };
 }
