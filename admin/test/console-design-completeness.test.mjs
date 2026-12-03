@@ -40,6 +40,12 @@ const OUTSIDE_LEDGERS = Object.freeze({
   FleetChatEngine: "Proposed by #1191: how the fleet chat is built on the AI SDK and pi; its ledger arrives when it is built.",
   FleetChatConfirm: "Proposed by #1191: the console's marks in a chat; its ledger arrives when it is built.",
   FleetChatStates: "Proposed by #1191: the fleet chat as a resident and its states; its ledger arrives when it is built.",
+  SetupLogin: "Proposed by #1193: setup's model login; its ledger arrives when it is built.",
+  SetupChat: "Proposed by #1193: setup with the fleet chat; its ledger arrives when it is built.",
+  SetupQuestions: "Proposed by #1193: setup without the chat, as forms; its ledger arrives when it is built.",
+  SetupReady: "Proposed by #1193: what is ready after setup; its ledger arrives when it is built.",
+  StarterGallery: "Proposed by #1193: the starters; its ledger arrives when it is built.",
+  StarterApply: "Proposed by #1193: applying a starter in one preview; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
