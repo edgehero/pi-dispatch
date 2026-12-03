@@ -532,6 +532,13 @@ Jobs, the worker and the console run on pi 1.8.0. What moves for an operator:
 - pi retries a few more provider errors on its own (Google `MALFORMED_RESPONSE`, Amazon Bedrock "Too many tokens",
   "upstream SSE stream failed"); each retry is a model call the job's cap counts. `opencode`'s default model is now
   `kimi-k3.1-pro`.
+- An OpenRouter turn that ends with no text and no tool call, on a native finish reason that is not a clean stop
+  (Gemini's `OTHER`, DeepSeek's `insufficient_system_resource`), ends its job as a retryable error, as with pi 1.7.0:
+  pi 1.8.0 itself now lets such a turn end quietly, and the runner keeps it from reading as a completed job.
+- pi 1.8.0's catalog prices `google/gemini-2.5-pro` like the Gemini Flash models ($0.75 and $3.75 per million tokens,
+  with no long-context tier), where pi 1.7.0 had $1.25 and $10 ($2.50 and $15 above 200k tokens). A job's cost cap
+  bounds and counts that model at the catalog's prices, so under a cap give it its price in the overlay's
+  `models.json`.
 - An overlay `mcp.json` may carry pi's `"$schema"`. A server with `protocol` is refused, and a server that only speaks
   MCP's stateless revision is refused when its job starts (`mcp-unavailable`), as with pi 1.7.0.
 

@@ -238,6 +238,17 @@ test("an in-process child runs on a copy of the job's settings with no packages 
 	}
 });
 
+test("issue #1204: a child whose last answer is an OpenRouter empty stop that is not a clean stop is a failed result", { skip }, async () => {
+	const { roleChildResult } = await import("../src/role-child-session.mjs");
+	const empty = (native) => ({ role: "assistant", api: "openai-completions", stopReason: "stop", rawStopReason: `stop.${native}`, content: [{ type: "thinking", thinking: "weighing it" }] });
+	assert.deepEqual(roleChildResult({ last: empty("OTHER") }), { exitCode: 1, text: "the subagent failed" });
+	assert.deepEqual(roleChildResult({ last: empty("end_turn") }), { exitCode: 0, text: "the subagent returned no text" }, "a clean empty stop is a finished child");
+	assert.deepEqual(roleChildResult({ last: { role: "assistant", stopReason: "stop", content: [] }, text: "ok" }), { exitCode: 0, text: "ok" });
+	assert.deepEqual(roleChildResult({ last: { role: "assistant", stopReason: "error", content: [] } }), { exitCode: 1, text: "the subagent failed" });
+	assert.deepEqual(roleChildResult({ last: null }), { exitCode: 1, text: "the subagent returned no text" });
+	assert.deepEqual(roleChildResult({ last: { role: "assistant", stopReason: "stop", content: [] }, aborted: true }), { exitCode: 1, text: "the subagent returned no text" });
+});
+
 test("an in-process child whose provider fails is a failed result that names no error, and the job goes on", { skip }, async () => {
 	const job = await smoke.subscriptionJob({ root: tempDir("pi-subscription-roles-error-"), agents: [{ name: "checker", description: "d", content: "c" }], answer: ({ who }) => { if (who === "child") throw new Error("PROVIDER-DETAIL"); return text("root"); } });
 	try {

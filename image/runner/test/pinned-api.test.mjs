@@ -1816,6 +1816,21 @@ test("issues #1119 and #1204: a job reaches pi's catalog image models on each im
 	}
 });
 
+test("issue #1204: pi leaves an OpenRouter empty stop a stop with its native reason in rawStopReason, which the runner reads", { skip }, async () => {
+	// The runner's openRouterEmptyStop (src/outcome.mjs) reads "stop.<native>" off rawStopReason and makes an empty stop
+	// whose native reason is not a clean stop retryable, as pi 1.7.0 did itself. Held here: the form pi writes, that only
+	// openai-completions writes it, and that pi itself still flags MALFORMED_RESPONSE alone. A pi that flags more, or
+	// writes another form, fails here and the runner's rule is read again.
+	const finish = nestedPiAi("utils", "openrouter-finish-reason.js");
+	assert.match(finish, /message\.rawStopReason = `\$\{finishReason\}\.\$\{nativeReason\}`;/, "the native reason's form in rawStopReason moved");
+	assert.match(piFunction(finish, "flagOpenRouterEmptyStop"), /if \(message\.stopReason !== "stop" \|\| nativeReason\.toLowerCase\(\) !== "malformed_response"\)\s*return;/, "pi flags other empty stops again: re-read whether the runner's rule still adds anything");
+	const apiDir = join(dirname(fileURLToPath(resolvePiAiCompat()[0].url)), "api");
+	const writers = readdirSync(apiDir).filter((name) => name.endsWith(".js") && /applyOpenRouterNativeFinishReason\(/.test(readFileSync(join(apiDir, name), "utf8"))).sort();
+	assert.deepEqual(writers, ["openai-completions.js"], "another api writes OpenRouter's native reason");
+	// What the runner calls visible output is what pi called it.
+	assert.match(piFunction(finish, "flagOpenRouterEmptyStop"), /block\.type === "toolCall" \|\| \(block\.type === "text" && block\.text\.trim\(\)\.length > 0\)/);
+});
+
 test("calculateCost: one table per call, the highest tier the input passes, and a 1h write at 2 x that table's input", { skip }, () => {
 	const models = nestedPiAi("models.js");
 	const fn = models.match(/export function calculateCost\(model, usage\) \{([\s\S]*?)\n\}/)?.[1] ?? "";

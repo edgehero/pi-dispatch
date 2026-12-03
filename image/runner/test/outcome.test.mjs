@@ -69,6 +69,28 @@ test("'can't fix' is a SUCCESS -- exit 0, never retried", () => {
 	assert.equal(classifyStopReason({ stopReason: "stop" }).code, EXIT_COMPLETED);
 });
 
+test("issue #1204: an OpenRouter empty stop whose native reason is not a clean stop is retryable, as pi 1.7.0 made it", () => {
+	const reasoningOnly = [{ type: "thinking", thinking: "weighing the change" }];
+	const stop = (native, content = reasoningOnly, extra = {}) => ({ role: "assistant", api: "openai-completions", provider: "openrouter", stopReason: "stop", rawStopReason: `stop.${native}`, content, ...extra });
+	for (const native of ["OTHER", "insufficient_system_resource"]) {
+		assert.deepEqual(classifyStopReason(stop(native)), { code: EXIT_INFRA, reason: "error", message: `OpenRouter returned an empty response (native_finish_reason: ${native})` }, native);
+		assert.equal(classifyStopReason(stop(native, [])).code, EXIT_INFRA, `${native}: no content at all`);
+		assert.equal(classifyStopReason(stop(native, [{ type: "text", text: "  \n" }])).code, EXIT_INFRA, `${native}: blank text is no output`);
+	}
+	// A clean native reason, in any case, ends quietly: Claude's empty end_turn after a tool result is a finished turn.
+	for (const native of ["STOP", "end_turn", "Stop_Sequence", "eos", "complete", "completed", "pause_turn", "compaction", "end_of_stream"]) {
+		assert.deepEqual(classifyStopReason(stop(native)), { code: EXIT_COMPLETED, reason: "stop" }, native);
+	}
+	// Visible output is an answer, whatever the native reason.
+	assert.equal(classifyStopReason(stop("OTHER", [{ type: "text", text: "done" }])).code, EXIT_COMPLETED);
+	assert.equal(classifyStopReason(stop("OTHER", [{ type: "toolCall", id: "c", name: "read", arguments: {} }])).code, EXIT_COMPLETED);
+	// Only openai-completions writes OpenRouter's native reason in this form; no rawStopReason is a plain stop.
+	assert.equal(classifyStopReason(stop("OTHER", reasoningOnly, { api: "openai-responses" })).code, EXIT_COMPLETED);
+	assert.equal(classifyStopReason({ role: "assistant", api: "openai-completions", stopReason: "stop", content: [] }).code, EXIT_COMPLETED);
+	// The provider's text is named only as a plain word.
+	assert.equal(classifyStopReason(stop("weird reason; with words")).message, "OpenRouter returned an empty response");
+});
+
 test("'length' exits 0 but is flagged truncated -- not hidden by a default branch", () => {
 	const outcome = classifyStopReason({ stopReason: "length" });
 	assert.equal(outcome.code, EXIT_COMPLETED);
