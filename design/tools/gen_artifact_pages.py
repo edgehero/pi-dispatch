@@ -2,9 +2,11 @@
 let its buttons lead into pi-dispatch through the console's own previews.
 
 A kept page is written by a job or a resident, and its words can come from anyone who can open an issue. So its
-scripts run in a frame with no origin of its own (`sandbox="allow-scripts"`, never `allow-same-origin`): no cookie, no
-storage, no address to send to. A button on it can only post one message from a closed list; the console then goes
+scripts run sealed twice: in a frame with no origin of its own (`sandbox="allow-scripts"`, never `allow-same-origin`),
+and under the file's own `sandbox allow-scripts` policy, so it is sealed even opened by itself. No cookie, no storage,
+nothing loaded or sent by address. A button on it can only post a message of a closed shape; the console then goes
 somewhere, or opens that action's own preview for the signed-in person to confirm. The page never confirms anything.
+The owner's answers to the issue's questions (2026-12-03) are in DECIDED.
 
 Four cards:
 - OverviewPins: Overview with a Pinned row: a resident's page in a frame, an image, a text file, and a pin whose file
@@ -30,9 +32,9 @@ def line(tone, glyph, text):
     return f'<span class="ap-st tone-{tone}">{sm(glyph)}<span>{text}</span></span>'
 
 
-SCRIPTS = "PI_ARTIFACTS_SCRIPTS"     # assumed name of the new setting (#1192, question 2)
-LIMIT = 8                            # assumed pin limit
-SEALED = "Runs sealed: no cookies, no network, no forms"
+SCRIPTS = "PI_ARTIFACTS_SCRIPTS"     # the new setting (#1192, question 2)
+LIMIT = 8                            # the pin limit, shared by people, agents and residents (question 1)
+SEALED = "Runs sealed: no cookie, no console, nothing loaded or sent by address"
 
 # ---------------------------------------------------------------- the page triage keeps: decisions.html
 HOURS = [("09", 2), ("10", 3), ("11", 1), ("12", 4), ("13", 3), ("14", 5), ("15", 0)]
@@ -101,15 +103,15 @@ def pins(viewer=False):
     items = [
         pin("folder", "decisions.html", "triage's page, mini2",
             frame(decisions_page(small=True), "decisions.html", height=150, label=False),
-            f"Follows its latest copy: updated {utc(TODAY, '15:30')}. Pinned by ops.", viewer=viewer),
+            f"Follows its latest copy: updated {utc(TODAY, '15:30')}. Pinned by triage itself.", viewer=viewer),
         pin("folder", "after.png", "gh-9575's file, mini1", THUMB, "Kept until 2 Dec, 15:12 UTC. Pinned by ops.", viewer=viewer),
         pin("folder", "e2e-report.txt", "gh-9575's file, mini1",
-            '<pre class="ap-txt">' + "\n".join(E(t) for t in TEXT) + '</pre>', "First 4 lines. Cleaned of the job's secrets.", viewer=viewer),
+            '<pre class="ap-txt">' + "\n".join(E(t) for t in TEXT) + '</pre>', "Its text, in the sealed frame. Pinned by an agent, ops-bot.", viewer=viewer),
         pin("folder", "report.html", "gh-40a1's file, mini1",
             f'<p class="ap-gone">{line("idle", "info", "No longer kept: mini1 removed it after its retention.")}</p>',
             "The pin stays until someone unpins it.", tone="idle", act=False, viewer=viewer),
     ]
-    sub = f"{len(items)} of {LIMIT}, the same on every console" + ("" if viewer else ", pinned by operators")
+    sub = f"{len(items)} of {LIMIT}, the same on every console"
     return card("Pinned", f'<ul class="ap-pins">{"".join(items)}</ul>', sub=sub, id_="p-ov-pins")
 
 
@@ -157,7 +159,7 @@ def button_preview():
 PIN_PREVIEW = confirm("safe", "Pin decisions.html to Overview", [
     "<b>Every console shows it</b>, to every operator and viewer, until someone unpins it.",
     "It follows triage&#39;s latest copy of decisions.html. Its scripts run in the sealed frame, 150px high.",
-    f"5 of {LIMIT} pins. Audited as <b>artifact-pin</b>.",
+    f"5 of {LIMIT} pins, shared by people, agents and residents. Audited as <b>artifact-pin</b>.",
 ], "Unpin it from Overview", "Confirm: pin it")
 UNPIN_PREVIEW = confirm("safe", "Unpin report.html", [
     "It leaves Overview on every console. The file itself is not touched: mini1 already removed it.",
@@ -167,22 +169,23 @@ UNPIN_PREVIEW = confirm("safe", "Unpin report.html", [
 FRAME_STATES = [
     ("ok", "shield", "Scripts on", f"{code(SCRIPTS + '=1')}: the page runs in the sealed frame, as above."),
     ("idle", "info", "Scripts off", f"{code('PI_ARTIFACTS_RENDER_HTML=1')} alone: drawn as a page with no scripts, as today. A pin shows it still."),
-    ("idle", "info", "HTML off", "Neither setting: it opens as text, and a pin shows its first lines."),
+    ("idle", "info", "HTML off", "Neither setting: it opens as text, in the frame on its page and in a pin."),
     ("idle", "clock", "No longer kept", "The host removed it after its retention. The pin says so until someone unpins it."),
-    ("attention", "attention", "Host not answering", "mini2 did not answer in time. The pin keeps its place and says when it last drew."),
-    ("attention", "attention", "Messages dropped", "3 messages from this page were not on the list since 15:30 UTC. Counted, never acted on."),
+    ("attention", "attention", "Host not answering", "mini2 did not answer in time. The pin keeps its place and says so; the next draw asks again."),
+    ("attention", "attention", "Messages dropped", "3 messages from this page had no shape the console takes while it was open. Counted in this browser, never acted on."),
 ]
 
 MESSAGES = [
     ('{"open": "run", "id": "gh-03a9"}', "Goes to the run's page."),
     ('{"open": "resident", "id": "labeler"}', "Goes to the resident's page."),
-    ('{"open": "trigger", "row": 3}', "Goes to the trigger's page."),
+    ('{"open": "trigger", "id": 2}', "Goes to the trigger's page, by its index."),
     ('{"open": "host", "id": "mini2"}', "Goes to the host on Fleet."),
     ('{"open": "page", "id": "spend"}', "Goes to a console page: overview, runs, parked, fleet, spend, triggers or models."),
-    ('{"action": "rerun", "body": {"id": "gh-03a9"}}', "Opens Re-run's preview, priced, as on the run's page."),
-    ('{"action": "question-answer", "body": {...}}', "Opens the answer's preview, for a question its own resident asked."),
-    ('{"action": "resident-pause", "body": {...}}', "Opens Pause's preview, for its own resident."),
-    ("Anything else", "Dropped and counted."),
+    ('{"action": "rerun", "body": {"jobId": "gh-03a9"}}', "Opens Re-run's preview, priced, as on the run's page."),
+    ('{"action": "question-answer", "body": {...}}', "Opens the answer's preview, as on the resident's page."),
+    ('{"action": "resident-pause", "body": {"name": "labeler"}}', "Opens Pause's preview."),
+    ('{"action": "<any other>", "body": {...}}', "Opens that action's own preview, with the body the page sent. Not a setup action: its preview starts a sign-in."),
+    ("Anything else", "Dropped and counted in this browser."),
 ]
 
 
@@ -209,14 +212,16 @@ def states_page():
         ("The frame", f'{code("sandbox=" + chr(34) + "allow-scripts" + chr(34))}, never {code("allow-same-origin")}: no cookie, no storage, no session'),
         ("Scripts and styles", "Inline only. Nothing loads by address"),
         ("Images", f"{code('data:')} only"),
-        ("Network", f"{code('connect-src')} none: it sends nothing anywhere"),
-        ("Forms and popups", "None"),
+        ("By address", f"Nothing: {code('connect-src')} none, no navigation away, no forms or popups"),
+        ("Opened by itself", "Still sealed: the file's own answer carries the sandbox"),
         ("Framed by", "The console only"),
+        ("Outside the policy", "WebRTC and DNS prefetch, which no policy closes: a page could tell a server it was opened, never anything of the console's"),
     ], 1)
     who = facts([
         ("Operator", "Sees pins, opens pages with their scripts, pins and unpins, and confirms what a button asks."),
         ("Viewer", "Sees pins and opens pages with their scripts. A button that asks for an action shows the preview with no Confirm."),
-        ("Agent token", "Reads each pin&#39;s name and where it points, never the file. Cannot pin."),
+        ("Agent token", "Reads each pin&#39;s name and where it points, never the file. Pins and unpins with its tools, audited."),
+        ("A resident", "Pins and unpins its own pages with its pin_page tool; its worker carries it out within a minute. A person&#39;s unpin holds for 7 days."),
     ], 1)
     left = (card("Pin", PIN_PREVIEW, sub="preview open", id_="p-artifact-pin")
             + card("Unpin", UNPIN_PREVIEW, sub="a file no longer kept", id_="p-artifact-unpin")
@@ -226,7 +231,7 @@ def states_page():
              + card("Who sees what", who, id_="p-artifact-who"))
     inner = (f'<div class="cols ap-two"><div class="stack">{left}</div><div class="stack">{right}</div></div>'
              + card("How a kept page reads", fs, flush=True, sub="in a pin and on its page", id_="p-artifact-states")
-             + card("What a page&#39;s button may send", ms, flush=True, sub="a closed list; the console decides", id_="p-artifact-messages"))
+             + card("What a page&#39;s button may send", ms, flush=True, sub="closed shapes; the console decides", id_="p-artifact-messages"))
     return shell("Fleet", inner, "Kept pages: states", sub="Pinning, the sealed frame, and what a page may ask the console.", back="triage")
 
 
@@ -305,35 +310,36 @@ CSS = COMMON_CSS + OVERVIEW_LOCAL_CSS + """
 }
 """
 
-ASSUMED = f"""**Assumed until decided** (#1192's questions):
-- Operators pin; a pin is fleet-wide, the same on every console, up to {LIMIT}.
+DECIDED = f"""**Decided** (#1192, the owner's answers, 2026-12-03):
+- Operators, fleet agents (their `dispatch_artifact_pin` tool) and residents (their `pin_page` tool, their own pages only) pin. A pin is fleet-wide, the same on every console, {LIMIT} in all.
 - Scripts are a separate setting, `{SCRIPTS}=1`, off by default; `PI_ARTIFACTS_RENDER_HTML=1` alone keeps today's policy.
-- A button may open a short list of actions: re-run, answer its own resident's question, pause its own resident.
+- A button may open any action's preview but a setup one; a person confirms, never the page.
 - A page's scripts run for a viewer too, since a viewer may open these files today; a viewer sees what a button asks for and cannot confirm it.
-- Files are served from the console's own address, in a frame with no origin of its own. A separate address for kept files (#1192, question 5) is not drawn."""
+- Files are served from the console's own address, sealed twice: the frame has no `allow-same-origin`, and the file's own answer carries `sandbox allow-scripts`."""
 
 README = {
-"OverviewPins": f"""Overview with a Pinned row: kept files and pages an operator pinned, so a resident's daily report or the latest screenshot is the first thing the console shows.
+"OverviewPins": f"""Overview with a Pinned row: kept files and pages pinned by an operator, an agent or a resident, so a resident's daily report or the latest screenshot is the first thing the console shows.
 
 **How a person uses it.**
 - **Pinned** sits under the four numbers and Residents. Each pin is a card with its name, whose it is and its host:
   - an HTML page in a frame 150px high, its scripts running sealed (a chart can be hovered there too), with Open for the full view;
   - an image, drawn small;
-  - text, its first lines;
+  - text, in the same sealed frame;
   - anything else, a download.
+- **Who pinned it** is under each pin: a person, an agent token by its name, or the resident itself.
 - **A resident's page** follows its latest copy. **A run's file** is that one file; once its host's retention removes it, the pin says *No longer kept* and stays until someone unpins it.
 - **Unpin** on each pin opens a preview (ArtifactStates). Pin sits beside Open in a run's Artifacts and a resident's Pages.
 - On a phone the pins stack, one per row.
 
 **Panels.** `p-needs`, `p-waiting`, `p-active`, `p-spend`, `p-ov-residents`, `p-ov-pins`.
 
-**The server provides.** The pins from Valkey (each a host, a run or resident, and a name), who pinned it and when, and per pin what its host keeps now: kind, size, updated time, first lines for text, or that it is no longer kept or the host did not answer.
+**The server provides.** The pins from Valkey (each a host, a run or resident, a name and its kind), who pinned it and when, 8 at most. The browser fetches each file itself: a page or text in the sealed frame, an image, or a download link. A file no longer kept, or a host that did not answer, says so inside its frame.
 
-**Who sees what.** Operators and viewers see the pins; only an operator sees Unpin. An agent reads each pin's name and where it points, never the file.
+**Who sees what.** Operators and viewers see the pins; only an operator sees Unpin. An agent reads each pin's name and where it points, never the file, and pins or unpins with its tools. A resident pins its own pages with its `pin_page` tool.
 
 **Why it works this way.** Pins are few and shared so Overview stays one page everyone reads the same way. The frame is the same sealed frame as ArtifactPage, at a fixed height, so a pin cannot push Overview around.
 
-{ASSUMED}
+{DECIDED}
 
 **Fixture note.** The four numbers and Residents are OverviewScreen's. decisions.html and its time are triage's page as on ResidentPage; after.png and e2e-report.txt are gh-9575's, as on RunEnded. report.html from gh-40a1, the text lines and who pinned are sample data.
 """,
@@ -341,63 +347,64 @@ README = {
 
 **How a person uses it.**
 - Open from a pin, a run's Artifacts or a resident's Pages. The title is the file's name; the line under it says whose it is, its host, when it was updated and its size. Back returns to the resident or run.
-- **The strip** says what the frame allows in one line: scripts run sealed, with no cookies, no network and no forms.
+- **The strip** says what the frame allows in one line: scripts run sealed, with no cookie, no console and nothing loaded or sent by address. It also counts the messages a page sent that had no shape the console takes.
 - **The page** runs its own scripts: here a chart with a hovered bar, tabs and a sortable table. It keeps its own look; the console draws nothing inside it.
-- **Its buttons** can only post a message from a closed list (ArtifactStates). Open run gh-03a9 goes to the run. Queue a fix asks for an answer to triage's question, and the console opens that action's own preview (ArtifactButtonPreview).
+- **Its buttons** can only post a message of a closed shape (ArtifactStates). Open run gh-03a9 goes to the run. Queue a fix asks for an answer to triage's question, and the console opens that action's own preview (ArtifactButtonPreview).
 - **Pin to Overview** opens the pin preview. **Download** gives the bare file.
 
 **Panels.** The title bar, the strip and the frame; the preview opens in `p-artifact-ask`.
 
-**The server provides.** The file from the host that keeps it, served for the frame with: scripts and styles inline only, `connect-src 'none'`, images from `data:` only, no forms or popups, and `frame-ancestors 'self'`. The page is `/artifact?resident=triage&name=decisions.html` or `/artifact?run=gh-9575&name=…`.
+**The server provides.** The file from the host that keeps it, at `/api/artifact/frame`, served with `sandbox allow-scripts`, scripts and styles inline only, `connect-src 'none'`, images from `data:` only, no forms, and `frame-ancestors 'self'`. The page is `/artifact?resident=triage&name=decisions.html` or `/artifact?id=gh-9575&name=…`.
 
 **Who sees what.** Operators and viewers open the page and its scripts run for both. An agent token cannot open it (#1177).
 
-**Why it works this way.** The page is written by a resident or a job, and its words can come from anyone who can open an issue. In a frame with `allow-scripts` and never `allow-same-origin` it runs as an opaque origin: no console cookie, no storage, no API call in the person's name, and nowhere to send what it read.
+**Why it works this way.** The page is written by a resident or a job, and its words can come from anyone who can open an issue. In a frame with `allow-scripts` and never `allow-same-origin`, and under its own `sandbox` policy, it runs as an opaque origin: no console cookie, no storage, no API call in the person's name, and nothing of the console's to send. Browsers leave WebRTC and DNS prefetch outside every policy, so a page could tell a server it was opened; it could send nothing its job could not.
 
-{ASSUMED}
+{DECIDED}
 
 **Fixture note.** decisions.html, its size and time are triage's page as on ResidentPage. Its contents, the hourly counts and its look are sample data; the rows are triage's latest decisions from its living page.
 """,
 "ArtifactButtonPreview": f"""A button on a kept page asks for an action; the console opens that action's own preview, and the person confirms or not.
 
 **How a person uses it.**
-- On decisions.html, Queue a fix (marked) posts `{{"action": "question-answer", "body": {{"resident": "triage", "key": "api-140-route", "choice": "fix"}}}}`.
-- The console checks the message is on the list and the question is its own resident's, then opens the answer preview above the page, as on triage's page.
+- On decisions.html, Queue a fix (marked) posts `{{"action": "question-answer", "body": {{"questionId": "…", "generation": 1, "decision": "choice", "choice": "fix"}}}}`.
+- The console checks the message's shape, and that it names an action that is not a setup one, then opens that action's own preview above the page, as on triage's page. The preview's own checks decide the rest.
 - **The preview names the page that asked**, in the attention colour, and says the page chose the answer, so the person checks it is the one they mean.
-- **Confirm** sends the answer to triage's read-only /inbox, audited as `question-answer` with the page that asked. Cancel sends nothing.
+- **Confirm** is ready a second after the preview opens, so a click meant for the page cannot land on it. It sends the answer to triage's read-only /inbox, audited as `question-answer` with the page that asked (`asked`). Cancel sends nothing.
+- One ask at a time: while a page's preview is open, another ask from a page is dropped and counted.
 
 **Panels.** `p-artifact-ask` over the page.
 
-**The server provides.** The same preview and 5-minute ticket as the question's own answer form, plus the page's name for the audit line.
+**The server provides.** The same preview and 5-minute ticket as the question's own answer form, plus the asking page, named in the preview and kept for the audit line.
 
 **Who sees what.** An operator confirms. A viewer who presses the same button sees what it asks for, with no Confirm (ArtifactStates). An agent cannot open the page.
 
 **Why it works this way.** The page never confirms: it can only open a preview a person reads. A person-only action stays person-only, and the role of the person signed in decides, as everywhere else.
 
-{ASSUMED}
+{DECIDED}
 
-**Fixture note.** The question api-140-route and its choices are triage's, from `design/examples/resident-page.triage.json`, as on ResidentPage.
+**Fixture note.** The question api-140-route and its choices are triage's, from `design/examples/resident-page.triage.json`, as on ResidentPage. triage writes the question's id (a digest of its name and the key) and generation into its page.
 """,
 "ArtifactStates": f"""Every state around a kept page: pinning and unpinning, where Pin sits, what the frame allows, how a page reads in each setting, the messages a page may send, and who sees what.
 
 **How a person uses it.**
-- **Pin.** A preview: every console shows it, to every operator and viewer, until unpinned; a resident's page follows its latest copy; the count against the limit; audited as `artifact-pin`.
-- **Unpin.** A preview: it leaves Overview everywhere and the file is not touched; audited as `artifact-unpin`.
+- **Pin.** A preview: every console shows it, to every operator and viewer, until unpinned; a resident's page follows its latest copy; the count against the limit, shared by people, agents and residents; audited as `artifact-pin`.
+- **Unpin.** A preview: it leaves Overview everywhere and the file is not touched; audited as `artifact-unpin`. A person's unpin of a page its resident pinned holds it unpinned for 7 days.
 - **Where Pin sits.** Beside Open in a run's Artifacts and a resident's Pages; a pinned file says Pinned.
-- **What the frame allows.** One line each: the sandbox, inline scripts and styles, `data:` images, no network, no forms or popups, framed by the console only.
+- **What the frame allows.** One line each: the sandbox, inline scripts and styles, `data:` images, nothing by address, still sealed opened by itself, framed by the console only, and what no policy closes.
 - **A viewer presses the same button.** The preview reads *What the page asks for* and says only an operator can confirm; nothing was sent.
 - **How a kept page reads**: scripts on, scripts off (today's policy), HTML off (text), no longer kept, host not answering, messages dropped (counted, never acted on).
-- **What a page's button may send.** Five ways to go somewhere, three actions, and anything else dropped and counted.
+- **What a page's button may send.** Five ways to go somewhere, any action's preview but a setup one, and anything else dropped and counted.
 
 **Panels.** `p-artifact-pin`, `p-artifact-unpin`, `p-artifact-pin-where`, `p-artifact-frame`, `p-artifact-viewer`, `p-artifact-who`, `p-artifact-states`, `p-artifact-messages`.
 
-**The server provides.** The pins and the limit, the settings that decide how a page reads, each page's dropped-message count, and the previews' tickets.
+**The server provides.** The pins and the limit, the settings that decide how a page reads, and the previews' tickets. The dropped count is the browser's own, for as long as the page is open.
 
-**Who sees what.** Operator: pins, unpins and confirms. Viewer: sees pins, opens pages with their scripts, reads what a button asks. Agent token: reads each pin's name and where it points, never the file; cannot pin.
+**Who sees what.** Operator: pins, unpins and confirms. Viewer: sees pins, opens pages with their scripts, reads what a button asks. Agent token: reads each pin's name and where it points, never the file; pins and unpins with its tools. Resident: pins and unpins its own pages with its tools.
 
-**Why it works this way.** The list is closed so a page cannot reach anything the console did not decide to offer. Dropped messages are counted so an operator can see a page trying.
+**Why it works this way.** The shapes are closed so a page reaches only what the console decided to offer, and every action goes through the preview a person reads. Dropped messages are counted so a person can see a page trying.
 
-{ASSUMED}
+{DECIDED}
 
 **Fixture note.** The files are as on OverviewPins. The dropped count, the time and the console pages in the list are sample data. Action names are the console's own: `rerun`, `question-answer`, `resident-pause`.
 """,
@@ -406,7 +413,7 @@ README = {
 if __name__ == "__main__":
     write("OverviewPins", card_marker("Overview", 1500, 1440, "Overview with a Pinned row: a resident's page in a sealed frame, an image, text, and a pin whose file is gone"),
           "Overview with pins", overview_pins(), CSS)
-    write("ArtifactPage", card_marker("Runs", 1100, 1440, "A kept HTML page inside the console: its scripts run in a sealed frame with no cookies, no network and no forms"),
+    write("ArtifactPage", card_marker("Runs", 1100, 1440, "A kept HTML page inside the console: its scripts run in a sealed frame with no cookie, no console and nothing by address"),
           "decisions.html", artifact_page(), CSS)
     write("ArtifactButtonPreview", card_marker("Runs", 1500, 1440, "A page's button asks for an answer; the console opens the answer's own preview, naming the page that asked"),
           "decisions.html asks", button_preview(), CSS)
