@@ -177,7 +177,7 @@ one key and one egress host:
   decision models and no chat model is a valid pool too; it has no session model.
 - List pinned ids. An alias such as `~perplexity/pplx-decider-latest` is admitted, but the model behind it moves when
   OpenRouter moves it, so a pool you compare in shadow mode stops comparing what you think it does.
-- A decision model OpenRouter added after the pinned pi 1.7.0 is not in pi's catalog, so it is refused
+- A decision model OpenRouter added after the pinned pi 1.8.0 is not in pi's catalog, so it is refused
   (`model-unknown`) until a pi-dispatch release moves pi past it. Defining it in your overlay's `models.json` does not
   make it a decision model: pi reads every overlay model as a chat model, so a decision call cannot reach it, and the
   entry takes it as a chat model (the first listed chat model is the session model). Leave it out of the pool until

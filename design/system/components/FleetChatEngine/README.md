@@ -5,7 +5,7 @@ How the fleet chat is built: an AI library on top, the pi harness underneath, an
   1. *Your browser*: the chat panel and page read the AI SDK UI message stream and draw its parts with the console's own components.
   2. *The console*: `POST /api/chat` signs the person in, checks the role, keeps each conversation's resume state, and turns an approval into the console's own preview and ticket.
   3. *The fleet chat resident*: an AI SDK `HarnessAgent` with `@ai-sdk/harness-pi`. Its tools are the console's tools, each with approval set from its mark; its skills are setup, starters, triggers and why a run failed; its model login is the one made at setup.
-  4. *pi*: `pi-coding-agent` 1.7.0, the same pi as every job, with `permissionMode` `allow-reads`.
+  4. *pi*: `pi-coding-agent` 1.8.0, the same pi as every job, with `permissionMode` `allow-reads`.
   5. *Its sandbox*: a pi-dispatch sandbox as pi's files and shell, holding the docs and skills read-only, with no secret and no network but the model's.
 - **Why this way**: the AI SDK on top, pi underneath, and the login first.
 - **Its tools**: each with what it does and its approval: none for a read, you confirm, you answer (buttons or a form in the chat), or a person only (not a tool).
