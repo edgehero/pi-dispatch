@@ -832,7 +832,7 @@ jobs:
           run_keyed() {
             printf '%s\n' "$key" | timeout 300 docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
               --pids-limit=512 "$@" -v "$JOB:/job:ro" \
-              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
               -e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin -e PI_JOB_ID=r596 \
               "$IMAGE_REF" 2>&1
           }
@@ -937,7 +937,7 @@ jobs:
         run: |
           run_runner() {
             docker run --rm --network none \
-              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 "$@" \
+              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 "$@" \
               "$IMAGE_REF" 2>&1
           }
           set +e
@@ -986,7 +986,7 @@ jobs:
           # runs differ only in NODE_USE_ENV_PROXY, so such a refusal would silence the armed run too and fail above.
           run_runner() {
             out=$(timeout 300 docker run --rm --network "$NET" -v "$JOB:/job:ro" \
-              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 \
+              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
               -e ANTHROPIC_API_KEY=sk-ant-not-a-real-key \
               -e HTTPS_PROXY="http://$PROXY:3128" -e HTTP_PROXY="http://$PROXY:3128" -e NO_PROXY=localhost,127.0.0.1 "$@" \
               "$IMAGE_REF" 2>&1) || true
@@ -1029,7 +1029,7 @@ jobs:
         run: |
           run_runner() {
             docker run --rm --network none \
-              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-sonnet-4-5-20250929 -e PI_MAX_TURNS=1 "$@" \
+              -e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 "$@" \
               "$IMAGE_REF" 2>&1
           }
           set +e

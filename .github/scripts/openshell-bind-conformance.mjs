@@ -71,7 +71,7 @@ const owned = await run("openshell", ["sandbox", "list", "--selector", `${OPENSH
 if (owned.code !== 0) refuse(`the gateway did not answer a listing: ${owned.stderr.trim().split("\n")[0]}`);
 if (JSON.parse(owned.stdout).sandboxes?.length > 0) refuse("sandboxes with this worker's owner label exist; stop the worker and delete them first");
 
-const JOB = { id: "conformance", kind: "github", repo: "edgehero/pi-dispatch-conformance", provider: "anthropic", model: "claude-sonnet-4-5-20250929", maxTurns: 1 };
+const JOB = { id: "conformance", kind: "github", repo: "edgehero/pi-dispatch-conformance", provider: "anthropic", model: "claude-opus-4-5-20251101", maxTurns: 1 };
 const POLICY_SOURCES = { readAllowlist: () => ["api.anthropic.com"], readEndpoints: () => [] };
 const output = new Map();
 const bundleFor = (mode, img, extra = {}) =>

@@ -3,19 +3,19 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { callCostBound, COST_WAIT, COST_WAIT_IDLE_MS, createCostGuard, createPolicyGuard, IMAGE_TOKEN_CEILINGS, PRICED_APIS, resolvePiAiCompat, WAIT_ABORTED_MESSAGE } from "../src/usage-meter.mjs";
 import { COST_CAP } from "../src/outcome.mjs";
-import { SONNET_4_5, GPT_5_4 } from "./helpers/catalog-models.mjs";
+import { OPUS_4_5, GPT_5_4 } from "./helpers/catalog-models.mjs";
 
 const context = { messages: [{ role: "user", content: "hello" }] };
 const call = (model, options = {}) => ({ method: "streamSimple", model, args: [context, options] });
 test("final serialized body growth is refused before the transport, using the same reservation", async () => {
-	const original = callCostBound("streamSimple", SONNET_4_5, context, { maxTokens: 100 }, {});
+	const original = callCostBound("streamSimple", OPUS_4_5, context, { maxTokens: 100 }, {});
 	const guard = createCostGuard({ capMicros: original + 1000, env: {} });
-	const request = call(SONNET_4_5, { maxTokens: 100, onPayload: (payload) => ({ ...payload, system: "x".repeat(100_000) }) });
+	const request = call(OPUS_4_5, { maxTokens: 100, onPayload: (payload) => ({ ...payload, system: "x".repeat(100_000) }) });
 	assert.equal(guard.admit(request), null);
 	let reason = null;
 	let sends = 0;
 	const options = guard.prepare({ ...request, stop: (value) => { reason = value; } })[1];
-	await assert.rejects(async () => { const body = await options.onPayload({ model: SONNET_4_5.id, max_tokens: 100, messages: [] }); JSON.stringify(body); sends += 1; });
+	await assert.rejects(async () => { const body = await options.onPayload({ model: OPUS_4_5.id, max_tokens: 100, messages: [] }); JSON.stringify(body); sends += 1; });
 	assert.equal(reason, COST_CAP);
 	assert.equal(sends, 0);
 	assert.equal(guard.spend().inflightMicros, original);
@@ -24,8 +24,8 @@ test("final serialized body growth is refused before the transport, using the sa
 	assert.equal(guard.spend().spentMicros, original);
 });
 test("concurrent final payload reservations include other calls and never charge a ticket twice", async () => {
-	const guard = createCostGuard({ capMicros: 300_000, env: {} });
-	const request = call(SONNET_4_5, { maxTokens: 100 });
+	const guard = createCostGuard({ capMicros: 500_000, env: {} });
+	const request = call(OPUS_4_5, { maxTokens: 100 });
 	assert.equal(guard.admit(request), null);
 	const first = guard.prepare({ ...request, stop() {} })[1];
 	let finish;
@@ -33,22 +33,22 @@ test("concurrent final payload reservations include other calls and never charge
 	assert.equal(guard.admit(request), null);
 	const second = guard.prepare({ ...request, stop() {} })[1];
 	guard.bind(new Promise(() => {}));
-	await first.onPayload({ model: SONNET_4_5.id, max_tokens: 100, system: "a".repeat(50_000) });
+	await first.onPayload({ model: OPUS_4_5.id, max_tokens: 100, system: "a".repeat(50_000) });
 	const held = guard.spend().inflightMicros;
-	await assert.rejects(() => second.onPayload({ model: SONNET_4_5.id, max_tokens: 100, system: "b".repeat(50_000) }));
+	await assert.rejects(() => second.onPayload({ model: OPUS_4_5.id, max_tokens: 100, system: "b".repeat(50_000) }));
 	assert.equal(guard.spend().inflightMicros, held);
 	finish({ usage: { input: 1, output: 2, cost: { total: 0.00002 } }, stopReason: "stop", content: [{ type: "text", text: "ok" }] });
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(guard.spend().spentMicros, 20);
 });
 test("model and caller hooks run before the final cost check; permitted JSON is the measured JSON", async () => {
-	const guard = createPolicyGuard({ maxCostMicros: 1_000_000, allowedModels: [{ provider: SONNET_4_5.provider, model: SONNET_4_5.id }], env: {} });
-	const request = call(SONNET_4_5, { maxTokens: 100, cacheRetention: "long", onPayload: (payload) => { payload.system = "retained hard rule"; } });
+	const guard = createPolicyGuard({ maxCostMicros: 1_000_000, allowedModels: [{ provider: OPUS_4_5.provider, model: OPUS_4_5.id }], env: {} });
+	const request = call(OPUS_4_5, { maxTokens: 100, cacheRetention: "long", onPayload: (payload) => { payload.system = "retained hard rule"; } });
 	assert.equal(guard.admit(request), null);
 	const options = guard.prepare({ ...request, stop() {} })[1];
-	const body = await options.onPayload({ model: SONNET_4_5.id, max_tokens: 100, messages: [] });
+	const body = await options.onPayload({ model: OPUS_4_5.id, max_tokens: 100, messages: [] });
 	assert.equal(JSON.parse(JSON.stringify(body)).system, "retained hard rule");
-	assert.ok(guard.spend().inflightMicros >= callCostBound("streamSimple", SONNET_4_5, context, request.args[1], {}, body));
+	assert.ok(guard.spend().inflightMicros >= callCostBound("streamSimple", OPUS_4_5, context, request.args[1], {}, body));
 });
 test("ChatGPT omitted output limit stays bounded by catalog maximum after final shaping", async () => {
 	const model = { ...GPT_5_4, baseUrl: "https://api.openai.com/v1" };
@@ -82,10 +82,10 @@ test("final sampling multiplicity and one-hour cache writes are bounded from the
 	assert.equal(guard.admit(request), null);
 	await assert.rejects(() => guard.prepare({ ...request, stop() {} })[1].onPayload({ model: model.id, max_tokens: 1, n: 100_000 }));
 	const cached = createCostGuard({ capMicros: 100_000, env: {} });
-	const cacheCall = call(SONNET_4_5, { maxTokens: 1, cacheRetention: "short" });
+	const cacheCall = call(OPUS_4_5, { maxTokens: 1, cacheRetention: "short" });
 	assert.equal(cached.admit(cacheCall), null);
-	const body = await cached.prepare({ ...cacheCall, stop() {} })[1].onPayload({ model: SONNET_4_5.id, max_tokens: 1, system: [{ type: "text", text: "cache", cache_control: { type: "ephemeral", ttl: "1h" } }] });
-	const expected = callCostBound("streamSimple", SONNET_4_5, context, { maxTokens: 1, cacheRetention: "long" }, {}, body);
+	const body = await cached.prepare({ ...cacheCall, stop() {} })[1].onPayload({ model: OPUS_4_5.id, max_tokens: 1, system: [{ type: "text", text: "cache", cache_control: { type: "ephemeral", ttl: "1h" } }] });
+	const expected = callCostBound("streamSimple", OPUS_4_5, context, { maxTokens: 1, cacheRetention: "long" }, {}, body);
 	assert.equal(cached.spend().inflightMicros, expected);
 });
 
@@ -198,29 +198,29 @@ test("issue #985: a final payload whose wait can no longer help is refused final
 });
 
 test("issue #985: any onPayload that throws withheld its request, so its settle is not counted costUnanswered; one that was sent and lost still is", { timeout: 10_000 }, async () => {
-	const original = callCostBound("streamSimple", SONNET_4_5, context, { maxTokens: 100 }, {});
+	const original = callCostBound("streamSimple", OPUS_4_5, context, { maxTokens: 100 }, {});
 	for (const [label, hook] of [["a refused final payload", (payload) => ({ ...payload, system: "x".repeat(100_000) })], ["a caller's hook that threw", () => {
 		throw new Error("hook refused");
 	}]]) {
 		const guard = createCostGuard({ capMicros: original + 1000, env: {} });
-		const request = call(SONNET_4_5, { maxTokens: 100, onPayload: hook });
+		const request = call(OPUS_4_5, { maxTokens: 100, onPayload: hook });
 		assert.equal(guard.admit(request), null);
 		const options = guard.prepare({ ...request, stop() {} })[1];
 		const provider = handStream();
 		guard.bind(provider.stream);
-		await assert.rejects(options.onPayload({ model: SONNET_4_5.id, max_tokens: 100, messages: [] }), label);
+		await assert.rejects(options.onPayload({ model: OPUS_4_5.id, max_tokens: 100, messages: [] }), label);
 		provider.end(neverSent);
 		await flush();
 		assert.equal(guard.snapshot().costUnanswered, 0, label);
 		assert.ok(guard.state.spent + guard.state.inflight <= original + 1000, label);
 	}
 	const guard = createCostGuard({ capMicros: original + 1000, env: {} });
-	const request = call(SONNET_4_5, { maxTokens: 100 });
+	const request = call(OPUS_4_5, { maxTokens: 100 });
 	assert.equal(guard.admit(request), null);
 	const options = guard.prepare({ ...request, stop() {} })[1];
 	const provider = handStream();
 	guard.bind(provider.stream);
-	await options.onPayload({ model: SONNET_4_5.id, max_tokens: 100, messages: [] });
+	await options.onPayload({ model: OPUS_4_5.id, max_tokens: 100, messages: [] });
 	provider.end({ ...neverSent, errorMessage: "429 rate limited" });
 	await flush();
 	assert.equal(guard.snapshot().costUnanswered, 1, "sent, then a 429: a provider may still bill it");
@@ -543,7 +543,7 @@ test("issue #985: a request already sent stays counted costUnanswered when a lat
 	// body was returned, it may have gone out, so a later throw does not withhold the call.
 	let calls = 0;
 	const guard = createCostGuard({ capMicros: 1_000_000, env: {} });
-	const request = call(SONNET_4_5, { maxTokens: 100, onPayload: (payload) => {
+	const request = call(OPUS_4_5, { maxTokens: 100, onPayload: (payload) => {
 		calls += 1;
 		if (calls === 2) throw new Error("hook refused the second body");
 		return payload;
@@ -552,8 +552,8 @@ test("issue #985: a request already sent stays counted costUnanswered when a lat
 	const options = guard.prepare({ ...request, stop() {} })[1];
 	const provider = handStream();
 	guard.bind(provider.stream);
-	await options.onPayload({ model: SONNET_4_5.id, max_tokens: 100, messages: [] });
-	await assert.rejects(options.onPayload({ model: SONNET_4_5.id, max_tokens: 100, messages: [] }), /second body/);
+	await options.onPayload({ model: OPUS_4_5.id, max_tokens: 100, messages: [] });
+	await assert.rejects(options.onPayload({ model: OPUS_4_5.id, max_tokens: 100, messages: [] }), /second body/);
 	provider.end(neverSent);
 	await flush();
 	assert.equal(guard.snapshot().costUnanswered, 1);
@@ -580,7 +580,7 @@ function forgedSignals(long = 100_000) {
 	return { swapped, lookalike };
 }
 /** What the guard hands on for `body` (or its refusal), and the body its bound read. */
-async function finalPayload(body, model = SONNET_4_5) {
+async function finalPayload(body, model = OPUS_4_5) {
 	let measured;
 	const guard = createCostGuard({ capMicros: 1_000_000, env: {}, bound: (...args) => {
 		if (args[5] !== undefined) measured = args[5];
@@ -598,7 +598,7 @@ async function finalPayload(body, model = SONNET_4_5) {
 }
 
 test("issue #1067: the final payload's copy reads values as JSON did, keeps google's signal at config.abortSignal only, copies bytes, and refuses what it cannot bound", async () => {
-	const base = { model: SONNET_4_5.id, max_tokens: 100, messages: [{ role: "user", content: "hi" }] };
+	const base = { model: OPUS_4_5.id, max_tokens: 100, messages: [{ role: "user", content: "hi" }] };
 	// Read as JSON reads them, so the body measured is the body sent: undefined keys left out, undefined array entries
 	// and numbers that are not finite sent as null. The bound measures the very object handed on, and its JSON is the
 	// old clone's.
@@ -680,11 +680,11 @@ test("issue #1067: the final payload's copy reads values as JSON did, keeps goog
 
 test("issue #1059: only mistral-conversations reads a camelCase maxTokens; on another api a hook's maxTokens beside max_tokens leaves the bound at max_tokens, the cap sent", async () => {
 	// anthropic-messages sends `max_tokens` and carries any other key as it is: a hook's `maxTokens: 10` caps nothing.
-	const body = { model: SONNET_4_5.id, max_tokens: 50_000, maxTokens: 10, messages: [{ role: "user", content: "hi" }] };
+	const body = { model: OPUS_4_5.id, max_tokens: 30_000, maxTokens: 10, messages: [{ role: "user", content: "hi" }] };
 	const outcome = await finalPayload(body);
 	assert.equal(outcome.refused, undefined);
-	assert.equal(outcome.guard.spend().inflightMicros, callCostBound("streamSimple", SONNET_4_5, context, { maxTokens: 50_000 }, {}, outcome.measured), "held at the max_tokens sent");
-	assert.ok(outcome.guard.spend().inflightMicros > callCostBound("streamSimple", SONNET_4_5, context, { maxTokens: 10 }, {}, outcome.measured));
+	assert.equal(outcome.guard.spend().inflightMicros, callCostBound("streamSimple", OPUS_4_5, context, { maxTokens: 30_000 }, {}, outcome.measured), "held at the max_tokens sent");
+	assert.ok(outcome.guard.spend().inflightMicros > callCostBound("streamSimple", OPUS_4_5, context, { maxTokens: 10 }, {}, outcome.measured));
 });
 
 // The tests below send real calls through pi-ai's own api modules, the copy the runner meters, over a stub transport

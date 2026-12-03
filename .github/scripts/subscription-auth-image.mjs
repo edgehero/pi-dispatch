@@ -16,9 +16,9 @@ const require = createRequire(import.meta.url);
 const stagedRoot = "/opt/pi-global/packages/auth";
 const profiles = [
 	{ provider: "openai", adapter: "openai-chatgpt", model: "gpt-4.1" },
-	{ provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", model: "claude-sonnet-4-5-20250929", artifact: "pi-anthropic-oauth-0.3.6.tar.gz" },
-	{ provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", model: "claude-sonnet-4-5-20250929", artifact: "pi-anthropic-oauth-0.3.11.tar.gz" },
-	{ provider: "anthropic", adapter: "@gotgenes/pi-anthropic-auth@3.4.3", model: "claude-sonnet-4-5-20250929", artifact: "gotgenes-pi-anthropic-auth-3.4.3.tar.gz" },
+	{ provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", model: "claude-opus-4-5-20251101", artifact: "pi-anthropic-oauth-0.3.6.tar.gz" },
+	{ provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", model: "claude-opus-4-5-20251101", artifact: "pi-anthropic-oauth-0.3.11.tar.gz" },
+	{ provider: "anthropic", adapter: "@gotgenes/pi-anthropic-auth@3.4.3", model: "claude-opus-4-5-20251101", artifact: "gotgenes-pi-anthropic-auth-3.4.3.tar.gz" },
 ];
 
 function packageRoot(entry) {

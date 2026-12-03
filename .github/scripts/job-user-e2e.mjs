@@ -170,7 +170,7 @@ const shellArgs = (prepared, name, user, script) => [
 	script,
 ];
 // The real runner, defined here because the SELinux control below runs it before section 5 does.
-const RUNNER_ENV = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5-20250929", PI_MAX_TURNS: "1" };
+const RUNNER_ENV = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-opus-4-5-20251101", PI_MAX_TURNS: "1" };
 const runner = (prepared, name, user) =>
 	docker(buildDockerRunArgs({ image, name, workspace: prepared.workspace, jobDir: prepared.jobDir, outboxDir: prepared.outboxDir, network: "none", user, env: user ? { ...RUNNER_ENV, HOME: CONTAINER_HOME } : RUNNER_ENV, relabel, workspaceOwned: owned(prepared) }));
 // Under SELinux the operator's folder needs the label the docs tell an operator to give it, which pi-dispatch never

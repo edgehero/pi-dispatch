@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CHILD_LEDGER_ROWS, CHILD_LEDGER_VERSION, childLedger, createCostGuard, createUsageMeter, foldChildLedgers, ledgerNotionalCounts, parseChildLedger } from "../src/usage-meter.mjs";
-import { GPT_6_1_CODEX, SONNET_4_5 } from "./helpers/catalog-models.mjs";
+import { GPT_6_1_CODEX, OPUS_4_5 } from "./helpers/catalog-models.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -17,7 +17,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 const NOTIONAL = new Set(["openai-codex"]);
 const SUBSCRIPTION = GPT_6_1_CODEX;
-const BILLED = SONNET_4_5;
+const BILLED = OPUS_4_5;
 const ctxOf = (model, extra = {}) => ({ sessionId: "root", provider: model.provider, modelId: model.id, model, forwarded: () => false, ...extra });
 const answer = (usage, extra = {}) => ({ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ok" }], usage, ...extra });
 const priced = (cost) => answer({ input: 1000, output: 200, cacheRead: 0, cacheWrite: 0, totalTokens: 1200, cost: { total: cost } });

@@ -320,7 +320,7 @@ test("dispatch_costs' what-if prices the runs of the tool's one clock, its sampl
   const logsDir = tempDir("pd-849-whatif-logs-");
   process.env.PI_LOGS_DIR = logsDir;
   const at = (ms) => new Date(ms).toISOString();
-  writeFileSync(join(logsDir, "w.json"), JSON.stringify({ jobId: "w", kind: "github", target: "acme/web#1", flow: "fix", model: "anthropic/claude-sonnet-4-5", startedAt: at(NOW - 120_000), endedAt: at(NOW - 60_000), outcome: "completed", tokens: { total: 1, cost: 0.4, boundExceeded: 0 }, usage: null }));
+  writeFileSync(join(logsDir, "w.json"), JSON.stringify({ jobId: "w", kind: "github", target: "acme/web#1", flow: "fix", model: "anthropic/claude-opus-4-5", startedAt: at(NOW - 120_000), endedAt: at(NOW - 60_000), outcome: "completed", tokens: { total: 1, cost: 0.4, boundExceeded: 0 }, usage: null }));
   tmpFile("settings.json", { maxCostUsd: "2" }, "PI_SETTINGS_FILE");
   tmpFile("scoped-limits.json", undefined, "PI_SCOPED_LIMITS_FILE");
   tmpFile("subscriptions.json", undefined, "PI_SUBSCRIPTIONS_FILE");
@@ -328,7 +328,7 @@ test("dispatch_costs' what-if prices the runs of the tool's one clock, its sampl
   process.env.VALKEY_URL = "not-a-url";
   try {
     indexMod._setCostsClockForTests(() => NOW);
-    const out = textOf(await toolByName("dispatch_costs").execute("id", { whatif: "anthropic/claude-sonnet-4-5", runs: "24h" }, undefined, undefined, undefined));
+    const out = textOf(await toolByName("dispatch_costs").execute("id", { whatif: "anthropic/claude-opus-4-5", runs: "24h" }, undefined, undefined, undefined));
     const set = out.whatif?.runSet;
     assert.ok(set, JSON.stringify(out.whatif));
     assert.equal(set.runs + set.excluded, 1, "the one record is in the sample and in the window");

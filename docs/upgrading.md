@@ -516,6 +516,31 @@ custom session entry, so an operator's Loaded card and a project's What its runs
 | Run records | UNCHANGED, checked: the record keeps its count of failed calls and no word of them. |
 | Mixed versions | Release the job image, the worker and the console together. A worker of an earlier release writes no call tokens (each result is drawn on its own, as before) and no `run:tools:` key. A job image of an earlier release notes no skill, so its runs' Used line says "not known". |
 
+### Unreleased: pi 1.8.0 (#1204)
+
+Jobs, the worker and the console run on pi 1.8.0. What moves for an operator:
+
+- pi's model catalog drops 97 models and adds 84. Among those dropped: `anthropic/claude-sonnet-4-5` and its dated id
+  `claude-sonnet-4-5-20250929`, Google Vertex's `gemini-2.5-flash`, `gemini-2.5-flash-lite` and `gemini-2.5-pro`, and
+  `opencode`'s `kimi-k2.7-code`. A trigger, a resident, `PI_MODEL` or `PI_ALLOWED_MODELS` that names one is refused
+  before its job starts (`model-unknown`), and `pi-dispatch doctor` names each. Move it to a model the catalog lists,
+  or define it in the overlay's `models.json`.
+- OpenRouter's chat completions image models moved to the api `openrouter-chat-images`, and `openrouter-images` now
+  means OpenRouter's `POST /images`. A job under a cost cap refuses every image call, as before.
+- Radius's decision and image models are in pi's catalog now. A resident or a decision rule that lists a Radius
+  decision model is refused as `model-unpriced` rather than `model-unknown`: its cost comes from Radius's server.
+- pi retries a few more provider errors on its own (Google `MALFORMED_RESPONSE`, Amazon Bedrock "Too many tokens",
+  "upstream SSE stream failed"); each retry is a model call the job's cap counts. `opencode`'s default model is now
+  `kimi-k3.1-pro`.
+- A server that only speaks MCP's stateless revision is refused when its job starts (`mcp-unavailable`), as with
+  pi 1.7.0.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys, run records, triggers file | UNCHANGED, checked. |
+| Overlay `models.json` | A chat completions image model with `"api": "openrouter-images"` needs `"openrouter-chat-images"`. pi moves the models it saved itself, not this file. |
+| Mixed versions | Release the job image, the worker and the console together, as for pi 1.7.0. A worker of an earlier release still knows the dropped models and admits a job the new job image then refuses as an unknown model. |
+
 ### 5.5.1
 
 #### A console page closes its live stream as it leaves (#1188)

@@ -193,14 +193,14 @@ test("the doctor floor keeps the runner's overhead, and stays a lower bound of t
 });
 
 test("PR #542's lab case: a $1 cap on the default model cannot admit its first call, and the line says so", () => {
-	const model = builtinModel("anthropic", "claude-sonnet-4-5-20250929");
-	// (8192 + 4096) x $3.75 (cache write) + 64,000 x $15, per million.
-	assert.equal(firstCallFloorMicros(model), 1_006_080);
-	const subjects = modelSubjects({ deployment: { provider: "anthropic", model: "claude-sonnet-4-5-20250929", maxCostUsd: "1" } });
+	const model = builtinModel("anthropic", "claude-opus-4-5-20251101");
+	// (8192 + 4096) x $6.25 (cache write) + 64,000 x $25, per million.
+	assert.equal(firstCallFloorMicros(model), 1_676_800);
+	const subjects = modelSubjects({ deployment: { provider: "anthropic", model: "claude-opus-4-5-20251101", maxCostUsd: "1" } });
 	const checks = costCapFitChecks(subjects, (ref) => boundModelOf(ref, { builtinModel }));
 	assert.equal(checks.length, 1);
 	assert.equal(checks[0].warn, true);
-	assert.match(checks[0].label, /anthropic\/claude-sonnet-4-5-20250929 \(the main model, so such a job makes no call at all\) needs at least \$1\.00608 a call under a \$1\.00 cap \(the deployment default\)/);
+	assert.match(checks[0].label, /anthropic\/claude-opus-4-5-20251101 \(the main model, so such a job makes no call at all\) needs at least \$1\.6768 a call under a \$1\.00 cap \(the deployment default\)/);
 });
 
 test("the cap check's boundary: a cap equal to the floor fits, one micro-dollar less does not", () => {
@@ -216,13 +216,13 @@ test("the cap check's boundary: a cap equal to the floor fits, one micro-dollar 
 test("a listed model is judged too, a trigger's own smaller cap applies, and one model under one cap is one item", () => {
 	const deployment = { provider: "anthropic", model: "claude-haiku-4-5", maxCostUsd: "50" };
 	const runs = [
-		{ label: 'cron "a"', models: ["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5-20250929"], provider: "anthropic", model: "claude-haiku-4-5", maxCostUsd: "1", secretNames: [] },
-		{ label: "label trigger #1", models: ["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5-20250929"], provider: "anthropic", model: "claude-haiku-4-5", maxCostUsd: "1", secretNames: [] },
+		{ label: 'cron "a"', models: ["anthropic/claude-haiku-4-5", "anthropic/claude-opus-4-5-20251101"], provider: "anthropic", model: "claude-haiku-4-5", maxCostUsd: "1", secretNames: [] },
+		{ label: "label trigger #1", models: ["anthropic/claude-haiku-4-5", "anthropic/claude-opus-4-5-20251101"], provider: "anthropic", model: "claude-haiku-4-5", maxCostUsd: "1", secretNames: [] },
 		{ label: "label trigger #2", secretNames: [] },
 	];
 	const checks = costCapFitChecks(modelSubjects({ runs, deployment }), (ref) => boundModelOf(ref, { builtinModel }));
 	assert.equal(checks.length, 1);
-	assert.match(checks[0].label, /anthropic\/claude-sonnet-4-5-20250929 needs at least \$1\.00608 a call under a \$1\.00 cap \(cron "a", label trigger #1\)/);
+	assert.match(checks[0].label, /anthropic\/claude-opus-4-5-20251101 needs at least \$1\.6768 a call under a \$1\.00 cap \(cron "a", label trigger #1\)/);
 	assert.ok(!/the main model/.test(checks[0].label), "the main model fits; the listed one does not");
 	assert.ok(!/label trigger #2/.test(checks[0].label), "the $50 deployment cap fits");
 });
@@ -242,12 +242,12 @@ test("the floor's model: builtin, a custom overlay model, and nothing when the o
 
 // ── doctor: an unknown model in the triggers file ────────────────────────────────────────────────────────
 
-const DEPLOY = { provider: "anthropic", model: "claude-sonnet-4-5-20250929", maxCostUsd: null };
+const DEPLOY = { provider: "anthropic", model: "claude-opus-4-5-20251101", maxCostUsd: null };
 
 test("an unknown model is named on every trigger kind, cron included, by the worker's own gate", () => {
 	const runs = [
 		{ label: 'cron "nightly"', provider: "openai", model: "gpt-9-turbo", secretNames: [] },
-		{ label: "label trigger #1", models: ["anthropic/claude-sonnet-4-5-20250929", "openai/gpt-4o"], secretNames: [] },
+		{ label: "label trigger #1", models: ["anthropic/claude-opus-4-5-20251101", "openai/gpt-4o"], secretNames: [] },
 		{ label: "issue trigger #2", model: "claude-sonnet-9", secretNames: [] },
 		{ label: "comment trigger #3", secretNames: [] },
 	];
@@ -295,13 +295,13 @@ test("a listed provider other than the main one needs run.secrets or a forwarded
 	assert.deepEqual(judge(run({ secretNames: ["OPENAI_API_KEY"] })), [], "bound by run.secrets");
 	assert.deepEqual(judge(run(), { forwarded: ["OPENAI_API_KEY"], env: { OPENAI_API_KEY: "k" } }), [], "forwarded and set");
 	assert.equal(judge(run(), { forwarded: ["OPENAI_API_KEY"], env: {} }).length, 1, "forwarded but unset forwards nothing");
-	assert.deepEqual(judge(run({ models: ["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5-20250929"] })), [], "the main provider's key is the worker's to resolve");
+	assert.deepEqual(judge(run({ models: ["anthropic/claude-haiku-4-5", "anthropic/claude-opus-4-5-20251101"] })), [], "the main provider's key is the worker's to resolve");
 	assert.deepEqual(judge(run({ models: ["anthropic/claude-haiku-4-5", "amazon-bedrock/x"] })), [], "a provider pi names no variable for is not judged");
 	assert.deepEqual(listedProviderCredentialChecks(modelSubjects({ runs: [], deployment: DEPLOY }), { candidatesOf }), [], "no list, nothing listed");
 });
 
 test("the deployment's own list is judged, and an overlay apiKey reference replaces pi's names", () => {
-	const subjects = modelSubjects({ runs: [], deployment: DEPLOY, envList: ["anthropic/claude-sonnet-4-5-20250929", "openai/gpt-4o", "ollama/qwen"] });
+	const subjects = modelSubjects({ runs: [], deployment: DEPLOY, envList: ["anthropic/claude-opus-4-5-20251101", "openai/gpt-4o", "ollama/qwen"] });
 	const overlay = { providers: { openai: { apiKey: "$TEAM_OPENAI" }, ollama: { apiKey: "$PI_DISPATCH_KEYLESS" } } };
 	const checks = listedProviderCredentialChecks(subjects, { candidatesOf, overlay });
 	assert.equal(checks.length, 1);
@@ -449,7 +449,7 @@ test("the deployment's own default model and PI_ALLOWED_MODELS are judged, since
 	const typo = unknownModelChecks(modelSubjects({ deployment: { ...DEPLOY, model: "claude-sonet-4-5" } }), checkModelsKnown, () => null);
 	assert.equal(typo.length, 1);
 	assert.match(typo[0].label, /^The deployment's default model .*anthropic\/claude-sonet-4-5 \(not-in-catalog\)/);
-	const listTypo = unknownModelChecks(modelSubjects({ deployment: DEPLOY, envList: ["anthropic/claude-sonnet-4-5-20250929", "openai/gpt-4oo"] }), checkModelsKnown, () => null);
+	const listTypo = unknownModelChecks(modelSubjects({ deployment: DEPLOY, envList: ["anthropic/claude-opus-4-5-20251101", "openai/gpt-4oo"] }), checkModelsKnown, () => null);
 	assert.match(listTypo[0].label, /openai\/gpt-4oo \(not-in-catalog\)/);
 	assert.deepEqual(unknownModelChecks(modelSubjects({ deployment: DEPLOY }), checkModelsKnown, () => null), [], "the default deployment is known");
 	// A broken overlay refuses the default model too, and the overlay lines say so: this line must not blame .env.

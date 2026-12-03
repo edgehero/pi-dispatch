@@ -127,7 +127,7 @@ test("the job's model runtime writes no catalog cache beside a read-only models.
 		const jobRefresh = await job.refresh({ allowNetwork: false });
 		assert.deepEqual([...jobRefresh.errors.keys()], [], "the job's runtime must not try to write a catalog cache anywhere");
 		assert.equal(job.getError(), undefined);
-		assert.ok(job.getModel("anthropic", "claude-sonnet-4-5-20250929"), "the overlay still applies and the builtin catalog still resolves");
+		assert.ok(job.getModel("anthropic", "claude-opus-4-5-20251101"), "the overlay still applies and the builtin catalog still resolves");
 		assert.deepEqual(readdirSync(readOnly), ["models.json"], "nothing written beside the overlay");
 		assert.deepEqual(jobModelRuntimeOptions({ agentDir, modelsPath }).allowModelNetwork, false);
 
@@ -727,8 +727,8 @@ test("the accepted compat copy still has a providers/all.js sibling exposing a P
 
 	// A populated catalog, not merely a callable one: an empty catalog makes every getModel() miss, which is
 	// indistinguishable at run time from fallbackModels being null in the first place.
-	const known = models.getModel("anthropic", "claude-sonnet-4-5");
-	assert.ok(known, "the builtin catalog must still resolve a known builtin model (anthropic/claude-sonnet-4-5)");
+	const known = models.getModel("anthropic", "claude-opus-4-5");
+	assert.ok(known, "the builtin catalog must still resolve a known builtin model (anthropic/claude-opus-4-5)");
 	assert.equal(typeof known.api, "string", "a catalog model must carry the `api` id the wrapper compares against model.api");
 
 	// The two providers this whole fallback exists for. Their ids are read from the catalog itself, so a
@@ -1101,9 +1101,9 @@ const bedrockCell = (make, status, name, message, pinned) => ({ ...make(status, 
  * with `pinned` also asserts the whole errorMessage, for a family whose rule deliberately reads only a
  * prefix of it.
  *
- * Not driven, on purpose: `openrouter-images` is pi-ai's IMAGES api (generateImages), and the three
- * classifier apis (0.99.1) serve classify(); neither is a chat stream, so their failures never become the
- * terminal AssistantMessage the runner classifies.
+ * Not driven, on purpose: the image apis (`openrouter-chat-images`, `openrouter-images` and `pi-image` at pi 1.8.0)
+ * serve generateImages, and the classifier apis serve classify(); neither is a chat stream, so their failures never
+ * become the terminal AssistantMessage the runner classifies.
  */
 const AUTH_REFUSAL_TABLE = [
 	{
@@ -1249,9 +1249,11 @@ test("each driven pi-ai chat family's credential refusal lands in its expected e
 	// neither can be the terminal the runner classifies; both are pinned so a new one is looked at. pi 1.1.0 added
 	// openai-decisions and pi 1.6.1 added pi-decision (Radius's decision models): each a `classify` export only,
 	// answering a ClassifierResult like the others. pi 1.7.0 added pi-image (Radius's image models): a `generateImages`
-	// export only (api/pi-image.lazy.js), answering AssistantImages like openrouter-images.
-	assert.match(types, /export type KnownImageApi = "openrouter-images" \| "pi-image";/, "the image api set moved -- re-check whether any of it can end a chat turn");
-	for (const file of ["openrouter-images.lazy.js", "pi-image.lazy.js"]) {
+	// export only (api/pi-image.lazy.js), answering AssistantImages like openrouter-images. pi 1.8.0 renamed the chat
+	// completions image api to openrouter-chat-images and gave openrouter-images to OpenRouter's `POST /images`: both
+	// still a `generateImages` export only.
+	assert.match(types, /export type KnownImageApi = "openrouter-chat-images" \| "openrouter-images" \| "pi-image";/, "the image api set moved -- re-check whether any of it can end a chat turn");
+	for (const file of ["openrouter-chat-images.lazy.js", "openrouter-images.lazy.js", "pi-image.lazy.js"]) {
 		const loader = readFileSync(fileURLToPath(new URL(`./api/${file}`, candidates[0].url)), "utf8");
 		assert.deepEqual([...loader.matchAll(/^\s+(\w+): async/gm)].map((match) => match[1]), ["generateImages"], `${file} serves more than generateImages`);
 	}
@@ -1344,7 +1346,7 @@ async function runLoopbackSession({ plan, maxTurns = 1, tokenCap = null, onSessi
 		writeFileSync(modelsPath, JSON.stringify({ providers: { anthropic: { baseUrl: origin } } }));
 		const modelRuntime = await createJobModelRuntime({ ModelRuntime: mod.ModelRuntime, agentDir, modelsPath });
 		await modelRuntime.setRuntimeApiKey("anthropic", "dummy-key-loopback-only");
-		const model = modelRuntime.getModel("anthropic", "claude-sonnet-4-5-20250929");
+		const model = modelRuntime.getModel("anthropic", "claude-opus-4-5-20251101");
 		assert.ok(model, "the pinned catalog no longer has the probe model -- pick another anthropic-messages model");
 		assert.equal(model.baseUrl, origin, "the models.json override must route the provider to the stub");
 		assert.ok(modelRuntime.hasConfiguredAuth(model.provider), "the runtime dummy key must count as configured auth");
@@ -1765,47 +1767,49 @@ test("PRICED_APIS is exactly the set of pi-ai api modules that reach calculateCo
 	for (const file of readdirSync(dataDir).filter((name) => name.endsWith(".json"))) {
 		for (const key of Object.keys(JSON.parse(readFileSync(join(dataDir, file), "utf8")))) catalogApis.add(key);
 	}
-	// pi 1.7.0's two image apis price through calculateCost too: openrouter-images at the catalog's image output rate (the
-	// catalog files its models under that id), replaced by what OpenRouter reports billing when it does, and the new
-	// pi-image from what Radius's server reports. Neither is a priced api, and neither can be: an image api serves
+	// pi 1.7.0's image apis price through calculateCost too: OpenRouter's at the catalog's image output rate (the catalog
+	// files its models under that id), replaced by what OpenRouter reports billing when it does, and pi-image from what
+	// Radius's server reports. pi 1.8.0 splits OpenRouter's in two: openrouter-chat-images (chat completions, the old
+	// one renamed) and openrouter-images (`POST /images`, which may report the billed total alone), both pricing through
+	// openrouter-images-shared. None is a priced api, and none can be: an image api serves
 	// generateImages alone (pinned in the credential-refusal test above), which the cost guard refuses under a cap
 	// whatever its api, before it asks callCostBound (createCostGuard's admit; cost-guard.test.mjs and
 	// codemode-models.integration.test.mjs drive it), and callCostBound prices chat and classify calls only. So they are
 	// taken out by pi's own list of image apis: a new image api lands in that list, and a chat api that starts pricing
 	// images still lands in `served` below.
 	const imageApis = nestedPiAi("types.d.ts").match(/export type KnownImageApi = ([^;]+);/)?.[1].match(/"([^"]+)"/g)?.map((name) => name.slice(1, -1)) ?? [];
-	assert.deepEqual(imageApis, ["openrouter-images", "pi-image"], "pi's image apis moved -- decide each one's bound before taking it out here");
-	assert.ok(imageApis.every((api) => reaches.has(api)), "the premise: pi 1.7.0's image apis reach calculateCost");
-	const lazy = [...reaches].filter((name) => !imageApis.includes(name) && existsSync(join(apiDir, `${name}.lazy.js`)) && new RegExp(`"\\./${name}\\.(?:js|ts)"`).test(readFileSync(join(apiDir, `${name}.lazy.js`), "utf8")));
+	assert.deepEqual(imageApis, ["openrouter-chat-images", "openrouter-images", "pi-image"], "pi's image apis moved -- decide each one's bound before taking it out here");
+	assert.ok(imageApis.every((api) => reaches.has(api)), "the premise: pi's image apis reach calculateCost");
+	// pi 1.6.1's pi-decision (Radius's decision models) reaches calculateCost and has a loader, and since pi 1.8.0 the
+	// catalog files Radius's decision models under it. It is not priced, for the reason pi-messages is not: its usage
+	// comes from the server, which reports the cost or the token counts the price is applied to, so the table bounds
+	// nothing the server could not exceed. So it is taken out by name, and a classify on it is refused under a cap.
+	const serverPriced = ["pi-decision"];
+	assert.ok(serverPriced.every((api) => reaches.has(api) && catalogApis.has(api)), "the premise: pi-decision prices from the server's usage and the catalog files models under it");
+	const lazy = [...reaches].filter((name) => !imageApis.includes(name) && !serverPriced.includes(name) && existsSync(join(apiDir, `${name}.lazy.js`)) && new RegExp(`"\\./${name}\\.(?:js|ts)"`).test(readFileSync(join(apiDir, `${name}.lazy.js`), "utf8")));
 	const served = lazy.filter((name) => catalogApis.has(name)).sort();
 	assert.deepEqual(served, [...PRICED_APIS], "the priced apis moved -- update PRICED_APIS, the bound refuses everything else under a cap");
 	for (const api of PRICED_APIS) assert.ok(catalogApis.has(api), `${api} is not an api id the catalog files models under`);
-	// pi 1.6.1's pi-decision (Radius's decision models) reaches calculateCost and has a loader, but the catalog files
-	// no model under it: Radius lists its decision models from its gateway at run time. It is not priced, for the reason
-	// pi-messages is not: its usage comes from the server, which reports the cost or the token counts the price is
-	// applied to, so the table bounds nothing the server could not exceed. A catalog that starts filing models under it
-	// lands in `served` above and fails, which is the prompt to decide it again.
-	assert.deepEqual(lazy.filter((name) => !catalogApis.has(name)).sort(), ["pi-decision"], "an api that prices but files no catalog model -- decide whether the bound can price it");
+	assert.deepEqual(lazy.filter((name) => !catalogApis.has(name)).sort(), [], "an api that prices but files no catalog model -- decide whether the bound can price it");
 	// And the ones that do NOT price from the table, by name, so the refusal of each is a decision on record.
-	for (const api of ["pi-messages", "pi-decision", "openrouter-images", "pi-image", "llama-cpp-classify"]) assert.ok(!PRICED_APIS.includes(api) && modules.includes(api), api);
+	for (const api of ["pi-messages", "pi-decision", "openrouter-chat-images", "openrouter-images", "pi-image", "llama-cpp-classify"]) assert.ok(!PRICED_APIS.includes(api) && modules.includes(api), api);
 });
 
-test("issue #1119: a job reaches pi's catalog image models and no Radius one, and the cost guard refuses an image call on either under a cap", { skip }, async () => {
-	// pi 1.7.0 prices image output and adds pi-image (Radius's image models) beside openrouter-images. A job reaches an
-	// image model through codemode's models.generateImages(). Its runtime holds the catalog's OpenRouter image models
-	// and no pi-image one: Radius lists its image models from its gateway at run time, and a job's runtime never asks
-	// (allowModelNetwork false, a discarding models store) while the catalog files none. A pi that files some fails
-	// here; under a cap they are refused all the same, as the last lines show.
+test("issues #1119 and #1204: a job reaches pi's catalog image models on each image api, and the cost guard refuses an image call on any of them under a cap", { skip }, async () => {
+	// pi 1.7.0 prices image output and adds pi-image (Radius's image models) beside openrouter-images. pi 1.8.0 splits
+	// OpenRouter's into openrouter-chat-images and openrouter-images (`POST /images`) and files Radius's image models in
+	// the catalog. A job reaches an image model through codemode's models.generateImages(), and its runtime now holds
+	// catalog models of all three apis (allowModelNetwork false, a discarding models store: the catalog's, nothing a
+	// gateway lists). A pi that adds an image api fails here; under a cap each is refused, as the last lines show.
 	const root = tempDir("pi-image-models-");
 	const runtime = await createJobModelRuntime({ ModelRuntime: mod.ModelRuntime, agentDir: root, modelsPath: join(root, "models.json") });
 	const images = runtime.getModelsOfType("image");
 	assert.ok(images.length > 0, "the premise: pi's catalog serves image models to a job");
-	assert.deepEqual([...new Set(images.map((model) => model.api))], ["openrouter-images"], "a job now reaches another image api: re-read how it prices and what the guard does with it");
+	assert.deepEqual([...new Set(images.map((model) => model.api))].sort(), ["openrouter-chat-images", "openrouter-images", "pi-image"], "a job now reaches another image api: re-read how it prices and what the guard does with it");
 	assert.ok(images.some((model) => typeof model.cost?.imageOutput === "number" && model.cost.imageOutput > 0), "the premise: catalog image models carry an image output rate");
-	// The guard never asks a bound for generateImages: refused under any cap, on a real catalog image model and on a
-	// pi-image one.
+	// The guard never asks a bound for generateImages: refused under any cap, on a real catalog image model of each api.
 	const { createCostGuard } = await import("../src/usage-meter.mjs");
-	for (const model of [images[0], { ...images[0], api: "pi-image", provider: "radius" }]) {
+	for (const model of ["openrouter-chat-images", "openrouter-images", "pi-image"].map((api) => images.find((image) => image.api === api))) {
 		const guard = createCostGuard({ capMicros: 1_000_000_000 });
 		assert.equal(guard.admit({ method: "generateImages", model, args: [{ input: [{ type: "text", text: "a dot" }] }, {}] }), "cost-cap", model.api);
 		assert.equal(guard.snapshot().costRefused, 1);
@@ -1871,17 +1875,18 @@ test("what else picks the model that answers, as the model guard reads it (issue
 	// returns, so the guard's wrapper sees the final routing fields. A new module without it is a payload the guard
 	// cannot read, and fails here.
 	const hooked = modules.filter((name) => /await options\??\.onPayload\?\.\((?:params|payload|commandInput|body), model\)/.test(readFileSync(join(apiDir, name), "utf8"))).sort();
-	assert.deepEqual(hooked, ["anthropic-messages.js", "azure-openai-responses.js", "bedrock-converse-stream.js", "google-generative-ai.js", "google-vertex.js", "json-request.js", "llama-cpp-classify.js", "mistral-conversations.js", "openai-codex-responses.js", "openai-completions.js", "openai-responses.js", "openrouter-images.js", "pi-messages.js"]);
+	assert.deepEqual(hooked, ["anthropic-messages.js", "azure-openai-responses.js", "bedrock-converse-stream.js", "google-generative-ai.js", "google-vertex.js", "json-request.js", "llama-cpp-classify.js", "mistral-conversations.js", "openai-codex-responses.js", "openai-completions.js", "openai-responses.js", "pi-messages.js"]);
 	// pi 1.1.0: the System One classifiers and openai-decisions send through classifier-shared's postClassifierRequest.
 	// pi 1.6.1's pi-decision does too. pi 1.7.0 moved that function's body into json-request's postJsonRequest, the one
 	// place their onPayload is called now: postClassifierRequest only hands its arguments on, and pi 1.7.0's pi-image
-	// calls postJsonRequest itself.
+	// calls postJsonRequest itself. pi 1.8.0's two OpenRouter image modules do too (the chat completions one used to send
+	// through the OpenAI client with an onPayload of its own).
 	for (const file of ["system-one-shared.js", "openai-decisions.js", "pi-decision.js"]) {
 		assert.match(nestedPiAi("api", file), /import \{[^}]*\bpostClassifierRequest\b[^}]*\} from "\.\/classifier-shared\.js";/, file);
 		assert.doesNotMatch(nestedPiAi("api", file), /requestFetch|globalThis\.fetch/, `${file} sends a request of its own`);
 	}
 	assert.match(piFunction(nestedPiAi("api", "classifier-shared.js"), "postClassifierRequest"), /^function postClassifierRequest\(label, url, model, body, options, noRetryStatuses\) \{\s*return postJsonRequest\(label, url, model, body, options, noRetryStatuses\);\s*\}$/, "postClassifierRequest does more than hand its arguments to postJsonRequest");
-	for (const file of ["classifier-shared.js", "pi-image.js"]) {
+	for (const file of ["classifier-shared.js", "pi-image.js", "openrouter-chat-images.js", "openrouter-images.js"]) {
 		assert.match(nestedPiAi("api", file), /import \{[^}]*\bpostJsonRequest\b[^}]*\} from "\.\/json-request\.js";/, file);
 		assert.doesNotMatch(nestedPiAi("api", file), /requestFetch|globalThis\.fetch|\.onPayload\?\.\(/, `${file} sends a request of its own`);
 	}
@@ -1957,7 +1962,9 @@ test("issue #985: every byte a provider bills as input is in the call's context 
 	// is openai-codex-responses over its cached WebSocket: a continued request sends `previous_response_id` and only
 	// the new input items, and only when every other field equals the last request's (the CHECKED body it recorded)
 	// and its input starts with that request's input plus the reply's items. So the server-held prefix is part of the
-	// checked body this request was cut from, and the context it was built from.
+	// checked body this request was cut from, and the context it was built from. Since pi 1.8.0 (its #12444) the
+	// comparison also leaves out max_output_tokens, which limits only the new response: the prefix is still input the
+	// checked body carried, and the cap this request sends is the one the checked body held.
 	const apiDir = join(dirname(fileURLToPath(resolvePiAiCompat()[0].url)), "api");
 	const modules = readdirSync(apiDir).filter((name) => name.endsWith(".js") && !name.endsWith(".lazy.js"));
 	assert.deepEqual(modules.filter((name) => /previous_response_id/.test(readFileSync(join(apiDir, name), "utf8"))).sort(), ["openai-codex-responses.js"], "another api now continues a stored response: check its prefix is the checked body's");
@@ -1968,7 +1975,7 @@ test("issue #985: every byte a provider bills as input is in the call's context 
 	assert.match(codex, /const fullBody = body;\s*const requestBody = useCachedContext && entry \? buildCachedWebSocketRequestBody\(entry, fullBody\) : fullBody;/, "a continued request is no longer cut from the checked body");
 	assert.match(codex, /entry\.continuation = \{\s*lastRequestBody: fullBody,/, "the continuation no longer records the checked body as its baseline");
 	for (const [name, hash] of [
-		["requestBodyWithoutInput", "cf886e8b425f601411096258ba6f993a0133efc60375ed9665edbcaa032ce6e0"],
+		["requestBodyWithoutInput", "74a3511bf345fb39638b0ede13b5b1ab433ea0d78bd5e3bf7cad6041f6c07767"],
 		["requestBodiesMatchExceptInput", "3adf721685647ad0a0d0f918bf8d1cf62f14519d3f724ede12a594daddb4b945"],
 		["getCachedWebSocketInputDelta", "1d33ce7d9bdbcdc4799f787e5114b2e0da193af19f73dbe192c9dd54588be053"],
 		["buildCachedWebSocketRequestBody", "26f8e0919cd7bb7ac58961df8d5d350cbcae5905ee447d067ee5caa140b9d93e"],
@@ -2003,9 +2010,10 @@ test("issue #985: each priced api module awaits the hook once, and its single se
 		"openai-completions.js": { variable: "params", hook: hook("params", "nextParams"), send: /client\.chat\.completions\.create\(params, requestOptions\)/, transport: /\.create\(/ },
 		"openai-responses.js": { variable: "params", hook: hook("params", "nextParams"), send: /client\.responses\.create\(params, requestOptions\)/, transport: /\.create\(/ },
 	};
-	// Exactly the hooked modules a capped call can reach: the other three are no priced api (refused under a cap).
+	// Exactly the hooked modules a capped call can reach: the other two are no priced api (refused under a cap). pi
+	// 1.8.0's OpenRouter image modules call no hook of their own: they send through json-request (pinned above).
 	const hooked = readdirSync(apiDir).filter((name) => name.endsWith(".js") && !name.endsWith(".lazy.js") && /await options\??\.onPayload\?\.\(/.test(readFileSync(join(apiDir, name), "utf8"))).sort();
-	const unpriced = ["llama-cpp-classify.js", "openrouter-images.js", "pi-messages.js"];
+	const unpriced = ["llama-cpp-classify.js", "pi-messages.js"];
 	for (const name of unpriced) assert.ok(!PRICED_APIS.includes(name.slice(0, -3)), `${name} is now a priced api: pin its send`);
 	assert.deepEqual(hooked.filter((name) => !unpriced.includes(name)), Object.keys(SENDS).sort(), "a priced module's hook and send are not pinned");
 	for (const [name, { variable, hook: hookRe, send, transport, calls }] of Object.entries(SENDS)) {
@@ -2149,7 +2157,11 @@ test("the output-bound rules: who sends maxTokens, the 16 floor, the reasoning c
 	const codex = nestedPiAi("api", "openai-codex-responses.js");
 	assert.match(codex, /const MIN_OUTPUT_TOKENS = 16;/);
 	assert.match(codex, /if \(options\?\.maxTokens && \(model\.compat\?\.supportsMaxOutputTokens \?\? true\)\) \{\s*body\.max_output_tokens = Math\.max\(options\.maxTokens, MIN_OUTPUT_TOKENS\);\s*\}/);
-	assert.equal(codex.match(/maxTokens|max_output_tokens|max_tokens/g)?.length, 4, "openai-codex-responses.js names an output cap in a second place (its one comment and the two lines above make 4)");
+	// pi 1.8.0 (its #12444) adds two more: a comment, and requestBodyWithoutInput leaving max_output_tokens out of what a
+	// continued request must match. That drops the field from a comparison and sets no cap (the function is pinned by
+	// hash in the final-payload test below), so the line above is still the one place a cap is set.
+	assert.match(piFunction(codex, "requestBodyWithoutInput"), /max_output_tokens: _maxOutputTokens, \.\.\.rest \} = body;/, "requestBodyWithoutInput's handling of the cap moved");
+	assert.equal(codex.match(/maxTokens|max_output_tokens|max_tokens/g)?.length, 6, "openai-codex-responses.js names an output cap in another place (its two comments, the two lines above and requestBodyWithoutInput's make 6)");
 	// openai-completions drops a falsy cap; the bound reads only a positive one as asked.
 	assert.match(nestedPiAi("api", "openai-completions.js"), /if \(options\?\.maxTokens\) \{/);
 });
@@ -2202,9 +2214,10 @@ test("the catalog rows the bound tests price against are the pinned catalog's (i
 		}
 		assert.deepEqual(fixture.compat?.allowedFallbackModels, row.compat?.allowedFallbackModels, `${name}'s fallbacks drifted`);
 	}
-	// The default model's bound, end to end on the pinned row: the issue's "about $1 per call" made exact.
-	const sonnet = catalogModels.SONNET_4_5;
-	assert.equal(callCostBound("streamSimple", sonnet, "", {}, {}), Math.ceil((2 + BOUND_OVERHEAD_TOKENS) * 3.75 + 64_000 * 15));
+	// An Anthropic row's bound, end to end on the pinned row: the issue's "about $1 per call" made exact on Sonnet 4.5,
+	// which pi 1.8.0 dropped from its catalog; Opus 4.5 has the same limits at 5/3 of its prices (issue #1204).
+	const opus = catalogModels.OPUS_4_5;
+	assert.equal(callCostBound("streamSimple", opus, "", {}, {}), Math.ceil((2 + BOUND_OVERHEAD_TOKENS) * 6.25 + 64_000 * 25));
 });
 
 test("review of #534: the samplingParams merge comes after the output cap, and pi's image resize box (issue #501)", { skip }, () => {
@@ -2556,8 +2569,18 @@ test("pi's connect runs in the order the runner's readiness observes: initialize
 	const runtime = agentDistFile("extensions", "mcp", "runtime.js");
 	// pi 1.2.0 lists only the tools at connect; the resource lists moved to the resource tools, on demand (pi #10526).
 	assert.match(runtime, /await client\.connect\(transport\);[\s\S]*?const tools = client\.serverCapabilities\?\.tools \? await client\.listTools\(\) : \[\];[\s\S]*?this\.onTools\(this\);/, "pi no longer lists a server's tools before registering them");
-	// The transport's send takes the client's `{ signal }` (pi-mcp 1.2.0), which the runner's observed subclass forwards.
-	assert.match(client, /\.send\(message, \{ signal: entry\.sendController\.signal \}\)/, "pi-mcp no longer hands send a signal: re-read the observed transport's send (src/mcp.mjs)");
+	// The transport's send takes the client's `{ signal }` (pi-mcp 1.2.0), which the runner's observed subclass forwards,
+	// with the request's headers since pi-mcp 1.8.0 (the stateless revision's per-request headers over HTTP).
+	assert.match(client, /\.send\(message, \{ signal: entry\.sendController\.signal, \.\.\.\(headers === undefined \? \{\} : \{ headers \}\) \}\)/, "pi-mcp no longer hands send a signal: re-read the observed transport's send (src/mcp.mjs)");
+	// pi-mcp 1.8.0's stateless revision (issue #1204), which the runner refuses: pi asks `server/discover` instead of the
+	// handshake when the configured protocol says so, after an initialize answered with that revision, or after one
+	// rejected; and a supported handshake revision is still one of SUPPORTED_PROTOCOL_VERSIONS, which the runner reads.
+	assert.match(client, /const result = this\.options\.protocol === STATELESS_PROTOCOL_VERSION\s*\? await this\.discover\(transport, this\.connectTimeoutMs\(\)\)\s*: await this\.initializeOrDiscover\(transport\);/, "how pi picks the stateless revision at connect moved");
+	assert.match(client, /if \(result\.protocolVersion === STATELESS_PROTOCOL_VERSION\) \{\s*throw new StatelessInitializeError\(/, "an initialize answered with the stateless revision is no longer turned into server/discover");
+	assert.match(client, /if \(!SUPPORTED_PROTOCOL_VERSIONS\.includes\(result\.protocolVersion\)\) \{/, "pi no longer refuses an initialize answer outside SUPPORTED_PROTOCOL_VERSIONS");
+	assert.match(client, /validateDiscoverResult\(await this\.requestInternal\("server\/discover", undefined, \{ timeoutMs \}, true\)\)/, "the stateless revision no longer starts with server/discover: re-read the observed transport's refusal");
+	// The protocol pi passes is the entry's own `protocol`, which a job's mcp.json may not carry (worker mcp-config.mjs).
+	assert.match(runtime, /const configured = this\.entry\.config\.protocol;/, "pi reads the stateless choice from somewhere else");
 });
 
 // ── Issue #645: the pi facts durable runs rest on (src/recover.mjs, run-job.mjs) ───────────────────────────────────

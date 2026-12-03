@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { assertPoliciesEnforceable, createAllowanceGuard, createPolicyGuard, createUsageMeter, makeHardStopStream, notionalProviders, STOP_MESSAGES, wrapModelRuntime } from "../src/usage-meter.mjs";
 import { parseRunnerEnv } from "../src/config.mjs";
 import { COST_CAP, COST_CAP_UNENFORCEABLE, decideExit, EXIT_POLICY, SUBSCRIPTION_ALLOWANCE } from "../src/outcome.mjs";
-import { SONNET_4_5 } from "./helpers/catalog-models.mjs";
+import { OPUS_4_5 } from "./helpers/catalog-models.mjs";
 import { verifySubscriptionAllowance } from "./fixtures/subscription-allowance-smoke.mjs";
 import { createCostWarnings, LIMIT_WARNING_CUSTOM_TYPE, LIMIT_WARNINGS } from "../src/cost-warning.mjs";
 
@@ -21,7 +21,7 @@ const now = () => instant;
 const TOKEN = "sk-ant-oat01-fixture";
 const entry = (extra = {}) => ({ provider: "anthropic", connectionId: "fixture", adapter: "@gotgenes/pi-anthropic-auth@3.4.3", generation: 1, expiresAt: instant + 3_600_000, deadlineAt: instant + 1_800_000, notional: true, ...extra });
 const AUXILIARY = Object.freeze({ provider: "openrouter", id: "vendor/auxiliary-fixture", api: "openai-completions", baseUrl: "https://openrouter.ai/api/v1", maxTokens: 1000, contextWindow: 32768, cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }, compat: { maxTokensField: "max_tokens" } });
-const LIST = [SONNET_4_5, AUXILIARY].map(({ provider, id }) => ({ provider, model: id }));
+const LIST = [OPUS_4_5, AUXILIARY].map(({ provider, id }) => ({ provider, model: id }));
 const admission = (provider) => provider === "anthropic";
 const NOTIONAL = () => notionalProviders({ subscriptions: [entry()], subscriptionAdmission: admission, allowedModels: LIST });
 const call = (model) => ({ method: "streamSimple", model, args: [{ messages: [{ role: "user", content: "fixture" }] }, { maxTokens: 10 }] });
@@ -47,7 +47,7 @@ test("calls in flight when the allowance is reached still finish and count, so t
 	// Three subscription calls start before any has settled: nothing is held, so each is admitted against $0 settled.
 	const pending = [];
 	for (let i = 0; i < 3; i++) {
-		assert.equal(guard.admit(call(SONNET_4_5)), null, `call ${i} admitted with nothing settled`);
+		assert.equal(guard.admit(call(OPUS_4_5)), null, `call ${i} admitted with nothing settled`);
 		withinCap(guard, cap, `call ${i} admitted`);
 		let settle;
 		pending.push(new Promise((resolve) => (settle = resolve)));
@@ -58,13 +58,13 @@ test("calls in flight when the allowance is reached still finish and count, so t
 	// Each settles at $6 of list price, $18 in all: $8 past the $10 allowance, the overshoot by the calls in flight.
 	for (const [i, promise] of pending.entries()) {
 		promise.settle(answer(6));
-		meter.record(answer(6).usage, { provider: "anthropic", modelId: SONNET_4_5.id });
+		meter.record(answer(6).usage, { provider: "anthropic", modelId: OPUS_4_5.id });
 		await flush();
 		withinCap(guard, cap, `call ${i} settled`);
 	}
 	assert.equal(meter.notionalMicros(), 18 * DOLLAR);
 	assert.deepEqual(guard.spend(), { spentMicros: 0, inflightMicros: 0 }, "the cap charged none of it");
-	assert.equal(guard.admit(call(SONNET_4_5)), SUBSCRIPTION_ALLOWANCE, "the next subscription call is refused");
+	assert.equal(guard.admit(call(OPUS_4_5)), SUBSCRIPTION_ALLOWANCE, "the next subscription call is refused");
 	withinCap(guard, cap, "refused");
 	// The allowance never judges a billed call: the API-key auxiliary is still the cap's alone.
 	assert.equal(guard.admit(call(AUXILIARY)), null, "a billed call is not refused by the allowance");
@@ -77,13 +77,13 @@ test("at or above the allowance refuses, one micro-dollar below admits, read fro
 	const guard = createAllowanceGuard({ allowanceMicros: 5 * DOLLAR, notional: new Set(["anthropic"]), settled: () => settled });
 	for (const [at, verdict] of [[0, null], [5 * DOLLAR - 1, null], [5 * DOLLAR, SUBSCRIPTION_ALLOWANCE], [5 * DOLLAR + 1, SUBSCRIPTION_ALLOWANCE]]) {
 		settled = at;
-		assert.equal(guard.admit(call(SONNET_4_5)), verdict, `settled ${at}`);
+		assert.equal(guard.admit(call(OPUS_4_5)), verdict, `settled ${at}`);
 	}
 	assert.equal(guard.state.refused, 2);
 	assert.deepEqual(guard.snapshot(), { allowanceMicros: 5 * DOLLAR });
 	// A malformed allowance reaches the runner as 0 (the worker's fail-closed reading): the first subscription call is refused.
 	const closed = createAllowanceGuard({ allowanceMicros: 0, notional: new Set(["anthropic"]), settled: () => 0 });
-	assert.equal(closed.admit(call(SONNET_4_5)), SUBSCRIPTION_ALLOWANCE);
+	assert.equal(closed.admit(call(OPUS_4_5)), SUBSCRIPTION_ALLOWANCE);
 	assert.equal(closed.admit(call(AUXILIARY)), null, "and a billed call still passes it");
 });
 
@@ -104,7 +104,7 @@ test("the allowance never lets a billed call past the cap, and never counts one"
 	// With an allowance and no cap at all, a billed call is not judged by anything here.
 	const uncapped = policy({ allowance: 0, meter: createUsageMeter({ maxTokens: null, allowedModels: LIST, notionalProviders: NOTIONAL() }) });
 	assert.equal(uncapped.admit(call(AUXILIARY)), null);
-	assert.equal(uncapped.admit(call(SONNET_4_5)), SUBSCRIPTION_ALLOWANCE, "while the allowance of 0 refuses the subscription call");
+	assert.equal(uncapped.admit(call(OPUS_4_5)), SUBSCRIPTION_ALLOWANCE, "while the allowance of 0 refuses the subscription call");
 });
 
 test("the allowance judges only calls the cost guard admits without a charge: no proven subscription, nothing to refuse", () => {
@@ -117,7 +117,7 @@ test("the allowance judges only calls the cost guard admits without a charge: no
 		["no notional provider", policy({ allowance: 0, meter, notional: new Set() })],
 	]) {
 		assert.ok(guard.enforces.includes(SUBSCRIPTION_ALLOWANCE), `${why}: still installed, so the allowance is enforceable`);
-		assert.equal(guard.allowance.admit(call(SONNET_4_5)), null, why);
+		assert.equal(guard.allowance.admit(call(OPUS_4_5)), null, why);
 	}
 	// The set as given is a Set or nothing, and the reading is a function.
 	assert.throws(() => createAllowanceGuard({ allowanceMicros: 1, notional: ["anthropic"], settled: () => 0 }), /notional must be a Set/);
@@ -129,13 +129,13 @@ test("a reading that fails, or a model off its pinned price, refuses the subscri
 	const logs = [];
 	for (const reading of [() => { throw new Error("broken"); }, () => Number.NaN, () => -1, () => "0", () => Infinity]) {
 		const guard = createAllowanceGuard({ allowanceMicros: DOLLAR, notional: new Set(["anthropic"]), settled: reading, log: (event, fields) => logs.push({ event, fields }) });
-		assert.equal(guard.admit(call(SONNET_4_5)), SUBSCRIPTION_ALLOWANCE, String(reading));
+		assert.equal(guard.admit(call(OPUS_4_5)), SUBSCRIPTION_ALLOWANCE, String(reading));
 	}
 	assert.deepEqual(logs.at(-1), { event: "subscription_allowance_refused", fields: { why: "unreadable", allowance: DOLLAR } }, "numbers and a rule only");
-	const pinned = { api: SONNET_4_5.api, cost: SONNET_4_5.cost, compat: SONNET_4_5.compat };
+	const pinned = { api: OPUS_4_5.api, cost: OPUS_4_5.cost, compat: OPUS_4_5.compat };
 	const guard = createAllowanceGuard({ allowanceMicros: DOLLAR, notional: new Set(["anthropic"]), settled: () => 0 });
-	assert.equal(guard.admit({ ...call(SONNET_4_5), priced: pinned }), null, "the pinned price admits it");
-	assert.equal(guard.admit({ ...call(SONNET_4_5), priced: { ...pinned, cost: { ...pinned.cost, input: 0, output: 0 } } }), SUBSCRIPTION_ALLOWANCE, "a repriced model would settle at the caller's price");
+	assert.equal(guard.admit({ ...call(OPUS_4_5), priced: pinned }), null, "the pinned price admits it");
+	assert.equal(guard.admit({ ...call(OPUS_4_5), priced: { ...pinned, cost: { ...pinned.cost, input: 0, output: 0 } } }), SUBSCRIPTION_ALLOWANCE, "a repriced model would settle at the caller's price");
 });
 
 test("through the runtime wrapper: the allowance stops the whole job, every later call is braked, and the exit is 2 subscription-allowance", async () => {
@@ -153,11 +153,11 @@ test("through the runtime wrapper: the allowance stops the whole job, every late
 	try {
 		const runtime = new FakeRuntime();
 		for (let i = 0; i < 2; i++) {
-			await runtime.streamSimple(SONNET_4_5, { messages: [] }, { maxTokens: 10 }).result();
+			await runtime.streamSimple(OPUS_4_5, { messages: [] }, { maxTokens: 10 }).result();
 			await flush();
 		}
 		assert.equal(meter.notionalMicros(), 6 * DOLLAR, "$6 settled, past the $5 allowance by the second call");
-		const refused = await runtime.streamSimple(SONNET_4_5, { messages: [] }, { maxTokens: 10 }).result();
+		const refused = await runtime.streamSimple(OPUS_4_5, { messages: [] }, { maxTokens: 10 }).result();
 		assert.equal(refused.errorMessage, STOP_MESSAGES[SUBSCRIPTION_ALLOWANCE]);
 		assert.equal(STOP_MESSAGES[SUBSCRIPTION_ALLOWANCE], "pi-dispatch: subscription allowance reached");
 		assert.equal(meter.state.stopReason, SUBSCRIPTION_ALLOWANCE);
@@ -235,9 +235,9 @@ test("after a subscription call whose cost cannot be read, the next one is refus
 			const layer = wrapModelRuntime({ ModelRuntime: FakeRuntime, meter, hardStop, guard });
 			try {
 				const runtime = new FakeRuntime();
-				await runtime.streamSimple(SONNET_4_5, { messages: [] }, { maxTokens: 10 }).result();
+				await runtime.streamSimple(OPUS_4_5, { messages: [] }, { maxTokens: 10 }).result();
 				await flush();
-				const next = await runtime.streamSimple(SONNET_4_5, { messages: [] }, { maxTokens: 10 }).result();
+				const next = await runtime.streamSimple(OPUS_4_5, { messages: [] }, { maxTokens: 10 }).result();
 				if (allowance === null) {
 					assert.equal(next.errorMessage, undefined, `${JSON.stringify(broken.cost ?? null)}: no allowance, no stop`);
 					assert.equal(meter.state.stopReason, null);
@@ -257,7 +257,7 @@ test("a model priced at zero is not bounded by the allowance, as the cap does no
 	const meter = createUsageMeter({ maxTokens: null, notionalProviders: new Set(["anthropic"]) });
 	const guard = createAllowanceGuard({ allowanceMicros: 1, notional: new Set(["anthropic"]), settled: () => meter.notionalMicros() });
 	for (let i = 0; i < 50; i++) {
-		assert.equal(guard.admit(call(SONNET_4_5)), null, `call ${i}`);
+		assert.equal(guard.admit(call(OPUS_4_5)), null, `call ${i}`);
 		meter.record({ input: 1000, output: 1000, totalTokens: 2000, cost: { total: 0 } }, { provider: "anthropic", modelId: "free" });
 	}
 	assert.equal(meter.notionalMicros(), 0);
@@ -265,8 +265,8 @@ test("a model priced at zero is not bounded by the allowance, as the cap does no
 
 test("under a cap, a notional call off its pinned price is refused by the cap's own rule first; without one, by the allowance", () => {
 	const meter = createUsageMeter({ maxTokens: null, notionalProviders: NOTIONAL() });
-	const pinned = { api: SONNET_4_5.api, cost: SONNET_4_5.cost, compat: SONNET_4_5.compat };
-	const repriced = { ...call(SONNET_4_5), priced: { ...pinned, cost: { ...pinned.cost, input: 0, output: 0 } } };
+	const pinned = { api: OPUS_4_5.api, cost: OPUS_4_5.cost, compat: OPUS_4_5.compat };
+	const repriced = { ...call(OPUS_4_5), priced: { ...pinned, cost: { ...pinned.cost, input: 0, output: 0 } } };
 	assert.equal(policy({ cap: 1_000_000, allowance: DOLLAR, meter }).admit(repriced), COST_CAP, "the cost guard stands before the allowance");
 	assert.equal(policy({ allowance: DOLLAR, meter }).admit(repriced), SUBSCRIPTION_ALLOWANCE);
 });

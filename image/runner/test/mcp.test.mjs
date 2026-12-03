@@ -244,6 +244,25 @@ test("a real session: a server that exits, refuses, or whose command fails is mc
 	});
 });
 
+test("issue #1204: a server pi speaks MCP's stateless revision to is mcp-unavailable at once, as at pi 1.7.0, never left to run out the wait", { skip, timeout: 60_000 }, async () => {
+	// pi 1.8.0 sends `server/discover` and no `notifications/initialized` to a server that answers initialize with the
+	// stateless revision or rejects it with that revision's error, so the handshake the runner waits for never comes.
+	for (const mode of ["stateless", "statelessonly"]) {
+		const f = sessionFixture();
+		const document = doc({ files: stdio({ env: { MCP_STUB_MODE: mode } }) }, { files: [] });
+		const { session, jobMcp } = await realSession(f, document, { PI_MCP_SERVERS: "files", PATH: process.env.PATH });
+		const started = Date.now();
+		try {
+			await assert.rejects(jobMcp.lifecycle.start(session.extensionRunner.createContext()), (error) => error.piDispatchReason === "mcp-unavailable" && error.piDispatchExit === 2, mode);
+			assert.ok(Date.now() - started < mcp.MCP_READY_TIMEOUT_MS, `${mode}: refused before the wait ran out`);
+			assert.deepEqual(jobMcp.lifecycle.states(), [["failed", 0]], mode);
+		} finally {
+			await jobMcp.lifecycle.stop();
+			session.dispose();
+		}
+	}
+});
+
 test("states (issue #800): a server that connected reads connected with its tools, one that refused reads failed, and a throw from start does not lose them", { skip }, async () => {
 	const f = sessionFixture();
 	const ok = await realSession(f, doc({ files: stdio({ exposure: "direct" }) }, { files: ["FILES_TOKEN"] }), { PI_MCP_SERVERS: "files", FILES_TOKEN: "x", PATH: process.env.PATH });

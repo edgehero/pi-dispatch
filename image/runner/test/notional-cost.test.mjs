@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COST_WAIT, createCostGuard, createPolicyGuard, createUsageMeter, makeHardStopStream, notionalProviders, startChildMeter, wrapModelRuntime } from "../src/usage-meter.mjs";
 import { COST_CAP, MODEL_NOT_ALLOWED } from "../src/outcome.mjs";
-import { GPT_5_5, SONNET_4_5 } from "./helpers/catalog-models.mjs";
+import { GPT_5_5, OPUS_4_5 } from "./helpers/catalog-models.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -20,7 +20,7 @@ const TOKEN = "sk-ant-oat01-fixture";
 const entry = (extra = {}) => ({ provider: "anthropic", connectionId: "fixture", adapter: "@gotgenes/pi-anthropic-auth@3.4.3", generation: 1, expiresAt: instant + 3_600_000, deadlineAt: instant + 1_800_000, ...extra });
 // An API-key auxiliary beside it (the issue's OpenRouter case).
 const AUXILIARY = Object.freeze({ provider: "openrouter", id: "vendor/auxiliary-fixture", api: "openai-completions", baseUrl: "https://openrouter.ai/api/v1", maxTokens: 1000, contextWindow: 32768, cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }, compat: { maxTokensField: "max_tokens" } });
-const LIST = [SONNET_4_5, AUXILIARY].map(({ provider, id }) => ({ provider, model: id }));
+const LIST = [OPUS_4_5, AUXILIARY].map(({ provider, id }) => ({ provider, model: id }));
 const admission = (provider) => provider === "anthropic";
 const call = (model, extra = {}) => ({ method: "streamSimple", model, args: [{ messages: [{ role: "user", content: "fixture" }] }, { maxTokens: 10, ...extra }] });
 const answer = (cost) => ({ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ok" }], usage: { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 11, cost: { total: cost } } });
@@ -39,14 +39,14 @@ function withinCap(guard, cap, at) {
 test("a notional subscription call passes under a 1-micro cap with no hold and no charge, and an API-key call beside it is refused", async () => {
 	const guard = policy({ cap: 1 });
 	withinCap(guard, 1, "start");
-	const request = call(SONNET_4_5);
+	const request = call(OPUS_4_5);
 	assert.equal(guard.admit(request), null, "admitted though its bound is far above the cap");
 	withinCap(guard, 1, "admitted");
 	assert.deepEqual(guard.spend(), { spentMicros: 0, inflightMicros: 0 }, "no hold");
 	const prepared = guard.prepare({ ...request, stop: (reason) => assert.fail(`stopped: ${reason}`) });
 	assert.equal(prepared[1].apiKey, TOKEN, "the model guard still injects the subscription's own key");
 	// The final payload is re-bounded for a counted call only: a notional one meets the model guard's checks alone.
-	await prepared[1].onPayload({ model: SONNET_4_5.id, max_tokens: 64_000, messages: [] });
+	await prepared[1].onPayload({ model: OPUS_4_5.id, max_tokens: 64_000, messages: [] });
 	withinCap(guard, 1, "final payload");
 	guard.bind({ result: () => Promise.resolve(answer(12.5)) });
 	await flush();
@@ -64,8 +64,8 @@ test("a mixed attempt: the subscription route is free and the API-key auxiliary 
 	const cap = 20_000;
 	const guard = policy({ cap });
 	const counted = createPolicyGuard({ maxCostMicros: cap, allowedModels: LIST, subscriptions: [entry({ notional: true })], subscriptionAdmission: admission, env: { ANTHROPIC_OAUTH_TOKEN: TOKEN }, now });
-	assert.equal(counted.admit(call(SONNET_4_5)), COST_CAP, "the premise: without the set, the subscription call does not fit");
-	assert.equal(guard.admit(call(SONNET_4_5)), null);
+	assert.equal(counted.admit(call(OPUS_4_5)), COST_CAP, "the premise: without the set, the subscription call does not fit");
+	assert.equal(guard.admit(call(OPUS_4_5)), null);
 	withinCap(guard, cap, "subscription admitted");
 	guard.bind({ result: () => Promise.resolve(answer(3)) });
 	assert.equal(guard.admit(call(AUXILIARY)), null);
@@ -82,16 +82,16 @@ test("the set reaches the cost guard only with the model guard and a subscriptio
 	// No list: no model guard, so a call's provider proves nothing about its credential. The cost guard counts it.
 	const unlisted = createPolicyGuard({ maxCostMicros: 1, subscriptions: [entry({ notional: true })], subscriptionAdmission: admission, notional: set });
 	assert.equal(unlisted.model, null);
-	assert.equal(unlisted.admit(call(SONNET_4_5)), COST_CAP);
+	assert.equal(unlisted.admit(call(OPUS_4_5)), COST_CAP);
 	// No admission (a child process): the model guard refuses the subscription call, and the cost half would count it.
 	const unadmitted = policy({ cap: 1, subscriptionAdmission: null, notional: set });
-	assert.equal(unadmitted.admit(call(SONNET_4_5)), MODEL_NOT_ALLOWED);
-	assert.equal(unadmitted.cost.admit(call(SONNET_4_5)), COST_CAP, "the cost half charges it too");
+	assert.equal(unadmitted.admit(call(OPUS_4_5)), MODEL_NOT_ALLOWED);
+	assert.equal(unadmitted.cost.admit(call(OPUS_4_5)), COST_CAP, "the cost half charges it too");
 	withinCap(unadmitted, 1, "no admission");
 	// The cost guard on its own takes the set as given, and refuses anything else for it.
 	assert.throws(() => createCostGuard({ capMicros: 1, notional: ["anthropic"] }), /notional must be a Set/);
 	const bare = createCostGuard({ capMicros: 1, notional: set });
-	assert.equal(bare.admit(call(SONNET_4_5)), null);
+	assert.equal(bare.admit(call(OPUS_4_5)), null);
 	assert.equal(bare.admit(call(AUXILIARY)), COST_CAP);
 	assert.deepEqual(bare.spend(), { spentMicros: 0, inflightMicros: 0 });
 });
@@ -159,13 +159,13 @@ test("a child process never exempts a call, whatever its inherited entries say",
 	const clock = Date.now();
 	const inherited = entry({ notional: true, expiresAt: clock + 3_600_000, deadlineAt: clock + 1_800_000 });
 	const env = { PI_MAX_COST_MICROS: "1", PI_SUBSCRIPTION_AUTH: JSON.stringify([inherited]), ANTHROPIC_OAUTH_TOKEN: TOKEN };
-	for (const extra of [{}, { PI_ALLOWED_MODELS: `anthropic/${SONNET_4_5.id}` }]) {
+	for (const extra of [{}, { PI_ALLOWED_MODELS: `anthropic/${OPUS_4_5.id}` }]) {
 		const calls = [];
 		await startChildMeter({ ModelRuntime: class {}, compat: { module: { name: "compat" }, fallbackModels: null }, env: { ...env, ...extra }, dir: tempDir("pi-dispatch-notional-child-"), name: "96.0123456789abcdef.json", state: {}, install: async (options) => (calls.push(options), { ok: true, covers: () => false }), onExit: () => {} });
 		const { guard, meter } = calls[0];
-		assert.equal(guard.admit(call(SONNET_4_5)), extra.PI_ALLOWED_MODELS ? MODEL_NOT_ALLOWED : COST_CAP, "refused under the 1-micro cap");
+		assert.equal(guard.admit(call(OPUS_4_5)), extra.PI_ALLOWED_MODELS ? MODEL_NOT_ALLOWED : COST_CAP, "refused under the 1-micro cap");
 		assert.deepEqual(guard.spend(), { spentMicros: 0, inflightMicros: 0 });
-		meter.record(answer(2).usage, { provider: "anthropic", modelId: SONNET_4_5.id });
+		meter.record(answer(2).usage, { provider: "anthropic", modelId: OPUS_4_5.id });
 		assert.equal(Object.hasOwn(meter.snapshot(), "costNotional"), false, "a child's meter has no notional part");
 	}
 });
@@ -216,7 +216,7 @@ test("through the runtime wrapper: the subscription call is dispatched and meter
 	const layer = wrapModelRuntime({ ModelRuntime: FakeRuntime, meter, hardStop, guard });
 	try {
 		const runtime = new FakeRuntime();
-		const first = await runtime.streamSimple(SONNET_4_5, { messages: [] }, { maxTokens: 10 }).result();
+		const first = await runtime.streamSimple(OPUS_4_5, { messages: [] }, { maxTokens: 10 }).result();
 		await flush();
 		withinCap(guard, cap, "subscription settled");
 		assert.equal(first.usage.cost.total, 12.5);
@@ -240,7 +240,7 @@ test("a notional admit settles a billed call's open slot at its bound first, nev
 	assert.equal(guard.admit(call(AUXILIARY)), null);
 	withinCap(guard, cap, "billed slot open");
 	assert.deepEqual(guard.spend(), { spentMicros: 0, inflightMicros: 600 });
-	assert.equal(guard.admit(call(SONNET_4_5)), null, "the notional call is admitted");
+	assert.equal(guard.admit(call(OPUS_4_5)), null, "the notional call is admitted");
 	withinCap(guard, cap, "notional admitted");
 	assert.deepEqual(guard.spend(), { spentMicros: 600, inflightMicros: 0 }, "the open billed slot was charged its bound");
 	guard.bind({ result: () => Promise.resolve(answer(0.0001)) });
@@ -250,19 +250,19 @@ test("a notional admit settles a billed call's open slot at its bound first, nev
 });
 
 test("a notional call on a model that is not the pinned one is refused: its list price must be the pinned price", () => {
-	const pinned = { api: SONNET_4_5.api, cost: SONNET_4_5.cost, compat: SONNET_4_5.compat };
+	const pinned = { api: OPUS_4_5.api, cost: OPUS_4_5.cost, compat: OPUS_4_5.compat };
 	const guard = createCostGuard({ capMicros: 1, notional: new Set(["anthropic"]) });
-	assert.equal(guard.admit({ ...call(SONNET_4_5), priced: pinned }), null, "the pinned price admits it");
+	assert.equal(guard.admit({ ...call(OPUS_4_5), priced: pinned }), null, "the pinned price admits it");
 	for (const [why, priced] of [["a repriced model", { ...pinned, cost: { ...pinned.cost, input: 0, output: 0, cacheWrite: 0 } }], ["no entry at all", null]]) {
 		const refusing = createCostGuard({ capMicros: 1, notional: new Set(["anthropic"]) });
-		assert.equal(refusing.admit({ ...call(SONNET_4_5), priced }), COST_CAP, why);
+		assert.equal(refusing.admit({ ...call(OPUS_4_5), priced }), COST_CAP, why);
 		assert.equal(refusing.refusedWhy(), "unboundable", why);
 		assert.deepEqual(refusing.spend(), { spentMicros: 0, inflightMicros: 0 });
 	}
 });
 
 test("a notional call skips the outside reading, the turn and the queue: admitted at once with no claim, no notice and nothing charged, while a billed call takes the turn and waits", async () => {
-	const SUBSCRIPTION = { provider: "anthropic", id: SONNET_4_5.id, api: SONNET_4_5.api };
+	const SUBSCRIPTION = { provider: "anthropic", id: OPUS_4_5.id, api: OPUS_4_5.api };
 	const seams = (over) => {
 		const seen = { claims: 0, reads: 0, notices: [] };
 		const guard = createCostGuard({

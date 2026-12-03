@@ -160,7 +160,9 @@ The job loads pi's MCP, codemode and tool_search, as the pi CLI does, and connec
   a job under a cap cannot try an image model and carry on. Since pi 1.7.0 an OpenRouter image call is counted at what
   OpenRouter reports it billed, else at the model's prices: its image output price for the image tokens OpenRouter
   reports, or for every output token when it reports no split. An image model the catalog prices at zero throughout
-  (OpenRouter's auto routers, a free model) is counted at zero unless OpenRouter reports a cost. The third argument pi 1.7.0 added, `{ aspectRatio, size }`, works and
+  (OpenRouter's auto routers) is counted at zero unless OpenRouter reports a cost. Since pi 1.8.0 OpenRouter's image
+  models are on two endpoints, chat completions and `POST /images`, counted the same way, and Radius's image models
+  are in pi's catalog too; all are refused under a cap. The third argument pi 1.7.0 added, `{ aspectRatio, size }`, works and
   changes none of this. Since pi 1.6.1 a classify result carries the provider's `responseId`, which the script sees and the job
   records nowhere, and an OpenRouter System One answer is counted at what OpenRouter billed rather than at the catalog
   price. A Radius decision model is refused under a cap, its cost coming from Radius's server
