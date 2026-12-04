@@ -43,8 +43,11 @@ test("a real harness turn under the runner's meter: a signed call answered by a 
 	assert.equal(done.type, "done", JSON.stringify(done));
 	assert.deepEqual([done.payload.turn, done.payload.conv, done.payload.saved], ["t0000001", "c0000001", true]);
 	assert.ok(done.payload.message.parts.some((p) => p.type === "text" && p.text === "One run is parked: gh-4f21."), JSON.stringify(done.payload.message).slice(0, 400));
-	// The second request carried the tool's result, as the console gave it.
-	assert.match(seen[1].tool, /gh-4f21/);
+	// pi read the doc the setup carried, from /docs, outside the session's own folder.
+	assert.match(seen[1].tool, /A resident is a long-running service/, seen[1].tool);
+	// The third request carried the console tool's result, as the console gave it.
+	assert.match(seen[2].tool, /gh-4f21/);
+	assert.match(out.beat ?? "", /^fleet-chat \d{4}-/, "the command beat the resident's heartbeat");
 	// What the model was offered: the console's tool and pi's reads, never a write, an edit or a shell.
 	for (const req of seen) {
 		assert.ok(req.tools.includes("dispatch_runs"));
@@ -52,8 +55,8 @@ test("a real harness turn under the runner's meter: a signed call answered by a 
 	}
 	// Every call went through the runner's meter, priced.
 	const row = out.meter.usageSnapshot()?.models.find((m) => m.model === SMOKE_MODEL);
-	assert.equal(row?.calls, 2);
-	assert.equal(row.input, 2200);
+	assert.equal(row?.calls, 3);
+	assert.equal(row.input, 3200);
 	assert.ok(out.meter.state.cost > 0);
 	assert.ok(existsSync(join(out.stateDir, "c0000001.json")), "the conversation is kept for the next segment");
 	assert.ok(JSON.parse(readFileSync(join(out.stateDir, "c0000001.json"), "utf8")));

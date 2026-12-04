@@ -672,15 +672,17 @@ async function main() {
 	// Issue #1192: a resident's own pin tools, where its entry has pages (the folder is mounted; src/resident-pins.mjs).
 	const residentPins = resident !== null ? createResidentPins() : null;
 	// Issue #1191: the fleet chat's command, built in, on the frame channel, signed with the segment's key. Its harness reads
-	// the same models.json the runner does (the overlay copy a resident is handed, else the image's), and its keys from
-	// this process's environment, so its calls meet the meter, the guard and the model list installed above.
+	// a copy of the models.json the runner does (the overlay copy a resident is handed, else the image's), and its keys from
+	// this process's environment, so its calls meet the meter, the guard and the model list installed above. It beats the
+	// resident's heartbeat itself, being the resident's own code.
 	const fleetChat = fleetChatMode
 		? createFleetChatCommand({
 				frames: frameChannel,
 				key: exitKey.key,
 				stateDir: FLEET_CHAT_STATE_DIR,
 				model: cfg.provider !== null ? `${cfg.provider}/${cfg.model}` : undefined,
-				agentDir: modelsPath === GLOBAL_MODELS ? GLOBAL_PI_DIR : agentDir,
+				modelsPath,
+				beatPath: resident.heartbeat,
 				log,
 			})
 		: null;

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as nodeFs from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeAllSync } from "./exit-line.mjs";
 import { configError } from "./outcome.mjs";
@@ -68,6 +69,10 @@ export const CHAT_STATE_MAX_BYTES = 16 * 1024 * 1024;
 export const CHAT_POLL_MS = 50;
 /** pi's own tools the chat may use: reads of its docs and skills, never a write, an edit or a shell. */
 export const CHAT_PI_TOOLS = Object.freeze(["read", "grep", "glob", "ls"]);
+/** Where the setup's docs are put in the sandbox: a root pi's read tools may read, outside every session's own folder. */
+export const CHAT_DOCS_DIR = "/docs";
+/** How often the command beats: well inside the shortest heartbeat window a resident may set. */
+export const CHAT_BEAT_MS = 15_000;
 /** Every name pi's harness gives a tool of its own: a console tool never takes one, used or not. */
 export const PI_BUILTIN_TOOL_NAMES = Object.freeze(["read", "write", "edit", "bash", "grep", "glob", "find", "ls"]);
 /** Closed reasons a `fail` carries. */
@@ -299,43 +304,68 @@ export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log
 		}
 	};
 
-	/** One console tool, as the model calls it: a signed `call`, then the worker's `result`, or a timeout. */
+	/**
+	 * One console tool, as the model calls it: a signed `call`, then the worker's `result`, a timeout, or the turn's
+	 * abort (Stop), which the harness waits on: a call left open would hold the turn, and every later message, busy.
+	 * An input past what one record carries is refused here, never sent cut.
+	 */
 	const callConsole = (spec) => (input, options = {}) =>
 		new Promise((resolve, reject) => {
 			const turn = running?.turn ?? null;
 			const call = typeof options.toolCallId === "string" && CALL_ID_RE.test(options.toolCallId) ? options.toolCallId : `c${Date.now().toString(36)}${pending.size}`;
 			if (turn === null) return reject(new Error("no turn is running"));
+			if (options.abortSignal?.aborted) return reject(new Error("the turn was stopped"));
+			const payload = { turn, call, tool: spec.name, input: input ?? {} };
+			if (sizeOf(payload) > CHAT_RECORD_MAX_BYTES - 1024) return reject(new Error(`${spec.name}'s input is too large to ask the console (${sizeOf(payload)} bytes)`));
 			const timer = setTimer(() => {
 				pending.delete(call);
 				reject(new Error(`${spec.name} got no answer in ${Math.round(toolTimeoutMs / 1000)} s`));
 			}, toolTimeoutMs);
 			timer?.unref?.();
 			pending.set(call, { turn, resolve, reject, timer });
-			send("call", { turn, call, tool: spec.name, input: input ?? {} });
+			options.abortSignal?.addEventListener?.("abort", () => {
+				const p = pending.get(call);
+				if (!p) return;
+				clearTimer(p.timer);
+				pending.delete(call);
+				reject(new Error("the turn was stopped"));
+			}, { once: true });
+			send("call", payload);
 		});
 
+	/**
+	 * The agent for the setup as it is now. Built from a copy taken before the first wait: a setup that arrives while it is
+	 * being built would otherwise mix the new instructions with the old tools and docs, and the mix would be kept for
+	 * every later turn. Such an agent serves this turn and is not kept; the next turn builds from the new setup.
+	 */
 	const ensureAgent = async () => {
-		if (agent !== null) return agent;
-		const tools = Object.fromEntries(setup.tools.map((spec) => [spec.name, tool(spec, callConsole(spec))]));
-		sandbox ??= await makeSandbox(setup);
-		agent = await makeAgent({ setup, tools });
-		return agent;
+		if (agent !== null) return { agent, sandbox };
+		const from = setup;
+		const tools = Object.fromEntries(from.tools.map((spec) => [spec.name, tool(spec, callConsole(spec))]));
+		const box = sandbox ?? (await makeSandbox(from));
+		const built = await makeAgent({ setup: from, tools });
+		if (setup === from) {
+			agent = built;
+			sandbox = box;
+		}
+		return { agent: built, sandbox: box };
 	};
 
 	const runTurn = async ({ turn, conv, text }) => {
 		const abort = new AbortController();
 		running = { turn, abort };
+		let session = null;
+		let detached = false;
 		try {
-			const a = await ensureAgent();
+			const { agent: a, sandbox: box } = await ensureAgent();
 			const resumeFrom = store.load(conv);
-			let session;
 			try {
-				session = await a.createSession({ sessionId: conv, ...(resumeFrom !== null ? { resumeFrom } : {}), sandboxSession: sandbox, abortSignal: abort.signal });
+				session = await a.createSession({ sessionId: conv, ...(resumeFrom !== null ? { resumeFrom } : {}), sandboxSession: box, abortSignal: abort.signal });
 			} catch (error) {
 				// A state this release's harness no longer takes: the conversation starts afresh, said once.
 				if (resumeFrom === null) throw error;
 				log("fleet_chat_resume_refused", { conv, message: String(error?.message ?? error).slice(0, 200) });
-				session = await a.createSession({ sessionId: conv, sandboxSession: sandbox, abortSignal: abort.signal });
+				session = await a.createSession({ sessionId: conv, sandboxSession: box, abortSignal: abort.signal });
 			}
 			let final = null;
 			const result = await a.stream({ session, prompt: text, abortSignal: abort.signal });
@@ -352,7 +382,9 @@ export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log
 			}
 			let saved = false;
 			try {
-				saved = store.save(conv, await session.detach());
+				const state = await session.detach();
+				detached = true;
+				saved = store.save(conv, state);
 			} catch (error) {
 				log("fleet_chat_state_unsaved", { conv, code: typeof error?.code === "string" ? error.code : "error" });
 			}
@@ -361,6 +393,15 @@ export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log
 			const reason = abort.signal.aborted ? "stopped" : /model|provider|api key|cost|cap|allowed/i.test(String(error?.message ?? "")) ? "model" : "error";
 			log("fleet_chat_turn_failed", { turn, reason, message: String(error?.message ?? error).slice(0, 300) });
 			send("fail", { turn, reason });
+			// A session a failed turn leaves would hold its live pi session and its temp folder (in a resident's RAM /tmp) for
+			// the rest of the segment. Destroyed, the conversation resumes next time from the state its last good turn kept.
+			if (session !== null && !detached) {
+				try {
+					await session.destroy();
+				} catch {
+					// a session that cannot be destroyed has stopped mattering to this turn
+				}
+			}
 		} finally {
 			settleCalls(turn, "the turn ended");
 			running = null;
@@ -402,7 +443,10 @@ export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log
 					return;
 				}
 				case "stop": {
-					if (running !== null && frame.turn === running.turn) running.abort.abort();
+					if (running !== null && frame.turn === running.turn) {
+						running.abort.abort();
+						settleCalls(running.turn, "the turn was stopped");
+					}
 					return;
 				}
 				default:
@@ -436,12 +480,21 @@ export function readFleetChatMode(env, { resident, frames, key }) {
  * The production pieces: the HarnessAgent factory over the pi harness and the just-bash sandbox, seeded with the
  * setup's docs (under /docs) and nothing else. Imported lazily, so a job's runner never loads the AI SDK.
  */
-export async function createHarnessAgentFactory({ model, agentDir }) {
+export async function createHarnessAgentFactory({ model, modelsPath = null, fs = nodeFs }) {
 	const [{ HarnessAgent }, { createPi }, ai] = await Promise.all([import("@ai-sdk/harness/agent"), import("@ai-sdk/harness-pi"), import("ai")]);
+	// The harness builds its own pi runtime from an agent dir, and pi writes its models cache (`models-store.json`) beside
+	// `models.json`: in a resident that folder is read-only (the image's, or the worker's copy mounted as a file), where
+	// the runner's own runtime discards that cache (model-runtime.mjs). So the harness gets a folder of its own in /tmp,
+	// with a copy of the runner's `models.json` and nothing else: no auth.json (a resident's keys come by environment)
+	// and no settings.
+	const agentDir = fs.mkdtempSync(join(tmpdir(), "fleet-chat-pi-"));
+	if (modelsPath !== null && fs.existsSync(modelsPath)) fs.copyFileSync(modelsPath, join(agentDir, "models.json"));
 	return {
+		agentDir,
 		makeAgent: async ({ setup, tools }) =>
 			new HarnessAgent({
-				harness: createPi({ ...(agentDir ? { agentDir } : {}) }),
+				// The docs live in the sandbox's /docs, outside each session's own folder: readable, never writable.
+				harness: createPi({ agentDir, fileToolPathPolicy: { readableRoots: [CHAT_DOCS_DIR] } }),
 				id: "fleet-chat",
 				model,
 				instructions: setup.instructions,
@@ -457,7 +510,7 @@ export async function createDocsSandbox(setup) {
 	const { createJustBashNetworkSandboxSession } = await import("@ai-sdk/sandbox-just-bash");
 	const net = await createJustBashNetworkSandboxSession({ cwd: "/work" });
 	const sb = net.restricted();
-	for (const doc of setup.docs) await sb.writeTextFile({ path: `/docs/${doc.path}`, content: doc.text });
+	for (const doc of setup.docs) await sb.writeTextFile({ path: `${CHAT_DOCS_DIR}/${doc.path}`, content: doc.text });
 	return net;
 }
 
@@ -466,20 +519,40 @@ export async function createDocsSandbox(setup) {
  * frames every `CHAT_POLL_MS` until the channel ends or breaks, then waits for the turn in flight. It returns only then,
  * which the runner reads as the command completing: a fleet chat whose worker went away has nothing to answer.
  */
-export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, agentDir, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS }) {
+export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, modelsPath = null, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS, beatPath = null, beatMs = CHAT_BEAT_MS }) {
 	const factory = (pi) => {
 		pi.registerCommand(FLEET_CHAT_COMMAND, {
 			description: "The fleet chat: answers a person's messages in the console (pi-dispatch).",
 			handler: async () => {
 				const recorder = createChatRecorder({ key, write });
-				const built = factories ?? (await createHarnessAgentFactory({ model, agentDir }));
+				const built = factories ?? (await createHarnessAgentFactory({ model, modelsPath, fs }));
+				// The resident's heartbeat (INT-RESIDENT-RUNTIME-CONTRACT): this command is the resident's own code, so it beats,
+				// or its worker would restart it every `missedAfterSeconds` for a chat that is only waiting for a message.
+				const beat = () => {
+					if (beatPath === null) return;
+					try {
+						fs.writeFileSync(beatPath, `${FLEET_CHAT_COMMAND} ${new Date().toISOString()}\n`);
+					} catch (error) {
+						log("fleet_chat_beat_failed", { code: typeof error?.code === "string" ? error.code : "error" });
+					}
+				};
+				beat();
+				const beating = setInterval(beat, beatMs);
+				beating.unref?.();
 				const chat = createFleetChat({ makeAgent: built.makeAgent, makeSandbox, tool: built.tool, store: createChatStore({ dir: stateDir, fs, log }), send: recorder.send, log });
 				const reader = frames.open();
 				let ended = false;
 				const decoder = createChatFrameDecoder({
 					key,
 					consumed: Number.isSafeInteger(frames.consumed) ? frames.consumed : 0,
-					onFrame: (frame) => chat.handle(frame),
+					onFrame: (frame) => {
+						try {
+							chat.handle(frame);
+						} catch (error) {
+							// A record that could not be written (stderr gone) is the container going away, not a broken frame.
+							log("fleet_chat_frame_failed", { t: frame.t, code: typeof error?.code === "string" ? error.code : "error" });
+						}
+					},
 					onBreak: (reason) => {
 						log("fleet_chat_channel_broken", { reason });
 						ended = true;
@@ -512,6 +585,7 @@ export function createFleetChatCommand({ frames, key, write = (line) => writeAll
 					};
 					tick();
 				});
+				clearInterval(beating);
 				chat.end();
 				await chat.idle();
 				try {

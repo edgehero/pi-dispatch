@@ -2464,7 +2464,7 @@ refactor apart.
   "\0" + body))` over the body's exact text, `seq` above the last. A frame is at most 2 MiB and a segment's inbound
   bytes at most 512 MiB, the key frame among them. A zero or oversized length, bytes that are not UTF-8 JSON or an
   envelope of another shape break the channel (the command ends); a frame that does not verify, repeats a `seq` or
-  carries an unknown body is dropped and counted in the log. Bodies: `setup` `{ instructions, skills: [{ name,
+  carries an unknown body is dropped and said in the log, one line each. Bodies: `setup` `{ instructions, skills: [{ name,
   description, content }], docs: [{ path, text }], tools: [{ name, description, input }] }` (at most 64 KiB of
   instructions, 32 skills, 512 docs with relative paths, 96 tools, none named as one of pi's own); `turn` `{ turn, conv,
   text }` (ids `^[a-z0-9][a-z0-9-]{7,63}$`, text at most 16 KiB); `result` `{ call, ok, value | error }`; `stop`
@@ -2472,11 +2472,13 @@ refactor apart.
 - **Outbound records**, on stderr, one per line: `\x1epifc <seq> <type> <mac> <base64 JSON>\n`,
   `mac = hex(HMAC-SHA256(key, "pi-dispatch-fleet-chat-out\0" + seq + "\0" + type + "\0" + base64))`, `seq` from 1 with
   no gap, each written synchronously. Types: `ready` `{}` once the command listens; `chunk` `{ turn, part }`, one AI SDK
-  UI message stream part, a tool's input or output past 256 KiB cut to `{ cut: true, bytes }`; `call` `{ turn, call,
-  tool, input }`; `done` `{ turn, conv, message, usage, saved }` (the finished message, its tool outputs dropped past
+  UI message stream part, whose tool input or output is cut to `{ cut: true, bytes }` where the part would pass 255 KiB;
+  `call` `{ turn, call, tool, input }`, never sent with an input that would pass one record (the tool fails instead); `done` `{ turn, conv, message, usage, saved }` (the finished message, its tool outputs dropped past
   192 KiB; `usage` the turn's tokens; `saved` whether its state was kept); `fail` `{ turn, reason }`, `reason` one of
   `busy`, `no-setup`, `bad-turn`, `stopped`, `model`, `error`.
-- **Bounds.** A tool call waits 90 s for its result. One turn at a time. A conversation's state, at most 16 MiB, is
+- **Bounds.** A tool call waits 90 s for its result, or ends at once when the person stops the turn. One turn at a time;
+  a turn that fails destroys its harness session, and its conversation resumes from the state its last good turn kept.
+  The command beats the resident's heartbeat every 15 s, being the resident's own code. A conversation's state, at most 16 MiB, is
   `/state/fleet-chat/<conv>.json`, 0600 in a 0700 folder, by tmp file and rename.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
