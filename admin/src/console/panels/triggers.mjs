@@ -99,9 +99,9 @@ export function triggersNavigation(v) {
     ><a href="${ui.pageHref(v.pages, "watch") ?? "/watch"}"
       >${ui.icon("eye", { size: "sm" })}Watch
       <span class="count">${counts?.watch ?? "?"}</span></a
-    ><span class="tr-tab-unavailable" aria-disabled="true"
+    ><a href="${ui.pageHref(v.pages, "dispatchers") ?? "/dispatchers"}"
       >${ui.icon("flows", { size: "sm" })}Dispatchers
-      <span class="count">proposed</span></span
+      <span class="count">shadow</span></a
     >
   </nav>`;
 }

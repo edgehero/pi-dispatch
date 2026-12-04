@@ -96,6 +96,8 @@ import { ANSWERER_ACTIONS, ANSWERER_WRITE_RULES } from "./answerer-actions.mjs";
 import { RESIDENT_ACTIONS, RESIDENT_WRITE_RULES } from "./resident-actions.mjs";
 import { PIN_ACTIONS, PIN_WRITE_RULES } from "./pin-actions.mjs";
 import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions.mjs";
+// Issue #1097: a dispatcher's pause and resume, a person's.
+import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
@@ -2565,6 +2567,7 @@ const WRITE_RULES = {
   ...RESIDENT_WRITE_RULES,
   ...PIN_WRITE_RULES,
   ...POOL_CHECK_WRITE_RULES,
+  ...DISPATCHER_WRITE_RULES,
   "package-canary": {
     fields: ["index", "name", "version"], danger: false, atConfirm: true,
     undo: (out, body, result) => (result === undefined ? UNDO_SENTENCES.rerunBefore : rerunCancel(result) ? `Cancel ${result.jobId} before it starts` : UNDO_SENTENCES.rerunUnnamed),
@@ -3107,7 +3110,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose

@@ -47,6 +47,8 @@ import { projectTitle, projectDescription, projectSpend, projectRuns, projectSiz
 import { triggersNavigation, triggersViewer, triggersCount, triggersNext, triggersSpend, triggersFilters, triggersWeek, triggersSchedules, triggersGithub, triggersGitlab, triggersForgejo, triggersAzure, triggersUnknown, triggersCheck, triggerCheckPage, triggersDescription } from "./panels/triggers.mjs";
 import { triggerListOf, TRIGGER_LIST_KINDS } from "../trigger-list.mjs";
 import { loadWatchData, parseWatchQuery, watchPanel, watchBoardPanel } from "./watch.mjs";
+// Issue #1097: the Dispatchers tab of Triggers, one dispatcher's page in shadow mode.
+import { dispatcherAnswered, dispatcherBanner, dispatcherCounts, dispatcherDecisions, dispatcherEvents, dispatcherInputs, dispatcherJournal, dispatcherModel, dispatcherTitleEnd, dispatcherWould } from "./panels/dispatchers.mjs";
 import { readForkPoints } from "../run-fork.mjs";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { readTriggerEditor, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
@@ -196,6 +198,8 @@ export const PAGES = Object.freeze({
   project: Object.freeze({ path: "/config/project", auth: "viewer", live: false, title: "Project", nav: null, icon: "config" }),
   watch: Object.freeze({ path: "/watch", auth: "viewer", live: false, title: "Watch", nav: null, icon: "bolt" }),
   "watch-board": Object.freeze({ path: "/watch/board", auth: "viewer", live: false, title: "Watch board", nav: null, icon: "bolt" }),
+  // Issue #1097: one dispatcher's page in shadow mode, the first the triggers file declares unless `id` names another.
+  dispatchers: Object.freeze({ path: "/dispatchers", auth: "viewer", live: false, title: "Dispatchers", nav: null, icon: "flows" }),
   audit: Object.freeze({ path: "/audit", auth: "operator", live: false, title: "Audit log", nav: "Audit", icon: "audit" }),
 });
 
@@ -237,6 +241,7 @@ const PAGE_PANELS = Object.freeze({
   "trigger-add": [["p-trigger-add", triggerAdd], ["p-kinds", triggerKindHelp], ["p-forge-words", triggerForgeWords], ["p-refusals", triggerRefusals]],
   watch: [["p-watch", watchPanel]],
   "watch-board": [["p-watch-board", watchBoardPanel]],
+  dispatchers: [["p-de-banner", dispatcherBanner], ["p-de-events", dispatcherEvents], ["p-de-decisions", dispatcherDecisions], ["p-de-answered", dispatcherAnswered], ["p-de-would", dispatcherWould], ["p-de-inputs", dispatcherInputs], ["p-de-model", dispatcherModel], ["p-de-counts", dispatcherCounts], ["p-de-journal", dispatcherJournal]],
   audit: [["p-audit-chain", auditChain], ["p-audit-filter", auditFilter], ["p-audit", auditLog], ["p-audit-about", auditAbout]],
 });
 
@@ -284,6 +289,9 @@ const PAGE_LAYOUT = Object.freeze({
   setup: [{ cls: "cols setup-layout", items: ["p-setup", { cls: "stack", items: ["p-setup-ready", "p-setup-start"] }] }],
   models: [{ cls: "stack", items: ["p-model-problems"] }, { cls: "cols models-layout", items: [{ cls: "stack", items: ["p-roles", "p-model-pools"] }, { cls: "stack", items: ["p-cooldowns", "p-models"] }] }, { cls: "stack", items: ["p-subscription-quota", "p-proposals"] }],
   sandboxes: [{ cls: "cols", items: [{ cls: "stack", items: ["p-sb-run", "p-sb-new"] }, { cls: "stack", items: ["p-sb-open", "p-sb-kept", "p-sb-browser"] }] }],
+  // Issue #1097: the DispatcherShadow card's layout: the banner, four numbers in a row, what it reads and how it decides
+  // beside its day counts, then the journal.
+  dispatchers: [{ cls: "stack", items: ["p-de-banner"] }, { cls: "cards-4", items: ["p-de-events", "p-de-decisions", "p-de-answered", "p-de-would"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-de-inputs", "p-de-model"] }, { cls: "stack", items: ["p-de-counts"] }] }, { cls: "stack", items: ["p-de-journal"] }],
   "zero-touch": [{ cls: "cards-4 zt-kpis", items: ["p-zt-rate", "p-zt-streak", "p-zt-wait", "p-zt-handled"] }, { cls: "cols zt-layout", items: [{ cls: "stack zt-main", items: ["p-zt-projects", "p-zt-questions"] }, { cls: "stack zt-side", items: ["p-zt-causes", "p-zt-fixes"] }] }],
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
   connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
@@ -377,6 +385,7 @@ const PAGE_PARAMS = Object.freeze({
   "trigger-add": ["recipe"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
+  dispatchers: ["id"],
   audit: [...AUDIT_PARAMS],
 });
 
@@ -737,6 +746,7 @@ export const PAGE_READS = Object.freeze({
   "trigger-add": ["snapshot"],
   watch: ["parkedCount"],
   "watch-board": ["parkedCount"],
+  dispatchers: ["parkedCount"],
   audit: ["audit", "parkedCount"],
 });
 
@@ -1070,6 +1080,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // when it failed. Nothing is read yet: the waves at the end of this function start them.
   const watchRead = async () => {
     if (name === "watch" || name === "watch-board") data.watch = await askedOr(() => loadWatchData(deps.watch, q, { board: name === "watch-board", privateRead: who?.role === "operator" && who?.live !== true }), { unavailable: true });
+  };
+  // Issue #1097: the dispatcher's declaration and its state; an operator's read keeps each event's fields and a shortened
+  // response id, every other role's leaves them out (dispatchers-view.mjs).
+  const dispatchersRead = async () => {
+    if (name !== "dispatchers") return;
+    const role = who?.role === "operator" && who?.live !== true ? "operator" : "viewer";
+    data.dispatchers = await askedOr(async () => {
+      if (!deps.dispatchers) return { unavailable: true };
+      const list = await deps.dispatchers.list(role);
+      const id = typeof q.id === "string" && q.id !== "" ? q.id : list.rows?.[0]?.id ?? null;
+      return { list, one: id === null ? null : await deps.dispatchers.one(id, role) };
+    }, { unavailable: true });
   };
   const answererRead = async () => {
     if (["parked", "answer-rules", "run"].includes(name) && deps.answerer) {
@@ -1717,7 +1739,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     };
   };
   await together([
-    watchRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
+    watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead,
   ]);
@@ -1945,7 +1967,7 @@ export async function renderPage(name, ctx) {
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
   const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : null;
-  const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher would do with the events its watch rules admit. In shadow mode it decides and writes its journal, and starts nothing.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

@@ -15806,6 +15806,16 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 
 ## DES-OPERATOR-CONSOLE
 
+- **AMENDED 2026-12-04 (#1097), Dispatchers.** Triggers' Dispatchers tab, which read "proposed", opens `/dispatchers`
+  (page `dispatchers`, query `id`, the DispatcherShadow card, Built): one dispatcher in shadow mode, the first the
+  triggers file declares unless `id` names another, the others as links. Panels `p-de-banner` (shadow mode, its purpose,
+  a pause), `p-de-events`, `p-de-decisions`, `p-de-answered`, `p-de-would` (today's four numbers), `p-de-inputs` (its
+  watch rules, each a link to Watch), `p-de-model`, `p-de-counts` (decisions and dollars against its own limits) and
+  `p-de-journal` (newest first, 50 events: rule and matches, the answer, what it would have done in the file's words, the
+  proof and the cost). The read is `dispatchers-view.mjs`: a viewer, and an agent, get the counts and each event's
+  outcome; an operator also each event's fields and a response id shortened to its first and last four characters.
+  Pause or Resume sits in the title bar for an operator on a writable console. DispatchersScreen and DispatcherScreen
+  stay Proposed: they draw children, proposals and other inputs, none built.
 - **AMENDED 2026-12-04 (#1108), pool candidates checked.** Models gains `p-model-pools`, "Random model pools", in the
   left column under the roles: one table per random pool (its row, flow and candidate count), each candidate with its
   check line and how and when it was checked (`DES-MODEL-FAILOVER` "Checked before a run draws them"), the line's tone
@@ -22855,6 +22865,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet "Dispatchers": the Dispatchers tab opens `/dispatchers`, one dispatcher's shadow-mode page and its nine panels, the role projection (an operator also reads event fields and a shortened response id), Pause or Resume in the title bar; DispatchersScreen and DispatcherScreen stay Proposed. **Code evidence**: admin/src/console/panels/dispatchers.mjs; admin/src/dispatchers-view.mjs; admin/src/console/pages.mjs; admin/test/fixtures/console-ledger/DispatcherShadow.json. |
 | 2026-12-04 (#1097) | **`DES-DISPATCHER-ADMISSION` and `DES-DISPATCHER-DECISION-ENGINE` LANDED in part**, shadow mode: the watch rule as producer and its take as the replay identity (no cursor lease needed for this input), the journal and its phases, day holds and their settlement, the boot reconciliation, pause, and one fresh decision container through the watch decision path judged by the watch rule's reader; children, the coalescer, proposals and other inputs still PROPOSED. **Code evidence**: worker/src/dispatcher-runtime.mjs; worker/src/dispatcher-store.mjs; worker/src/watch-runtime.mjs; worker/src/watch-decision.mjs -> readDecisionAnswer. |
 | 2026-12-04 (#1097) | **`DES-DECISION-MODEL-BEFORE-THE-JOB` AMENDED**, a dated paragraph: answer drafts and question grouping record each classify answer's response id behind the image capability `decisionResponseId`, asked only of an image that declares it and kept in the worker's log alone; an answer rule's decision model is refused at pickup with the grouping model's rule, resolved as its job resolves it. **Code evidence**: worker/src/image-preflight.mjs -> DECISION_RESPONSE_ID_CAPABILITY; worker/src/processor.mjs; worker/src/prepare.mjs; worker/src/answerer-runtime.mjs -> stageAnswerDraft, collect, resolve; worker/src/question-group-runtime.mjs -> prepareQuestionGrouping, collect; worker/src/model-status.mjs -> inputOnlyClassifier; image/runner/src/answerer.mjs; image/runner/src/question-grouping.mjs; image/verify-image.sh. |
 | 2026-12-04 (#1069) | **`DES-MODEL-FAILOVER` AMENDED**, NEW dated bullet "A Google rate limit": a Google 429 is read from Google's own details through the per-call fetch, a retry delay giving a rate limit until then and a per-day quota id a used-up quota, where every Google 429 cooled its model for six hours. **Code evidence**: image/runner/src/provider-failure.mjs -> googleEvidence; image/runner/test/provider-failure.test.mjs. |

@@ -1,6 +1,7 @@
 import { SUBSCRIPTION_AUTH_CSS } from "./subscription-auth-css.mjs";
 import { PROVIDER_KEYS_CSS } from "./provider-keys-css.mjs";
 import { MODELS_CSS } from "./models-css.mjs";
+import { DISPATCHERS_CSS } from "./dispatchers-css.mjs";
 import { AGENT_POLICY_CSS } from "./agent-policy-css.mjs";
 /**
  * The console stylesheet (#750): shared tokens and the pinned Pulse bundle, then shell and page rules.
@@ -17,4 +18,4 @@ import { SHELL_CSS, pageCss } from "./page-css.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
 import { tokenCss } from "./pulse-tokens.mjs";
 
-export const CONSOLE_CSS = [tokenCss(), PULSE_CSS, SHELL_CSS, AGENT_POLICY_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n");
+export const CONSOLE_CSS = [tokenCss(), PULSE_CSS, SHELL_CSS, AGENT_POLICY_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n");

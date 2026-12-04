@@ -1,7 +1,7 @@
 {
   "card": "TriggersPhone",
   "pr": 750,
-  "words": "dd760c1bcf2dfa4790d9f24a5baa53bac111a1f88a0fa69295d1ea1f5d8d2c09",
+  "words": "6b2f0d60399a11f196583450fa8359637577950998ffb7484fb7dae12ef95bdd",
   "elements": [
     {"el":"p-tr-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","golden":["triggers.viewer"],"shows":"Rules","reason":"the Rules and Watch tabs, a panel the console keeps so the page's swap covers them"},
     {"el":"p-tr-viewer","kind":"panel","status":"new","source":"admin/src/console/panels/triggers.mjs#triggersViewer","golden":["triggers.viewer"],"shows":"Viewer.","reason":"the note a viewer reads about what stays hidden, a panel the console adds"},
@@ -33,7 +33,7 @@
     {"el":"Check describes forge, repository, event and hypothetical authority","kind":"readme","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#triggersCheck","golden":["triggers.viewer"],"shows":"Who acts"},
     {"el":"Phone action opens the separate checker page","kind":"readme","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#triggersCheck","golden":["triggers.viewer"],"shows":"/triggers/check"},
     {"el":"Phone next-fire list replaces dense week strip","kind":"readme","status":"new","panel":"p-tr-week","source":"admin/src/console/panels/triggers.mjs#triggersWeek","golden":["triggers.viewer"],"shows":"Next fires"},
-    {"el":"Tabs scroll, Watch navigates and Dispatchers stays proposed","kind":"readme","status":"new","panel":"p-tr-tabs","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","golden":["triggers.viewer"],"shows":"proposed"},
+    {"el":"Tabs scroll, Watch navigates and Dispatchers opens its shadow-mode page (#1097)","kind":"readme","status":"new","panel":"p-tr-tabs","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","golden":["triggers.viewer"],"shows":"shadow"},
     {"el":"Match uses receiver winner, per-row reasons and explicitly unverified delivery gates","kind":"provides","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#renderTriggerCheckResult","golden":["panels/trigger-check-match.viewer"],"shows":["Rule 2 would match","Checks a real delivery must still pass"]},
     {"el":"No match is a reasoned result, not an error","kind":"state","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#renderTriggerCheckResult","golden":["panels/trigger-check-no-match.viewer"],"shows":"No rule would match this description"},
     {"el":"Malformed input refuses without echoing supplied content","kind":"state","status":"new","panel":"p-tr-check","source":"admin/src/console/panels/triggers.mjs#renderTriggerCheckResult","golden":["panels/trigger-check-invalid.viewer"],"shows":"The event could not be checked"},

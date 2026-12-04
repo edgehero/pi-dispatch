@@ -877,12 +877,13 @@ readers ([Live updates](#live-updates)).
 | `/fleet/resident?name=triage` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when, then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the title bar. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
 | `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, orphan cleanup guidance, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
-| `/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules and Watch. |
+| `/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules, Watch and Dispatchers. |
 | `/triggers/check` | Which rule a hypothetical event would start, read only. |
 | `/config/trigger?index=2` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
 | `/config/trigger-add` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
 | `/watch?rule=<rule>` | Watch sources, rules and the retained findings for a rule, read fresh with Reload ([Watch](watch.md)). |
 | `/watch/board?rule=<rule>&finding=<finding>` | A finding's board, its evidence and each decision ([Watch decisions](watch-decisions.md)). |
+| `/dispatchers?id=<id>` | One dispatcher in shadow mode, the first the triggers file declares unless `id` names another: what it reads, how it decides, its day counts and its journal of decisions with their proof; for an operator its events' fields, a shortened response id, and Pause or Resume ([Dispatchers](dispatchers.md)). |
 | `/config` | The triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
 | `/config/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
 | `/config/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
@@ -3095,6 +3096,19 @@ Board proposals wait for operator adoption. `board-adopt`, `board-freeze`, `boar
 `board-clear` use the existing preview, Confirm and audit-before-write pipeline. Freeze, clear and revert are
 destructive actions. A frozen board refuses adoption; stale expected versions refuse any conflicting mutation.
 See [Watch findings](watch.md) and [Watch decisions and boards](watch-decisions.md).
+
+## Dispatchers
+
+Triggers' **Dispatchers** tab opens `/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
+unless `?id=` names another, with the others as links above it ([Dispatchers](dispatchers.md)). It shows what the
+dispatcher reads (its watch rules), how it decides (its model, cap and thresholds), today's numbers and day counts
+against its own limits, and its journal of decisions, newest first, each with its proof: *answered* with the provider's
+response id, or *uncertain* with its hold kept. A viewer reads the counts and each event's rule, answer, proof word and
+cost, and so does an agent; an operator also reads each event's fields and a shortened response id.
+
+`dispatcher-pause` and `dispatcher-resume` are a person's, in the page's title bar, through the usual preview, Confirm
+and audit-before-write pipeline: a pause journals new events as paused and refuses a queued decision before its hold;
+a resume clears that dispatcher's pause alone. Neither writes the `dispatchers` block, which is edited by hand.
 
 ## Configuration and trigger pages
 

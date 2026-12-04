@@ -34,56 +34,55 @@ MODEL = "openrouter/typesafe/jev-1.13"
 
 # ---------------------------------------------------------------- DispatcherShadow (#1097)
 JOURNAL = [
-    ("15:24", "prod-logs · new fingerprint payments/HTTPError/capture", "needs_watch_rule", "yes 0.81", "propose a watch rule payments-5xx",
-     ("ok", "done", "answered (gen-…7c1e)"), "$0.00003"),
-    ("15:20", "prod-logs · checkout TimeoutError, 412 events", "", "", "nothing: the watch rule's cooldown held it", ("idle", "minus", "no call"), ""),
-    ("15:12", "prod-logs · checkout TimeoutError, a new burst", "act", "investigate 0.74", "start triage-incident, read-only",
-     ("ok", "done", "answered (gen-…19a4)"), "$0.00003"),
-    ("14:58", "prod-logs · worker OOMKilled on billing", "act", "no answer in 20s", "nothing",
-     ("attention", "attention", "uncertain: no response id"), "$0.00004 held"),
-    ("13:41", "prod-logs · checkout TimeoutError, cleared", "act", "ignore 0.95", "nothing", ("ok", "done", "answered (gen-…b302)"), "$0.00002"),
+    ("15:35", "checkout-errors", "37 matches", "service=checkout", "act", "investigate 0.81", "start triage-incident, read-only",
+     ("ok", "done", "answered (gen-…7c1e)"), "$0.0004"),
+    ("15:27", "checkout-errors", "412 matches", "service=checkout", "", "", "nothing: its day limit held it", ("idle", "minus", "no call"), ""),
+    ("15:13", "checkout-errors", "37 matches", "service=checkout", "act", "investigate 0.74", "nothing",
+     ("attention", "attention", "uncertain: no response id"), "$0.001 held"),
+    ("14:59", "billing-oom", "8 matches", "service=billing", "act", "under its threshold", "nothing", ("ok", "done", "answered (gen-…19a4)"), "$0.00038"),
+    ("14:34", "checkout-errors", "37 matches", "service=checkout", "act", "ignore 0.95", "nothing (ignore)", ("ok", "done", "answered (gen-…b302)"), "$0.00035"),
 ]
 
-INPUTS = [("ok", "done", "prod-logs", "a watch source, as Watch reads it (#735)"),
-          ("idle", "clock", "aws-cloudwatch", "waits for OQ-055"),
-          ("idle", "clock", "deploys", "waits for OQ-055"),
-          ("idle", "clock", "acme/web, acme/api changes", "waits for OQ-055")]
+INPUTS = [("ok", "done", "checkout-errors", "a watch rule: each event it admits"),
+          ("ok", "done", "billing-oom", "a watch rule: each event it admits"),
+          ("idle", "clock", None, "Other inputs (forge events, deploys, CloudWatch) wait for OQ-055")]
 
 
 def shadow_page():
     banner_ = banner("idle", "eye", "Shadow mode",
-                     "It reads its watch sources, decides each admitted event in a fresh decision container, and writes each decision to its journal. "
+                     "It reads its watch rules, decides each event they admit in a fresh decision container, and writes each decision to its journal. "
                      "It starts no job and proposes nothing: the journal says what it would have done. Starting jobs comes in a later step.")
+    head = f'<div id="p-de-banner">{banner_}<p class="de-kp">Decide each admitted prod-logs event; journal only.</p></div>'
     kpis = f"""<div class="cards-4">
-{card('Events admitted', '<p class="kpi"><b>42</b><span>today</span></p><p class="de-kp">of 2,310 read from prod-logs; the watch rule admitted 42</p>', id_="p-de-events")}
-{card('Decisions', '<p class="kpi"><b>38</b><span>of 200 a day</span></p><p class="de-kp">4 held by a cooldown before any call</p>', id_="p-de-decisions")}
-{card('Answered', '<p class="kpi"><b>37</b><span>with a response id</span></p><p class="de-kp">1 uncertain: no response id</p>', id_="p-de-answered")}
-{card('Would have', '<p class="kpi"><b>3</b><span>jobs started</span></p><p class="de-kp">and 1 watch rule proposed, in shadow</p>', id_="p-de-would")}
+{card('Events admitted', '<p class="kpi"><b>42</b><span>today</span></p><p class="de-kp">by watch rules checkout-errors, billing-oom; 1 refused</p>', id_="p-de-events")}
+{card('Decisions', '<p class="kpi"><b>38</b><span>of 200 a day</span></p><p class="de-kp">3 events capped at its day limit, before any call</p>', id_="p-de-decisions")}
+{card('Answered', '<p class="kpi"><b>35</b><span>with a response id</span></p><p class="de-kp">1 uncertain: no response id; 2 for review</p>', id_="p-de-answered")}
+{card('Would have', '<p class="kpi"><b>3</b><span>times it would have acted</span></p><p class="de-kp">3 start triage-incident, read-only, 32 ignore; in shadow, nothing was started</p>', id_="p-de-would")}
 </div>"""
     inp = card("What it reads", '<ul class="de-list">' + "".join(
-        f'<li>{line(t, g, code(n))}<span>{w}</span></li>' for t, g, n, w in INPUTS) + "</ul>", sub="watch sources first", id_="p-de-inputs")
+        f'<li>{line(t, g, code(n) if n else "")}<span>{w}</span></li>' for t, g, n, w in INPUTS) + "</ul>", sub="watch rules", id_="p-de-inputs")
     model = card("How it decides", facts([
-        ("Model", f"{code(MODEL)}, admitted as the watch rule admits a decision model"),
-        ("Per event", "One fresh decision container, through the watch decision path"),
-        ("Refused", f"{code('radius/pi-decision')} under a decision cap: its cost comes from Radius&#39;s server, so no cap bounds it"),
+        ("Model", f"{code(MODEL)}, admitted as a watch rule admits a decision model"),
+        ("Per event", "One fresh decision container, through the watch decision path, at most $0.001"),
+        ("Answers", "investigate at 0.7 or more, ignore at 0.9 or more"),
     ], 1), id_="p-de-model")
-    counts = card("Day counts", meter("Decisions", 38, 200, "38 of 200") + meter("Spend", 0.0012, 0.50, "$0.0012 of $0.50")
-                  + '<p class="de-foot">Each paid call holds one decision and its dollar bound before it is made. An uncertain one stays held until it is reconciled.</p>',
-                  sub="its own, before the deployment&#39;s", id_="p-de-counts")
+    counts = card("Day counts", meter("Decisions", 38, 200, "Decisions 38 of 200") + meter("Spend", 0.015, 0.50, "Spend $0.015 of $0.50, $0.001 of it held")
+                  + '<p class="de-foot">Each paid call holds one decision and its cap before it is made. An uncertain one stays held for its day.</p>',
+                  sub="its own, beside the deployment&#39;s", id_="p-de-counts")
     rows = []
-    for at, ev, q, a, would, proof, cost in JOURNAL:
+    for at, rule, matches, fields, q, a, would, proof, cost in JOURNAL:
         t, g, p = proof
         rows.append(((f"row--{t}" if t == "attention" else ""), [
-            (f"{at} UTC", "when"), (E(ev), ""), ((f"{code(q)} <b>{E(a)}</b>" if q else '<span class="muted">no decision</span>'), ""),
+            (f"{at} UTC", "when"), (f"{code(rule)} · {E(matches)} {code(fields)}", ""), ((f"{code(q)} <b>{E(a)}</b>" if q else '<span class="muted">no decision</span>'), ""),
             (E(would), ""), (line(t, g, p), ""), (cost or '<span class="muted">nothing</span>', "num")]))
     journal = card("Journal", table([("At", ""), ("Event", ""), ("Asked", ""), ("Would have", ""), ("Proof", ""), ("Cost", "num")], rows,
                                     caption="Decision journal", stack=True)
-                   + '<p class="de-foot de-pad">A response id proves a paid decision was answered. Its absence proves nothing, so that decision stays uncertain and its hold stays spent until reconciled.</p>',
+                   + '<p class="de-foot de-pad">A response id proves a paid decision was answered. Its absence proves nothing, so that decision stays uncertain and its hold stays spent.</p>',
                    flush=True, sub="newest first; what it would have done, in shadow", id_="p-de-journal")
-    inner = (trigger_tabs("Dispatchers") + banner_ + kpis + f'<div class="cols de-two"><div class="stack">{inp}{model}</div><div class="stack">{counts}</div></div>' + journal)
-    end = f'<span class="badge tone-idle">{ic("eye")}Shadow mode</span>{btn("Pause", "danger", "pause", sm=False)}'
-    return shell("Triggers", inner, "infra-dispatch", sub="Its first build: watch sources in, a decision per admitted event, a journal out. Nothing started, nothing proposed.",
-                 end=end, back="Dispatchers")
+    inner = (trigger_tabs("Dispatchers") + head + kpis + f'<div class="cols de-two"><div class="stack">{inp}{model}</div><div class="stack">{counts}</div></div>' + journal)
+    end = f'<span class="badge tone-idle">{ic("eye")}Shadow mode</span>{btn("Pause", "ghost", "pause", sm=False)}'
+    return shell("Triggers", inner, "Dispatchers", sub="What each dispatcher would do with the events its watch rules admit. In shadow mode it decides and writes its journal, and starts nothing.",
+                 end=end, back="")
 
 
 # ---------------------------------------------------------------- DispatcherWorkflow (#789)
@@ -174,25 +173,26 @@ CSS = COMMON_CSS + """
 """
 
 README = {
-"DispatcherShadow": """infra-dispatch in its first build (#1097): it reads its watch sources, decides each admitted event in a fresh decision container, and writes a journal. It starts no job and proposes nothing: shadow mode.
+"DispatcherShadow": """infra-dispatch in shadow mode, as #1097 built it: it decides each event its watch rules admit in a fresh decision container and writes a journal. It starts no job and proposes nothing.
 
 **How a person uses it.**
-- **Shadow mode**, in the title and a banner: what it does and what it does not do yet.
-- **Four numbers**: events the watch rule admitted, decisions against its day count, how many were answered with a response id and how many are uncertain, and what it would have done.
-- **What it reads**: prod-logs, a watch source as Watch reads it; the other inputs wait for `OQ-055`.
-- **How it decides**: its decision model, admitted as the watch rule admits one; one fresh container per event; a model refused under a decision cap and why.
+- **Shadow mode**, in the title bar and a banner: what it does and what it does not do yet, and its purpose from the triggers file. Where the file declares more than one dispatcher, the others are links above it.
+- **Four numbers**, today, UTC: events its watch rules admitted, decisions against its day count (and the events capped before any call), decisions answered with a response id (and the uncertain ones), and how often it would have acted.
+- **What it reads**: its watch rules, each a link to Watch; the other inputs wait for `OQ-055`.
+- **How it decides**: its decision model, admitted as a watch rule admits one; one fresh container per event, at most its cap; its answers and their thresholds.
 - **Day counts**: decisions and dollars against its own limits, each held before a paid call.
-- **Journal**: newest first, each event, what it asked and the answer, what it would have done, the proof, and the cost. *answered (response id)* proves a paid decision was answered; *uncertain* says only that there is no proof, and its hold stays spent.
+- **Journal**: newest first, each event (its rule and matches), what it asked and the answer, what it would have done in the file's words, the proof, and the cost. *answered (response id)* proves a paid decision was answered; *uncertain* says only that there is no proof, and its hold stays spent.
+- **Pause** or **Resume**, an operator's, in the title bar.
 
-**Panels.** `p-de-events`, `p-de-decisions`, `p-de-answered`, `p-de-would`, `p-de-inputs`, `p-de-model`, `p-de-counts`, `p-de-journal`.
+**Panels.** `p-de-banner`, `p-de-events`, `p-de-decisions`, `p-de-answered`, `p-de-would`, `p-de-inputs`, `p-de-model`, `p-de-counts`, `p-de-journal`.
 
-**The server provides.** The dispatcher's declaration from triggers.json, its watch sources' admitted counts, its day counts, and the journal from `DES-DISPATCHER-ADMISSION` with each provider response id shortened for display.
+**The server provides.** The dispatcher's declaration from triggers.json, its UTC day's counts and holds, its pause, and the journal from `INT-DISPATCHER-STATE`.
 
-**Who sees what.** Viewers read the counts and the journal's reason words; only an operator sees Pause. No event text beyond the watch source's bounded fields.
+**Who sees what.** Viewers read the counts, each event's rule, answer, proof word and cost. Operators also read each event's fields and its response id shortened for display, and only an operator on a writable console sees Pause or Resume.
 
-**Why it works this way.** #1097 starts from what is built: the watch sources, the watch decision path and its model admission. A journal with proof comes before any child job, so a person sees how often it would act before it does.
+**Why it works this way.** #1097 starts from what is built: the watch rules, the watch decision path and its model admission. A journal with proof comes before any child job, so a person sees how often it would act before it does.
 
-**Fixture note.** infra-dispatch is DispatchersScreen's. The counts, the journal rows, the response ids and the costs are sample data; the decision model is one #1094 fitted.
+**Fixture note.** infra-dispatch, its rules, the counts, the journal rows, the response ids and the costs are sample data; the decision model is one #1094 fitted.
 """,
 "DispatcherWorkflow": """An LLM dispatcher's workflow (#789): steps as fresh jobs, waits for a time or an event in between, its totals against its limits, and Pause, Resume and Cancel.
 
@@ -217,7 +217,7 @@ README = {
 }
 
 if __name__ == "__main__":
-    write("DispatcherShadow", card_marker("Planned and proposed", 1500, 1440, "A dispatcher's first build in shadow mode: watch sources in, a decision per admitted event, a journal with proof"),
+    write("DispatcherShadow", card_marker("Triggers", 1500, 1440, "A dispatcher in shadow mode: watch rules in, a decision per admitted event, a journal with proof"),
           "infra-dispatch, shadow mode", shadow_page(), CSS)
     write("DispatcherWorkflow", card_marker("Planned and proposed", 1400, 1440, "A workflow that waits for a time or an event between fresh step jobs: steps, waits, totals, controls"),
           "release-watch: wf-3c1a", workflow_page(), CSS)

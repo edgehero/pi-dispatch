@@ -37,6 +37,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // fleet agents pin and unpin as people do, 8 in all.
   "artifact-pin": rule("unattended", "A pin changes what Overview shows first and spends nothing.", "dispatch_artifact_pin"),
   "model-pool-check": rule("person", "A paid call to each model in a pool is started by a person, from Models."),
+  // Issue #1097: a dispatcher's pause and resume are a person's, the owner's decision: a pause stops its decisions and
+  // spends nothing, a resume lets it spend again.
+  "dispatcher-pause": rule("person", "A dispatcher is paused by a person, from its page."),
+  "dispatcher-resume": rule("person", "A dispatcher's decisions, which spend, are resumed by a person, from its page."),
   "artifact-unpin": rule("unattended", "An unpin takes a pin off Overview and touches no file.", "dispatch_artifact_unpin"),
   "cancel-active": rule("unattended", "Cancellation stops work without widening its authority.", "dispatch_cancel"),
   "cancel-queued": rule("unattended", "Removal prevents a queued start.", "dispatch_cancel"),

@@ -182,7 +182,7 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
  */
 export function prepareDispatcherDecision(job, { jobDir, fs = nodeFs } = {}) {
 	const gate = job?.dispatcherDecision?.gate;
-	if (!gate) return { outcome: "policy", reason: "dispatcher-reference-invalid", budgetReserved: true };
+	if (!gate) return { outcome: "policy", reason: "dispatcher-reference-invalid", budgetReserved: false };
 	const workspace = join(jobDir, "workspace");
 	const outboxDir = join(jobDir, "outbox");
 	fs.mkdirSync(workspace, { recursive: true });
