@@ -89,6 +89,7 @@ const startTurn = async (redis, turn, { at = T0, conv = "c0000001", text = "whic
 	await redis.xadd(CHAT_IN_KEY, "MAXLEN", "~", "1000", "*", "t", "turn", "turn", turn, "conv", conv, "person", "ops", "text", text);
 };
 const outOf = (redis, turn) => (redis.streams.get(`${CHAT_OUT_PREFIX}${turn}`) ?? []).map(([, f]) => [f[1], JSON.parse(f[3])]);
+const queued = (ahead) => ["chunk", { type: "data-queued", data: { ahead }, transient: true }];
 
 test("the console must be on this host: loopback or a unix socket, else console-not-local (#1191)", () => {
 	assert.ok(fleetChatConsoleOf({}).address, "the default is loopback");
@@ -122,14 +123,15 @@ test("attach makes the token in this process alone; a turn brings the console's 
 	assert.deepEqual(chat.sent.at(-1), { t: "result", call: "call_1", ok: true, value: { runs: 2, asked: { turn: "t0000001", call: "call_1", tool: "dispatch_runs", input: { state: "parked" } } } });
 	chat.record("done", { turn: "t0000001", conv: "c0000001", message: { id: "m1", role: "assistant", parts: [] }, usage: { inputTokens: 1 }, saved: true });
 	await flush();
-	assert.deepEqual(outOf(r.redis, "t0000001").map(([k]) => k), ["chunk", "done"]);
+	assert.deepEqual(outOf(r.redis, "t0000001")[0], queued(0), "taken: its first part says so, with none before it");
+	assert.deepEqual(outOf(r.redis, "t0000001").map(([k]) => k), ["chunk", "chunk", "done"]);
 	assert.equal(r.redis.ttls.get(`${CHAT_OUT_PREFIX}t0000001`), CHAT_OUT_TTL_MS);
 	await flush();
 	assert.deepEqual(chat.sent.at(-1), { t: "turn", turn: "t0000002", conv: "c0000001", text: "and now?" }, "the next turn goes in once the first is done");
 	assert.equal(r.calls.filter((c) => c[1] === "/api/chat/setup").length, 1, "the setup is asked again only once it is ten minutes old");
 	await r.relay.withdraw("fleet-chat");
 	assert.deepEqual(kept(r.tokensPath), [], "the token is gone");
-	assert.deepEqual(outOf(r.redis, "t0000002"), [["fail", { reason: "stopped" }]], "the turn in flight ends for its person");
+	assert.deepEqual(outOf(r.redis, "t0000002"), [queued(1), ["fail", { reason: "stopped" }]], "the turn in flight ends for its person");
 	assert.ok(chat.sent.at(-1).closed);
 	assert.equal(r.relay.attached("fleet-chat"), null);
 });
@@ -154,6 +156,20 @@ test("a turn the console did not start, a stale one, a stop, a refused tool call
 	await flush();
 	await flush();
 	assert.deepEqual(chat.sent.at(-1), { t: "result", call: "call_2", ok: false, error: "an agent previews no resume" }, "the console's own words, as the model's tool error");
+	// A call that names another turn than the one being answered: refused here, the console never asked.
+	const asked = r.calls.length;
+	chat.record("call", { turn: "t0000003", call: "call_3", tool: "dispatch_runs", input: {} });
+	await flush();
+	assert.deepEqual(chat.sent.at(-1), { t: "result", call: "call_3", ok: false, error: "that tool call is not for the turn being answered, so the console was not asked" });
+	assert.equal(r.calls.length, asked);
+	// A waiting turn that is stopped ends at once, said, and never goes in.
+	await startTurn(r.redis, "t0000008");
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(outOf(r.redis, "t0000008"), [queued(1)]);
+	await r.redis.xadd(CHAT_IN_KEY, "*", "t", "stop", "turn", "t0000008");
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(outOf(r.redis, "t0000008"), [queued(1), ["fail", { reason: "stopped" }]]);
+	assert.ok(!chat.sent.some((s) => s.t === "turn" && s.turn === "t0000008"));
 	await r.relay.withdraw("fleet-chat");
 	// A console that is not on this host: no token made, every turn answered at once.
 	const far = rig({ env: { PI_CONSOLE_LISTEN: "10.0.0.5:4790" } });
@@ -205,12 +221,12 @@ test("a turn that sends nothing for five minutes is ended and its stop sent, so 
 	assert.equal(chat.sent.filter((x) => x.t === "turn").length, 1);
 	r.clock.t = T0 + CHAT_TURN_IDLE_MS - 1;
 	r.timers.at(-1)();
-	assert.equal(outOf(r.redis, "t0000007").length, 0, "not yet");
+	assert.deepEqual(outOf(r.redis, "t0000007"), [queued(0)], "not yet");
 	r.clock.t = T0 + CHAT_TURN_IDLE_MS + 1;
 	r.timers.at(-1)();
 	await flush();
 	await flush();
-	assert.deepEqual(outOf(r.redis, "t0000007"), [["fail", { reason: "no-answer" }]]);
+	assert.deepEqual(outOf(r.redis, "t0000007"), [queued(0), ["fail", { reason: "no-answer" }]]);
 	assert.ok(chat.sent.some((x) => x.t === "stop" && x.turn === "t0000007"));
 	assert.deepEqual(chat.sent.filter((x) => x.t === "turn").map((x) => x.turn), ["t0000007", "t0000008"], "the next turn goes on");
 	// A second attach under the name stops the first relay rather than reuse it.
@@ -244,7 +260,8 @@ test("live Valkey: the stream commands the relay sends are ones Valkey takes, an
 		chat.record("done", { turn, conv: "c0000001", message: null, usage: null, saved: false });
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		const out = await redis.xrange(`${CHAT_OUT_PREFIX}${turn}`, "-", "+");
-		assert.deepEqual(out.map(([, f]) => f[1]), ["done"]);
+		assert.deepEqual(out.map(([, f]) => f[1]), ["chunk", "done"]);
+		assert.deepEqual(JSON.parse(out[0][1][3]), { type: "data-queued", data: { ahead: 0 }, transient: true });
 		assert.ok((await redis.pttl(`${CHAT_OUT_PREFIX}${turn}`)) > CHAT_OUT_TTL_MS - 5_000);
 	} finally {
 		await r?.withdraw("fleet-chat");

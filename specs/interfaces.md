@@ -2512,9 +2512,13 @@ refactor apart.
   as its `setup` frame right before a turn when none was sent or the last is over 10 minutes old (so a fleet chat nobody
   talks to never signs in; a turn whose setup cannot be had ends `fail` `console-unavailable`); `POST /api/chat/tool` with `{ turn, call, tool, input }`
   answers `{ ok: true, value }` or `{ ok: false, error }`, sent back as the `result` frame. The console judges every call
-  by its marks; the relay judges none.
+  by its marks; the relay judges none, but asks only for the turn being answered: a call that names another turn is
+  answered `ok: false` without asking the console, since the console takes the named turn as the conversation it acts
+  in.
 - **Turns.** One at a time, in the order the console added them; at most 20 wait, and the next is answered `fail` `busy`.
-  A `stop` drops a waiting turn and sends the running one's `stop` frame. A running turn that sends no record for
+  A turn the relay takes gets one first `chunk`, `{ "type": "data-queued", "data": { "ahead": N }, "transient": true }`
+  (N the turns before it), so the console knows a relay holds it. A `stop` ends a waiting turn `fail` `stopped` and sends
+  the running one's `stop` frame. A running turn that sends no record for
   5 minutes ends `fail` `no-answer` and its `stop` frame is sent, so a record lost on the way never holds the turns
   behind it. When the fleet chat stops, the turn in flight and every waiting one end `fail` `stopped`. Without a console (refused, or no token) every turn ends `fail` with why.
 - **Its container's stdio** (`runResidentContainer` with `chat`): the key as frame 1 of the stdin frame channel and stdin
