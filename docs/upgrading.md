@@ -544,6 +544,14 @@ refuses; a job image without the `modelPoolCheck` capability refuses the check b
 (`job-image-model-pool-check-unsupported`). Its run record carries `purpose: "model-pool-check"` and a `modelPoolCheck`
 reference, which an earlier console reads past. A check's failure cools nothing down.
 
+### Unreleased: a failed call on Anthropic's own API holds less of the job's cap (#1056)
+
+The job image's cost guard charges a call that failed after its answer started, on `api.anthropic.com` as provider
+`anthropic`, the input that API reported plus the call's most output, where it charged the call's whole worst case.
+Such a job runs further under its cap after a cut stream; its cap stays hard. Other servers that speak Anthropic's API
+keep the old charge. The windows settle as before (the call still counts in `costUnreported`). Only the job image
+changes.
+
 ### 5.5.2
 
 #### A kept page inside the console, its scripts sealed, its buttons, and pins (#1192)

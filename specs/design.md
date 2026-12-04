@@ -7079,6 +7079,25 @@ decision model is still refused under a cap as `unboundable`.
     an images result has output) is charged `max(ceil(cost x 1e6), bound)`. Usage counts do not decide it, the
     output count included: pi copies message_start's `output_tokens` (Anthropic sends 1) into the usage, so an
     in-band `overloaded_error` right after message_start reports one output token and no content;
+  - AMENDED 2026-12-04 (#1056): on Anthropic's own API the input part of that charge is the reported input, not its
+    worst case. A started failed call is charged `max(ceil(cost x 1e6), input + outputBound)` when ALL of these hold
+    (`anthropicInputTrusted`, `trustedInputMicros` in image/runner/src/usage-meter.mjs): the api is
+    `anthropic-messages`, the provider is `anthropic`, the baseUrl is https on a host in `ANTHROPIC_INPUT_HOSTS`
+    (`api.anthropic.com` alone, on its default port), the reported input side (input + cache read + cache write) is
+    above 0, and its price is a finite non-negative number. `input` is pi's own price of the reported counts
+    (`cost.input + cost.cacheRead + cost.cacheWrite`, rounded up to the micro-dollar), doubled where the synthetic
+    long-context tier applies (no catalog tiers and more than 200,000 input tokens). `outputBound` is the output term
+    of the call's bound (`callOutputBound`, from the same steps as `callCostBound`: the output tokens the bound reads
+    at the dearest output rate of every table that could price the call, times the service-tier multiplier), held on
+    the call's ticket at admission and raised with the final body's cap as the bound is. Anthropic's API reports the
+    input it bills in message_start, before any content, and pi keeps those counts on the terminal message of a call
+    that then fails (both pinned by `pinned-api.test.mjs`), so only the output is partial, and that part stays at its
+    worst case: the cap stays a hard bound. A server that speaks the Anthropic API elsewhere (OpenRouter, MiniMax, an
+    operator's own, a gateway in front of Anthropic) can report zeros or estimates there, so its report is no
+    evidence and such a call keeps the whole bound; so does a reported input of 0, an unparseable baseUrl and an
+    output term that is not a finite number. The meter still counts the call `costUnreported` (`unreportedUsage` is
+    unchanged), so the worker's settlement keeps its floor: only the room the call takes inside the job changes, and
+    `costLiftedMicros` falls with it;
   - a failed call that never started (a 429 or a 5xx before the stream, an in-band error before any content, a
     connection lost before the answer) is charged its metered cost, `max(ceil(cost x 1e6), 0)`, and counted as
     `costUnanswered` on the exit line.
@@ -22788,6 +22807,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1056) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, "A failed call: started or not": a started failed call on Anthropic's own API is charged its reported input plus the output part of its bound (`callOutputBound`), not its whole bound, when the api, provider, https host (`ANTHROPIC_INPUT_HOSTS`, `api.anthropic.com` alone) and a reported input above 0 make the report evidence; everything else keeps the whole bound, and the meter's `costUnreported` and the worker's floor are unchanged. **Code evidence**: image/runner/src/usage-meter.mjs -> anthropicInputTrusted, trustedInputMicros, callOutputBound, createCostGuard settle; image/runner/test/cost-guard.test.mjs, anthropic-failed-charge.test.mjs, pinned-api.test.mjs. |
 | 2026-12-04 (#1108) | **`DES-MODEL-FAILOVER` AMENDED** again: the paid check beside the free read, and the two choices rejected (a flat cap, a host the person picks). **`DES-OPERATOR-CONSOLE` AMENDED** again: Check row N. |
 | 2026-12-04 (#1108) | **`DES-MODEL-FAILOVER` AMENDED**, a bullet "Checked before a run draws them": a check line per random pool candidate on Models and in doctor, the free OpenRouter key read, little room, an old result, the banner, and that a check informs only. **`DES-DOCTOR-RESULTS-PUBLISHED` AMENDED**: a "Key read exception", doctor's first default request off the host and why. **`DES-OPERATOR-CONSOLE` AMENDED**: `p-model-pools` and the pool banner. |
 | 2026-12-03 (#1192) | **`DES-OPERATOR-CONSOLE` AMENDED** again, pins: the Pinned row drawn from where each pin points, with no relative time; Pin or Pinned beside each kept file; a resident pinning through its worker and what was rejected (a console token for a resident, a pin per person, pushing out the oldest). **`DES-ADMIN-VIA-PI-EXTENSION`'s tool list**: the two pin tools. UNCHANGED, checked: `DES-RESIDENT-SUPERVISOR` (the pages pass carries the pins sync as it carries the living page). |

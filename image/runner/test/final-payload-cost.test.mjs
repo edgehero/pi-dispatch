@@ -924,3 +924,17 @@ test("issue #1059: a hook that raises mistral's camelCase maxTokens on a capped 
 		assert.ok(held[0] > callCostBound("streamSimple", model, piContext, { maxTokens: sent.before }, {}, measured), `${label}: above what the check read before`);
 	}
 });
+
+test("issue #1056: a hook that raises the output cap raises the output part a failed Anthropic call is charged by", async () => {
+	const guard = createCostGuard({ capMicros: 10_000_000, env: {} });
+	const request = call(OPUS_4_5, { maxTokens: 100, onPayload: (payload) => ({ ...payload, max_tokens: 4000 }) });
+	assert.equal(guard.admit(request), null);
+	const options = guard.prepare({ ...request, stop() {} })[1];
+	await options.onPayload({ model: OPUS_4_5.id, max_tokens: 100, messages: [] });
+	let finish;
+	guard.bind({ result: () => new Promise((resolve) => { finish = resolve; }) });
+	// Cut after content: 1,000 input tokens reported ($0.005), the output part at the wire's 4,000, not the asked 100.
+	finish({ role: "assistant", stopReason: "error", content: [{ type: "text", text: "partial" }], usage: { input: 1000, output: 2, cacheRead: 0, cacheWrite: 0, cost: { input: 0.005, output: 0.00005, cacheRead: 0, cacheWrite: 0, total: 0.00505 } } });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(guard.spend().spentMicros, 5000 + 4000 * 25);
+});
