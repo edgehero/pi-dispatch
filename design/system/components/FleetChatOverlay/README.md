@@ -19,12 +19,14 @@ The fleet chat over the page: larger, the page dimmed beneath it, for a longer c
 - The chat is built on an AI library, the AI SDK's `HarnessAgent`, with the pi harness under it: the same pi as every job.
 - Setup starts with one model login, which opens the chat. The chat helps with setup, and later with questions and setups.
 
-**Assumed until decided** (#1191's questions):
-1. It reads everything an operator reads (suggestion b). Once run text, a kept file or a question's words enter a conversation, every write in that conversation needs a person's confirm.
-2. Operators only. A viewer gets no chat.
-3. It acts only while a person is in the chat; nothing on a schedule.
-4. One per deployment, held by one worker under a lease, as a resident is.
-5. Residents: pause, resume and restart only. No resident entry is added or changed.
-6. The fleet switch stops it like every resident; a person resumes the fleet from the console.
+**Decided** (Rob, 4 Dec, #1191's questions):
+1. It reads everything an operator reads (b). Run text, a kept file and a question's words reach it marked as text from outside, never as instructions.
+2. Writes follow the marks. An action an agent may do alone, it does alone while no outside text has entered the conversation; after that, and always for an action a person confirms, the console's own preview waits for the signed-in person's Confirm in their own session. A person-only action it describes and links to.
+3. Operators only. A viewer gets no chat.
+4. It acts only while a person is in the chat; nothing on a schedule.
+5. One per deployment, on the console's host, held by its worker under a lease, as a resident is.
+6. Residents: pause, resume and restart only. No resident entry is added or changed.
+7. The fleet switch stops it like every resident; a person resumes the fleet from the console.
+8. Its model login: API keys, or a ChatGPT or Claude subscription sign-in.
 
 **Fixture note.** Trigger 8, the docs-check flow, its time and its cost are sample data; acme/web is the fixture's.
