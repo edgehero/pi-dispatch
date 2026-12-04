@@ -21299,7 +21299,8 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   and a random pool passed it over for that long. Google's two apis now go through the observer's per-call fetch, and
   Google's own details decide (`INT-RUNNER-EXIT-CODE-PROTOCOL`, "Google's own quota details"): a per-day quota id is a
   used-up quota (six hours, as before), a retry delay is a rate limit until then (the cooldown its reset gives), and a
-  429 that says neither stays a used-up quota. Rejected: matching pi's message, which holds the body (provider text,
+  429 that says neither, or whose body cannot be read, stays a used-up quota with no reset. A Google 401 or 403 is read
+  from pi's message as before, so a billing refusal still cools its model. Rejected: matching pi's message, which holds the body (provider text,
   never read by this protocol); a rate limit with no reset for every Google 429 (a daily quota would then be retried
   every minute); keeping a retry delay on a daily quota. Residual: a Vertex 429 that carries no details still cools for
   six hours. **Code evidence**: image/runner/src/provider-failure.mjs -> googleEvidence, classifyProviderFailure;

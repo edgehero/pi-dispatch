@@ -50,7 +50,9 @@ export async function subscriptionFailureFromResponse(response, { now = Date.now
 export async function googleFailureFromResponse(response, { now = Date.now } = {}) {
 	if (response.status !== 429) return null;
 	const body = await readErrorBody(response);
-	return body === null ? null : googleEvidence(body?.error, now);
+	// Vertex answers some calls with an array of messages; its error is the first one's.
+	const error = Array.isArray(body) ? body[0]?.error : body?.error;
+	return body === null ? null : googleEvidence(error, now);
 }
 
 /** A failed answer's body, parsed from a clone: at most 64 KiB, within 2 s, or null. Never its text elsewhere. */
@@ -415,8 +417,17 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 					const subscription = model.provider === "openai" || model.provider === "anthropic" ? await subscriptionFailureFromResponse(response, { now }) : null;
 					const google = GOOGLE_APIS.has(model.api) ? await googleFailureFromResponse(response, { now }) : null;
 					const evidence = { status: response.status, ...(resetAt === null ? {} : { resetAt }), ...(model.provider === "anthropic" && response.status === 429 ? { subscriptionProvider: "anthropic" } : {}), ...(subscription ? { ...subscription, subscriptionProvider: model.provider } : {}), ...(subscription && !subscription.resetAt && resetFromHeaders(response.headers, now(), 32 * 86_400_000) ? { resetAt: resetFromHeaders(response.headers, now(), 32 * 86_400_000) } : {}) };
-					// A short Google quota keeps the header's reset unless its body gave its own.
-					if (google !== null) Object.assign(evidence, google);
+					if (GOOGLE_APIS.has(model.api)) {
+						// A short Google quota keeps the header's reset unless its body gave its own. A 429 whose body could not be
+						// read (too large, too slow, not Google's shape) keeps no reset at all: the body is where Google says whether
+						// the quota is per day, and a header's seconds on a daily quota would bring the model back long before it.
+						if (google !== null) Object.assign(evidence, google);
+						else if (response.status === 429) delete evidence.resetAt;
+						// A Google 401 or 403 is read from pi's message alone, as it was before these apis were wrapped: the status
+						// would send it to the credential rule ahead of the text rule, and Google's billing refusal (a 403 whose
+						// message asks to enable billing) read as a used-up quota there, so its model cooled and a fallback ran.
+						if (response.status === 401 || response.status === 403) delete evidence.status;
+					}
 					measured = evidence;
 					if (GOOGLE_APIS.has(model.api)) return readGoogleEvents(response, evidence);
 					return model.provider === "openai" && model.api === "openai-responses" ? readSubscriptionEvents(response, evidence) : response;
