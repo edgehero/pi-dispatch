@@ -16104,6 +16104,8 @@ can show its SHA-256, absence, blank-text warning or unreadable-file failure, wi
 successful check still publishes only its id and level, not its hash label. No `doctor:loads` field, key, TTL or
 schema version is added for this observation.
 
+- **Key read exception (AMENDED 2026-12-04, #1108)**: a free read of a random pool candidate's key carries the read itself as `keyRead` on its check, at every level, rebuilt from an allowlist (`keyReadOf`, `INT-OPENROUTER-KEY-READ`): `provider` (`openrouter`), `key` (the variable's NAME, `[A-Z][A-Z0-9_]{0,63}`, never a value), `state` (`read`, `key-refused` or `read-failed`), and for `read` either `unlimited: true` or `scope` (OpenRouter's budget layer, or `other`), `limitMicros`, `spendMicros`, `remainingMicros` (negative where spend passed the limit) and `resetsAt` (epoch ms or null), for `read-failed` a closed `why` and an optional HTTP `status`. Its check is the named id `models.key-read` (`-2` and on for a second key), written at one site of `doctor.mjs`. An ok check's label stays unpublished; the Models page words each candidate's line from `keyRead` with `poolCheckLine`, the function doctor's labels use. A record without the field (an earlier doctor) reads as no read.
+
 - **Model proposal exception (#773)**: a check explicitly identified as a model proposal may retain a redacted bounded label at level `ok` as well as warn/fail. Its optional typed proposal data is rebuilt from an allowlist of kind, scope/role and validated current/candidate model references. The builder and reader both validate this data; an arbitrary label prefix or unknown extra field grants no publication authority. Generic `ok` checks still carry no label. Existing version-1 records remain readable; absence of typed proposal evidence is not a claim that the host has no proposals. Count, detailed-text and redaction bounds remain authoritative.
 
 **`pi-dispatch doctor` → Valkey → the read model (the console's Fleet page and its configuration sentences, the
@@ -17891,10 +17893,44 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 - **Location**: worker/src/artifacts-channel.mjs -> serveArtifacts, readHostArtifactsManifest,
   openHostArtifactTransfer, ARTIFACTS_* constants.
 
+## INT-OPENROUTER-KEY-READ
+
+**Doctor → OpenRouter → the doctor record → the Models page.** A free read of the budget that applies to an OpenRouter
+key (issue #1108, `DES-MODEL-FAILOVER` "Checked before a run draws them"), so a random pool candidate that cannot answer
+is said before a run draws it.
+
+- **Request**: `GET https://openrouter.ai/api/v1/key`, the address fixed in code (`OPENROUTER_KEY_URL`), with
+  `Authorization: Bearer <key>` and `Accept: application/json`, from the doctor host directly (the owner's decision,
+  2026-12-04: on by default, on every doctor run, with no proxy). No redirect is followed (`redirect: "error"`), the
+  request ends at 5 s, and at most 64 KiB of the answer is read (`KEY_READ_LIMITS`). OpenRouter's reference documents the
+  route among reads that are not model calls and count toward no key-management limit; no credit is spent on it.
+- **Who is read**: one read per key VARIABLE the worker itself holds (its service environment) for a random pool candidate
+  on `openrouter`. A candidate whose trigger declares that variable in `run.secrets` (`declaredKeyName`, the pickup's
+  own rule: not in `run.secretFiles`, not in `PI_FORWARD_ENV`) has its key resolved at a job's start and is not read:
+  the Models page says so. No key in the environment, no read.
+- **Answer** (`parseOpenRouterKey`): from `data.effective_budget`, the layer that blocks the key first (a guardrail's
+  budget, a workspace's, or the key's own limit, OpenRouter's `KeyBudget`), only `scope`, `limit_usd`, `spend_usd`,
+  `remaining_usd` (as integer micro-dollars) and `resets_at` (an instant, or null for a lifetime budget). Null
+  `effective_budget` is a key nothing budgets (`unlimited`). The label, ids and every other field are dropped. A 401
+  or 403 is `key-refused`. Anything else is `read-failed` with `why` from `timeout`, `network`, `status` (with the code),
+  `too-large`, `shape`.
+- **Never**: the key, a header or the provider's own text in what the read answers, logs or publishes (`readOpenRouterKey`
+  never throws).
+- **Doctor's check** (`poolKeyReadChecks`, worker/src/doctor-pool-checks.mjs, named id `models.key-read`): failing where
+  a candidate cannot run (`remaining_usd` at or below 0, or the key refused), a warning where a trigger's job cap is
+  more than is left or where the read gave nothing usable, ok otherwise; it carries the read (`INT-DOCTOR-RESULTS-KEY`).
+- **A check informs**: it takes no candidate out of a pool and writes no cooldown (`INT-MODEL-COOLDOWN-KEY` unchanged).
+- **Tests**: no test reaches the address: the doctor test helper forbids the default read (`forbidDefaultProviderKeyRead`)
+  and CI's offline guard refuses any socket that is not loopback.
+- **Acceptance**: `worker/test/model-pool-checks.test.mjs`, `admin/test/models-view.test.mjs` (the join and the banner).
+- **Location**: worker/src/model-pool-checks.mjs -> readOpenRouterKey, parseOpenRouterKey, keyReadOf, poolCheckLine;
+  worker/src/doctor-pool-checks.mjs -> poolKeyReadChecks.
+
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1108) | **NEW `INT-OPENROUTER-KEY-READ`**: doctor's free read of an OpenRouter key's budget for a random pool candidate, its request, bounds, answer and what it never carries. **`INT-DOCTOR-RESULTS-KEY` AMENDED**: a "Key read exception", the typed `keyRead` on the named id `models.key-read`. UNCHANGED, checked: `INT-MODEL-COOLDOWN-KEY` (a check writes no cooldown). |
 | 2026-12-03 (#1192) | **NEW `INT-ARTIFACT-PINS-KEY`**: `artifact:pins` and `artifact:pins:held`, the pin's id and value, the one-step writes (eight in all, a resident's hold), the reads and what an agent reads. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row (every entry with `pages`), and a new bullet "Its pins": `pins.json` in `/pages`, the runner's `pin_page` and `unpin_page`, the worker's reconcile and its answer in `/inbox`. UNCHANGED, checked: `INT-CONSOLE-STATE-API` (the pins are a page's read, not the state's), `INT-ARTIFACTS-STORE-CONTRACT` (`pins.json` is never kept, as `page.json` is not). |
 | 2026-12-03 (#1192) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `asked` on a `write` row, the kept page whose button asked for it, after `reason`; an older verifier reads past it. |
 | 2026-12-03 (#1192) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, a new bullet "Inside the console": `/api/artifact/frame`, the store's second consumer route, its three policies with `frame-ancestors 'self'`, text alone, its refusals as text; the store and manifest unchanged. UNCHANGED, checked: `INT-ARTIFACTS-CHANNEL` (the same transfer), `INT-CONSOLE-STATE-API` (nothing new in the state), `INT-CONSOLE-AUDIT-LOG` (a read stays unaudited). |

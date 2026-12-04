@@ -45,11 +45,24 @@ export const MODELS_CSS = `
 .md-adopt .md-form fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .md-adopt .md-form .btn { align-self: end; }
 .md-run-more { margin-top: 20px; margin-bottom: 10px; font-size: 14px; }
+.md-pool { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); min-width: 0; }
+.md-pool__h { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 14px; }
+.md-pool__act { margin-left: auto; }
+.md-check { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--tone-ink); font-weight: 600; line-height: 18px; }
+.md-check .ic { margin-top: 2px; flex: none; }
+.md-check > span { min-width: 0; overflow-wrap: anywhere; }
+.md-how { font-size: 12.5px; line-height: 18px; color: var(--ink-muted); overflow-wrap: anywhere; }
+#p-model-pools .md-ref, #p-model-problems .md-ref { white-space: normal; overflow-wrap: anywhere; }
+#p-model-pools .tbl { table-layout: fixed; width: 100%; }
+#p-model-pools th:nth-child(1) { width: 38%; }
+#p-model-pools th:nth-child(2) { width: 30%; }
+#p-model-pools .tbl td { vertical-align: top; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .models-layout { grid-template-columns: minmax(0, 1fr); } }
 /* The shared two-track stack lets a long model starve the role and fallback cells.
    Models needs one full-width field per row, with its label on a separate line. */
 @media (max-width: 760px) {
-  #p-roles .tbl--stack tr, #p-proposals .tbl--stack tr { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #p-roles .tbl--stack tr, #p-proposals .tbl--stack tr, #p-model-pools .tbl--stack tr { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .md-pool__act { margin-left: 0; width: 100%; }
   #p-roles .tbl--stack td, #p-proposals .tbl--stack td { width: 100%; min-width: 0; }
   #p-roles .tbl--stack td[data-l]::before, #p-proposals .tbl--stack td[data-l]::before { display: block; margin-bottom: 5px; line-height: 16px; }
   #p-roles .md-fallbacks { margin: 0; }

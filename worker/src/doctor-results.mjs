@@ -36,6 +36,7 @@
  * the secret service keys, and URLs through `urlShown`), so this is the second line of defence, not the first.
  */
 import { modelProposalOf } from "./model-proposal-protocol.mjs";
+import { keyReadOf } from "./model-pool-checks.mjs";
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -132,6 +133,8 @@ export const DOCTOR_SECTIONS = Object.freeze([
  * warning, absent otherwise); and `state.older`,
  * a store an older release left in a shape this build no longer writes (a warning per finding, so a run may publish
  * `state.older-2` and on). Each is written at one site.
+ * Issue #1108: `models.key-read`, a free read of a random pool candidate's key (OpenRouter's), one per key variable the
+ * worker holds (`-2` and on), carrying the read as `keyRead` (`keyReadOf`) at every level, for the Models page.
  * No id names a forge's credentials, because no one check holds them: the `github` section alone prints about twenty
  * lines across its three auth sources, and the other forges print theirs under `forges`. A reader judges those by the
  * section part of their derived ids, which `DOCTOR_SECTIONS` pins.
@@ -163,6 +166,7 @@ export const NAMED_CHECK_IDS = Object.freeze([
 	"egress.proxy",
 	"provider.key",
 	"watch.sources",
+	"models.key-read",
 ]);
 
 /**
@@ -420,6 +424,10 @@ export function buildDoctorRecord({ checks, ids, at, version, openshell = false,
 		const entry = { id: ids[i], level };
 		const proposal = modelProposalOf(check?.proposal);
 		if (proposal) entry.proposal = proposal;
+		// Issue #1108: a free key read rides its check whatever its level, through the same allowlist a reader applies, so
+		// the Models page draws each pool candidate's line from what this host read. Its label stays an ok check's: unsaid.
+		const keyRead = keyReadOf(check?.keyRead);
+		if (keyRead) entry.keyRead = keyRead;
 		if ((level !== "ok" || proposal) && detailed < DOCTOR_DETAILED_MAX) {
 			detailed += 1;
 			entry.label = redactText(String(check?.label ?? ""), { redact });
@@ -534,6 +542,8 @@ export function parseDoctorRecord(text) {
 		const entry = { id: c.id, level: c.level };
 		const proposal = modelProposalOf(c.proposal);
 		if (proposal) entry.proposal = proposal;
+		const keyRead = keyReadOf(c.keyRead);
+		if (keyRead) entry.keyRead = keyRead;
 		if (c.level !== "ok" || proposal) {
 			const label = textBack(c.label);
 			const fix = textBack(c.fix);

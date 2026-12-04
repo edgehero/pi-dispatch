@@ -56,6 +56,27 @@ other candidates, by their weights where the pool sets them. The reviewed fallba
 candidate must have authorized authentication and pass all ordinary admission gates. Candidate checks do not
 consume a trial or rotate accounts. Nothing switches credentials inside a running attempt.
 
+## Random pool candidates, checked before a run draws them
+
+A random pool can hold a candidate that cannot answer at all: a spent budget, or a key the provider refuses. Since
+#1106 such a refusal during a job cools the model down and the pool skips it, but only after a real job drew it and
+ended after one call. Each candidate now has a check line, on **More → Models** under **Random model pools** and in
+doctor, in the same words:
+
+- **The free read.** OpenRouter answers a read of a key's budget without a model call: the budget that blocks the key
+  first (its own limit, a workspace budget, or a guardrail's), with its limit, spend and reset. Doctor reads it on every
+  run, with the worker's own `OPENROUTER_API_KEY`, once per key, straight from the host (5 seconds at most, no
+  redirect). This is the one request doctor makes off the host by default. A host that cannot reach openrouter.ai gets
+  a warning that the read failed, and nothing else changes.
+- **What a line says.** *Can run* with what is left; *little room* when less is left than one job cap of that trigger;
+  *cannot run* when the budget is spent or OpenRouter refused the key; *Not checked* for a provider with no free read,
+  or for a candidate whose key comes from the trigger's `run.secrets`, which a job resolves at its start and doctor does
+  not; and the time a line was read, once it is older than two of its host's doctor runs.
+- **A candidate that cannot run** leads Models as a banner naming the rows whose runs would draw it, and is a failing
+  doctor line (`models.key-read`) with the fix: raise the budget, or take the candidate out of the pool.
+
+A check informs. It never takes a candidate out of a pool, which only the triggers file does, and it writes no cooldown.
+
 ## Models in the console
 
 **More → Models** shows configured cooldowns with their fixed cause and UTC end, model-window usage and
