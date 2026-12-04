@@ -211,6 +211,8 @@
     "./bullmq-internals": "./src/bullmq-internals.mjs",
     "./lifecycle-feed": "./src/lifecycle-feed.mjs",
     "./resident-view": "./src/resident-view.mjs",
+    "./fleet-chat-relay": "./src/fleet-chat-relay.mjs",
+    "./redact-secrets": "./src/redact-secrets.mjs",
     "./store-version": "./src/store-version.mjs",
     "./job-data-version": "./src/job-data-version.mjs",
     "./retention": "./src/retention.mjs",

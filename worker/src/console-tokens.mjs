@@ -276,6 +276,22 @@ export function findToken(file, presented) {
 	return found;
 }
 
+/**
+ * The worker-written entry (`WORKER_TOKEN_ROLES`, issue #1191) whose secret `presented` is, or null: the fleet chat's
+ * token, found among the kept entries, where `findToken` never looks. A console signs it in under its own role alone
+ * (`fleet-chat`), which reaches only the fleet chat's routes. Constant time over every kept entry, as `findToken` is.
+ */
+export function findWorkerToken(file, presented) {
+	if (typeof presented !== "string" || presented === "") return null;
+	const digest = createHash("sha256").update(presented, "utf8").digest();
+	let found = null;
+	for (const entry of keptTokens(file)) {
+		const stored = Buffer.from(typeof entry?.sha256 === "string" && SHA256_HEX_RE.test(entry.sha256) ? entry.sha256 : "0".repeat(64), "hex");
+		if (timingSafeEqual(stored, digest) && found === null && WORKER_TOKEN_ROLES.includes(entry.role)) found = { name: entry.name, role: entry.role, sha256: entry.sha256, createdAt: entry.createdAt };
+	}
+	return found;
+}
+
 /** How many operator tokens the file holds. The console refuses to start on none. */
 export function operatorCount(file) {
 	return Array.isArray(file?.tokens) ? file.tokens.filter((t) => t?.role === "operator").length : 0;

@@ -143,9 +143,10 @@ function thrownAgentWord(kind, e, failure) {
  *      must not repeat the action. A person's and the panel's result is handed back as it is: their write landed, and
  *      the page then says its outcome is unknown, which is what the log can say of it.
  */
-export function auditedWrite({ audit, actor, kind, target, beforeDigest = null, afterDigest = null, reserve = null, count = null, asked = null, failure = defaultFailure, note = () => null, refusal = (s) => ({ ok: false, invalid: s, refused: s }), log = () => {}, ticket = writeTicket() }, fn) {
+export function auditedWrite({ audit, actor, kind, target, beforeDigest = null, afterDigest = null, reserve = null, count = null, asked = null, forPerson = null, failure = defaultFailure, note = () => null, refusal = (s) => ({ ok: false, invalid: s, refused: s }), log = () => {}, ticket = writeTicket() }, fn) {
   // Issue #1192: `asked`, the kept page whose button asked for this write, on each of its rows where one did.
-  const row = { actor, action: "write", kind, target: target === null || target === undefined ? null : String(target), beforeDigest, afterDigest, reserve, count, ticket, ...(typeof asked === "string" && asked !== "" ? { asked } : {}) };
+  // Issue #1191: `for`, the person whose fleet chat message asked for a write the fleet chat made alone.
+  const row = { actor, action: "write", kind, target: target === null || target === undefined ? null : String(target), beforeDigest, afterDigest, reserve, count, ticket, ...(typeof asked === "string" && asked !== "" ? { asked } : {}), ...(typeof forPerson === "string" && forPerson !== "" ? { for: forPerson } : {}) };
   try {
     audit.append({ ...row, outcome: "ok" });
   } catch (e) {

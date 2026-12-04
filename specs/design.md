@@ -22598,7 +22598,8 @@ read the row as invalid).
 
 ## DES-FLEET-CHAT
 
-- **Status**: LANDED in part (2026-12-04, #1191): the runner's side. `REQ-FLEET-CHAT` says what lands next.
+- **Status**: LANDED in part (2026-12-04, #1191): the runner's side, the worker's and the console's chat API.
+  `REQ-FLEET-CHAT` says what lands next.
 - **The engine, in the runner's process.** The fleet chat is a resident whose one command, `/fleet-chat`, is built into
   the job image (`image/runner/src/fleet-chat.mjs`), loaded as an inline extension factory only where the worker sets
   `PI_FLEET_CHAT=1`. It runs an AI SDK `HarnessAgent` (`@ai-sdk/harness`) with the pi harness (`@ai-sdk/harness-pi`),
@@ -22649,6 +22650,18 @@ read the row as invalid).
   of the runner's `models.json` and nothing else (a resident's keys come by environment). The setup's docs are put in
   the sandbox's `/docs`, which the harness is told is readable (`fileToolPathPolicy.readableRoots`): each session's own
   folder is the only other place pi's read tools reach.
+- **The console's side** (LANDED 2026-12-04, `INT-CONSOLE-CHAT-API`). The fleet chat's session is a role of its own
+  that reaches its two routes and nothing else, so a model reading hostile text can ask its worker for the offered tools
+  and the console answers by its own rules. The outside-text rule is the console's, not the model's: a read whose answer
+  holds what the agent copy withholds (`agentReadProjection`) marks the conversation, and from then on every write in it
+  is a proposal the person confirms in their own session. Rejected: trusting the model to say when it read outside text;
+  the AI SDK's own tool approval (an approved tool would run in the resident, while the write must run in the person's
+  session); a write by the fleet chat's own session (it would stand outside the person's sign-in and Confirm). "It acts
+  only while a person is in the chat" is judged by the console too: a write is made alone only in a turn whose answer
+  one of its own streams shows now, and a Stop ends the turn's tool calls. A turn's
+  answer is polled from Valkey by the console's one held client rather than a blocking read per page, so a page left
+  open holds no Valkey connection; the finished message is kept by the console, so a page closed mid-answer still finds
+  it in the conversation. A key-shaped message is held back by the worker's own redactor before anything is sent.
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
@@ -22932,6 +22945,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the console's chat API) | **`DES-FLEET-CHAT` AMENDED**: the console's side (the fleet chat's own role reaching its two routes alone, the outside-text rule judged by the console, proposals confirmed in the person's session, answers polled by the console's held client and kept by the console, key-shaped messages held back). |
 | 2026-12-04 (#1191, the worker) | **`DES-FLEET-CHAT` AMENDED**: the worker's side (the relay on the console's host, the token made after the run and held by the worker, kept until the console learns its role, the stderr split). Rejected: handing the token to the container. **`DES-RESIDENT-SUPERVISOR` AMENDED**, its seams: `chat`, attached once the fleet chat's container runs, its token withdrawn at the head of that slot's stops only (`isChat`). **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (isChat, withdrawFirst, the attach after the run); worker/src/start.mjs -> residentPreStart (`console-not-local`), the supervisor's `chat`. |
 | 2026-12-04 (#1191, the runner) | **NEW `DES-FLEET-CHAT`**, LANDED in part: the harness in the runner's process under its meter (measured on pi 1.8.0: counted, capped and model-listed before the provider; pi-in-pi works), the stdin frames and stderr records as its channel (rejected: a socket mount, the file relay), no token in the container, the console's setup frame, the just-bash sandbox with read tools only (rejected: a no-shell sandbox), one turn at a time, conversations as resume state in `/state`, exact pins. Rejected: the agent in the console process; a runner mode of its own. **Code evidence**: image/runner/src/fleet-chat.mjs; image/runner/run-job.mjs. |
 | 2026-12-04 (#1191) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a dated passage after its resume: a person's restart is an ask the supervisor reads once a tick and takes behind the fence before acting on it; a running resident is stopped in the one order (`restart-asked`) and started again the same tick, one in a crash's backoff starts at once, neither counts a restart; the kill switch and a stored pause outrank it (taken, dropped, logged); a tick that could not read either takes no ask; a refused start keeps its backoff; the ask lapses after 2 minutes. Rejected: restart as pause then resume. **`DES-OPERATOR-CONSOLE` UNCHANGED, checked** (one more action through the same table, preview and ticket). The tool list gains `dispatch_resident_restart`. **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (readContext, takeRestart); worker/src/start.mjs -> the supervisor's state seam. |

@@ -10956,9 +10956,11 @@ instead of drifting.
   `INT-FLEET-CHAT-CHANNEL`): the job image's built-in `/fleet-chat` command, the AI SDK harness with pi under it in the
   runner's own process, its signed channel, its conversations' store, and the image capability `fleetChat`. LANDED
   2026-12-04: the console side of a resident (`INT-FLEET-CHAT-RELAY`): the `console` entry, its console token made and
-  withdrawn by its worker, the relay through Valkey, and the start refused off the console's host. The rest lands in its
-  own pull requests, each amending this entry: a subscription sign-in for its entry, the console's chat API, and the
-  chat in the console. The cards are
+  withdrawn by its worker, the relay through Valkey, and the start refused off the console's host. LANDED 2026-12-04:
+  the console's chat API (`INT-CONSOLE-CHAT-API`): the fleet chat's own sign-in and routes, a person's message and its
+  streamed answer, conversations per person, and the console's marks and outside-text rule on every tool call. The rest
+  lands in its own pull requests, each amending this entry: a subscription sign-in for its entry, and the chat in the
+  console. The cards are
   `design/system/components/FleetChat`, `FleetChatSidebar`, `FleetChatOverlay`, `FleetChatEngine`, `FleetChatConfirm`
   and `FleetChatStates`, each Proposed until its part lands.
 - **Purpose**: one chat in the console where an operator talks to pi-dispatch itself: "why did gh-4f21 park?", "pause
@@ -10984,11 +10986,18 @@ instead of drifting.
   to its model; a conversation survives the segment's end. Tests: `image/runner/test/fleet-chat.test.mjs`,
   `image/runner/test/fleet-chat.integration.test.mjs`, and the image's own conformance run
   (`image/runner/test/fixtures/fleet-chat-smoke.mjs`).
+- **Acceptance (the console's chat API)**: the fleet chat's token signs in under its own role, which reaches its two
+  routes and nothing else, and no other role reaches them; its withdrawn token ends its session on the next request; a
+  key-shaped message never reaches `chat:in`; a person reads and continues only their own conversations; a write marked
+  for an agent alone is made by the fleet chat, its audit rows naming the person (`for`) and the conversation (`asked`),
+  only while no outside text has entered the conversation, and every other write comes back as a proposal; a
+  person-only action is never made. Tests: `admin/test/chat-service.test.mjs`, `admin/test/console-fleet-chat.test.mjs`.
 
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the console's chat API) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the console's chat API landed (the fleet chat's own sign-in and routes, a person's message and its streamed answer, conversations per person, the marks and the outside-text rule on every tool call). |
 | 2026-12-04 (#1191, the worker) | **`REQ-FLEET-CHAT` AMENDED**, its status: the console side of a resident landed (the `console` entry, its token, the relay, `console-not-local`). **`REQ-RESIDENT-SERVICES` UNCHANGED, checked** (the fleet chat is one more resident under its rules; its entry rule is `INT-RESIDENTS-BLOCK`'s). **Code evidence**: worker/src/fleet-chat-relay.mjs; worker/src/residents.mjs; worker/src/resident-container.mjs; worker/src/console-tokens.mjs. |
 | 2026-12-04 (#1191, the runner) | **NEW `REQ-FLEET-CHAT`**, LANDED in part: the fleet chat's purpose, the owner's decisions of 2 and 4 December, what it never does, and the runner's acceptance (its calls metered and capped, its tools asked and answered only over the signed channel, no write, edit or shell tool offered, a conversation kept across segments). **UNCHANGED, checked**: `REQ-RESIDENT-SERVICES` (no resident entry can yet be the fleet chat; the console side amends it), `REQ-OPERATOR-CONSOLE-ACTIONS`. **Code evidence**: image/runner/src/fleet-chat.mjs -> createFleetChat, createFleetChatCommand, createChatFrameDecoder, createChatRecorder, createChatStore, readFleetChatMode; image/runner/run-job.mjs; image/Dockerfile (capability `fleetChat`); image/verify-image.sh. |
 | 2026-12-04 (#1191) | A resident's restart. **AMENDED, LANDED: `REQ-RESIDENT-SERVICES`**, its status (a person's restart through the CLI, the console and a tool, each confirmed, taken by the worker on its next tick and counted toward no crash loop) and its CLI verbs (`restart`). **AMENDED, LANDED: `REQ-OPERATOR-CONSOLE-ACTIONS`**, a dated bullet: `resident-restart` (confirm, paid), its refusals (a stored pause, the kill switch, a worker that has not said within a minute that it runs it), an ask already waiting, and its button on the resident's page. **AMENDED: `REQ-ADMIN-VIA-PI-EXTENSION`**, the writes name `dispatch_resident_restart`. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (the resident page's title bar gains one button; its card is ResidentDetail's, rebuilt), `REQ-HOST-BUDGET` (a restart's new segment reserves as any start does), `REQ-CONSOLE-SECURITY` (the routes come from the action table with its guards). **Code evidence**: worker/src/resident-state.mjs -> askResidentRestart, readResidentRestart, readResidentRestarts, takeResidentRestart, RESIDENT_RESTART_TTL_MS; worker/src/resident-supervisor.mjs -> makeResidentSupervisor (takeRestart); worker/src/resident-cli.mjs -> runResident; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS, RESIDENT_WRITE_RULES; admin/src/action-policy.mjs -> ACTION_AGENT_POLICIES; admin/src/tool-actions.mjs -> TOOL_ACTIONS; admin/src/console/panels/residents.mjs -> residentRestart; admin/src/index.ts -> dispatch_resident_restart. |

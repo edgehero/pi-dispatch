@@ -191,7 +191,10 @@ export function switchPartialRefusal(paused, short, sent, errored = false, cause
 }
 
 /** The grant is captured at extension registration, never reconstructed from deployment configuration. */
-export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins } = {}) {
+export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, asked = null, forPerson = null } = {}) {
+  // Issue #1191: the fleet chat's own writes carry what asked (`asked`, its conversation) and for whom (`for`, the person).
+  const who = { ...(asked ? { asked } : {}), ...(forPerson ? { forPerson } : {}) };
+  const rowWho = { ...(asked ? { asked } : {}), ...(forPerson ? { for: forPerson } : {}) };
   if (["priorities-set", "allocation-revert", "envelope-set"].includes(TOOL_ACTIONS[name]) && now === Date.now) now = () => allocNow().getTime();
   const allocationModel = { ...readModel };
   // `readAllocations` with them (issue #987): the envelope preview reads the expected digest, on the client its write uses.
@@ -253,7 +256,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     const judge = (plan) => policy({ actor: session, action: action.name, transition: { ...(plan.policyEvidence ?? {}), plan: plan.plan, payload: plan.payload }, surface: "tool", granted, interactive });
     const allowed = judge(out);
     if (!allowed.ok) {
-      audit.append({ actor, action: "write", kind: action.kind, target: out.target ?? action.name, outcome: "refused", reason: allowed.refusal });
+      audit.append({ actor, action: "write", kind: action.kind, target: out.target ?? action.name, outcome: "refused", reason: allowed.refusal, ...rowWho });
       throw publicToolRefusal(allowed.refusal);
     }
     if (interactive) {
@@ -281,7 +284,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
       const one = (method, args) => {
         const target = out.targets.find((row) => row.jobId === args.jobId);
         if (!target) return { invalid: "job was not in the confirmed action" };
-        return auditedWrite({ audit, actor, kind: action.kind, target: target.jobId, reserve: target.reserve?.dollarsMicros ?? null, count: 1, failure }, () => readModel[method](args));
+        return auditedWrite({ audit, actor, kind: action.kind, target: target.jobId, reserve: target.reserve?.dollarsMicros ?? null, count: 1, failure, ...who }, () => readModel[method](args));
       };
       // The console action keeps its rechecks and partial-outcome behavior. Each actual job mutation gets
       // its own intent and receipt, so one refused job cannot make a whole batch look applied.
@@ -300,7 +303,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     }
     // Issue #964: a switch that landed over a set of queues that may be short gets its second `ok` row, the closed word.
     const note = (r) => (r?.queuesMayBeShort === true ? agentShortWord(r) : null);
-    const result = action.bulk ? await action.apply(out, ctx) : await auditedWrite({ audit, actor, kind: action.kind, target: fresh.target, beforeDigest: fresh.beforeDigest, afterDigest: fresh.afterDigest, reserve: fresh.reserve?.dollarsMicros ?? null, failure, note }, () => action.apply(out, ctx));
+    const result = action.bulk ? await action.apply(out, ctx) : await auditedWrite({ audit, actor, kind: action.kind, target: fresh.target, beforeDigest: fresh.beforeDigest, afterDigest: fresh.afterDigest, reserve: fresh.reserve?.dollarsMicros ?? null, failure, note, ...who }, () => action.apply(out, ctx));
     if (bulkWarning) result.warning = "tracking-incomplete";
     if (result?.invalid === AUDIT_REFUSAL) throw publicToolRefusal(AUDIT_REFUSAL);
     if (result?.partial === true && (action.name === "fleet-pause" || action.name === "fleet-resume")) throw publicToolRefusal(switchPartialRefusal(action.name === "fleet-pause", result.queuesMayBeShort === true, result.sentUnconfirmed === true, result.answeredWithError === true, result.shortCause ?? null, result.answeredCode ?? null, result.queueLists ?? []));

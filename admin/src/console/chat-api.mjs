@@ -1,0 +1,179 @@
+/**
+ * The console's chat routes (issue #1191, `INT-CONSOLE-CHAT-API`). Two kinds, each its own role:
+ *
+ *   the fleet chat's (role `fleet-chat`, its worker's session, reaching these two routes and nothing else):
+ *     GET  /api/chat/setup   what it is offered: `{ instructions, skills, docs, tools }`
+ *     POST /api/chat/tool    `{ turn, call, tool, input }` -> `{ ok, value }` or `{ ok: false, error }`
+ *   an operator's (a person signed in; a viewer, an agent and the fleet chat are refused by the route's role):
+ *     POST /api/chat         `{ text, conv? }` -> the answer as the AI SDK UI message stream (Server-Sent Events,
+ *                            `x-vercel-ai-ui-message-stream: v1`), its first part `data-turn` naming the turn and the
+ *                            conversation; or a JSON refusal with the words the page shows (a held-back key, the fleet
+ *                            chat not running, a conversation not the person's)
+ *     POST /api/chat/stop    `{ turn }`
+ *     GET  /api/chat/conversations, GET /api/chat/conversation?id=
+ *
+ * The answer is polled from `chat:out:<turn>` on the console's held client, never a blocking read per page, and the
+ * finished message is kept in the person's conversation even when the page went away before it came. An open answer
+ * takes one of the console's live stream slots (`/api/events`'s, shared) and re-judges the person's session on every
+ * look, as the hub does an event stream, so a token withdrawn or a session ended stops it within one look.
+ */
+import { CHAT_TEXT_MAX } from "../chat-service.mjs";
+
+/** How often a person's open answer is looked at, and the longest it is waited for. */
+export const CHAT_POLL_MS = 150;
+export const CHAT_ANSWER_MAX_MS = 600_000;
+/** The answers one person may have open at once. */
+export const CHAT_OPEN_PER_PERSON = 2;
+
+/** The page's words for each way a turn ends without its answer. */
+export const CHAT_FAIL_WORDS = Object.freeze({
+  busy: "The fleet chat is answering other messages; send it again in a moment.",
+  "no-setup": "The fleet chat had not been given its tools yet; send it again.",
+  "bad-turn": "That message could not be read by the fleet chat.",
+  stopped: "Stopped.",
+  model: "The model refused or could not be reached (its day hold or its list may stop it).",
+  error: "The fleet chat could not finish this answer.",
+  stale: "The fleet chat took too long to pick this up; send it again.",
+  "console-unavailable": "The fleet chat could not reach the console for its tools.",
+  "console-not-local": "The fleet chat does not run on the console's host.",
+  "console-token": "The fleet chat's worker could not make its console token.",
+  "channel-closed": "The fleet chat's container went away; it starts again on its own.",
+  "no-answer": "The fleet chat stopped answering this message.",
+});
+
+const sendJson = (res, status, body) => {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(body));
+};
+/** A console with no Valkey client has no chat: every route says so. */
+export const CHAT_NO_VALKEY = "this console has no Valkey client, so the fleet chat cannot be reached";
+const noChat = (ctx) => (ctx.deps.chat ? false : (sendJson(ctx.res, 503, { ok: false, error: CHAT_NO_VALKEY }), true));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function getChatSetup(ctx) {
+  if (noChat(ctx)) return;
+  return sendJson(ctx.res, 200, ctx.deps.chat.setup());
+}
+
+export async function postChatTool(ctx) {
+  if (noChat(ctx)) return;
+  const { turn, call, tool, input } = ctx.body ?? {};
+  if (typeof turn !== "string" || typeof call !== "string" || typeof tool !== "string") return sendJson(ctx.res, 400, { ok: false, error: "a tool call is { turn, call, tool, input }" });
+  return sendJson(ctx.res, 200, await ctx.deps.chat.tool({ turn, call, tool, input: input ?? {} }));
+}
+
+const open = new Map();
+
+export async function postChat(ctx) {
+  if (noChat(ctx)) return;
+  const person = ctx.session.name;
+  const { text, conv = null } = ctx.body ?? {};
+  if (typeof text !== "string" || text.length > CHAT_TEXT_MAX) return sendJson(ctx.res, 400, { error: `a message is text of at most ${CHAT_TEXT_MAX / 1024} KiB` });
+  if ((open.get(person) ?? 0) >= CHAT_OPEN_PER_PERSON) return sendJson(ctx.res, 429, { error: "two answers are already coming for you; wait for one" });
+  const { deps, session } = ctx;
+  if (deps.streams && deps.limits && deps.streams.open >= deps.limits.streamsTotal) return sendJson(ctx.res, 429, { error: "the console holds as many live streams as it allows; close a tab and try again" });
+  const started = await deps.chat.startTurn({ person, conv, text });
+  if (started.refusal) return sendJson(ctx.res, started.status ?? 400, { error: started.refusal, ...(started.state ? { state: started.state } : {}) });
+  const { turn, conv: id } = started;
+  const slot = deps.sessions?.streamAcquire ? deps.sessions.streamAcquire(session.id) : true;
+  if (!slot) {
+    await deps.chat.stopTurn({ person, turn }).catch(() => {});
+    return sendJson(ctx.res, 429, { error: "this token's sign-ins hold as many live streams as it allows; close a tab and try again" });
+  }
+  if (deps.streams) deps.streams.open += 1;
+  open.set(person, (open.get(person) ?? 0) + 1);
+  // While this page shows the answer, the fleet chat may make a write an agent may make alone; once it goes, none.
+  const unwatch = deps.chat.watch ? deps.chat.watch(turn) : () => {};
+  // The session as the tokens file has it now, without moving its idle clock (`peek`); an unreadable file ends nothing.
+  const signedIn = () => {
+    const file = (() => {
+      try {
+        return deps.readTokens?.()?.file ?? null;
+      } catch {
+        return null;
+      }
+    })();
+    return file === null || !deps.sessions?.peek ? true : deps.sessions.peek(session.id, file) !== null;
+  };
+  const res = ctx.res;
+  res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no", "x-vercel-ai-ui-message-stream": "v1" });
+  // The slot goes back when the page goes away; the answer is still read to its end, so it is kept in the conversation.
+  let released = false;
+  const release = () => {
+    unwatch();
+    if (released) return;
+    released = true;
+    if (deps.streams) deps.streams.open -= 1;
+    if (deps.sessions?.streamRelease) deps.sessions.streamRelease(session.id);
+  };
+  let gone = false;
+  res.on?.("close", () => {
+    gone = true;
+    release();
+  });
+  const write = (part) => {
+    if (!gone && !res.destroyed) res.write(`data: ${JSON.stringify(part)}\n\n`);
+  };
+  write({ type: "data-turn", data: { turn, conv: id }, transient: true });
+  const until = Date.now() + CHAT_ANSWER_MAX_MS;
+  let after = "-";
+  let ended = false;
+  try {
+    while (!ended && Date.now() < until) {
+      if (!signedIn()) {
+        await deps.chat.stopTurn({ person, turn }).catch(() => {});
+        write({ type: "error", errorText: "You were signed out, so this answer stopped." });
+        ended = true;
+        break;
+      }
+      const rows = await ctx.deps.chat.tail(turn, after).catch(() => []);
+      for (const row of rows) {
+        after = row.id;
+        if (row.k === "chunk" && row.d && typeof row.d === "object") write(row.d);
+        else if (row.k === "done") {
+          await ctx.deps.chat.finish({ person, conv: id, message: row.d?.message ?? null }).catch(() => {});
+          ended = true;
+        } else if (row.k === "fail") {
+          write({ type: "error", errorText: CHAT_FAIL_WORDS[row.d?.reason] ?? CHAT_FAIL_WORDS.error });
+          ended = true;
+        }
+      }
+      if (!ended) await wait(CHAT_POLL_MS);
+    }
+    if (!ended) write({ type: "error", errorText: "The answer took too long; it may still arrive in this conversation." });
+  } finally {
+    open.set(person, Math.max(0, (open.get(person) ?? 1) - 1));
+    release();
+    if (!gone && !res.destroyed) res.end("data: [DONE]\n\n");
+  }
+}
+
+export async function postChatStop(ctx) {
+  if (noChat(ctx)) return;
+  const out = await ctx.deps.chat.stopTurn({ person: ctx.session.name, turn: ctx.body?.turn });
+  return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true });
+}
+
+export async function getChatConversations(ctx) {
+  if (noChat(ctx)) return;
+  return sendJson(ctx.res, 200, { conversations: await ctx.deps.chat.conversations(ctx.session.name) });
+}
+
+export async function getChatConversation(ctx) {
+  if (noChat(ctx)) return;
+  const id = new URL(ctx.req.url, "http://console").searchParams.get("id");
+  const conv = await ctx.deps.chat.conversation(ctx.session.name, id);
+  return conv === null ? sendJson(ctx.res, 404, { error: "no conversation of yours has that id" }) : sendJson(ctx.res, 200, { conversation: conv });
+}
+
+/** The routes, as the server's table takes them. */
+export const CHAT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/chat/setup", auth: "fleet-chat", write: false, handler: getChatSetup },
+  { method: "POST", path: "/api/chat/tool", auth: "fleet-chat", write: false, readJson: true, handler: postChatTool },
+  // A message writes nothing of the deployment's by itself, so a read-only console still answers: the body guards of a
+  // write (Origin, JSON), no write. A write the fleet chat asks for is refused there by the console's own switch.
+  { method: "POST", path: "/api/chat", auth: "operator", write: false, readJson: true, handler: postChat },
+  { method: "POST", path: "/api/chat/stop", auth: "operator", write: false, readJson: true, handler: postChatStop },
+  { method: "GET", path: "/api/chat/conversations", auth: "operator", write: false, handler: getChatConversations },
+  { method: "GET", path: "/api/chat/conversation", auth: "operator", write: false, handler: getChatConversation },
+]);

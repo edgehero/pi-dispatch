@@ -484,7 +484,8 @@ test("every refusal and error status carries the headers too: 400, 401, 403, 404
 
 test("the route table: every route declares auth and write, writes are POST, and lookups answer 405 with Allow", () => {
   for (const r of ROUTES) {
-    assert.ok(["none", "viewer", "operator"].includes(r.auth), r.path);
+    // Issue #1191: `fleet-chat`, the fleet chat's own session, which reaches its two routes and nothing else.
+    assert.ok(["none", "viewer", "operator", "fleet-chat"].includes(r.auth), r.path);
     assert.equal(typeof r.write, "boolean", r.path);
     assert.equal(Boolean(r.write || r.readJson), r.method === "POST", `${r.path}: every POST meets the JSON request guards`);
     assert.equal(typeof r.handler, "function");
@@ -492,7 +493,10 @@ test("the route table: every route declares auth and write, writes are POST, and
   // Only signing in and out, and remembering this browser (issue #849), exempt a write from read-only mode: each changes this browser's own credential and
   // nothing else. Reads need no exemption.
   assert.deepEqual(ROUTES.filter((r) => r.readOnlyExempt).map((r) => r.path).sort(), ["/api/device/remember", "/login", "/login/approve", "/login/approve/wait", "/login/code", "/login/typed-code", "/logout"]);
-  assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/trigger-check", "viewer", false]], "the event checker is the sole read-only JSON POST, never an operator action");
+  // Issue #1191: and the chat's, none an action: a message, a Stop and a tool call write nothing of the deployment's by
+  // themselves (a write the fleet chat asks for goes through the console's own action, under its read-only switch).
+  assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/chat/tool", "fleet-chat", false], ["/api/chat", "operator", false], ["/api/chat/stop", "operator", false], ["/api/trigger-check", "viewer", false]], "the event checker and the chat's are the read-only JSON POSTs, never an operator action");
+  assert.deepEqual(ROUTES.filter((r) => r.auth === "fleet-chat").map((r) => r.path), ["/api/chat/setup", "/api/chat/tool"], "the fleet chat's session reaches these and nothing else");
   assert.deepEqual(lookupRoute("PUT", "/login"), { allow: ["GET", "HEAD", "POST"] });
   assert.equal(lookupRoute("HEAD", "/healthz").route.path, "/healthz");
   assert.equal(lookupRoute("GET", "/missing"), null);
