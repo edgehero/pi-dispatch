@@ -447,6 +447,59 @@ export function serviceTierMultiplier(model) {
 }
 
 /**
+ * A model pool check's one call (issue #1108, model-pool-check-runtime.mjs): its output cap and the most its request
+ * serialises to. The runner sends `MODEL_POOL_CHECK_MAX_TOKENS` as the call's `maxTokens`, so its bound holds that instead
+ * of the model's whole output limit, where the api sends it.
+ */
+export const MODEL_POOL_CHECK_MAX_TOKENS = 16;
+/** At least the bytes of the check's context and of the request it is shaped into: a fixed one-line prompt, under 1 KB. */
+export const MODEL_POOL_CHECK_CONTEXT_BYTES = 2048;
+/**
+ * The apis whose request does not carry a caller's `maxTokens` (the runner's `MAX_TOKENS_UNSENT_APIS`, copied as the
+ * overhead above is, and held equal by `model-pool-checks.test.mjs`): there the bound holds the model's own limit.
+ */
+export const MAX_TOKENS_UNSENT_APIS = Object.freeze(["openai-codex-responses", "cloudflare-workers-ai-system-one", "openai-decisions", "typesafe-system-one"]);
+
+/**
+ * The most the runner's cost guard (`callCostBound`) can bound a model pool check's call at, in integer micro-dollars,
+ * or null where it cannot say (a table or limit it cannot read): an UPPER bound, so a cap of this amount always admits
+ * the call. The guard's rule for one `stream` call: (request bytes + 8,192) x the dearest input rate over the model's
+ * table, its fallbacks' and its tiers', plus the output cap x the dearest output rate, times the service-tier
+ * multiplier. The output cap is the check's 16 where the request carries it, else the model's whole limit: an api in
+ * `MAX_TOKENS_UNSENT_APIS`, `openai-responses` with `supportsMaxOutputTokens: false` or on OpenAI's own address (a
+ * ChatGPT sign-in drops the field, and the guard cannot know the key), and `openai-completions` without
+ * `maxTokensField: "max_tokens"` (an operator's own server only bounds by that field; a catalog host does either way).
+ * Every rate 0 is 0.
+ */
+export function checkCallBoundMicros(model) {
+	const usable = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+	const fields = ["input", "output", "cacheRead", "cacheWrite"];
+	const fallbacks = Array.isArray(model?.compat?.allowedFallbackModels) ? model.compat.allowedFallbackModels.map((f) => f?.cost) : [];
+	const bases = [model?.cost, ...fallbacks];
+	for (const table of bases) {
+		if (!table || !fields.every((f) => usable(table[f]))) return null;
+		if (table.imageOutput !== undefined && !usable(table.imageOutput)) return null;
+		for (const tier of Array.isArray(table.tiers) ? table.tiers : []) if (!tier || !fields.every((f) => usable(tier[f]))) return null;
+	}
+	const tables = bases.flatMap((table) => [table, ...(Array.isArray(table.tiers) ? table.tiers : [])]);
+	if (tables.every((t) => fields.every((f) => t[f] === 0)) && bases.every((t) => (t.imageOutput ?? 0) === 0)) return 0;
+	const modelMax = typeof model.maxTokens === "number" && Number.isFinite(model.maxTokens) && model.maxTokens > 0 ? model.maxTokens : null;
+	// An overlay definition that names no api is judged as one that may not send the cap.
+	const unsent = typeof model.api !== "string" || MAX_TOKENS_UNSENT_APIS.includes(model.api)
+		|| (model.api === "openai-responses" && (model.compat?.supportsMaxOutputTokens === false || (model.provider === "openai" && model.baseUrl === "https://api.openai.com/v1")))
+		|| (model.api === "openai-completions" && model.compat?.maxTokensField !== "max_tokens");
+	const output = unsent ? modelMax : MODEL_POOL_CHECK_MAX_TOKENS;
+	if (output === null) return null;
+	const input = FIRST_CALL_OVERHEAD_TOKENS + MODEL_POOL_CHECK_CONTEXT_BYTES;
+	let dearest = 0;
+	for (const table of bases) {
+		const image = table.imageOutput ?? 0;
+		for (const rates of [table, ...(Array.isArray(table.tiers) ? table.tiers : [])]) dearest = Math.max(dearest, input * Math.max(rates.input, rates.cacheRead, rates.cacheWrite) + output * Math.max(rates.output, image));
+	}
+	return Math.ceil(dearest * serviceTierMultiplier(model));
+}
+
+/**
  * The model object the floor above is computed from: the builtin catalog's (`builtinModel`), or a
  * CUSTOM model the overlay `models.json` defines (its own `cost` and `maxTokens`). Null, so the model is not judged,
  * when the overlay redefines or overrides a builtin model: pi composes the two, and this does not copy that rule.

@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-12-04T09:06:00Z",
-    "note": "ModelsScreen draws its random pools in a card of their own, each candidate with its check line (#1108)."
+    "at": "2026-12-04T09:35:00Z",
+    "note": "ModelPoolChecks is built (#1108): the decided answers, each candidate's own bound in place of a flat cap, the check where the row's jobs run, and doctor's named key read."
   }
 }

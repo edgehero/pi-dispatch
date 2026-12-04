@@ -25,6 +25,8 @@ const names = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).
  */
 export async function poolKeyReadChecks(subjects, { candidatesOf = () => [], forwardEnv = [], keyOf = () => undefined, read } = {}) {
 	const byKey = new Map();
+	// Issue #1108: the candidates no free read can speak for, named once, with the paid check that can.
+	const unread = [...new Set(subjects.filter((s) => s?.random === true && s.main && !KEY_READ_PROVIDERS.includes(s.main.provider)).map((s) => `${s.main.provider}/${s.main.id}`))];
 	for (const subject of subjects) {
 		if (subject?.random !== true || !KEY_READ_PROVIDERS.includes(subject.main?.provider)) continue;
 		const provider = subject.main.provider;
@@ -45,6 +47,7 @@ export async function poolKeyReadChecks(subjects, { candidatesOf = () => [], for
 		if (!result) continue;
 		checks.push(keyReadCheck(name, provider, result, users));
 	}
+	if (unread.length > 0) checks.push({ ok: true, label: `Random pool candidates with no free read: ${names(unread)}. Check them from Models, or here with pi-dispatch doctor --check-pools --cap-usd <amount>, one short paid call each` });
 	return checks;
 }
 

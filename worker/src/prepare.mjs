@@ -1,4 +1,5 @@
 import { prepareQuestionGrouping } from "./question-group-runtime.mjs";
+import { prepareModelPoolCheck } from "./model-pool-check-runtime.mjs";
 import { stageAnswerDraft } from "./answerer-runtime.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -125,6 +126,7 @@ export function makePrepareWorkspace({
 
 	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, size, mcp, pin, watchSecrets, localWorkspace }) {
 		if (job.questionGrouping) return prepareQuestionGrouping(job, { jobDir });
+		if (job.modelPoolCheck) return prepareModelPoolCheck(job, { jobDir });
 		// The trigger's injected skills (REQ-PER-TRIGGER-SKILLS, issue #60), COPIED here rather than
 		// mounted, and copied ONCE for every job kind because this is where local and forge converge.
 		//

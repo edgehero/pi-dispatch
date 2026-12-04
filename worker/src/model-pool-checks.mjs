@@ -13,7 +13,31 @@
  * it writes no cooldown. This module is pure but for `readOpenRouterKey`'s one request, so the console can import it (the
  * admin build inlines it) and say what doctor says, from one function (`poolCheckLine`).
  */
+import { createHash } from "node:crypto";
 import { formatMicros } from "./money.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
+
+/**
+ * A trigger row as the paid check binds to it (INT-MODEL-POOL-CHECK-JOB): SHA-256 of the row's own JSON as the triggers
+ * file holds it. The console puts it on the queued reference and on each result it reads back, and the worker compares it
+ * at pickup: a row that changed in any way since the preview (its pool, its keys, its cap, its image) refuses the check
+ * as stale, and an old result is not said of the row as it is now.
+ */
+export function poolRowDigest(row) {
+	return createHash("sha256").update(JSON.stringify(row ?? null)).digest("hex");
+}
+
+/** The reference's one shape (`enqueueModelPoolCheckJob`): its four keys and nothing else. */
+export function modelPoolCheckRefOf(ref) {
+	if (ref === null || typeof ref !== "object" || Array.isArray(ref) || Object.keys(ref).sort().join() !== "candidate,capMicros,index,rowDigest") return null;
+	if (!Number.isSafeInteger(ref.index) || ref.index < 0 || ref.index > 9999 || typeof ref.candidate !== "string" || splitModelEntry(ref.candidate) === null || !/^[a-f0-9]{64}$/.test(ref.rowDigest ?? "") || !Number.isSafeInteger(ref.capMicros) || ref.capMicros <= 0 || ref.capMicros > 100_000_000) return null;
+	return { index: ref.index, candidate: ref.candidate, rowDigest: ref.rowDigest, capMicros: ref.capMicros };
+}
+
+/** Whether queue data is a check, queued or resolved. */
+export function isModelPoolCheck(data) {
+	return data?.kind === "model-pool-check" || (data?.kind === "local" && data?.purpose === "model-pool-check") || Boolean(data?.modelPoolCheck);
+}
 
 /** The one address the free read asks. Fixed, so no setting can point a worker's key at another host. */
 export const OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key";
@@ -254,4 +278,34 @@ function paidCheckLine(paid) {
 	const how = `Paid check on ${paid.host ?? "a host"}, ${utcWhen(paid.at)}${paid.costMicros === null || paid.costMicros === undefined ? "" : `, ${usd(paid.costMicros)}`}.`;
 	if (paid.answered) return line("answered", "Answered one call", how);
 	return line("call-failed", `Cannot run: the check call ended ${paid.reason}`, how);
+}
+
+/** The most one paid check's call may hold: one short call, far below a dollar for any builtin model. */
+export const POOL_CHECK_CAP_MAX_MICROS = 1_000_000;
+/** A cap left blank is the largest call's bound rounded up to this step: a cent. */
+export const POOL_CHECK_CAP_STEP_MICROS = 10_000;
+
+/**
+ * Which of a pool's candidates one paid check calls, for the console's preview and doctor's `--check-pools` alike:
+ * `settled(ref)` says why a candidate needs no call (a free read already speaks for it) or null; `boundOf(ref)` is the
+ * most its one call can be bounded at (`checkCallBoundMicros`), or null where that cannot be said. `capMicros` null is a
+ * cap left blank: the least that admits every candidate, to the cent. Answers `{ capMicros, calls: [{ ref, bound }],
+ * left: [sentence] }`, or `{ refusal }` where even that cap would pass `POOL_CHECK_CAP_MAX_MICROS`.
+ */
+export function planPoolCheck(candidates, { capMicros = null, settled = () => null, boundOf = () => null } = {}) {
+	const left = [];
+	const bounded = [];
+	for (const ref of candidates.slice(0, 16)) {
+		const why = settled(ref);
+		if (why) { left.push(`${ref} is left out: ${why}`); continue; }
+		const bound = boundOf(ref);
+		if (!safe(bound) || bound < 0) { left.push(`${ref} is left out: its price or output limit is not known here, so no capped call can be bounded`); continue; }
+		bounded.push({ ref, bound });
+	}
+	const largest = bounded.reduce((most, c) => Math.max(most, c.bound), 0);
+	const cap = capMicros ?? Math.max(POOL_CHECK_CAP_STEP_MICROS, Math.ceil(largest / POOL_CHECK_CAP_STEP_MICROS) * POOL_CHECK_CAP_STEP_MICROS);
+	if (cap > POOL_CHECK_CAP_MAX_MICROS) return { refusal: `a call to one of these candidates needs more than ${usd(POOL_CHECK_CAP_MAX_MICROS)}, the most a check holds` };
+	const calls = bounded.filter((c) => c.bound <= cap);
+	for (const c of bounded) if (c.bound > cap) left.push(`${c.ref} is left out: its one call needs up to ${usd(c.bound)}, above this ${usd(cap)} cap`);
+	return { capMicros: cap, calls, left };
 }

@@ -1088,6 +1088,34 @@ QUESTIONGROUP
 					&& [ "$qg_written" = no ] \
 					|| fail "the image declares questionGrouping but its signed classifier probe bypassed the zero cap, loaded an extension, called a tool or emitted a group"
 				;;
+			modelPoolCheck)
+				# Issue #1108: the one-call mode must reach the cost guard before any executable discovery, like grouping.
+				# A zero cap and no network make it a real runner proof that cannot spend provider tokens.
+				pc_dir=$(mktemp -d)
+				mkdir -p "$pc_dir/job" "$pc_dir/ws/.pi/extensions" "$pc_dir/outbox"
+				printf '' >"$pc_dir/job/prompt.md"
+				printf '%s' '{"version":1,"model":{"provider":"anthropic","id":"claude-opus-4-5-20251101"}}' >"$pc_dir/job/model-pool-check.json"
+				echo 'console.log("MODEL-POOL-CHECK-EXTENSION-EXECUTED"); export default function () { throw new Error("must not load"); }' >"$pc_dir/ws/.pi/extensions/index.js"
+				chmod -R a+rX "$pc_dir/job" "$pc_dir/ws"
+				chmod a+rwx "$pc_dir" "$pc_dir/outbox"
+				pc_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+				pc_out=$(printf '%s\n' "$pc_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					-v "$pc_dir/job:/job:ro" -v "$pc_dir/ws:/workspace:ro" -v "$pc_dir/outbox:/outbox" --workdir /workspace \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
+					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin \
+					"$IMAGE_REF" 2>&1) && pc_code=0 || pc_code=$?
+				pc_exit=$(echo "$pc_out" | grep '"event":"exit"' | tail -1)
+				pc_mac=$(echo "$pc_exit" | sed -nE 's/.*,"auth":"([0-9a-f]{64})"\}$/\1/p')
+				pc_body=$(echo "$pc_exit" | sed -E 's/,"auth":"[0-9a-f]{64}"\}$/}/')
+				pc_want=$(printf '%s' "$pc_body" | openssl dgst -sha256 -hmac "$pc_key" | awk '{print $NF}')
+				rm -rf "$pc_dir"
+				[ "$pc_code" = 2 ] && [ -n "$pc_mac" ] && [ "$pc_mac" = "$pc_want" ] \
+					&& echo "$pc_exit" | grep -q '"reason":"cost-cap"' \
+					&& echo "$pc_exit" | grep -Eq '"calls":0[,}]' \
+					&& echo "$pc_exit" | grep -Eq '"toolsStarted":0[,}]' \
+					&& ! echo "$pc_out" | grep -q 'MODEL-POOL-CHECK-EXTENSION-EXECUTED' \
+					|| fail "the image declares modelPoolCheck but its signed one-call probe bypassed the zero cap, loaded an extension or called a tool"
+				;;
 			watch)
 				# Watch evidence has no human author: executable resources must never run, even at import.
 				# The zero cap and --network none make both probes deterministic and provider-free.

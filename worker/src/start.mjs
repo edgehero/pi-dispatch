@@ -15,6 +15,7 @@ import { makeTouchOutbox } from "./touch-outbox.mjs";
 import { makeZeroTouchOutcomeReaper } from "./zero-touch-outcomes.mjs";
 import { makeQuestionGroupStore } from "./question-groups.mjs";
 import { makeQuestionGroupRuntime } from "./question-group-runtime.mjs";
+import { makeModelPoolCheckRuntime } from "./model-pool-check-runtime.mjs";
 import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
@@ -2422,6 +2423,8 @@ export async function startWorker(
 	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
 	// hands a job the declared keys of its own providers and no other.
+	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
+	const modelPoolCheckRuntime = makeModelPoolCheckRuntime({ triggersPath: onceTriggersFile, providerKeyNames: providerKeyCandidates, log });
 	const questionGroupRuntime = makeQuestionGroupRuntimeFn({ store: questionGroupStore, triggersPath: onceTriggersFile, getSettings, providerKeyNames: providerKeyCandidates, log,
 		resolveClassifier: ({ provider, id }) => {
 			const models = readOverlayModels(config.globalPiDir);
@@ -2728,7 +2731,7 @@ export async function startWorker(
 	const checkProviderCredential = (job, { modelEndpoints = null, secrets = null } = {}) => {
 		const legacy = () => {
 			try {
-				resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.watch || job.questionGrouping ? [] : config.forwardEnv, modelEndpoints });
+				resolveProviderCredential({ provider: job.provider, hostEnv: secrets === null ? env : { ...env, ...secrets }, authFromPi: config.authFromPi, forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck ? [] : config.forwardEnv, modelEndpoints });
 				return { ok: true };
 			} catch (error) {
 				// Only OUR determinate refusal. Anything else (a bug here, an fs fault the module does not model)
@@ -3865,6 +3868,8 @@ export async function startWorker(
 			settleHeld: heldSettle,
 			// The take inside the park sequence (processor.mjs), which starts the held answer before the parked comment.
 			takeHeld: heldSettle.take,
+			// Issue #1108: a paid model pool check, resolved at pickup like a grouping job.
+			modelPoolCheckRuntime,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
 			defaultVenue: config.defaultBackend,

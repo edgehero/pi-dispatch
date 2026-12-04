@@ -11,6 +11,8 @@ export const EXIT_INFRA = 1; // retryable: provider 5xx/429, network, our own bu
 export const QUESTION_GROUP_REFUSED = "question-group-refused";
 export const QUESTION_GROUP_UNANSWERED = "question-group-unanswered";
 export const ANSWER_DRAFT_REFUSED = "answer-draft-refused";
+/** Issue #1108: a model pool check's input or model could not be used, before any call. */
+export const MODEL_POOL_CHECK_REFUSED = "model-pool-check-refused";
 export const EXIT_POLICY = 2; // not retried: turn budget, cap, config error, provider refused the credential or the request
 
 /**

@@ -91,7 +91,7 @@ const BLOCKER_WORDS = Object.freeze({ "cooling-down": "Cooling down", "window-fu
 /** Issue #1108: a check line's icon by its state's tone, and a stale result's clock. */
 const CHECK_ICON = Object.freeze({ ok: "done", attention: "attention", failed: "failed", idle: "info" });
 export const POOLS_WORDS = Object.freeze({
-  lead: "Each candidate is checked before a run draws it. Where the provider has a free read, doctor makes it on every run with the worker's own key. Otherwise a candidate stays Not checked.",
+  lead: "Each candidate is checked before a run draws it. Where the provider has a free read, doctor makes it on every run with the worker's own key. Otherwise a candidate stays Not checked until you start a paid check: one short call to each, its cap per call left blank for the least that admits every candidate, which the preview names.",
   foot: "A check tells you; it never takes a candidate out of the pool, which only the triggers file changes. A run that draws a candidate that cannot run still ends after one call, and the pool skips it while it cools down.",
 });
 function checkLine(check) {
@@ -102,13 +102,22 @@ function poolCannotRunBanner(b) {
   const rows = array(b.triggers);
   return ui.banner({ status: "failed", title: "A pool candidate cannot run", body: html`${code(b.ref)}: ${b.text}. A run of ${rows.map((t, i) => html`${i ? (i === rows.length - 1 ? " or " : ", ") : null}${rowLink(t)}`)} that draws it ends after one call.` });
 }
+/**
+ * Issue #1108: Check row N, a paid call to each candidate of one pool (`model-pool-check`), for an operator on a console
+ * that offers changes. It runs where the row's jobs run (the preview says where); a blank cap is the least that admits
+ * every candidate, which the preview names.
+ */
+function poolCheckForm(pool) {
+  const id = `md-pool-${pool.index}`;
+  return html`<form class="act md-form md-pool-check" data-action="model-pool-check" autocomplete="off"><fieldset data-config-controls disabled>${hidden("index", pool.index, "int")}${ui.field({ id: `${id}-cap`, label: "Cap per call", control: ui.input({ id: `${id}-cap`, name: "capUsd", value: "", code: true, placeholder: "blank: least" }) })}${ui.btn({ label: `Check row ${pool.number ?? pool.index + 1}`, type: "submit", kind: "paid", icon: "spend" })}</fieldset></form>`;
+}
 export function modelsPools(view) {
   const m = model(view);
   const pools = array(m.randomPools);
   if (!pools.length) return null;
   const weighted = pools.some(pool => pool.weighted === true);
   const chooses = weighted ? "A new run chooses one eligible candidate: by the share shown beside each candidate of a weighted pool, and with equal probability in a pool without weights. A share is of the whole pool; a candidate that cannot run at pickup leaves that draw, and the others keep their relative shares." : "A new run chooses one eligible candidate with equal probability.";
-  const body = html`<p class="md-foot">${POOLS_WORDS.lead}</p>${pools.map(pool => html`<div class="md-pool"><div class="md-pool__h">${rowLink(pool)}${pool.flow ? html`<span class="muted">flow</span><b>${pool.flow}</b>` : null}<span class="muted">${`· random, ${array(pool.candidates).length} candidate${array(pool.candidates).length === 1 ? "" : "s"}`}</span></div>${ui.tbl({ caption: `Row ${pool.number ?? pool.index + 1} pool candidates`, heads: ["Candidate", "Check", "How it was checked"], stack: true, rows: array(pool.candidates).map(candidate => ({ mark: ["failed", "attention"].includes(candidate.check?.tone) ? candidate.check.tone : null, cells: [html`${code(candidate.ref)}<small class="md-scope">${pool.weighted === true && Number.isSafeInteger(candidate.share) ? `${modelShareText(candidate.share)} share · ` : null}${BLOCKER_WORDS[candidate.state] ?? "Not known"}</small>`, checkLine(candidate.check), html`<span class="md-how">${candidate.check?.how ?? null}</span>`] })) })}</div>`)}<p class="md-foot">${chooses} This page shows the pool and observed blockers; it never predicts the next model. Credentials, subscription limits, egress, dollar windows and endpoint room are checked at pickup. An unknown limit is not proof of room.</p><p class="md-foot">${POOLS_WORDS.foot}</p>${array(m.recentRandom).map(record => html`<p class="md-note">${runLink(record.jobId)} ${modelChoiceSentence(record)}</p>`)}`;
+  const body = html`<p class="md-foot">${POOLS_WORDS.lead}</p>${pools.map(pool => html`<div class="md-pool"><div class="md-pool__h">${rowLink(pool)}${pool.flow ? html`<span class="muted">flow</span><b>${pool.flow}</b>` : null}<span class="muted">${`· random, ${array(pool.candidates).length} candidate${array(pool.candidates).length === 1 ? "" : "s"}`}</span></div>${acts(view) ? poolCheckForm(pool) : null}${ui.tbl({ caption: `Row ${pool.number ?? pool.index + 1} pool candidates`, heads: ["Candidate", "Check", "How it was checked"], stack: true, rows: array(pool.candidates).map(candidate => ({ mark: ["failed", "attention"].includes(candidate.check?.tone) ? candidate.check.tone : null, cells: [html`${code(candidate.ref)}<small class="md-scope">${pool.weighted === true && Number.isSafeInteger(candidate.share) ? `${modelShareText(candidate.share)} share · ` : null}${BLOCKER_WORDS[candidate.state] ?? "Not known"}</small>`, checkLine(candidate.check), html`<span class="md-how">${candidate.check?.how ?? null}</span>`] })) })}</div>`)}<p class="md-foot">${chooses} This page shows the pool and observed blockers; it never predicts the next model. Credentials, subscription limits, egress, dollar windows and endpoint room are checked at pickup. An unknown limit is not proof of room.</p><p class="md-foot">${POOLS_WORDS.foot}</p>${array(m.recentRandom).map(record => html`<p class="md-note">${runLink(record.jobId)} ${modelChoiceSentence(record)}</p>`)}`;
   return ui.card({ title: "Random model pools", sub: "checked before a run draws them", body });
 }
 function modelStateBadge(row) {

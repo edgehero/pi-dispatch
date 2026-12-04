@@ -18,6 +18,7 @@ import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "../src/console/page-deadli
 import { makeConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { enqueueForgeJob, forgeDeliveryJobId, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { buildRecord, makeRecordWriter, sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
 import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
@@ -365,6 +366,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "queue-resume": "queue-resume",
     "resident-pause": "resident-pause",
     "artifact-pin": "artifact-pin", "artifact-unpin": "artifact-unpin",
+    "model-pool-check": "model-pool-check",
     "resident-resume": "resident-resume",
     "pause-windows": "pause-windows-set",
     "trigger-add": "trigger-add",
@@ -392,7 +394,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-resume", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-resume", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -416,6 +418,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
+    "model-pool-check": ["index", "capUsd"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -427,7 +430,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 70 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 71 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -569,6 +572,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
     ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
+    ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
     ["pause-windows", { beforeText: json({ windows: [windows] }), extra: { before: [windows] } }, twice("Put the previous pause windows back"), { action: "pause-windows", body: { windows: [windows] } }, "Confirm", "Replaced the pause windows"],
     ["pause-windows", { beforeText: '{ "later": true }', extra: { before: [] } }, [U.tooBig, U.tooBigAfter], null, "Confirm", "Replaced the pause windows"],
     ["pause-windows", { beforeText: json({ windows: [{ scope: "*", from: "25:00", to: "02:00" }] }), target: "pw.json", extra: { before: [{ scope: "*", from: "25:00", to: "02:00" }] } }, [U.refusedList, U.refusedListAfter], null, "Confirm", "Replaced the pause windows"],
@@ -6282,6 +6286,44 @@ const PIN_FLEET = {
   residentPages: async () => ({ state: "kept", host: "mini2", files: [{ name: "decisions.html", type: "text/plain", size: 9, changedAt: null, leftAt: null, keepUntil: null }] }),
 };
 const PIN_RESIDENTS = { block: () => ({ entries: { triage: { worker: "mini2" } } }) };
+
+test("model-pool-check over its route: a person's paid preview names each call, each candidate left out and the cap; confirm queues one reference per call; an agent is refused (#1108)", async () => {
+  const { paths } = deployment();
+  const pool = ["anthropic/claude-opus-5-5", "openrouter/deepseek/deepseek-chat", "google/not-in-catalog", "anthropic/claude-haiku-4-5"];
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "deliver", models: pool, modelSelection: { strategy: "random", candidates: pool } } }, { on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "x" } }] }, null, 2)}\n`);
+  const queued = [];
+  const rm = { ...RM, enqueueModelPoolChecks: async (payload, opts) => { queued.push({ payload, opts }); return { ok: true, jobIds: payload.candidates.map((_, n) => `model-pool-check-${"d".repeat(32)}-${n}`), queue: "pi-jobs" }; } };
+  const spent = { provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 50_000_000, remainingMicros: 0, resetsAt: null };
+  const fleet = { snapshot: async () => ({ doctor: { hosts: [{ name: "mini1", at: T0 - 60_000, ageMs: 60_000, every: 24, checks: [{ id: "models.key-read", level: "fail", keyRead: spent }] }] } }) };
+  const rates = { anthropic: { "claude-opus-5-5": { api: "anthropic-messages", provider: "anthropic", cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 }, maxTokens: 64000 }, "claude-haiku-4-5": { api: "anthropic-messages", provider: "anthropic", cost: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 }, maxTokens: 64000 } } };
+  const builtinModel = (provider, id) => rates[provider]?.[id] ?? null;
+  const c = await start({ paths, a: { rm, fleet, builtinModel } });
+  const { preview, confirm } = await c.both("model-pool-check", { index: 0 });
+  assert.equal(preview.agent.mode, "person");
+  const opus = Math.ceil((8192 + 2048) * 6.25 + 16 * 25);
+  const haiku = Math.ceil((8192 + 2048) * 1.25 + 16 * 5);
+  const dollars = (micros) => `$${formatMicros(micros)}`;
+  assert.equal(preview.summary[0], `Check row 1's pool: 2 calls, one to each of anthropic/claude-opus-5-5 (at most ${dollars(opus)}), anthropic/claude-haiku-4-5 (at most ${dollars(haiku)})`);
+  assert.ok(preview.summary.includes("openrouter/deepseek/deepseek-chat is left out: its free key read already says: Cannot run: the workspace budget is spent, $50.00 of $50.00"), preview.summary.join("\n"));
+  assert.ok(preview.summary.includes("google/not-in-catalog is left out: its price or output limit is not known here, so no capped call can be bounded"));
+  assert.ok(preview.summary.some((line) => line.startsWith("Each runs on whichever host picks it up, as a job of row 1 would be")));
+  assert.ok(preview.summary.includes("Each holds $0.07 in each dollar window that applies until it settles; a one-word answer costs a fraction of a cent"), "a blank cap: the largest bound, to the cent");
+  assert.equal(preview.summary.at(-1), "Audited as model-pool-check");
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.deepEqual(queued[0].payload, { index: 0, rowDigest: queued[0].payload.rowDigest, capMicros: 70_000, candidates: ["anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5"] });
+  assert.match(queued[0].opts.ticketDigest, /^[a-f0-9]{64}$/);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["model-pool-check", "row 1 pool", "ok"]);
+  // A cap the person names leaves out what it cannot admit, and above a dollar is refused.
+  const capped = (await c.act("model-pool-check", { index: 0, capUsd: "0.02" })).json();
+  assert.ok(capped.summary.includes(`anthropic/claude-opus-5-5 is left out: its one call needs up to ${dollars(opus)}, above this $0.02 cap`), capped.summary.join("\n"));
+  assert.equal((await c.act("model-pool-check", { index: 0, capUsd: "2" })).status, 400);
+  assert.equal((await c.act("model-pool-check", { index: 1 })).status, 404, "a row with no pool");
+  // An agent token reads the lines and starts nothing.
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const byAgent = await c.act("model-pool-check", { index: 0 }, agent);
+  assert.equal(byAgent.status, 403, byAgent.text);
+  assert.equal(queued.length, 1);
+});
 
 test("artifact-pin over its route: the file found where its page would find it, the pin written with who pinned it; already pinned is no change; a ninth, a name not kept and a run not known are refused (#1192)", async () => {
   const { paths } = deployment();

@@ -363,3 +363,32 @@ test("a pool candidate's check line joins its key's free read from the doctor re
   assert.ok(panel.includes("Cannot run: the workspace budget is spent, $50.00 of $50.00, resets 1 Jan, 00:00 UTC"), panel);
   assert.ok(panel.includes("Free key read by doctor on mini1, 4 Dec, 15:27 UTC."), panel);
 });
+
+// Issue #1108: a paid check's result, from its run record, for the row as it is now; and Check row N for an operator.
+test("a paid check's newest result for the row as it is now speaks for its candidate, and Check row N is an operator's (issue #1108)", async () => {
+  const { poolRowDigest } = await import("@edgehero/pi-dispatch/model-pool-checks");
+  const now = Date.parse("2026-12-04T15:39:00Z");
+  const candidates = ["anthropic/claude-opus-5-5", "google/gemini-2.5-flash"];
+  const entry = { run: { kind: "github", flow: "deliver", models: candidates, modelSelection: { strategy: "random", candidates } } };
+  const digest = poolRowDigest(entry);
+  const rec = (id, candidate, outcome, minutesAgo, over = {}) => ({ jobId: id, outcome, endedAt: new Date(now - minutesAgo * 60_000).toISOString(), host: "mini1", purpose: "model-pool-check", modelPoolCheck: { index: 0, candidate, rowDigest: digest }, tokens: { cost: 0.0004 }, ...over });
+  const records = [
+    rec("model-pool-check-a-0", candidates[0], "failed", 90, { reason: "provider-auth-refused" }),
+    rec("model-pool-check-b-0", candidates[0], "completed", 30),
+    rec("model-pool-check-b-1", candidates[1], "failed", 30, { reason: "provider-auth-refused" }),
+    rec("model-pool-check-c-0", candidates[1], "completed", 5, { modelPoolCheck: { index: 0, candidate: candidates[1], rowDigest: "f".repeat(64) } }),
+  ];
+  const view = modelsViewOf({ now, entries: [entry], deployment: { provider: "anthropic", model: "claude-opus-5-5" }, status: () => ({ known: true, priced: true }), cooldowns: [], records });
+  const [opus, gemini] = view.randomPools[0].candidates;
+  assert.equal(opus.check.state, "answered", "the newer of two results");
+  assert.equal(opus.check.how, "Paid check on mini1, 4 Dec, 15:09 UTC, $0.0004.");
+  assert.equal(gemini.check.state, "call-failed", "a result of a row that changed since says nothing of this one");
+  assert.equal(gemini.check.text, "Cannot run: the check call ended provider-auth-refused");
+  assert.ok(view.banners.some(b => b.kind === "pool-cannot-run" && b.ref === candidates[1]));
+  const old = modelsViewOf({ now: now + 3 * 86_400_000, entries: [entry], deployment: { provider: "anthropic", model: "claude-opus-5-5" }, status: () => ({ known: true, priced: true }), cooldowns: [], records });
+  assert.equal(old.randomPools[0].candidates[0].check.state, "old-result", "past two days");
+  const html = (role, readOnly = false) => String(modelsPools({ role, readOnly, data: { models: { ...view, state: "ready" }, snapshot: { readAt: now } }, query: {} }));
+  assert.match(html("operator"), /data-action="model-pool-check"[^]*name="index" value="0"[^]*name="capUsd"[^]*Check row 1/);
+  assert.doesNotMatch(html("viewer"), /data-action="model-pool-check"/, "a viewer reads the lines and starts nothing");
+  assert.doesNotMatch(html("operator", true), /data-action="model-pool-check"/, "nor a read-only console");
+});

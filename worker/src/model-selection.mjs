@@ -74,7 +74,7 @@ function waiting(blockers, at) {
 /** Read-only admission precedes endpoint leases and the durable CAS; a losing pickup releases its own leases. */
 export async function selectRandomModelJob(job, { redis, id, retry = false, retryNeverStarted = false, lockedModel = null, recoveryModel = null, attempt = 1, limits = [], now = Date.now, randomInt = cryptoRandomInt, checkCandidate, subscriptionCheck = null, subscriptionPolicyCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, releaseEndpoints = async () => {}, log = () => {} } = {}) {
 	// Internal decision jobs and canaries have independently reviewed fixed routes, not this ordinary-flow policy.
-	if (job?.command !== undefined || job?.canary === true || ["packageCanary", "watch", "answerDraft", "questionGrouping", "watchDecisionModel", "answerDecisionModel", "questionGroupModel"].some((field) => job?.[field] != null)) return { refused: "model-selection-no-candidate" };
+	if (job?.command !== undefined || job?.canary === true || ["packageCanary", "watch", "answerDraft", "questionGrouping", "watchDecisionModel", "answerDecisionModel", "questionGroupModel", "modelPoolCheck"].some((field) => job?.[field] != null)) return { refused: "model-selection-no-candidate" };
 	if (modelSelectionProblem(job?.modelSelection) !== null || modelListProblem(job.models) !== null) return { refused: "model-selection-no-candidate" };
 	if (typeof id !== "string" || !id) return { refused: "model-selection-state-unavailable" };
 	const candidates = job.modelSelection.candidates;

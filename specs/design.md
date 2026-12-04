@@ -15793,7 +15793,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   marking the row. The pools moved here from `p-models`, whose card keeps the models in use. A candidate that cannot
   run is a failed banner in `p-model-problems`, first, naming the rows whose runs would draw it. An agent's copy keeps
   each line's state and host and the banner's candidate, never the words. Goldens: `models-pool-checks.operator`,
-  `models-pool-checks.viewer`, `models-pool-states.operator`.
+  `models-pool-checks.viewer`, `models-pool-states.operator`. Each pool has Check row N for an operator on a console that
+  offers changes: a cap per call (blank: the least that admits every candidate) and the paid preview in the slot
+  (`model-pool-check`, `REQ-OPERATOR-CONSOLE-ACTIONS`).
 - **AMENDED 2026-12-03 (#1192), a kept file inside the console.** `/artifact?id=` or `?resident=`, with `name` and an
   optional `host` (the file route's own query, held to its rules before any read), draws one kept file inside the
   console: its name as the title, whose it is, its host, size and time under it, Back to the run or the resident, and
@@ -21227,7 +21229,13 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   (OpenRouter's, `INT-OPENROUTER-KEY-READ`), doctor makes it on every run with the worker's own key; any other
   candidate is Not checked. A candidate whose key comes from `run.secrets` is not read by doctor and says so. Little
   room is less left than the job cap a run of that trigger holds. A line older than two of its host's doctor
-  intervals says when it was read. A candidate that cannot run leads the page as a banner naming its rows. A check
+  intervals says when it was read. Any candidate can also take a PAID check a person starts, from Models or with
+  `pi-dispatch doctor --check-pools --cap-usd <amount>`: one call of 16 output tokens per candidate, the way a job of
+  that row reaches it (`INT-MODEL-POOL-CHECK-JOB`); a candidate a current free read speaks for is left out, and a
+  newer paid result speaks over an older free read. Rejected: the card's flat $0.05 cap (the guard bounds a call with
+  8,192 overhead tokens, which can pass it for a dear model: each candidate's own bound is named instead); a host the
+  person picks (a check goes where the row's jobs go, since a worker reads its own host queue only when it declares
+  its name). A candidate that cannot run leads the page as a banner naming its rows. A check
   informs: it takes no candidate out of a pool, which only the reviewed triggers file does, and writes no cooldown;
   the cooldown a job's spending-limit refusal writes since #1106 is unchanged. Rejected: doctor reading a
   `run.secrets` key (it would mean running the job's resolver outside a job); removing a candidate on a failed read
@@ -22780,6 +22788,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1108) | **`DES-MODEL-FAILOVER` AMENDED** again: the paid check beside the free read, and the two choices rejected (a flat cap, a host the person picks). **`DES-OPERATOR-CONSOLE` AMENDED** again: Check row N. |
 | 2026-12-04 (#1108) | **`DES-MODEL-FAILOVER` AMENDED**, a bullet "Checked before a run draws them": a check line per random pool candidate on Models and in doctor, the free OpenRouter key read, little room, an old result, the banner, and that a check informs only. **`DES-DOCTOR-RESULTS-PUBLISHED` AMENDED**: a "Key read exception", doctor's first default request off the host and why. **`DES-OPERATOR-CONSOLE` AMENDED**: `p-model-pools` and the pool banner. |
 | 2026-12-03 (#1192) | **`DES-OPERATOR-CONSOLE` AMENDED** again, pins: the Pinned row drawn from where each pin points, with no relative time; Pin or Pinned beside each kept file; a resident pinning through its worker and what was rejected (a console token for a resident, a pin per person, pushing out the oldest). **`DES-ADMIN-VIA-PI-EXTENSION`'s tool list**: the two pin tools. UNCHANGED, checked: `DES-RESIDENT-SUPERVISOR` (the pages pass carries the pins sync as it carries the living page). |
 | 2026-12-03 (#1192) | **`DES-OPERATOR-CONSOLE` AMENDED** again, its kept-file bullet: a page's buttons, the one message listener, the preview above the frame naming the page, and what was rejected (a short list of actions, a server-kept dropped count, a Confirm the page can reach). |

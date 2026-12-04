@@ -61,7 +61,7 @@ STATUS = {
     "DispatcherWorkflow": (PROPOSED, "#789. Waits for a time or an event between fresh, budgeted step jobs; its checkpoint text is never shown."),
     **{n: (DECIDE, "#834. Needs its amendment of CONST-MERGE-NEVER-AUTOMATIC and four decisions; drawn in shadow mode, where nothing merges.") for n in ["TriggerMergeGrant", "RunMergeGate"]},
     "ModelsScreen": (BUILT, "#780. Scoped roles, fallbacks, cooldowns and retained canaries (#773)."),
-    "ModelPoolChecks": (PROPOSED, "#1108. A free key read where the provider has one, a paid one-call check behind its preview otherwise."),
+    "ModelPoolChecks": (BUILT, "Built by #1108. A free key read where the provider has one, a paid one-call check behind its preview otherwise."),
     "WatchScreen": (BUILT, "Built by #735: compact retained source, rule and finding view."), "WatchBoard": (BUILT, "Built by #743: retained trace, classifier totals and operator-adopted inert board; live projections remain future work."),
     "DispatchersScreen": (PROPOSED, "#776, specs only. A resident decision container for dispatchers and forge starts are rejected; long LLM runs are deferred. Residents for operator code are a separate kind (#1136). The first build is #1097, in shadow mode."),
     "DispatcherScreen": (PROPOSED, "#776, specs only. Fresh decision containers and local read-only starts; adopting proposals always needs a person. The first build is #1097, in shadow mode."),
