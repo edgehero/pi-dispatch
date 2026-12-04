@@ -553,7 +553,7 @@ export function makeRunContainer({
 		const { env, mainCredentialSource } = beforeSpawn(() => buildContainerEnvAndSource({
 			size,
 			provider: job.provider,
-			...(job.answerDraft && job.answerDecisionModel ? { secondaryProvider: job.answerDecisionModel.provider } : job.questionGrouping && job.questionGroupModel ? { secondaryProvider: job.questionGroupModel.provider } : job.watch && job.watchDecisionModel ? { secondaryProvider: job.watchDecisionModel.provider } : {}),
+			...(job.answerDraft && job.answerDecisionModel ? { secondaryProvider: job.answerDecisionModel.provider } : job.questionGrouping && job.questionGroupModel ? { secondaryProvider: job.questionGroupModel.provider } : job.watch && job.watchDecisionModel ? { secondaryProvider: job.watchDecisionModel.provider } : job.dispatcherDecision && job.dispatcherDecisionModel ? { secondaryProvider: job.dispatcherDecisionModel.provider } : {}),
 			model: job.model,
 			fork: job.fork ?? null,
 			thinkingLevel: job.thinkingLevel ?? null,

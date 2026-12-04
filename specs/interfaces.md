@@ -7653,17 +7653,25 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     pause journals `paused`; a full open set journals `refused`; otherwise `admitted`, its id added to the open set, and
     a reference job `{ kind: "dispatcher-decision", dispatcherDecision: { dispatcherId, eventId } }` queued on the shared
     queue under the id `dispatcher-decision-<eventId>`, one attempt (`enqueueDispatcherDecisionJob`).
-  - **Hold** (pickup, `resolve`, after the triggers file is read again): only an `admitted` event; a pause journals
-    `paused`; `decisions + 1 > decisionsPerDay` or `heldMicros + settledMicros + cap > maxUsdPerDay` on today's UTC key
-    journals `capped`; otherwise `decisions` and `heldMicros` grow by one and the cap, and the event becomes
+  - **Pickup** (`resolve`): the triggers file is read again and the job is rebuilt from its reference alone (a
+    deferral that persisted resolved data is resolved again); a removed, paused or changed dispatcher closes the event.
+    It holds nothing: a pickup gate after it may still defer the job.
+  - **Hold** (`hold`, in the processor after prepare: past every pickup gate that can defer the job, before the
+    token-cap read and every reserve): only an `admitted` event; a pause journals `paused`; `decisions + 1 >
+    decisionsPerDay` or `heldMicros + settledMicros + cap > maxUsdPerDay` on today's UTC key journals `capped`, each a
+    free policy refusal; otherwise `decisions` and `heldMicros` grow by one and the cap, and the event becomes
     `dispatching` with the day it held on. Two pickups racing for the last slot or the last dollar: exactly one holds.
   - **Settle** (`collect`, `refused`, `reconcile`): on the day key the hold was taken on, so a settle after UTC
     midnight moves nothing on the new day; the hold leaves `heldMicros` and the charge joins `settledMicros`. The
     charge is the whole hold unless the caller knows less: an answered call (proof: a `responseId`) settles at the
-    meter's cost, never above the hold; a refusal before any container (no exit code) at 0. With no proof the whole
-    hold stays spent, whatever the answer says (`uncertain`).
-  - **Reconcile** (worker boot, no model): an open event whose job is gone, completed or failed is settled, `admitted`
-    as `lost` (nothing held) and `dispatching` as `uncertain` (hold kept). A waiting, delayed or active job is left.
+    meter's cost, never above the hold. With no proof the whole hold stays spent, whatever the answer says
+    (`uncertain`). Any way out between the hold and the container that starts none (a refusal or a throw after the
+    hold) gives the hold back whole, its decision included (`refused`, `dispatcher-not-started`): the processor tells
+    collect whether the container ran. A refusal at a pickup gate, before any hold, closes an `admitted` event.
+  - **Reconcile** (worker boot, no model): an open event at least 15 minutes old (`DISPATCHER_RECONCILE_GRACE_MS`:
+    another worker may be between its admission and its enqueue) whose job is gone, completed or failed is settled,
+    `admitted` as `lost` (nothing held) and `dispatching` as `uncertain` (hold kept). A waiting, delayed or active job
+    is left. An open id whose event key expired leaves the open set.
 - **Who reads what**: the console reads the keys (`DES-OPERATOR-CONSOLE`, the Dispatchers screens): every role the
   counts, phases and reason words; an operator also the event's `state` and a shortened `responseId`. No event value or
   response id reaches a run record, a log line or a public projection.
@@ -18117,6 +18125,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`INT-DISPATCHER-STATE` CORRECTED** before release: the day hold moves from the pickup to the processor after prepare (a pickup gate after the pickup could defer the job with its hold taken, and the next pickup found it held and decided nothing); a way out between the hold and the container gives the hold back whole, its decision included; the boot reconciliation waits 15 minutes and drops expired ids. Also, a local job that names no folder (a grouping, a model pool check, a dispatcher decision) skips the pickup's folder gate, where reading the identity of no folder threw and the job failed. **Code evidence**: worker/src/dispatcher-runtime.mjs -> hold, collect, reconcile; worker/src/dispatcher-store.mjs -> settle; worker/src/processor.mjs; worker/src/index.mjs; worker/test/dispatcher-engine.integration.test.mjs. |
 | 2026-12-04 (#1097) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**, a bullet "Dispatchers": `dispatcher-pause` and `dispatcher-resume`, a person's, `write` rows named by their `kind` with the dispatcher's id as `target`; `CONSOLE_AUDIT_ACTIONS` UNCHANGED, checked. **Code evidence**: admin/src/console/dispatcher-actions.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-04 (#1097) | **NEW `INT-DISPATCHER-STATE`**, LANDED: a dispatcher's events, journal, open set, UTC-day counts and holds, and pause in Valkey; admission once per event, the day hold at pickup under both limits (one winner at the last slot), the settle on the hold's own day (the whole hold unless an answer is proven or nothing ran), and the boot reconciliation. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose: "dispatcher-decision"` with `dispatcherDecision: { dispatcherId }`, out of workload rates, and seven `dispatcher-*` reasons in its enum. **Code evidence**: worker/src/dispatcher-store.mjs; worker/src/dispatcher-runtime.mjs; worker/src/queue.mjs; worker/src/run-history.mjs; worker/src/reason-catalog.mjs; worker/test/dispatcher-engine.integration.test.mjs. |
 | 2026-12-04 (#1097) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, a paragraph "Dispatchers": the `dispatchers` block, no version row (an older build ignores it and spends nothing), its near misses refused, carried by every writer by value, and a write that would orphan a dispatcher's watch rule refused. **Code evidence**: worker/src/triggers.mjs; worker/src/dispatcher-contract.mjs; worker/test/triggers-file.test.mjs. |

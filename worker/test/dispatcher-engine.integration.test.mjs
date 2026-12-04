@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { DISPATCHER_STATE_LIMITS, dispatcherEventId, makeDispatcherStore, utcDay } from "../src/dispatcher-store.mjs";
-import { makeDispatcherRuntime, prepareDispatcherDecision } from "../src/dispatcher-runtime.mjs";
+import { DISPATCHER_RECONCILE_GRACE_MS, makeDispatcherRuntime, prepareDispatcherDecision } from "../src/dispatcher-runtime.mjs";
 import { makeWatchRuntime } from "../src/watch-runtime.mjs";
 import { readWatchDecision } from "../../image/runner/src/watch-decision.mjs";
 import { readWatchMode } from "../../image/runner/src/watch.mjs";
@@ -63,6 +63,14 @@ async function engine(t, options = {}) {
 
 const decisionOutput = (choice, probabilities, { responseId = "gen-1733-abc" } = {}) => JSON.stringify({ version: 1, stopReason: "stop", answers: { act: { type: "choice", choice, probabilities, confidence: probabilities[choice] } }, ...(responseId ? { responseId } : {}) });
 
+/** A pickup as the worker makes it: resolve at the pickup, then the processor's hold after prepare. */
+async function pickup(e, ref, runId) {
+	const got = await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: ref }, runId);
+	if (!got.data) return got;
+	const held = await e.runtime.hold(got.data);
+	return held.result ? { result: held.result } : got;
+}
+
 async function collectWith(e, data, output, { completed = true, costUsd = 0.0004 } = {}) {
 	const jobDir = tempDir("pi-dispatcher-job-");
 	const prepared = prepareDispatcherDecision(data, { jobDir });
@@ -90,11 +98,17 @@ test("issue #1097: each event a watch rule admits is journaled once and queued o
 	assert.ok(e.logs.some((row) => row.event === "dispatcher_admit_unavailable"));
 });
 
-test("issue #1097: pickup holds one decision and its cap on the dispatcher's own day, and builds a decision job that carries no event value", { skip }, async (t) => {
+test("issue #1097: pickup builds a decision job that carries no event value and holds nothing; the processor's hold takes one decision and its cap on the dispatcher's own day", { skip }, async (t) => {
 	const e = await engine(t);
 	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "1".repeat(64), finding: watched });
 	const [ref] = e.queued;
 	const got = await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: ref }, "job-1");
+	assert.equal((await e.store.read("infra-dispatch", ref.eventId)).phase, "admitted", "the pickup holds nothing: a gate after it may still defer the job");
+	assert.equal((await e.store.day("infra-dispatch")).decisions, 0);
+	// A deferral that persisted the resolved data (kind local) is resolved again from its reference.
+	const again = await e.runtime.resolve(JSON.parse(JSON.stringify(got.data)), "job-1");
+	assert.equal(again.data?.purpose, "dispatcher-decision");
+	assert.deepEqual(await e.runtime.hold(got.data), {});
 	assert.equal(got.data.kind, "local");
 	assert.equal(got.data.purpose, "dispatcher-decision");
 	assert.equal(got.data.maxCostUsd, "0.001");
@@ -111,9 +125,12 @@ test("issue #1097: pickup holds one decision and its cap on the dispatcher's own
 	assert.deepEqual([event.phase, event.day, event.holdMicros], ["dispatching", utcDay(T0), 1000]);
 	const day = await e.store.day("infra-dispatch");
 	assert.deepEqual([day.decisions, day.heldMicros, day.settledMicros], [1, 1000, 0]);
-	// A second pickup of the same reference buys nothing.
+	// A second pickup of the same reference buys nothing, and a hold taken twice holds once.
 	assert.equal((await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: ref }, "job-1")).result.reason, "dispatcher-replay");
+	assert.equal((await e.runtime.hold(got.data)).result.reason, "dispatcher-replay");
 	assert.equal((await e.store.day("infra-dispatch")).decisions, 1);
+	// A job resolved by a build with no hold of its own carries no limits, and is refused rather than run unheld.
+	assert.equal((await e.runtime.hold({ dispatcherDecision: { ...ref } })).result.reason, "dispatcher-reference-invalid");
 	// The job folder: the runner's watch decision path reads it as it reads a watch rule's gate.
 	const jobDir = tempDir("pi-dispatcher-folder-");
 	const prepared = prepareDispatcherDecision(got.data, { jobDir });
@@ -130,7 +147,7 @@ test("issue #1097: an answered decision settles at its metered cost, an unproven
 	const e = await engine(t, { file: { limits: { decisionsPerDay: 10, maxUsdPerDay: "0.01" } } });
 	const decide = async (findingId) => {
 		await e.runtime.admitEvents({ doc: e.doc, rule, findingId, finding: watched });
-		return (await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: e.queued.at(-1) }, `job-${findingId.slice(0, 4)}`)).data;
+		return (await pickup(e, e.queued.at(-1), `job-${findingId.slice(0, 4)}`)).data;
 	};
 	const answered = await decide("2".repeat(64));
 	await collectWith(e, answered, decisionOutput("investigate", { investigate: 0.8, ignore: 0.2 }));
@@ -165,7 +182,7 @@ test("issue #1097: the day limits hold under a race, a hold settles on the day i
 	const e = await engine(t, { file: { limits: { decisionsPerDay: 1, maxUsdPerDay: "0.01" } } });
 	for (const id of ["7", "8"]) await e.runtime.admitEvents({ doc: e.doc, rule, findingId: id.repeat(64), finding: watched });
 	const [a, b] = e.queued;
-	const results = await Promise.all([a, b].map((ref, i) => e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: ref }, `race-${i}`)));
+	const results = await Promise.all([a, b].map((ref, i) => pickup(e, ref, `race-${i}`)));
 	assert.deepEqual(results.map((r) => r.data ? "held" : r.result.reason).sort(), ["dispatcher-day-limit", "held"], "two pickups at the last slot: exactly one holds");
 	const capped = [a, b][results.findIndex((r) => !r.data)];
 	assert.equal((await e.store.read("infra-dispatch", capped.eventId)).phase, "capped");
@@ -181,11 +198,11 @@ test("issue #1097: the day limits hold under a race, a hold settles on the day i
 	// The dollar limit races the same way: two events at 0.001 each under a 0.0015 limit.
 	const d = await engine(t, { file: { limits: { decisionsPerDay: 10, maxUsdPerDay: "0.0015" } } });
 	for (const id of ["9", "a"]) await d.runtime.admitEvents({ doc: d.doc, rule, findingId: id.repeat(64), finding: watched });
-	const dollars = await Promise.all(d.queued.map((ref, i) => d.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: ref }, `dollar-${i}`)));
+	const dollars = await Promise.all(d.queued.map((ref, i) => pickup(d, ref, `dollar-${i}`)));
 	assert.deepEqual(dollars.map((r) => r.data ? "held" : r.result.reason).sort(), ["dispatcher-day-limit", "held"]);
 });
 
-test("issue #1097: a pause stops admission and pickup, a changed file refuses before any hold, and a refusal before a container gives the hold back", { skip }, async (t) => {
+test("issue #1097: a pause stops admission, pickup and the hold, a changed file refuses before any hold, and a way out before a container gives the hold back whole", { skip }, async (t) => {
 	const e = await engine(t, { file: { limits: { decisionsPerDay: 10, maxUsdPerDay: "0.01" } } });
 	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "b".repeat(64), finding: watched });
 	await e.store.setPause("infra-dispatch", { by: "rob" });
@@ -206,35 +223,60 @@ test("issue #1097: a pause stops admission and pickup, a changed file refuses be
 	assert.equal(refused.result.reason, "dispatcher-config-changed");
 	assert.equal((await e.store.read("infra-dispatch", e.queued[1].eventId)).phase, "refused");
 	assert.equal((await e.store.day("infra-dispatch")).decisions, 0, "nothing held for either");
-	// A refusal after the hold but before any container (the budget, the image) gives it back; one after a container exit does not.
+	// A pause set between the pickup and the hold refuses at the hold.
 	e.file.write(e.file.doc);
+	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "9".repeat(64), finding: watched });
+	const late = (await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: e.queued.at(-1) }, "late")).data;
+	await e.store.setPause("infra-dispatch", { by: "rob" });
+	assert.equal((await e.runtime.hold(late)).result.reason, "dispatcher-paused");
+	await e.store.clearPause("infra-dispatch");
+	// A refusal at a pickup gate, before any hold, closes the event; one after a container exit leaves it to collect.
 	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "e".repeat(64), finding: watched });
 	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "0".repeat(64), finding: watched });
-	const [first, second] = e.queued.slice(-2);
+	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "8".repeat(64), finding: watched });
+	const [first, second, third] = e.queued.slice(-3);
 	const one = (await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: first }, "r-1")).data;
-	const two = (await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: second }, "r-2")).data;
-	await e.runtime.refused(one, { outcome: "policy", reason: "over-budget", exitCode: null });
-	const released = await e.store.read("infra-dispatch", first.eventId);
-	assert.deepEqual([released.phase, released.reason, released.chargeMicros], ["refused", "over-budget", 0]);
-	await e.runtime.refused(two, { outcome: "failed", reason: "container-infra-exit", exitCode: 1 });
-	assert.equal((await e.store.read("infra-dispatch", second.eventId)).phase, "dispatching", "a container ran: left to collect or reconcile");
+	await e.runtime.refused(one, { outcome: "policy", reason: "host-image-missing", exitCode: null });
+	const closed = await e.store.read("infra-dispatch", first.eventId);
+	assert.deepEqual([closed.phase, closed.reason, closed.chargeMicros], ["refused", "host-image-missing", undefined], "closed before its hold: nothing was held");
+	// From the hold to the container, any way out that starts no container (a budget refusal, a throw) gives the hold
+	// back whole, its decision included: collect is told the container never ran.
+	const two = (await pickup(e, second, "r-2")).data;
+	await e.runtime.refused(two, { outcome: "policy", reason: "over-budget", exitCode: null });
+	assert.equal((await e.store.read("infra-dispatch", second.eventId)).phase, "dispatching", "a held event is collect's, which knows whether the container ran");
+	await e.runtime.collect({ job: two, prepared: prepareDispatcherDecision(two, { jobDir: tempDir("pi-dispatcher-nostart-") }), completed: false, containerRan: false });
+	const released = await e.store.read("infra-dispatch", second.eventId);
+	assert.deepEqual([released.phase, released.reason, released.chargeMicros], ["refused", "dispatcher-not-started", 0]);
+	// A container that exited may have made the call: the refusal hook leaves it, and collect keeps the hold uncertain.
+	const three = (await pickup(e, third, "r-3")).data;
+	await e.runtime.refused(three, { outcome: "failed", reason: "container-infra-exit", exitCode: 1 });
+	assert.equal((await e.store.read("infra-dispatch", third.eventId)).phase, "dispatching");
+	await collectWith(e, three, null, { completed: false });
+	assert.deepEqual([(await e.store.read("infra-dispatch", third.eventId)).phase, (await e.store.read("infra-dispatch", third.eventId)).chargeMicros], ["uncertain", 1000]);
 	const day = await e.store.day("infra-dispatch");
-	assert.deepEqual([day.decisions, day.heldMicros, day.settledMicros, day.refused], [2, 1000, 0, 2]);
+	assert.deepEqual([day.decisions, day.heldMicros, day.settledMicros, day.refused], [1, 0, 1000, 3], "the released hold gave its decision back; only the one that ran counts");
 });
 
 test("issue #1097: at boot an open event with no job settles, admitted as lost and dispatching as uncertain with its hold kept; a live job is left alone", { skip }, async (t) => {
 	const e = await engine(t, { file: { limits: { decisionsPerDay: 10, maxUsdPerDay: "0.01" } } });
 	for (const id of ["1", "2", "3"]) await e.runtime.admitEvents({ doc: e.doc, rule, findingId: id.repeat(64), finding: watched });
 	const [admittedOnly, dispatching, live] = e.queued;
-	await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: dispatching }, "b-1");
-	await e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: live }, "b-2");
+	await pickup(e, dispatching, "b-1");
+	await pickup(e, live, "b-2");
 	const states = { [admittedOnly.eventId]: "missing", [dispatching.eventId]: "failed", [live.eventId]: "active" };
+	// Within the grace, another worker may be between its admission and its enqueue: nothing is settled yet.
+	assert.deepEqual(await e.runtime.reconcile({ jobState: async (eventId) => states[eventId] }), { reconciled: 0 });
+	e.tick(DISPATCHER_RECONCILE_GRACE_MS);
 	assert.deepEqual(await e.runtime.reconcile({ jobState: async (eventId) => states[eventId] }), { reconciled: 2 });
 	assert.equal((await e.store.read("infra-dispatch", admittedOnly.eventId)).phase, "lost");
 	const uncertain = await e.store.read("infra-dispatch", dispatching.eventId);
 	assert.deepEqual([uncertain.phase, uncertain.proof, uncertain.chargeMicros], ["uncertain", "uncertain", 1000]);
 	assert.equal((await e.store.read("infra-dispatch", live.eventId)).phase, "dispatching");
 	assert.deepEqual(await e.store.open("infra-dispatch"), [live.eventId]);
+	// An open event whose key expired leaves the open set, so it cannot hold a place in the bound for good.
+	await e.redis.del(`${e.prefix}:event:infra-dispatch:${live.eventId}`);
+	await e.runtime.reconcile({ jobState: async () => "active" });
+	assert.deepEqual(await e.store.open("infra-dispatch"), []);
 });
 
 test("issue #1097: the open bound refuses admission rather than evicting work, and the journal keeps the newest", { skip }, async (t) => {

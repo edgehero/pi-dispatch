@@ -47,3 +47,14 @@ test("issue #1097: pickup resolves a decision before any slot, gives a hold back
 	assert.match(start, /\n\t\t\tdispatcherRuntime,\n/, "handed to the pickup");
 	assert.match(start, /void dispatcherRuntime\.reconcile\(/, "settled at boot");
 });
+
+test("issue #1097: a local job that names no folder skips the folder gate, and a decision model on another provider gets its key", async () => {
+	const index = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
+	assert.match(index, /if \(job\.data\?\.kind === "local" && typeof job\.data\.folder === "string" && deps\?\.localWorkspaceIdentity\) \{/, "a grouping, a pool check or a decision names no folder: reading the identity of none threw");
+	const { credentialRoutes } = await import("../src/provider-key.mjs");
+	const job = { provider: "anthropic", model: "claude-haiku-4-5", dispatcherDecision: ref, dispatcherDecisionModel: { provider: "openrouter", id: "typesafe/jev-1.13" } };
+	assert.deepEqual(credentialRoutes(job).roles, [{ provider: "openrouter", model: "typesafe/jev-1.13" }], "the pickup's credential gate asks the decision model's provider");
+	assert.deepEqual(credentialRoutes({ ...job, dispatcherDecisionModel: { provider: "anthropic", id: "x" } }).roles, [], "the job's own provider is asked once");
+	const container = readFileSync(new URL("../src/run-container.mjs", import.meta.url), "utf8");
+	assert.match(container, /job\.dispatcherDecision && job\.dispatcherDecisionModel \? \{ secondaryProvider: job\.dispatcherDecisionModel\.provider \}/, "the container gets that provider's key");
+});

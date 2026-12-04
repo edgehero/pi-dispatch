@@ -65,8 +65,9 @@ it looks configured. `pi-dispatch doctor` shows one line per dispatcher: its rul
    queues one decision job. The rule's own investigation or issue goes ahead as before; nothing a dispatcher does can
    stop it.
 2. A worker picks the decision up. It reads `triggers.json` again: a dispatcher removed, no longer naming the rule or
-   paused decides nothing. Then it holds one decision and its cap against the day's limits. At the limit the event is
-   **capped** and nothing is called.
+   paused decides nothing. Just before its container, past every check that could make the job wait, it holds one
+   decision and its cap against the day's limits. At the limit the event is **capped** and nothing is called. If the
+   job then stops before its container starts, the hold is given back whole.
 3. A fresh container makes one classify call through the watch decision path: an empty read-only workspace, no repository,
    no tools, only the decision model's key, at most the cap.
 4. The worker reads the answer and writes the event's result:

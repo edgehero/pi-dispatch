@@ -227,12 +227,23 @@ test("issue #1097: a dispatcher decision is collected after its container, with 
 	const decision = { dispatcherId: "infra-dispatch", eventId: "a".repeat(64) };
 	const job = { kind: "local", folder: "/srv/x", purpose: "dispatcher-decision", provider: "anthropic", model: "m", maxTurns: 1, maxCostUsd: "0.001", packages: false, github: false, dispatcherDecisionModel: { provider: "openrouter", id: "typesafe/jev-1.13" }, dispatcherDecision: decision };
 	const collected = [];
-	const { deps: d } = deps({ redis: fakeRedis(), imagePreflight: async () => ({ ok: true, piVersion: "1.4.0", capabilities: ["watch", "costCap", "modelPolicy", "exitAuth"] }), prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j", outboxDir: "/j/outbox", workspaceReadOnly: true }), runContainer: async () => ({ code: 0, aborted: false, tokens: { cost: 0.0004 } }), dispatcherRuntime: { collect: async (args) => collected.push(args) } });
+	const order = [];
+	const runtime = (hold) => ({ hold: async (j) => (order.push("hold"), assert.equal(j.dispatcherDecision, decision), hold), collect: async (args) => collected.push(args) });
+	const { deps: d } = deps({ redis: fakeRedis(), imagePreflight: async () => ({ ok: true, piVersion: "1.4.0", capabilities: ["watch", "costCap", "modelPolicy", "exitAuth"] }), prepareWorkspace: async () => (order.push("prepare"), { workspace: "/w", jobDir: "/j", outboxDir: "/j/outbox", workspaceReadOnly: true }), runContainer: async () => (order.push("container"), { code: 0, aborted: false, tokens: { cost: 0.0004 } }), dispatcherRuntime: runtime({}) });
 	await runJob(job, d);
+	assert.deepEqual(order.filter((step) => ["prepare", "hold", "container"].includes(step)), ["prepare", "hold", "container"], "the hold after prepare, before the container");
 	assert.equal(collected.length, 1, "collected once, in the processor's finally");
 	assert.equal(collected[0].job.dispatcherDecision, decision);
 	assert.equal(collected[0].prepared.outboxDir, "/j/outbox");
 	assert.equal(typeof collected[0].completed, "boolean");
+	assert.equal(collected[0].containerRan, true);
+	// A dispatcher at its day limit refuses at the hold, free: no container, and collect is told none ran.
+	collected.length = 0; order.length = 0;
+	const { deps: capped, calls } = deps({ redis: fakeRedis(), imagePreflight: async () => ({ ok: true, piVersion: "1.4.0", capabilities: ["watch", "costCap", "modelPolicy", "exitAuth"] }), prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j", outboxDir: "/j/outbox", workspaceReadOnly: true }), dispatcherRuntime: runtime({ result: { outcome: "policy", reason: "dispatcher-day-limit", budgetReserved: false } }) });
+	const refused = await runJob(job, capped);
+	assert.deepEqual([refused.outcome, refused.reason, refused.budgetReserved], ["policy", "dispatcher-day-limit", false]);
+	assert.equal(calls.includes("run-container"), false);
+	assert.equal(collected.at(-1)?.containerRan, false);
 	// The decision runs the watch decision path, so an image without the watch runner is refused by its gate (the
 	// preflight's own table, before anything is prepared or reserved).
 	const { lackingCapability } = await import("../src/image-preflight.mjs");

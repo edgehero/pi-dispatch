@@ -97,7 +97,7 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       if (why) return { refusal: why };
       const read = block();
       if (!read.entries) return { ...read };
-      const declaration = read.entries[id];
+      const declaration = Object.hasOwn(read.entries, id) ? read.entries[id] : undefined;
       if (!declaration) return { missing: true };
       let journal = null;
       if (store) { try { journal = await store.journal(id, { limit: DISPATCHER_JOURNAL_ROWS }); } catch { journal = null; } }
