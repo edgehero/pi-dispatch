@@ -59,6 +59,7 @@ test("a real harness turn under the runner's meter: a signed call answered by a 
 	assert.equal(row.input, 3200);
 	assert.ok(out.meter.state.cost > 0);
 	assert.ok(existsSync(join(out.stateDir, "c0000001.json")), "the conversation is kept for the next segment");
+	assert.ok(out.logged.some((l) => l.event === "fleet_chat_ended"));
 	assert.ok(JSON.parse(readFileSync(join(out.stateDir, "c0000001.json"), "utf8")));
 });
 
