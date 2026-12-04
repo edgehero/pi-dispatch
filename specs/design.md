@@ -21452,6 +21452,23 @@ an api `runnerPricesApi` prices, input priced, output 0 and a known context wind
 refused there too, since its api is unpriced (pi 1.8.0's catalog lists its models, #1204); each call is bounded and metered by the
 runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision models").
 
+AMENDED 2026-12-04 (#1097, the #1094 leftovers). **Answer drafts and question grouping record a response id.** The image
+capability `decisionResponseId` (`DECISION_RESPONSE_ID_CAPABILITY`, `worker/src/image-preflight.mjs`; not a gate) says
+the runner reads `responseId: true` in `question-grouping.json` or `answer-draft.json` and then writes each classify
+answer's `responseId` beside its result: `responseId` on the grouping output, `responseIds` (`category`, `coverage`) on
+the draft result, inside the bytes the draft's receipt digests. The worker asks only on an image that declares it
+(`processor.mjs` hands `prepareWorkspace` the option), since an older runner refuses the input key; it accepts the key
+only on a job that asked, since an older worker's readers take exact keys and never ask. It keeps the ids in its own log
+alone (`question_group_response`, `answer_draft_response`): never in the draft or group records, whose readers, an
+older console's among them, take exact keys, and never in a public projection. **An answer rule's decision model is
+refused at pickup** with the grouping model's rule (`inputOnlyClassifier`, `worker/src/model-status.mjs`: a classifier
+on an api the bound prices, input priced, output 0), resolved as the job resolves it (an overlay entry first, the
+resolver the grouping pickup uses), before a container or a reservation: the draft passes as `cap-refused` and the job
+is `answer-draft-refused`. Not at load: a reference the catalog does not list may be an overlay classifier, and a
+refusal at load would stop the whole triggers file. Rejected: a sidecar file beside the draft (outside the receipt, and
+an answer draft runs an agent that could write one); a new key in the draft or group record (an older console would
+read the row as invalid).
+
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
 - **A usage read that lost a write race (2026-12-01, #1172)**: admission reads usage (`prepare` calls `usage`) when
@@ -22818,6 +22835,7 @@ runner's guard under the segment's cap (`DES-RESIDENT-SUPERVISOR`, "Decision mod
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`DES-DECISION-MODEL-BEFORE-THE-JOB` AMENDED**, a dated paragraph: answer drafts and question grouping record each classify answer's response id behind the image capability `decisionResponseId`, asked only of an image that declares it and kept in the worker's log alone; an answer rule's decision model is refused at pickup with the grouping model's rule, resolved as its job resolves it. **Code evidence**: worker/src/image-preflight.mjs -> DECISION_RESPONSE_ID_CAPABILITY; worker/src/processor.mjs; worker/src/prepare.mjs; worker/src/answerer-runtime.mjs -> stageAnswerDraft, collect, resolve; worker/src/question-group-runtime.mjs -> prepareQuestionGrouping, collect; worker/src/model-status.mjs -> inputOnlyClassifier; image/runner/src/answerer.mjs; image/runner/src/question-grouping.mjs; image/verify-image.sh. |
 | 2026-12-04 (#1069) | **`DES-MODEL-FAILOVER` AMENDED**, NEW dated bullet "A Google rate limit": a Google 429 is read from Google's own details through the per-call fetch, a retry delay giving a rate limit until then and a per-day quota id a used-up quota, where every Google 429 cooled its model for six hours. **Code evidence**: image/runner/src/provider-failure.mjs -> googleEvidence; image/runner/test/provider-failure.test.mjs. |
 | 2026-12-04 (#1056) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, "A failed call: started or not": a started failed call on Anthropic's own API is charged its reported input plus the output part of its bound (`callOutputBound`), not its whole bound, when the api, provider, https host (`ANTHROPIC_INPUT_HOSTS`, `api.anthropic.com` alone) and a reported input above 0 make the report evidence; everything else keeps the whole bound, and the meter's `costUnreported` and the worker's floor are unchanged. **Code evidence**: image/runner/src/usage-meter.mjs -> anthropicInputTrusted, trustedInputMicros, callOutputBound, createCostGuard settle; image/runner/test/cost-guard.test.mjs, anthropic-failed-charge.test.mjs, pinned-api.test.mjs. |
 | 2026-12-04 (#1108) | **`DES-MODEL-FAILOVER` AMENDED** again: the paid check beside the free read, and the two choices rejected (a flat cap, a host the person picks). **`DES-OPERATOR-CONSOLE` AMENDED** again: Check row N. |

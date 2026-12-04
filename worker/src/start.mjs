@@ -2425,20 +2425,21 @@ export async function startWorker(
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
 	const modelPoolCheckRuntime = makeModelPoolCheckRuntime({ triggersPath: onceTriggersFile, providerKeyNames: providerKeyCandidates, log });
-	const questionGroupRuntime = makeQuestionGroupRuntimeFn({ store: questionGroupStore, triggersPath: onceTriggersFile, getSettings, providerKeyNames: providerKeyCandidates, log,
-		resolveClassifier: ({ provider, id }) => {
-			const models = readOverlayModels(config.globalPiDir);
-			const entry = models?.providers?.[provider];
-			const custom = entry?.models?.find((model) => model.id === id);
-			if (custom) return custom;
-			// The classifier of that id, not whichever model the catalog lists first under it (builtinClassifier).
-			const base = builtinClassifier(provider, id);
-			const override = entry?.modelOverrides?.[id];
-			return base ? { ...base, ...override, cost: { ...base.cost, ...override?.cost } } : null;
-		},
-	});
+	// The decision model as a job resolves it: an overlay entry first, else the catalog's classifier of that id with the
+	// overlay's override. Shared by the grouping and answer draft pickups (issue #1097).
+	const resolveClassifier = ({ provider, id }) => {
+		const models = readOverlayModels(config.globalPiDir);
+		const entry = models?.providers?.[provider];
+		const custom = entry?.models?.find((model) => model.id === id);
+		if (custom) return custom;
+		// The classifier of that id, not whichever model the catalog lists first under it (builtinClassifier).
+		const base = builtinClassifier(provider, id);
+		const override = entry?.modelOverrides?.[id];
+		return base ? { ...base, ...override, cost: { ...base.cost, ...override?.cost } } : null;
+	};
+	const questionGroupRuntime = makeQuestionGroupRuntimeFn({ store: questionGroupStore, triggersPath: onceTriggersFile, getSettings, providerKeyNames: providerKeyCandidates, log, resolveClassifier });
 	const answerDraftStore = makeAnswerDraftStore({ redis, now, retentionDays: config.logRetentionDays });
-	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates,
+	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
 		readParkedInfo: sessionStore.readParkedInfo,
 		readApproval: source => approvalStore.find(source),

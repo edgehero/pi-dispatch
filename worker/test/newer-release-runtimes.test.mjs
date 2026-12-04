@@ -8,6 +8,8 @@ import { readOverlay, resolveSettings } from "../src/runtime-settings.mjs";
 import { makeQuestionGroupRuntime, questionGroupConfigDigest } from "../src/question-group-runtime.mjs";
 import { makeAnswerDraftRuntime } from "../src/answerer-runtime.mjs";
 import { answerRuleConfigDigest } from "../src/answerer.mjs";
+// Issue #1097: the draft pickup resolves its decision model as the job does; a priced input-only classifier here.
+const PRICED_CLASSIFIER = () => ({ type: "classifier", api: "typesafe-system-one", cost: { input: 0.06, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 262144 });
 
 // The question grouping and answer draft runtimes read the triggers file (and the grouping the settings) themselves.
 // A file a newer pi-dispatch wrote can land between the processor's head checks and that read (the watcher has not
@@ -178,7 +180,7 @@ function draft({ triggers }) {
 		readMeta: async () => ({ runId: "parent-run", draftRunId: "draft-job", status: "queued" }),
 		update: async (runId, fields) => updates.push([runId, fields]),
 	};
-	const runtime = makeAnswerDraftRuntime({
+	const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER,
 		store, triggersPath: f.triggersPath, now: () => NOW,
 		identity: async () => ({ selfId: 99, apiUrl: "https://api.github.com" }),
 		readParkedInfo: () => ({ runId: "parent-run", at: NOW - 1000 }),

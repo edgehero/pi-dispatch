@@ -16,6 +16,8 @@ import { makeLateForge } from "../src/inbox-settle.mjs";
 import { inboxKeys, preseedInbox, readInbox, registerLive, steerOpenKey, steerTargetKey } from "../src/steer-inbox.mjs";
 import { buildRecord, makeLogSink } from "../src/run-history.mjs";
 import { readAnswerDraft, createAnswerDraftTools } from "../../image/runner/src/answerer.mjs";
+// Issue #1097: the draft pickup resolves its decision model as the job does; a priced input-only classifier here.
+const PRICED_CLASSIFIER = () => ({ type: "classifier", api: "typesafe-system-one", cost: { input: 0.06, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 262144 });
 
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("answerer pipeline requires VALKEY_TEST_URL");
@@ -41,7 +43,7 @@ async function fixture(t, { kind = "github" } = {}) {
 	const triggersPath = join(root, "triggers.json"), doc = { triggers: [], answerRules: [rule], standingAnswers: [standing] }; writeFileSync(triggersPath, JSON.stringify(doc));
 	const parent = { kind, repo: "acme/web", target: { type: "issue", number: 7 }, awaitInput: true };
 	const current = { park: { runId: "parent-run", at: CLOCK }, approval: { ok: true, request: null }, identity: { selfId: 99, apiUrl: kind === "gitlab" ? "https://gitlab.example/sub" : "https://api.github.com" } };
-	const runtime = makeAnswerDraftRuntime({ store, triggersPath, now: () => CLOCK, readParkedInfo: () => current.park, readApproval: () => current.approval, readPendingAnswer: source => readAnswerPending({ queues: [queue], source, runId: source.runId }), identity: async () => { if (current.identityError) throw new Error("connection"); return current.identity; }, enqueue: fields => enqueueAnswerDraftJob(queue, fields) });
+	const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER, store, triggersPath, now: () => CLOCK, readParkedInfo: () => current.park, readApproval: () => current.approval, readPendingAnswer: source => readAnswerPending({ queues: [queue], source, runId: source.runId }), identity: async () => { if (current.identityError) throw new Error("connection"); return current.identity; }, enqueue: fields => enqueueAnswerDraftJob(queue, fields) });
 	const meta = await runtime.afterPark({ job: parent, prepared: { session: { hostDir: parentSession }, questionRefDigest: answerConfigDigest({ version: 1, commentId: "123" }) }, runId: "parent-run", project: "web", startedAt: CLOCK - 60000 });
 	return { root, jobsDir, parentSession, prefix, redis, queue, store, runtime, triggersPath, doc, parent, meta, current, cleanups };
 }
@@ -100,7 +102,7 @@ test("a choice question's park passes choice-question, starting no job and readi
 	for (const mode of ["draft", "classify"]) {
 		f.doc.answerRules[0] = { ...rule, mode }; writeFileSync(f.triggersPath, JSON.stringify(f.doc));
 		let identityReads = 0, parkRun = `choice-${mode}`;
-		const runtime = makeAnswerDraftRuntime({ store: f.store, triggersPath: f.triggersPath, now: () => CLOCK, readParkedInfo: () => ({ runId: parkRun, at: CLOCK }), readApproval: () => f.current.approval, identity: async () => (identityReads++, f.current.identity), enqueue: fields => enqueueAnswerDraftJob(f.queue, fields) });
+		const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER, store: f.store, triggersPath: f.triggersPath, now: () => CLOCK, readParkedInfo: () => ({ runId: parkRun, at: CLOCK }), readApproval: () => f.current.approval, identity: async () => (identityReads++, f.current.identity), enqueue: fields => enqueueAnswerDraftJob(f.queue, fields) });
 		const meta = await runtime.afterPark({ job: f.parent, prepared: { session: { hostDir: f.parentSession }, questionRefDigest: answerConfigDigest({ version: 1, commentId: "123" }) }, runId: `choice-${mode}`, project: "web", startedAt: CLOCK - 60000, options: "choice" });
 		assert.deepEqual([meta.status, meta.passReason], ["passed", "choice-question"], mode);
 		assert.equal(identityReads, 0, `${mode}: decided before any read`);

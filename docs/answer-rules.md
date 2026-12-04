@@ -58,6 +58,13 @@ allowed categories are existing conventions, documented procedures and decisions
 security, money, scope, approval and uncovered questions always pass to a person. A separate source-coverage
 classification must also pass. A classification call spends inside the same reserve as generation.
 
+`decisionModel` must be a decision model the job can call under its cap: a classifier with an input price and no
+output price, on an api the runner's cost bound prices. The worker resolves it as the job will (your `models.json`
+first, then pi's catalog) when it picks the draft up, and refuses one that is not, before any container or reserve:
+the draft passes as `cap-refused`. Radius's `pi-decision` models are refused this way, since their cost comes from
+Radius's server. On a job image that declares `decisionResponseId`, the worker logs each classification's provider id
+(`answer_draft_response`, with `category` and `coverage`), so a paid call can be found in the provider's own records.
+
 Sources are standing answers matching both project and forge-qualified repository, repository files at the
 prepared default-branch SHA, and earlier replies from admitted authors on that repository’s issues. Citations
 bind the source revision. Arbitrary URLs, external private repositories and the model’s memory are not sources.

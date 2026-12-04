@@ -17035,7 +17035,11 @@ Proposals are retained separately from adopted blocks. Board updates compare exp
   No Valkey, forge or unrelated forwarded credential, package or global extension is admitted. The guarded runner
   branches before extension loading or an agent session; the normal model/cost meter is already installed.
 - `question-group.json` is exactly `{version:1,slot,confidence}` with a reviewed candidate slot, `new` or `unassigned`.
-  It has no names, answers or summaries. The collector validates bounds, confidence, config/source digest and group
+  It has no names, answers or summaries. AMENDED 2026-12-04 (#1097): on an image that declares `decisionResponseId`
+  the worker adds `responseId: true` to `question-grouping.json`, and the output may then also carry `responseId`, the
+  classify answer's provider id (a plain token of at most 128 characters, `responseIdOf`); the collector accepts that
+  key only on a job that asked, refuses one that is no plain token, and logs it (`question_group_response`) without
+  writing it to the group store. An image without the capability is never asked, so its input and output are unchanged. The collector validates bounds, confidence, config/source digest and group
   revision before atomic assignment; concurrent stale imports and malformed output never buy another call. A person
   may explicitly confirm another paid request for an uncertain pending result, with that cost stated in its preview.
 - **Acceptance**: actual queue/store/runtime/admission/executor/collector tests plus the image's authenticated
@@ -17522,6 +17526,12 @@ Proposals are retained separately from adopted blocks. Board updates compare exp
 - `/outbox/answer-draft.json` is trusted-tool structured output only. Host import checks exact shape, admissible
   categories/probabilities/coverage, real source IDs and scope/revisions against captured inputs and prepared SHA,
   plus its authenticated exit digest. Private bodies never enter logs, queue data, ordinary records, audit or state.
+  AMENDED 2026-12-04 (#1097): on an image that declares `decisionResponseId` the worker adds `responseId: true` to
+  `/job/answer-draft.json`, and the result may then carry `responseIds`, `{ category?, coverage? }`, each classify
+  answer's provider id by its one question, inside the bytes the exit digest covers. The collector accepts the key
+  only on a job that asked and logs it (`answer_draft_response`); the draft record is unchanged. Before any of this,
+  the pickup refuses a decision model the runner could not call under the draft's cap (`inputOnlyClassifier`,
+  resolved as the job resolves it) as `answer-draft-refused`, the draft passing as `cap-refused`.
 - A sent-draft mark follows a successful existing parked-answer enqueue, with exact source draft ID/digest and the
   edited/as-drafted disposition. Losing this mark reports incomplete accounting, never requeues the answer. Standing
   adoption is a separate person-confirmed atomic file edit and audit event, never an automatic send side effect.
@@ -18004,6 +18014,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`INT-QUESTION-GROUPS` AMENDED**: `question-group.json` may carry `responseId` on a job that asked (an image declaring `decisionResponseId`), logged and never stored. The answer draft output bullet: `responseIds` on a job that asked, inside the digested bytes, logged and never stored; the pickup refuses a decision model the runner could not call under the cap. **Code evidence**: worker/src/question-group-runtime.mjs; worker/src/answerer-runtime.mjs; image/runner/src/question-grouping.mjs; image/runner/src/answerer.mjs. |
 | 2026-12-04 (#1069) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW bullet "Google's own quota details": the observer wraps Google's two apis' per-call fetch, and a Google 429 (or a stream's RESOURCE_EXHAUSTED event) is read for a per-day quota id (`quota-exhausted`, no reset) or a RetryInfo retry delay (`rate-limited` until then), before the text rule. The exit line's `providerFailure` shape is UNCHANGED, checked. **Code evidence**: image/runner/src/provider-failure.mjs -> FETCH_APIS, GOOGLE_APIS, googleEvidence, googleFailureFromResponse, classifyProviderFailure; image/runner/test/provider-failure.test.mjs. |
 | 2026-12-04 (#1108) | **NEW `INT-MODEL-POOL-CHECK-JOB`**: the paid model pool check as a reference job, its pickup, workspace, image capability, runner mode, bound, record and read-back, and that it writes no cooldown. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/model-pool-check.json`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the check mode's exits and `model-pool-check-refused`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose:"model-pool-check"`, `modelPoolCheck`, and four reasons in the reason enum. UNCHANGED, checked: `INT-MODEL-SELECTION-STATE` (a check carries no pool and draws nothing), `INT-MODEL-COOLDOWN-KEY`, `INT-CONSOLE-AUDIT-LOG` (the row's kind is the action's, `model-pool-check`). |
 | 2026-12-04 (#1108) | **NEW `INT-OPENROUTER-KEY-READ`**: doctor's free read of an OpenRouter key's budget for a random pool candidate, its request, bounds, answer and what it never carries. **`INT-DOCTOR-RESULTS-KEY` AMENDED**: a "Key read exception", the typed `keyRead` on the named id `models.key-read`. UNCHANGED, checked: `INT-MODEL-COOLDOWN-KEY` (a check writes no cooldown). |

@@ -497,6 +497,14 @@ export const CREDENTIAL_REFRESH_CAPABILITY = "credentialRefresh";
 export const SUBSCRIPTION_LEASE_CAPABILITY = "subscriptionLease";
 
 /**
+ * The capability an image declares when its runner reads `responseId: true` in a question grouping or answer draft input
+ * and writes each classify answer's provider id beside its result (issue #1097, the #1094 leftover). NOT a gate: the
+ * worker asks for the ids only on an image that declares it, so an older runner, which refuses the input key, never
+ * meets it, and an older worker, whose readers take the output's exact keys, never asks.
+ */
+export const DECISION_RESPONSE_ID_CAPABILITY = "decisionResponseId";
+
+/**
  * Exported so the test cannot drift from the format string above. `|` because an image id is
  * `sha256:<hex>` and a version is a version, so neither can contain one -- and because a literal control
  * character in source is the kind of thing that survives a copy/paste and then does not.

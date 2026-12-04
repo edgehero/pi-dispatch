@@ -5,6 +5,7 @@ import { LAYOUT } from "./layout.mjs";
 import { configError } from "./outcome.mjs";
 import { knownAnswerSecretMatcher } from "./answer-secrets.mjs";
 import { exactArguments } from "./exact-arguments.mjs";
+import { responseIdOf } from "./watch-decision.mjs";
 
 const hash = v => createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex");
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -100,7 +101,17 @@ export const ANSWER_FORGES = Object.freeze({
 	}),
 });
 
+/**
+ * `responseId: true` (issue #1097, the #1094 leftover): the worker asks for each classify answer's provider id only when
+ * the image declares `decisionResponseId`; the result then carries `responseIds` ({ category?, coverage? }), inside the
+ * bytes the receipt digests. Absent, the result is byte for byte what it was, so an older worker never meets the key.
+ */
 export function validateAnswerInput(input) {
+	if (input !== null && typeof input === "object" && !Array.isArray(input) && Object.hasOwn(input, "responseId")) {
+		if (input.responseId !== true) throw bad();
+		const { responseId: _asked, ...rest } = input;
+		return { ...validateAnswerInput(rest), responseId: true };
+	}
 	if (!only(input, ["version", "rule", "source", "standing", "baseSha", "flow"]) || input.version !== 1 || !only(input.rule, ["id", "categories", "confidence", "mode", "decisionModel"]) || !Array.isArray(input.rule.categories) || !input.rule.categories.length || input.rule.categories.some(c => !CATEGORY.includes(c)) || !["classify", "draft"].includes(input.rule.mode) || typeof input.rule.confidence !== "number" || input.rule.confidence <= 0.5 || input.rule.confidence > 1 || !only(input.rule.decisionModel, ["provider", "id"]) || typeof input.rule.decisionModel.provider !== "string" || typeof input.rule.decisionModel.id !== "string") throw bad();
 	if (!only(input.flow, ["name", "revision", "text"]) || !/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/.test(input.flow.name ?? "") || input.flow.revision !== input.baseSha || !bounded(input.flow.text, 16384) || !input.flow.text.trim()) throw bad();
 	const s = input.source;
@@ -223,13 +234,19 @@ export function createAnswerDraftTools({ input, runtime, reader = null, outbox =
 	input = validateAnswerInput(input);
 	reader ??= createAnswerSourceReader(input, { env });
 	const containsSecret = knownAnswerSecretMatcher(env);
-	const state = { question: null, classification: null, result: null, submitted: false, receipt: null };
-	const write = value => { const bytes = JSON.stringify(value); fs.writeFileSync(join(outbox, "answer-draft.json"), bytes, { mode: 0o600 }); state.result = value; state.receipt = hash(bytes); };
+	const state = { question: null, classification: null, result: null, submitted: false, receipt: null, responseIds: {} };
+	const write = value => { if (input.responseId === true && Object.keys(state.responseIds).length) value = { ...value, responseIds: { ...state.responseIds } }; const bytes = JSON.stringify(value); fs.writeFileSync(join(outbox, "answer-draft.json"), bytes, { mode: 0o600 }); state.result = value; state.receipt = hash(bytes); };
 	const passed = reason => { write({ version: 1, verdict: "passed", passReason: reason, ...(state.classification ?? {}), sources: [] }); return false; };
 	async function classify(questions, extra = {}) {
 		const model = runtime.getModelsOfType("classifier", input.rule.decisionModel.provider).find(m => m.id === input.rule.decisionModel.id);
 		if (!model || !Number.isFinite(model.cost?.input) || model.cost.input < 0 || model.cost.output !== 0) return null;
-		try { return await runtime.classify(model, { state: { question: state.question, ...extra }, questions }, { signal: AbortSignal.timeout(10000) }); } catch { return null; }
+		let result;
+		try { result = await runtime.classify(model, { state: { question: state.question, ...extra }, questions }, { signal: AbortSignal.timeout(10000) }); } catch { return null; }
+		// The provider's own id for the answer, named by its one question (`category` or `coverage`); `write` adds them to
+		// the result only when the input asked.
+		const id = responseIdOf(result);
+		if (id) state.responseIds[Object.keys(questions)[0]] = id;
+		return result;
 	}
 	async function initialize() {
 		if (containsSecret(input.flow.text)) return passed("source-unavailable");

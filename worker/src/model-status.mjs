@@ -16,6 +16,14 @@ export const FAILOVER_PRICED_APIS = Object.freeze(["anthropic-messages", "azure-
  */
 export const runnerPricesApi = (api) => typeof api === "string" && FAILOVER_PRICED_APIS.includes(api);
 
+/**
+ * Whether a resolved model (overlay first, as the job resolves it) is a decision model a capped job can call: a
+ * classifier on an api the runner's bound prices, with a known input price and no output price. Shared by the question
+ * grouping and answer draft pickups (issue #1097, the #1094 leftover), so neither starts a container for a model the
+ * runner would refuse.
+ */
+export const inputOnlyClassifier = (model) => model !== null && typeof model === "object" && model.type === "classifier" && runnerPricesApi(model.api) && Number.isFinite(model.cost?.input) && model.cost.input >= 0 && model.cost.output === 0;
+
 /** Catalog/overlay composition is shared with the existing output-cap gate, rather than guessed from a URL or id. */
 export function failoverModelView(ref, { models = null, lookup = builtinModel } = {}) {
 	const split = splitModelEntry(ref);

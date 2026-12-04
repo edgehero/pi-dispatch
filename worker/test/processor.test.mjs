@@ -210,6 +210,19 @@ test("answer helpers retain the ordinary budget and image gates while every refu
 	}
 });
 
+test("issue #1097: a grouping or answer draft job asks for response ids only on an image that declares decisionResponseId", async () => {
+	const ask = async (job, capabilities) => {
+		let options = null;
+		const { deps: d } = deps({ redis: fakeRedis(), imagePreflight: async () => ({ ok: true, piVersion: "1.4.0", capabilities }), prepareWorkspace: async (_job, _token, given) => ((options = given), { outcome: "policy", reason: "sha-gone" }) });
+		await runJob(job, d);
+		return options;
+	};
+	const draft = { ...ghJob, answerDraft: { runId: "parent", ruleId: "help" }, purpose: "answer-draft" };
+	assert.equal((await ask(draft, ["answerDraft", "exitAuth", "decisionResponseId"]))?.responseId, true);
+	assert.equal(Object.hasOwn(await ask(draft, ["answerDraft", "exitAuth"]) ?? {}, "responseId"), false, "an image without it is never asked");
+	assert.equal(Object.hasOwn(await ask(ghJob, ["decisionResponseId"]) ?? {}, "responseId"), false, "an ordinary job never carries the option");
+});
+
 test("soft-hold refuses AFTER prepare but BEFORE the container, with a distinct soft-hold reason", async () => {
 	// day cap 5, 80% band -> threshold floor(4)=4; counter at 4 makes the reservation land at 5 (in-band).
 	const { deps: d, calls } = deps({ redis: fakeRedis(4), caps: { day: 5, week: null, month: null }, softHoldPct: 80 });

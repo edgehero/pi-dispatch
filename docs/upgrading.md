@@ -525,6 +525,16 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: answer drafts and question grouping log their decision model's response id (#1097)
+
+A job image that declares the new capability `decisionResponseId` writes each classify answer's provider id beside a
+question grouping or answer draft result, and the worker logs it (`question_group_response`, `answer_draft_response`)
+so you can find the paid call in the provider's own records. The worker asks only an image that declares it, and an
+earlier worker never asks, so the job image and the worker can be upgraded in either order. An answer rule whose
+decision model the runner cannot call under its cap (not a classifier, an output price, or an api the cost bound does
+not price, such as Radius's `pi-decision`) is now refused before its draft starts, as `answer-draft-refused`, the
+draft passing as `cap-refused`, where it used to start a container first.
+
 ### Unreleased: doctor reads an OpenRouter key's budget, and Models says whether each pool candidate can run (#1108)
 
 Doctor now reads, on every run, the budget of each `OPENROUTER_API_KEY` the worker holds for a random pool candidate:

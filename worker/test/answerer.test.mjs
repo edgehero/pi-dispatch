@@ -9,6 +9,8 @@ import { makeAnswerDraftRuntime, readAnswerPending, stageAnswerDraft } from "../
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { mkdirSync, writeFileSync, symlinkSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+// Issue #1097: the draft pickup resolves its decision model as the job does; a priced input-only classifier here.
+const PRICED_CLASSIFIER = () => ({ type: "classifier", api: "typesafe-system-one", cost: { input: 0.06, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 262144 });
 
 const rule = { id: "help", projects: ["web"], categories: ["convention", "how-to", "decided"], confidence: 0.9, mode: "draft", flow: "answer", model: "test/chat", decisionModel: "test/classifier", maxCostUsd: "0.10" };
 const standing = { id: "tests", title: "Test command", text: "Run npm test.", projects: ["web"], repo: "github:acme/web" };
@@ -73,7 +75,7 @@ test("issue #1013: an answer draft job carries its rule's declared keys of its m
 		const source = { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, selfId: 99, apiUrl: "https://api.github.com", questionCommentId: "123", startedAt: at - 1000, parkedAt: at };
 		const input = { version: 1, runId: "parent", ruleId: "help", configDigest: answerRuleConfigDigest(parsed, parsed.answerRules[0]), project: "web", source };
 		const logs = [];
-		const runtime = makeAnswerDraftRuntime({ triggersPath: "/t.json", readFile: () => JSON.stringify(doc), providerKeyNames: keyNames, log: (event, fields) => logs.push({ event, fields }),
+		const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER, triggersPath: "/t.json", readFile: () => JSON.stringify(doc), providerKeyNames: keyNames, log: (event, fields) => logs.push({ event, fields }),
 			store: { privateInput: async () => input, readMeta: async () => ({ draftRunId: "draft-1", status: "queued" }), update: async () => true },
 			identity: async () => ({ selfId: 99, apiUrl: "https://api.github.com" }), readParkedInfo: async () => ({ runId: "parent", at }), readApproval: async () => ({ ok: true, request: null }), readPendingAnswer: async () => ({ jobId: null }) });
 		return runtime.resolve({ kind: "answer-draft", answerDraft: { runId: "parent", ruleId: "help" } }, "draft-1").then((got) => ({ got, logs }));
@@ -162,11 +164,75 @@ test("a draft job the provider refused is a failed draft, not a cap refusal (iss
 	// The draft's pass reason is read off the stop's token by pattern; a provider's refusal names no cap or budget, so it must
 	// not read as one, while a real cap stop still does.
 	const updates = [];
-	const runtime = makeAnswerDraftRuntime({ store: { update: async (runId, fields) => updates.push([runId, fields]) } });
+	const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER, store: { update: async (runId, fields) => updates.push([runId, fields]) } });
 	for (const reason of ["provider-stop-refusal", "cost-cap", "token_budget"]) await runtime.refused({ answerDraft: { runId: `draft-${reason}` } }, { outcome: "policy", reason });
 	assert.deepEqual(updates, [
 		["draft-provider-stop-refusal", { status: "failed", passReason: "failed" }],
 		["draft-cost-cap", { status: "failed", passReason: "cap-refused" }],
 		["draft-token_budget", { status: "failed", passReason: "cap-refused" }],
 	]);
+});
+
+test("issue #1097: an answer draft asks for its classify answers' response ids only when told to, and keeps them in the log alone", async () => {
+	const job = { answerDraft: { input: { version: 1, standing: [] } }, flow: "answer", maxCostUsd: "1" };
+	const stage = (options) => {
+		const root = tempDir("answer-response-id-"), workspace = join(root, "workspace"), flow = join(workspace, ".pi/skills/answer"); mkdirSync(flow, { recursive: true });
+		writeFileSync(join(flow, "SKILL.md"), "Cite the exact procedure.");
+		const staged = stageAnswerDraft(job, { jobDir: root, workspace, sha: "a".repeat(40) }, options);
+		return { staged, input: JSON.parse(readFileSync(join(root, "answer-draft.json"))) };
+	};
+	const plain = stage();
+	assert.equal(Object.hasOwn(plain.input, "responseId"), false, "not told: the input an older runner reads");
+	assert.equal(plain.staged.responseIdAsked, undefined);
+	const asked = stage({ responseId: true });
+	assert.equal(asked.input.responseId, true);
+	assert.equal(asked.staged.responseIdAsked, true);
+	// The collector: a passed draft whose result carries the ids.
+	const doc = { version: 12, triggers: [], answerRules: [rule], standingAnswers: [] };
+	const parsed = parseTriggersDocument(JSON.stringify(doc), "/t.json");
+	const out = { version: 1, verdict: "passed", passReason: "low-confidence", sources: [], responseIds: { category: "gen-1733-cat" } };
+	const collect = async (output, extra) => {
+		const updates = [], logs = [], bytes = Buffer.from(JSON.stringify(output));
+		const fs = { lstatSync: () => ({ isFile: () => true, isSymbolicLink: () => false, size: bytes.length, dev: 1, ino: 1 }), openSync: () => 3, fstatSync: () => ({ isFile: () => true, size: bytes.length, dev: 1, ino: 1 }), readSync: (_fd, buffer) => bytes.copy(buffer), closeSync: () => {} };
+		const runtime = makeAnswerDraftRuntime({ resolveClassifier: PRICED_CLASSIFIER, triggersPath: "/t.json", readFile: () => JSON.stringify(doc), fs, log: (event, fields) => logs.push({ event, fields }), store: { update: async (runId, fields) => (updates.push([runId, fields]), true) } });
+		await runtime.collect({ job: { answerDraft: { runId: "parent", ruleId: "help", configDigest: answerRuleConfigDigest(parsed, parsed.answerRules[0]) } }, prepared: { outboxDir: "/outbox", answerDraftDigest: answerConfigDigest(output), ...extra }, completed: true, result: { tokens: { cost: 0.001 } } });
+		return { updates, logs };
+	};
+	const answered = await collect(out, { responseIdAsked: true });
+	assert.deepEqual(answered.updates, [["parent", { status: "passed", passReason: "low-confidence", sources: [], costUsd: 0.001 }]], "the draft record takes no new key");
+	assert.deepEqual(answered.logs, [{ event: "answer_draft_response", fields: { runId: "parent", responseIds: { category: "gen-1733-cat" } } }]);
+	assert.deepEqual((await collect(out, {})).updates, [["parent", { status: "failed", passReason: "output-invalid" }]], "ids nobody asked for are output this worker does not know");
+	for (const bad of [{ other: "gen-1" }, { category: "has space" }, "gen-1", { category: 7 }]) assert.deepEqual((await collect({ ...out, responseIds: bad }, { responseIdAsked: true })).updates, [["parent", { status: "failed", passReason: "output-invalid" }]], JSON.stringify(bad));
+});
+
+test("issue #1097: an answer draft's decision model is resolved as its job resolves it and refused at pickup when the runner could not call it under its cap", async () => {
+	const doc = { version: 12, triggers: [], answerRules: [{ ...rule, decisionModel: "radius/pi-decision-1" }], standingAnswers: [] };
+	const parsed = parseTriggersDocument(JSON.stringify(doc), "/t.json"), at = 1_900_000_000_000;
+	const source = { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, selfId: 99, apiUrl: "https://api.github.com", questionCommentId: "123", startedAt: at - 1000, parkedAt: at };
+	const input = { version: 1, runId: "parent", ruleId: "help", configDigest: answerRuleConfigDigest(parsed, parsed.answerRules[0]), project: "web", source };
+	const pickup = async (resolveClassifier) => {
+		const updates = [], asked = [];
+		const runtime = makeAnswerDraftRuntime({ triggersPath: "/t.json", readFile: () => JSON.stringify(doc), resolveClassifier: (ref) => (asked.push(ref), resolveClassifier(ref)),
+			store: { privateInput: async () => input, readMeta: async () => ({ draftRunId: "draft-1", status: "queued" }), update: async (runId, fields) => (updates.push([runId, fields]), true) },
+			identity: async () => ({ selfId: 99, apiUrl: "https://api.github.com" }), readParkedInfo: async () => ({ runId: "parent", at }), readApproval: async () => ({ ok: true, request: null }), readPendingAnswer: async () => ({ jobId: null }) });
+		return { got: await runtime.resolve({ kind: "answer-draft", answerDraft: { runId: "parent", ruleId: "help" } }, "draft-1"), updates, asked };
+	};
+	const priced = PRICED_CLASSIFIER();
+	const ok = await pickup(() => priced);
+	assert.equal(ok.got.data?.purpose, "answer-draft");
+	assert.deepEqual(ok.asked, [{ provider: "radius", id: "pi-decision-1" }], "resolved once, by the rule's own reference");
+	for (const [model, why] of [
+		[{ ...priced, api: "pi-decision" }, "an api the runner's bound does not price"],
+		[{ ...priced, type: "chat" }, "not a classifier"],
+		[{ ...priced, cost: { ...priced.cost, output: 1 } }, "an output price"],
+		[{ ...priced, cost: { ...priced.cost, input: Number.NaN } }, "no input price"],
+		[null, "not found"],
+	]) {
+		const refused = await pickup(() => model);
+		assert.equal(refused.got.result?.reason, "answer-draft-refused", why);
+		assert.deepEqual(refused.updates.at(-1), ["parent", { status: "passed", passReason: "cap-refused" }], why);
+		assert.equal(refused.updates.some(([, fields]) => fields.status === "running"), false, `${why}: never marked running`);
+	}
+	const thrown = await pickup(() => { throw new Error("overlay unreadable"); });
+	assert.equal(thrown.got.result?.reason, "answer-draft-refused", "a resolver that throws refuses");
 });

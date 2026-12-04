@@ -24,3 +24,18 @@ test("a model lacking enforceable input-only pricing is refused without a call",
 	const result = await executeQuestionGrouping({ input, runtime: { getModelsOfType: () => [{ id: "classifier", cost: { input: 1, output: 1 } }], classify: () => assert.fail("no call") } });
 	assert.equal(result.reason, "question-group-refused");
 });
+
+test("issue #1097: asked, a grouping's output carries the classify answer's response id; not asked, it is byte for byte what it was", async () => {
+	const answered = { stopReason: "stop", responseId: "gen-1733-grp", answers: { group: { type: "choice", choice: "g0", probabilities } } };
+	const out = async (given, result = answered) => {
+		const writes = [];
+		await executeQuestionGrouping({ input: given, runtime: runtime(result), fs: { writeFileSync: (...args) => writes.push(args) }, outbox: "/outbox" });
+		return writes[0][1];
+	};
+	assert.equal(await out(input), JSON.stringify({ version: 1, slot: "g0", confidence: 0.95 }), "not asked");
+	assert.deepEqual(JSON.parse(await out({ ...input, responseId: true })), { version: 1, slot: "g0", confidence: 0.95, responseId: "gen-1733-grp" });
+	assert.equal(await out({ ...input, responseId: true }, { ...answered, responseId: "not a token" }), JSON.stringify({ version: 1, slot: "g0", confidence: 0.95 }), "an id that is no plain token is left out");
+	assert.equal(validateQuestionGroupingInput({ ...input, responseId: true }).responseId, true);
+	for (const bad of [false, "yes", 1, null]) assert.throws(() => validateQuestionGroupingInput({ ...input, responseId: bad }), String(bad));
+	assert.equal(Object.hasOwn(validateQuestionGroupingInput(input), "responseId"), false);
+});

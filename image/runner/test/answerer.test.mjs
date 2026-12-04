@@ -14,10 +14,12 @@ function input(extra = {}) {
 function result(name, selected, keys = candidates, confidence = 1) {
 	return { stopReason: "stop", answers: { [name]: { type: "choice", choice: selected, confidence, probabilities: Object.fromEntries(keys.map((k, i) => [k, k === selected ? confidence : (1 - confidence) / (keys.length - 1)])) } } };
 }
-function fixture({ category = "how-to", coverage = "covered", confidence = 1, question = "How do I run the tests?", selected = null, cfg = input(), env = {} } = {}) {
+function fixture({ category = "how-to", coverage = "covered", confidence = 1, question = "How do I run the tests?", selected = null, cfg = input(), env = {}, ids = null } = {}) {
 	const calls = [], writes = [];
 	const reader = { sources: new Map(), question: async () => question, repository: path => { assert.equal(path, "README.md"); reader.sources.set(source.id, source); return source; }, standing: () => source, list: () => ({ paths: ["README.md"], partial: false }), reply: async () => source, replies: async () => ({ references: [] }) };
 	const runtime = { getModelsOfType: () => [{ id: "classifier", cost: { input: 1, output: 0 } }], classify: async (_m, request) => { calls.push(request); return Object.hasOwn(request.questions, "category") ? selected ?? result("category", category, candidates, confidence) : result("coverage", coverage, ["covered", "uncovered"]); } };
+	// Issue #1097: each answer's provider id, by its one question, as pi 1.6.1's ClassifierResult carries it.
+	if (ids !== null) { const plain = runtime.classify; runtime.classify = async (m, request) => ({ ...(await plain(m, request)), ...(ids[Object.keys(request.questions)[0]] === undefined ? {} : { responseId: ids[Object.keys(request.questions)[0]] }) }); }
 	const draft = createAnswerDraftTools({ input: cfg, runtime, reader, outbox: "/result", env, fs: { writeFileSync: (_path, raw) => writes.push(JSON.parse(raw)) } });
 	const execute = async (name, args) => draft.tools.find(t => t.name === name).execute("call", args);
 	return { draft, reader, calls, writes, execute };
@@ -144,4 +146,32 @@ test("pi 1.5.0's conversions are refused on the raw arguments with the retryable
 	}
 	assert.deepEqual(tool("submit_answer_draft").prepareArguments({ draft: "d", sources: ["s1"] }), { draft: "d", sources: ["s1"] });
 	for (const t of f.draft.tools) assert.equal(typeof t.prepareArguments, "function", `${t.name} goes through the rule`);
+});
+
+test("issue #1097: asked, a draft's result carries each classify answer's response id inside the receipt's bytes; not asked, nothing changes", async () => {
+	const ids = { category: "gen-1733-cat", coverage: "gen-1733-cov" };
+	const run = async (cfg, extra = {}) => {
+		const f = fixture({ cfg, ids, ...extra });
+		assert.equal(await f.draft.initialize(), true);
+		await f.execute("read_repository", { path: "README.md" });
+		await f.execute("submit_answer_draft", { draft: "Run npm test.", sources: [source.id] });
+		return f;
+	};
+	const plain = await run(input());
+	assert.equal(plain.writes.at(-1).verdict, "drafted");
+	assert.equal(Object.hasOwn(plain.writes.at(-1), "responseIds"), false, "not asked: the result an older worker reads, key for key");
+	const asked = await run({ ...input(), responseId: true });
+	assert.deepEqual(asked.writes.at(-1).responseIds, ids);
+	assert.equal(asked.draft.state.receipt.length, 64, "the receipt is the digest of the bytes written, the ids among them");
+	// A pass carries the ids its calls got, and an id that is no plain token is left out.
+	const passed = fixture({ cfg: { ...input(), responseId: true }, category: "money", ids: { category: "gen-1733-cat" } });
+	assert.equal(await passed.draft.initialize(), false);
+	assert.deepEqual(passed.writes.at(-1).responseIds, { category: "gen-1733-cat" });
+	const odd = fixture({ cfg: { ...input(), responseId: true }, category: "money", ids: { category: "not a token" } });
+	await odd.draft.initialize();
+	assert.equal(Object.hasOwn(odd.writes.at(-1), "responseIds"), false);
+	// The input key: `true` alone.
+	assert.equal(validateAnswerInput({ ...input(), responseId: true }).responseId, true);
+	for (const bad of [false, "yes", 1, null]) assert.throws(() => validateAnswerInput({ ...input(), responseId: bad }), String(bad));
+	assert.equal(Object.hasOwn(validateAnswerInput(input()), "responseId"), false);
 });
