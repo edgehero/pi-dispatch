@@ -197,6 +197,9 @@ const KEY_FAMILIES = new Map([
 	// Issue #1153: the duplicate-name note, ephemeral.
 	["resident:elsewhere:*", [["worker/src/resident-state.mjs", 'RESIDENT_ELSEWHERE_PREFIX = "resident:elsewhere:"']]],
 	["resident:restart:*", [["worker/src/resident-state.mjs", 'RESIDENT_RESTART_PREFIX = "resident:restart:"']]],
+	["chat:in", [["worker/src/fleet-chat-relay.mjs", 'CHAT_IN_KEY = "chat:in"']]],
+	["chat:out:*", [["worker/src/fleet-chat-relay.mjs", 'CHAT_OUT_PREFIX = "chat:out:"']]],
+	["chat:turn:*", [["worker/src/fleet-chat-relay.mjs", 'CHAT_TURN_PREFIX = "chat:turn:"']]],
 	// Issue #1164: a resident's living page, read again from its /pages folder once a minute.
 	["resident:page:*", [["worker/src/resident-state.mjs", 'RESIDENT_PAGE_PREFIX = "resident:page:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],

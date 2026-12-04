@@ -406,12 +406,13 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	Object.freeze({
 		token: "resident",
 		also: Object.freeze(["exitAuth"]),
-		alsoFor: (job) => [...(job?.resident?.forge ? ["credentialRefresh"] : []), ...(job?.resident?.forge && job.resident.secretFiles && Object.keys(job.resident.secretFiles).length > 0 ? ["secretFiles"] : [])],
+		// Issue #1191: the fleet chat's entry needs the image that hosts its built-in command, `fleetChat`.
+		alsoFor: (job) => [...(job?.resident?.forge ? ["credentialRefresh"] : []), ...(job?.resident?.forge && job.resident.secretFiles && Object.keys(job.resident.secretFiles).length > 0 ? ["secretFiles"] : []), ...(job?.resident?.console === true ? ["fleetChat"] : [])],
 		needed: (job) => job?.resident !== undefined,
 		result: "residentUnsupported",
 		reason: "image-capability",
 		event: "refused_image_resident_unsupported",
-		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, and \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets) (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), and \`fleetChat\` for the fleet chat (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 

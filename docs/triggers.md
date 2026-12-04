@@ -499,7 +499,8 @@ as broken). `run.excludeExtensions` or `run.excludeExtensionTools` needs version
 needs version 10; `maxSubscriptionUsd` needs version 11; `weights` in a `modelSelection` pool, and `secrets`
 or `secretsProfile` on an answer rule or on the `zeroTouch` section, need version 12; `"awaitInput": true` without
 `"resume": true` (a fresh-mode question) needs version 13; a `residents` block, even an empty one, needs version 14;
-a resident entry that lists more than four models, or has `pages`, needs version 15.
+a resident entry that lists more than four models, or has `pages`, needs version 15; a resident entry with
+`console` (the [fleet chat](fleet-chat.md)) needs version 16.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -546,12 +547,12 @@ other top-level block, `secretBundles` among them, so upgrade them first.
 ## Residents
 
 The file's `residents` block declares [residents](residents.md): long-running services a named worker starts, watches
-and stops outside the job slots. It needs version 14, even empty, and 15 when an entry lists more than four models
-or has `pages`. Each entry is keyed by its name and holds the fields [residents](residents.md#the-entry) lists; an
+and stops outside the job slots. It needs version 14, even empty, 15 when an entry lists more than four models
+or has `pages`, and 16 when an entry has `console`. Each entry is keyed by its name and holds the fields [residents](residents.md#the-entry) lists; an
 unknown key, a near miss of the block's name (`resident`, `Residents`) or an entry outside the rules refuses the whole
 file, as a malformed trigger does. No console form or tool writes the block, and every writer keeps it as it is. Upgrade
 every worker, then every receiver, then the console before you add it, and again before an entry needs version 15
-([upgrading](upgrading.md)).
+or 16 ([upgrading](upgrading.md)).
 
 ## Optional `run` fields
 

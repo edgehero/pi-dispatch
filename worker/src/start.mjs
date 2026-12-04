@@ -99,6 +99,7 @@ import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
+import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
 import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
 import { makeResidentCredentials } from "./resident-credentials.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
@@ -3575,6 +3576,10 @@ export async function startWorker(
 			projects: projectIds,
 		});
 		if (refusal) return refusal;
+		// Issue #1191: the fleet chat's worker makes its console token in the console's own tokens file and talks to the
+		// console's own address, so the console must be on this host: refused before anything spends, never a chat that
+		// cannot answer.
+		if (entry.console === true && fleetChatConsoleOf(process.env).refusal) return { reason: "console-not-local" };
 		if (entry.side === "model") {
 			const admitted = residentModelAdmission(entry, { readOverlay: () => readOverlayModels(config.globalPiDir) });
 			if (admitted.refused) return { reason: admitted.refused, field: "models" };
@@ -3703,6 +3708,8 @@ export async function startWorker(
 			takeRestart: takeResidentRestart,
 		},
 		hostBudget: () => residentHostBudget,
+		// Issue #1191: the fleet chat's relay: its console token in this process, its messages through Valkey.
+		chat: makeFleetChatRelay({ redis, env: process.env, log }),
 		egress: residentEgress,
 		records: { ...residentRecords, current: (name) => currentResidentSegment(residentLogsDir, name) },
 		audit: residentAudit,

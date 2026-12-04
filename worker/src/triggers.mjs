@@ -368,7 +368,7 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 15;
+export const TRIGGERS_FILE_VERSION = 16;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -390,7 +390,8 @@ export const TRIGGERS_FILE_VERSION = 15;
  * Version 12 is a value rule's, not a row here (issue #1013): `secrets` and `secretsProfile` on an answer rule or on the
  * `zeroTouch` block (`TRIGGERS_BLOCK_VALUE_VERSIONS`). So is version 13 (issue #917): an entry's `run` that arms fresh
  * mode, `run.awaitInput: true` without `run.resume` (`TRIGGER_VALUE_VERSIONS.run`). And version 15 (issue #1163): a
- * resident entry listing more than four models (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`).
+ * resident entry listing more than four models (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`). And version 16 (issue #1191): a
+ * resident entry with `console`, the fleet chat (the same rule).
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 

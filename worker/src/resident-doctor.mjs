@@ -17,6 +17,7 @@ import { RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText, residentElsewhereO
 /** The next step for each closed refusal reason, as doctor's `fix`. A reason not listed points at docs/reasons.md. */
 const REFUSAL_FIX = Object.freeze({
 	"credentials-not-built": "a worker built without residents' credentials refused it: run this release on the entry's worker",
+	"console-not-local": "the fleet chat runs on the console's host: name that host's worker in the entry, or give this host's console a loopback or unix PI_CONSOLE_LISTEN",
 	"egress-host-not-allowed": "add each host of the entry's egress to egress-allowlist.conf, or remove it from the entry",
 	"egress-provider-host": "a writer holds no model key: remove the provider's host from the entry's egress",
 	"private-endpoint-unknown": "declare the endpoint in private-endpoints.json, or remove it from the entry",

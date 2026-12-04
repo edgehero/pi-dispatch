@@ -525,7 +525,7 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a resident's restart, and the fleet chat's runner (#1191)
+### Unreleased: a resident's restart, and the fleet chat's runner and worker (#1191)
 
 A person can restart a resident: `pi-dispatch resident restart <name>`, Restart on its console page, or the
 `dispatch_resident_restart` tool, each with a Confirm. Its worker takes the ask on its next tick, stops it in the stop's
@@ -538,6 +538,9 @@ loop. A stored pause or the kill switch still holds it: Resume or Fleet starts i
 | Resident records and audit file | A segment can end with the new reason `restart-asked`, and the audit file can hold the new event `restart` (the CLI's ask). A reader from before either drops that row, as it drops any it does not know. |
 | Files, run records | Nothing changes. Nothing to move. |
 | Mixed versions | Release the worker and the console together. A worker of an earlier release never reads the ask, so it lapses after 2 minutes and nothing restarts; a console of an earlier release has no Restart. |
+| Triggers file | Version 16: a resident entry with `console: true`, the [fleet chat](fleet-chat.md). A worker or a receiver of an earlier release refuses such a file (it names a field it does not know), so upgrade every worker, then every receiver, then the console, and only then add the entry. A file without it keeps the version it had. |
+| Valkey keys | New `chat:in` (a stream of what people ask the fleet chat, the last 1000), `chat:out:<turn>` (each answer as it streams, an hour after its last part) and `chat:turn:<turn>` (which person and conversation a turn is, an hour). Not backed up: a lost one ends the answer in flight. |
+| Console tokens file | The fleet chat's worker writes one entry, `fleet-chat` with the role `fleet-chat`, at each start and removes it before each stop. A console of this release, or an earlier one, keeps the entry and signs nobody in with it until the console's chat API lands. |
 | Job image | New capability `fleetChat`: the runner hosts the fleet chat's built-in command ([the fleet chat](fleet-chat.md)). It gates no job. The image carries the AI SDK harness packages (`ai`, `@ai-sdk/harness`, `@ai-sdk/harness-pi`, `@ai-sdk/sandbox-just-bash`) beside pi; a job never loads them. |
 
 ### Unreleased: dispatchers in shadow mode (#1097)

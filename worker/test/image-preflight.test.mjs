@@ -595,6 +595,9 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	// A writer granted file secrets also needs a runner that verifies them before anything loads (#919).
 	assert.deepEqual(row.alsoFor({ resident: { ...writer.resident, secretFiles: { DEPLOY_KEY: "op://ci/deploy" } } }), ["credentialRefresh", "secretFiles"]);
 	assert.deepEqual(row.alsoFor({ resident: { ...writer.resident, secretFiles: null } }), ["credentialRefresh"]);
+	// Issue #1191: the fleet chat's entry needs fleetChat; a model side without console needs nothing more.
+	assert.deepEqual(row.alsoFor({ resident: { side: "model", console: true } }), ["fleetChat"]);
+	assert.deepEqual(row.alsoFor({ resident: { side: "model" } }), []);
 	const base = ["commands", "costCap"];
 	for (const declared of [base, [...base, "resident"], [...base, "exitAuth"]]) {
 		const preflight = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
@@ -608,5 +611,5 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	// A job never carries `resident`, so an image without the token runs every job as before, a command job included.
 	const old = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(base.join(","))) });
 	for (const job of [{ kind: "github" }, { kind: "local", command: "serve" }, { kind: "github", forge: { profile: "p" } }]) assert.equal((await old(job)).ok, true, JSON.stringify(job));
-	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, and `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\)/);
+	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), and `fleetChat` for the fleet chat/);
 });

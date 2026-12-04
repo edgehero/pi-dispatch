@@ -32,6 +32,8 @@ import { modelListProblem } from "./model-ref.mjs";
 import { RESIDENT_HEARTBEAT_CONTAINER_PATH, RESIDENT_HEARTBEAT_MOUNT, mountableHostPath, residentPaths } from "./residents.mjs";
 import { residentLogPath } from "./resident-records.mjs";
 import { authenticExitLines } from "./run-history.mjs";
+import { createChatFrameWriter, createChatRecordReader } from "./fleet-chat-channel.mjs";
+import { keyFrame } from "./steer-framing.mjs";
 
 /**
  * The parent cgroup every resident runs under (`DES-HOST-BUDGET`): its own slice beside the jobs' `pidispatch.slice`,
@@ -130,7 +132,7 @@ function checkedHostPath(field, path, { optional = false } = {}) {
  * set to its file's path under `/run/secrets`, never its value, and `PI_SECRET_FILES` lists them, the job path's
  * contract (#919) that the runner verifies before anything loads. Never beside a provider key: one kind of credential.
  */
-export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [] }) {
+export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [], fleetChat = false }) {
 	if (residentNameProblem(name) !== null) throw new TypeError("residentEnv: not a resident name");
 	if (typeof command !== "string" || !command.startsWith("/") || command.length < 2) throw new TypeError("residentEnv: command is the entry's /name args");
 	if (!Number.isSafeInteger(segmentEndMs) || segmentEndMs <= 0) throw new TypeError("residentEnv: segmentEndMs is an epoch in milliseconds");
@@ -151,6 +153,8 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 	if ((forgeToken !== null || secretFileNames.length > 0) && (Object.keys(keys).length > 0 || models !== null)) throw new TypeError("residentEnv: a resident holds a model key or a forge credential, never both");
 	// The keyless rest of a spent day: a model-side container with nothing to spend and nothing to spend it with.
 	if (typeof keyless !== "boolean" || (keyless && (models === null || maxCostMicros !== 0 || sessionModel !== null || Object.keys(keys).length > 0))) throw new TypeError("residentEnv: keyless is a model-side container with no key, no session model and a cap of 0");
+	// Issue #1191: the fleet chat, a model side whose one command is built into the image, on the stdin frame channel.
+	if (typeof fleetChat !== "boolean" || (fleetChat && (models === null || command !== "/fleet-chat" || forgeToken !== null))) throw new TypeError("residentEnv: fleetChat is a model side running /fleet-chat");
 	const forge = forgeToken === null ? {} : { ...Object.fromEntries(RESIDENT_FORGE_TOKEN_VARS.map((variable) => [variable, forgeToken])), PI_CREDENTIAL_REFRESH: "1" };
 	const files = secretFileNames.length === 0 ? {} : { ...Object.fromEntries(secretFileNames.map((file) => [file, `${RESIDENT_MOUNTS.secretFiles}/${file}`])), PI_SECRET_FILES: secretFileNames.join(",") };
 	return {
@@ -169,7 +173,9 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 		PI_ALLOWED_MODELS: models !== null ? models.join(",") : RESIDENT_NO_MODELS_VALUE,
 		...(keyless ? { PI_RESIDENT_KEYLESS: "1" } : {}),
 		...(sessionModel !== null ? { PI_PROVIDER: sessionModel.provider, PI_MODEL: sessionModel.model } : {}),
-		PI_EXIT_AUTH: "stdin",
+		// Issue #1191: the fleet chat keeps its stdin open after the key, as frame 1 of the frame channel its messages follow.
+		PI_EXIT_AUTH: fleetChat ? "stdin-frames" : "stdin",
+		...(fleetChat ? { PI_FLEET_CHAT: "1" } : {}),
 		// The name a runner log line and the exit line carry, as a job's carry its container's.
 		PI_JOB_ID: residentContainerName(name),
 		// The job's narrowing, for the job's reason: nothing in a resident installs a package at run time.
@@ -282,7 +288,7 @@ export function residentExitOf(tail, key, code) {
  * the exit line is read from and the part a cut keeps; past `logCap` bytes the file is cut to its newest part (at most
  * `RESIDENT_LOG_KEEP_BYTES`, a quarter of the cap) and goes on.
  */
-export function runResidentContainer({ bin, args, env, logPath, spawnFn = nodeSpawn, fs = nodeFs, hostEnv = process.env, mintExitKey = () => randomBytes(32).toString("hex"), logCap = RESIDENT_LOG_CAP_BYTES }) {
+export function runResidentContainer({ bin, args, env, logPath, spawnFn = nodeSpawn, fs = nodeFs, hostEnv = process.env, mintExitKey = () => randomBytes(32).toString("hex"), logCap = RESIDENT_LOG_CAP_BYTES, chat = false }) {
 	const clientEnv = jobClientEnv(env, hostEnv);
 	assertJobEnvArgv(args, env, clientEnv);
 	// What a cut keeps: the newest part, never more than a quarter of the cap, so a cut always makes room.
@@ -347,20 +353,65 @@ export function runResidentContainer({ bin, args, env, logPath, spawnFn = nodeSp
 		tail = keepTail(tail, data, RESIDENT_EXIT_TAIL_BYTES);
 		write(data);
 	});
-	child.stderr?.on("data", (chunk) => write(chunk));
+	// Issue #1191: the fleet chat's stderr carries its signed records beside its own output. Records go to the relay (held
+	// until one listens, a few at most: the relay listens as soon as the run starts), everything else to the log, so a
+	// conversation's words never land in the host's log files.
+	let chatListener = null;
+	let chatQueued = [];
+	const chatDrops = { count: 0 };
+	const records = chat
+		? createChatRecordReader({
+				key,
+				onRecord: (record) => (chatListener ? chatListener(record) : chatQueued.length < 64 && chatQueued.push(record)),
+				onDrop: () => (chatDrops.count += 1),
+				onOther: (bytes) => write(bytes),
+			})
+		: null;
+	child.stderr?.on("data", (chunk) => (records ? records.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))) : write(chunk)));
+	child.stderr?.on?.("end", () => records?.end());
 	child.on("error", (error) => finish(null, typeof error?.code === "string" ? error.code : "spawn-failed"));
 	child.on("close", (code, signal) => finish(typeof code === "number" ? code : null, typeof code === "number" ? null : signal ? "signal" : "no-code"));
 	// The runner drains stdin to EOF before anything else runs, so the key is out of the pipe before any code of the
 	// resident's exists. A child that exits without reading it must not throw EPIPE out of the worker.
 	child.stdin?.on?.("error", () => {});
+	// Issue #1191: the fleet chat's key is frame 1 of the frame channel, and its stdin stays open for the frames after it.
+	let frames = null;
 	try {
-		child.stdin?.end(`${key}\n`);
+		if (chat) {
+			const first = keyFrame(key);
+			child.stdin?.write(first);
+			frames = createChatFrameWriter({ key, consumed: first.length, write: (bytes) => child.stdin?.write(bytes) });
+		} else child.stdin?.end(`${key}\n`);
 	} catch {
 		// the close above answers
 	}
 	return {
 		key,
 		done,
+		...(chat
+			? {
+					chat: {
+						/** One frame to the runner; false once the budget or the pipe is gone. */
+						send: (payload) => (frames ? frames.send(payload) : false),
+						/** The relay's listener for records, handed any that came before it. */
+						listen(fn) {
+							chatListener = fn;
+							const queued = chatQueued;
+							chatQueued = [];
+							for (const record of queued) fn(record);
+						},
+						drops: () => chatDrops.count,
+						close() {
+							frames?.close();
+							try {
+								child.stdin?.end();
+							} catch {
+								// already gone
+							}
+						},
+					},
+				}
+			: {}),
 		kill(sig = "SIGKILL") {
 			try {
 				child.kill?.(sig);
@@ -448,7 +499,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 		const user = chosen?.user ?? null;
 		const writer = entry.side === "writer";
 		const secretFileNames = writer && entry.secretFiles ? Object.keys(entry.secretFiles) : [];
-		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames });
+		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames, fleetChat: entry.console === true });
 		const args = buildResidentRunArgs({
 			bin,
 			name: entry.name,
@@ -478,7 +529,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 		run({ entry, segment, segmentEndMs, maxTurns, options: chosen, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null }) {
 			if (entry.side === "writer" && forgeToken === null) throw new TypeError("resident run: a writer's container starts with its forge token");
 			const { env, args } = argvOf({ entry, segmentEndMs, maxTurns, options: chosen, sessionModel, maxCostMicros, keys, keyless, modelsFile, forgeToken });
-			return runResidentContainer({ bin, args, env, logPath: residentLogPath(logsDir, entry.name, segment), spawnFn, fs, hostEnv, ...(mintExitKey ? { mintExitKey } : {}) });
+			return runResidentContainer({ bin, args, env, logPath: residentLogPath(logsDir, entry.name, segment), spawnFn, fs, hostEnv, ...(mintExitKey ? { mintExitKey } : {}), chat: entry.console === true });
 		},
 		stop: (container, { graceSeconds } = {}) => stopResidentContainer({ step, bin, container, ...(Number.isSafeInteger(graceSeconds) ? { graceSeconds } : {}) }),
 		listContainers: () => listResidentContainers({ step, bin }),

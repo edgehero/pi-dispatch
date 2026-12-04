@@ -2451,8 +2451,8 @@ refactor apart.
 
 ## INT-FLEET-CHAT-CHANNEL
 
-- **Status**: LANDED in part (2026-12-04, #1191): the runner's side; the worker's relay restates the encoder and lands
-  with the console side of a resident.
+- **Status**: LANDED (2026-12-04, #1191): the runner's side, and the worker's (`worker/src/fleet-chat-channel.mjs`, which
+  restates the frame encoder and reads the records; a worker test holds both halves byte for byte).
 - **The runner's inputs.** `PI_FLEET_CHAT=1` beside `PI_RESIDENT=1`, `PI_COMMAND=fleet-chat` and
   `PI_EXIT_AUTH=stdin-frames`, each written by the worker into the resident's closed env map. Anything else is a config
   error before pi loads: the variable on a job, a value other than `1`, no frame channel or no key
@@ -2480,6 +2480,40 @@ refactor apart.
   a turn that fails destroys its harness session, and its conversation resumes from the state its last good turn kept.
   The command beats the resident's heartbeat every 15 s, being the resident's own code. A conversation's state, at most 16 MiB, is
   `/state/fleet-chat/<conv>.json`, 0600 in a 0700 folder, by tmp file and rename.
+
+## INT-FLEET-CHAT-RELAY
+
+- **Status**: LANDED in part (2026-12-04, #1191): the worker's side. The console's side (`GET /api/chat/setup`,
+  `POST /api/chat/tool`, and what writes `chat:in` and reads `chat:out:<turn>`) lands with the console's chat API, as
+  stated here.
+- **Where it runs.** On the worker that runs the fleet chat resident (its entry's `worker`), which must be the console's
+  host: the console's address (`PI_CONSOLE_LISTEN`, the default `127.0.0.1:4790`) must be a loopback address or a unix
+  socket, else the start is refused `console-not-local` before anything spends.
+- **The token.** Once the container runs, the worker makes the fleet chat's console token in the console's tokens file
+  (`INT-CONSOLE-TOKENS-FILE-CONTRACT`: name `fleet-chat`, role `fleet-chat`), holds the plaintext in its own memory and
+  never hands it to the container, and withdraws it at the head of every stop of the fleet chat's slot (the stop's one
+  order, beside a writer's forge token; the boot sweep, a lost lease's fence and a start given up partway included).
+  A stop of any other resident never touches it.
+- **Valkey keys.**
+
+  | Key | Shape | Written by | Read by | Lifetime |
+  |---|---|---|---|---|
+  | `chat:in` | a stream; entries `{ t: "turn", turn, conv, person, text }` or `{ t: "stop", turn }`, ids `^[a-z0-9][a-z0-9-]{7,63}$` | the console, for a signed-in operator | the relay, from the moment it attached (`XREAD BLOCK`) | `MAXLEN ~1000` |
+  | `chat:turn:<turn>` | JSON `{ person, conv, at }` | the console, before it adds the turn to `chat:in` | the relay, which runs no turn without it, and none whose `at` is over 60 s old (`fail` `stale`) | an hour |
+  | `chat:out:<turn>` | a stream; entries `{ k, d }`, `k` `chunk` (`d` one UI message stream part), `done` (`d` `{ conv, message, usage, saved }`) or `fail` (`d` `{ reason }`) | the relay | the console, for the person's page | `MAXLEN ~20000`, an hour after its last entry |
+
+  None is backed up: a lost one ends the answer in flight.
+- **The console's endpoints the relay calls**, with the fleet chat's session (signed in with its token, as
+  `pi-dispatch chat` signs in): `GET /api/chat/setup` answers `{ instructions, skills, docs, tools }`, sent to the runner
+  as its `setup` frame when it says `ready` and every 10 minutes; `POST /api/chat/tool` with `{ turn, call, tool, input }`
+  answers `{ ok: true, value }` or `{ ok: false, error }`, sent back as the `result` frame. The console judges every call
+  by its marks; the relay judges none.
+- **Turns.** One at a time, in the order the console added them; at most 20 wait, and the next is answered `fail` `busy`.
+  A `stop` drops a waiting turn and sends the running one's `stop` frame. When the fleet chat stops, the turn in flight
+  and every waiting one end `fail` `stopped`. Without a console (refused, or no token) every turn ends `fail` with why.
+- **Its container's stdio** (`runResidentContainer` with `chat`): the key as frame 1 of the stdin frame channel and stdin
+  kept open for the frames after it; on stderr, each signed record goes to the relay and every other byte to the segment
+  log, so the log keeps what the resident printed and never a word of a conversation.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 
@@ -7541,6 +7575,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `secretFiles` | Writer side only, as `run.secretFiles` |
   | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
   | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?, questions?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below). AMENDED 2026-12-01 (#1166): `questions`, `true` or `false`, kept in the normalized entry only as `true` (so `false` keeps the digest): the page may ask questions, answered into a read-only `/inbox` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its questions"); under `pages`, so it needs no stamp of its own |
+  | `console` | Optional (2026-12-04, #1191), `true` or left out: the fleet chat (`REQ-FLEET-CHAT`), a model side whose worker holds a console side for it (`INT-FLEET-CHAT-RELAY`). It needs `models` and `dayHoldUsd`, its `command` is `/fleet-chat` (built into the job image, capability `fleetChat`), and it is refused beside `exchange` or `pages`; one entry per file has it. The normalized entry carries it only as `true`, so no other entry's digest moves; an entry with it stamps the file 16 |
 
   The caps on `egress` and `privateEndpoints` keep a resident's grant file inside the grant helper's 16-line read
   (`DES-PRIVATE-ENDPOINT-GRANTS`).
@@ -7549,7 +7584,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (the either/or rule); `models` beside `secretFiles`; `forge` beside `secrets` or `secretsProfile`; `secrets` or
   `secretsProfile` without `models`; `secretFiles` without `forge`; `dayHoldUsd` without `models`, or `models` without
   `dayHoldUsd`; an exchange that is not symmetric, names itself, names an entry on another worker or names no entry;
-  and a writer whose `egress` names a host of a built-in provider.
+  a writer whose `egress` names a host of a built-in provider; and (#1191) `console` that is not `true`, `console`
+  without `models`, with another command than `/fleet-chat`, beside `exchange` or `pages`, or on two entries.
 - **Refused before a start** (the worker, with the filesystem and the deployment in hand; shown as `refused` with the
   reason): an image without the capabilities above (`image-capability`); a model the built-in catalog or the operator's
   overlay does not know (`checkModelsKnown`); a classifier outside the question-grouping model's rule
@@ -14494,6 +14530,11 @@ onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.te
 
 ## INT-CONSOLE-TOKENS-FILE-CONTRACT
 
+- **AMENDED 2026-12-04 (#1191), a role only a worker writes**: `fleet-chat` (`WORKER_TOKEN_ROLES`), the fleet chat's
+  console token, which its worker makes at each start (`mintWorkerToken`: an entry of that name and role is replaced, a
+  person's token under the name is never touched and the mint is refused) and removes before each stop
+  (`withdrawWorkerToken`). It is NOT in `TOKEN_ROLES`, so the file's reader keeps the entry (#761's rule) and a console
+  that has not learnt the role signs nobody in with it; the console's chat API is where the role is learnt.
 - **AMENDED 2026-11-14 (#882), the login codes beside it**: `console-login-codes/` holds two kinds of code, each file
   named by the sha256 of the code and holding `{name, expiresAt}` (a viewer invitation's link adds `binding`), 0600,
   written exclusively, in a 0700 folder the console refuses when it is open to other accounts. A LINK's code is 32
@@ -18172,6 +18213,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the worker) | **NEW `INT-FLEET-CHAT-RELAY`**: where it runs (the console's host, else `console-not-local`), the token (made after the container runs, never in it, withdrawn first on the fleet chat's stops only), the `chat:in`, `chat:turn:<turn>` and `chat:out:<turn>` keys, the console endpoints it calls (`GET /api/chat/setup`, `POST /api/chat/tool`, which the console's chat API lands), its turns, and its container's stdio. **`INT-RESIDENTS-BLOCK` AMENDED**: the `console` field, its rules and refusals, and the file version 16. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the worker-only role `fleet-chat`, kept by every console that has not learnt it. **`INT-FLEET-CHAT-CHANNEL`**: LANDED, the worker's half. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT`'s keys (the chat's keys are the relay's), `INT-STEER-INBOX-CONTRACT`. **Code evidence**: worker/src/fleet-chat-relay.mjs -> makeFleetChatRelay, fleetChatConsoleOf; worker/src/fleet-chat-channel.mjs -> createChatFrameWriter, createChatRecordReader, encodeChatFrame; worker/src/resident-container.mjs -> residentEnv, runResidentContainer; worker/src/console-tokens.mjs -> mintWorkerToken, withdrawWorkerToken, WORKER_TOKEN_ROLES; worker/src/residents.mjs -> RESIDENT_CONSOLE_COMMAND, residentsBlockVersion; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION. |
 | 2026-12-04 (#1191, the runner) | **NEW `INT-FLEET-CHAT-CHANNEL`**: the runner's inputs (`PI_FLEET_CHAT`, the command, the frame channel), the inbound frame (envelope, MAC domain, bounds, bodies), the outbound record (marker, MAC domain, types, cuts), and its bounds. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `fleetChat`, not a gate, and its offline evidence. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (no worker writes `PI_FLEET_CHAT` yet), `INT-STEER-INBOX-CONTRACT` (the frame transport is reused, not changed). **Code evidence**: image/runner/src/fleet-chat.mjs -> encodeChatFrame, chatFrameMac, chatRecordLine, chatRecordMac, createChatFrameDecoder, parseSetup, parseTurn, fitPart, fitMessage; image/runner/test/fixtures/fleet-chat-smoke.mjs. |
 | 2026-12-04 (#1191) | A resident's restart. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its residents part: the segment reason `restart-asked` and the audit file's `restart` event. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": the new `resident:restart:<name>`, its shape, its writers (the CLI and the console, set-if-absent), its 2-minute life, and its take behind the lease's fence before the supervisor acts on it; a segment's reason `restart-asked` and the resident audit file's `restart` event join their closed lists (a reader from before either drops the row). **`INT-CONSOLE-AUDIT-LOG` AMENDED**, its residents part: `resident-restart`, confirm and paid, and its tool. **UNCHANGED, checked**: `INT-RESIDENTS-BLOCK` (no field changes), `INT-CONSOLE-STATE-API` (the residents rows the page reads are the same; Restart is drawn from them). **Code evidence**: worker/src/resident-state.mjs -> askResidentRestart, readResidentRestart, readResidentRestarts, takeResidentRestart, parseRestartRow, RESIDENT_RESTART_PREFIX, RESIDENT_RESTART_TTL_MS; worker/src/resident-records.mjs -> RESIDENT_SEGMENT_REASONS, RESIDENT_AUDIT_EVENTS; worker/src/resident-view.mjs; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS. |
 | 2026-12-04 (#1097) | **`INT-DISPATCHER-STATE` CORRECTED** before release: the day hold moves from the pickup to the processor after prepare (a pickup gate after the pickup could defer the job with its hold taken, and the next pickup found it held and decided nothing); a way out between the hold and the container gives the hold back whole, its decision included; the boot reconciliation waits 15 minutes and drops expired ids. Also, a local job that names no folder (a grouping, a model pool check, a dispatcher decision) skips the pickup's folder gate, where reading the identity of no folder threw and the job failed. **Code evidence**: worker/src/dispatcher-runtime.mjs -> hold, collect, reconcile; worker/src/dispatcher-store.mjs -> settle; worker/src/processor.mjs; worker/src/index.mjs; worker/test/dispatcher-engine.integration.test.mjs. |

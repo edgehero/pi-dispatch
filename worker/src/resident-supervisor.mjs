@@ -298,6 +298,8 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *                 page, published through `state.writePage`, `state.refusePage` and deleted by `state.clearPage` (#1164)
  *   pins          `makeResidentPinsSync`'s (`sync`), or null: a resident's own pins, from its `/pages/pins.json`, reconciled
  *                 on each pages pass behind the lease, the answer written into its `/inbox` (issue #1192)
+ *   chat          `makeFleetChatRelay`'s (`attach`, `withdraw`), or null: the fleet chat's relay (issue #1191), attached once
+ *                 its container runs, its console token withdrawn at the head of every stop of the fleet chat's own slot
  *   questions     `makeResidentQuestions`'s (`sync`, `deliver`, `withdrawAll`), or null: an entry's inbox folder is made and
  *                 mounted either way, and its page's questions are kept and answered only with it (issue #1166)
  *   residentsDir  `PI_RESIDENTS_DIR`; `maxTurns` the turns bound a resident's container gets
@@ -306,18 +308,32 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, questions = null, pins = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, questions = null, pins = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
 	 * lease's generation and the running segment for its audit row. Never throws: a stop goes on whatever it answered.
 	 */
 	const withdrawOf = withdraw ?? (credentials ? (slot) => credentials.withdraw(slot.name, { segment: slot.run?.segment ?? null, generation: slot.lease?.generation?.() ?? null }) : async () => {});
+	/**
+	 * Issue #1191: whether `slot` is the fleet chat's, by its own entry or, for a slot the boot sweep holds with none, by
+	 * the block's: only its stop withdraws the fleet chat's console token, whose name is fixed, never another resident's.
+	 */
+	const isChat = (slot) => slot.entry?.console === true || (slot.entry == null && entriesNow()?.[slot.name]?.console === true);
 	const withdrawFirst = async (slot) => {
 		try {
 			await withdrawOf(slot);
 		} catch (err) {
 			log("resident_withdraw_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+		}
+		// The fleet chat's console token goes first too, beside a writer's forge token: no console call is made for it once
+		// its stop began (worker/src/fleet-chat-relay.mjs).
+		if (chat !== null && isChat(slot)) {
+			try {
+				await chat.withdraw(slot.name);
+			} catch (err) {
+				log("resident_withdraw_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+			}
 		}
 	};
 	/** A writer's drop and file secrets folders, removed once its container is gone. */
@@ -1066,6 +1082,15 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		run.handle.done.then((result) => {
 			if (slot.run === run) run.exited = result;
 		});
+		// Issue #1191: the fleet chat's relay, once its container runs: it makes the console token in this process and carries
+		// the chat's messages. A start that cannot make it still runs, and the relay answers each turn with why.
+		if (entry.console === true && chat !== null && run.handle.chat) {
+			try {
+				chat.attach({ name: slot.name, chat: run.handle.chat, segment: record.segment });
+			} catch (err) {
+				log("resident_chat_unattached", { name: slot.name, code: codeOf(err), error: classOf(err) });
+			}
+		}
 		// A writer's renewals, for this container's life: a token not renewed before it runs out stops it on the next tick.
 		if (forge !== null) {
 			credentials.arm(slot.name, {

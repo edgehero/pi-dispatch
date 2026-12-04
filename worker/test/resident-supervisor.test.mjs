@@ -38,7 +38,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, chat = false } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [], restarts: {}, restartsUnreadable: false, takeFenced: false };
 	const lease = {
@@ -129,6 +129,8 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			calls.push(["run", entry.name, segment, segmentEndMs]);
 			h.runArgs.push({ sessionModel, maxCostMicros, keys, modelsFile, ...(keyless ? { keyless } : {}), ...(forgeToken !== null ? { forgeToken } : {}) });
 			const handle = fakeHandle();
+			// Issue #1191: the fleet chat's container has its channel, as runResidentContainer gives it.
+			if (entry.console === true) handle.chat = { send: () => true, listen() {}, close() {} };
 			h.handles.push(handle);
 			return handle;
 		},
@@ -217,6 +219,8 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 	};
 	const sup = makeResidentSupervisor({
 		...(money ? moneySeams : {}),
+		// Issue #1191: the fleet chat's relay, logging what the supervisor asks of it.
+		...(chat ? { chat: { attach: ({ name, chat: c, segment }) => calls.push(["chat-attach", name, segment, typeof c?.send === "function"]), withdraw: async (name) => calls.push(["chat-withdraw", name]) } } : {}),
 		entries: () => h.entries,
 		workerName: "mini2",
 		venues: { local: venue },
@@ -2264,4 +2268,30 @@ test("the image check end to end through the supervisor: a writer needs credenti
 			assert.deepEqual(h.calls.at(-1), ["status", "running", null], caps);
 		}
 	}
+});
+
+test("the fleet chat: its relay attached once its container runs, and its token withdrawn at the head of its stop; another resident's stop never touches it (#1191)", async () => {
+	const chatEntry = { purpose: "the fleet chat", image: IMAGE, command: "/fleet-chat", folder: "/srv/fleet-chat", worker: "mini2", venue: "local", models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, console: true, heartbeat: false };
+	const h = harness({ entries: validateResidents({ "fleet-chat": chatEntry }, "triggers.json"), money: true, chat: true });
+	await h.sup.boot();
+	const attach = h.calls.find((c) => c[0] === "chat-attach");
+	assert.ok(attach, h.names().join(","));
+	assert.deepEqual([attach[1], attach[3]], ["fleet-chat", true], "attached with the container's channel");
+	assert.ok(h.calls.findIndex((c) => c[0] === "run" && c[1] === "fleet-chat") < h.calls.indexOf(attach), "after its container runs");
+	// Its own stop: its token first, before its container stops.
+	h.pauses["fleet-chat"] = { by: "ops", at: new Date(h.t).toISOString(), kind: "person" };
+	h.t += RESIDENT_TICK_MS;
+	const from = h.calls.length;
+	await h.sup.tick();
+	const names = h.names(from);
+	assert.ok(names.includes("chat-withdraw"), names.join(","));
+	assert.ok(names.indexOf("chat-withdraw") < names.indexOf("stop"), "withdrawn before its container stops");
+	// Another resident's start and stop, with the relay present: never attached, never withdrawn.
+	const o = harness({ chat: true });
+	await o.sup.boot();
+	o.pauses.triage = { by: "ops", at: new Date(o.t).toISOString(), kind: "person" };
+	o.t += RESIDENT_TICK_MS;
+	await o.sup.tick();
+	assert.ok(o.names().includes("stop"));
+	assert.ok(!o.names().includes("chat-attach") && !o.names().includes("chat-withdraw"), "another resident's never touch the fleet chat's token");
 });
