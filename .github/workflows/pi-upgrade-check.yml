@@ -52,6 +52,8 @@ on:
       - ".github/scripts/console-width-check.mjs"
       - ".github/scripts/console-html-artifact-browser.mjs"
       - ".github/scripts/console-artifact-frame-browser.mjs"
+      - ".github/scripts/console-chat-browser.mjs"
+      - ".github/scripts/chat-assets.mjs"
       - ".github/scripts/sandbox-gateway-browser.mjs"
       - ".github/scripts/sandbox-gateway-tls-fixture.mjs"
       - ".github/scripts/sandbox-gateway-runtime-smoke.mjs"
@@ -602,6 +604,11 @@ jobs:
         if: (success() || failure()) && steps.install.outcome == 'success'
         timeout-minutes: 3
         run: CHROME="$RUNNER_TEMP/cft/chrome-linux64/chrome" node .github/scripts/console-artifact-frame-browser.mjs --require
+
+      - name: "The fleet chat sends, streams, confirms a card and holds back a key under the real console CSP (#1191)"
+        if: (success() || failure()) && steps.install.outcome == 'success'
+        timeout-minutes: 3
+        run: CHROME="$RUNNER_TEMP/cft/chrome-linux64/chrome" node .github/scripts/console-chat-browser.mjs --require
 
       - name: "Agent controls and answer drafts work under the real console CSP (#766, #772)"
         if: (success() || failure()) && steps.install.outcome == 'success'

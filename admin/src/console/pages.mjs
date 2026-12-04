@@ -56,6 +56,7 @@ import { noChangeText, ageText, beatAgeOf, canAct, changesOffered, hostPartCase,
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactDescription, artifactPanel, artifactTitleEnd } from "./panels/artifact.mjs";
+import { CHAT_PANELS } from "./panels/chat.mjs";
 import { overviewPins } from "./panels/pins.mjs";
 import { BACKEND_NAMES, BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
@@ -201,6 +202,8 @@ export const PAGES = Object.freeze({
   // Issue #1097: one dispatcher's page in shadow mode, the first the triggers file declares unless `id` names another.
   dispatchers: Object.freeze({ path: "/dispatchers", auth: "viewer", live: false, title: "Dispatchers", nav: null, icon: "flows" }),
   audit: Object.freeze({ path: "/audit", auth: "operator", live: false, title: "Audit log", nav: "Audit", icon: "audit" }),
+  // Issue #1191: the fleet chat, operators only; the answer streams from its own route, so the page is drawn once.
+  chat: Object.freeze({ path: "/chat", auth: "operator", live: false, title: "Fleet chat", nav: null, icon: "comment" }),
 });
 
 /** Each screen's panels, in page order: `[id, renderer]`. An id is `p-<panel>`, unique within its screen. */
@@ -242,6 +245,7 @@ const PAGE_PANELS = Object.freeze({
   watch: [["p-watch", watchPanel]],
   "watch-board": [["p-watch-board", watchBoardPanel]],
   dispatchers: [["p-de-banner", dispatcherBanner], ["p-de-events", dispatcherEvents], ["p-de-decisions", dispatcherDecisions], ["p-de-answered", dispatcherAnswered], ["p-de-would", dispatcherWould], ["p-de-inputs", dispatcherInputs], ["p-de-model", dispatcherModel], ["p-de-counts", dispatcherCounts], ["p-de-journal", dispatcherJournal]],
+  chat: CHAT_PANELS,
   audit: [["p-audit-chain", auditChain], ["p-audit-filter", auditFilter], ["p-audit", auditLog], ["p-audit-about", auditAbout]],
 });
 
@@ -300,6 +304,8 @@ const PAGE_LAYOUT = Object.freeze({
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
   trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-kinds", "p-trigger-change"] }] }],
+  // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
+  chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
@@ -387,6 +393,8 @@ const PAGE_PARAMS = Object.freeze({
   "watch-board": ["rule", "finding"],
   dispatchers: ["id"],
   audit: [...AUDIT_PARAMS],
+  // Issue #1191: one of the person's conversations.
+  chat: ["conv"],
 });
 
 /** The most parameters, and the longest value, a query may carry before anything looks at what they say. */
@@ -490,6 +498,12 @@ export function parsePageQuery(name, searchParams) {
       if (name === "host" && !WORKER_NAME_RE.test(value)) return { refusal: "name must be a worker name (letters, digits, '.', '_', '-', at most 64 characters)" };
       if (name === "venue" && !BACKEND_NAMES.includes(value)) return { refusal: `name must be one of ${BACKEND_NAMES.join(", ")}` };
       return { query: Object.freeze({ name: value }) };
+    }
+    case "chat": {
+      // Issue #1191: one of the person's conversations, by the id the chat service made, or none for a new one.
+      const conv = one("conv");
+      if (conv !== null && !/^[a-z0-9][a-z0-9-]{7,63}$/.test(conv)) return { refusal: "conv must be a conversation's id" };
+      return { query: Object.freeze(conv === null ? {} : { conv }) };
     }
     case "artifact": {
       // Issue #1192: `/api/artifact`'s own query (one run id or one resident, one file name, at most one host), each
@@ -641,6 +655,7 @@ export function pageQueryString(name, query) {
     if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
   } else if ((name === "host" || name === "venue" || name === "resident") && q.name) p.set("name", q.name);
   else if ((name === "run" || name === "project") && q.id) p.set("id", q.id);
+  else if (name === "chat" && q.conv) p.set("conv", q.conv);
   else if (name === "artifact") {
     // Issue #1192: the subject, the file and the host, in /api/artifact's own order.
     if (q.id) p.set("id", q.id);
@@ -748,6 +763,8 @@ export const PAGE_READS = Object.freeze({
   "watch-board": ["parkedCount"],
   dispatchers: ["parkedCount"],
   audit: ["audit", "parkedCount"],
+  // Issue #1191: the fleet chat's state and the person's conversations, from the console's chat service.
+  chat: ["fleetChat", "parkedCount"],
 });
 
 /**
@@ -1612,6 +1629,22 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       },
     ]);
   };
+  // Issue #1191: the fleet chat's page: its state, the person's conversations and the one asked for, the three read
+  // together; none without the console's chat service (no Valkey client), which the page says. Each read late or failed
+  // has its own answer: a state not known, no conversation listed, none open.
+  const fleetChatRead = async () => {
+    if (!reads.includes("fleetChat")) return;
+    const chat = deps.fleetChat ?? null;
+    const person = typeof who?.person === "string" ? who.person : null;
+    if (chat === null || person === null) {
+      data.fleetChat = { state: null, conversations: [], conversation: null };
+      return;
+    }
+    const unread = { running: false, state: "unknown", sentence: "the fleet chat's state could not be read, so whether it runs is not known" };
+    const settled = (read, fallback) => askedOr(() => Promise.resolve().then(read).catch(() => fallback), fallback);
+    const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), []), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), null) : null]);
+    data.fleetChat = { state, conversations: Array.isArray(conversations) ? conversations : [], conversation };
+  };
   // Issue #1192: the pins (`INT-ARTIFACT-PINS-KEY`), one HGETALL, for Overview's Pinned row and a file's Pin or Pinned.
   // An agent's load reads them too: its page names each pin and where it points (`agentReadProjection`), never a file.
   const pinsRead = async () => {
@@ -1741,7 +1774,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, fleetChatRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the

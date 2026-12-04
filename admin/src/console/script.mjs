@@ -1735,6 +1735,12 @@ ${FIT_JS}
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
         if (refused && typeof b.html === "string") refill(b.html);
+        // Issue #1191: a proposal's card in the fleet chat asked; its conversation stays open, and the card is told.
+        else if (slotAsk && slotAsk.frame && typeof slotAsk.frame.hasAttribute === "function" && slotAsk.frame.hasAttribute("data-chat-ask")) {
+          var askedCard = slotAsk.frame;
+          closeSlot();
+          try { askedCard.dispatchEvent(new CustomEvent("pi-dispatch-confirmed", { detail: { action: slotAction } })); } catch (e) { /* the card keeps its button; the change is made */ }
+        }
         else if (typeof b.requestId === "string" && /^sb-[0-9a-f]{32}$/.test(b.requestId) && typeof b.host === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(b.host)) location.assign("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));
         else location.reload();
         return;
@@ -2386,6 +2392,9 @@ ${FIT_JS}
       if (mine === slotGen) slotSays("The console could not be reached, so nothing was previewed or changed.");
     });
   }
+  // Issue #1191: the fleet chat's card for a proposal opens the console's own preview, anchored at the card, which names
+  // its conversation in data-asked-by; a second ask replaces an open one, since a person pressed it.
+  if (typeof window !== "undefined" && window) window.piDispatchAsk = function (card, action, body) { askAction(card, action, body, true); };
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("message", function (e) {
       var frame = askFrameOf(e && e.source);
@@ -3087,6 +3096,19 @@ ${FIT_JS}
   }
   var historyUi = null;
   function legacyHistory() { return (${historyBrowser.toString()})({ document: document, location: location, history: history, fetch: typeof fetch === "function" ? fetch : null, render: function (markup) { swapPanel(document.getElementById("p-timeline"), markup); }, zooms: ${JSON.stringify(TIMELINE_ZOOMS)}, time: (${timelineLocalTime.toString()}), localTimes: localTimes, personHeader: PERSON_HEADER, person: pagePerson, onAuth: function () { probe(); } }); }
+  // Issue #1191: the fleet chat's page loads its own script, the AI SDK's chat state over the console's chat routes.
+  if (page === "chat") {
+    var chatPanel = document.querySelector("#p-chat [data-chat-seed]");
+    if (chatPanel) {
+      var chatJs = document.createElement("script"); chatJs.src = "/static/chat.js";
+      chatJs.onload = function () {
+        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-chat-list") }); }
+        catch (e) { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat could not start in this browser; reload the page."; said.hidden = false; } }
+      };
+      chatJs.onerror = function () { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat's script could not load; reload the page."; said.hidden = false; } };
+      document.head.appendChild(chatJs);
+    }
+  }
   if (page === "overview") {
     var timelinePanel = document.getElementById("p-timeline");
     if (timelinePanel && timelinePanel.querySelector("[data-timeline-seed]") && typeof ResizeObserver === "function") {

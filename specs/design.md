@@ -22598,7 +22598,7 @@ read the row as invalid).
 
 ## DES-FLEET-CHAT
 
-- **Status**: LANDED in part (2026-12-04, #1191): the runner's side, the worker's and the console's chat API.
+- **Status**: LANDED in part (2026-12-04, #1191): the runner's side, the worker's, the console's chat API and its page.
   `REQ-FLEET-CHAT` says what lands next.
 - **The engine, in the runner's process.** The fleet chat is a resident whose one command, `/fleet-chat`, is built into
   the job image (`image/runner/src/fleet-chat.mjs`), loaded as an inline extension factory only where the worker sets
@@ -22662,6 +22662,16 @@ read the row as invalid).
   answer is polled from Valkey by the console's one held client rather than a blocking read per page, so a page left
   open holds no Valkey connection; the finished message is kept by the console, so a page closed mid-answer still finds
   it in the conversation. A key-shaped message is held back by the worker's own redactor before anything is sent.
+- **The page** (LANDED 2026-12-04, `INT-CONSOLE-CHAT-API` The page). The AI SDK's own chat state, `AbstractChat` over its
+  `DefaultChatTransport`, runs in the browser from a bundle the console serves itself (as the timeline's), so the parts
+  a model streams are assembled by the library that streams them; the console only draws them, from one module of plain
+  values both the page's HTML and the bundle use, so a kept conversation and a streaming answer read the same. Each
+  message's node is kept while the message reads the same, so a card a person is confirming is not drawn away under
+  them, and a card confirmed is remembered by its message and tool call. A proposal's card reuses the console's own ask
+  (#1192's `askAction`), so the preview, the ticket and the confirm are the console's, in the person's session; a
+  confirm the console answers tells the card instead of reloading the page. Rejected: the AI SDK's React parts (a
+  framework for one page); a hand-written stream reader (it would assemble tool and reasoning parts by its own rules);
+  the AI SDK's tool approval (the write must run in the person's session, not the resident's).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
@@ -22945,6 +22955,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the chat page) | **`DES-FLEET-CHAT` AMENDED**: the page (the AI SDK's chat state in a bundle the console serves, one module of values for both renderers, kept nodes and remembered cards, the console's own ask for a proposal). |
 | 2026-12-04 (#1191, the console's chat API) | **`DES-FLEET-CHAT` AMENDED**: the console's side (the fleet chat's own role reaching its two routes alone, the outside-text rule judged by the console, proposals confirmed in the person's session, answers polled by the console's held client and kept by the console, key-shaped messages held back). |
 | 2026-12-04 (#1191, the worker) | **`DES-FLEET-CHAT` AMENDED**: the worker's side (the relay on the console's host, the token made after the run and held by the worker, kept until the console learns its role, the stderr split). Rejected: handing the token to the container. **`DES-RESIDENT-SUPERVISOR` AMENDED**, its seams: `chat`, attached once the fleet chat's container runs, its token withdrawn at the head of that slot's stops only (`isChat`). **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (isChat, withdrawFirst, the attach after the run); worker/src/start.mjs -> residentPreStart (`console-not-local`), the supervisor's `chat`. |
 | 2026-12-04 (#1191, the runner) | **NEW `DES-FLEET-CHAT`**, LANDED in part: the harness in the runner's process under its meter (measured on pi 1.8.0: counted, capped and model-listed before the provider; pi-in-pi works), the stdin frames and stderr records as its channel (rejected: a socket mount, the file relay), no token in the container, the console's setup frame, the just-bash sandbox with read tools only (rejected: a no-shell sandbox), one turn at a time, conversations as resume state in `/state`, exact pins. Rejected: the agent in the console process; a runner mode of its own. **Code evidence**: image/runner/src/fleet-chat.mjs; image/runner/run-job.mjs. |

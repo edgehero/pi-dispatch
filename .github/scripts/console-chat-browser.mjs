@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+/**
+ * The fleet chat's page (issue #1191) in a real browser, under the console's real security headers and its CSP
+ * (`script-src 'self'`, no eval): the console's own script loads the chat's bundle (`/static/chat.js`, the AI SDK's
+ * `AbstractChat` over its `DefaultChatTransport`), which sends a message and draws the answer as it streams.
+ *
+ *   node .github/scripts/console-chat-browser.mjs [--require]
+ *
+ * A server on 127.0.0.1 plays the console: `/chat` is the real page (the operator's new conversation, drawn by the page
+ * table, `CHAT_DRAW`), the console's real stylesheet and script, and the chat's real bundle. Its `POST /api/chat`
+ * answers the AI SDK UI message stream the console sends (`chat-api.mjs`): the turn, the relay's `data-queued`, a text
+ * and a tool call whose answer is a proposal; a second message is refused as a held key, as the console refuses one.
+ * The card's Review asks `resident-resume`'s preview with the conversation's ask header, and Confirm's answer closes the
+ * slot and tells the card, which posts its note. It fails unless:
+ *   - no CSP violation and no page error is reported, and the bundle ran (`window.piDispatchChat`);
+ *   - the first message's request is `{ "text": ... }` alone (the console keeps the conversation), and the next carries
+ *     the conversation the first part named;
+ *   - the log draws the person's bubble, the streamed text, the tool's row waiting and the card;
+ *   - Review asks the preview with `x-pi-dispatch-asked-by: chat=<conv>`, Confirm is armed a second later, and its
+ *     answer leaves the card saying it was confirmed and posts the note, with no reload;
+ *   - the refused message leaves the log, and the page says why.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
+import { CHAT_SCRIPT } from "../../admin/src/console/chat-assets.generated.mjs";
+import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
+import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
+import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
+import { CONSOLE_SCRIPT } from "../../admin/src/console/script.mjs";
+import { CONSOLE_CSS } from "../../admin/src/console/style.mjs";
+import { CHAT_DRAW } from "../../admin/test/helpers/chat-goldens.mjs";
+
+const CONV = "c9e1d2c3b4a5f6e7d8c9";
+const TURN = "t0a1b2c3d4e5f6a7b8c9";
+const ANSWER = [
+	{ type: "data-turn", data: { turn: TURN, conv: CONV }, transient: true },
+	{ type: "data-queued", data: { ahead: 0 }, transient: true },
+	{ type: "start", messageId: "m1" },
+	{ type: "start-step" },
+	{ type: "text-start", id: "x1" },
+	{ type: "text-delta", id: "x1", delta: "Two runs park. " },
+	{ type: "text-delta", id: "x1", delta: "labeler waits for your confirm." },
+	{ type: "text-end", id: "x1" },
+	{ type: "tool-input-available", toolCallId: "call_1", toolName: "dispatch_resident_resume", input: { name: "labeler" } },
+	{ type: "tool-output-available", toolCallId: "call_1", output: { kind: "proposal", action: "resident-resume", body: { name: "labeler" }, why: "this action needs the person's confirm" } },
+	{ type: "finish-step" },
+	{ type: "finish" },
+];
+
+async function listen(handler) {
+	const requests = [];
+	const server = createServer((req, res) => {
+		const chunks = [];
+		req.on("data", (c) => chunks.push(c));
+		req.on("end", () => {
+			const body = Buffer.concat(chunks).toString("utf8");
+			requests.push({ method: req.method, path: req.url, body, asked: req.headers[ASKED_BY_HEADER] ?? null });
+			handler(req, res, body);
+		});
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	return { origin: `http://127.0.0.1:${server.address().port}`, requests, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_ACTIONS !== "true" } = {}) {
+	const work = mkdtempSync(join(tmpdir(), "pd-chat-browser-"));
+	const children = new Set();
+	let server;
+	let browser;
+	let tab;
+	try {
+		const page = String(await CHAT_DRAW["chat-new.operator"]());
+		let sent = 0;
+		server = await listen((req, res, body) => {
+			const url = new URL(req.url, "http://127.0.0.1");
+			applySecurityHeaders(res);
+			const json = (status, value) => {
+				res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+				res.end(JSON.stringify(value));
+			};
+			if (url.pathname === "/chat") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				return res.end(page);
+			}
+			if (url.pathname === "/static/console.css") {
+				res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
+				return res.end(CONSOLE_CSS);
+			}
+			if (url.pathname === "/static/console.js") {
+				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+				return res.end(CONSOLE_SCRIPT);
+			}
+			if (url.pathname === "/static/chat.js") {
+				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+				return res.end(CHAT_SCRIPT);
+			}
+			if (url.pathname === "/api/chat" && req.method === "POST") {
+				sent += 1;
+				if (sent > 1) return json(400, { error: "That looked like a key or a token, so the console did not send it. Use the key form on Connections.", state: "held" });
+				res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
+				let i = 0;
+				const next = () => {
+					if (i < ANSWER.length) {
+						res.write(`data: ${JSON.stringify(ANSWER[i++])}\n\n`);
+						setTimeout(next, 40);
+					} else res.end("data: [DONE]\n\n");
+				};
+				return next();
+			}
+			if (url.pathname === "/api/chat/conversations") return json(200, { conversations: [{ id: CONV, title: "how many park?", at: Date.now(), outsideSince: null }] });
+			if (url.pathname === "/api/chat/note" && req.method === "POST") return json(200, { ok: true });
+			if (url.pathname === "/api/act/resident-resume/preview" && req.method === "POST") {
+				return json(200, { ticket: "tk-1", action: "resident-resume", html: String(previewBarHtml({ title: "Resume resident labeler", lines: ["Asked by the fleet chat, in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
+			}
+			if (url.pathname === "/api/act/resident-resume/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Resumed.</p>" });
+			res.writeHead(404);
+			res.end();
+		});
+		mkdirSync(join(work, "browser"));
+		browser = await openChrome({ chrome, work: join(work, "browser"), children, env: { HOME: process.env.HOME }, extraArgs: chromeLaunchArgs({ sandbox }), resolverRules: "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", captureStderr: true });
+		tab = await browser.openTarget();
+		await tab.send("Page.enable");
+		await tab.send("Runtime.enable");
+		// Every CSP violation and page error, written down before the page's own scripts run.
+		await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: 'window.__seen = []; addEventListener("securitypolicyviolation", (e) => window.__seen.push("csp " + e.violatedDirective + " " + e.blockedURI + " at " + e.sourceFile + ":" + e.lineNumber + ":" + e.columnNumber)); addEventListener("error", (e) => window.__seen.push("error " + e.message));' });
+		const evaluate = async (expression) => (await tab.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.value;
+		const until = async (expression, what, ms = 8000) => {
+			const end = Date.now() + ms;
+			while (Date.now() < end) {
+				if (await evaluate(expression)) return;
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+			const state = await evaluate(`JSON.stringify({ seen: window.__seen, slot: (document.querySelector("[data-confirm]") || {}).outerHTML || null, card: (document.querySelector("#p-chat .fc-card") || {}).outerHTML || null, status: (document.querySelector("[data-chat-status]") || {}).textContent || null, slotText: (document.getElementById("${"confirm-slot"}") || document.querySelector("[data-slot]") || {}).innerText || null })`);
+			console.error("requests:", JSON.stringify(server.requests.map((r) => `${r.method} ${r.path}`)));
+			throw new Error(`timed out waiting for ${what}: ${state}`);
+		};
+		const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "page load");
+		loaded.catch(() => {});
+		await tab.send("Page.navigate", { url: `${server.origin}/chat` });
+		await loaded;
+		await until("typeof window.piDispatchChat === 'function'", "the chat's bundle");
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		// The first message.
+		await evaluate(`(() => { const box = document.querySelector("#p-chat textarea"); box.value = "how many park?"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`!!document.querySelector("#p-chat [data-chat-review]")`, "the proposal's card");
+		const first = server.requests.find((r) => r.path === "/api/chat");
+		assert.deepEqual(JSON.parse(first.body), { text: "how many park?" }, "the first message is its text alone");
+		const log = await evaluate(`document.querySelector("[data-chat-log]").innerText`);
+		for (const said of ["how many park?", "Two runs park. labeler waits for your confirm.", "Resume a resident", "waiting", "Asked by the fleet chat", "Review and confirm"]) assert.ok(log.includes(said), `the log shows ${JSON.stringify(said)}: ${log}`);
+		assert.equal(await evaluate(`location.pathname + location.search`), `/chat?conv=${CONV}`, "the address names the conversation the first part named");
+		// Review, then Confirm a second later: the console's own preview, asked by the conversation.
+		await evaluate(`document.querySelector("#p-chat [data-chat-review]").click()`);
+		await until(`!!document.querySelector("[data-confirm]") && !document.querySelector("[data-confirm]").disabled`, "Confirm armed");
+		assert.equal(server.requests.find((r) => r.path === "/api/act/resident-resume/preview")?.asked, `chat=${CONV}`, "the preview is asked with the conversation's header");
+		await evaluate(`document.querySelector("[data-confirm]").click()`);
+		await until(`(document.querySelector("#p-chat [data-chat-confirmed]") || {}).textContent === "Confirmed in your session."`, "the card told");
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		const note = server.requests.find((r) => r.path === "/api/chat/note");
+		assert.deepEqual(JSON.parse(note?.body ?? "null"), { conv: CONV, text: "You confirmed resident-resume labeler." }, "the card posts its note");
+		// A refused message: it leaves the log, and the page says why.
+		await evaluate(`(() => { const box = document.querySelector("#p-chat textarea"); box.value = "ghp_abcdefghijklmnop1234"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`!document.querySelector("[data-chat-status]").hidden`, "the refusal said");
+		const status = await evaluate(`document.querySelector("[data-chat-status]").textContent`);
+		assert.match(status, /looked like a key or a token/);
+		const second = server.requests.filter((r) => r.path === "/api/chat")[1];
+		assert.deepEqual(JSON.parse(second.body), { text: "ghp_abcdefghijklmnop1234", conv: CONV }, "the next message names its conversation");
+		assert.ok(!(await evaluate(`document.querySelector("[data-chat-log]").innerText`)).includes("ghp_"), "the refused message left the log");
+		assert.equal(await evaluate(`location.pathname`), "/chat", "no reload");
+		const seen = await evaluate("window.__seen");
+		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
+		return { ok: true, requests: server.requests.map((r) => `${r.method} ${r.path}`) };
+	} finally {
+		if (tab) await tab.close().catch(() => {});
+		if (browser) {
+			await browser.close();
+			browser.removeSingleton();
+		}
+		for (const child of children) child.kill("SIGKILL");
+		await server?.close();
+		rmSync(work, { recursive: true, force: true });
+	}
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	const chrome = findChrome();
+	if (!chrome?.path) {
+		if (process.argv.includes("--require")) throw new Error("Chrome is required");
+		console.log("SKIP: Chrome is unavailable");
+	} else console.log(JSON.stringify(await checkChatBrowser({ chrome: chrome.path })));
+}

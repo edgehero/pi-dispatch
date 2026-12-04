@@ -32,7 +32,8 @@ import { fileViewsFixture, noSnapshotFleet, outagePaths, RUNS_PAGE_IN_OUTAGE } f
  */
 
 const NOW = Date.UTC(2026, 10, 23, 12, 0, 0);
-const OP = { role: "operator" };
+// Issue #1191: and the person, whose fleet chat conversations the chat page reads.
+const OP = { role: "operator", person: "alice" };
 const D = PAGE_DEADLINE_MS;
 const G = PAGE_VIEW_GRACE_MS;
 const iso = (ago) => new Date(NOW - ago).toISOString();
@@ -106,6 +107,10 @@ const READS = {
   "fleet.residentLivingPage": ["valkey", () => ({ read: { head: { tone: "ok", summary: "s", updatedAt: iso(60_000) }, readAt: iso(30_000), refusal: null, page: { version: 1, updatedAt: iso(60_000), tone: "ok", summary: "s", blocks: [{ type: "table", title: "Runs", columns: ["Run"], rows: [[{ job: "gh-7" }]] }] } }, questions: null })],
   // Issue #1162: its pages, from the host that keeps them, over the artifacts channel, handed the page's deadline.
   "fleet.residentPages": ["bound", () => ({ state: "none", host: "build3" })],
+  // Issue #1191: the fleet chat's page, from the console's chat service over its held client.
+  "fleetChat.state": ["valkey", () => ({ running: true, state: "running", name: "fleet-chat" })],
+  "fleetChat.conversations": ["valkey", () => [{ id: "c0123456789abcdef", title: "why did gh-1 park?", at: NOW, outsideSince: null }]],
+  "fleetChat.conversation": ["valkey", () => ({ id: "c0123456789abcdef", title: "why did gh-1 park?", outsideSince: null, messages: [] })],
 };
 const kindOf = (name) => READS[name][0];
 
@@ -251,6 +256,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     triggerEditor: read("triggerEditor"),
     pricedModels: () => [],
     devices: () => ({ devices: [] }),
+    fleetChat: { state: read("fleetChat.state"), conversations: read("fleetChat.conversations"), conversation: read("fleetChat.conversation") },
     setupGranted: () => false,
     selfHost: () => "build3",
     killSwitchPlan: () => ({ disagreement: null, refused: null }),
@@ -323,6 +329,7 @@ const CASES = [
   // Its pages are asked at once: the query names the host, so nothing of the resident's own files is waited for.
   { page: "artifact", qs: "resident=triage&name=decisions.html&host=build3", label: "a resident's page", starts: { "fleet.residentPages": [0] } },
   { page: "artifact", qs: "id=gh-1&name=report.html", label: "a run's file" },
+  { page: "chat", qs: "conv=c0123456789abcdef", label: "a conversation" },
 ];
 const queryOf = (c) => {
   const parsed = parsePageQuery(c.page, new URLSearchParams(c.qs ?? ""));
@@ -647,6 +654,8 @@ test("each load has its own deadline: a second one, and a live one, start with t
  */
 const STARTS = {
   // What needs nothing from another read of the load.
+  // Issue #1191: the fleet chat page's three reads, together.
+  "fleetChat.state": [0], "fleetChat.conversations": [0], "fleetChat.conversation": [0],
   "fleet.snapshot": [0], "fleet.parkedCount": [0], "fleet.transcriptMeta": [0], "fleet.inbox": [0], "fleet.runById": [0], "fleet.runsPage": [0], "fleet.runsWindow": [0],
   hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0], "fleet.residentLivingPage": [0],
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.

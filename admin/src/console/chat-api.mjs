@@ -198,6 +198,12 @@ export async function postChatStop(ctx) {
   return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true });
 }
 
+export async function postChatNote(ctx) {
+  if (noChat(ctx)) return;
+  const out = await ctx.deps.chat.note({ person: ctx.session.name, conv: ctx.body?.conv, text: ctx.body?.text });
+  return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true });
+}
+
 export async function getChatConversations(ctx) {
   if (noChat(ctx)) return;
   return sendJson(ctx.res, 200, { conversations: await ctx.deps.chat.conversations(ctx.session.name) });
@@ -218,6 +224,7 @@ export const CHAT_ROUTES = Object.freeze([
   // write (Origin, JSON), no write. A write the fleet chat asks for is refused there by the console's own switch.
   { method: "POST", path: "/api/chat", auth: "operator", write: false, readJson: true, handler: postChat },
   { method: "POST", path: "/api/chat/stop", auth: "operator", write: false, readJson: true, handler: postChatStop },
+  { method: "POST", path: "/api/chat/note", auth: "operator", write: false, readJson: true, handler: postChatNote },
   { method: "GET", path: "/api/chat/conversations", auth: "operator", write: false, handler: getChatConversations },
   { method: "GET", path: "/api/chat/conversation", auth: "operator", write: false, handler: getChatConversation },
 ]);

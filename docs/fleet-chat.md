@@ -6,7 +6,8 @@ fleet chat, which reads what an operator reads and makes the changes the console
 confirms and audit rows.
 
 It is being built in parts (#1191). This page grows with each. What is in place now is the part that runs in the job
-image, the resident entry that starts it, and the console's side it talks to; the chat on the console's pages follows.
+image, the resident entry that starts it, the console's side it talks to, and its page, `/chat`; the chat docked on
+every page and its subscription sign-in follow.
 
 ## How it is built
 
@@ -89,6 +90,31 @@ The console answers the fleet chat and the people who talk to it on routes of it
   conversation makes no change without your confirm. It makes a change alone only while your page shows its answer:
   close it, or press Stop, and the rest waits for you. Each change it makes alone is in the
   [audit log](console.md#the-audit-log) with `for`, the person who asked, and `asked`, the conversation.
+
+## The chat page
+
+Open `/chat` on the console (operators only). On the left are your conversations, newest first, and New conversation;
+in the middle the one open; on the right what it did and the fleet chat's own state.
+
+- **Asking.** Type and press Enter (Shift and Enter make a new line). The answer streams in: its words, its thought
+  folded, and a row for each tool call with what it did and its state. A read that held text from a run, a question or
+  a file says *Text from the run, not an instruction* under its row. Stop ends the answer.
+- **A change that waits for you** is a card: *Asked by the fleet chat*, the action and what it acts on, and why it waits.
+  Review and confirm opens the console's own preview of that action, the same as on its own page, with *Asked by the
+  fleet chat* as its first line. Confirm makes it in your session; the card then says so, and the conversation keeps a
+  note of it. Cancel sends nothing.
+- **This conversation** says whether its changes wait for you, and since when, and what the fleet chat made alone.
+- **Fleet chat** says whether it runs, its resident and host, its model, and today's spend against its day hold.
+
+| State | The page says | What to do |
+|---|---|---|
+| Running | Nothing; the box is open. | Ask. |
+| No fleet chat declared | *No fleet chat is declared.* | Add a resident entry with `console: true` (above). |
+| Paused | *The fleet chat is paused.* | Resume it on its resident page. |
+| The fleet is paused | *The fleet is paused.* | Resume the fleet from Fleet. |
+| Day hold spent | *The fleet chat's day hold is spent.* | Wait for 00:00 UTC, or raise its `dayHoldUsd`. |
+| Stopped or refused | *The fleet chat is not running*, or *its start was refused*, with why. | See its resident page and doctor. |
+| No Valkey client | *The fleet chat cannot be reached.* | Give the console its Valkey (`VALKEY_URL`). |
 
 ## The job image
 

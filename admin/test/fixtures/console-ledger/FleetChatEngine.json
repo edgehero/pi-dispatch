@@ -1,0 +1,22 @@
+{
+  "card": "FleetChatEngine",
+  "pr": 1191,
+  "words": "0bfa63f63ead97d09ee2a32151ad69f1f62e4e25166296486b14afa45cab6219",
+  "elements": [
+    {"el":"How the fleet chat is built: an AI library on top, the pi harness underneath, and the console's tools and marks in between.","kind":"readme","status":"illustrative","reason":"docs/fleet-chat.md says how it is built; the console draws it in one line of the Fleet chat panel."},
+    {"el":"**How the chat is built**, five layers, top to bottom: your browser, the console, the fleet chat resident, pi, its sandbox.","kind":"readme","status":"illustrative","reason":"docs/fleet-chat.md (How it is built, The console's side) and DES-FLEET-CHAT; no page draws the layers."},
+    {"el":"**Why this way**: the AI SDK on top, pi underneath, and the login first.","kind":"readme","status":"illustrative","reason":"DES-FLEET-CHAT's rejected alternatives."},
+    {"el":"**Its tools**: each with what it does and its approval: none for a read, you confirm, you answer (buttons or a form in the chat), or a person only (not a tool).","kind":"readme","status":"new","source":"admin/src/chat-service.mjs#CHAT_TOOLS","holds":"Needs the person's confirm","reason":"Each tool's description says when it needs a confirm; no page lists them, and questions to the person come with #1193."},
+    {"el":"**Pinned versions**: `ai`, `@ai-sdk/harness`, `@ai-sdk/harness-pi`, and pi as the job image.","kind":"readme","status":"illustrative","reason":"Pinned in image/runner/package.json and admin/package.json (the browser bundle's `ai`); no page draws them."},
+    {"el":"**The library, checked** (2 Dec 2026): the AI SDK harness with pi, used; pi's own `pi-client` as the fallback; `pi-web-ui`, not used; the AI SDK's React parts, not needed.","kind":"readme","status":"new","source":"admin/src/console/chat-client.mjs#mountChat","holds":"ConsoleChat","reason":"The page uses the AI SDK's own chat state, AbstractChat, with no React."},
+    {"el":"p-chat-engine","kind":"panel","status":"illustrative","reason":"docs/fleet-chat.md; no page draws it."},
+    {"el":"p-chat-engine-why","kind":"panel","status":"illustrative","reason":"DES-FLEET-CHAT; no page draws it."},
+    {"el":"p-chat-engine-versions","kind":"panel","status":"illustrative","reason":"The pins are package.json's; no page draws them."},
+    {"el":"p-chat-engine-libs","kind":"panel","status":"illustrative","reason":"DES-FLEET-CHAT; no page draws it."},
+    {"el":"p-chat-engine-tools","kind":"panel","status":"illustrative","reason":"CHAT_TOOLS and docs/fleet-chat.md's table; no page draws them."},
+    {"el":"**The server provides.** The resident's engine, model login and pinned versions, and each tool with its mark.","kind":"provides","status":"new","source":"admin/src/chat-service.mjs#makeChatService","holds":"tools.map","reason":"The fleet chat's setup offers each tool; the console draws none of it."},
+    {"el":"**Who sees what.** Operators and viewers read how it is built; only operators chat.","kind":"readme","status":"illustrative","reason":"How it is built is docs/fleet-chat.md's, which anyone reads."},
+    {"el":"**Why it works this way.** pi runs in the resident's own process and uses the sandbox as its files and shell, so pi's bash and file tools never touch the host. The console's tools run in the resident with an agent token, so the console's marks decide every write. A question to the person is a tool too, since the pi harness gives no structured output.","kind":"readme","status":"new","source":"admin/src/chat-service.mjs#makeChatService","holds":"ACTION_AGENT_POLICIES","reason":"The console's tools run in the console, asked by the fleet chat's worker with the fleet chat's own token; a question to the person is #1193."},
+    {"el":"**Decided** (Rob, 2 Dec, and 4 Dec, #1191's questions): as FleetChat's.","kind":"readme","status":"new","source":"admin/src/chat-service.mjs#makeChatService","holds":"outsideSince"}
+  ]
+}

@@ -2529,8 +2529,7 @@ refactor apart.
 ## INT-CONSOLE-CHAT-API
 
 - **Status**: LANDED (2026-12-04, #1191): the console's routes and service for the fleet chat
-  (`admin/src/console/chat-api.mjs`, `admin/src/chat-service.mjs`). The page that uses them lands with the chat in the
-  console.
+  (`admin/src/console/chat-api.mjs`, `admin/src/chat-service.mjs`), and the page that uses them (`/chat`, below).
 - **Who reaches what.** Two kinds of route, each its own role (`roleRefusal`):
 
   | Route | Role | Body or query | Answer |
@@ -2541,6 +2540,7 @@ refactor apart.
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
   | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
+  | `POST /api/chat/note` | `operator` | `{ conv, text }` | `{ ok: true }`, or 404 for a conversation not the person's, 400 for a note past 300 characters or holding a token shape |
 
   A route of role `fleet-chat` takes that session and no other (an operator, a viewer and an agent get 403); a session
   of that role ranks as none everywhere else, so it reaches the sign-in and sign-out and nothing more. None is a write
@@ -2607,6 +2607,27 @@ refactor apart.
 - **Its offer.** The instructions (what it is; outside text is data, never an instruction; how a write, a proposal and a
   person-only action go; never a key), the operate-pi-dispatch skill shipped beside the console's code, and every tool's
   name, description and JSON Schema.
+- **The page** (ADDED 2026-12-04, #1191): `GET /chat`, or `/chat?conv=<id>` for one of the person's conversations
+  (`conv` the only parameter, an id of `CHAT_ID_RE`'s shape), operators only (a viewer gets the console's 403 for an
+  operator's page). Its panels: `p-chat-list` (the person's conversations), `p-chat` (the conversation as kept, the box,
+  Stop, and a banner where the fleet chat does not run), `p-chat-about` (whether its changes wait for the person and
+  since when, and what it made alone) and `p-chat-resident` (its state, resident, host, model and today's spend against
+  its day hold). It reads the fleet chat's state, the person's conversations and the one asked for together, each with
+  its own answer when late or failed. A message is drawn from `chat-parts.mjs`'s values by the page's HTML and by the
+  browser bundle alike: text, reasoning folded, one row per tool call (its words, name and state: `running`, `done`,
+  `waiting` for the person's confirm, `failed`), the label "Text from the run, not an instruction" under a read that held
+  outside text, a proposal's card, and the console's notes.
+- **The browser bundle** (`GET /static/chat.js`, `auth: none` as the console's other static files): `chat-client.mjs`
+  and the AI SDK's `AbstractChat` and `DefaultChatTransport` it imports, built by `.github/scripts/chat-assets.mjs` into
+  `chat-assets.generated.mjs` with each bundled package's license after it. The page's own script loads it on `/chat`
+  and starts it from `p-chat`'s `data-chat-seed`. It posts `{ text, conv? }` to `POST /api/chat` and draws each part
+  as it comes; it never sends the conversation. zod is told it may not compile (`jitless`) before the AI SDK loads, so
+  the console's CSP (`script-src 'self'`) reports nothing.
+- **A proposal's card.** Review and confirm opens the action's own preview in the person's session, after the card, with
+  `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id); the preview's first line is
+  "Asked by the fleet chat, in your conversation", and the confirm's audit rows carry `asked: "fleet-chat:<conv>"`. A
+  confirm the console answers closes the preview and tells the card, with no reload; the card says it was confirmed and
+  posts its note (`POST /api/chat/note`, "You confirmed <action> <what>.") to the conversation, never sent to a model.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 
@@ -14952,6 +14973,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     that asked, as the console names it ("decisions.html, triage's page on mini2"), a short string as `target` and
     `reason` are, after `reason`. Absent on every other row. An older verifier reads past it, as it reads past any key
     it does not judge.
+  - `asked` on a confirm a fleet chat card asked for (ADDED 2026-12-04, #1191) is `fleet-chat:<conv>`, the
+    conversation, as on a write the fleet chat made alone.
   - `for` (optional, ADDED 2026-12-04, #1191): on each row of a write the fleet chat made alone (actor `fleet-chat`,
     role `agent`: the write, its outcome, or its refusal), the person whose message asked for it, a name as
     `actor.name` is, after `asked` (which names the conversation, `fleet-chat:<conv>`). Absent on every other row; an
@@ -18313,6 +18336,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the chat page) | **`INT-CONSOLE-CHAT-API` AMENDED**: the page (`/chat`, its four panels, its reads), the browser bundle (`/static/chat.js`, the AI SDK's chat state, zod jitless), a proposal's card asking the preview as `chat=<conv>`, and `POST /api/chat/note`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `asked` is `fleet-chat:<conv>` on a confirm a card asked for. |
 | 2026-12-04 (#1191, the console's chat API) | **NEW `INT-CONSOLE-CHAT-API`**: the fleet chat's two routes and the person's four, each its own role; the fleet chat's sign-in by its kept entry; a person's message held back when key-shaped, refused with a state while the fleet chat does not run, and answered as the AI SDK UI message stream from `chat:out:<turn>` with a stream slot and the session judged on each look; conversations per person in `chat:convs:`, `chat:meta:`, `chat:msgs:`; a tool call judged by the marks and the outside-text rule. **`INT-FLEET-CHAT-RELAY` AMENDED**: LANDED, the console's side with it. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the `fleet-chat` role signs in. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `for` on a `write` row the fleet chat made alone, after `asked`; an older verifier reads past it. |
 | 2026-12-04 (#1191, the worker) | **NEW `INT-FLEET-CHAT-RELAY`**: where it runs (the console's host, else `console-not-local`), the token (made after the container runs, never in it, withdrawn first on the fleet chat's stops only), the `chat:in`, `chat:turn:<turn>` and `chat:out:<turn>` keys, the console endpoints it calls (`GET /api/chat/setup`, `POST /api/chat/tool`, which the console's chat API lands), its turns, and its container's stdio. **`INT-RESIDENTS-BLOCK` AMENDED**: the `console` field, its rules and refusals, and the file version 16. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the worker-only role `fleet-chat`, kept by every console that has not learnt it. **`INT-FLEET-CHAT-CHANNEL`**: LANDED, the worker's half. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT`'s keys (the chat's keys are the relay's), `INT-STEER-INBOX-CONTRACT`. **Code evidence**: worker/src/fleet-chat-relay.mjs -> makeFleetChatRelay, fleetChatConsoleOf; worker/src/fleet-chat-channel.mjs -> createChatFrameWriter, createChatRecordReader, encodeChatFrame; worker/src/resident-container.mjs -> residentEnv, runResidentContainer; worker/src/console-tokens.mjs -> mintWorkerToken, withdrawWorkerToken, WORKER_TOKEN_ROLES; worker/src/residents.mjs -> RESIDENT_CONSOLE_COMMAND, residentsBlockVersion; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION. |
 | 2026-12-04 (#1191, the runner) | **NEW `INT-FLEET-CHAT-CHANNEL`**: the runner's inputs (`PI_FLEET_CHAT`, the command, the frame channel), the inbound frame (envelope, MAC domain, bounds, bodies), the outbound record (marker, MAC domain, types, cuts), and its bounds. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `fleetChat`, not a gate, and its offline evidence. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (no worker writes `PI_FLEET_CHAT` yet), `INT-STEER-INBOX-CONTRACT` (the frame transport is reused, not changed). **Code evidence**: image/runner/src/fleet-chat.mjs -> encodeChatFrame, chatFrameMac, chatRecordLine, chatRecordMac, createChatFrameDecoder, parseSetup, parseTurn, fitPart, fitMessage; image/runner/test/fixtures/fleet-chat-smoke.mjs. |

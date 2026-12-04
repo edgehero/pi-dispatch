@@ -1,6 +1,7 @@
 import { getTimeline } from "./history-api.mjs";
 import { getLifecycleFeed } from "./lifecycle-api.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "./timeline-assets.generated.mjs";
+import { CHAT_SCRIPT } from "./chat-assets.generated.mjs";
 /**
  * The console's HTTP server: the route table and the one dispatcher every request goes through (issue #640,
  * DES-OPERATOR-CONSOLE, REQ-CONSOLE-SECURITY).
@@ -913,7 +914,7 @@ function pageHandler(name) {
       return redirect(ctx.res, `/insights/breakdown?${ctx.searchParams.toString()}`);
     }
     const { pages, pageDeps, config } = ctx.deps;
-    const data = await pages.loadPageData(name, parsed.query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly) });
+    const data = await pages.loadPageData(name, parsed.query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
     ctx.flash = ctx.req.method === "GET" && data?.readFailed !== true ? ctx.deps.sessions.takeFlash?.(ctx.session.id) ?? null : null;
     // Issue #849: the offer is taken by a page drawn for a person (never a HEAD) on a transport where remembering would be allowed.
     const offer = ctx.req.method === "GET" && ctx.deps.sessions.takeOffer?.(ctx.session.id, REMEMBER_FRESH_MS) === true && rememberableHere(ctx.deps, ctx.req);
@@ -1203,6 +1204,10 @@ export const ROUTES = Object.freeze([
   { method: "GET", path: "/static/console.css", auth: "none", write: false, anyHost: true, handler: (ctx) => {
     ctx.res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
     ctx.res.end(CONSOLE_CSS);
+  } },
+  // Issue #1191: the fleet chat's browser bytes, loaded by the chat page's own script.
+  { method: "GET", path: "/static/chat.js", auth: "none", write: false, anyHost: true, handler: (ctx) => {
+    ctx.res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }); ctx.res.end(CHAT_SCRIPT);
   } },
   ...[["js", TIMELINE_SCRIPT, "text/javascript"], ["css", TIMELINE_CSS, "text/css"]].map(([ext, body, mime]) => ({ method: "GET", path: "/static/timeline." + ext, auth: "none", write: false, anyHost: true, handler: (ctx) => {
     ctx.res.writeHead(200, { "content-type": mime + "; charset=utf-8" }); ctx.res.end(body);

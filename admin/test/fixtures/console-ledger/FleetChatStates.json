@@ -1,0 +1,22 @@
+{
+  "card": "FleetChatStates",
+  "pr": 1191,
+  "words": "e749942e3bead1db90f6b27f961a75d09488372b5545fb19242513171ed4f6d0",
+  "elements": [
+    {"el":"The fleet chat as a resident with the console side, its states, what it never does, and who may chat.","kind":"readme","status":"new","panel":"p-chat-resident","source":"admin/src/console/panels/chat.mjs#chatResident","holds":"run as the resident","golden":["panels/chat.operator"],"shows":"An AI SDK HarnessAgent with pi under it, run as the resident"},
+    {"el":"**As a resident.** Its chip as on Overview's Residents card and the Residents tab, then one line each: what it runs on, the console side, what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.","kind":"readme","status":"new","panel":"p-chat-resident","source":"admin/src/console/panels/chat.mjs#chatResident","holds":"ui.chip","golden":["panels/chat.operator"],"shows":"Running","reason":"Its state, resident, host, model and day hold; what it never holds and reaches are docs/fleet-chat.md's."},
+    {"el":"**Fleet paused.** The banner the chat page shows when the fleet switch stopped it.","kind":"readme","status":"new","panel":"p-chat","source":"admin/src/console/panels/chat.mjs#chatStateBanner","holds":"The fleet is paused","golden":["panels/chat-fleet-paused.operator"],"shows":"The fleet is paused"},
+    {"el":"**What it never does**, one line each.","kind":"readme","status":"illustrative","reason":"docs/fleet-chat.md and REQ-FLEET-CHAT list them; the page draws no list."},
+    {"el":"**Who may chat**: operators; viewers get no chat; an agent token is refused.","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#PAGES","holds":"\"chat\":{\"path\":\"/chat\",\"auth\":\"operator\"","golden":["panels/chat.viewer"],"shows":"This page is for operators"},
+    {"el":"**How the fleet chat reads**: running, fleet paused, day hold spent, stopped, starting, entry refused, no model login yet, and a login that expired.","kind":"readme","status":"new","panel":"p-chat","source":"admin/src/console/panels/chat.mjs#chatStateBanner","holds":"The fleet chat's day hold is spent","golden":["panels/chat-spent.operator"],"shows":"day hold is spent","reason":"No model login yet and a login that expired come with the subscription sign-in, #1191's pull request for the fleet chat's entry; starting reads as stopped."},
+    {"el":"p-chat-as-resident","kind":"panel","status":"new","as":"p-chat-resident","source":"admin/src/console/panels/chat.mjs#chatResident","golden":["panels/chat.operator","panels/chat-none.operator"]},
+    {"el":"p-chat-paused","kind":"panel","status":"new","as":"p-chat","source":"admin/src/console/panels/chat.mjs#chatConversation","golden":["panels/chat-fleet-paused.operator"]},
+    {"el":"p-chat-never","kind":"panel","status":"illustrative","reason":"docs/fleet-chat.md; the page draws no panel of it."},
+    {"el":"p-chat-who","kind":"panel","status":"illustrative","reason":"The page's own refusal says it to a viewer; no panel."},
+    {"el":"p-chat-states","kind":"panel","status":"illustrative","reason":"Each state is a banner in the conversation's panel (p-chat), one golden each."},
+    {"el":"**The server provides.** The resident's entry and status as for any resident, plus its side and whether its console token is current; the fleet switch; the loader's refusal for an entry that pairs the console side with a forge token.","kind":"provides","status":"new","source":"admin/src/chat-service.mjs#fleetChatState","holds":"console === true","reason":"Whether its token is current is not read by the console; the loader's refusal is the triggers file's (INT-RESIDENTS-BLOCK)."},
+    {"el":"**Why it works this way.** A resident holds one kind of credential. The console side is a third kind, so the fleet chat never holds a forge token or a key that jobs use, and the loader refuses an entry that tries.","kind":"readme","status":"real","source":"worker/src/residents.mjs#RESIDENT_CONSOLE_COMMAND","holds":"/fleet-chat"},
+    {"el":"**Decided** (Rob, 2 Dec, and 4 Dec, #1191's questions): as FleetChat's.","kind":"readme","status":"new","source":"admin/src/chat-service.mjs#makeChatService","holds":"outsideSince"},
+    {"el":"**Fixture note.** The fleet chat resident, its host, model, day hold and the times are sample data.","kind":"sample","status":"illustrative","reason":"Sample values from helpers/chat-goldens.mjs."}
+  ]
+}
