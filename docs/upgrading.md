@@ -525,6 +525,16 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: doctor reads an OpenRouter key's budget, and Models says whether each pool candidate can run (#1108)
+
+Doctor now reads, on every run, the budget of each `OPENROUTER_API_KEY` the worker holds for a random pool candidate:
+one request to `https://openrouter.ai/api/v1/key`, which costs nothing, straight from the host. It is the one request
+doctor makes off the host by default. A host that cannot reach openrouter.ai gets a warning that the read failed. The
+doctor record (`doctor:h:<host>`) keeps its version 1 and gains an optional `keyRead` on the check `models.key-read`;
+an earlier console reads past it, and an earlier doctor publishes none, which Models reads as "no free key read yet".
+Models moves its random pools into their own card, with a check line per candidate. Upgrade the worker and the console
+together to see the lines; either alone changes nothing that runs. No key, store or job changes.
+
 ### 5.5.2
 
 #### A kept page inside the console, its scripts sealed, its buttons, and pins (#1192)

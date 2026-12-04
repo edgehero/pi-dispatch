@@ -15,7 +15,9 @@ executed, and no archive file is written to the checkout. Both downloads and dec
 
 ## Doctor lifecycle checks
 
-Doctor does no lifecycle network requests by default. To opt in, create `model-proposals.json` in the
+Doctor does no lifecycle network requests by default (its one default request off the host is the free read of an
+OpenRouter key's budget, see [model failover](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them)).
+To opt in, create `model-proposals.json` in the
 deployment folder:
 
 ```json

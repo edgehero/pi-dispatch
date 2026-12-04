@@ -85,6 +85,7 @@
     "./model-observation": "./src/model-observation.mjs",
     "./model-cooldowns": "./src/model-cooldowns.mjs",
     "./model-proposal-protocol": "./src/model-proposal-protocol.mjs",
+    "./model-pool-checks": "./src/model-pool-checks.mjs",
     "./model-ref": "./src/model-ref.mjs",
     "./model-failover-protocol": "./src/model-failover-protocol.mjs",
     "./model-failover": "./src/model-failover.mjs",

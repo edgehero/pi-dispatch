@@ -138,6 +138,8 @@ import { readResidents } from "./resident-state.mjs";
 import { jobDataVersionFor } from "./job-data-version.mjs";
 import { secretBundleChecks, secretFileChecks } from "./doctor-bundles.mjs";
 import { doctorModelProposalChecks } from "./doctor-model-proposals.mjs";
+import { poolKeyReadChecks } from "./doctor-pool-checks.mjs";
+import { readOpenRouterKey } from "./model-pool-checks.mjs";
 
 /**
  * How long `doctor --secrets` waits for one bundle resolver (issue #704): doctor's own 30 s capture bound, not the
@@ -4424,6 +4426,15 @@ export async function collectChecks(shellVars, seams) {
 		checks.push(...mixedBillingPoolChecks(subjects, { verdictOf: (subjectProvider) => subscriptionChecks.get(subjectProvider) }));
 		checks.push(...weightedPoolChecks(subjects, { verdictOf: (subjectProvider) => subscriptionChecks.get(subjectProvider) }));
 		checks.push(...notionalCapChecks(subjects, { verdictOf: (subjectProvider) => subscriptionChecks.get(subjectProvider) }));
+		// Issue #1108: a random candidate whose provider answers a free key read (OpenRouter's `GET /api/v1/key`), read with
+		// the worker's own key on every run, one read per key variable, so a spent budget or a refused key is said before a
+		// run draws the candidate. Each check is `models.key-read` (`-2` and on for a second key), and carries the read.
+		checks.push(...(await poolKeyReadChecks(subjects, {
+			candidatesOf: (name) => (typeof oracle?.providerKeyCandidates === "function" ? oracle.providerKeyCandidates(name) : []),
+			forwardEnv: (env.PI_FORWARD_ENV ?? "").split(",").map((name) => name.trim()).filter((name) => name !== ""),
+			keyOf: (name) => service.extra([name]).env[name],
+			read: seams.readProviderKey ?? defaultReadProviderKey,
+		})).map((check) => ({ ...check, id: "models.key-read" })));
 		const catalog = await (seams.modelCatalog ?? defaultModelCatalog)();
 		if (catalog) {
 			const overlayDir = typeof env.PI_GLOBAL_PI_DIR === "string" && env.PI_GLOBAL_PI_DIR !== "" ? resolve(cwd, env.PI_GLOBAL_PI_DIR) : null;
@@ -7487,6 +7498,22 @@ export async function notionalChatgptChecks(env, { connections } = {}) {
 		checks.push({ ok: true, label: `ChatGPT connection ${id} sets no extraUsageCreditMicros, so its calls are notional: they leave the job cost cap and every dollar window. If the account has purchased credits, set extraUsageCreditMicros on this connection in the auth connections file to keep its calls counted` });
 	}
 	return checks;
+}
+
+/** Set by the test helper (test/helpers/doctor.mjs): the free key read leaves this host, so no test may reach it. */
+let defaultProviderKeyReadForbidden = false;
+export function forbidDefaultProviderKeyRead() {
+	defaultProviderKeyReadForbidden = true;
+}
+
+/**
+ * The free key read's default (issue #1108): OpenRouter's, the one provider with one (`readOpenRouterKey`, which never
+ * throws and never answers with the key). Null for any other provider: no read was made.
+ */
+export async function defaultReadProviderKey(provider, key) {
+	if (defaultProviderKeyReadForbidden) throw Object.assign(new Error("doctor reached its real provider key read in a test: pass readProviderKey"), { [FORBIDDEN_READ]: true });
+	if (provider !== "openrouter") return null;
+	return readOpenRouterKey({ key });
 }
 
 /** Set by the test helper (test/helpers/doctor.mjs), `forbidDefaultCapacityRead`'s twin for the quota reserve's read. */

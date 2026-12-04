@@ -3,7 +3,7 @@
 // DEVELOPER'S real Valkey on 127.0.0.1:6379, so a governed split there turned a hundred unrelated tests red. Here the
 // seam defaults to "no split"; a test that wants one passes its own `readAppliedSplit`. A bolt in doctor.test.mjs
 // refuses a test file that imports `runDoctor` or `collectChecks` from the source module instead of from here.
-import { collectChecks as realCollectChecks, forbidDefaultCapacityRead, forbidDefaultDollarWindowRead, forbidDefaultSubscriptionQuotaRead, runDoctor as realRunDoctor } from "../../src/doctor.mjs";
+import { collectChecks as realCollectChecks, forbidDefaultCapacityRead, forbidDefaultDollarWindowRead, forbidDefaultProviderKeyRead, forbidDefaultSubscriptionQuotaRead, runDoctor as realRunDoctor } from "../../src/doctor.mjs";
 
 const NO_SPLIT = async () => null;
 // Issue #596, phase 3: the size suggestions read run records, and the default reader reads the logs directory the
@@ -34,6 +34,8 @@ export const NO_OLDER_STATE = async () => [];
 // without the seam. Here it defaults to "could not be read"; a test that wants a reading passes its own, and the default
 // read is refused.
 forbidDefaultSubscriptionQuotaRead();
+// Issue #1108: the free key read leaves this host (openrouter.ai); a test that wants one passes `readProviderKey`.
+forbidDefaultProviderKeyRead();
 export const NO_SUBSCRIPTION_QUOTA = async () => null;
 const QUIET = { readDollarRecords: NO_DOLLAR_RECORDS, readDollarCounters: NO_DOLLAR_COUNTERS, olderStateFindings: NO_OLDER_STATE, readSubscriptionQuota: NO_SUBSCRIPTION_QUOTA };
 // Issue #1060: what else doctor sends to the deployment's Valkey, which for a test is the address its doctor env's
@@ -51,7 +53,9 @@ export const NO_HOSTS = async () => ({ hosts: [] });
 export const NO_DOLLAR_KEYS = async () => false;
 export const NO_COOLDOWNS = async () => [];
 export const NO_PUBLISH = async () => {};
-const NO_VALKEY = { probeValkey: VALKEY_ANSWERS, readHosts: NO_HOSTS, dollarKeysExist: NO_DOLLAR_KEYS, readModelCooldowns: NO_COOLDOWNS, readAppliedSplit: NO_SPLIT };
+/** No free key read is made (issue #1108): the seam answers null, which adds no `models.key-read` line. */
+export const NO_KEY_READ = async () => null;
+const NO_VALKEY = { probeValkey: VALKEY_ANSWERS, readHosts: NO_HOSTS, dollarKeysExist: NO_DOLLAR_KEYS, readModelCooldowns: NO_COOLDOWNS, readAppliedSplit: NO_SPLIT, readProviderKey: NO_KEY_READ };
 // Issue #1113: the VM memory line compares the daemon's memory with this host's, `os.totalmem()` without the seam, which
 // is the DEVELOPER'S machine: a test that injects a darwin platform and a daemon's memory would warn on one machine and
 // not on another. Here it defaults to unknown, which says nothing; a test that wants the line passes its own.

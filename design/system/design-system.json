@@ -17,7 +17,7 @@
   },
   "lastChange": {
     "by": "Rob",
-    "at": "2026-12-04T08:35:00Z",
-    "note": "TriggerDetail draws each refused job in Before you change it as the edit preview words it (#1135)."
+    "at": "2026-12-04T09:06:00Z",
+    "note": "ModelsScreen draws its random pools in a card of their own, each candidate with its check line (#1108)."
   }
 }

@@ -15,6 +15,9 @@ import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { resolveConfiguredModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "@edgehero/pi-dispatch/model-observation";
 import { readModelCooldowns } from "@edgehero/pi-dispatch/model-cooldowns";
 import { modelProposalOf } from "@edgehero/pi-dispatch/model-proposal-protocol";
+import { CANNOT_RUN_STATES, keyReadOf, poolCheckLine, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
+import { apiKeyVariable, declaredKeyName } from "@edgehero/pi-dispatch/provider-key";
+import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
@@ -129,7 +132,7 @@ function authoredRefs(entry, deployment, envList) {
 }
 
 /** Caller-supplied clock and I/O facts. No policy oracle here can authorize a run. */
-export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], deployment = {}, envList = null, overlay = null, overlayUnknown = false, configUnknown = false, configProblem = null, cooldowns = [], records = [], sourceRecords = [], snapshot, windows = [], coverage = {}, now, status: statusFn = failoverModelStatus, resolveFolder } = {}) {
+export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], deployment = {}, envList = null, forwardEnv = [], overlay = null, overlayUnknown = false, configUnknown = false, configProblem = null, cooldowns = [], records = [], sourceRecords = [], snapshot, windows = [], coverage = {}, now, status: statusFn = failoverModelStatus, resolveFolder } = {}) {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("modelsViewOf requires the caller's clock");
   const statuses = new Map();
   const status = ref => {
@@ -181,14 +184,30 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   });
   // Issue #996: a weighted pool says so, and each of its candidates carries its share of the whole pool in whole percent (the doctor's
   // rule); a pool without weights keeps exactly its keys.
+  const hostRows = (snapshot?.doctor?.hosts ?? []).slice(0, MODELS_LIMITS.hosts);
+  // Issue #1108: each host's free key reads (`models.key-read`), for each pool candidate's check line, with the host, when
+  // it read and whether that record is stale by its own doctor interval.
+  const keyReads = hostRows.flatMap(host => (host.checks ?? []).flatMap(check => {
+    const read = keyReadOf(check.keyRead);
+    return read ? [{ ...read, host: host.name, at: integer(host.at), stale: doctorStale(host) }] : [];
+  }));
+  const poolCheckOf = (entry, ref) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads });
   const randomPools = entries.flatMap((entry, index) => {
     if (entry?.run?.modelSelection == null || modelSelectionProblem(entry.run.modelSelection) !== null) return [];
     const shares = entry.run.modelSelection.weights === undefined ? null : new Map(modelSelectionShares(entry.run.modelSelection).map(row => [row.ref, row.share]));
-    return [{ index, number: index + 1, ...(shares ? { weighted: true } : {}),
-      candidates: entry.run.modelSelection.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16).map(ref => ({ ref, state: models.find(model => model.ref === ref)?.state ?? "unknown", ...(shares ? { share: shares.get(ref) } : {}) })),
+    return [{ index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}),
+      candidates: entry.run.modelSelection.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16).map(ref => ({ ref, state: models.find(model => model.ref === ref)?.state ?? "unknown", ...(shares ? { share: shares.get(ref) } : {}), check: poolCheckOf(entry, ref) })),
     }];
   });
-  const hostRows = (snapshot?.doctor?.hosts ?? []).slice(0, MODELS_LIMITS.hosts);
+  // One banner per candidate that cannot run, naming every pool it sits in (the ModelPoolChecks card's).
+  const cannotRun = new Map();
+  for (const pool of randomPools) for (const candidate of pool.candidates) {
+    if (!CANNOT_RUN_STATES.includes(candidate.check.state)) continue;
+    const row = cannotRun.get(candidate.ref) ?? { kind: "pool-cannot-run", reason: candidate.check.state, ref: candidate.ref, text: candidate.check.text, index: pool.index, triggers: [] };
+    row.triggers.push({ index: pool.index });
+    cannotRun.set(candidate.ref, row);
+  }
+  banners.unshift(...cannotRun.values());
   const proposals = hostRows.flatMap(host => (host.checks ?? []).flatMap(check => {
     const proposal = modelProposalOf(check.proposal);
     if (!proposal) return [];
@@ -222,6 +241,25 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, recentRandom, cooldowns: observedCooldowns, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
     canaries: canariesOf(retained, roles, deployment, now, sourceRecords), waiting, recentFallbacks,
     coverage: { complete: false, partial: true, records: retained.length, days: MODELS_LIMITS.days, truncated: dedup.size > MODELS_LIMITS.records || coverage.truncated === true, notes } };
+}
+
+/**
+ * One pool candidate's check line (issue #1108, `poolCheckLine`, doctor's words): where its key comes from on a job (the
+ * trigger's `run.secrets` by the pickup's own rule, `declaredKeyName` with the generated key table, else the worker's own
+ * variable), each host's free read of that variable, and the job cap a run of that trigger holds. Where hosts read it
+ * differently, the worst current line is shown, with its host; a stale record speaks only where no current one does.
+ */
+const TONE_RANK = Object.freeze({ failed: 3, attention: 2, ok: 1, idle: 0 });
+function poolCheck({ entry, ref, deployment, forwardEnv, keyReads }) {
+  const { provider } = splitModelEntry(ref);
+  const declared = declaredKeyName({ provider, secrets: entry.run.secrets, secretFiles: entry.run.secretFiles }, { forwardEnv, candidatesOf: providerKeyNames });
+  const name = declared ?? apiKeyVariable(providerKeyNames(provider));
+  const keySource = declared ? { kind: "run-secrets", name } : name ? { kind: "worker", name } : { kind: "none" };
+  let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
+  const reads = keyReads.filter(read => read.provider === provider && read.key === name);
+  const lines = (reads.length ? reads : [null]).map(keyRead => ({ ...poolCheckLine({ provider, keySource, keyRead, capMicros }), host: keyRead?.host ?? null }));
+  const rank = line => (line.state === "old-result" ? -1 : TONE_RANK[line.tone] ?? 0);
+  return lines.reduce((worst, line) => (rank(line) > rank(worst) ? line : worst));
 }
 
 /**
@@ -363,7 +401,8 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   finally { if (owned) client?.disconnect?.(); }
   const windows = specs.map(spec => ({ ...spec, counterMicros: counters?.get(spec.key) ?? null }));
   const subscriptionAuth = await readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now });
-  return { subscriptionAuth, ...modelsViewOf({ entries, modelRoles, projects, deployment, envList, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) }) };
+  const forwardEnv = String(env.PI_FORWARD_ENV ?? "").split(",").map(name => name.trim()).filter(name => name !== "");
+  return { subscriptionAuth, ...modelsViewOf({ entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) }) };
 }
 
 /**
@@ -379,11 +418,11 @@ export function modelsForAgent(view) {
   const next = value => ({ kind: ["direct", "candidate", "waiting", "unknown"].includes(value?.kind) ? value.kind : "unknown", model: model(value?.model), reason: ["pickup-checks-remain", "cooldowns-unavailable", "model-policy-unavailable", "model-cooldown", "model-failover-no-candidate"].includes(value?.reason) ? value.reason : null });
   const trigger = row => ({ index: integer(row?.index), number: integer(row?.number), project: safeId(row?.project), scope: safeId(row?.scope), flow: safeId(row?.flow), projectUnknown: row?.projectUnknown === true, model: model(row?.model), fallbackModels: (row?.fallbackModels ?? []).map(model).filter(Boolean) });
   const modelReason = reason => ["model-unknown", "model-not-allowed", "model-unpriced", "catalog-unavailable"].includes(reason) ? reason : null;
-  const bannerReasons = { "role-conflict": ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid"], "radius-cost-cap": ["cost-cap"], "configuration-unavailable": ["model-roles-invalid"], "catalog-unavailable": ["model-unknown"], "cooldowns-unavailable": ["model-cooldown"] };
+  const bannerReasons = { "role-conflict": ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid"], "radius-cost-cap": ["cost-cap"], "configuration-unavailable": ["model-roles-invalid"], "catalog-unavailable": ["model-unknown"], "cooldowns-unavailable": ["model-cooldown"], "pool-cannot-run": [...CANNOT_RUN_STATES] };
 
   return { subscriptionAuth: subscriptionAuthForAgent(view?.subscriptionAuth), scopes: (view?.scopes ?? []).filter(scope => safeId(scope)), state: view?.state === "ready" ? "ready" : "unreadable", partial: view?.partial !== false, now: integer(view?.now),
     // `share` (issue #996): a weighted pool's candidate's share of the whole pool in whole percent, null in a pool without weights.
-    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null })) })),
+    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
     recentRandom: (view?.recentRandom ?? []).slice(0, 20).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelWhy: ["random", "random-subscription-limit"].includes(row.modelWhy) ? row.modelWhy : null })),
     roles: (view?.roles ?? []).map(row => ({ scope: safeId(row.scope), role: roleValid(row.role) ? row.role : null, model: model(row.model),
       fallbackModels: (row.fallbackModels ?? []).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null, skipped: item.skipped === true })),
@@ -404,6 +443,6 @@ export function modelsForAgent(view) {
     waitingIncomplete: view?.waitingUnread !== true && waitingMarksFloor(view?.waitingMarks ?? null),
     ...(view?.waitingUnread !== true && view?.waitingMarks ? { waitingMarks: (({ byQueue: _perQueue, ...marks }) => marks)(waitingMarksOf(view.waitingMarks, { max: MODELS_LIMITS.waits })) } : {}),
     recentFallbacks: (view?.recentFallbacks ?? []).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelRole: roleValid(row.modelRole) ? row.modelRole : null, modelWhy: MODEL_WHY.includes(row.modelWhy) ? row.modelWhy : null, providerFailure: providerFailureOf(row.providerFailure) })),
-    banners: (view?.banners ?? []).map(row => ({ kind: Object.hasOwn(bannerReasons, row.kind) ? row.kind : "unknown", reason: Object.hasOwn(bannerReasons, row.kind) && bannerReasons[row.kind].includes(row.reason) ? row.reason : null, index: integer(row.index), project: safeId(row.project), projectUnknown: row.projectUnknown === true })),
+    banners: (view?.banners ?? []).map(row => ({ kind: Object.hasOwn(bannerReasons, row.kind) ? row.kind : "unknown", reason: Object.hasOwn(bannerReasons, row.kind) && bannerReasons[row.kind].includes(row.reason) ? row.reason : null, index: integer(row.index), project: safeId(row.project), projectUnknown: row.projectUnknown === true, ...(row.kind === "pool-cannot-run" ? { ref: model(row.ref) } : {}) })),
     coverage: { complete: false, partial: true, records: integer(view?.coverage?.records), days: MODELS_LIMITS.days, truncated: view?.coverage?.truncated === true } };
 }

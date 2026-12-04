@@ -288,14 +288,26 @@ def models_page():
       <p class="md-foot"><a class="link" href="/#p-waitlists">2 jobs wait on model cooldown, model window or subscription quota</a>: <a class="link code" href="/#p-waitlists">gh-77c1</a>, <a class="link code" href="/#p-waitlists">gh-80e1</a>.</p><p class="md-note"><a class="link code" href="/run?id=gh-c41f">gh-c41f</a> ran on fallback openai/gpt-5 because the primary was cooling down.</p>"""
     cooling = card("Cooling down", cool, sub="configured models only", id_="p-cooldowns")
     inuse = '<ul class="md-ms"><li class="md-m"><span class="md-m__t"><span class="code">anthropic/claude-sonnet-5-5</span><small>anthropic, priced. $32.46 of $80.00 this week</small></span>' + badge('attention', 'Cooling down') + '</li><li class="md-m"><span class="md-m__t"><span class="code">openai/gpt-5</span><small>openai, priced. Deployment windows also apply</small></span>' + badge('ok', 'Configured') + '</li></ul>'
-    inuse = '<h3>Random model pools</h3><p class="md-foot">A new run chooses one eligible candidate with equal probability. This page shows the pool and observed blockers; it never predicts the next model. Credentials, subscription limits, egress, dollar windows and endpoint room are checked at pickup. An unknown limit is not proof of room.</p><ul class="md-ms"><li><a class="link" href="/config/trigger?index=2">Row 3</a><ul class="md-windows"><li><span class="code">anthropic/claude-haiku-4-5</span> · Not known</li><li><span class="code">openai/gpt-5</span> · No observed price or model-window blocker</li></ul></li></ul>' + inuse
+    def pool_row(model, tone, icon, text, how, note):
+        mark = f' class="row--{tone}"' if tone in ("failed", "attention") else ""
+        return (f'<tr{mark}><td data-l="Candidate"><span class="code">{model}</span><small class="md-scope">{note}</small></td>'
+                f'<td data-l="Check"><span class="md-check tone-{tone}">{ic(icon)}<span>{text}</span></span></td>'
+                f'<td data-l="How it was checked"><span class="md-how">{how}</span></td></tr>')
+    pool_rows = (pool_row("anthropic/claude-haiku-4-5", "idle", "info", "Not checked: anthropic has no free read", "anthropic has no free read. A paid check makes one call.", "Not known")
+                 + pool_row("openrouter/deepseek/deepseek-chat", "ok", "done", "Can run: the workspace budget has $37.60 of $50.00 left, resets 1 Nov, 00:00 UTC", "Free key read by doctor on mini1, 15:27 UTC.", "No observed price or model-window blocker"))
+    pools = card("Random model pools", '<p class="md-foot">Each candidate is checked before a run draws it. Where the provider has a free read, doctor makes it on every run with the worker\'s own key. Otherwise a candidate stays Not checked.</p>'
+                 '<div class="md-pool"><div class="md-pool__h"><a class="link" href="#">Row 3</a><span class="muted">flow</span><b>triage</b><span class="muted">· random, 2 candidates</span></div>'
+                 '<div class="tbl-wrap"><table class="tbl tbl--stack"><caption class="sr">Row 3 pool candidates</caption><thead><tr><th>Candidate</th><th>Check</th><th>How it was checked</th></tr></thead><tbody>' + pool_rows + '</tbody></table></div></div>'
+                 '<p class="md-foot">A new run chooses one eligible candidate with equal probability. This page shows the pool and observed blockers; it never predicts the next model. Credentials, subscription limits, egress, dollar windows and endpoint room are checked at pickup. An unknown limit is not proof of room.</p>'
+                 '<p class="md-foot">A check tells you; it never takes a candidate out of the pool, which only the triggers file changes. A run that draws a candidate that cannot run still ends after one call, and the pool skips it while it cools down.</p>',
+                 sub="checked before a run draws them", id_="p-model-pools")
     models = card("Models in use", inuse, sub="configured models and observed limits", id_="p-models")
     canary = f"""<div class="md-prop"><p class="md-prop__t">Doctor on <b>mini1</b>: a newer model is available for planner.</p><p class="card__sub">Retained canary for planner, fix flow. Partial history is labelled; these are observations, not a recommendation.</p>
       <div class="tbl-wrap"><table class="tbl tbl--stack md-can"><caption class="sr">Retained canary against source runs</caption><thead><tr><th>Observed metric</th><th>Source models</th><th>Candidate</th></tr></thead><tbody><tr><td data-l="Observed metric">Cost per run</td><td data-l="Source runs">$0.19</td><td data-l="Candidate">$0.06</td></tr><tr><td data-l="Observed metric">Completed</td><td data-l="Source runs">3 of 3</td><td data-l="Candidate">2 of 3</td></tr><tr><td data-l="Observed metric">Turns, average</td><td data-l="Source runs">9.4</td><td data-l="Candidate">11.2</td></tr><tr><td data-l="Observed metric">Tokens, average</td><td data-l="Source runs">118,400</td><td data-l="Candidate">131,900</td></tr></tbody></table></div>
       <p class="md-foot">Source and candidate rows link to their run pages. <a class="link" href="/insights/breakdown?whatif=anthropic%2Fclaude-haiku-5-5&flow=fix">What if</a></p><p>{btn("Adopt for planner", "primary")}</p><p class="md-foot">Adopt fills the role form. Choose its scope explicitly, review the exact diff and confirm. Nothing runs now.</p>
       <div class="cmd"><code>pi-dispatch canary --role planner --model anthropic/claude-haiku-5-5 --flow fix --cap-usd &lt;cap-usd&gt; --count 1</code></div><p class="md-foot">Replace &lt;cap-usd&gt; with the new experiment total dollar cap. Run on the host with a first-party Anthropic or OpenAI model on local Docker. Its deployment lease holds every other start. One flow, at most 10 runs.</p></div>"""
     proposals = card("Proposals and canaries", canary, sub="doctor checks per host, retained run comparisons", id_="p-proposals")
-    inner = problems + '<div class="cols models-layout"><div class="stack">' + roles + '</div><div class="stack">' + cooling + models + '</div></div>' + subscription_quota_card() + proposals
+    inner = problems + '<div class="cols models-layout"><div class="stack">' + roles + pools + '</div><div class="stack">' + cooling + models + '</div></div>' + subscription_quota_card() + proposals
     return shell("Models", inner, "Models", sub="Which model each role runs, what it falls back to, and what is cooling down.", end='<span class="card__sub">Drawn at 15:39 UTC, not live</span>' + btn("Reload", "ghost", "rerun", sm=False), live="off").replace("\n  \n", "\n\n")
 
 MODELS_CSS = SUBSCRIPTION_AUTH_CSS + SUBSCRIPTION_REFERENCE_CSS + """
@@ -304,6 +316,17 @@ MODELS_CSS = SUBSCRIPTION_AUTH_CSS + SUBSCRIPTION_REFERENCE_CSS + """
 .md-edit .input { width: 100%; min-width: 0; }
 .md-grow { flex: 1; min-width: min(220px, 100%); }
 .models-layout { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+.md-pool { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); min-width: 0; }
+.md-pool__h { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 14px; }
+.md-check { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--tone-ink); font-weight: 600; line-height: 18px; }
+.md-check .ic { margin-top: 2px; flex: none; }
+.md-check > span { min-width: 0; overflow-wrap: anywhere; }
+.md-how { font-size: 12.5px; line-height: 18px; color: var(--ink-muted); overflow-wrap: anywhere; }
+#p-model-pools .code { white-space: normal; overflow-wrap: anywhere; }
+#p-model-pools .tbl { table-layout: fixed; width: 100%; }
+#p-model-pools th:nth-child(1) { width: 38%; }
+#p-model-pools th:nth-child(2) { width: 30%; }
+#p-model-pools .tbl td { vertical-align: top; overflow-wrap: anywhere; }
 .md-foot { margin-top: 12px; color: var(--ink-muted); font-size: 13px; }
 #p-roles .code, #p-cooldowns .code, #p-models .code { white-space: normal; overflow-wrap: anywhere; }
 #p-roles td small { display: block; color: var(--ink-muted); }
@@ -445,12 +468,12 @@ READMES = {
 - **Model roles.** Default roles, then project overrides, with the primary, ordered fallbacks, skipped unpriced fallbacks, linked trigger row numbers and flows. Role names are free, with at most sixteen per scope. Phone tables stack each field across the full card width with its label on a separate line. Repository-agent declarations are not readable here.
 - **Edit a role.** An operator reviews modelRoles in the triggers file, the exact diff, affected trigger rows, a confirm and an inverse undo. Nothing runs now; recovery keeps its model. Removing an override reveals a default where one exists.
 - **Cooling down.** Configured models show kind and UTC end only. Roles with no fallback still start on their primary. The first candidate is ordered by price and cooldown only; credentials, egress, dollar windows and endpoint availability still decide pickup; waiters and recent fallback runs are linked.
-- **Random model pools.** The reviewed trigger pool and observed blockers are shown, with no predicted next candidate and no random draw on read. Recent records link the actual chosen model and subscription-limit reselection reason. Unknown subscription availability stays unknown. A waiting job shows its earliest observed reset, or Reset time unknown; the worker polling instant is separate.
+- **Random model pools** (`p-model-pools`, #1108). Each reviewed pool in its own table, each candidate with its check line: whether it can run, by the free read of its key's budget that doctor makes where the provider has one (ModelPoolChecks), or Not checked. The reviewed trigger pool and observed blockers are shown, with no predicted next candidate and no random draw on read. Recent records link the actual chosen model and subscription-limit reselection reason. Unknown subscription availability stays unknown. A waiting job shows its earliest observed reset, or Reset time unknown; the worker polling instant is separate.
 - **Models in use.** Primary, fallback and trigger models show provider, failover price status, applicable dollar windows, spend, cap and state, including a trigger-policy refusal. Unknown amounts are not zero.
 - **Subscription quota.** Safe account observations show freshness, chosen five-hour and seven-day monitoring focus, resets and extra usage separately from deployment dollar caps. Available and unknown account observations follow that focus; known exhausted windows always remain visible and still apply at pickup. Scoped and other provider window types remain visible because they have no selectable policy token. Unknown and stale quota never imply zero usage or a usable account. Only a writable operator gets host-terminal usage or explicit trial commands.
 - **Proposals and canaries.** Doctor labels per host and comparisons rebuilt from retained candidate and source records show cost per run, completion, turns and tokens with coverage. Adopt fills the form with explicit scope selection. Run more is a host command for one flow and at most ten runs, warning that its deployment lease holds every other start.
 
-**Panels.** `p-model-problems`, `p-roles`, `p-cooldowns`, `p-models`, `p-subscription-quota`, `p-proposals`.
+**Panels.** `p-model-problems`, `p-roles`, `p-model-pools`, `p-cooldowns`, `p-models`, `p-subscription-quota`, `p-proposals`.
 
 **The server provides.**
 - The triggers-file role map and effective trigger associations, with source availability.

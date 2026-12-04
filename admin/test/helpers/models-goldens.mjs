@@ -2,6 +2,38 @@ import { consoleSubscriptionFixture } from "./subscription-auth-fixture.mjs";
 /** #773 exceptional states use production page renderers, with an injected clock and operational facts. */
 import { renderPage } from "../../src/console/pages.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
+import { poolCheckLine } from "@edgehero/pi-dispatch/model-pool-checks";
+/** Issue #1108: a hand-drawn pool's candidates take the check line the view gives a candidate nobody has checked. */
+const unchecked = (pools) => pools.map((pool) => ({ ...pool, candidates: pool.candidates.map((c) => ({ ...c, check: c.check ?? { ...poolCheckLine({ provider: c.ref.split("/")[0], keySource: { kind: "worker" } }), host: null } })) }));
+const worker = { kind: "worker", name: "OPENROUTER_API_KEY" };
+const read = (over = {}) => ({ provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 12_400_000, remainingMicros: 37_600_000, resetsAt: Date.UTC(2026, 10, 1), host: "mini1", at: NOW - 12 * 60_000, stale: false, ...over });
+const line = (input) => ({ ...poolCheckLine(input), host: input.keyRead?.host ?? input.paid?.host ?? null });
+/** The ModelPoolChecks card's two pools: row 3 as on ModelsScreen, row 6 holding the OpenRouter candidate whose workspace budget is spent. */
+export function poolCheckPools() {
+  const spent = line({ provider: "openrouter", keySource: worker, keyRead: read({ spendMicros: 50_000_000, remainingMicros: 0 }) });
+  return {
+    pools: [
+      { index: 2, number: 3, flow: "triage", candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "available", check: line({ provider: "anthropic", keySource: { kind: "worker" } }) }, { ref: "openrouter/qwen/qwen3-coder", state: "available", check: line({ provider: "openrouter", keySource: worker, keyRead: read() }) }] },
+      { index: 5, number: 6, flow: "deliver", candidates: [{ ref: "anthropic/claude-opus-5-5", state: "available", check: line({ provider: "anthropic", keySource: { kind: "worker" } }) }, { ref: "openrouter/deepseek/deepseek-chat", state: "available", check: spent }] },
+    ],
+    banner: { kind: "pool-cannot-run", reason: "budget-spent", ref: "openrouter/deepseek/deepseek-chat", text: spent.text, index: 5, triggers: [{ index: 5 }] },
+  };
+}
+/** Every state a check line takes, one candidate each (the card's How a check line reads). */
+export function poolCheckStates() {
+  const paidAt = NOW - 2 * 3_600_000;
+  return [{ index: 7, number: 8, flow: "survey", candidates: [
+    ["openrouter/a/can-run", line({ provider: "openrouter", keySource: worker, keyRead: read(), capMicros: 2_000_000 })],
+    ["openrouter/b/little-room", line({ provider: "openrouter", keySource: worker, keyRead: read({ spendMicros: 48_800_000, remainingMicros: 1_200_000 }), capMicros: 2_000_000 })],
+    ["openrouter/c/budget-spent", line({ provider: "openrouter", keySource: worker, keyRead: read({ spendMicros: 50_000_000, remainingMicros: 0 }) })],
+    ["openrouter/d/key-refused", line({ provider: "openrouter", keySource: worker, keyRead: read({ state: "key-refused" }) })],
+    ["openai/gpt-5", line({ provider: "openai", keySource: { kind: "worker" }, paid: { answered: true, at: paidAt, host: "mini1", costMicros: 400, stale: false } })],
+    ["google/gemini-2.5-flash", line({ provider: "google", keySource: { kind: "worker" }, paid: { answered: false, reason: "provider-auth-refused", at: paidAt, host: "mini1", costMicros: 0, stale: false } })],
+    ["anthropic/claude-haiku-4-5", line({ provider: "anthropic", keySource: { kind: "worker" } })],
+    ["openrouter/e/run-secrets", line({ provider: "openrouter", keySource: { kind: "run-secrets", name: "OPENROUTER_API_KEY" } })],
+    ["openrouter/f/old-result", line({ provider: "openrouter", keySource: worker, keyRead: read({ stale: true, at: NOW - 3 * 24 * 3_600_000 }) })],
+  ].map(([ref, check]) => ({ ref, state: "available", check })) }];
+}
 export function consoleModelsFixture(now) {
   if (!Number.isFinite(now)) throw new TypeError("consoleModelsFixture needs its injected clock");
   const primary = "anthropic/claude-sonnet-4-5", fallback = "openai/gpt-5";
@@ -33,10 +65,15 @@ export const MODELS_DRAW = Object.freeze({
   "models-subscription-unknown.viewer": () => draw({ role: "viewer", change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].quota = null; }); } }),
   // Issue #1046: a ChatGPT connection reads no usage, so the card offers no usage refresh and says how its quota is known.
   "models-subscription-chatgpt.operator": () => draw({ change: m => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { Object.assign(v.connections[0], { id: "chatgpt-main", provider: "openai", adapter: "openai-chatgpt" }); Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null }); v.connections[0].quota.windows = [{ id: "provider-error", window: "other", scope: "quota", usedPercent: null, resetAt: null, state: "exhausted" }]; }); } }),
-  "models-random.operator": () => draw({ change: m => { m.randomPools = [{ index: 2, number: 3, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "unknown" }, { ref: "openai/gpt-5", state: "cooling-down" }] }]; m.recentRandom = [{ jobId: "gh-random-initial", provider: "anthropic", model: "claude-haiku-4-5", modelWhy: "random" }, { jobId: "gh-random", provider: "openai", model: "gpt-5", modelWhy: "random-subscription-limit" }]; } }),
+  "models-random.operator": () => draw({ change: m => { m.randomPools = unchecked([{ index: 2, number: 3, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "unknown" }, { ref: "openai/gpt-5", state: "cooling-down" }] }]); m.recentRandom = [{ jobId: "gh-random-initial", provider: "anthropic", model: "claude-haiku-4-5", modelWhy: "random" }, { jobId: "gh-random", provider: "openai", model: "gpt-5", modelWhy: "random-subscription-limit" }]; } }),
   // Issue #996: a weighted pool beside one without weights, each weighted candidate with its share of the whole pool.
-  "models-random-weighted.operator": () => draw({ change: m => { m.randomPools = [{ index: 2, number: 3, weighted: true, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "unknown", share: 75 }, { ref: "openai/gpt-5", state: "cooling-down", share: 25 }] }, { index: 3, number: 4, candidates: [{ ref: "anthropic/claude-sonnet-4-5", state: "unknown" }, { ref: "openai/gpt-5", state: "cooling-down" }] }]; } }),
-  "models-random-blocked.operator": () => draw({ change: m => { m.randomPools = [{ index: 2, number: 3, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "cooling-down" }, { ref: "openai/gpt-5", state: "window-full" }] }]; m.waiting = [{ jobId: "gh-random-wait", reason: "subscription-quota", resetAt: NOW + 1_800_000 }, { jobId: "gh-random-unknown-reset", reason: "subscription-quota" }]; m.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
+  "models-random-weighted.operator": () => draw({ change: m => { m.randomPools = unchecked([{ index: 2, number: 3, weighted: true, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "unknown", share: 75 }, { ref: "openai/gpt-5", state: "cooling-down", share: 25 }] }, { index: 3, number: 4, candidates: [{ ref: "anthropic/claude-sonnet-4-5", state: "unknown" }, { ref: "openai/gpt-5", state: "cooling-down" }] }]); } }),
+  "models-random-blocked.operator": () => draw({ change: m => { m.randomPools = unchecked([{ index: 2, number: 3, candidates: [{ ref: "anthropic/claude-haiku-4-5", state: "cooling-down" }, { ref: "openai/gpt-5", state: "window-full" }] }]); m.waiting = [{ jobId: "gh-random-wait", reason: "subscription-quota", resetAt: NOW + 1_800_000 }, { jobId: "gh-random-unknown-reset", reason: "subscription-quota" }]; m.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
+  // Issue #1108: each pool candidate's check line, the free read of an OpenRouter key among them, and the banner for the
+  // candidate whose workspace budget is spent; then every state a line takes.
+  "models-pool-checks.operator": () => draw({ change: m => { const { pools, banner } = poolCheckPools(); m.randomPools = pools; m.banners = [banner]; } }),
+  "models-pool-checks.viewer": () => draw({ role: "viewer", change: m => { const { pools, banner } = poolCheckPools(); m.randomPools = pools; m.banners = [banner]; } }),
+  "models-pool-states.operator": () => draw({ change: m => { m.randomPools = poolCheckStates(); } }),
   "models-populated.operator": () => draw(),
   "models-populated.viewer": () => draw({ role: "viewer" }),
   "models-readonly.operator": () => draw({ readOnly: true }),

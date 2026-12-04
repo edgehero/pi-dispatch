@@ -1,7 +1,7 @@
 {
   "card": "ModelsScreen",
   "pr": 780,
-  "words": "eff21935cc551e134ea10bcd301ffc804f763c1369f8916782ab0722e66b5fc3",
+  "words": "31598eb540dcc06d2738cd462c1ad969f2d06ea02ee0fb9ad08fd61e84d140b9",
   "elements": [
     {
       "el": "p-model-problems",
@@ -23,6 +23,18 @@
         "panels/models-populated.viewer"
       ],
       "shows": "Repository agents may name roles"
+    },
+    {
+      "el": "p-model-pools",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/models.mjs#modelsPools",
+      "golden": [
+        "panels/models-pool-checks.operator",
+        "panels/models-pool-checks.viewer"
+      ],
+      "shows": "checked before a run draws them",
+      "reason": "Issue #1108: the pools leave Models in use for a card of their own, each candidate with its check line."
     },
     {
       "el": "p-cooldowns",
@@ -263,8 +275,8 @@
       "el": "Random model pools",
       "kind": "readme",
       "status": "new",
-      "panel": "p-models",
-      "source": "admin/src/console/panels/models.mjs#modelsInUse",
+      "panel": "p-model-pools",
+      "source": "admin/src/console/panels/models.mjs#modelsPools",
       "golden": [
         "panels/models-random.operator"
       ],

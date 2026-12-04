@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { collectModelPolicies, modelsViewOf, readModelsView, modelsForAgent, readModelsHistory, canaryComparisonLines, MODELS_LIMITS } from "../src/models-view.mjs";
-import { modelsInUse } from "../src/console/panels/models.mjs";
+import { modelsPools } from "../src/console/panels/models.mjs";
 import { dayKey } from "@edgehero/pi-dispatch/budget";
 import { modelDollarKeyPrefix } from "@edgehero/pi-dispatch/scoped-limits";
 
@@ -280,7 +280,9 @@ test("random pools show observed blockers without a default primary or predicted
   const now = Date.parse("2026-11-16T12:00:00Z");
   const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
   const view = modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: pool } }], deployment: { provider: "fake", model: "default" }, status: () => ({ known: true, priced: true }), cooldowns: [{ ref: pool.candidates[0], kind: "quota-exhausted", until: now + 1000 }], records: [{ jobId: "random-922", endedAt: new Date(now).toISOString(), provider: "openai", model: "gpt-5", modelWhy: "random" }] });
-  assert.deepEqual(view.randomPools, [{ index: 0, number: 1, candidates: [{ ref: pool.candidates[0], state: "cooling-down" }, { ref: pool.candidates[1], state: "available" }] }]);
+  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, ...candidate }) => candidate) }));
+  assert.deepEqual(strip(view.randomPools), [{ index: 0, number: 1, flow: "fix", candidates: [{ ref: pool.candidates[0], state: "cooling-down" }, { ref: pool.candidates[1], state: "available" }] }]);
+  assert.deepEqual(view.randomPools[0].candidates.map(c => c.check.state), ["not-checked", "not-checked"], "neither provider has a free read, and no paid check ran");
   assert.ok(!view.models.some(row => row.ref === "fake/default"));
   assert.ok(!Object.hasOwn(view.randomPools[0], "next"));
   assert.equal(view.recentRandom[0].model, "gpt-5");
@@ -295,20 +297,21 @@ test("a weighted random pool's candidates carry their share of the whole pool, a
   const weighted = { strategy: "random", candidates, weights: { [candidates[0]]: 6, [candidates[2]]: 3 } };
   const plain = { strategy: "random", candidates: candidates.slice(0, 2) };
   const view = modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: weighted } }, { run: { kind: "github", flow: "fix", modelSelection: plain } }], deployment: { provider: "fake", model: "default" }, status: () => ({ known: true, priced: true }), cooldowns: [] });
-  assert.deepEqual(view.randomPools, [
-    { index: 0, number: 1, weighted: true, candidates: [{ ref: candidates[0], state: "available", share: 60 }, { ref: candidates[1], state: "available", share: 10 }, { ref: candidates[2], state: "available", share: 30 }] },
-    { index: 1, number: 2, candidates: [{ ref: candidates[0], state: "available" }, { ref: candidates[1], state: "available" }] },
+  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, ...candidate }) => candidate) }));
+  assert.deepEqual(strip(view.randomPools), [
+    { index: 0, number: 1, flow: "fix", weighted: true, candidates: [{ ref: candidates[0], state: "available", share: 60 }, { ref: candidates[1], state: "available", share: 10 }, { ref: candidates[2], state: "available", share: 30 }] },
+    { index: 1, number: 2, flow: "fix", candidates: [{ ref: candidates[0], state: "available" }, { ref: candidates[1], state: "available" }] },
   ]);
   const agent = modelsForAgent(view);
   assert.deepEqual(agent.randomPools.map(pool => [pool.weighted, pool.candidates.map(candidate => candidate.share)]), [[true, [60, 10, 30]], [false, [null, null]]]);
   // The projection never passes a share it did not compute: off a weighted pool, out of range, or not a whole number.
   assert.deepEqual(modelsForAgent({ randomPools: [{ index: 0, candidates: [{ ref: candidates[0], share: 60 }] }, { index: 1, weighted: true, candidates: [{ ref: candidates[0], share: 101 }, { ref: candidates[1], share: 1.5 }, { ref: candidates[2], share: "PRIVATE" }] }] }).randomPools.map(pool => pool.candidates.map(candidate => candidate.share)), [[null], [null, null, null]]);
-  const words = (markup) => String(markup).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
-  const text = words(modelsInUse({ data: { models: { ...view, state: "ready" } } }));
+  const words = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const text = words(modelsPools({ data: { models: { ...view, state: "ready" } } }));
   assert.match(text, /A new run chooses one eligible candidate: by the share shown beside each candidate of a weighted pool, and with equal probability in a pool without weights\. A share is of the whole pool; a candidate that cannot run at pickup leaves that draw, and the others keep their relative shares\./);
-  assert.ok(text.includes("anthropic/claude-haiku-4-5 · 60% share · No observed price or model-window blocker"), text);
-  assert.ok(text.includes("openai/gpt-5 · No observed price or model-window blocker"), "a pool without weights shows no share beside the weighted one");
-  const unweightedOnly = words(modelsInUse({ data: { models: { ...view, randomPools: [view.randomPools[1]], state: "ready" } } }));
+  assert.ok(text.includes("anthropic/claude-haiku-4-5 60% share · No observed price or model-window blocker"), text);
+  assert.ok(text.includes("openai/gpt-5 No observed price or model-window blocker"), "a pool without weights shows no share beside the weighted one");
+  const unweightedOnly = words(modelsPools({ data: { models: { ...view, randomPools: [view.randomPools[1]], state: "ready" } } }));
   assert.match(unweightedOnly, /A new run chooses one eligible candidate with equal probability\./);
   assert.ok(!unweightedOnly.includes("% share"));
 });
@@ -319,4 +322,44 @@ test("model policy facts preserve an auxiliary grant without turning it into roo
   const facts = collectModelPolicies({ entries: [entry({ model: undefined, modelSelection, auxiliaryModels, models: [...modelSelection.candidates, ...auxiliaryModels], maxCostUsd: "1" })], deployment });
   assert.deepEqual(facts.runs[0].auxiliaryModels, auxiliaryModels);
   assert.deepEqual(facts.runs[0].modelSelection.candidates, modelSelection.candidates);
+});
+
+// Issue #1108: each pool candidate's check line, from the hosts' free key reads in their doctor records.
+test("a pool candidate's check line joins its key's free read from the doctor records, and a candidate that cannot run is a banner (issue #1108)", () => {
+  const now = Date.parse("2026-12-04T15:39:00Z");
+  const candidates = ["anthropic/claude-opus-5-5", "openrouter/deepseek/deepseek-chat"];
+  const spent = { provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 50_000_000, remainingMicros: 0, resetsAt: Date.UTC(2027, 0, 1) };
+  const room = { ...spent, spendMicros: 12_400_000, remainingMicros: 37_600_000 };
+  const host = (name, keyRead, over = {}) => ({ name, at: now - 12 * 60_000, ageMs: 12 * 60_000, every: 24, checks: [{ id: "models.key-read", level: keyRead.remainingMicros > 0 ? "ok" : "fail", keyRead }], ...over });
+  const entries = [{ run: { kind: "github", flow: "deliver", models: candidates, modelSelection: { strategy: "random", candidates }, maxCostUsd: "2" } }, { run: { kind: "github", flow: "triage", models: candidates, modelSelection: { strategy: "random", candidates }, secrets: { OPENROUTER_API_KEY: "op://ci/openrouter" } } }];
+  const draw = (hosts, over = {}) => modelsViewOf({ now, entries, deployment: { provider: "anthropic", model: "claude-opus-5-5" }, status: () => ({ known: true, priced: true }), cooldowns: [], snapshot: { doctor: { hosts } }, ...over });
+  const view = draw([host("mini1", spent), host("mini2", room)]);
+  const [deliver, triage] = view.randomPools;
+  assert.equal(deliver.candidates[0].check.text, "Not checked: anthropic has no free read");
+  assert.equal(deliver.candidates[1].check.state, "budget-spent", "hosts that read it differently: the worst current line");
+  assert.equal(deliver.candidates[1].check.host, "mini1");
+  assert.equal(deliver.candidates[1].check.text, "Cannot run: the workspace budget is spent, $50.00 of $50.00, resets 1 Jan, 00:00 UTC");
+  assert.equal(triage.candidates[1].check.state, "run-secrets", "a run.secrets key is not the worker's: no host read speaks for it");
+  assert.equal(triage.candidates[1].check.text, "Not checked: OPENROUTER_API_KEY comes from run.secrets");
+  const banner = view.banners.find(b => b.kind === "pool-cannot-run");
+  assert.deepEqual({ ref: banner.ref, reason: banner.reason, triggers: banner.triggers }, { ref: candidates[1], reason: "budget-spent", triggers: [{ index: 0 }] });
+  assert.equal(view.banners[0], banner, "it leads the page");
+  // A PI_FORWARD_ENV name is the operator's host value: that pool's key is the worker's again, and the read speaks.
+  assert.equal(draw([host("mini1", spent)], { forwardEnv: ["OPENROUTER_API_KEY"] }).randomPools[1].candidates[1].check.state, "budget-spent");
+  // Little room is against the trigger's own cap; a stale record speaks only where no current one does.
+  assert.equal(draw([host("mini1", { ...room, remainingMicros: 1_200_000 })]).randomPools[0].candidates[1].check.state, "little-room");
+  const stale = host("mini1", spent, { ageMs: 3 * 24 * 3_600_000, at: now - 3 * 24 * 3_600_000 });
+  assert.equal(draw([stale]).randomPools[0].candidates[1].check.state, "old-result");
+  assert.equal(draw([stale, host("mini2", room)]).randomPools[0].candidates[1].check.state, "can-run");
+  assert.ok(!draw([stale]).banners.some(b => b.kind === "pool-cannot-run"), "an old result is no banner");
+  // An agent reads each line's state and host, and the banner's candidate, and nothing of the words.
+  const agent = modelsForAgent(view);
+  assert.deepEqual(agent.randomPools[0].candidates[1].check, { state: "budget-spent", host: "mini1" });
+  assert.deepEqual(agent.banners.find(b => b.kind === "pool-cannot-run"), { kind: "pool-cannot-run", reason: "budget-spent", index: 0, project: null, projectUnknown: false, ref: candidates[1] });
+  assert.equal(modelsForAgent({ randomPools: [{ index: 0, candidates: [{ ref: candidates[1], check: { state: "<b>", host: "a b" } }] }] }).randomPools[0].candidates[0].check.state, "not-checked");
+  // The panel and the banner draw the same words.
+  const words = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const panel = words(modelsPools({ data: { models: { ...view, state: "ready" } } }));
+  assert.ok(panel.includes("Cannot run: the workspace budget is spent, $50.00 of $50.00, resets 1 Jan, 00:00 UTC"), panel);
+  assert.ok(panel.includes("Free key read by doctor on mini1, 4 Dec, 15:27 UTC."), panel);
 });
