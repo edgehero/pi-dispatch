@@ -2061,6 +2061,30 @@ The job image does not declare isolated question grouping.
 
 What to do: Check the Zero touch grouping status and reviewed configuration before trying again.
 
+### model-pool-check-unavailable
+
+Model pool checks are not wired on this worker. No call was made.
+
+What to do: Upgrade the worker to the console's release, then start the check again from Models.
+
+### model-pool-check-stale
+
+The trigger row changed since the check was previewed, or no longer holds the candidate in its random pool. No call was made.
+
+What to do: Open Models and preview the check again against the row as it is now.
+
+### model-pool-check-refused
+
+Stopped: the model pool check's model or input could not be used in the job image, before any call. Not retried.
+
+What to do: Check that the candidate is a chat model the job image knows, then start the check again.
+
+### job-image-model-pool-check-unsupported
+
+The job image does not declare model pool checks, so it could not make the one capped call. No container started and nothing was spent.
+
+What to do: Rebuild the job image from this release.
+
 
 ### agent-cancel
 

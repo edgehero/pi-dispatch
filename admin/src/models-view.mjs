@@ -15,7 +15,7 @@ import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { resolveConfiguredModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "@edgehero/pi-dispatch/model-observation";
 import { readModelCooldowns } from "@edgehero/pi-dispatch/model-cooldowns";
 import { modelProposalOf } from "@edgehero/pi-dispatch/model-proposal-protocol";
-import { CANNOT_RUN_STATES, keyReadOf, poolCheckLine, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
+import { CANNOT_RUN_STATES, keyReadOf, paidResultOf, poolCheckLine, poolRowDigest, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
 import { apiKeyVariable, declaredKeyName } from "@edgehero/pi-dispatch/provider-key";
 import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
@@ -187,16 +187,16 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const hostRows = (snapshot?.doctor?.hosts ?? []).slice(0, MODELS_LIMITS.hosts);
   // Issue #1108: each host's free key reads (`models.key-read`), for each pool candidate's check line, with the host, when
   // it read and whether that record is stale by its own doctor interval.
-  const keyReads = hostRows.flatMap(host => (host.checks ?? []).flatMap(check => {
-    const read = keyReadOf(check.keyRead);
-    return read ? [{ ...read, host: host.name, at: integer(host.at), stale: doctorStale(host) }] : [];
-  }));
-  const poolCheckOf = (entry, ref) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads });
+  const keyReads = keyReadsOf(snapshot);
+  // The newest paid check of each row's candidate (its record's `modelPoolCheck`), for the row as it is now: a result of
+  // a row that changed since says nothing of this one.
+  const paidChecks = newestPaidChecks(Array.isArray(records) ? records : [], now);
+  const poolCheckOf = (entry, ref, index) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid: paidChecks.get(`${index}\n${ref}\n${poolRowDigest(entry)}`) ?? null });
   const randomPools = entries.flatMap((entry, index) => {
     if (entry?.run?.modelSelection == null || modelSelectionProblem(entry.run.modelSelection) !== null) return [];
     const shares = entry.run.modelSelection.weights === undefined ? null : new Map(modelSelectionShares(entry.run.modelSelection).map(row => [row.ref, row.share]));
     return [{ index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}),
-      candidates: entry.run.modelSelection.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16).map(ref => ({ ref, state: models.find(model => model.ref === ref)?.state ?? "unknown", ...(shares ? { share: shares.get(ref) } : {}), check: poolCheckOf(entry, ref) })),
+      candidates: entry.run.modelSelection.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16).map(ref => ({ ref, state: models.find(model => model.ref === ref)?.state ?? "unknown", ...(shares ? { share: shares.get(ref) } : {}), check: poolCheckOf(entry, ref, index) })),
     }];
   });
   // One banner per candidate that cannot run, naming every pool it sits in (the ModelPoolChecks card's).
@@ -250,14 +250,43 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
  * differently, the worst current line is shown, with its host; a stale record speaks only where no current one does.
  */
 const TONE_RANK = Object.freeze({ failed: 3, attention: 2, ok: 1, idle: 0 });
-function poolCheck({ entry, ref, deployment, forwardEnv, keyReads }) {
+/** Each host's free key reads in a snapshot's doctor records, as the view reads them. */
+export function keyReadsOf(snapshot) {
+  return (snapshot?.doctor?.hosts ?? []).slice(0, MODELS_LIMITS.hosts).flatMap(host => (host.checks ?? []).flatMap(check => {
+    const read = keyReadOf(check.keyRead);
+    return read ? [{ ...read, host: host.name, at: integer(host.at), stale: doctorStale(host) }] : [];
+  }));
+}
+/** One trigger row's pool candidates' check lines, `ref -> line`, for the paid check's preview (the page's own words). */
+export function poolChecksOf({ entry, snapshot, forwardEnv = [], deployment = {} }) {
+  const keyReads = keyReadsOf(snapshot);
+  return new Map((entry?.run?.modelSelection?.candidates ?? []).filter(ref => splitModelEntry(ref)).map(ref => [ref, poolCheck({ entry, ref, deployment, forwardEnv, keyReads })]));
+}
+/** A paid result is old past two days, two of the default doctor interval, as a free read is past two of its host's. */
+const PAID_STALE_MS = 2 * DAY;
+function newestPaidChecks(records, now) {
+  const out = new Map();
+  for (const record of readableRecords(records).records) {
+    if (record?.purpose !== "model-pool-check" || !record.modelPoolCheck) continue;
+    const { index, candidate, rowDigest } = record.modelPoolCheck;
+    const result = paidResultOf(record);
+    if (!result || !Number.isSafeInteger(index) || typeof candidate !== "string" || !/^[a-f0-9]{64}$/.test(rowDigest ?? "") || result.at > now) continue;
+    const key = `${index}\n${candidate}\n${rowDigest}`;
+    if ((out.get(key)?.at ?? -1) < result.at) out.set(key, { ...result, host: safeId(result.host), stale: now - result.at > PAID_STALE_MS });
+  }
+  return out;
+}
+function poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid = null }) {
   const { provider } = splitModelEntry(ref);
   const declared = declaredKeyName({ provider, secrets: entry.run.secrets, secretFiles: entry.run.secretFiles }, { forwardEnv, candidatesOf: providerKeyNames });
   const name = declared ?? apiKeyVariable(providerKeyNames(provider));
   const keySource = declared ? { kind: "run-secrets", name } : name ? { kind: "worker", name } : { kind: "none" };
   let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
   const reads = keyReads.filter(read => read.provider === provider && read.key === name);
-  const lines = (reads.length ? reads : [null]).map(keyRead => ({ ...poolCheckLine({ provider, keySource, keyRead, capMicros }), host: keyRead?.host ?? null }));
+  const lines = (reads.length ? reads : [null]).map(keyRead => {
+    const line = poolCheckLine({ provider, keySource, keyRead, capMicros, paid });
+    return { ...line, host: (paid && (!keyRead || (paid.at ?? 0) > (keyRead.at ?? 0)) ? paid.host : keyRead?.host) ?? null };
+  });
   const rank = line => (line.state === "old-result" ? -1 : TONE_RANK[line.tone] ?? 0);
   return lines.reduce((worst, line) => (rank(line) > rank(worst) ? line : worst));
 }

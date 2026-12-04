@@ -1384,6 +1384,7 @@ import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
+export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, enqueueParkedAnswer, enqueueQuestionAnswer, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 

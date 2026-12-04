@@ -2535,7 +2535,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Refused here, after prepare and before the token-cap read and every reserve: free, determinate, never retried. A
 		// resolved folder in no project is not refused, because the named spelling is the operator's own membership
 		// (a symlinked member is listed by the path the triggers use, docs/projects.md).
-		if (job.kind === "local" && !job.questionGrouping && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
+		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
 			const resolvedProject = folderProject(prepared.workspace);
 			if (resolvedProject !== null && resolvedProject !== pickupProject) {
 				await comment(job, REFUSAL_COMMENTS["local-folder-project-changed"]);

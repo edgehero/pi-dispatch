@@ -40,6 +40,7 @@ import { EXIT_OOM_KILLED } from "./run-history.mjs";
 export const MODEL_AGENTS_INVALID_COMMENT = "Refused: the base commit's agent definitions are invalid. Fix their frontmatter and retry. Not run.";
 
 export const TERMINAL_COMMENTS = {
+	"model-pool-check-refused": "Stopped: the model pool check's model or input could not be used in the job image, before any call. Not retried.",
 	"question-group-refused": "Stopped: the reviewed grouping model or private input could not be used. Check Zero touch status. Not retried.",
 	"question-group-unanswered": "Stopped: the classifier returned no confident grouping. Check Zero touch status. Not retried.",
 	"model-roles-invalid": "Stopped: the job image could not read its reviewed model roles and agent definitions. Rebuild the image and check its job inputs. Not retried.",

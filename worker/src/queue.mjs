@@ -67,6 +67,18 @@ export async function enqueueQuestionGroupJob(queue, { runId, digest, configDige
 }
 
 /**
+ * A model pool check (issue #1108, INT-MODEL-POOL-CHECK-JOB): a reference only, to one candidate of one trigger row's random
+ * pool, which the worker resolves at pickup against the triggers file as it then stands. One paid attempt, on the host
+ * queue the person chose; its id is the caller's (the console's ticket digest and the candidate's place), so a second
+ * confirm of one ticket queues nothing new.
+ */
+export async function enqueueModelPoolCheckJob(queue, { index, candidate, rowDigest, capMicros }, { jobId } = {}) {
+	if (!Number.isSafeInteger(index) || index < 0 || index > 9999 || typeof candidate !== "string" || !/^[A-Za-z0-9._:@/-]{3,200}$/.test(candidate) || !candidate.includes("/") || !/^[a-f0-9]{64}$/.test(rowDigest ?? "") || !Number.isSafeInteger(capMicros) || capMicros <= 0 || capMicros > 100_000_000 || !/^model-pool-check-[a-f0-9]{16,64}-[0-9]{1,2}$/.test(jobId ?? "")) throw new Error("invalid model pool check reference");
+	await queue.add("model-pool-check", { kind: "model-pool-check", modelPoolCheck: { index, candidate, rowDigest, capMicros } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
  * The queue a HOST-AFFINE job goes to (issue #57): work only one machine can do, because the folder, the
  * secret resolver or the wait-check script lives there.
  *

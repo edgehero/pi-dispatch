@@ -165,7 +165,7 @@ export function compareZeroTouchFixes({ fixes = [], records = [], assignments = 
 		const time = row => Number.isSafeInteger(row.at) ? row.at : at(row);
 		const beforeCount = matches.filter(row => inSpan(time(row), beforeFrom, fix.at)).length;
 		const afterCount = matches.filter(row => inSpan(time(row), fix.at, afterTo)).length;
-		const subsequentRuns = records.filter(row => sameScope(row) && row.purpose !== "zero-touch-grouping" && inSpan(at(row), fix.at, afterTo)).length;
+		const subsequentRuns = records.filter(row => sameScope(row) && row.purpose !== "zero-touch-grouping" && row.purpose !== "model-pool-check" && inSpan(at(row), fix.at, afterTo)).length;
 		const partial = !Number.isFinite(coverageFromMs) || beforeFrom < coverageFromMs || spanMs <= 0;
 		return { ...fix, spanMs, beforeCount, afterCount, subsequentRuns, partial, status: partial || subsequentRuns === 0 || fix.undoneAt !== undefined ? "observing" : afterCount < beforeCount ? "improved" : afterCount > beforeCount ? "worse" : "unchanged" };
 	});

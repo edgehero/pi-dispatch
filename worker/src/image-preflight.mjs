@@ -390,6 +390,10 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_questions_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare questions a fresh job answers, which take both \`questions\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask the question \`run.awaitInput\` arms without \`run.resume\`. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1108: a model pool check makes one call in a mode of its own (image/runner/src/model-pool-check.mjs). A runner
+	// without it would read no check input and run an agent on an empty prompt, so an older image refuses the check
+	// before anything is reserved or started.
+	Object.freeze({ token: "modelPoolCheck", needed: (job) => Boolean(job?.modelPoolCheck), result: "modelPoolCheckUnsupported", reason: "job-image-model-pool-check-unsupported", event: "refused_image_model_pool_check_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare model pool checks (\`dev.pi-dispatch.capabilities\` ${declared}), so it cannot make one capped call without loading an agent. Rebuild the image from a version that has this feature. Not run.` }),
 	// Issue #1136 (INT-RESIDENT-RUNTIME-CONTRACT): a resident's image, judged before its container starts and never for a
 	// job (`job.resident` is the resident's entry, which only the supervisor hands over). A runner that predates resident
 	// mode reads no PI_RESIDENT: it refuses a keyless resident's environment for its missing model, or runs the command

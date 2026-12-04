@@ -51,13 +51,15 @@ const KILL_SWITCH_QUEUE_MIN_MS = 100;
 const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
 
   pi-dispatch init         scaffold .env + triggers.json + pause-windows.json + pi-packages.json + subscriptions.json here
-  pi-dispatch doctor [--json] [--fix] [--live] [--openshell] [--secrets] [--no-publish]
+  pi-dispatch doctor [--json] [--fix] [--live] [--openshell] [--secrets] [--no-publish] [--check-pools --cap-usd AMOUNT]
                            preflight Docker, Valkey, the job image, and your provider key; --fix offers to run each fix (y/N per action);
                            --live reads the backend declarations back off short-lived real containers (shown in docker ps while they run);
                            --openshell says whether this host is ready for the openshell venue (run anyway once PI_BACKENDS names it);
                            --secrets resolves each project secret bundle here and prints its variable names, never values;
                            every run publishes its checks to Valkey for the console and the panel (labels with paths
                            and secret values redacted, kept 7 days), and --no-publish skips that
+                           --check-pools then makes one short PAID call to each random pool candidate no free read
+                           speaks for, each held to AMOUNT dollars, and prints whether each answered
   pi-dispatch console [--name NAME] [--next /setup] [--port N] [--deployment DIR]
       get into the web console: starts its service if it stopped, then opens your browser signed in
   pi-dispatch up [--console] [--yes] [--adopt-volume] [--restart-proxy] [--refresh-proxy-rules]
@@ -211,6 +213,19 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 				return 2;
 			}
 			publishBy = { worker: true, every: hours };
+		}
+		// Issue #1108: `--check-pools --cap-usd <amount>`, the paid pool check, after doctor's own lines (whose free key read
+		// it leaves to speak for the candidates it covers). Its exit code is the worse of the two.
+		if (flags.includes("--check-pools")) {
+			const { capFlag, runCheckPools } = await import("./model-pool-check-cli.mjs");
+			const cap = capFlag(flags);
+			if (cap.problem) {
+				writeErr(`pi-dispatch doctor: ${cap.problem}\n`);
+				return 2;
+			}
+			const doctorCode = await runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
+			const checkCode = await runCheckPools(flags, env, { write, writeErr });
+			return Math.max(doctorCode ?? 0, checkCode);
 		}
 		return runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
 	}

@@ -4472,6 +4472,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-04 (#1108), a model pool check.** `model-pool-check`, a paid action and a person's alone (policy
+  person: an agent token is refused), fields `index` and `capUsd`: one short call to each candidate of the row's random
+  pool that no current free key read speaks for and whose one call the cap can bound (`planPoolCheck`), on the queue the
+  row's jobs take (`INT-MODEL-POOL-CHECK-JOB`). The preview names each call with its bound, each candidate left out and
+  why, where it runs, that each waits for a job slot, the cap held per call in each dollar window (blank: the least that
+  admits every candidate, to the cent; at most $1), and that a check never takes a candidate out of the pool. The
+  reserve is the cap times the calls. The confirm reads the row again and queues nothing for a row that moved. Audited
+  as `model-pool-check`. No inverse: a started check cannot be withdrawn, and a queued one is cancelled from Runs.
+
 - **AMENDED 2026-12-03 (#1192), pins**: two actions, `artifact-pin` (`id` or `resident`, `name`, `host`) and
   `artifact-unpin` (`pin`), each unattended (an agent may do it alone, through `dispatch_artifact_pin` and
   `dispatch_artifact_unpin`) and audited as a `write` row whose `kind` names it. A pin's preview shall find the file
@@ -10395,6 +10404,9 @@ instead of drifting.
 
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
+- **AMENDED 2026-12-04 (#1108)**: beside the canary, a model pool check (`INT-MODEL-POOL-CHECK-JOB`) answers a narrower
+  question: whether a random pool's candidate answers at all, by one short call, not how well it does the work.
+
 - **Console comparison (#773)**: Models reads already published proposal checks and retained canary lineage, not a lifecycle provider. Typed proposal kind/scope/role/current/candidate facts accompany only explicitly identified, redacted and bounded proposal labels. Other successful doctor prose stays withheld. Candidate results are grouped transparently as retained samples by role, candidate and flow; source/candidate run links, observed or unknown cost, completed execution counts and averages name their coverage. Only complete metered costs enter exact averages, using the shared Spend classification; incomplete, lower-bound and unmetered totals are excluded as unknown. Missing sources, metrics, host evidence and truncated history remain visible. There is no stored experiment identity, scope or original experiment cap to infer. Adopt opens the ordinary person-only role editor with explicit scope selection and repeats the server-bound comparison. Run more is a command to copy with an explicit cap/count and the exclusive-lease warning; no page action invokes it.
 
 - **Statement (#717)**: new models, retirement notices and cheaper declared equivalent routes are proposals only. A person reviews a role-map edit. The pi-bump draft reports added, removed and repriced chat models from integrity-verified exact npm artifacts, without importing candidate code. Public `.github/model-proposals.json` inputs label reference providers, caps and an empty-text/output envelope explicitly; they are not claims about an unknown operator deployment or the cost of an arbitrary first request. Missing evidence is named.
@@ -10909,6 +10921,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1108) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet at its head: `model-pool-check`, paid, a person's alone, its preview, reserve and confirm. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: the check beside the canary. |
 | 2026-12-04 (#1135) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet in (g1) One trigger after #1141's: each refused job's row in Before you change it is worded as the edit preview words it, from one function (`refusedJobWords`), and a row that names no field, conditions or reason reads `as trigger-skew` on both. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-ACTIONS` (the preview's sentence keeps its words). |
 | 2026-12-03 (#1192) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** again, a dated bullet "pins": `artifact-pin` and `artifact-unpin`, unattended, where the preview finds the file, eight in all, a person's unpin of a resident's page held 7 days. **`REQ-ADMIN-VIA-PI-EXTENSION`'s tool list**: `dispatch_artifact_pin`, `dispatch_artifact_unpin`. **`REQ-CONSOLE-SECURITY`**, its frame bullet: text in the frame takes the browser viewer's own inline style, so its lines wrap. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` (its pages outlet as it was; its pins are `INT-RESIDENT-RUNTIME-CONTRACT`'s). |
 | 2026-12-03 (#1192) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet at its head, "a kept page's ask": any action's preview but a setup one, the action's own rules, the page named first and kept on the ticket and every audit row (a bulk write's too), the refusals, Confirm a second later and once the pointer is off the bar, Try again asking as the page did, one ask at a time, a viewer told and nothing sent, a frame load the page started itself refused. **`REQ-CONSOLE-SECURITY` AMENDED** again, the frame's bullet: a page's messages taken only from its frame's window, in two closed shapes, the rest dropped and counted, nothing posted back. |

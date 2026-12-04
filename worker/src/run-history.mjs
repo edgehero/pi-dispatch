@@ -31,6 +31,7 @@ import { QUESTION_CUES, QUESTION_MODES, QUESTION_WITHDRAW_MAX } from "./question
 // pi's provider key variables, the generated data-only table (issue #998: the one names a `run-secret` source may carry).
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
+import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -258,7 +259,7 @@ export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
  * refusal (image/runner/src/outcome.mjs providerStopRefused). It is named in the set itself, beside `provider-auth-refused`,
  * because the operator's fix is the request or the model, not a budget, and a retry would likely meet the same refusal.
  */
-export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
+export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
 
 /**
  * The runner's reasons that ride a COMPLETED exit (`code: 0`) and that the worker acts on, closed (issue #625). One so
@@ -1351,7 +1352,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		jobId: job.id,
 		// Internal references can refuse before they resolve to a local execution envelope. Keep the public
 		// forge/local vocabulary intact; purpose below identifies this analysis without inventing a forge kind.
-		kind: kind === "question-grouping" || kind === "answer-draft" ? null : kind ?? null,
+		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" ? null : kind ?? null,
 		target: targetFor(kind, data),
 		flow: data.flow ?? null,
 		startedAt: startedAt ?? null,
@@ -1606,6 +1607,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Both an unresolved internal reference's refusal and its resolved classifier run stay out of workload
 		// rates. Keep their ordinary history and spend: analysis must not improve the rate by adding idle runs.
 		...(kind === "question-grouping" || data.purpose === "zero-touch-grouping" && data.questionGrouping ? { purpose: "zero-touch-grouping" } : {}),
+		// Issue #1108: a model pool check, its reference without the cap, so Models and doctor find the newest result for a
+		// row's candidate (`paidResultOf`); out of workload rates like the grouping job.
+		...(isModelPoolCheck(data) && modelPoolCheckRefOf(data.modelPoolCheck) ? { purpose: "model-pool-check", modelPoolCheck: (({ index, candidate, rowDigest }) => ({ index, candidate, rowDigest }))(modelPoolCheckRefOf(data.modelPoolCheck)) } : {}),
 		...(data.purpose === "answer-draft" && ANSWER_RUN_RE.test(data.answerDraft?.runId ?? "") && ANSWER_ID_RE.test(data.answerDraft?.ruleId ?? "") ? { purpose: "answer-draft", answerDraft: { sourceRunId: data.answerDraft.runId, ruleId: data.answerDraft.ruleId } } : {}),
 		...(touchTracking ? { touchTrackingVersion: 1, touchScopeId: touchScopeOf(data, host) } : {}),
 		...(Array.isArray(source.touches) ? { touches: source.touches.slice(0, 16).map(cleanTouch).filter(Boolean) } : {}),

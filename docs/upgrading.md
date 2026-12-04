@@ -533,7 +533,16 @@ doctor makes off the host by default. A host that cannot reach openrouter.ai get
 doctor record (`doctor:h:<host>`) keeps its version 1 and gains an optional `keyRead` on the check `models.key-read`;
 an earlier console reads past it, and an earlier doctor publishes none, which Models reads as "no free key read yet".
 Models moves its random pools into their own card, with a check line per candidate. Upgrade the worker and the console
-together to see the lines; either alone changes nothing that runs. No key, store or job changes.
+together to see the lines; either alone changes nothing that runs. No key or store changes.
+
+### Unreleased: a paid check of a random pool's candidates, from Models or `doctor --check-pools` (#1108)
+
+A new job, the model pool check: one short call to a pool candidate, queued by **Check row N** on Models or by
+`pi-dispatch doctor --check-pools --cap-usd <amount>`. Release the job image, the worker and the console together. A
+console of this release queues a reference job (`kind: "model-pool-check"`) that an earlier worker does not know and
+refuses; a job image without the `modelPoolCheck` capability refuses the check before it starts
+(`job-image-model-pool-check-unsupported`). Its run record carries `purpose: "model-pool-check"` and a `modelPoolCheck`
+reference, which an earlier console reads past. A check's failure cools nothing down.
 
 ### 5.5.2
 

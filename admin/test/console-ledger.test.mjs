@@ -58,6 +58,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   ResidentsScreen: 1136, ResidentDetail: 1136, ResidentsViewer: 1136, ResidentsPhone: 1136,
   ResidentsCompact: 1167, ResidentPage: 1167, ResidentPageStates: 1167,
   OverviewResidents: 1168,
+  ModelPoolChecks: 1108,
   ArtifactPage: 1192,
   ArtifactButtonPreview: 1192,
   OverviewPins: 1192,

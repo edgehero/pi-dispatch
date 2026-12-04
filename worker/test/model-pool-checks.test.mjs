@@ -103,9 +103,11 @@ test("doctor reads each key the worker holds once, for every pool candidate that
 		subject("label trigger #7", "openrouter/deepseek/deepseek-chat", { secretNames: ["OPENROUTER_API_KEY"] }),
 		{ ...subject("label trigger #9", "openrouter/x/y"), random: false },
 	];
-	const checks = await poolKeyReadChecks(subjects, { candidatesOf, keyOf: (name) => (name === "OPENROUTER_API_KEY" ? KEY : undefined), read });
+	const all = await poolKeyReadChecks(subjects, { candidatesOf, keyOf: (name) => (name === "OPENROUTER_API_KEY" ? KEY : undefined), read });
 	assert.deepEqual(reads, [["openrouter", KEY]], "one read for the one key, none for anthropic, none for the run.secrets pool");
+	const checks = all.filter((c) => c.keyRead);
 	assert.equal(checks.length, 1);
+	assert.deepEqual(all.filter((c) => !c.keyRead).map((c) => [c.ok, c.label]), [[true, "Random pool candidates with no free read: anthropic/claude-opus-5-5. Check them from Models, or here with pi-dispatch doctor --check-pools --cap-usd <amount>, one short paid call each"]]);
 	assert.equal(checks[0].ok, false);
 	assert.notEqual(checks[0].warn, true, "a candidate that cannot run fails");
 	assert.equal(checks[0].label, "label trigger #2 and label trigger #5 pools: openrouter/deepseek/deepseek-chat and openrouter/qwen/qwen3-coder cannot run. OpenRouter says the workspace budget for OPENROUTER_API_KEY is spent: $50.00 of $50.00, resets 1 Dec, 00:00 UTC");
@@ -117,8 +119,8 @@ test("doctor reads each key the worker holds once, for every pool candidate that
 	await poolKeyReadChecks([subjects[3]], { candidatesOf, forwardEnv: ["OPENROUTER_API_KEY"], keyOf: () => KEY, read });
 	assert.equal(reads.length, 1);
 	// No key in the worker's environment, or a seam that made no read: no line.
-	assert.deepEqual(await poolKeyReadChecks(subjects, { candidatesOf, keyOf: () => undefined, read }), []);
-	assert.deepEqual(await poolKeyReadChecks(subjects, { candidatesOf, keyOf: () => KEY, read: async () => null }), []);
+	assert.deepEqual((await poolKeyReadChecks(subjects, { candidatesOf, keyOf: () => undefined, read })).filter((c) => c.keyRead), []);
+	assert.deepEqual((await poolKeyReadChecks(subjects, { candidatesOf, keyOf: () => KEY, read: async () => null })).filter((c) => c.keyRead), []);
 });
 
 test("each read's level: refused fails, a short budget or a failed read warns, room is ok", async () => {

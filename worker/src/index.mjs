@@ -7,6 +7,7 @@ import { identityForModelSelection, readModelSelection, armModelSelection, allow
 import { candidateWindowReservation } from "./reserve-estimate.mjs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
 import { checkFailoverCandidate, markModelCooldown, readModelAttempt, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
+import { isModelPoolCheck } from "./model-pool-check-runtime.mjs";
 import { modelAttemptIdOf } from "./model-attempts.mjs";
 import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
@@ -2359,7 +2360,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 									const allowed = await allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { result: r, quotaConfirmed: true, now });
 									if (allowed.ok) randomSelection = allowed.state;
 								}
-								if (r.providerFailure) await markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now });
+								// Issue #1108: a model pool check informs and never takes its candidate out of a pool, so its failure cools nothing.
+								if (r.providerFailure && !effectiveJob.modelPoolCheck) await markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now });
 							} catch (cause) {
 								// Issue #800: a verified line was read, and the processor never sees this result, so the throw carries what it said.
 								throw new InfraRetry("the provider failure could not be recorded", { cause, reason: "container-infra-exit", exitCode: r.code, turns: r.turns, tokens: r.tokens, usage: r.usage, provider: effectiveJob.provider, model: effectiveJob.model, loaded: r.loaded });
@@ -2838,6 +2840,21 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const resolved = await deps.questionGroupRuntime.resolve(job.data, job.id);
 			// Issue #761: the runtime read a triggers or settings file a newer pi-dispatch wrote (one that turned newer after
 			// the head's checks) and answered before setting any status: the job waits as at the head, never refused.
+			if (typeof resolved.newer === "string") {
+				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			}
+			if (resolved.result) {
+				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
+				return resolved.result;
+			}
+			job.data = resolved.data;
+		}
+		// Issue #1108: a paid model pool check, a reference to one candidate of one row's pool, resolved against the file as it
+		// stands now into the smallest job that reaches that candidate (model-pool-check-runtime.mjs).
+		if (isModelPoolCheck(job.data)) {
+			if (!deps.modelPoolCheckRuntime) return { outcome: "policy", reason: "model-pool-check-unavailable", budgetReserved: false };
+			const resolved = await deps.modelPoolCheckRuntime.resolve(job.data, job.id);
 			if (typeof resolved.newer === "string") {
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
