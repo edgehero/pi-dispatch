@@ -2536,7 +2536,7 @@ refactor apart.
   |---|---|---|---|
   | `GET /api/chat/setup` | `fleet-chat` | none | `{ instructions, skills, docs, tools }`, each tool `{ name, description, input }` (a JSON Schema) |
   | `POST /api/chat/tool` | `fleet-chat` | `{ turn, call, tool, input }` | `{ ok: true, value }` or `{ ok: false, error }` |
-  | `POST /api/chat` | `operator` | `{ text, conv? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }` |
+  | `POST /api/chat` | `operator` | `{ text, conv?, about? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }` |
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
   | `GET /api/chat/state` | `operator` | none | `{ state }`, the fleet chat's state as the chat page reads it (the dock's) |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
@@ -2575,7 +2575,8 @@ refactor apart.
   than ten minutes, so it was stopped."), and when the person's session ended ("You were signed out, so this answer
   stopped."), each look judging the session without moving its idle clock (`verdict`; a tokens file or device store
   that cannot be read ends nothing). However it ends, its `chat:turn:<turn>` is deleted, so it takes no more tool
-  calls. A Stop (`POST /api/chat/stop`) adds `stop` to `chat:in` and deletes `chat:turn:<turn>` as well.
+  calls; one that ended without its answer leaves the console's note in the conversation ("No answer: <the words>"),
+  so a page opened on it later waits for nothing. A Stop (`POST /api/chat/stop`) adds `stop` to `chat:in` and deletes `chat:turn:<turn>` as well.
 - **Conversations, per person** (the signed-in token's name):
 
   | Key | Shape | Lifetime |
@@ -2636,14 +2637,18 @@ refactor apart.
 - **The dock** (ADDED 2026-12-04, #1191, `chat-dock.mjs`): for an operator on a console whose triggers file declares a
   fleet chat (a resident entry with `console: true`, read as the page is drawn), every page's top bar carries the chat
   button (`top__chat`, a link to `/chat` where no script runs, current on `/chat`) and every page but `/chat` the dock,
-  an aside after `<main>` in the person's mode: `open` (a column beside the page from 1200 px, a drawer over it when
-  narrower, the whole screen on a phone; the default), `overlay` (over the page, the page dimmed beneath; Escape
+  an aside after `<main>` in the person's mode: `open` (from 1200 px a column the window's height on the right, the
+  page padded beside it; narrower, the rail until the person opens it on that page, then a drawer over the page, which
+  Escape hides; the whole screen on a phone; the default), `overlay` (over the page, the page dimmed beneath; Escape
   returns to `open`) or `closed` (a rail with the chat button). The mode is kept in this browser in the cookie
   `pd_chat_dock=<person>:<mode>`, written by the console's script and read by the server only for the person it
   names. Opened, the dock loads the bundle (`mountDock`), reads `GET /api/chat/state` and the person's latest
-  conversation, and draws it as the chat page does; a message sent from it begins with the page it is docked on
-  (`About this page: <title> (<path>)`), which the person can remove; New conversation starts an empty one; the page's
-  address never changes. A console with no fleet chat declared, a viewer and an agent are drawn none of it.
+  conversation, and draws it as the chat page does. A message sent from it carries the page it is docked on as its own
+  field, `about: { title, path }` (a title of at most 120 characters, an address of this console's), which the person
+  can remove: the console says it first to the fleet chat (`About this page: <title> (<path>)`) and keeps it beside
+  the message as a `data-about` part, never in the text or the conversation's title. New conversation ends the chat
+  it replaces first (a turn still answering is stopped, the confirm slot closed and kept on the page) and starts an
+  empty one; Page opens the conversation the dock shows; the page's address never changes. A console with no fleet chat declared, a viewer and an agent are drawn none of it.
 - **A proposal's card.** Review and confirm opens the action's own preview in the person's session, right after the card,
   with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
   `PAGE_ASK_CHAT_MALFORMED`); the preview refuses a conversation that is not the signed-in person's own (404,

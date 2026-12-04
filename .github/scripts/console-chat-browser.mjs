@@ -96,7 +96,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 				return res.end(docked);
 			}
 			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" } });
-			if (url.pathname === "/api/chat/conversation") return json(200, { conversation: { id: CONV, title: "how many park?", outsideSince: null, messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "how many park?" }] }, { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two runs park." }] }] } });
+			// A long conversation, thirty exchanges, the newest last: the dock must scroll its log, not the page.
+			if (url.pathname === "/api/chat/conversation") return json(200, { conversation: { id: CONV, title: "how many park?", outsideSince: null, messages: [...Array.from({ length: 30 }, (_, i) => [{ id: `uq${i}`, role: "user", parts: [{ type: "text", text: `question ${i}` }] }, { id: `ma${i}`, role: "assistant", parts: [{ type: "text", text: `answer ${i}, with enough words to wrap across a line or two in the dock's column.` }] }]).flat(), { id: "u1", role: "user", parts: [{ type: "text", text: "how many park?" }] }, { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two runs park." }] }] } });
 			if (url.pathname === "/static/console.css") {
 				res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
 				return res.end(CONSOLE_CSS);
@@ -112,6 +113,13 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			if (url.pathname === "/api/chat" && req.method === "POST") {
 				sent += 1;
 				if (sent === 2) return json(400, { error: "That looked like a key or a token, so the console did not send it. Use the key form on Connections.", state: "held" });
+				if (sent === 5) {
+					// A dock answer that keeps streaming, so New conversation must stop it.
+					res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
+					res.write(`data: ${JSON.stringify({ type: "data-turn", data: { turn: "t3d4e5f6a7b8c9d0e1f2", conv: CONV }, transient: true })}\n\n`);
+					res.write(`data: ${JSON.stringify({ type: "start", messageId: "m10" })}\n\n`);
+					return;
+				}
 				if (sent === 4) {
 					// The dock's message: answered at once.
 					res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
@@ -220,12 +228,29 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await tab.send("Page.navigate", { url: `${server.origin}/triggers/check` });
 		await docks;
 		await until(`(document.querySelector("#fc-dock [data-chat-log]") || {}).innerText && document.querySelector("#fc-dock [data-chat-log]").innerText.includes("Two runs park.")`, "the dock's latest conversation");
+		// The dock is the window's height on the right, its log scrolled to the newest message, the page not grown by it.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		const place = await evaluate(`(() => { const d = document.getElementById("fc-dock").getBoundingClientRect(); const log = document.querySelector("#fc-dock [data-chat-log]"); const box = document.querySelector("#fc-dock textarea").getBoundingClientRect(); return { top: d.top, bottom: d.bottom, h: innerHeight, page: document.scrollingElement.scrollHeight, atEnd: log.scrollTop + log.clientHeight >= log.scrollHeight - 4, box: box.bottom }; })()`);
+		assert.ok(place.top <= 1 && place.bottom <= place.h + 1, `the dock fits the window: ${JSON.stringify(place)}`);
+		assert.ok(place.page <= place.h + 200, `the page does not grow with the conversation: ${JSON.stringify(place)}`);
+		assert.ok(place.atEnd, `the log opens on its newest message: ${JSON.stringify(place)}`);
+		assert.ok(place.box <= place.h, `the box is in view: ${JSON.stringify(place)}`);
+		assert.equal(await evaluate(`document.querySelector("[data-chat-page-link]").getAttribute("href")`), `/chat?conv=${CONV}`, "Page opens the conversation the dock shows");
 		assert.ok(await evaluate(`document.querySelector("#fc-dock .fc-ctx").textContent.startsWith("About: Check an event")`), "the page is its context");
 		await evaluate(`(() => { const box = document.querySelector("#fc-dock textarea"); box.value = "what runs?"; box.closest("form").requestSubmit(); })()`);
 		await until(`document.querySelector("#fc-dock [data-chat-log]").innerText.includes("triage runs.")`, "the dock's answer");
 		const fromDock = server.requests.filter((r) => r.path === "/api/chat").at(-1);
-		assert.deepEqual(JSON.parse(fromDock.body), { text: "About this page: Check an event (/triggers/check)\n\nwhat runs?", conv: CONV }, "the page goes first in the message, in the latest conversation");
+		assert.deepEqual(JSON.parse(fromDock.body), { text: "what runs?", conv: CONV, about: { title: "Check an event", path: "/triggers/check" } }, "the page goes as its own field, in the latest conversation; the text is what was typed");
 		assert.equal(await evaluate("location.pathname"), "/triggers/check", "the page's address never changes for the dock");
+		// New conversation while an answer streams: the old turn is stopped, never left running unseen.
+		await evaluate(`(() => { const box = document.querySelector("#fc-dock textarea"); box.value = "keep going"; box.closest("form").requestSubmit(); })()`);
+		await until(`!document.querySelector("#fc-dock [data-chat-stop]").hidden`, "the dock's answer streaming");
+		const stopsBefore = server.requests.filter((r) => r.path === "/api/chat/stop").length;
+		await evaluate(`[...document.querySelectorAll("#fc-dock button")].find((b) => b.textContent === "New conversation").click()`);
+		await until(`(document.querySelector("#fc-dock .fc-drawer__h .fc-note") || {}).textContent === "A new conversation"`, "a new conversation in the dock");
+		const stopsAfter = server.requests.filter((r) => r.path === "/api/chat/stop");
+		assert.equal(stopsAfter.length, stopsBefore + 1, "the streaming turn was stopped");
+		assert.deepEqual(JSON.parse(stopsAfter.at(-1).body), { turn: "t3d4e5f6a7b8c9d0e1f2" });
 		// Overlay, then Escape back to the sidebar; Close to the rail and open again; each kept in this person's cookie.
 		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="overlay"]').click()`);
 		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-overlay") && document.getElementById("fc-dock").getAttribute("data-mode") === "overlay"`), "overlay");
@@ -238,6 +263,21 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await evaluate(`document.querySelector("[data-chat-dock-toggle]").click()`);
 		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-open")`), "the top bar's button opens it again");
 		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aopen/);
+		// Narrow: open is the rail until the button opens the drawer; Escape hides it again, the kept choice still open.
+		await tab.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 800, deviceScaleFactor: 1, mobile: false });
+		const narrow = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "narrow load");
+		narrow.catch(() => {});
+		await tab.send("Page.navigate", { url: `${server.origin}/triggers/check` });
+		await narrow;
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.ok(await evaluate(`getComputedStyle(document.querySelector(".fc-dockbar__in")).display === "none" && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "narrow: the rail, nothing over the page");
+		assert.equal(await evaluate(`document.querySelector("[data-chat-dock-toggle]").getAttribute("aria-expanded")`), "false");
+		await evaluate(`document.querySelector("[data-chat-dock-toggle]").click()`);
+		await until(`document.querySelector(".page").classList.contains("page--chat-shown") && getComputedStyle(document.querySelector(".fc-dockbar__in")).display !== "none"`, "the drawer shown");
+		await until(`document.activeElement && document.activeElement.id === "fc-dock-text"`, "the keyboard in the dock's box");
+		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+		await until(`!document.querySelector(".page").classList.contains("page--chat-shown")`, "Escape hides the drawer");
+		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aopen/, "the kept choice is still open");
 		const seenDock = await evaluate("window.__seen");
 		assert.deepEqual(seenDock, [], `no CSP violation and no page error on a docked page: ${JSON.stringify(seenDock)}`);
 		const seen = await evaluate("window.__seen");
