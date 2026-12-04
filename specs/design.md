@@ -22637,6 +22637,11 @@ read the row as invalid).
 - **Pinned exactly.** `ai` 7.1.0, `@ai-sdk/harness` 1.0.202, `@ai-sdk/harness-pi` 1.0.205 (which declares
   `pi-coding-agent ^1.7.0`; the root overrides keep one copy, the runner's pin), `@ai-sdk/sandbox-just-bash` 1.0.202 and
   `zod` 4.6.7. The harness packages are experimental, so a bump is reviewed as a pi bump is.
+- **The harness's own pi runtime.** The harness builds its runtime from an agent dir and pi writes its models cache
+  beside `models.json`, which in a resident is read-only; so the harness gets a folder of its own in `/tmp` with a copy
+  of the runner's `models.json` and nothing else (a resident's keys come by environment). The setup's docs are put in
+  the sandbox's `/docs`, which the harness is told is readable (`fileToolPathPolicy.readableRoots`): each session's own
+  folder is the only other place pi's read tools reach.
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 

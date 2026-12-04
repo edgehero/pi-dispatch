@@ -163,23 +163,25 @@ test("the store: one file per conversation at 0600 in a 0700 folder, by tmp and 
 });
 
 /** A fake HarnessAgent: a turn streams `parts`, may call a tool first, and detach gives a state naming the turn. */
-function fakeHarness({ parts = [{ type: "start" }, { type: "text-delta", id: "1", delta: "Two jobs run." }, { type: "finish" }], callTool = null, throws = null, waitFor = null } = {}) {
+function fakeHarness({ parts = [{ type: "start" }, { type: "text-delta", id: "1", delta: "Two jobs run." }, { type: "finish" }], callTool = null, throws = null, waitFor = null, sandboxGate = null } = {}) {
 	const made = [];
 	const sessions = [];
+	const destroyed = [];
 	return {
 		made,
 		sessions,
+		destroyed,
 		makeAgent: async ({ setup, tools }) => {
 			made.push({ setup, tools: Object.keys(tools) });
 			return {
 				async createSession(opts) {
 					sessions.push(opts);
-					return { detach: async () => ({ resumed: opts.resumeFrom ?? null, conv: opts.sessionId }) };
+					return { detach: async () => ({ resumed: opts.resumeFrom ?? null, conv: opts.sessionId }), destroy: async () => destroyed.push(opts.sessionId) };
 				},
 				async stream({ prompt, abortSignal }) {
 					if (throws) throw new Error(throws);
 					let toolOutput = null;
-					if (callTool) toolOutput = await tools[callTool.name].execute(callTool.input, { toolCallId: callTool.id });
+					if (callTool) toolOutput = await tools[callTool.name].execute(callTool.input, { toolCallId: callTool.id, abortSignal });
 					if (waitFor) await waitFor(abortSignal);
 					return {
 						async *toUIMessageStream({ onFinish }) {
@@ -192,7 +194,10 @@ function fakeHarness({ parts = [{ type: "start" }, { type: "text-delta", id: "1"
 				},
 			};
 		},
-		makeSandbox: async () => ({ sandbox: true }),
+		makeSandbox: async (setup) => {
+			if (sandboxGate) await sandboxGate(setup);
+			return { sandbox: true, docs: setup.docs.length };
+		},
 		tool: (spec, execute) => ({ execute, spec }),
 	};
 }
@@ -306,7 +311,7 @@ test("PI_FLEET_CHAT: a resident's, on the frame channel with its key, or a confi
 	assert.equal(readFleetChatMode({ [FLEET_CHAT_ENV]: "1" }, { resident: true, frames, key: KEY }), true);
 	assert.throws(() => readFleetChatMode({ [FLEET_CHAT_ENV]: "yes" }, { resident: true, frames, key: KEY }), /want 1 or unset/);
 	assert.throws(() => readFleetChatMode({ [FLEET_CHAT_ENV]: "1" }, { resident: false, frames, key: KEY }), /a resident's/);
-	assert.throws(() => readFleetChatMode({ [FLEET_CHAT_ENV]: "1" }, { resident: true, frames: null, key: KEY }), (e) => e.code === "fleet-chat-channel-missing" || /frame channel/.test(e.message));
+	assert.throws(() => readFleetChatMode({ [FLEET_CHAT_ENV]: "1" }, { resident: true, frames: null, key: KEY }), (e) => e.piDispatchReason === "fleet-chat-channel-missing" && /frame channel/.test(e.message));
 	assert.throws(() => readFleetChatMode({ [FLEET_CHAT_ENV]: "1" }, { resident: true, frames, key: null }), /frame channel/);
 });
 
@@ -323,4 +328,46 @@ test("the AI SDK packages are pinned exactly, the lockfile resolves each to its 
 	// the runner's pi, whose ModelRuntime.prototype the meter wraps.
 	const pis = Object.entries(lock.packages).filter(([path]) => path.endsWith("node_modules/@earendil-works/pi-coding-agent"));
 	assert.deepEqual(pis.map(([path, v]) => [path, v.version]), [["node_modules/@earendil-works/pi-coding-agent", runner.dependencies["@earendil-works/pi-coding-agent"]]]);
+});
+
+test("a setup that arrives while the agent is built: that agent serves the turn and is not kept; the next turn builds from the new setup (#1191)", async () => {
+	let release;
+	const gate = new Promise((resolve) => (release = resolve));
+	let first = true;
+	const h = fakeHarness({ sandboxGate: async () => { if (first) { first = false; await gate; } } });
+	const r = chatRig(h);
+	r.chat.handle(SETUP);
+	r.chat.handle({ t: "turn", turn: "t0000001", conv: "c0000001", text: "x" });
+	await flush();
+	r.chat.handle({ ...SETUP, instructions: "the new instructions", tools: [{ name: "dispatch_status", description: "status", input: { type: "object" } }] });
+	release();
+	await r.chat.idle();
+	assert.deepEqual(h.made[0].tools, ["dispatch_runs"], "the turn in flight was served by the setup it began with");
+	assert.equal(h.made[0].setup.instructions, "Answer about the fleet.", "never the new instructions with the old tools");
+	r.chat.handle({ t: "turn", turn: "t0000002", conv: "c0000001", text: "y" });
+	await r.chat.idle();
+	assert.equal(h.made.length, 2, "not kept: rebuilt");
+	assert.deepEqual([h.made[1].tools, h.made[1].setup.instructions], [["dispatch_status"], "the new instructions"]);
+});
+
+test("Stop ends a turn waiting on a console tool at once; a failed turn's session is destroyed; an input too large for one record is never sent (#1191)", async () => {
+	const h = fakeHarness({ callTool: { name: "dispatch_runs", input: { state: "parked" }, id: "call_1" } });
+	const r = chatRig(h);
+	r.chat.handle(SETUP);
+	r.chat.handle({ t: "turn", turn: "t0000001", conv: "c0000001", text: "x" });
+	await flush();
+	await flush();
+	assert.equal(r.sent.at(-1)[0], "call");
+	r.chat.handle({ t: "stop", turn: "t0000001" });
+	await r.chat.idle();
+	assert.deepEqual(r.sent.at(-1), ["fail", { turn: "t0000001", reason: "stopped" }], "no wait for the console's answer");
+	assert.deepEqual(h.destroyed, ["c0000001"], "the failed turn's session is destroyed");
+	assert.equal(r.chat.running(), null);
+	const big = fakeHarness({ callTool: { name: "dispatch_runs", input: { q: "x".repeat(CHAT_RECORD_MAX_BYTES) }, id: "call_2" } });
+	const b = chatRig(big);
+	b.chat.handle(SETUP);
+	b.chat.handle({ t: "turn", turn: "t0000002", conv: "c0000001", text: "x" });
+	await b.chat.idle();
+	assert.ok(!b.sent.some(([t]) => t === "call"), "never sent");
+	assert.ok(b.logs.some(([e, f]) => e === "fleet_chat_turn_failed" && /too large to ask the console/.test(f.message)));
 });
