@@ -29,6 +29,11 @@
  *                                   lease held under its own worker name with another token, every tick while it does,
  *                                   with how long it has seen that token (its monotonic clock), outside the fence (it
  *                                   holds no lease) and set-only, 60 s; ephemeral, not backed up.
+ *   `resident:restart:<name>`       JSON `{"by","at"}`, a person's restart (issue #1191): the CLI and the console set it
+ *                                   only if absent, for 2 minutes (`RESIDENT_RESTART_TTL_MS`); the supervisor that holds
+ *                                   the lease takes it behind its fence on its next tick and stops and starts the resident
+ *                                   at once (segment reason `restart-asked`, no restart counted, no backoff). Ephemeral,
+ *                                   not backed up: a lapsed ask restarts nothing.
  *
  * WHERE A RESIDENT RUNS ELSEWHERE is said from the lease, never from a status row (issue #1153): a worker without the
  * lease writes no status, so `elsewhere` is the supervisor's own word for its slot, and no row carries it. One rule,
@@ -53,6 +58,14 @@ export const RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:";
 export const RESIDENT_BUDGET_PREFIX = "resident:budget:";
 export const RESIDENT_ELSEWHERE_PREFIX = "resident:elsewhere:";
 export const RESIDENT_PAGE_PREFIX = "resident:page:";
+export const RESIDENT_RESTART_PREFIX = "resident:restart:";
+/**
+ * A restart request's life (issue #1191): its worker takes it on its next tick (5 s), or on the tick after a step that
+ * waited its longest (a stop's 30 s grace); two minutes covers both several times over. Past that the worker that should
+ * have taken it is not running it, and a restart that waited for its return would restart a resident hours later for a
+ * request nobody remembers.
+ */
+export const RESIDENT_RESTART_TTL_MS = 120_000;
 /**
  * The duplicate-name note's life: a supervisor that keeps finding its own worker name on another token's lease writes it
  * again every tick (5 s), so a note outlives its last write by a minute and then goes, whoever wrote it.
@@ -106,6 +119,7 @@ export const residentSegmentsKey = (name) => keyFor(RESIDENT_SEGMENTS_PREFIX, na
 export const residentBudgetDaysKey = (name) => keyFor(RESIDENT_BUDGET_DAYS_PREFIX, name);
 export const residentElsewhereKey = (name) => keyFor(RESIDENT_ELSEWHERE_PREFIX, name);
 export const residentPageKey = (name) => keyFor(RESIDENT_PAGE_PREFIX, name);
+export const residentRestartKey = (name) => keyFor(RESIDENT_RESTART_PREFIX, name);
 
 /** `resident:budget:<name>:<YYYY-MM-DD>`, one ledger hash per resident per UTC day. */
 export function residentBudgetKey(name, day) {
@@ -217,6 +231,91 @@ export async function readResidentPauses(redis, { boundMs = RESIDENT_STATE_BOUND
 		if (row !== null) Object.defineProperty(pauses, name, { value: { ...row, raw: text }, enumerable: true });
 	}
 	return { pauses, unreadable: null };
+}
+
+// ── a person's restart ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A restart request, checked: `{ by, at }`, or null for anything that is not one. */
+export function parseRestartRow(value) {
+	let raw = value;
+	try {
+		if (typeof value === "string") raw = JSON.parse(value);
+	} catch {
+		return null;
+	}
+	if (!isPlainObject(raw) || typeof raw.at !== "string" || !ISO.test(raw.at) || typeof raw.by !== "string" || raw.by === "" || raw.by.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(raw.by)) return null;
+	return { by: raw.by, at: raw.at };
+}
+
+/**
+ * Ask `name`'s worker to restart it (issue #1191): `resident:restart:<name>`, `{ by, at }`, set only if absent and for
+ * `RESIDENT_RESTART_TTL_MS`. The supervisor that holds the lease takes it on its next tick (`takeResidentRestart`) and
+ * stops and starts the resident at once. Set-if-absent, so a second ask while one waits says so rather than asking twice;
+ * a life of its own, so an ask its worker never took (the worker down, the resident moved) lapses instead of restarting
+ * the resident whenever that worker comes back. Returns `{ ok: true, row }`, `{ ok: false, exists: true }`, or
+ * `{ ok: false, unreadable }`; never throws for Valkey.
+ */
+export async function askResidentRestart(redis, name, { by, now = () => Date.now(), boundMs = RESIDENT_STATE_BOUND_MS }) {
+	const key = residentRestartKey(name);
+	const row = parseRestartRow({ by, at: new Date(now()).toISOString() });
+	if (row === null) throw new TypeError("a restart is { by } with a short name");
+	try {
+		const reply = await bounded(redis.set(key, JSON.stringify(row), "PX", RESIDENT_RESTART_TTL_MS, "NX"), boundMs);
+		return reply === "OK" ? { ok: true, row } : { ok: false, exists: true };
+	} catch (error) {
+		return { ok: false, unreadable: codeOf(error) };
+	}
+}
+
+/**
+ * One resident's waiting restart: `{ row, raw }` (`row` null for none, or for a value this release cannot read), or
+ * `{ unreadable: code }`.
+ */
+export async function readResidentRestart(redis, name, { boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+	const key = residentRestartKey(name);
+	try {
+		const raw = (await bounded(redis.get(key), boundMs)) ?? null;
+		return { row: raw === null ? null : parseRestartRow(raw), raw };
+	} catch (error) {
+		return { unreadable: codeOf(error) };
+	}
+}
+
+/**
+ * The waiting restarts of `names`, in one read (the supervisor's tick): `{ restarts: { name: { by, at, raw } } }`, a
+ * name without one (or with a value this release cannot read) left out; `{ restarts: null, unreadable }` when Valkey did
+ * not answer, which the supervisor takes as no restart this tick, never as a reason to stop anything.
+ */
+export async function readResidentRestarts(redis, names, { boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+	const valid = names.filter((name) => residentNameProblem(name) === null);
+	if (valid.length === 0) return { restarts: {}, unreadable: null };
+	let values;
+	try {
+		values = await bounded(redis.mget(...valid.map(residentRestartKey)), boundMs);
+	} catch (error) {
+		return { restarts: null, unreadable: codeOf(error) };
+	}
+	const restarts = {};
+	valid.forEach((name, i) => {
+		const raw = values?.[i] ?? null;
+		const row = raw === null ? null : parseRestartRow(raw);
+		if (row !== null) Object.defineProperty(restarts, name, { value: { ...row, raw }, enumerable: true });
+	});
+	return { restarts, unreadable: null };
+}
+
+// Deletes the request only while it is still the one the tick read: a newer ask written since is left for the next tick.
+const TAKE_RESTART = "if redis.call('GET', KEYS[2]) == ARGV[2] then return redis.call('DEL', KEYS[2]) else return 0 end";
+
+/**
+ * Take `name`'s waiting restart behind the lease's fence: `{ ok: true, taken: true }` when this holder deleted the very
+ * request `raw` it read, `{ ok: true, taken: false }` when the key holds something else now (none, or a newer ask), and
+ * the fence's own answer (`{ ok: false, fenced: true }`, `{ ok: false, unreadable }`) otherwise. Only a holder acts on a
+ * restart, so only a holder takes one: a worker that lost its lease leaves the request for the one that holds it.
+ */
+export async function takeResidentRestart(lease, name, raw) {
+	const out = await lease.fenced(TAKE_RESTART, [residentRestartKey(name)], [raw]);
+	return out.ok ? { ok: true, taken: Number(out.result) === 1 } : out;
 }
 
 // ── the status key ──────────────────────────────────────────────────────────────────────────────────────────────────

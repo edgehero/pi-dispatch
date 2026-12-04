@@ -369,6 +369,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "model-pool-check": "model-pool-check",
     "dispatcher-pause": "dispatcher-pause", "dispatcher-resume": "dispatcher-resume",
     "resident-resume": "resident-resume",
+    "resident-restart": "resident-restart",
     "pause-windows": "pause-windows-set",
     "trigger-add": "trigger-add",
     "trigger-edit": "trigger-edit",
@@ -395,7 +396,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-resume", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -417,7 +418,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
     "fleet-pause": [], "fleet-resume": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
-    "resident-pause": ["name"], "resident-resume": ["name"],
+    "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
@@ -432,7 +433,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 73 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 74 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -574,6 +575,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
     ["dispatcher-pause", { payload: { id: "infra-dispatch" } }, twice("Resume infra-dispatch"), { action: "dispatcher-resume", body: { id: "infra-dispatch" } }, "Pause infra-dispatch", "Paused dispatcher infra-dispatch"],
     ["dispatcher-resume", { payload: { id: "infra-dispatch" } }, twice("Pause infra-dispatch again"), { action: "dispatcher-pause", body: { id: "infra-dispatch" } }, "Resume infra-dispatch", "Resumed dispatcher infra-dispatch"],
+    ["resident-restart", { payload: { name: "triage" } }, twice("A restart cannot be taken back: the stopped container is gone. Pause it to keep it stopped."), null, "Restart triage", "Asked resident triage to restart"],
     ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
@@ -3603,7 +3605,10 @@ function residentWorld({ side = "model" } = {}) {
 const residentQueues = () => ({ snapshot: async () => ({ queue: {}, queueCounts: [{ queue: "pi-jobs", paused: false }, { queue: "pi-jobs@build3", paused: false }] }) });
 after(async () => {
   if (residentRedis === null) return;
-  for (const name of residentNames) await residentRedis.hdel("resident:paused", name);
+  for (const name of residentNames) {
+    await residentRedis.hdel("resident:paused", name);
+    await residentRedis.del(`resident:restart:${name}`);
+  }
   await residentRedis.quit();
 });
 
@@ -3723,6 +3728,63 @@ test("resident-resume while the kill switch holds it, read from the queues' flag
   const other = residentWorld({ side: "writer" });
   const d = await start({ paths: other.paths, a: { residents: makeResidentsService({ triggersPath: other.paths.triggersPath, redis: other.redis, now: () => T0 }), fleet: residentQueues() } });
   assert.equal((await d.act("resident-resume", { name: other.name })).json().unchanged, true);
+});
+
+test("resident-restart over its route: confirm and paid, its preview says what it starts and spends, and it asks the worker once for 2 minutes (#1191)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { readResidentRestart, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
+  const w = residentWorld();
+  const real = makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 });
+  let status = { state: "running", reason: null, at: new Date(T0 - 5_000).toISOString() };
+  const spend = { day: "2026-10-15", settledMicros: 1_200_000, heldMicros: 800_000, spent: false };
+  const residents = { ...real, read: async (names) => ({ residents: [{ name: names[0], status, spend }], unreadable: null }) };
+  const c = await start({ paths: w.paths, a: { residents, fleet: residentQueues() } });
+  const p = await c.act("resident-restart", { name: w.name });
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.equal(pj.agent.mode, "confirm");
+  assert.equal(pj.paid, true);
+  assert.equal(pj.danger, false);
+  assert.equal(pj.confirmLabel, `Restart ${w.name}`);
+  assert.equal(pj.summary[0], `Restart resident ${w.name}: its worker stops it on its next tick, withdrawing any forge credential first (a model key leaves with its container), and starts it again at once`);
+  assert.match(pj.summary[1], /^Starts it from its entry in the triggers file as it reads now \(entry [0-9a-f]{12}\), in a new segment; it counts no restart toward a crash loop and starts no backoff$/);
+  assert.equal(pj.summary[2], "It can spend up to $2.00 left today (UTC 2026-10-15) of its $4.00 day hold (settled $1.20, held $0.80)");
+  assert.equal(pj.summary[3], "Asked once, for 2 minutes: an ask its worker (build3) has not taken by then lapses, and restarts nothing");
+  const ok = await c.confirm("resident-restart", pj.ticket);
+  assert.equal(ok.status, 200, ok.text);
+  assert.deepEqual((await readResidentRestart(w.redis, w.name)).row, { by: "alice", at: new Date(T0).toISOString() });
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["resident-restart", w.name, "ok"]);
+  // One ask at a time: a second preview says one waits.
+  const again = await c.act("resident-restart", { name: w.name });
+  assert.equal(again.json().unchanged, true);
+  await w.redis.del(`resident:restart:${w.name}`);
+  // Asked by someone else between the preview and the confirm: nothing more is asked.
+  const raced = await c.act("resident-restart", { name: w.name });
+  await real.restart({ name: w.name, by: "bob" });
+  const lost = await c.confirm("resident-restart", raced.json().ticket);
+  assert.equal(lost.status, 409, lost.text);
+  assert.match(lost.json().error, /was asked since the preview: its worker takes that one on its next tick; nothing more was asked/);
+  assert.equal((await readResidentRestart(w.redis, w.name)).row.by, "bob");
+  await w.redis.del(`resident:restart:${w.name}`);
+  // What its worker last said decides: no status, a status over a minute old, or a state no restart acts on.
+  status = null;
+  assert.match((await c.act("resident-restart", { name: w.name })).json().error, /worker \(build3\) has not said it runs it, so a restart would reach nothing/);
+  status = { state: "running", reason: null, at: new Date(T0 - 61_000).toISOString() };
+  assert.match((await c.act("resident-restart", { name: w.name })).json().error, /last said its state at .*, over a minute ago, so nothing is running it now to restart/);
+  status = { state: "refused", reason: "credentials-not-built", at: new Date(T0).toISOString() };
+  assert.match((await c.act("resident-restart", { name: w.name })).json().error, /is refused \(credentials-not-built\): a restart starts only a resident its worker runs or is starting/);
+  status = { state: "restarting", reason: "restart", at: new Date(T0).toISOString() };
+  assert.equal((await c.act("resident-restart", { name: w.name })).status, 200, "one waiting out a crash's backoff is restarted now");
+  // A stored pause: Resume starts it, so a restart is refused and says so.
+  await setResidentPaused(w.redis, w.name, { by: "alice", kind: "person", now: () => T0 });
+  assert.match((await c.act("resident-restart", { name: w.name })).json().error, /is stopped by a stored pause \(a person's pause, by alice at .*\), so a restart would start nothing: Resume starts it/);
+  await w.redis.hdel("resident:paused", w.name);
+  // The kill switch, read from the queues' flags.
+  const k = await start({ paths: w.paths, a: { residents, fleet: { snapshot: async () => ({ queue: {}, queueCounts: [{ queue: "pi-jobs", paused: true }, { queue: "pi-jobs@build3", paused: false }] }) } } });
+  assert.match((await k.act("resident-restart", { name: w.name })).json().error, /held by the fleet's kill switch \(pi-jobs is paused\), so a restart would start nothing: resume that queue from Fleet/);
+  // An agent's session previews no restart (confirm).
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  assert.equal((await c.act("resident-restart", { name: w.name }, agent)).status, 403);
 });
 
 test("resident-pause is set-if-absent: a crash loop's row written between the preview and the confirm is never written over, and the refusal names its kind (#1136)", live, async () => {

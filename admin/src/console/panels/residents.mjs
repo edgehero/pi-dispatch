@@ -184,6 +184,20 @@ export function residentAction(r, view, { small = true } = {}) {
   return ui.actForm({ action: "resident-pause", hidden: [["name", r.name]], label: "Pause", kind: [...kind, "ghost"], icon: "pause" });
 }
 
+/** The states a person's restart acts on (issue #1191): one its worker runs, is starting, or waits to start after a crash. */
+const RESTARTABLE_STATES = new Set(["running", "starting", "restarting"]);
+
+/**
+ * A resident's second action on its own page (issue #1191): Restart, beside Pause, while its worker runs it or is starting
+ * it, with no stored pause and no kill switch over it; none for a viewer. Its preview judges the same again from Valkey
+ * and refuses what changed since the page was drawn.
+ */
+export function residentRestart(r, view) {
+  if (!canAct(view) || r.paused || !RESTARTABLE_STATES.has(r.state) || r.elsewhere) return null;
+  if ((killSwitchOver(view?.data?.snapshot, r.host).held?.length ?? 0) > 0) return null;
+  return ui.actForm({ action: "resident-restart", hidden: [["name", r.name]], label: "Restart", kind: ["ghost", "paid"], icon: "rerun" });
+}
+
 /**
  * Where a resident runs elsewhere (issue #1153, the row's `elsewhere`, the worker's rule over its lease), in words: held
  * by another worker name, or under its own by one of two workers carrying that name. Null where it does not.
@@ -738,7 +752,7 @@ export function settledWords(s) {
   return "Not settled yet";
 }
 
-const SEGMENT_REASON_WORDS = Object.freeze({ "segment-end": "The day ended", "hold-spent": "Hold spent", restart: "Restarted", "missed-heartbeat": "No beat in time", "crash-loop": "Crash loop", "exit-2": "Exited 2", paused: "Paused", "kill-switch": "The kill switch", "entry-changed": "Its entry changed", "entry-removed": "Its entry was removed", "worker-stop": "Its worker stopped", crashed: "No verified exit line", "credential-expired": "Its forge token ran out" });
+const SEGMENT_REASON_WORDS = Object.freeze({ "segment-end": "The day ended", "hold-spent": "Hold spent", restart: "Restarted", "restart-asked": "Restart asked", "missed-heartbeat": "No beat in time", "crash-loop": "Crash loop", "exit-2": "Exited 2", paused: "Paused", "kill-switch": "The kill switch", "entry-changed": "Its entry changed", "entry-removed": "Its entry was removed", "worker-stop": "Its worker stopped", crashed: "No verified exit line", "credential-expired": "Its forge token ran out" });
 
 /** The segments card's foot: how a segment settles, said once (issue #1167: never per row). */
 export const SEGMENTS_FOOT_TEXT = "With a verified exit line a segment settles at what its answered calls cost, plus the pre-call bound of each call left unanswered or in flight, that bound part capped at its reservation. Without one, or with one that cannot say what its calls cost, it settles at its reservation, as a row marked at its reservation did. From Valkey, so every host shows them.";
@@ -1016,7 +1030,7 @@ export function residentMore(view) {
 /** The resident page's title end: its state and its one action. */
 export function residentTitleEnd(view) {
   const r = residentOf(view);
-  return r ? html`${stateBadge(r.state, { lastSaid: residentLastSaid(r, { now: view.now, unknown: pageUnsure(view, r) }) })}${residentAction(r, view, { small: false })}` : null;
+  return r ? html`${stateBadge(r.state, { lastSaid: residentLastSaid(r, { now: view.now, unknown: pageUnsure(view, r) }) })}${residentAction(r, view, { small: false })}${residentRestart(r, view)}` : null;
 }
 
 // ---- the Built pages' additions (issue #1136) ------------------------------------------------------------------------

@@ -5,7 +5,8 @@
  *
  *   Valkey, from any host        `readResidents` (status, pause, lease, segments and a model side's day spend),
  *                                `readResidentPauses` (the row a resume compares), `setResidentPaused` and
- *                                `clearResidentPaused` (a person's pause, and a resume that clears only the row shown)
+ *                                `clearResidentPaused` (a person's pause, and a resume that clears only the row shown),
+ *                                `askResidentRestart` and `readResidentRestart` (a person's restart, issue #1191)
  *   this host's files            `readResidentAuditRows` (the resident audit file) and `readResidentFeedCopy` (its
  *                                filtered feed copy), each bounded, newest first
  *   the closed words             the states, the pause kinds, the segment reasons and bases, the refusal reasons and the
@@ -28,6 +29,6 @@ export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
 export { RESIDENT_REFUSAL_REASONS, residentEntryDigest } from "./residents.mjs";
 export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_SEGMENT_REASONS, readResidentAuditRows } from "./resident-records.mjs";
 export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
-export { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_PAUSE_KINDS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, parsePausedRow, readResidentPage, readResidentPauses, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
+export { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_PAUSE_KINDS, RESIDENT_RESTART_TTL_MS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, parsePausedRow, readResidentPage, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 export { readResidentPagesManifest } from "./resident-pages.mjs";
 export { RESIDENT_PAGE_REFUSALS, residentPageItemOf, residentPageQuestions } from "./resident-page.mjs";

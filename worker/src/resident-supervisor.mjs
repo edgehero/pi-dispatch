@@ -271,9 +271,11 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *   leaseFor      `(name) => lease` (`makeResidentLease` bound to the worker's Valkey client)
  *   readLease     `async (name) => holder`: who holds a resident's lease now (`readResidentLease`): `{ host, token }`,
  *                 null for nobody, `{ unreadable }` when Valkey did not answer. What the boot sweep judges a name by
- *   state         `{ readPauses, setPaused, writeStatus, pushSegment, noteElsewhere, writePage, refusePage, clearPage }`,
- *                 `resident-state.mjs`'s, bound to the client (`noteElsewhere` is `writeResidentElsewhereNote`; without it
- *                 no note is left; the page's three, issue #1164, each behind the fence, and without them no page is kept)
+ *   state         `{ readPauses, setPaused, writeStatus, pushSegment, noteElsewhere, writePage, refusePage, clearPage,
+ *                 readRestarts, takeRestart }`, `resident-state.mjs`'s, bound to the client (`noteElsewhere` is
+ *                 `writeResidentElsewhereNote`; without it no note is left; the page's three, issue #1164, each behind the
+ *                 fence, and without them no page is kept; `readRestarts` and `takeRestart`, issue #1191, a person's
+ *                 restart, read once a tick and taken behind the fence, and without them no restart is acted on)
  *   hostBudget    `() => budget | null`: `residentFits(extra)` and `refresh()` (`makeHostBudget`'s)
  *   egress        `makeResidentEgress`'s: `armed`, `ready`, `open`, `close`, `reattach`
  *   records       `makeResidentRecords`'s, with `current(name)`, the newest segment this host holds
@@ -1230,6 +1232,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		// A fence that acted while this step waited (THE GUARD) left the resident elsewhere: nothing more is decided here.
 		if (slot.lease === null) return set(slot, "elsewhere", "lease-lost");
 		const pause = ctx.pauses?.[slot.name] ?? null;
+		// Issue #1191: a person's restart, taken (deleted behind the fence) before it is acted on, so two ticks or a holder
+		// that lost its lease never act on one ask twice. A kill switch or a stored pause outranks it: the ask is dropped,
+		// said in the log, and nothing starts.
+		const restart = await takeRestart(slot, ctx.restarts?.[slot.name] ?? null);
+		let restartUsed = false;
 		if (slot.run !== null) {
 			const run = slot.run;
 			if (ctx.kill === "paused") {
@@ -1238,6 +1245,12 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			} else if (pause !== null) {
 				await stopRun(slot, "paused");
 				showPause(slot, pause.kind);
+			} else if (restart) {
+				// Stopped in the stop's one order and started again below, this tick, from the entry as it reads now: a
+				// planned end, so no restart is counted toward a crash loop and no backoff starts.
+				restartUsed = true;
+				await stopRun(slot, "restart-asked");
+				set(slot, "starting", null);
 			} else if (run.digest !== digest) {
 				// A changed entry restarts from the current configuration at once: a narrowed entry is narrow from its next
 				// container, and a planned end counts no restart.
@@ -1297,13 +1310,29 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				slot.restarts = [];
 				slot.backoffMs = 0;
 				slot.notBefore = 0;
-			} else if (t < slot.notBefore) {
+			} else if (t < slot.notBefore && !(restart && slot.state !== "refused")) {
 				if (slot.state !== "refused") set(slot, "restarting", slot.reason);
 			} else {
+				// A person's restart of a resident waiting out a crash's backoff starts it now; its restarts stay counted,
+				// so a crash loop still stops it. A refused entry is never started early: its backoff is the refusal's.
+				if (restart) restartUsed = true;
 				await tryStart(slot, t);
 			}
 		}
+		if (restart && !restartUsed) log("resident_restart_dropped", { name: slot.name, state: slot.state, reason: slot.reason });
 		await writeStatus(slot, t);
+	};
+
+	/** Take the tick's restart ask for `slot` behind its fence: true only when this holder deleted that very ask. */
+	const takeRestart = async (slot, asked) => {
+		if (asked === null || typeof state.takeRestart !== "function" || !held(slot)) return false;
+		const out = await state.takeRestart(slot.lease, slot.name, asked.raw);
+		if (out?.ok && out.taken) {
+			log("resident_restart_taken", { name: slot.name, by: asked.by });
+			return true;
+		}
+		if (!out?.ok) log("resident_restart_untaken", { name: slot.name, fenced: out?.fenced === true, code: out?.unreadable ?? null });
+		return false;
 	};
 
 	const writeStatus = async (slot, t) => {
@@ -1347,7 +1376,15 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		const block = entriesNow();
 		const assigned = new Map();
 		if (block !== null) for (const [name, entry] of Object.entries(block)) if (entry?.worker === workerName) assigned.set(name, entry);
-		return { kill, pauses: read.pauses, assigned, known: block !== null };
+		// Issue #1191: a person's restart for any resident this worker serves, in one read. Unread is no restart this tick,
+		// never a stop: the ask waits out its life and the next tick reads it again.
+		let restarts = {};
+		if (typeof state.readRestarts === "function" && assigned.size > 0) {
+			const asked = await state.readRestarts([...assigned.keys()]);
+			if (asked?.restarts) restarts = asked.restarts;
+			else if (asked?.unreadable) log("resident_restarts_unread", { code: asked.unreadable });
+		}
+		return { kill, pauses: read.pauses, restarts, assigned, known: block !== null };
 	};
 
 	/** Whether this host ever kept a resident's folders: a resident's name under `PI_RESIDENTS_DIR`. */

@@ -1456,7 +1456,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from the overlay (add / edit-flow / delete, writing `triggers.json`, validated by the shared
   `parseTriggers` and atomic, and reloaded **live** by both services and by the receiver's poller (since issue #947), `OQ-008`; one exception, issue #879: a GitHub rule
   added where the receiver started without a GitHub route takes webhooks from its next start, and the receiver says so). The model-callable tools are
-  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
@@ -4529,6 +4529,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
   pause those running, starting or restarting on the hosts its queue covers; a resume those the kill switch stopped,
   leaving out one with a pause of its own or refused, and saying where the other queue's pause (`pi-jobs`, or the
   host's own) still holds them. No console form, tool or worker path writes the `residents` block.
+
+- **AMENDED 2026-12-04 (#1191)**: a third action on a resident, `resident-restart` (confirm and paid, as
+  `resident-resume` is, audited as a `write` row of that kind): it asks the resident's worker to stop it and start it
+  again at once from its entry as the triggers file reads then (`resident:restart:<name>`, set-if-absent, for 2
+  minutes), and its preview says so, says it counts no restart toward a crash loop and, for a model-side resident, what
+  it can spend of what is left of today's hold. It is refused over a stored pause (Resume starts that one), while the
+  kill switch holds the resident (judged from the queues' flags, refused too where they could not be read), and where
+  its worker's status is missing, older than `RESIDENT_STATUS_STALE_MS` or in a state other than running, starting or
+  restarting; an ask already waiting previews as unchanged, and one written between the preview and the confirm is
+  refused, nothing more asked. Its button sits on the resident's own page beside Pause while its worker runs it. Its
+  tool is `dispatch_resident_restart`.
 - **AMENDED 2026-11-29 (#917)**: two person-only actions on a question record, each audited by the action funnel:
   `question-answer` (paid: it starts the asking trigger's new run, whose cap the preview shows; the question named by
   its record's id and the generation the page drew, so a question asked again since refuses) and `question-withdraw`
@@ -10746,7 +10757,12 @@ instead of drifting.
   `INT-RESIDENTS-BLOCK`, LANDED but for the console), with the day's spend in `pi-dispatch resident list` and doctor.
   LANDED 2026-11-30 (#1136): the console, Residents as a tab of Fleet and a resident's own page, with `resident-pause`
   and `resident-resume` and their tools (`REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-OPERATOR-CONSOLE-SCREENS`,
-  `INT-CONSOLE-STATE-API`, `INT-CONSOLE-AUDIT-LOG`); every part of this requirement has landed. It specifies what the builds make true: a job lifecycle feed, the supervisor without credentials, then
+  `INT-CONSOLE-STATE-API`, `INT-CONSOLE-AUDIT-LOG`); every part of this requirement has landed. AMENDED, LANDED
+  2026-12-04 (#1191): a person's restart, `pi-dispatch resident restart <name>`, the console's `resident-restart` and
+  its tool, each with a person's Confirm: its worker takes the ask on its next tick, stops the resident in the stop's
+  one order and starts it again at once from its entry as the triggers file reads then, counting no restart toward a
+  crash loop; it never clears a stored pause and never outranks the kill switch (`DES-RESIDENT-SUPERVISOR`,
+  `INT-RESIDENT-RUNTIME-CONTRACT` "Keys"). It specifies what the builds make true: a job lifecycle feed, the supervisor without credentials, then
   credentials and spend in segments (`DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`),
   then the console. The constitutional amendments are in `CONST-ISOLATION-CONTAINER-PER-JOB` (the fourth container
   shape), `CONST-BUDGET-BEFORE-TOKENS` (segments and the per-call floor), `CONST-TOKEN-SCOPED-PER-JOB` (one kind of
@@ -10776,7 +10792,7 @@ instead of drifting.
 - **What a resident is**: one entry of the reviewed `residents` block of `triggers.json` (`INT-RESIDENTS-BLOCK`),
   keyed by a name that never contains `pi-`; its container is `pi-resident-<name>` and its network
   `pi-resident-<name>-net`. "Service" already means the host units (`pi-dispatch service install`), so the code name is
-  resident: the block `residents`, the CLI `pi-dispatch resident <list|pause|resume|logs> <name>`, and the prefix
+  resident: the block `residents`, the CLI `pi-dispatch resident <list|pause|resume|restart|logs> <name>`, and the prefix
   `pi-resident-`. It is the job runner, in a pi-job-derived image that declares the image capability `resident`,
   hosting one pi extension command baked into that image (`INT-RESIDENT-RUNTIME-CONTRACT`). Model calls go through the
   runner's `ModelRuntime` meter and cost guard, chat and decision models alike, so a decision model such as
@@ -10938,6 +10954,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191) | A resident's restart. **AMENDED, LANDED: `REQ-RESIDENT-SERVICES`**, its status (a person's restart through the CLI, the console and a tool, each confirmed, taken by the worker on its next tick and counted toward no crash loop) and its CLI verbs (`restart`). **AMENDED, LANDED: `REQ-OPERATOR-CONSOLE-ACTIONS`**, a dated bullet: `resident-restart` (confirm, paid), its refusals (a stored pause, the kill switch, a worker that has not said within a minute that it runs it), an ask already waiting, and its button on the resident's page. **AMENDED: `REQ-ADMIN-VIA-PI-EXTENSION`**, the writes name `dispatch_resident_restart`. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (the resident page's title bar gains one button; its card is ResidentDetail's, rebuilt), `REQ-HOST-BUDGET` (a restart's new segment reserves as any start does), `REQ-CONSOLE-SECURITY` (the routes come from the action table with its guards). **Code evidence**: worker/src/resident-state.mjs -> askResidentRestart, readResidentRestart, readResidentRestarts, takeResidentRestart, RESIDENT_RESTART_TTL_MS; worker/src/resident-supervisor.mjs -> makeResidentSupervisor (takeRestart); worker/src/resident-cli.mjs -> runResident; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS, RESIDENT_WRITE_RULES; admin/src/action-policy.mjs -> ACTION_AGENT_POLICIES; admin/src/tool-actions.mjs -> TOOL_ACTIONS; admin/src/console/panels/residents.mjs -> residentRestart; admin/src/index.ts -> dispatch_resident_restart. |
 | 2026-12-04 (#1097) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `dispatcher-pause` and `dispatcher-resume`, a person's, field `id`, the pause key stored or cleared, unchanged answers for an already paused or unpaused dispatcher, a 404 for one the file does not declare. **Code evidence**: admin/src/console/dispatcher-actions.mjs; admin/src/action-policy.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-04 (#1097) | **`REQ-DISPATCHERS` LANDED in part**: shadow mode (the block, watch rules as inputs, a fresh decision per admitted event through the watch decision path, the dispatcher's own day limits held before each paid call, a journal with proof, pause and resume, the console's screens); child jobs, proposals, other inputs and the LLM engine still PROPOSED. `OQ-055`, `OQ-056`, `OQ-057` UNCHANGED, checked: inputs stay watch rules alone, nothing is resident, and nothing is proposed. **Code evidence**: worker/src/dispatcher-contract.mjs; worker/src/dispatcher-store.mjs; worker/src/dispatcher-runtime.mjs. |
 | 2026-12-04 (#1108) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet at its head: `model-pool-check`, paid, a person's alone, its preview, reserve and confirm. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: the check beside the canary. |

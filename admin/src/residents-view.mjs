@@ -18,7 +18,7 @@
 import * as nodeFs from "node:fs";
 import { builtinClassifier, builtinModel } from "@edgehero/pi-dispatch/model-catalog";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_PAUSE_KINDS, RESIDENT_REFUSAL_REASONS, RESIDENT_SEGMENT_REASONS, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, readResidentAuditRows, readResidentFeedCopy, readResidentPage, readResidentPagesManifest, readResidentPauses, readResidentRestart, readResidents, residentElsewhereOf, residentEntryDigest, residentNameProblem, residentPageItemOf, residentPageQuestions, setResidentPaused } from "@edgehero/pi-dispatch/resident-view";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, residentQuestionId, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
@@ -592,6 +592,8 @@ export const residentNameRefusal = (name) => {
  *   read(names, { spendFor })   `readResidents`' answer
  *   pause({ name, by })         `setResidentPaused` with kind `person`, set-if-absent: never over a stored pause
  *   resume({ name, expect })    `clearResidentPaused`: only while the field still holds `expect`
+ *   restartAsked(name)          a restart waiting for its worker (issue #1191): `{ row }` (null for none) or `{ unreadable }`
+ *   restart({ name, by })       `askResidentRestart`, set-if-absent: a restart already waiting is never asked twice
  */
 export function makeResidentsService({ triggersPath, redis = null, redisFn = null, fs = nodeFs, now = () => Date.now(), commandMs = RESIDENTS_COMMAND_MS } = {}) {
   let client = redis;
@@ -618,6 +620,12 @@ export function makeResidentsService({ triggersPath, redis = null, redisFn = nul
     },
     async resume({ name, expect }) {
       return valkey() ? clearResidentPaused(valkey(), name, { expect, boundMs: commandMs }) : { ok: false, ...none };
+    },
+    async restartAsked(name) {
+      return valkey() ? readResidentRestart(valkey(), name, { boundMs: commandMs }) : none;
+    },
+    async restart({ name, by }) {
+      return valkey() ? askResidentRestart(valkey(), name, { by, now, boundMs: commandMs }) : { ok: false, ...none };
     },
     dispose() {
       if (!owned) return;

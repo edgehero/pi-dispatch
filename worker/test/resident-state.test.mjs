@@ -48,6 +48,14 @@ import {
 	readResidentPage,
 	refuseResidentPage,
 	residentPageKey,
+	RESIDENT_RESTART_PREFIX,
+	RESIDENT_RESTART_TTL_MS,
+	askResidentRestart,
+	parseRestartRow,
+	readResidentRestart,
+	readResidentRestarts,
+	residentRestartKey,
+	takeResidentRestart,
 	writeResidentPage,
 } from "../src/resident-state.mjs";
 import { judgeResidentPage } from "../src/resident-page.mjs";
@@ -210,7 +218,7 @@ async function live() {
 test.after(async () => {
 	if (!redis) return;
 	for (const name of names) {
-		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), residentBudgetDaysKey(name), residentElsewhereKey(name), residentPageKey(name));
+		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), residentBudgetDaysKey(name), residentElsewhereKey(name), residentPageKey(name), residentRestartKey(name));
 		await redis.hdel(RESIDENT_PAUSED_KEY, name);
 	}
 	await redis.quit();
@@ -247,6 +255,61 @@ test("live Valkey: a person's pause, the supervisor's fenced one, and a resume t
 	await redis.hset(RESIDENT_PAUSED_KEY, name, "garbage");
 	assert.equal((await readResidentPauses(redis)).pauses[name], undefined);
 	await assert.rejects(() => setResidentPaused(redis, name, { by: "x", kind: "fleet" }), /kind one of/);
+});
+
+test("a restart ask is { by, at } and nothing else, its key the name rule's, and it lives 2 minutes (#1191)", () => {
+	assert.equal(residentRestartKey("triage"), `${RESIDENT_RESTART_PREFIX}triage`);
+	assert.throws(() => residentRestartKey("../x"), /not a resident name/);
+	assert.deepEqual(parseRestartRow(JSON.stringify({ by: "ops", at: "2026-12-04T10:00:00.000Z" })), { by: "ops", at: "2026-12-04T10:00:00.000Z" });
+	for (const bad of ["garbage", JSON.stringify({ by: "", at: "2026-12-04T10:00:00.000Z" }), JSON.stringify({ by: "ops", at: "today" }), JSON.stringify({ by: "a\u0007b", at: "2026-12-04T10:00:00.000Z" }), JSON.stringify(["ops"])]) assert.equal(parseRestartRow(bad), null, bad);
+	// Long enough that a worker behind a stop's 30 s grace still takes it, short enough that a lapsed ask restarts nothing
+	// hours later.
+	assert.ok(RESIDENT_RESTART_TTL_MS >= 4 * RESIDENT_TICK_MS + 30_000 && RESIDENT_RESTART_TTL_MS <= 5 * 60_000);
+});
+
+test("live Valkey: a restart ask is set only if absent and lapses; the holder takes it behind its fence, only the ask it read (#1191)", { skip }, async () => {
+	const name = await live();
+	const now = () => T0;
+	assert.deepEqual(await readResidentRestart(redis, name), { row: null, raw: null });
+	const asked = await askResidentRestart(redis, name, { by: "ops", now });
+	assert.deepEqual(asked, { ok: true, row: { by: "ops", at: "2026-11-29T12:00:00.000Z" } });
+	const ttl = await redis.pttl(residentRestartKey(name));
+	assert.ok(ttl > RESIDENT_RESTART_TTL_MS - 5_000 && ttl <= RESIDENT_RESTART_TTL_MS, `it lives ${RESIDENT_RESTART_TTL_MS} ms (${ttl})`);
+	// A second ask while one waits is never written over it.
+	assert.deepEqual(await askResidentRestart(redis, name, { by: "cli@mini2", now }), { ok: false, exists: true });
+	assert.equal((await readResidentRestart(redis, name)).row.by, "ops");
+	const read = await readResidentRestarts(redis, [name, "nobody-asked", "../bad"]);
+	assert.equal(read.unreadable, null);
+	assert.deepEqual(Object.keys(read.restarts), [name], "a name with no ask, and one that is not a name, are left out");
+	const raw = read.restarts[name].raw;
+	// A holder takes only the ask it read: a newer one written since is left for the next tick.
+	const lease = makeResidentLease({ redis, name, host: "mini2", now: () => T0 });
+	await lease.acquire();
+	await redis.set(residentRestartKey(name), JSON.stringify({ by: "someone-else", at: "2026-11-29T12:00:01.000Z" }));
+	assert.deepEqual(await takeResidentRestart(lease, name, raw), { ok: true, taken: false });
+	assert.equal((await readResidentRestart(redis, name)).row.by, "someone-else", "the newer ask stands");
+	const newer = (await readResidentRestarts(redis, [name])).restarts[name].raw;
+	assert.deepEqual(await takeResidentRestart(lease, name, newer), { ok: true, taken: true });
+	assert.equal(await redis.get(residentRestartKey(name)), null);
+	assert.deepEqual(await takeResidentRestart(lease, name, newer), { ok: true, taken: false }, "taken once");
+	// A worker that lost its lease takes nothing: the ask waits for the holder.
+	assert.equal((await askResidentRestart(redis, name, { by: "ops", now })).ok, true);
+	const kept = (await readResidentRestart(redis, name)).raw;
+	await lease.release();
+	assert.deepEqual(await takeResidentRestart(lease, name, kept), { ok: false, fenced: true });
+	assert.equal(await redis.get(residentRestartKey(name)), kept);
+	// A value this release cannot read is no ask.
+	await redis.set(residentRestartKey(name), "garbage");
+	assert.deepEqual(await readResidentRestart(redis, name), { row: null, raw: "garbage" });
+	assert.deepEqual((await readResidentRestarts(redis, [name])).restarts, {});
+});
+
+test("a restart read or ask Valkey does not answer is said, never thrown (#1191)", async () => {
+	const down = { set: async () => { throw Object.assign(new Error("x"), { code: "ECONNREFUSED" }); }, get: async () => { throw Object.assign(new Error("x"), { code: "ECONNREFUSED" }); }, mget: async () => { throw Object.assign(new Error("x"), { code: "ECONNREFUSED" }); } };
+	assert.deepEqual(await askResidentRestart(down, "triage", { by: "ops" }), { ok: false, unreadable: "ECONNREFUSED" });
+	assert.deepEqual(await readResidentRestart(down, "triage"), { unreadable: "ECONNREFUSED" });
+	assert.deepEqual(await readResidentRestarts(down, ["triage"]), { restarts: null, unreadable: "ECONNREFUSED" });
+	assert.deepEqual(await readResidentRestarts(down, []), { restarts: {}, unreadable: null }, "no names, no read");
 });
 
 test("live Valkey: the status and segment writes are fenced, kept a day and 35 days, and the list keeps the newest 20 (#1136)", { skip }, async () => {

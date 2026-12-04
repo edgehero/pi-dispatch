@@ -32,8 +32,11 @@ export const RESIDENT_AUDIT_SUBDIR = "audit";
  * Why the supervisor ended a segment: the record's `reason`. `crashed` is the boot sweep's or the next lease holder's,
  * for a segment whose holder wrote no end (a lost lease's among them: a holder that lost its lease writes no record).
  * `credential-expired` (issue #1136) is a writer's whose forge token could not be renewed before it ran out.
+ * `restart` is a crash's, a missed beat's kin: the container ended on its own and is started again after its backoff.
+ * `restart-asked` (issue #1191) is a person's restart, through the CLI, the console or a tool: stopped and started again
+ * at once, counted toward no crash loop.
  */
-export const RESIDENT_SEGMENT_REASONS = Object.freeze(["segment-end", "hold-spent", "restart", "missed-heartbeat", "crash-loop", "exit-2", "paused", "kill-switch", "entry-changed", "entry-removed", "worker-stop", "crashed", "credential-expired"]);
+export const RESIDENT_SEGMENT_REASONS = Object.freeze(["segment-end", "hold-spent", "restart", "restart-asked", "missed-heartbeat", "crash-loop", "exit-2", "paused", "kill-switch", "entry-changed", "entry-removed", "worker-stop", "crashed", "credential-expired"]);
 /** What the exit line said of itself: signed with the container's key and read (`verified`), or not. */
 export const RESIDENT_EXIT_AUTH = Object.freeze(["verified", "unverified"]);
 /** A hold's settlement basis: each call with a verified line, else the whole reservation. */
@@ -43,10 +46,11 @@ export const RESIDENT_HOLD_STATES = Object.freeze(["held", "settled", "released"
 /**
  * The audit file's events. `egress-lost` (issue #1152): a running resident's 30-second check found its grant not holding
  * (`reason` the check's word, `kind` `blocked` or `failed` where the proxy stayed on its network), written when that fact
- * begins or changes; `egress-reattached` when a later check wrote the grant again. A reader from before an event drops
- * its row.
+ * begins or changes; `egress-reattached` when a later check wrote the grant again. `restart` (issue #1191): the CLI's
+ * ask of a restart, `by` its person; the stop it causes is the supervisor's own `stop` row, reason `restart-asked`. A
+ * reader from before an event drops its row.
  */
-export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "egress-reattached", "egress-lost", "renewal", "withdrawal"]);
+export const RESIDENT_AUDIT_EVENTS = Object.freeze(["start", "stop", "pause", "resume", "restart", "egress-reattached", "egress-lost", "renewal", "withdrawal"]);
 /** The most credential names one record lists (a provider's variables, or the forge profile's name). */
 const CREDENTIALS_MAX = 16;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

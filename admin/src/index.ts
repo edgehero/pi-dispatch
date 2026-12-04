@@ -777,6 +777,17 @@ function registerTools(pi: ExtensionAPI): void {
     parameters: Type.Object({ name: Type.String() }),
   });
 
+  // Issue #1191: a resident's restart, through the console's `resident-restart`: the same preview, policy and audited
+  // write as the console's, so it always waits for a person's Confirm.
+  registerTool({
+    name: "dispatch_resident_restart",
+    label: "pi-dispatch resident restart",
+    description:
+      "Restarts one running resident: its worker stops it on its next tick, withdrawing any forge credential first, and starts it again at once from its entry as triggers.json reads now. It counts no restart toward a crash loop; a resident with models starts a new segment against what is left of today's day hold. A resident stopped by a stored pause is resumed with dispatch_resident_resume instead, and one held by the fleet's kill switch with dispatch_resume. Only call when the user explicitly asks to restart it. name is the resident's name.",
+    executionMode: "sequential",
+    parameters: Type.Object({ name: Type.String() }),
+  });
+
   // Issue #1192: a pin on Overview, through the console's two actions (`artifact-pin`, `artifact-unpin`): the same
   // preview, policy and audited write as the console's, 8 pins in all, shared by people, agents and residents.
   registerTool({

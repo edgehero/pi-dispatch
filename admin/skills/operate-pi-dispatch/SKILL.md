@@ -126,6 +126,9 @@ not read by the committed repository opt-in. Every worker start still passes its
 - `dispatch_resident_resume`: one resident by its `name`; it starts again from its entry as `triggers.json` reads now,
   and a resident with models spends again against today's hold. While the fleet's kill switch holds it, it is refused:
   `dispatch_resume` of that queue is what starts it again.
+- `dispatch_resident_restart`: one running resident by its `name`; its worker stops it and starts it again at once from
+  its entry as `triggers.json` reads now, in a new segment counted toward no crash loop. A resident stopped by a stored
+  pause is resumed with `dispatch_resident_resume` instead, and one under the kill switch with `dispatch_resume`.
 - `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_delete`, and limit changes beyond explicit decreases.
 - `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`: membership decides which cap applies.
 - `dispatch_envelope_set`: the envelope is the operator's boundary.

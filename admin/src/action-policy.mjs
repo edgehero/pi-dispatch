@@ -33,6 +33,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // from its entry as the triggers file reads then, and a model side spends again.
   "resident-pause": rule("unattended", "A pause stops a resident and spends nothing.", "dispatch_resident_pause"),
   "resident-resume": rule("confirm", "Resuming starts a resident from its current entry, and it may spend again.", "dispatch_resident_resume"),
+  "resident-restart": rule("confirm", "Restarting stops a resident and starts it again from its current entry, in a new segment that may spend.", "dispatch_resident_restart"),
   // Issue #1192: a pin changes what Overview shows first, to everyone, and spends nothing; the owner's decision lets
   // fleet agents pin and unpin as people do, 8 in all.
   "artifact-pin": rule("unattended", "A pin changes what Overview shows first and spends nothing.", "dispatch_artifact_pin"),
