@@ -495,7 +495,7 @@ test("the route table: every route declares auth and write, writes are POST, and
   assert.deepEqual(ROUTES.filter((r) => r.readOnlyExempt).map((r) => r.path).sort(), ["/api/device/remember", "/login", "/login/approve", "/login/approve/wait", "/login/code", "/login/typed-code", "/logout"]);
   // Issue #1191: and the chat's, none an action: a message, a Stop and a tool call write nothing of the deployment's by
   // themselves (a write the fleet chat asks for goes through the console's own action, under its read-only switch).
-  assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/chat/tool", "fleet-chat", false], ["/api/chat", "operator", false], ["/api/chat/stop", "operator", false], ["/api/trigger-check", "viewer", false]], "the event checker and the chat's are the read-only JSON POSTs, never an operator action");
+  assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/chat/tool", "fleet-chat", false], ["/api/chat", "operator", false], ["/api/chat/stop", "operator", false], ["/api/chat/note", "operator", false], ["/api/trigger-check", "viewer", false]], "the event checker and the chat's are the read-only JSON POSTs, never an operator action");
   assert.deepEqual(ROUTES.filter((r) => r.auth === "fleet-chat").map((r) => r.path), ["/api/chat/setup", "/api/chat/tool"], "the fleet chat's session reaches these and nothing else");
   assert.deepEqual(lookupRoute("PUT", "/login"), { allow: ["GET", "HEAD", "POST"] });
   assert.equal(lookupRoute("HEAD", "/healthz").route.path, "/healthz");
@@ -2088,7 +2088,7 @@ test("ERROR_SENTENCES: one per kind, frozen, each tile a STATUS_KINDS status and
   // The host sentence never claims 127.0.0.1 alone, since PI_CONSOLE_ALLOWED_HOSTS may add names.
   assert.ok(!/127\.0\.0\.1 only/.test(ERROR_SENTENCES.host.sentence));
   // Every operator-only screen uses the generic role refusal; pin the protected set so new pages need review.
-  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "answer-rules", "trigger-add", "audit"]);
+  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "answer-rules", "trigger-add", "audit", "chat"]);
 });
 
 const SOMEONE = Object.freeze({ name: "alice-nav-mark", role: "operator" });
@@ -2275,7 +2275,8 @@ test("a page request tells loadPageData who asks and the console's readOnly, so 
     const c = await start({ config: { readOnly }, pages });
     const { cookie } = await c.login();
     assert.equal((await c.send({ path: "/parked", headers: { cookie } })).status, 200);
-    assert.deepEqual(loads.at(-1), { name: "parked", who: { role: "operator", readOnly } });
+    // Issue #1191: and the signed-in person, whose fleet chat conversations the chat page reads.
+    assert.deepEqual(loads.at(-1), { name: "parked", who: { role: "operator", readOnly, person: "alice" } });
   }
 });
 

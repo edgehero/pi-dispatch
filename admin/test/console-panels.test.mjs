@@ -198,7 +198,7 @@ test("pages are a function of (data, now): no renderer reads the clock", async (
     Date.now = realNow;
   }
   assert.equal(out.length, Object.keys(PAGES).length);
-  assert.match(out.at(-1), /Not an audit row: line 3 of 2026-10\.jsonl/);
+  assert.match(out[Object.keys(PAGES).indexOf("audit")], /Not an audit row: line 3 of 2026-10\.jsonl/);
 });
 
 test("a run id outside the run-id charset is shown as escaped text with no link (its /run?id= would answer 400)", async () => {

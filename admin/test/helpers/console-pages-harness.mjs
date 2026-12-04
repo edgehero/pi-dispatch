@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { tempDir } from "./temp-dir.mjs";
+import { chatService } from "./chat-goldens.mjs";
 
 /**
  * The render behind `console-pages.test.mjs` (issue #641; moved here in issue #737 so later files can share it): the
@@ -93,6 +94,8 @@ export const SHOTS = Object.freeze([
   // Issue #1192: a run's kept HTML report inside the console, its scripts on (the fixture keeps no file, so the shot's
   // manifest is canned: `ARTIFACT_SHOT`).
   ["artifact", "artifact", "id=gh-2f6a&name=report.html"],
+  // Issue #1191: the fleet chat's page over a canned chat service (`CHAT_SHOT`): the FleetChat card's conversation.
+  ["chat", "chat", "conv=c4f21a9e0d3b7c6e5a10"],
   ["triggers", "triggers", ""],
   ["triggers-filtered", "triggers", "kind=comment"],
   ["trigger-check", "trigger-check", ""],
@@ -530,10 +533,13 @@ async function renderInChild() {
       fleet: { ...deps.fleet, artifacts: async () => ({ state: "kept", counts: { kept: 1, bytes: 11_571, dropped: {} }, files: [{ name: "report.html", size: 11_571, type: "text/plain", sha256: "c".repeat(64), scrubbed: true }], dropped: {}, keepUntil: new Date(NOW + 14 * 24 * 3_600_000).toISOString() }) },
       artifactSettings: () => ({ renderHtml: true, scripts: true }),
     };
+    // Issue #1191: the fixture deployment runs no fleet chat, so its page's shot reads a canned chat service for the
+    // operator (the viewer's page is refused before any read).
+    const CHAT_SHOT = { ...deps, fleetChat: chatService() };
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : deps);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "chat" ? CHAT_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.

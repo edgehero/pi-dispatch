@@ -19,6 +19,7 @@ import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
 import { OVERVIEW_PINS, RESIDENTS_DRAW } from "./residents-goldens.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
+import { CHAT_CONV, CHAT_DRAW } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ import { makeConsoleAudit, readConsoleAudit, verifyConsoleAudit } from "@edgeher
 import { DEFER_BUCKETS } from "@edgehero/pi-dispatch/defer-reasons";
 import { CAPABILITY_GATES } from "@edgehero/pi-dispatch/image-preflight";
 import { CRON_ID_MAX } from "@edgehero/pi-dispatch/triggers";
-import { NOW } from "../../../launch/fixture-deployment.mjs";
+import { NOW, RESIDENTS } from "../../../launch/fixture-deployment.mjs";
 import { SNAPSHOT_TIMEOUT_SENTENCE, actionNamed, confirmAction, previewAction } from "../../src/console/actions.mjs";
 import { makeConfirmTickets } from "../../src/console/confirm.mjs";
 import { confirmSlotHtml, heldNoteHtml, refusalHtml } from "../../src/console/confirm-view.mjs";
@@ -194,7 +195,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -229,7 +230,7 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     sessions: { setFlash: () => true },
     writePauseWindows: RM.writePauseWindows,
     hub: null,
-    actionDeps: { ...(pins ? { pins } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
+    actionDeps: { ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
     deps,
@@ -1130,6 +1131,25 @@ const DRAW = {
     const answer = await actionWorld({ pins }).preview("artifact-unpin", { pin: OVERVIEW_PINS.pins[0].id });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     return openSlotAfter(await RESIDENTS_DRAW["overview-pins.operator"](), "p-ov-pins", { inner: answerHtml(answer, 200, "artifact-unpin") });
+  },
+  ...CHAT_DRAW,
+  // Issue #1191: Review and confirm on the conversation's card: the console's own preview of labeler's resume, opened
+  // in the person's session after the card (the script places it there), naming the fleet chat first.
+  "chat-ask-preview.operator": async () => {
+    const at = new Date(NOW - 40 * 60_000).toISOString();
+    const residents = {
+      block: () => ({ entries: { labeler: { ...RESIDENTS.labeler, side: "writer" } } }),
+      stored: async () => ({ row: { kind: "crash-loop", by: "worker", at, raw: JSON.stringify({ kind: "crash-loop", by: "worker", at }) } }),
+      read: async () => ({ residents: [] }),
+    };
+    const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "labeler" }, { "x-pi-dispatch-asked-by": `chat=${CHAT_CONV.id}` });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    const page = String(await CHAT_DRAW["chat.operator"]());
+    const closed = String(confirmSlotHtml());
+    const out = once(page, closed, "", "the shell's closed slot");
+    const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
+    const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "the fleet chat's ask")}</div>`;
+    return once(out, '<p class="fc-card__s" data-chat-confirmed hidden></p></div>', `<p class="fc-card__s" data-chat-confirmed hidden></p></div>${slot}`, "the card, which the slot goes after");
   },
   ...MARKS_DRAW,
   ...RUN_CARD_STATES,

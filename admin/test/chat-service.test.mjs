@@ -187,7 +187,10 @@ test("the fleet chat's state for the console: none declared, paused, quiet, the 
   assert.equal((await fleetChatState({ residents: { block: () => block(), read: async () => ({ residents: [{ status: { state: "running", at } }] }) }, now: 1_000_000 + 120_000 })).state, "stopped", "a quiet worker's last word is not now");
   assert.equal((await state({ state: "paused", reason: "kill-switch", at })).state, "fleet-paused");
   assert.equal((await state({ state: "running", reason: "hold-spent", at })).state, "spent");
-  assert.deepEqual(await state({ state: "running", reason: null, at }), { running: true, state: "running", name: "fleet-chat" });
+  assert.deepEqual(await state({ state: "running", reason: null, at, spend: { todayMicros: 120_000, holdMicros: 3_000_000 } }), { running: true, state: "running", name: "fleet-chat", spend: { todayMicros: 120_000, holdMicros: 3_000_000 }, entry: { models: [], dayHoldUsd: null, worker: null } });
+  // Its entry's model, day hold and worker, for the page's resident panel.
+  const declared = await fleetChatState({ residents: { block: () => block({ models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" }), read: async () => ({ residents: [{ status: null, paused: null }] }) }, now: 1_000_000 });
+  assert.deepEqual([declared.state, declared.entry], ["stopped", { models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" }]);
 });
 
 test("past the newest fifty conversations, the oldest go with their keys; an ended turn takes no tool call; the console's own lifecycle feed is used for a write (#1191)", { skip }, async () => {
@@ -209,4 +212,17 @@ test("past the newest fifty conversations, the oldest go with their keys; an end
   await chat.endTurn(t.turn);
   assert.match((await chat.tool({ turn: t.turn, call: "c2", tool: "dispatch_status", input: {} })).error, /that turn is over/);
   unwatch();
+});
+
+test("the console's note in a person's conversation: kept as the console's own line, only in their own conversation, one short line holding no key (#1191)", { skip }, async () => {
+  const { chat } = await service();
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "resume labeler" });
+  turns.push(t.turn);
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed resident-resume labeler." }), { ok: true });
+  const kept = (await chat.conversation(who, t.conv)).messages.at(-1);
+  assert.deepEqual([kept.role, kept.parts], ["assistant", [{ type: "data-console-note", data: { text: "You confirmed resident-resume labeler." } }]]);
+  assert.equal((await chat.note({ person: person(), conv: t.conv, text: "x" })).status, 404, "never another person's");
+  assert.equal((await chat.note({ person: who, conv: t.conv, text: "x".repeat(301) })).status, 400);
+  assert.equal((await chat.note({ person: who, conv: t.conv, text: "ghp_abcdefghijklmnop1234" })).status, 400, "a key-shaped note is not kept");
 });

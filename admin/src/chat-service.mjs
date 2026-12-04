@@ -35,6 +35,7 @@ export const CHAT_TURN_TTL_MS = 3_600_000;
 export const CHAT_CONVS_MAX = 50;
 export const CHAT_MSGS_MAX = 200;
 export const CHAT_KEEP_MS = 90 * 86_400_000;
+export const CHAT_NOTE_MAX = 300;
 export const CHAT_ID_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 /** A person's conversations: their ids by last use, each one's title and marks, and each one's messages. */
 export const CHAT_CONVS_PREFIX = "chat:convs:";
@@ -217,6 +218,17 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       if (message && typeof message === "object") await push(person, conv, message);
       await touch(person, conv);
     },
+    /**
+     * The console's own line in a person's conversation (a proposal the person confirmed on its card), drawn as a note
+     * and never sent to a model: `{ ok }` or `{ refusal, status }`.
+     */
+    async note({ person, conv, text }) {
+      if (!PERSON_RE.test(person ?? "") || !CHAT_ID_RE.test(conv ?? "") || (await redis.zscore(convsKey(person), conv)) === null) return { refusal: "no conversation of yours has that id", status: 404 };
+      if (typeof text !== "string" || text.trim() === "" || text.length > CHAT_NOTE_MAX || holdsTokenShape(text)) return { refusal: `a note is one line of at most ${CHAT_NOTE_MAX} characters`, status: 400 };
+      await push(person, conv, { id: newId("n"), role: "assistant", parts: [{ type: "data-console-note", data: { text: text.trim() } }] });
+      await touch(person, conv);
+      return { ok: true };
+    },
     /** The person's conversations, newest first: `[{ id, title, at, outsideSince }]`. */
     async conversations(person) {
       if (!PERSON_RE.test(person ?? "")) return [];
@@ -302,7 +314,14 @@ export async function fleetChatState({ residents, now = Date.now(), staleMs = 60
   if (!block?.entries) return { running: false, state: "unknown", sentence: "the triggers file could not be read, so whether a fleet chat runs is not known" };
   const name = Object.keys(block.entries).find((n) => block.entries[n].console === true) ?? null;
   if (name === null) return { running: false, state: "none", sentence: "no fleet chat is declared: give one resident entry console: true (docs/fleet-chat.md)" };
-  const read = await residents.read([name]);
+  const fields = block.entries[name];
+  const entry = { models: Array.isArray(fields.models) ? fields.models.slice(0, 8) : [], dayHoldUsd: typeof fields.dayHoldUsd === "string" ? fields.dayHoldUsd : null, worker: typeof fields.worker === "string" ? fields.worker : null };
+  const state = await readFleetChatState(residents, name, now, staleMs);
+  return { ...state, entry };
+}
+
+async function readFleetChatState(residents, name, now, staleMs) {
+  const read = await residents.read([name], { spendFor: [name] });
   const status = read?.residents?.[0]?.status ?? null;
   const paused = read?.residents?.[0]?.paused ?? null;
   if (paused) return { running: false, state: "paused", name, sentence: "the fleet chat is paused: resume it on its resident page" };
@@ -311,7 +330,7 @@ export async function fleetChatState({ residents, now = Date.now(), staleMs = 60
   if (status.state === "paused" && status.reason === "kill-switch") return { running: false, state: "fleet-paused", name, sentence: "the fleet is paused, and the fleet chat with it: resume the fleet from Fleet" };
   if ((status.state === "running" || status.state === "restarting") && status.reason === "hold-spent") return { running: false, state: "spent", name, sentence: "the fleet chat's day hold is spent: it answers again after 00:00 UTC" };
   if (status.state !== "running") return { running: false, state: status.state === "refused" ? "refused" : "stopped", name, reason: status.reason ?? null, sentence: `the fleet chat is ${status.state}${status.reason ? ` (${status.reason})` : ""}` };
-  return { running: true, state: "running", name };
+  return { running: true, state: "running", name, ...(status.spend ? { spend: { todayMicros: status.spend.todayMicros ?? null, holdMicros: status.spend.holdMicros ?? null } } : {}) };
 }
 
 /** The operate-pi-dispatch skill's text, shipped beside the console's code (`admin/skills`), or null. */

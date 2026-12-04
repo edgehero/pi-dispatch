@@ -56,6 +56,7 @@ function fakeChat() {
     },
     finish: async (args) => calls.push(["finish", args]),
     stopTurn: async ({ person, turn }) => (calls.push(["stop", person, turn]), { ok: true }),
+    note: async ({ person, conv, text }) => (calls.push(["note", person, conv, text]), conv === "c0000000001" ? { ok: true } : { refusal: "no conversation of yours has that id", status: 404 }),
     conversations: async (person) => [{ id: "c0000000001", title: `of ${person}` }],
     conversation: async (person, id) => (id === "c0000000001" ? { id, title: "t", messages: [] } : null),
   };
@@ -164,6 +165,10 @@ test("a person's message answers as the AI SDK UI message stream: the turn first
   assert.deepEqual(JSON.parse((await c.send("GET", "/api/chat/conversations", { cookie: op })).text), { conversations: [{ id: "c0000000001", title: "of alice" }] });
   assert.equal((await c.send("GET", "/api/chat/conversation?id=c0000000001", { cookie: op })).status, 200);
   assert.equal((await c.send("GET", "/api/chat/conversation?id=cnotmine00000", { cookie: op })).status, 404);
+  // The console's note after a card's confirm: the signed-in person's, never one the body names.
+  assert.equal((await c.send("POST", "/api/chat/note", { cookie: op, body: { conv: "c0000000001", text: "You confirmed it.", person: "mallory" } })).status, 200);
+  assert.deepEqual(c.chat.calls.find((x) => x[0] === "note"), ["note", "alice", "c0000000001", "You confirmed it."]);
+  assert.equal((await c.send("POST", "/api/chat/note", { cookie: op, body: { conv: "cnotmine00000", text: "x" } })).status, 404);
   // A fail is said in the page's words.
   assert.ok(Object.keys(CHAT_FAIL_WORDS).length >= 10);
 });

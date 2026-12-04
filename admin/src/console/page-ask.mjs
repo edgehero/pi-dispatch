@@ -21,6 +21,8 @@ import * as ui from "./kit.mjs";
 export const ASKED_BY_HEADER = "x-pi-dispatch-asked-by";
 /** The longest header taken: a run id of 200, a name of 64 and a host of 64, encoded, with room. */
 export const ASKED_BY_MAX = 512;
+/** A fleet chat conversation's id, as the chat service makes them (`CHAT_ID_RE`). */
+const CHAT_CONV_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 
 export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host); nothing was previewed";
 export const PAGE_ASK_AGENT_REFUSAL = "a page's ask is a person's: an agent token opens no kept page";
@@ -41,6 +43,13 @@ export function askedByOf(raw) {
     return { refusal: PAGE_ASK_MALFORMED };
   }
   const keys = [...params.keys()];
+  // Issue #1191: the fleet chat's card for a proposal names its conversation, `chat=<conv>`, alone. Its words on the
+  // audit row are the conversation's, as on a write the fleet chat made alone (`fleet-chat:<conv>`).
+  if (keys.length === 1 && keys[0] === "chat") {
+    const conv = params.get("chat");
+    if (!CHAT_CONV_RE.test(conv)) return { refusal: PAGE_ASK_MALFORMED };
+    return { chat: conv, name: "the fleet chat", host: null, text: `fleet-chat:${conv}` };
+  }
   const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
   const subject = resident ? "resident" : "id";
   if (keys.some((k) => k !== subject && k !== "name" && k !== "host") || params.getAll(subject).length !== 1 || params.getAll("name").length !== 1 || params.getAll("host").length > 1) return { refusal: PAGE_ASK_MALFORMED };
@@ -55,5 +64,6 @@ export function askedByOf(raw) {
 
 /** The preview's first line for a page's ask: which page asked, in the attention colour, and to check its choice. */
 export function askedLine(asked) {
+  if (typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>the fleet chat</b>, in your conversation. It chose what this does: check it is what you mean.</span></span>`;
   return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>${asked.name}</b>, ${asked.text.slice(asked.name.length + 2)}. The page chose what this does: check it is what you mean.</span></span>`;
 }

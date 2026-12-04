@@ -151,6 +151,7 @@ import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
 import { checkTimelineBrowser } from "./console-timeline-browser.mjs";
 import { frozenDateSource, openChrome } from "../../launch/chrome-pipe.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "../../admin/src/console/timeline-assets.generated.mjs";
+import { CHAT_SCRIPT } from "../../admin/src/console/chat-assets.generated.mjs";
 import { artifactFrameHeaders } from "../../admin/src/console/artifact-api.mjs";
 
 // What `/api/artifact` answers here (issue #920): a run's kept image, drawn by the Artifacts card at the thumbnail's own
@@ -2138,6 +2139,10 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			res.writeHead(200, { "content-type": `${type}; charset=utf-8` }).end(body);
 		} else if (path === "/static/console.js") {
 			res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }).end(script);
+		} else if (path === "/static/chat.js") {
+			// Issue #1191: the fleet chat's bundle, which the chat page's script loads and starts from its seed; it asks for
+			// nothing until a person sends a message.
+			res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }).end(CHAT_SCRIPT);
 		} else if (path === "/static/timeline.js") {
 			res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }).end(TIMELINE_SCRIPT);
 		} else if (path === "/static/timeline.css") {
