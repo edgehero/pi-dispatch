@@ -748,8 +748,29 @@ test("a restart of a resident waiting out a crash's backoff starts it now and ke
 	r.t += 1_000;
 	const from = r.calls.length;
 	await r.sup.tick();
-	assert.ok(!r.names(from).includes("options") && !r.names(from).includes("run"), "no start is tried inside a refusal's backoff");
+	assert.ok(!r.names(from).includes("pre-start") && !r.names(from).includes("run"), "no start is tried inside a refusal's backoff");
 	assert.ok(r.logs.some(([e, f]) => e === "resident_restart_dropped" && f.state === "refused"));
+});
+
+test("a tick that could not read the kill switch or the pauses takes no restart: the resident keeps running and the ask waits (#1191)", async () => {
+	for (const unread of ["kill", "pauses"]) {
+		const h = harness();
+		await h.sup.boot();
+		askRestart(h);
+		if (unread === "kill") h.killThrows = true;
+		else h.pausesUnreadable = true;
+		h.t += RESIDENT_TICK_MS;
+		const from = h.calls.length;
+		await h.sup.tick();
+		assert.ok(!h.names(from).includes("restart-take") && !h.names(from).includes("stop"), `${unread}: not taken, not stopped`);
+		assert.ok(h.restarts.triage, `${unread}: the ask waits`);
+		if (unread === "kill") h.killThrows = false;
+		else h.pausesUnreadable = false;
+		h.t += RESIDENT_TICK_MS;
+		const next = h.calls.length;
+		await h.sup.tick();
+		assert.equal(h.calls.find((c, i) => i >= next && c[0] === "record-close")?.[2], "restart-asked", `${unread}: read again, it is acted on`);
+	}
 });
 
 test("a restart a worker could not take (its fence, or a read Valkey did not answer) restarts nothing, and the ask waits (#1191)", async () => {

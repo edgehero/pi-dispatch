@@ -1234,8 +1234,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		const pause = ctx.pauses?.[slot.name] ?? null;
 		// Issue #1191: a person's restart, taken (deleted behind the fence) before it is acted on, so two ticks or a holder
 		// that lost its lease never act on one ask twice. A kill switch or a stored pause outranks it: the ask is dropped,
-		// said in the log, and nothing starts.
-		const restart = await takeRestart(slot, ctx.restarts?.[slot.name] ?? null);
+		// said in the log, and nothing starts. A tick that could not read either is no restart and takes nothing: acted on,
+		// the stop would leave the resident refused (`pause-unreadable`) until a read answers, where an unread flag never
+		// stops a running resident; left, the ask waits for a tick that reads both.
+		const readable = ctx.kill !== "unreadable" && ctx.pauses !== null;
+		const restart = await takeRestart(slot, readable ? (ctx.restarts?.[slot.name] ?? null) : null);
 		let restartUsed = false;
 		if (slot.run !== null) {
 			const run = slot.run;
@@ -1310,11 +1313,12 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				slot.restarts = [];
 				slot.backoffMs = 0;
 				slot.notBefore = 0;
-			} else if (t < slot.notBefore && !(restart && slot.state !== "refused")) {
+			} else if (t < slot.notBefore && !(restart && slot.refusalBackoffMs === 0)) {
 				if (slot.state !== "refused") set(slot, "restarting", slot.reason);
 			} else {
 				// A person's restart of a resident waiting out a crash's backoff starts it now; its restarts stay counted,
-				// so a crash loop still stops it. A refused entry is never started early: its backoff is the refusal's.
+				// so a crash loop still stops it. A refused start is never tried early: its backoff is the refusal's, which
+				// `refusalBackoffMs` says until a start succeeds, whatever state word a kill switch wrote over it since.
 				if (restart) restartUsed = true;
 				await tryStart(slot, t);
 			}

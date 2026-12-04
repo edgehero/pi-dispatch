@@ -367,7 +367,7 @@ test("a resident's own files are judged by its entry, its lease and its status h
   assert.match(textOf(residentFeed(viewOf(here, { local: local({ feed: { lines: [], days: 0 } }) })).body), /Its copy holds no line yet/);
   assert.match(textOf(residentAudit(viewOf(here, { local: local({ audit: { rows: [], absent: true } }) })).body), /The resident audit folder was not found on this host/);
   const audit = textOf(residentAudit(viewOf(here, { local: local({ audit: { rows: [] } }) })).body);
-  assert.match(audit, /A pause or resume made in the console is in the console's audit log, not here: a person's pause shows here as its worker's stop, reason paused\./);
+  assert.match(audit, /One made in the console is in the console's audit log, not here: a person's pause shows here as its worker's stop, reason paused, and a restart as a stop, reason restart-asked\./);
   assert.doesNotMatch(audit, /console's audit log too/);
 });
 
