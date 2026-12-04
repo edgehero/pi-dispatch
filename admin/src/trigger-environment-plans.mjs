@@ -56,7 +56,7 @@ import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { erroredReadWords, writeInputs } from "./read-model.mjs";
 import { CARD_FIELDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, planTriggerEditCore, rowName, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
-import { PICKUP_REFUSAL_WHY, fieldNamed, listed } from "./words.mjs";
+import { fieldNamed, listed, refusedJobWords } from "./words.mjs";
 
 const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -1220,7 +1220,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
   /**
    * The jobs in line this file refuses, in one sentence whichever check refuses each (`readTriggerSkew`): a row with a `reason`
    * is another of the worker's checks that read the file (issues #1078, #1140 and #1141), named by the worker's own reason
-   * and why (`PICKUP_REFUSAL_WHY`). `skews`, `pools`, `questions`, `approvals`, `once`, `merges` and `privates` say which
+   * and why, in the words the trigger page uses for the same row (`refusedJobWords`, issue #1135). `skews`, `pools`, `questions`, `approvals`, `once`, `merges` and `privates` say which
    * refusals a job of this trigger can meet, for the sentence over a line not read whole: a schedule's jobs carry no index
    * the skew check compares, and each other check refuses only a trigger's job that carries what it reads, before or after
    * the change: a pool, a question asked in fresh mode (a continuation), gates, a one-shot, merge permission, private
@@ -1229,7 +1229,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
   function skewLines({ rows = [], incomplete = false }, { skews = true, pools = false, questions = false, approvals = false, once = false, merges = false, privates = false } = {}) {
     const lines = [];
     if (rows.length > 0) {
-      const said = rows.slice(0, SKEW_NAMED_MAX).map((row) => (typeof row.reason === "string" ? `${row.jobId} as ${row.reason}${Object.hasOwn(PICKUP_REFUSAL_WHY, row.reason) ? ` (${PICKUP_REFUSAL_WHY[row.reason]})` : ""}` : row.conditions ? `${row.jobId} as wait-skew (its wait conditions)` : `${row.jobId} as trigger-skew (run.${row.field})`));
+      const said = rows.slice(0, SKEW_NAMED_MAX).map((row) => `${row.jobId} ${refusedJobWords(row)}`);
       const more = rows.length - said.length;
       // Names, and no way out: a job a `/command` queued is not re-run from the console, so no instruction here holds of them all.
       lines.push(`With this change, a host reading this file refuses ${rows.length} of this trigger's jobs in line, before ${rows.length === 1 ? "it spends" : "they spend"}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`);

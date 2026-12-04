@@ -41,7 +41,7 @@ STATUS = {
     **{n: (BUILT, "Built by #749, Spend as five views.") for n in ["SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown",
                                               "TopologyScreen", "SpendPhone"]},
     "TriggersScreen": (BUILT, "Built by #767 (#750). Watch links its existing screen; Dispatchers remains proposed."),
-    "TriggerDetail": (BUILT, "Built by #767 (#750). Its refused-job rows in Before you change it are planned by #1135."), "TriggerEditor": (BUILT, "Built by #767 (#750)."), "ConfigScreen": (BUILT, "Built by #767 (#750)."),
+    "TriggerDetail": (BUILT, "Built by #767 (#750). Its refused-job rows in Before you change it by #1135."), "TriggerEditor": (BUILT, "Built by #767 (#750)."), "ConfigScreen": (BUILT, "Built by #767 (#750)."),
     **{n: (BUILT, "Built by #751, Secrets, Connections and project detail.") for n in ["SecretsScreen", "ConnectionsScreen", "ProjectDetail"]},
     "ConnectionsScreen": (BUILT, "Built by #751; provider API key management added by PR #784 (#774); hook run display added by #775."),
     "RunLoaded": (BUILT, "Built by #800, part 1; the short link beside the id added by #882."), "ProjectLoads": (BUILT, "Built by #800, part 1."),

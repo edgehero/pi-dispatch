@@ -62,7 +62,7 @@
       "kind": "readme",
       "status": "new",
       "source": "admin/src/trigger-environment-plans.mjs#createTriggerEnvironmentActions",
-      "holds": "as trigger-skew",
+      "holds": "refusedJobWords(row)",
       "golden": [
         "panels/trigger-gets-preview.operator"
       ],
