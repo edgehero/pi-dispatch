@@ -750,7 +750,7 @@ README = {
   - changed wait conditions: *gh-c9e1 as wait-skew (its wait conditions)*;
   - the worker's own reason: *gh-c9e1 as model-selection-policy-changed (its model pool)*.
 
-  Planned by #1135: the page now words these rows as `gh-c9e1: mcp` and `gh-c9e1: 2`.
+  Built by #1135: the page and the edit preview take these words from one function (`refusedJobWords`).
 
 A viewer sees the same facts and runs, and no Edit, Delete or Fire now.
 

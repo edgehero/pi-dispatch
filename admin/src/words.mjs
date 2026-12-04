@@ -413,6 +413,18 @@ export const PICKUP_REFUSAL_WHY = Object.freeze({
 });
 
 /**
+ * One refused job in line, after its id, as the trigger edit preview and the trigger page's Before you change it both say it
+ * (issue #1135): the skew check's field or wait conditions, else another check's reason and why (`PICKUP_REFUSAL_WHY`). A row
+ * that names none of them is the skew check's, which alone answers without a reason.
+ */
+export function refusedJobWords(row) {
+  if (typeof row?.field === "string" && row.field) return `as trigger-skew (run.${row.field})`;
+  if (row?.conditions) return "as wait-skew (its wait conditions)";
+  if (typeof row?.reason === "string" && row.reason) return Object.hasOwn(PICKUP_REFUSAL_WHY, row.reason) ? `as ${row.reason} (${PICKUP_REFUSAL_WHY[row.reason]})` : `as ${row.reason}`;
+  return "as trigger-skew";
+}
+
+/**
  * Why the model role step refuses a queued job (issue #1145), for the model role edit preview's sentence over the jobs in
  * line, in the Models page's words for the same three reasons: one table, beside the trigger edit preview's.
  */

@@ -52,8 +52,8 @@ test("a job in line its pool no longer allows reads as the pool check's reason, 
  const view={query:{index:0},role:"viewer",data:{snapshot:{triggers:{triggers:[trigger]}},triggerDetail:{trigger,skewed:[{jobId:"gh-1",queue:"pi-jobs",field:"mcp"},{jobId:"gh-2",queue:"pi-jobs",reason:"model-selection-policy-changed"}],skewIncomplete:false}}};
  const change=String(triggerChange(view));
  assert.match(change,/2 jobs in view would be refused now\./);
- assert.match(change,/\/run\?id=gh-2[^]*?: model-selection-policy-changed \(its model pool\)<\/p>/);
- assert.match(change,/\/run\?id=gh-1[^]*?: mcp<\/p>/);
+ assert.match(change,/\/run\?id=gh-2[^]*?<\/a> as model-selection-policy-changed \(its model pool\)<\/p>/);
+ assert.match(change,/\/run\?id=gh-1[^]*?<\/a> as trigger-skew \(run\.mcp\)<\/p>/);
  assert.doesNotMatch(change,/trigger changed/);
 });
 test("a continuation in line its asker no longer matches reads as the question check's reason, beside a pool row and a skew row (issue #1140)",async()=>{
@@ -62,9 +62,9 @@ test("a continuation in line its asker no longer matches reads as the question c
  const view={query:{index:0},role:"viewer",data:{snapshot:{triggers:{triggers:[trigger]}},triggerDetail:{trigger,skewed:[{jobId:"gh-1",queue:"pi-jobs",field:"mcp"},{jobId:"gh-2",queue:"pi-jobs",reason:"model-selection-policy-changed"},{jobId:"gh-question-cccccccccccc-1",queue:"pi-jobs",reason:"question-policy-changed"}],skewIncomplete:false}}};
  const change=String(triggerChange(view));
  assert.match(change,/3 jobs in view would be refused now\./);
- assert.match(change,/\/run\?id=gh-question-cccccccccccc-1[^]*?: question-policy-changed \(the trigger that asked its question\)<\/p>/);
- assert.match(change,/\/run\?id=gh-2[^]*?: model-selection-policy-changed \(its model pool\)<\/p>/);
- assert.match(change,/\/run\?id=gh-1[^]*?: mcp<\/p>/);
+ assert.match(change,/\/run\?id=gh-question-cccccccccccc-1[^]*?<\/a> as question-policy-changed \(the trigger that asked its question\)<\/p>/);
+ assert.match(change,/\/run\?id=gh-2[^]*?<\/a> as model-selection-policy-changed \(its model pool\)<\/p>/);
+ assert.match(change,/\/run\?id=gh-1[^]*?<\/a> as trigger-skew \(run\.mcp\)<\/p>/);
  assert.doesNotMatch(change,/trigger changed/);
  const recheck=QUESTION_RECHECK_TEXT.replaceAll("'","&#39;");
  assert.ok(change.includes(recheck),"a trigger that asks in fresh mode says what a change does to its questions");
@@ -78,11 +78,27 @@ test("each check's refusal of a job in line reads as its reason and why, and a g
  const view={query:{index:0},role:"viewer",data:{snapshot:{triggers:{triggers:[trigger]}},triggerDetail:{trigger,skewed:skewed.map(([jobId,reason])=>({jobId,queue:"pi-jobs",reason})),skewIncomplete:false}}};
  const change=String(triggerChange(view));
  assert.match(change,/4 jobs in view would be refused now\./);
- for(const [jobId,reason,why] of skewed) assert.ok(new RegExp(`/run\\?id=${jobId}[^]*?: ${reason} \\(${why}\\)</p>`).test(change),reason);
+ for(const [jobId,reason,why] of skewed) assert.ok(new RegExp(`/run\\?id=${jobId}[^]*?</a> as ${reason} \\(${why}\\)</p>`).test(change),reason);
  const recheck=APPROVAL_RECHECK_TEXT.replaceAll("'","&#39;");
  assert.ok(change.includes(recheck));
  const ungated={...trigger,gates:undefined};
  assert.ok(!String(triggerChange({...view,data:{...view.data,snapshot:{triggers:{triggers:[ungated]}},triggerDetail:{...view.data.triggerDetail,trigger:ungated}}})).includes(recheck));
+});
+test("each refused job's row says what the edit preview says of it, one wording for both (issue #1135)",async()=>{
+ const { triggerChange } = await import("../src/console/panels/trigger.mjs");
+ const { PICKUP_REFUSAL_WHY, refusedJobWords } = await import("../src/words.mjs");
+ const trigger={type:"label",index:0,forge:"github",flow:"fix",any:["pi"]};
+ const rows=[{jobId:"gh-1",field:"mcp"},{jobId:"gh-2",conditions:2},...Object.keys(PICKUP_REFUSAL_WHY).map((reason,i)=>({jobId:`gh-r${i}`,reason})),{jobId:"gh-x",reason:"a-later-reason"},{jobId:"gh-y"}];
+ const view={query:{index:0},role:"viewer",data:{snapshot:{triggers:{triggers:[trigger]}},triggerDetail:{trigger,skewed:rows.map(r=>({queue:"pi-jobs",...r})),skewIncomplete:false}}};
+ const text=String(triggerChange(view)).replace(/<[^>]+>/g,"");
+ // The preview's sentence names each job as `${jobId} ${refusedJobWords(row)}` (skewLines); the page's row is the same words.
+ for(const row of rows) assert.ok(text.includes(`${row.jobId} ${refusedJobWords(row)}`),row.jobId);
+ assert.equal(refusedJobWords({field:"mcp"}),"as trigger-skew (run.mcp)");
+ assert.equal(refusedJobWords({conditions:2}),"as wait-skew (its wait conditions)");
+ assert.equal(refusedJobWords({reason:"model-selection-policy-changed"}),"as model-selection-policy-changed (its model pool)");
+ assert.equal(refusedJobWords({reason:"a-later-reason"}),"as a-later-reason");
+ assert.equal(refusedJobWords({}),"as trigger-skew","a row that names nothing is the skew check's, never run.undefined");
+ assert.doesNotMatch(text,/trigger changed|run\.undefined|gh-1: |gh-2: /);
 });
 test("unloaded trigger files show the newest named doctor result and never fabricate empty queue or skew facts",async()=>{
  const { triggerGolden } = await import("./helpers/trigger-goldens.mjs");

@@ -4,7 +4,7 @@ import { triggerWhoMayFire } from "../../trigger-policy.mjs";
 import { TRIGGER_GETS_WORDS } from "../../trigger-gets-view.mjs";
 import { CARD_FIELDS } from "../../trigger-edit-core.mjs";
 import { triggerGetsDrawn, triggerGetsHolds } from "./trigger-gets.mjs";
-import { PICKUP_REFUSAL_WHY, outcomeWord, reasonWords, recordReason, refusalLine } from "../../words.mjs";
+import { outcomeWord, reasonWords, recordReason, refusalLine, refusedJobWords } from "../../words.mjs";
 import { planTriggerAdd } from "../../write-plans.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
@@ -454,15 +454,6 @@ function skewText(d) {
   return n === 0 ? SKEW_UNKNOWN_TEXT : `At least ${jobs} The queue check was incomplete.`;
 }
 /**
- * One refused job's row: the field it lacks, its count of wait conditions, or, from the pool check (issue #1078) or the
- * question check (issue #1140), the worker's own reason, said as the edit preview says it (`PICKUP_REFUSAL_WHY`). A row
- * with none of them reads "trigger changed".
- */
-function skewRowText(job) {
-  if (typeof job.reason === "string") return Object.hasOwn(PICKUP_REFUSAL_WHY, job.reason) ? `${job.reason} (${PICKUP_REFUSAL_WHY[job.reason]})` : job.reason;
-  return job.field ?? job.conditions ?? "trigger changed";
-}
-/**
  * What a change does to the questions a trigger that asks in fresh mode asked (issue #1140): the question check holds each
  * to the trigger's event type, forge, flow and ask mode (`entryQuestionDigest`), at its next check for an open one and at
  * the pickup of the run an answer queued.
@@ -492,7 +483,7 @@ export function triggerChange(v) {
           : skewText(detail(v))}
       </p>
       <p>${othersUnread(v) ? TRIGGER_GETS_WORDS.othersUnread : fileTrouble(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? fileRefused(v.data?.snapshot?.triggers, "triggers file", v.data?.snapshot) ?? (t ? "This console loads the triggers file." : null)}</p>
-      ${(detail(v).skewed ?? []).map(job => html`<p>${runLink(job.jobId)}: ${skewRowText(job)}</p>`)}
+      ${(detail(v).skewed ?? []).map(job => html`<p>${runLink(job.jobId)} ${refusedJobWords(job)}</p>`)}
       ${t && changesOffered(v)
         ? actForm("trigger-delete", {
             hidden: [["index", v.query.index, "int"]],

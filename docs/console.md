@@ -3107,8 +3107,9 @@ Secret values and resolver references never appear.
 
 Open a trigger to see what starts it, who may fire it, its last 24 hours and last five runs, jobs in line,
 [what its jobs get](#what-a-triggers-jobs-get), the other run fields and their defaults, sandbox capabilities and the
-effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, by the field it
-lacks, its count of wait conditions, as `model-selection-policy-changed (its model pool)` where the file no longer holds or
+effect of a change on queued jobs. Before you change it names each job in line a host would refuse now, in the words of
+the edit preview: as `trigger-skew (run.mcp)` for a field it lacks, as `wait-skew (its wait conditions)` for its wait
+conditions, as `model-selection-policy-changed (its model pool)` where the file no longer holds or
 allows the random pool it was queued with, as `question-policy-changed (the trigger that asked its question)` for the run
 an answer queued, whose question this trigger no longer asks as it did, or by the reason of another check the worker makes
 of the file before it starts a job: `approval-policy-changed (its approval policy)`, `once-already-spent (a one-shot already
