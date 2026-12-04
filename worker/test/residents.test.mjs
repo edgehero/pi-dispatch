@@ -52,7 +52,7 @@ test("a minimal entry normalizes with its defaults, frozen, on no side, and its 
 });
 
 test("the block is stamped 14: a file holding it, even empty, needs version 14, and a file without it keeps its version (#1136)", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 15, "issue #1163: an entry listing more than four models needs 15");
+	assert.equal(TRIGGERS_FILE_VERSION, 16, "issue #1191: an entry with console needs 16; issue #1163: an entry listing more than four models needs 15");
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: {} }), 14);
 	assert.equal(triggersFileVersionFor({ triggers: [] }), 1, "no existing file moves");
 	assert.deepEqual(parseTriggersDocument(doc({}), "/t.json").residents, {});
@@ -429,4 +429,21 @@ test("residentPaths and residentDirectories: the host layout from an admitted na
 	});
 	assert.deepEqual(residentDirectories(residents).sort(), ["/srv/ex/t2l", "/srv/labeler", "/srv/triage"]);
 	assert.deepEqual(residentDirectories(undefined), []);
+});
+
+test("console: true makes the entry the fleet chat: a model side with /fleet-chat, no partner and no page, one per file, kept only when set, and the file needs 16 (#1191)", () => {
+	const chat = (over = {}) => base({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, dayHoldUsd: "3", console: true, ...over });
+	const e = block({ chat: chat() }).chat;
+	assert.deepEqual([e.console, e.side], [true, "model"], "its keys are a model side's; the console side is its worker's");
+	assert.equal(Object.hasOwn(one({}), "console"), false, "an entry without it carries no member, so its digest does not move");
+	refuses({ chat: chat({ console: false }) }, /console must be true, or left out/);
+	refuses({ chat: chat({ models: undefined, secrets: undefined, dayHoldUsd: undefined }) }, /list its models and their dayHoldUsd/);
+	refuses({ chat: chat({ command: "/triage" }) }, /whose command is \/fleet-chat/);
+	refuses({ chat: chat({ forge: { profile: "acme", host: "github.com" }, models: undefined, secrets: undefined, dayHoldUsd: undefined }) }, /list its models|models and forge cannot be combined/);
+	refuses({ chat: chat({ pages: {} }) }, /console cannot be combined with pages/);
+	refuses({ chat: chat(), other: chat({ folder: "/srv/other" }) }, /both have console: true, and a deployment has one fleet chat/);
+	assert.equal(residentsBlockVersion({ chat: chat() }), 16);
+	assert.equal(triggersFileVersionFor({ triggers: [], residents: { chat: chat() } }), 16);
+	assert.throws(() => parseTriggersDocument(doc({ chat: chat() }, 15), "/t.json"), /16|newer/, "a file stamped 15 holding it is refused");
+	assert.equal(parseTriggersDocument(doc({ chat: chat() }, 16), "/t.json").residents.chat.console, true);
 });

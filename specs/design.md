@@ -22637,6 +22637,13 @@ read the row as invalid).
 - **Pinned exactly.** `ai` 7.1.0, `@ai-sdk/harness` 1.0.202, `@ai-sdk/harness-pi` 1.0.205 (which declares
   `pi-coding-agent ^1.7.0`; the root overrides keep one copy, the runner's pin), `@ai-sdk/sandbox-just-bash` 1.0.202 and
   `zod` 4.6.7. The harness packages are experimental, so a bump is reviewed as a pi bump is.
+- **The worker's side** (LANDED 2026-12-04): the relay (`INT-FLEET-CHAT-RELAY`) on the fleet chat's own worker, which
+  must be the console's host. Its console token is made only once the container runs and is held by the worker: the
+  container never needs it, and a start that cannot make it still runs and answers each turn with why. Rejected: minting
+  it before the run and handing it to the container (a model reading hostile text would hold a console credential).
+  Its token is a kept role in the tokens file until the console learns it, so this part, landed alone, signs nobody in.
+  Its container's stderr is split, records to the relay and the rest to the segment log, so no conversation lands in
+  the host's log files.
 - **The harness's own pi runtime.** The harness builds its runtime from an agent dir and pi writes its models cache
   beside `models.json`, which in a resident is read-only; so the harness gets a folder of its own in `/tmp` with a copy
   of the runner's `models.json` and nothing else (a resident's keys come by environment). The setup's docs are put in
@@ -22925,6 +22932,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the worker) | **`DES-FLEET-CHAT` AMENDED**: the worker's side (the relay on the console's host, the token made after the run and held by the worker, kept until the console learns its role, the stderr split). Rejected: handing the token to the container. **`DES-RESIDENT-SUPERVISOR` AMENDED**, its seams: `chat`, attached once the fleet chat's container runs, its token withdrawn at the head of that slot's stops only (`isChat`). **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (isChat, withdrawFirst, the attach after the run); worker/src/start.mjs -> residentPreStart (`console-not-local`), the supervisor's `chat`. |
 | 2026-12-04 (#1191, the runner) | **NEW `DES-FLEET-CHAT`**, LANDED in part: the harness in the runner's process under its meter (measured on pi 1.8.0: counted, capped and model-listed before the provider; pi-in-pi works), the stdin frames and stderr records as its channel (rejected: a socket mount, the file relay), no token in the container, the console's setup frame, the just-bash sandbox with read tools only (rejected: a no-shell sandbox), one turn at a time, conversations as resume state in `/state`, exact pins. Rejected: the agent in the console process; a runner mode of its own. **Code evidence**: image/runner/src/fleet-chat.mjs; image/runner/run-job.mjs. |
 | 2026-12-04 (#1191) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a dated passage after its resume: a person's restart is an ask the supervisor reads once a tick and takes behind the fence before acting on it; a running resident is stopped in the one order (`restart-asked`) and started again the same tick, one in a crash's backoff starts at once, neither counts a restart; the kill switch and a stored pause outrank it (taken, dropped, logged); a tick that could not read either takes no ask; a refused start keeps its backoff; the ask lapses after 2 minutes. Rejected: restart as pause then resume. **`DES-OPERATOR-CONSOLE` UNCHANGED, checked** (one more action through the same table, preview and ticket). The tool list gains `dispatch_resident_restart`. **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (readContext, takeRestart); worker/src/start.mjs -> the supervisor's state seam. |
 | 2026-12-04 (#1097) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet "Dispatchers": the Dispatchers tab opens `/dispatchers`, one dispatcher's shadow-mode page and its nine panels, the role projection (an operator also reads event fields and a shortened response id), Pause or Resume in the title bar; DispatchersScreen and DispatcherScreen stay Proposed. **Code evidence**: admin/src/console/panels/dispatchers.mjs; admin/src/dispatchers-view.mjs; admin/src/console/pages.mjs; admin/test/fixtures/console-ledger/DispatcherShadow.json. |

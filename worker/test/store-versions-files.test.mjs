@@ -192,11 +192,12 @@ const triggersPathWith = (doc) => {
 };
 
 test("triggers: the shipped tables hold the rule, against the run keys and blocks the loader reads", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 15, "a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
+	assert.equal(TRIGGERS_FILE_VERSION, 16, "a resident entry with console (issue #1191) at 16; a resident entry listing more than four models (issue #1163) at 15; the residents block (issue #1136) at 14; a fresh-mode question trigger (issue #917) at 13; a random pool's weights, and a declared key on an answer rule or the zeroTouch block, at 12");
 	// Issue #1136: the first block row, and the only one: a file holding the block, even an empty one, needs 14. Issue
 	// #1163: its value rule, more than four models in an entry, needs 15.
 	assert.deepEqual({ ...TRIGGERS_BLOCK_VERSIONS }, { residents: 14 });
-	const residentsPool = TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4", "a/5"] } });
+	// Issue #1191: and an entry with console, the fleet chat, needs 16, the newest of the block's values.
+	const residentsPool = Math.max(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4", "a/5"] } }), TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ chat: { console: true } }));
 	// Every `run.<key>` any worker module reads: a lenient superset (comments add names), which is enough to refuse a
 	// table row naming a key nothing reads.
 	const runKeys = new Set();
@@ -231,7 +232,8 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.secretBundles({ lab: { files: ["DEVICE_KEY"] } }), 8);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.secretBundles({ lab: { profile: "lab" } }), 1);
 	// Issue #1163: a fifth model in a resident entry, and four or fewer, which keep the block row's 14.
-	assert.equal(residentsPool, 15);
+	assert.equal(residentsPool, 16);
+	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4", "a/5"] } }), 15);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({ triage: { models: ["a/1", "a/2", "a/3", "a/4"] } }), 1);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.residents({}), 1);
 	// Issue #1013: a declared provider key on an answer rule or on the zeroTouch block, either field.

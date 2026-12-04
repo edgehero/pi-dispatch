@@ -341,3 +341,51 @@ test("the either/or rule in the env map: a forge token or file secrets never bes
 	for (const forgeToken of ["", "short", "ghs_with space", 7]) assert.throws(() => env({ forgeToken }), /forgeToken/, String(forgeToken));
 	for (const secretFileNames of [["GH_TOKEN"], ["PI_X"], ["HOME"], ["HTTPS_PROXY"], ["a", "A"], ["bad name"]]) assert.throws(() => env({ secretFileNames }), /secretFileNames/, JSON.stringify(secretFileNames));
 });
+
+test("the fleet chat's container: stdin-frames and PI_FLEET_CHAT in its env, its key as frame 1 with stdin kept open, frames out, records to the relay and the rest to the log (#1191)", async () => {
+	const runnerChat = await import("../../image/runner/src/fleet-chat.mjs");
+	const steer = await import("../../image/runner/src/steer-frames.mjs");
+	const HEX = "3e".repeat(32);
+	const chatEnv = env({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], sessionModel: { provider: "anthropic", model: "claude-sonnet-5-5" }, keys: { ANTHROPIC_API_KEY: "sk-test" }, maxCostMicros: 3_000_000, fleetChat: true });
+	assert.deepEqual([chatEnv.PI_EXIT_AUTH, chatEnv.PI_FLEET_CHAT, chatEnv.PI_COMMAND], ["stdin-frames", "1", "fleet-chat"]);
+	assert.equal(env().PI_FLEET_CHAT, undefined, "only the fleet chat's");
+	assert.throws(() => env({ fleetChat: true }), /fleetChat is a model side running \/fleet-chat/);
+	assert.throws(() => env({ command: "/fleet-chat", fleetChat: true }), /fleetChat is a model side/, "no models, no fleet chat");
+	const dir = tempDir("resident-chat-");
+	const logPath = join(dir, "fleet-chat.s1.log");
+	let child;
+	const raw = [];
+	const handle = runResidentContainer({ bin: "docker", args: buildResidentRunArgs(spec({ name: "fleet-chat", env: chatEnv })), env: chatEnv, logPath, spawnFn: () => { child = fakeChild(); child.stdin.on("data", (d) => raw.push(Buffer.from(d))); return child; }, mintExitKey: () => HEX, hostEnv: {}, chat: true });
+	await new Promise((r) => setImmediate(r));
+	assert.equal(child.stdin.writableEnded, false, "stdin stays open for the frames");
+	const first = Buffer.concat(raw);
+	let at = 0;
+	const keyRead = steer.readKeyFrame({ read: (fd, buf, off, len) => { const n = Math.min(len, first.length - at); first.copy(buf, off, at, at + n); at += n; return n; } });
+	assert.equal(keyRead.key, HEX, "frame 1 is the key, as the supervisor reads it");
+	assert.equal(keyRead.bytes.length, first.length, "and nothing after it yet");
+	// A frame the worker sends is one the runner's decoder takes, its budget counting the key frame.
+	const frames = [];
+	const dec = runnerChat.createChatFrameDecoder({ key: HEX, consumed: keyRead.bytes.length, onFrame: (f) => frames.push(f) });
+	raw.length = 0;
+	assert.equal(handle.chat.send({ t: "turn", turn: "t0000001", conv: "c0000001", text: "hi" }), true);
+	await new Promise((r) => setImmediate(r));
+	dec.push(Buffer.concat(raw));
+	assert.deepEqual(frames.map((f) => [f.seq, f.t, f.text]), [[1, "turn", "hi"]]);
+	// Records before the relay listens are held, then handed over; the resident's own lines go to the log alone.
+	const rec = runnerChat.createChatRecorder({ key: HEX, write: (l) => child.stderr.write(l) });
+	child.stderr.write("pi says hello\n");
+	rec.send("ready", {});
+	await new Promise((r) => setImmediate(r));
+	const got = [];
+	handle.chat.listen((r) => got.push(r));
+	rec.send("done", { turn: "t0000001", conv: "c0000001", message: { parts: [{ type: "text", text: "secret words of a conversation" }] }, usage: null, saved: true });
+	await new Promise((r) => setImmediate(r));
+	assert.deepEqual(got.map((r) => r.type), ["ready", "done"]);
+	handle.chat.close();
+	assert.ok(child.stdin.writableEnded);
+	child.emit("close", 0, null);
+	await handle.done;
+	const log = fs.readFileSync(logPath, "utf8");
+	assert.match(log, /pi says hello/);
+	assert.ok(!log.includes("pifc") && !log.includes("secret words"), "no record and none of a conversation's words in the log");
+});

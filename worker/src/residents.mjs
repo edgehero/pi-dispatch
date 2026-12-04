@@ -41,7 +41,13 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 export { RESIDENT_NAME_RE, residentContainerName, residentNameProblem, residentNetworkName };
 
 /** Every field an entry may carry. Strict: any other key refuses the file, so a misspelt field never reads as set. */
-export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages"]);
+export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console"]);
+/**
+ * `console` (issue #1191): `true` makes the entry the fleet chat, a model-side resident with a console side its worker
+ * holds for it (a `fleet-chat` console token, never inside the container). Its command is `/fleet-chat`, built into the
+ * job image (`fleetChat`); it lists models and keeps no partner, no page and no file secret; one per triggers file.
+ */
+export const RESIDENT_CONSOLE_COMMAND = "/fleet-chat";
 /**
  * `pages` (issue #1162): the fields of the outlet's limits, each optional, and their ranges, the artifacts store's own
  * (`PI_ARTIFACTS_MAX_FILES` and `PI_ARTIFACTS_MAX_FILE_MB`): the worker keeps the smaller of the entry's and the host's.
@@ -142,6 +148,8 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"model-unknown",
 	"model-unpriced",
 	"model-fallback-unlisted",
+	// Issue #1191: the fleet chat's console is not on its worker's host (its tokens file and address are the console's).
+	"console-not-local",
 	"model-overlay-unreadable",
 	"secret-profile-unknown",
 	"secret-profile-ambiguous",
@@ -219,6 +227,9 @@ export function validateResidents(raw, path) {
 		Object.defineProperty(out, name, { value: normalizeEntry(name, raw[name], path), enumerable: true });
 	}
 	for (const name of Object.keys(out)) checkExchange(name, out, path);
+	// Issue #1191: one fleet chat per deployment, so one entry with the console side per file.
+	const chats = Object.keys(out).filter((name) => out[name].console === true);
+	if (chats.length > 1) throw configError(`triggers file: residents ${chats.map((n) => JSON.stringify(n)).join(" and ")} both have console: true, and a deployment has one fleet chat: ${path}`);
 	return Object.freeze(out);
 }
 
@@ -287,6 +298,8 @@ function normalizeEntry(name, entry, path) {
 	if (entry.secretFiles !== undefined && !isPlainObject(entry.secretFiles)) throw refuse("secretFiles must be an object mapping file names to references");
 	if (entry.project !== undefined && (typeof entry.project !== "string" || !PROJECT_ID_RE.test(entry.project))) throw refuse("project must be a project id (1 to 32 of a-z, 0-9 and -, starting with a letter or digit)");
 	const pages = entry.pages === undefined ? null : pagesOf(entry.pages, refuse);
+	if (entry.console !== undefined && entry.console !== true) throw refuse("console must be true, or left out");
+	const consoleSide = entry.console === true;
 
 	// The sides (`CONST-TOKEN-SCOPED-PER-JOB`): one kind of credential, or none, never both. Judged on the declarations.
 	const keys = entry.secrets !== undefined || entry.secretsProfile !== undefined;
@@ -297,6 +310,14 @@ function normalizeEntry(name, entry, path) {
 	if (entry.secretFiles !== undefined && forge === null) throw refuse("secretFiles belongs to the writer side, and this entry declares no forge");
 	if (dayHoldMicros !== null && models === null) throw refuse("dayHoldUsd is the day hold of a resident's models, and this entry lists no models");
 	if (models !== null && dayHoldMicros === null) throw refuse("dayHoldUsd is required with models: a model-side resident spends against its own day hold");
+	// Issue #1191: the fleet chat. Its console token is its worker's, so the either/or rule above still holds for what is in
+	// the container: a model key, and nothing of the forge. What it may not carry is what it has no use for.
+	if (consoleSide) {
+		if (models === null) throw refuse("console makes the entry the fleet chat, which answers with a model: list its models and their dayHoldUsd");
+		if (command !== RESIDENT_CONSOLE_COMMAND) throw refuse(`console makes the entry the fleet chat, whose command is ${RESIDENT_CONSOLE_COMMAND}, built into the job image`);
+		if (exchange !== null) throw refuse("console cannot be combined with exchange: the fleet chat keeps no partner");
+		if (pages !== null) throw refuse("console cannot be combined with pages: the fleet chat answers in the console's own chat, not on a page");
+	}
 	if (forge !== null) {
 		const at = egress.findIndex(isBuiltinProviderHost);
 		if (at >= 0) throw refuse(`egress[${at}] names a host where a builtin provider's models are served, and a writer holds no model key: a writer that reaches a provider would hold both halves the either/or rule keeps apart`);
@@ -332,6 +353,8 @@ function normalizeEntry(name, entry, path) {
 		// Issue #1162: present only when the entry sets it, so an entry without `pages` keeps the digest it had and no
 		// resident restarts at the upgrade (`residentEntryDigest` leaves an absent member out, never a null one).
 		...(pages !== null ? { pages } : {}),
+		// Issue #1191: likewise present only on the fleet chat's entry, so no other entry's digest moves.
+		...(consoleSide ? { console: true } : {}),
 	});
 }
 
@@ -492,6 +515,8 @@ export function residentsBlockVersion(block) {
 	if (!isPlainObject(block)) return 1;
 	const entries = Object.values(block).filter(isPlainObject);
 	// Issue #1162: an entry with `pages`, a field a loader of issue #1136 refuses by name, needs 15 for the same reason.
+	// Issue #1191: an entry with `console`, a field a loader of 15 refuses by name, needs 16.
+	if (entries.some((entry) => Object.hasOwn(entry, "console"))) return 16;
 	return entries.some((entry) => (Array.isArray(entry.models) && entry.models.length > RESIDENT_MODELS_MAX_V14) || Object.hasOwn(entry, "pages")) ? 15 : 1;
 }
 

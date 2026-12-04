@@ -502,6 +502,7 @@ console says the same of a refused resident, on its card and its page, to an ope
 | Reason | What to do |
 |---|---|
 | `credentials-not-built` | A worker of an earlier release refused credentials it does not run: run this release on the entry's worker |
+| `console-not-local` | The fleet chat runs on the console's host: name that host's worker in its entry |
 | `egress-host-not-allowed` | Add the host to `egress-allowlist.conf`, or remove it from `egress` |
 | `egress-provider-host` | A writer may not reach a model provider's host: remove that host from `egress` |
 | `private-endpoint-unknown` | Declare the endpoint in `private-endpoints.json` |
@@ -737,7 +738,8 @@ image is built from it, and only this release's job image ends a segment on a sp
 listed models and withdraws a writer's token from its environment.
 
 An entry with `pages`, or one listing more than four models, needs file version 15: upgrade every worker, then every
-receiver, then the console, and only then add either. A resident's image built from this release's job image reads no
+receiver, then the console, and only then add either. An entry with `console`, the [fleet chat](fleet-chat.md), needs
+version 16, the same way. A resident's image built from this release's job image reads no
 configuration from under `/pages` or `/inbox`; one built earlier still runs with the outlet.
 
 Questions on a living page (`pages.questions`) need the worker, the console and the job image of this release together:

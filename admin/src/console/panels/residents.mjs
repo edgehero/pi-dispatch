@@ -79,6 +79,7 @@ export const RESIDENT_STATE_MEANING = Object.freeze({
  */
 export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "credentials-not-built": "A worker of an earlier release refused credentials it does not run: run this release on the entry's worker",
+  "console-not-local": "The fleet chat runs on the console's host: name that host's worker in its entry",
   "egress-host-not-allowed": "Add the host to egress-allowlist.conf, or remove it from egress",
   "egress-provider-host": "A writer may not reach a model provider's host: remove that host from egress",
   "private-endpoint-unknown": "Declare the endpoint in private-endpoints.json",

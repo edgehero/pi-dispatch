@@ -531,3 +531,30 @@ test("a known entry's own `__proto__` field is carried as an own key, pollutes n
 	const written = JSON.parse(fs.readFileSync(path, "utf8")).tokens[0];
 	assert.ok(Object.hasOwn(written, "__proto__") && written.__proto__.polluted === true, "written back as the field it was");
 });
+
+test("a worker-written fleet-chat token: kept, so a console that does not know the role signs nobody in; made anew in place, never over a person's token, and withdrawn (#1191)", async () => {
+	const { WORKER_TOKEN_ROLES, mintWorkerToken, withdrawWorkerToken } = await import("../src/console-tokens.mjs");
+	assert.deepEqual(WORKER_TOKEN_ROLES, ["fleet-chat"]);
+	assert.ok(!TOKEN_ROLES.includes("fleet-chat"), "never a role this build signs in");
+	const dir = tempDir("tokens-worker-");
+	const path = join(dir, "console-tokens.json");
+	assert.deepEqual(withdrawWorkerToken({ path, name: "fleet-chat", role: "fleet-chat" }), { ok: true, removed: false }, "a missing file holds none");
+	const first = mintWorkerToken({ path, name: "fleet-chat", role: "fleet-chat" });
+	assert.match(first.token, /^pdc_/);
+	let file = parseTokensFile(fs.readFileSync(path, "utf8"), path);
+	assert.deepEqual(file.tokens, [], "no token a person signs in with");
+	assert.deepEqual(file.carry.kept.map((t) => [t.name, t.role]), [["fleet-chat", "fleet-chat"]]);
+	assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+	const second = mintWorkerToken({ path, name: "fleet-chat", role: "fleet-chat" });
+	file = parseTokensFile(fs.readFileSync(path, "utf8"), path);
+	assert.equal(file.carry.kept.length, 1, "made anew in place");
+	assert.notEqual(file.carry.kept[0].sha256, first.entry.sha256);
+	assert.equal(file.carry.kept[0].sha256, second.entry.sha256);
+	assert.match(mintWorkerToken({ path, name: "fleet-chat", role: "operator" }).invalid, /only tokens of the role fleet-chat/);
+	assert.equal(addToken({ path, name: "ops", role: "operator" }).entry.role, "operator");
+	assert.match(mintWorkerToken({ path, name: "ops", role: "fleet-chat" }).invalid, /a person's token is named "ops"/);
+	assert.deepEqual(withdrawWorkerToken({ path, name: "fleet-chat", role: "fleet-chat" }), { ok: true, removed: true });
+	file = parseTokensFile(fs.readFileSync(path, "utf8"), path);
+	assert.deepEqual([file.tokens.map((t) => t.name), file.carry?.kept ?? []], [["ops"], []], "the person's token stays");
+	assert.deepEqual(withdrawWorkerToken({ path, name: "ops", role: "fleet-chat" }), { ok: true, removed: false }, "never a person's");
+});

@@ -25,6 +25,40 @@ image; the resident entry that starts it, the console's side and the chat itself
 - **Its conversations** are kept in the resident's own folder (`/state/fleet-chat`), so a conversation goes on after
   midnight's new segment and after a restart.
 
+## Declaring it
+
+The fleet chat is one entry of the [residents](residents.md) block with `console: true`. It runs on the console's own
+host (its worker makes its console token in the console's tokens file, and talks to the console's own address), with
+the job image itself as its image, since its command is built in:
+
+```json
+"residents": {
+  "fleet-chat": {
+    "purpose": "Answers questions about the fleet in the console",
+    "image": "ghcr.io/edgehero/pi-job@sha256:<digest of the job image on this host>",
+    "command": "/fleet-chat",
+    "folder": "/srv/fleet-chat",
+    "worker": "<the console host's worker name>",
+    "venue": "local",
+    "models": ["anthropic/claude-sonnet-5-5"],
+    "secrets": { "ANTHROPIC_API_KEY": "op://vault/anthropic/key" },
+    "dayHoldUsd": "3",
+    "egress": ["api.anthropic.com"],
+    "console": true
+  }
+}
+```
+
+- `console: true` needs its `models` and `dayHoldUsd`, takes `/fleet-chat` as its command, and keeps no `exchange` and
+  no `pages`. A triggers file holds one such entry, and needs version 16 ([triggers](triggers.md)).
+- Its worker refuses to start it where the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix
+  socket (`console-not-local`), and on a job image without `fleetChat` (`image-capability`).
+- Once its container runs, its worker makes a console token for it (role `fleet-chat`, name `fleet-chat`), keeps it in
+  the worker's own memory and withdraws it before every stop. A console that does not know the role yet signs nobody in
+  with it.
+- Its messages travel through Valkey (`chat:in`, `chat:out:<turn>`, `chat:turn:<turn>`), and its container's stderr
+  carries its answers beside its own output: the segment log keeps its output and never a word of a conversation.
+
 ## The job image
 
 The fleet chat needs a job image that declares the capability `fleetChat` ([job image](job-image.md)). The image's
