@@ -140,7 +140,9 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, discoverHostQueuesReporting, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, dispatcherDecisionJobId, discoverHostQueuesReporting, QUEUE } from "./queue.mjs";
+import { makeDispatcherStore } from "./dispatcher-store.mjs";
+import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
@@ -2420,7 +2422,13 @@ export async function startWorker(
 		},
 		reportClose: async (outcome, mapping) => { if (mapping?.ruleId) await watchStore.recordIssueOutcome(mapping.ruleId, outcome); },
 	});
-	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher });
+	// Issue #1097: the dispatchers in shadow mode. The watch runtime hands each event a rule admits to the dispatchers that
+	// name the rule; their decisions go on the shared queue (an empty workspace runs on any host), and the boot settles any
+	// event left open with no job in the queue (dispatcher-runtime.mjs `reconcile`).
+	const dispatcherStore = makeDispatcherStore(redis, { now });
+	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
+	void dispatcherRuntime.reconcile({ jobState: async (eventId) => { const job = await runtimeQueue.getJob(dispatcherDecisionJobId(eventId)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_reconcile_unavailable", {}));
+	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: dispatcherRuntime });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
@@ -3871,6 +3879,8 @@ export async function startWorker(
 			takeHeld: heldSettle.take,
 			// Issue #1108: a paid model pool check, resolved at pickup like a grouping job.
 			modelPoolCheckRuntime,
+			// Issue #1097: a dispatcher decision, resolved at pickup, collected after its container.
+			dispatcherRuntime,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
 			defaultVenue: config.defaultBackend,

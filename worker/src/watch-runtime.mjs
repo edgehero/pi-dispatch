@@ -33,7 +33,7 @@ function refusedOutput(path, maxBytes, fs) {
 }
 
 /** Producer references are resolved again at pickup; queue bytes never select execution settings. */
-export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, publishIssue, getSettings = () => ({}), pauseUntil = () => null, now = Date.now, fs = nodeFs, log = () => {} }) {
+export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, publishIssue, getSettings = () => ({}), pauseUntil = () => null, now = Date.now, fs = nodeFs, log = () => {}, dispatchers = null }) {
 	const document = () => parseTriggersDocument(readFile(triggersPath, "utf8"), triggersPath);
 	const currentRule = (doc, id) => doc.triggers.find(t => t.on.type === "watch" && t.on.id === id);
 	let draining = false;
@@ -79,6 +79,9 @@ export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFi
 			const finding = taken.finding;
 			if (finding.ruleId !== ref.ruleId || finding.source !== rule.on.source) return { result: refusal("watch-reference-invalid") };
 			if (finding.policyDigest && finding.policyDigest !== digest(rule)) return { result: refusal("watch-config-changed") };
+			// Issue #1097: the rule admitted this event (the take above happens once), so each dispatcher naming the rule
+			// journals it and queues its decision. The rule's own path goes on unchanged whatever that does.
+			if (ref.phase === "dispatch" && dispatchers?.admitEvents) await Promise.resolve().then(() => dispatchers.admitEvents({ doc, rule, findingId: ref.findingId, finding })).catch(() => log("dispatcher_admit_unavailable", { ruleId: ref.ruleId }));
 			const latest = await store.readFinding(ref.findingId, { private: true });
 			if (ref.phase === "action") await store.acknowledgeAction(ref.findingId);
 			const decision = recordedWatchDecision(latest?.decision);

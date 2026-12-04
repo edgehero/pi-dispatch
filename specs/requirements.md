@@ -10599,7 +10599,17 @@ instead of drifting.
   service (`REQ-RESIDENT-SERVICES`, LANDED in part) is a separate kind, for operator code, and answers `OQ-056`'s
   closing list for residents only. A dispatcher never becomes a resident: the decision and LLM engines keep fresh
   containers, and the resident decision agent stays rejected. Resident residuals are `OQ-062`.
-- **Status**: **PROPOSED, spec only** (2026-11-02, issue #776). Nothing of this entry ships. It specifies the
+- **LANDED in part (2026-12-04, issue #1097): shadow mode.** Built: a hand-written `dispatchers` block
+  (`INT-DISPATCHERS-BLOCK`) whose inputs are the file's watch rules; one fresh decision container per event such a rule
+  admits, through the watch decision path and its model admission; the dispatcher's own UTC-day decision and dollar
+  limits held before each paid call; a journal with proof (`INT-DISPATCHER-STATE`: a provider `responseId` for an
+  answered decision, `uncertain` and still held without one); a person's pause and resume; and the console's
+  Dispatchers screens. In shadow mode a dispatcher starts no job, files no issue and proposes nothing: the journal says
+  what it would have done. Not built: child jobs and their coalescer, trigger proposals, inputs other than watch rules
+  (`OQ-055`), the LLM engine (`DES-DISPATCHER-LLM-ENGINE`) and `dispatcherId` on child run provenance. The acceptance
+  list below stays the obligation for those builds; for shadow mode it is met by the tests named in
+  `INT-DISPATCHER-STATE` and `INT-DISPATCHERS-BLOCK`.
+- **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
   The cards are `design/system/components/DispatchersScreen` and `DispatcherScreen`, both Proposed. The
   architecture is `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `DES-DISPATCHER-LLM-ENGINE` and
@@ -10921,6 +10931,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`REQ-DISPATCHERS` LANDED in part**: shadow mode (the block, watch rules as inputs, a fresh decision per admitted event through the watch decision path, the dispatcher's own day limits held before each paid call, a journal with proof, pause and resume, the console's screens); child jobs, proposals, other inputs and the LLM engine still PROPOSED. `OQ-055`, `OQ-056`, `OQ-057` UNCHANGED, checked: inputs stay watch rules alone, nothing is resident, and nothing is proposed. **Code evidence**: worker/src/dispatcher-contract.mjs; worker/src/dispatcher-store.mjs; worker/src/dispatcher-runtime.mjs. |
 | 2026-12-04 (#1108) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet at its head: `model-pool-check`, paid, a person's alone, its preview, reserve and confirm. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: the check beside the canary. |
 | 2026-12-04 (#1135) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet in (g1) One trigger after #1141's: each refused job's row in Before you change it is worded as the edit preview words it, from one function (`refusedJobWords`), and a row that names no field, conditions or reason reads `as trigger-skew` on both. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-ACTIONS` (the preview's sentence keeps its words). |
 | 2026-12-03 (#1192) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** again, a dated bullet "pins": `artifact-pin` and `artifact-unpin`, unattended, where the preview finds the file, eight in all, a person's unpin of a resident's page held 7 days. **`REQ-ADMIN-VIA-PI-EXTENSION`'s tool list**: `dispatch_artifact_pin`, `dispatch_artifact_unpin`. **`REQ-CONSOLE-SECURITY`**, its frame bullet: text in the frame takes the browser viewer's own inline style, so its lines wrap. UNCHANGED, checked: `REQ-RESIDENT-SERVICES` (its pages outlet as it was; its pins are `INT-RESIDENT-RUNTIME-CONTRACT`'s). |

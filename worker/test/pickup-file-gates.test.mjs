@@ -475,6 +475,7 @@ const FILE_READERS = {
 	makeQuestionGroupRuntimeFn: { not: "question grouping jobs, which no trigger queues as its job in line" },
 	makeModelPoolCheckRuntime: { not: "a model pool check, which a person queues against a row and the row's digest refuses when it changed; no trigger queues it as its job in line" },
 	makeWatchRuntime: { not: "a watch rule's findings, whose jobs the preview does not read (a watch rule has no skew check)" },
+	makeDispatcherRuntime: { not: "a dispatcher's decisions (issue #1097), which its own config digest and the file read at pickup refuse when it changed; no trigger queues one as its job in line" },
 	makeCheckRetainSandbox: { not: "whether a finished run's sandbox is kept, after its run" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
 	parseTriggersDocument: { count: 3, not: "a watch issue's close and the question capture switch, both after a run, and a resident's folder check before it starts" },
