@@ -22596,6 +22596,48 @@ read the row as invalid).
   `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-CREDENTIAL-DROP`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-JOB-LIFECYCLE-FEED`, `OQ-062`.
 
+## DES-FLEET-CHAT
+
+- **Status**: LANDED in part (2026-12-04, #1191): the runner's side. `REQ-FLEET-CHAT` says what lands next.
+- **The engine, in the runner's process.** The fleet chat is a resident whose one command, `/fleet-chat`, is built into
+  the job image (`image/runner/src/fleet-chat.mjs`), loaded as an inline extension factory only where the worker sets
+  `PI_FLEET_CHAT=1`. It runs an AI SDK `HarnessAgent` (`@ai-sdk/harness`) with the pi harness (`@ai-sdk/harness-pi`),
+  which runs pi in the same Node process and uses a sandbox as pi's files and shell. Because the harness builds its pi
+  runtime with `ModelRuntime.create` from the one pinned `pi-coding-agent`, every model call goes through the runner's
+  meter, cost guard and model policy on `ModelRuntime.prototype` (`DES-USAGE-METER`): measured on pi 1.8.0 before it was
+  built, a harness turn on a loopback stand-in was counted and priced, a cap of 200 micro-dollars refused it before the
+  stand-in saw a request, and so did an allowed-model list without its model. pi-in-pi (the resident's own pi session
+  hosting the command that runs the harness) was measured too: two turns, no extension error, both metered.
+  Rejected: running the agent in the console process (the console would hold model keys and stand outside the egress
+  proxy, the kill switch and the day hold), and a separate runner mode beside resident mode (it would need the
+  resident's segments, cap, keyless rest and backstop a second time).
+- **The channel: the container's own stdin and stderr.** Inbound, frames on the stdin frame transport a copying venue's
+  steering already uses (`INT-STEER-INBOX-CONTRACT`'s second transport: frame 1 the exit key, later frames on fd 3);
+  outbound, records on stderr, as a copying venue's live transcript is mirrored (`INT-RUNNER-EXIT-CODE-PROTOCOL`'s
+  transcript records). Both are signed with the segment's exit key, which no tool can read (`INT-FLEET-CHAT-CHANNEL`).
+  Rejected: a unix socket the worker mounts (no container mounts one today, the console listens on one address only,
+  and a host socket shared into Docker Desktop on macOS is not shown to work); the resident's file relay (`/inbox` in
+  about 5 s, `/pages` out about every 60 s, too slow for a chat).
+- **What the container never holds.** The fleet chat's console token stays with its worker, which makes every console
+  call for it; the container asks for a tool by a signed record and is answered by a signed frame. A model that reads
+  hostile text can ask for any tool its worker offered, and nothing more; what each tool may do is decided by the
+  console's marks, there.
+- **What the console offers comes from the console.** A `setup` frame carries the instructions, the skills, the docs
+  and the tools (each a name, a description and a JSON Schema). So the image is a generic chat over a signed channel,
+  and a new console tool or a changed doc needs no new job image. A tool never takes a name of pi's own.
+- **Its sandbox: just-bash, seeded with the docs.** The AI SDK's own adapter (`@ai-sdk/sandbox-just-bash`), an
+  emulated shell over an in-memory filesystem with no network and no host file (measured: no `/etc/passwd`, no `curl`,
+  no `node`). The model is offered the console's tools and pi's `read`, `grep`, `glob` and `ls` (`activeTools`), never
+  `write`, `edit` or `bash`. Rejected: a sandbox with no shell, since the pi harness runs shell lines in the sandbox even
+  for its file tools (`realpath`, `find`, `grep`). just-bash brings two optional native addons (zstd, lzma), as the
+  lockfile already holds others (cpu-features, msgpackr-extract).
+- **One turn at a time; a conversation is a harness session.** A turn that comes while one runs is answered `busy`.
+  Each conversation is resumed from `/state/fleet-chat/<conv>.json`, the state `session.detach()` gave after its last
+  turn, so it survives the segment's end at midnight and a restart; one whose state grew past 16 MiB starts afresh.
+- **Pinned exactly.** `ai` 7.1.0, `@ai-sdk/harness` 1.0.202, `@ai-sdk/harness-pi` 1.0.205 (which declares
+  `pi-coding-agent ^1.7.0`; the root overrides keep one copy, the runner's pin), `@ai-sdk/sandbox-just-bash` 1.0.202 and
+  `zod` 4.6.7. The harness packages are experimental, so a bump is reviewed as a pi bump is.
+
 ## DES-STORE-VERSION-WHEN-NEEDED
 
 - **Decision** (issue #761): a store that outlives a release and had no version gets an OPTIONAL integer `version`,
@@ -22878,6 +22920,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the runner) | **NEW `DES-FLEET-CHAT`**, LANDED in part: the harness in the runner's process under its meter (measured on pi 1.8.0: counted, capped and model-listed before the provider; pi-in-pi works), the stdin frames and stderr records as its channel (rejected: a socket mount, the file relay), no token in the container, the console's setup frame, the just-bash sandbox with read tools only (rejected: a no-shell sandbox), one turn at a time, conversations as resume state in `/state`, exact pins. Rejected: the agent in the console process; a runner mode of its own. **Code evidence**: image/runner/src/fleet-chat.mjs; image/runner/run-job.mjs. |
 | 2026-12-04 (#1191) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, a dated passage after its resume: a person's restart is an ask the supervisor reads once a tick and takes behind the fence before acting on it; a running resident is stopped in the one order (`restart-asked`) and started again the same tick, one in a crash's backoff starts at once, neither counts a restart; the kill switch and a stored pause outrank it (taken, dropped, logged); a tick that could not read either takes no ask; a refused start keeps its backoff; the ask lapses after 2 minutes. Rejected: restart as pause then resume. **`DES-OPERATOR-CONSOLE` UNCHANGED, checked** (one more action through the same table, preview and ticket). The tool list gains `dispatch_resident_restart`. **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (readContext, takeRestart); worker/src/start.mjs -> the supervisor's state seam. |
 | 2026-12-04 (#1097) | **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet "Dispatchers": the Dispatchers tab opens `/dispatchers`, one dispatcher's shadow-mode page and its nine panels, the role projection (an operator also reads event fields and a shortened response id), Pause or Resume in the title bar; DispatchersScreen and DispatcherScreen stay Proposed. **Code evidence**: admin/src/console/panels/dispatchers.mjs; admin/src/dispatchers-view.mjs; admin/src/console/pages.mjs; admin/test/fixtures/console-ledger/DispatcherShadow.json. |
 | 2026-12-04 (#1097) | **`DES-DISPATCHER-ADMISSION` and `DES-DISPATCHER-DECISION-ENGINE` LANDED in part**, shadow mode: the watch rule as producer and its take as the replay identity (no cursor lease needed for this input), the journal and its phases, day holds and their settlement, the boot reconciliation, pause, and one fresh decision container through the watch decision path judged by the watch rule's reader; children, the coalescer, proposals and other inputs still PROPOSED. **Code evidence**: worker/src/dispatcher-runtime.mjs; worker/src/dispatcher-store.mjs; worker/src/watch-runtime.mjs; worker/src/watch-decision.mjs -> readDecisionAnswer. |

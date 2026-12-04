@@ -525,7 +525,7 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a resident's restart (#1191)
+### Unreleased: a resident's restart, and the fleet chat's runner (#1191)
 
 A person can restart a resident: `pi-dispatch resident restart <name>`, Restart on its console page, or the
 `dispatch_resident_restart` tool, each with a Confirm. Its worker takes the ask on its next tick, stops it in the stop's
@@ -538,6 +538,8 @@ loop. A stored pause or the kill switch still holds it: Resume or Fleet starts i
 | Resident records and audit file | A segment can end with the new reason `restart-asked`, and the audit file can hold the new event `restart` (the CLI's ask). A reader from before either drops that row, as it drops any it does not know. |
 | Files, run records | Nothing changes. Nothing to move. |
 | Mixed versions | Release the worker and the console together. A worker of an earlier release never reads the ask, so it lapses after 2 minutes and nothing restarts; a console of an earlier release has no Restart. |
+| Job image | New capability `fleetChat`: the runner hosts the fleet chat's built-in command ([the fleet chat](fleet-chat.md)). It gates no job. The image carries the AI SDK harness packages (`ai`, `@ai-sdk/harness`, `@ai-sdk/harness-pi`, `@ai-sdk/sandbox-just-bash`) beside pi; a job never loads them. |
+
 ### Unreleased: dispatchers in shadow mode (#1097)
 
 A new top-level `dispatchers` block in `triggers.json` declares a dispatcher that decides each event your watch rules admit

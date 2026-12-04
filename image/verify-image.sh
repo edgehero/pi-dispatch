@@ -1005,6 +1005,16 @@ IWHANG
 				[ "$sc_code" = 0 ] && echo "$sc_out" | grep -q '^subscription child capability holds$' \
 					|| fail "the image declares 'subscriptionChildren' but its offline pi child admission proof failed (exit $sc_code): $sc_out"
 				;;
+			fleetChat)
+				# Issue #1191. The claim is that the runner hosts the fleet chat's built-in command: the AI SDK harness with pi
+				# under it, in the runner's own process, every model call through the runner's meter, its console tools asked by a
+				# signed record and answered by a signed frame, and pi's write, edit and shell tools never offered. Proved offline
+				# with one turn on a loopback stand-in for a provider inside the process, which --network none leaves.
+				fc_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/fleet-chat-smoke.mjs 2>&1) && fc_code=0 || fc_code=$?
+				[ "$fc_code" = 0 ] && echo "$fc_out" | grep -q '^fleet chat capability holds$' \
+					|| fail "the image declares 'fleetChat' but its offline fleet chat turn failed (exit $fc_code): $fc_out"
+				;;
 			subscriptionRoles)
 				# Issue #946. The claim is that a subscription job's role child runs inside the runner, on the runtime the runner
 				# admitted and sealed, so the parent's subagent call is answered and the job goes on. Proved offline, twice. First the

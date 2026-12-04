@@ -40,6 +40,7 @@ import { promptAdditionsOf } from "./src/prompt-additions.mjs";
 import { buildLoadedResourceLoader, buildRoleChildResourceLoader, GLOBAL_PI_DIR, JOB_PI_DIR, TRIGGER_SKILLS_DIR, WORKSPACE } from "./src/loader.mjs";
 import { createSkillsUsed } from "./src/skills-used.mjs";
 import { createResidentPins } from "./src/resident-pins.mjs";
+import { createFleetChatCommand, FLEET_CHAT_COMMAND, FLEET_CHAT_ENV, FLEET_CHAT_STATE_DIR, readFleetChatMode } from "./src/fleet-chat.mjs";
 import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
 import {
@@ -245,6 +246,12 @@ async function main() {
 	// Issue #686: whether the key came as frame 1 of the stdin frame channel, the one fact that admits PI_STEER on the
 	// sandbox layout (PI_EXIT_AUTH itself has already left the environment).
 	const cfg = parseRunnerEnv(process.env, { steerFrames: exitKey.frames === true, resident: resident !== null });
+	// Issue #1191: the fleet chat, a resident whose one command is built in (src/fleet-chat.mjs). Read beside the mode, so
+	// a worker that asked for it without the frame channel is refused before pi loads, and out of the environment at once.
+	const fleetChatMode = readFleetChatMode(process.env, { resident: resident !== null, frames: exitKey.frames === true ? frameChannel : null, key: exitKey.key });
+	// env-internal PI_FLEET_CHAT: written by the worker into a console-side resident's closed env map, removed here once read.
+	delete process.env.PI_FLEET_CHAT;
+	if (fleetChatMode && cfg.command !== FLEET_CHAT_COMMAND) throw configError(`${FLEET_CHAT_ENV} dispatches /${FLEET_CHAT_COMMAND}, and this resident was handed /${cfg.command}`);
 	// Issue #1136: the keyless rest of a spent day (src/resident.mjs). A model call is refused and the segment goes on: the
 	// meter's stop is never this segment's outcome, and its refusals are counted. Keyless means nothing to spend and
 	// nothing to spend it with, so a cap above 0 or a session model beside it is a worker defect, refused before any load.
@@ -664,7 +671,20 @@ async function main() {
 	const skillsUsed = resident === null ? createSkillsUsed({ cwd: WORKSPACE }) : null;
 	// Issue #1192: a resident's own pin tools, where its entry has pages (the folder is mounted; src/resident-pins.mjs).
 	const residentPins = resident !== null ? createResidentPins() : null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? [])];
+	// Issue #1191: the fleet chat's command, built in, on the frame channel, signed with the segment's key. Its harness reads
+	// the same models.json the runner does (the overlay copy a resident is handed, else the image's), and its keys from
+	// this process's environment, so its calls meet the meter, the guard and the model list installed above.
+	const fleetChat = fleetChatMode
+		? createFleetChatCommand({
+				frames: frameChannel,
+				key: exitKey.key,
+				stateDir: FLEET_CHAT_STATE_DIR,
+				model: cfg.provider !== null ? `${cfg.provider}/${cfg.model}` : undefined,
+				agentDir: modelsPath === GLOBAL_MODELS ? GLOBAL_PI_DIR : agentDir,
+				log,
+			})
+		: null;
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
 	if (answerTools && !await answerTools.initialize()) {

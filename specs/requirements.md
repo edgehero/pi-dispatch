@@ -10950,10 +10950,44 @@ instead of drifting.
   `REQ-DISPATCHERS`, `DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`,
   `INT-JOB-LIFECYCLE-FEED`, `OQ-056`, `OQ-062`.
 
+## REQ-FLEET-CHAT
+
+- **Status**: **LANDED in part** (2026-12-04, issue #1191). LANDED: the runner's side (`DES-FLEET-CHAT`,
+  `INT-FLEET-CHAT-CHANNEL`): the job image's built-in `/fleet-chat` command, the AI SDK harness with pi under it in the
+  runner's own process, its signed channel, its conversations' store, and the image capability `fleetChat`. The rest
+  lands in its own pull requests, each amending this entry: the console side of a resident (the entry, its token, the
+  worker's relay and a subscription sign-in), the console's chat API, and the chat in the console. The cards are
+  `design/system/components/FleetChat`, `FleetChatSidebar`, `FleetChatOverlay`, `FleetChatEngine`, `FleetChatConfirm`
+  and `FleetChatStates`, each Proposed until its part lands.
+- **Purpose**: one chat in the console where an operator talks to pi-dispatch itself: "why did gh-4f21 park?", "pause
+  triage until Monday", "what did the residents spend today?". Behind it runs one resident, the fleet chat, which reads
+  what an operator reads and makes the changes the console makes, through the same previews, confirms and audit rows.
+- **Decided** (Rob, 2 Dec 2026): built on an AI library with pi under it, an AI SDK `HarnessAgent` with the pi harness,
+  the same pi as every job; docked on the right of every page, open by default, or over the page, or its own page; setup
+  starts with a model login, which opens the chat (#1193).
+- **Decided** (Rob, 4 Dec 2026, #1191's questions): it reads what an operator reads, and run text, a kept file and a
+  question's words reach it marked as text from outside; an action an agent may do alone (`REQ-OPERATOR-CONSOLE-ACTIONS`' agent
+  marks) it does alone while no outside text has entered the conversation, and after that, and for every action a
+  person confirms, the console's own preview waits for the signed-in person's Confirm in their own session; a
+  person-only action it describes and links to; its model login is API keys or a ChatGPT or Claude subscription
+  sign-in; operators only; it acts only while a person is in the chat; one per deployment, on the console's host;
+  residents pause, resume and restart only; the fleet switch stops it.
+- **What it never does**: confirm a write that needs a person's confirm; read or write a secret's value or a resolver,
+  or read a provider key; answer a parked question or a resident's question in a person's name; raise a cap or the
+  envelope; comment, push or merge on a forge (`CONST-MERGE-NEVER-AUTOMATIC`); hold a console token, a forge token or a
+  key that jobs use inside its container.
+- **Acceptance (the runner's side)**: a fleet chat turn's model calls are counted and priced by the runner's meter, and
+  a cap or an unlisted model stops one before its provider sees it; its console tools are asked only by a record signed
+  with the segment's key and answered only by a frame signed with it; pi's write, edit and shell tools are never offered
+  to its model; a conversation survives the segment's end. Tests: `image/runner/test/fleet-chat.test.mjs`,
+  `image/runner/test/fleet-chat.integration.test.mjs`, and the image's own conformance run
+  (`image/runner/test/fixtures/fleet-chat-smoke.mjs`).
+
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the runner) | **NEW `REQ-FLEET-CHAT`**, LANDED in part: the fleet chat's purpose, the owner's decisions of 2 and 4 December, what it never does, and the runner's acceptance (its calls metered and capped, its tools asked and answered only over the signed channel, no write, edit or shell tool offered, a conversation kept across segments). **UNCHANGED, checked**: `REQ-RESIDENT-SERVICES` (no resident entry can yet be the fleet chat; the console side amends it), `REQ-OPERATOR-CONSOLE-ACTIONS`. **Code evidence**: image/runner/src/fleet-chat.mjs -> createFleetChat, createFleetChatCommand, createChatFrameDecoder, createChatRecorder, createChatStore, readFleetChatMode; image/runner/run-job.mjs; image/Dockerfile (capability `fleetChat`); image/verify-image.sh. |
 | 2026-12-04 (#1191) | A resident's restart. **AMENDED, LANDED: `REQ-RESIDENT-SERVICES`**, its status (a person's restart through the CLI, the console and a tool, each confirmed, taken by the worker on its next tick and counted toward no crash loop) and its CLI verbs (`restart`). **AMENDED, LANDED: `REQ-OPERATOR-CONSOLE-ACTIONS`**, a dated bullet: `resident-restart` (confirm, paid), its refusals (a stored pause, the kill switch, a worker that has not said within a minute that it runs it), an ask already waiting, and its button on the resident's page. **AMENDED: `REQ-ADMIN-VIA-PI-EXTENSION`**, the writes name `dispatch_resident_restart`. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (the resident page's title bar gains one button; its card is ResidentDetail's, rebuilt), `REQ-HOST-BUDGET` (a restart's new segment reserves as any start does), `REQ-CONSOLE-SECURITY` (the routes come from the action table with its guards). **Code evidence**: worker/src/resident-state.mjs -> askResidentRestart, readResidentRestart, readResidentRestarts, takeResidentRestart, RESIDENT_RESTART_TTL_MS; worker/src/resident-supervisor.mjs -> makeResidentSupervisor (takeRestart); worker/src/resident-cli.mjs -> runResident; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS, RESIDENT_WRITE_RULES; admin/src/action-policy.mjs -> ACTION_AGENT_POLICIES; admin/src/tool-actions.mjs -> TOOL_ACTIONS; admin/src/console/panels/residents.mjs -> residentRestart; admin/src/index.ts -> dispatch_resident_restart. |
 | 2026-12-04 (#1097) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `dispatcher-pause` and `dispatcher-resume`, a person's, field `id`, the pause key stored or cleared, unchanged answers for an already paused or unpaused dispatcher, a 404 for one the file does not declare. **Code evidence**: admin/src/console/dispatcher-actions.mjs; admin/src/action-policy.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-04 (#1097) | **`REQ-DISPATCHERS` LANDED in part**: shadow mode (the block, watch rules as inputs, a fresh decision per admitted event through the watch decision path, the dispatcher's own day limits held before each paid call, a journal with proof, pause and resume, the console's screens); child jobs, proposals, other inputs and the LLM engine still PROPOSED. `OQ-055`, `OQ-056`, `OQ-057` UNCHANGED, checked: inputs stay watch rules alone, nothing is resident, and nothing is proposed. **Code evidence**: worker/src/dispatcher-contract.mjs; worker/src/dispatcher-store.mjs; worker/src/dispatcher-runtime.mjs. |

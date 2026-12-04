@@ -2449,6 +2449,36 @@ refactor apart.
   `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CREDENTIAL-DROP`, `INT-JOB-LIFECYCLE-FEED`, `INT-CONTAINER-RUNTIME-CONTRACT`,
   `INT-RUN-BUDGET-LEDGER`.
 
+## INT-FLEET-CHAT-CHANNEL
+
+- **Status**: LANDED in part (2026-12-04, #1191): the runner's side; the worker's relay restates the encoder and lands
+  with the console side of a resident.
+- **The runner's inputs.** `PI_FLEET_CHAT=1` beside `PI_RESIDENT=1`, `PI_COMMAND=fleet-chat` and
+  `PI_EXIT_AUTH=stdin-frames`, each written by the worker into the resident's closed env map. Anything else is a config
+  error before pi loads: the variable on a job, a value other than `1`, no frame channel or no key
+  (`fleet-chat-channel-missing`), or another command. The variable leaves the runner's environment once read. The
+  harness model is `<PI_PROVIDER>/<PI_MODEL>`; its keys come from the runner's environment and its models from the same
+  `models.json` the runner reads.
+- **Inbound frames**, on fd 3 after the key frame: a 4-byte big-endian length, then UTF-8 JSON
+  `{"seq":N,"body":"<JSON text>","mac":"<64 hex>"}`, `mac = hex(HMAC-SHA256(key, "pi-dispatch-fleet-chat-in\0" + seq +
+  "\0" + body))` over the body's exact text, `seq` above the last. A frame is at most 2 MiB and a segment's inbound
+  bytes at most 512 MiB, the key frame among them. A zero or oversized length, bytes that are not UTF-8 JSON or an
+  envelope of another shape break the channel (the command ends); a frame that does not verify, repeats a `seq` or
+  carries an unknown body is dropped and counted in the log. Bodies: `setup` `{ instructions, skills: [{ name,
+  description, content }], docs: [{ path, text }], tools: [{ name, description, input }] }` (at most 64 KiB of
+  instructions, 32 skills, 512 docs with relative paths, 96 tools, none named as one of pi's own); `turn` `{ turn, conv,
+  text }` (ids `^[a-z0-9][a-z0-9-]{7,63}$`, text at most 16 KiB); `result` `{ call, ok, value | error }`; `stop`
+  `{ turn }`.
+- **Outbound records**, on stderr, one per line: `\x1epifc <seq> <type> <mac> <base64 JSON>\n`,
+  `mac = hex(HMAC-SHA256(key, "pi-dispatch-fleet-chat-out\0" + seq + "\0" + type + "\0" + base64))`, `seq` from 1 with
+  no gap, each written synchronously. Types: `ready` `{}` once the command listens; `chunk` `{ turn, part }`, one AI SDK
+  UI message stream part, a tool's input or output past 256 KiB cut to `{ cut: true, bytes }`; `call` `{ turn, call,
+  tool, input }`; `done` `{ turn, conv, message, usage, saved }` (the finished message, its tool outputs dropped past
+  192 KiB; `usage` the turn's tokens; `saved` whether its state was kept); `fail` `{ turn, reason }`, `reason` one of
+  `busy`, `no-setup`, `bad-turn`, `stopped`, `model`, `error`.
+- **Bounds.** A tool call waits 90 s for its result. One turn at a time. A conversation's state, at most 16 MiB, is
+  `/state/fleet-chat/<conv>.json`, 0600 in a 0700 folder, by tmp file and rename.
+
 ## INT-CONTAINER-RUNTIME-CONTRACT
 
 - **File-secret capability (#919)**: `secretFiles` declares that the runner understands the reserved,
@@ -3085,6 +3115,12 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     every request answered in the child and every outbound socket refused): the call carries the subscription's token
     and is on the child's ledger, the fold with the job's notional set charges it nothing and adds it to
     `costNotional`, and a model off the job's list is never sent.
+    **`fleetChat`** (issue #1191) declares that the runner hosts the fleet chat's built-in `/fleet-chat` command
+    (`INT-FLEET-CHAT-CHANNEL`, `DES-FLEET-CHAT`). It is NOT a `CAPABILITY_GATES` row: it gates no job. The console side
+    of a resident needs it, and the worker refuses that entry's start on an image without it. Its evidence is one
+    offline turn of the real harness through the baked runner code (`image/runner/test/fixtures/fleet-chat-smoke.mjs`,
+    `--network none`, a loopback stand-in): a signed call answered by a signed result, `done` with the answer, every
+    model call metered, and no write, edit or shell tool offered.
     **`exitAuth`** (issue #545) declares that the baked runner reads the exit line's key from stdin when
     `PI_EXIT_AUTH=stdin`, signs its exit line with it, writes a real exit line on SIGTERM, and is started by the
     entrypoint under the exec-only `/opt/pi-dispatch/runner-node`, every key holder with `--disable-sigusr1`
@@ -18134,6 +18170,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the runner) | **NEW `INT-FLEET-CHAT-CHANNEL`**: the runner's inputs (`PI_FLEET_CHAT`, the command, the frame channel), the inbound frame (envelope, MAC domain, bounds, bodies), the outbound record (marker, MAC domain, types, cuts), and its bounds. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `fleetChat`, not a gate, and its offline evidence. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (no worker writes `PI_FLEET_CHAT` yet), `INT-STEER-INBOX-CONTRACT` (the frame transport is reused, not changed). **Code evidence**: image/runner/src/fleet-chat.mjs -> encodeChatFrame, chatFrameMac, chatRecordLine, chatRecordMac, createChatFrameDecoder, parseSetup, parseTurn, fitPart, fitMessage; image/runner/test/fixtures/fleet-chat-smoke.mjs. |
 | 2026-12-04 (#1191) | A resident's restart. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its residents part: the segment reason `restart-asked` and the audit file's `restart` event. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": the new `resident:restart:<name>`, its shape, its writers (the CLI and the console, set-if-absent), its 2-minute life, and its take behind the lease's fence before the supervisor acts on it; a segment's reason `restart-asked` and the resident audit file's `restart` event join their closed lists (a reader from before either drops the row). **`INT-CONSOLE-AUDIT-LOG` AMENDED**, its residents part: `resident-restart`, confirm and paid, and its tool. **UNCHANGED, checked**: `INT-RESIDENTS-BLOCK` (no field changes), `INT-CONSOLE-STATE-API` (the residents rows the page reads are the same; Restart is drawn from them). **Code evidence**: worker/src/resident-state.mjs -> askResidentRestart, readResidentRestart, readResidentRestarts, takeResidentRestart, parseRestartRow, RESIDENT_RESTART_PREFIX, RESIDENT_RESTART_TTL_MS; worker/src/resident-records.mjs -> RESIDENT_SEGMENT_REASONS, RESIDENT_AUDIT_EVENTS; worker/src/resident-view.mjs; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS. |
 | 2026-12-04 (#1097) | **`INT-DISPATCHER-STATE` CORRECTED** before release: the day hold moves from the pickup to the processor after prepare (a pickup gate after the pickup could defer the job with its hold taken, and the next pickup found it held and decided nothing); a way out between the hold and the container gives the hold back whole, its decision included; the boot reconciliation waits 15 minutes and drops expired ids. Also, a local job that names no folder (a grouping, a model pool check, a dispatcher decision) skips the pickup's folder gate, where reading the identity of no folder threw and the job failed. **Code evidence**: worker/src/dispatcher-runtime.mjs -> hold, collect, reconcile; worker/src/dispatcher-store.mjs -> settle; worker/src/processor.mjs; worker/src/index.mjs; worker/test/dispatcher-engine.integration.test.mjs. |
 | 2026-12-04 (#1097) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**, a bullet "Dispatchers": `dispatcher-pause` and `dispatcher-resume`, a person's, `write` rows named by their `kind` with the dispatcher's id as `target`; `CONSOLE_AUDIT_ACTIONS` UNCHANGED, checked. **Code evidence**: admin/src/console/dispatcher-actions.mjs; admin/test/console-actions.test.mjs. |
