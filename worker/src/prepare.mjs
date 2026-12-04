@@ -100,7 +100,7 @@ export function makePrepareWorkspace({
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
 	// commit (prepare-github.mjs). Forge jobs only; a local job works on its folder in place and has no clone to pin.
-	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null } = {}) {
+	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false } = {}) {
 		ensureDir(jobsDir);
 		const placement = checkSecretFilesPlacement(job, { jobsDir, globalPiDir });
 		if (placement?.unavailable) throw new InfraRetry("the file secret placement boundary could not be read");
@@ -113,7 +113,7 @@ export function makePrepareWorkspace({
 		// covers the thrown ones, in one place for every kind, rather than in each preparer that can throw.
 		// A retry makes a fresh directory, so nothing is lost by removing this one.
 		try {
-			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, size, mcp, pin, watchSecrets, localWorkspace });
+			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, size, mcp, pin, watchSecrets, localWorkspace, responseId });
 		} catch (error) {
 			// GUARDED: a removal that fails (a busy mount, a permission flipped mid-job) must never replace the error
 			// that is the job's actual outcome. The directory is then left, which is what happened before this catch.
@@ -124,8 +124,10 @@ export function makePrepareWorkspace({
 		}
 	};
 
-	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, size, mcp, pin, watchSecrets, localWorkspace }) {
-		if (job.questionGrouping) return prepareQuestionGrouping(job, { jobDir });
+	// `responseId` (issue #1097, the #1094 leftover): the image declares `decisionResponseId`, so a grouping or answer draft
+	// job may ask its runner for each classify answer's provider id (processor.mjs reads the label).
+	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, size, mcp, pin, watchSecrets, localWorkspace, responseId }) {
+		if (job.questionGrouping) return prepareQuestionGrouping(job, { jobDir, responseId });
 		if (job.modelPoolCheck) return prepareModelPoolCheck(job, { jobDir });
 		// The trigger's injected skills (REQ-PER-TRIGGER-SKILLS, issue #60), COPIED here rather than
 		// mounted, and copied ONCE for every job kind because this is where local and forge converge.
@@ -214,6 +216,7 @@ export function makePrepareWorkspace({
 					}),
 					sandbox,
 				),
+				{ responseId },
 			), jobDir));
 		}
 		throw new Error(`unknown job kind: ${job.kind}`);

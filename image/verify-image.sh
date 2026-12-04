@@ -1116,6 +1116,31 @@ QUESTIONGROUP
 					&& ! echo "$pc_out" | grep -q 'MODEL-POOL-CHECK-EXTENSION-EXECUTED' \
 					|| fail "the image declares modelPoolCheck but its signed one-call probe bypassed the zero cap, loaded an extension or called a tool"
 				;;
+			decisionResponseId)
+				# Issue #1097: a runner that declares it reads `responseId: true` in a grouping input, where an older one refuses
+				# the key (`question-group-refused`). The zero cap and no network stop the one classify call before it is sent.
+				dr_dir=$(mktemp -d)
+				mkdir -p "$dr_dir/job" "$dr_dir/ws" "$dr_dir/outbox"
+				printf '' >"$dr_dir/job/prompt.md"
+				printf '%s' '{"version":1,"model":{"provider":"openrouter","id":"typesafe/jev-1.13"},"source":"Which test command should I use?","candidates":[],"confidence":0.9,"responseId":true}' >"$dr_dir/job/question-grouping.json"
+				chmod -R a+rX "$dr_dir/job" "$dr_dir/ws"
+				chmod a+rwx "$dr_dir" "$dr_dir/outbox"
+				dr_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+				dr_out=$(printf '%s\n' "$dr_key" | docker run -i --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					-v "$dr_dir/job:/job:ro" -v "$dr_dir/ws:/workspace:ro" -v "$dr_dir/outbox:/outbox" --workdir /workspace \
+					-e PI_PROVIDER=anthropic -e PI_MODEL=claude-opus-4-5-20251101 -e PI_MAX_TURNS=1 \
+					-e ANTHROPIC_API_KEY=sk-ant-not-a-real-key -e OPENROUTER_API_KEY=not-a-real-key -e PI_MAX_COST_MICROS=0 -e PI_EXIT_AUTH=stdin \
+					"$IMAGE_REF" 2>&1) && dr_code=0 || dr_code=$?
+				dr_exit=$(echo "$dr_out" | grep '"event":"exit"' | tail -1)
+				dr_mac=$(echo "$dr_exit" | sed -nE 's/.*,"auth":"([0-9a-f]{64})"\}$/\1/p')
+				dr_body=$(echo "$dr_exit" | sed -E 's/,"auth":"[0-9a-f]{64}"\}$/}/')
+				dr_want=$(printf '%s' "$dr_body" | openssl dgst -sha256 -hmac "$dr_key" | awk '{print $NF}')
+				rm -rf "$dr_dir"
+				[ "$dr_code" = 2 ] && [ -n "$dr_mac" ] && [ "$dr_mac" = "$dr_want" ] \
+					&& echo "$dr_exit" | grep -q '"reason":"cost-cap"' \
+					&& echo "$dr_exit" | grep -Eq '"calls":0[,}]' \
+					|| fail "the image declares decisionResponseId but its runner refused a grouping input that asks for response ids, or spent past a zero cap"
+				;;
 			watch)
 				# Watch evidence has no human author: executable resources must never run, even at import.
 				# The zero cap and --network none make both probes deterministic and provider-free.

@@ -2,10 +2,21 @@ import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { configError, QUESTION_GROUP_REFUSED, QUESTION_GROUP_UNANSWERED } from "./outcome.mjs";
 import { LAYOUT } from "./layout.mjs";
+import { responseIdOf } from "./watch-decision.mjs";
 export { QUESTION_GROUP_REFUSED, QUESTION_GROUP_UNANSWERED } from "./outcome.mjs";
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const fail = () => configError("invalid question grouping input", QUESTION_GROUP_REFUSED);
+/**
+ * `responseId: true` (issue #1097, the #1094 leftover): the worker asks for the classify answer's provider id only when
+ * the image declares `decisionResponseId`, so an older worker, whose reader takes the output's exact keys, never meets
+ * one. Absent, the output is byte for byte what it was.
+ */
 export function validateQuestionGroupingInput(value) {
+	if (object(value) && Object.hasOwn(value, "responseId")) {
+		if (value.responseId !== true) throw fail();
+		const { responseId: _asked, ...rest } = value;
+		return { ...validateQuestionGroupingInput(rest), responseId: true };
+	}
 	if (!object(value) || Object.keys(value).sort().join() !== "candidates,confidence,model,source,version" || value.version !== 1 || !object(value.model) || Object.keys(value.model).sort().join() !== "id,provider" || typeof value.model.provider !== "string" || typeof value.model.id !== "string" || !value.model.provider || !value.model.id || value.model.provider.length > 64 || value.model.id.length > 128 || typeof value.source !== "string" || !value.source || Buffer.byteLength(value.source) > 16384 || !Array.isArray(value.candidates) || value.candidates.length > 14 || typeof value.confidence !== "number" || value.confidence <= 0.5 || value.confidence > 1 || Buffer.byteLength(JSON.stringify(value)) > 262144) throw fail();
 	for (const [i, candidate] of value.candidates.entries()) if (!object(candidate) || Object.keys(candidate).sort().join() !== "excerpt,slot" || candidate.slot !== `g${i}` || typeof candidate.excerpt !== "string" || !candidate.excerpt || Buffer.byteLength(candidate.excerpt) > 16384) throw fail();
 	return JSON.parse(JSON.stringify(value));
@@ -33,7 +44,8 @@ export async function executeQuestionGrouping({ input, runtime, outbox = LAYOUT.
 	for (const probability of Object.values(answer.probabilities)) { if (typeof probability !== "number" || !Number.isFinite(probability) || probability < 0 || probability > 1) return { ok: false, reason: QUESTION_GROUP_UNANSWERED }; sum += probability; }
 	const confidence = answer.probabilities[answer.choice];
 	if (Math.abs(sum - 1) > 0.000001 || confidence < input.confidence || Object.values(answer.probabilities).some(p => p > confidence)) return { ok: false, reason: QUESTION_GROUP_UNANSWERED };
-	const output = { version: 1, slot: answer.choice, confidence };
+	const responseId = input.responseId === true ? responseIdOf(result) : null;
+	const output = { version: 1, slot: answer.choice, confidence, ...(responseId && { responseId }) };
 	fs.writeFileSync(join(outbox, "question-group.json"), JSON.stringify(output), { mode: 0o600 });
 	return { ok: true };
 }

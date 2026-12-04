@@ -1,6 +1,11 @@
 const ACTIONS = ["investigate", "file_issue", "ignore"];
 const STATUSES = ["started", "completed", "failed", "proposed", "held", "suppressed", "capped", "unmatched", "decision", "investigate", "answered", "decide-unanswered", "decide-refused", "watch-ignored", "watch-board-invalid", "watch-board-oversize", "trace-trimmed"];
 const token = value => typeof value === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(value);
+/**
+ * Whether a value is a provider's response id as the runner keeps one (image/runner/src/watch-decision.mjs `responseIdOf`):
+ * a plain token of at most 128 characters. Shared by the watch trace, answer drafts and question grouping (issue #1097).
+ */
+export const isResponseId = token;
 const integer = value => Number.isSafeInteger(value) && value >= 0 && value <= 1000000;
 
 /** Public trace values have types and closed vocabularies, not merely familiar key names. */

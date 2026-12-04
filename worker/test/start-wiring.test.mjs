@@ -8020,6 +8020,8 @@ test("Zero touch boot shares tracking and private grouping dependencies, rereads
 	assert.equal(classifier.type, "classifier", "the real pinned catalog, not a text-model-only lookup, reaches grouping preflight");
 	// openai/gpt-6-luna names a chat model and a decision model; grouping resolves the decision model (builtinClassifier).
 	assert.equal(runtimeOptions.resolveClassifier({ provider: "openai", id: "gpt-6-luna" })?.api, "openai-decisions");
+	// Issue #1097: the answer draft pickup resolves its decision model with the very resolver the grouping pickup uses.
+	assert.equal(answerOptions.resolveClassifier, runtimeOptions.resolveClassifier);
 	// Issue #1013: both builders keep a block's declared keys by pi's own variable list, the one the credential gate reads.
 	for (const options of [runtimeOptions, answerOptions]) {
 		assert.equal(options.providerKeyNames, providerKeyCandidates);

@@ -1,9 +1,10 @@
+import { isResponseId } from "./watch-trace.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { questionDigest, QUESTION_RUN_RE, QUESTION_GROUP_LIMITS } from "./question-groups.mjs";
 import { declaredKeyFields } from "./answerer-runtime.mjs";
-import { runnerPricesApi } from "./model-status.mjs";
+import { inputOnlyClassifier } from "./model-status.mjs";
 
 export const QUESTION_GROUP_REASONS = Object.freeze(["question-group-unavailable", "question-group-config-changed", "question-group-source-expired", "question-group-source-unavailable", "question-group-source-oversize", "question-group-candidates-expired", "question-group-limit", "question-group-stale", "question-group-refused", "question-group-unanswered", "question-group-output-invalid"]);
 const policy = (reason) => ({ outcome: "policy", reason, budgetReserved: false });
@@ -45,7 +46,7 @@ export function makeQuestionGroupRuntime({ store, triggersPath, getSettings = ()
 			// The runner still checks the exact call at its dispatch boundary before it can reach the provider.
 			// An api the runner's bound does not price (pi 1.6.1's pi-decision, an overlay's custom one) is refused here, before
 			// any reservation, rather than inside a container under the cap (runnerPricesApi).
-			if (!selected || selected.type !== "classifier" || !runnerPricesApi(selected.api) || !Number.isFinite(selected.cost?.input) || selected.cost.input < 0 || selected.cost.output !== 0 || !Number.isSafeInteger(selected.contextWindow) || selected.contextWindow <= 0) return { result: policy("question-group-refused") };
+			if (!inputOnlyClassifier(selected) || !Number.isSafeInteger(selected.contextWindow) || selected.contextWindow <= 0) return { result: policy("question-group-refused") };
 			const boundMicros = Math.ceil(selected.contextWindow * selected.cost.input);
 			if (!Number.isSafeInteger(boundMicros) || boundMicros > Math.round(Number(current.maxCostUsd) * 1000000)) return { result: policy("question-group-refused") };
 			const grouping = { ...ref };
@@ -76,7 +77,12 @@ export function makeQuestionGroupRuntime({ store, triggersPath, getSettings = ()
 				if (Buffer.byteLength(bytes) > 1024) throw new Error("invalid output");
 				const output = JSON.parse(bytes);
 				const allowed = ["new", "unassigned", ...ref.candidateIds.map((_, i) => `g${i}`)];
-				if (!output || Object.keys(output).sort().join() !== "confidence,slot,version" || output.version !== 1 || !allowed.includes(output.slot) || typeof output.confidence !== "number" || !Number.isFinite(output.confidence) || output.confidence < current.confidence || output.confidence > 1) throw new Error("invalid output");
+				// Issue #1097: `responseId` only when this job asked for it (an image that declares `decisionResponseId`).
+				const keys = prepared.responseIdAsked === true && output && Object.hasOwn(output, "responseId") ? "confidence,responseId,slot,version" : "confidence,slot,version";
+				if (output && Object.hasOwn(output, "responseId") && !isResponseId(output.responseId)) throw new Error("invalid output");
+				if (!output || Object.keys(output).sort().join() !== keys || output.version !== 1 || !allowed.includes(output.slot) || typeof output.confidence !== "number" || !Number.isFinite(output.confidence) || output.confidence < current.confidence || output.confidence > 1) throw new Error("invalid output");
+				// The operator's log alone keeps it, as for answer drafts: the group store's readers take exact keys.
+				if (output.responseId !== undefined) log("question_group_response", { runId: ref.runId, responseId: output.responseId });
 				if (output.slot === "unassigned") { await store.setStatus(ref.runId, "unassigned"); return { status: "unassigned" }; }
 				const groupId = output.slot === "new" ? null : ref.candidateIds[Number(output.slot.slice(1))];
 				const result = await store.assign({ runId: ref.runId, digest: ref.digest, revision: ref.revision, groupId });
@@ -88,7 +94,7 @@ export function makeQuestionGroupRuntime({ store, triggersPath, getSettings = ()
 }
 
 /** A classifier needs no repository tree or credentials; the existing container's /job and /outbox suffice. */
-export function prepareQuestionGrouping(job, { jobDir, fs = nodeFs } = {}) {
+export function prepareQuestionGrouping(job, { jobDir, fs = nodeFs, responseId = false } = {}) {
 	const input = job?.questionGrouping?.input;
 	if (!input || Buffer.byteLength(JSON.stringify(input)) > QUESTION_GROUP_LIMITS.inputBytes) return policy("question-group-source-oversize");
 	const workspace = join(jobDir, "workspace");
@@ -96,6 +102,7 @@ export function prepareQuestionGrouping(job, { jobDir, fs = nodeFs } = {}) {
 	fs.mkdirSync(workspace, { recursive: true }); fs.mkdirSync(outboxDir, { recursive: true });
 	fs.writeFileSync(join(jobDir, "prompt.md"), "", { mode: 0o444 });
 	fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: "zero-touch-grouping" }), { mode: 0o444 });
-	fs.writeFileSync(join(jobDir, "question-grouping.json"), JSON.stringify(input), { mode: 0o444 });
-	return { workspace, jobDir, outboxDir, sha: null, materialised: [], workspaceReadOnly: true };
+	// `responseId: true` only on an image that declares `decisionResponseId` (issue #1097): an older runner refuses the key.
+	fs.writeFileSync(join(jobDir, "question-grouping.json"), JSON.stringify(responseId === true ? { ...input, responseId: true } : input), { mode: 0o444 });
+	return { workspace, jobDir, outboxDir, sha: null, materialised: [], workspaceReadOnly: true, ...(responseId === true ? { responseIdAsked: true } : {}) };
 }

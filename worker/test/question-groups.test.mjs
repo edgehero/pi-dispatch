@@ -130,3 +130,34 @@ test("classifier type, a priced api, known context bound and configured cap are 
 		assert.ok(!fixture.calls.some(row => row[0] === "status" && row[2] === "pending"));
 	}
 });
+
+test("issue #1097: a grouping asks for the classify answer's response id only when told to, and keeps it in the log alone", async () => {
+	const { runtime, data } = runtimeFixture();
+	const job = (await runtime.resolve(data, "grouping-job")).data;
+	const staged = (responseId) => {
+		const writes = [];
+		const prepared = prepareQuestionGrouping(job, { jobDir: "/job", fs: { mkdirSync: () => {}, writeFileSync: (...args) => writes.push(args) }, ...(responseId === undefined ? {} : { responseId }) });
+		return { prepared, input: JSON.parse(writes.find(([path]) => path.endsWith("question-grouping.json"))[1]) };
+	};
+	const plain = staged();
+	assert.equal(Object.hasOwn(plain.input, "responseId"), false, "not told: the input an older runner reads, byte for byte");
+	assert.equal(plain.prepared.responseIdAsked, undefined);
+	assert.equal(Object.hasOwn(staged(false).input, "responseId"), false);
+	const asked = staged(true);
+	assert.equal(asked.input.responseId, true);
+	assert.equal(asked.prepared.responseIdAsked, true);
+	const collect = async (output, prepared) => {
+		const logs = [];
+		const fixture = runtimeFixture({ log: (event, fields) => logs.push({ event, fields }), fs: { lstatSync: () => ({ isFile: () => true, size: 80 }), readFileSync: () => JSON.stringify(output) } });
+		const got = (await fixture.runtime.resolve(fixture.data, "grouping-job")).data;
+		return { status: (await fixture.runtime.collect({ job: got, prepared: { outboxDir: "/outbox", ...prepared }, completed: true })).status, logs };
+	};
+	const withId = { version: 1, slot: "g0", confidence: 0.95, responseId: "gen-1733-abc" };
+	const answered = await collect(withId, { responseIdAsked: true });
+	assert.equal(answered.status, "assigned");
+	assert.deepEqual(answered.logs, [{ event: "question_group_response", fields: { runId: "source", responseId: "gen-1733-abc" } }]);
+	assert.equal((await collect(withId, {})).status, "failed", "a response id nobody asked for is output this worker does not know");
+	assert.equal((await collect({ ...withId, responseId: "has space" }, { responseIdAsked: true })).status, "failed", "a response id that is no plain token");
+	const without = await collect({ version: 1, slot: "g0", confidence: 0.95 }, { responseIdAsked: true });
+	assert.deepEqual([without.status, without.logs], ["assigned", []], "asked, and none came back: the group is assigned, nothing logged");
+});
