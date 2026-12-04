@@ -491,6 +491,8 @@ export async function createHarnessAgentFactory({ model, modelsPath = null, fs =
 	if (modelsPath !== null && fs.existsSync(modelsPath)) fs.copyFileSync(modelsPath, join(agentDir, "models.json"));
 	return {
 		agentDir,
+		/** The folder goes when the command ends: a resident's /tmp is in its RAM, and each segment makes one. */
+		dispose: () => fs.rmSync(agentDir, { recursive: true, force: true }),
 		makeAgent: async ({ setup, tools }) =>
 			new HarnessAgent({
 				// The docs live in the sandbox's /docs, outside each session's own folder: readable, never writable.
@@ -588,6 +590,11 @@ export function createFleetChatCommand({ frames, key, write = (line) => writeAll
 				clearInterval(beating);
 				chat.end();
 				await chat.idle();
+				try {
+					built.dispose?.();
+				} catch (error) {
+					log("fleet_chat_dispose_failed", { code: typeof error?.code === "string" ? error.code : "error" });
+				}
 				try {
 					reader.close?.();
 				} catch {

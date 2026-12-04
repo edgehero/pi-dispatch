@@ -133,7 +133,7 @@ export async function fleetChatTurn({ pi, root = mkdtempSync(join(tmpdir(), "fle
 		installed.uninstall();
 		await stub.close();
 	}
-	return { records, seen: stub.seen, meter, stops, stateDir, errors, root, beat: existsSync(beatPath) ? readFileSync(beatPath, "utf8") : null };
+	return { records, seen: stub.seen, meter, stops, stateDir, errors, root, logged, beat: existsSync(beatPath) ? readFileSync(beatPath, "utf8") : null };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
