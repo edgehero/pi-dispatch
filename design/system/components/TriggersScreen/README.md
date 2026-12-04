@@ -12,7 +12,7 @@ Triggers get their own page, and every rule reads as a sentence: when this happe
   - **Good to know.** A grey line under a rule, for the forge rules that surprise people. On GitHub, re-labelling fires a label rule again. A comment can pick another rule's flow. On GitLab, a label counts as an update.
   - **Spent one-shots.** The row is struck through with a light hatch and says how to arm the rule again.
 - **Which rule would run?** The person describes an event (forge, repository, what happens, the comment text, who did it). The check names the rule that would match and the flow it would use, says in one line why each other rule does not match, and lists the checks the event must still pass when it arrives. It sends nothing and spends nothing.
-- A row opens the trigger's own page. *Add a trigger* opens the editor. The *Watch* tab links the existing compact Watch screen (#735); Dispatchers remains proposed. The Rules filter counts the five event/schedule kinds, with Watch counted separately.
+- A row opens the trigger's own page. *Add a trigger* opens the editor. The *Watch* tab links the existing compact Watch screen (#735), and *Dispatchers* a dispatcher's page in shadow mode (#1097). The Rules filter counts the five event/schedule kinds, with Watch counted separately.
 
 **Panels.** `p-tr-count`, `p-tr-next`, `p-tr-spend`, `p-tr-week`, `p-tr-schedule`, `p-tr-github`, `p-tr-gitlab`, `p-tr-check`.
 

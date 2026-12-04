@@ -25,6 +25,8 @@ import { readSandboxSessions, requestSandboxEnd } from "@edgehero/pi-dispatch/sa
 import { readTriggerEgress } from "./read-trigger-egress.mjs";
 import { watchDurationMs, WATCH_ID_RE as WATCH_RULE_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
+// Issue #1097: the dispatchers block joined with its state (dispatchers-view.mjs).
+import { makeDispatchersService } from "./dispatchers-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -6195,6 +6197,7 @@ export function createFleetReader(
 
   return {
     watch,
+    dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps

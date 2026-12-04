@@ -14592,6 +14592,10 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
+- **Dispatchers (AMENDED 2026-12-04, #1097, LANDED)**: two action names, `dispatcher-pause` and `dispatcher-resume`,
+  each a person's (`admin/src/action-policy.mjs`), each through `auditedWrite`, so a pause or resume that cannot be
+  audited does not happen. Each is a `write` row whose `kind` names it and whose `target` is the dispatcher's id;
+  `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **Residents (AMENDED 2026-11-29, #1136; LANDED 2026-11-30, #1136)**: the console's PR registers two action names for
   residents, `resident-pause` (unattended in `admin/src/action-policy.mjs`, as `fleet-pause` is: a pause prevents starts
   and spends nothing) and `resident-resume` (confirm, as `fleet-resume` is: resuming starts spending again), each
@@ -18113,6 +18117,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**, a bullet "Dispatchers": `dispatcher-pause` and `dispatcher-resume`, a person's, `write` rows named by their `kind` with the dispatcher's id as `target`; `CONSOLE_AUDIT_ACTIONS` UNCHANGED, checked. **Code evidence**: admin/src/console/dispatcher-actions.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-04 (#1097) | **NEW `INT-DISPATCHER-STATE`**, LANDED: a dispatcher's events, journal, open set, UTC-day counts and holds, and pause in Valkey; admission once per event, the day hold at pickup under both limits (one winner at the last slot), the settle on the hold's own day (the whole hold unless an answer is proven or nothing ran), and the boot reconciliation. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose: "dispatcher-decision"` with `dispatcherDecision: { dispatcherId }`, out of workload rates, and seven `dispatcher-*` reasons in its enum. **Code evidence**: worker/src/dispatcher-store.mjs; worker/src/dispatcher-runtime.mjs; worker/src/queue.mjs; worker/src/run-history.mjs; worker/src/reason-catalog.mjs; worker/test/dispatcher-engine.integration.test.mjs. |
 | 2026-12-04 (#1097) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, a paragraph "Dispatchers": the `dispatchers` block, no version row (an older build ignores it and spends nothing), its near misses refused, carried by every writer by value, and a write that would orphan a dispatcher's watch rule refused. **Code evidence**: worker/src/triggers.mjs; worker/src/dispatcher-contract.mjs; worker/test/triggers-file.test.mjs. |
 | 2026-12-04 (#1097) | **NEW `INT-DISPATCHERS-BLOCK`**, LANDED: the `dispatchers` block of the triggers file, shadow mode only: an id-keyed strict object of at most 16 entries, each a purpose, the mode, 1 to 8 watch rules as inputs, a decision policy with a watch rule's `decide` shape and admission but the operator's option names and no `otherwise`, optional words per option, and UTC-day limits on decisions and dollars; near misses refused; no version row (an older build ignores the block); one doctor line per dispatcher. **Code evidence**: worker/src/dispatcher-contract.mjs; worker/src/triggers.mjs; worker/src/watch-decision.mjs; worker/src/doctor.mjs; worker/test/dispatcher-contract.test.mjs. |

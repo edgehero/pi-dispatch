@@ -85,7 +85,7 @@ test("issue #1097: each event a watch rule admits is journaled once and queued o
 	await e.runtime.admitEvents({ doc: e.doc, rule: { on: { ...rule.on, id: "billing-oom" } }, findingId: "e".repeat(64), finding: watched });
 	assert.equal(e.queued.length, 1);
 	// A store that fails never reaches the caller.
-	const broken = makeDispatcherRuntime({ store: { admit: async () => { throw new Error("valkey down"); } }, triggersPath: e.file.path, enqueue: async () => assert.fail("nothing queued"), log: (event) => e.logs.push({ event }) });
+	const broken = makeDispatcherRuntime({ store: { admit: async () => { throw new Error("valkey down"); } }, triggersPath: e.file.path, now: () => T0, enqueue: async () => assert.fail("nothing queued"), log: (event) => e.logs.push({ event }) });
 	await broken.admitEvents({ doc: e.doc, rule, findingId: "d".repeat(64), finding: watched });
 	assert.ok(e.logs.some((row) => row.event === "dispatcher_admit_unavailable"));
 });
@@ -274,6 +274,6 @@ test("issue #1097: a decision reference that is not one refuses before anything 
 	for (const data of [{ kind: "dispatcher-decision" }, { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId: "Bad", eventId: "a".repeat(64) } }, { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId: "ok", eventId: "short" } }, { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId: "ok", eventId: "a".repeat(64), extra: 1 } }]) {
 		assert.equal((await runtime.resolve(data, "x")).result.reason, "dispatcher-reference-invalid", JSON.stringify(data));
 	}
-	assert.equal(prepareDispatcherDecision({ dispatcherDecision: {} }, { jobDir: tempDir("pi-dispatcher-none-") }).reason, "dispatcher-reference-invalid");
+	assert.deepEqual(prepareDispatcherDecision({ dispatcherDecision: {} }, { jobDir: tempDir("pi-dispatcher-none-") }), { outcome: "policy", reason: "dispatcher-reference-invalid", budgetReserved: false }, "prepare runs before the reservation");
 	assert.ok(DAY_MS > 0);
 });

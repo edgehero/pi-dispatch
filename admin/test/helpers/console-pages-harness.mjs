@@ -106,6 +106,7 @@ export const SHOTS = Object.freeze([
   ["project", "project", "id=billing"],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
+  ["dispatchers", "dispatchers", "id=infra-dispatch"],
   ["audit", "audit", ""],
 ]);
 export const ROLES = Object.freeze(["viewer", "operator"]);
@@ -471,6 +472,22 @@ async function renderInChild() {
         readTrace: async (id, opts) => [{ kind: "stream", signature: "verified", source: "prod-alerts", count: 37, at: NOW }, { kind: "rule", status: "held", checks: { match: "passed", threshold: "at-window-end", cooldown: "passed", cap: "passed" }, at: NOW }, { kind: "decide", status: "answered", action: "investigate", model: "openrouter/typesafe/jev-1.13", modelReviewed: true, costUsd: 0.00002, at: NOW, confidence: 0.82, probabilities: { investigate: 0.82, file_issue: 0.15, ignore: 0.03 }, ...(opts.private ? { state: { severity: "error", count: 37 }, questions: { act: { type: "choice" } }, usage: { cost: 0.00002 } } : {}) }, { kind: "query", status: "completed", rows: 37, at: NOW, ...(opts.private ? { query: "sum(rate(checkout_errors[5m]))" } : {}) }],
         readBoard: async () => ({ version: 2, frozen: false, blocks: [{ id: "count", type: "number", title: "Checkout errors", value: 37, traceId: "q1" }, { id: "note", type: "note", title: "Investigation", text: "Pool saturation needs a person to review the follow-up issue.", traceId: "q2" }], versions: [{ version: 1, blocks: [] }], proposals: [{ id: "proposal-1", blocks: [{ id: "trend", type: "line", title: "Errors per minute", traceId: "q3", points: [{ x: "12:00", y: 2 }, { x: "12:01", y: 8 }, { x: "12:02", y: 3 }] }] }] }),
       },
+      // Issue #1097: one dispatcher in shadow mode, its day and its journal, through the console's own projection.
+      dispatchers: await (async () => {
+        const { dispatcherForRole } = await import("../../src/dispatchers-view.mjs");
+        const declaration = { id: "infra-dispatch", purpose: "Decide each admitted prod-alerts event; journal only.", mode: "shadow", inputs: [{ watchRule: "shop-5xx" }], decide: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.001", questions: { act: { type: "choice", criteria: { investigate: "Worth a look.", ignore: "Noise." } } }, act: { investigate: 0.7, ignore: 0.9 }, fields: ["service"] }, capMicros: 1000, would: { investigate: "start triage-incident, read-only" }, limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50", maxUsdPerDayMicros: 500_000 } };
+        const today = { admitted: 42, decisions: 38, heldMicros: 1000, settledMicros: 14_000, answered: 35, reviewNeeded: 2, uncertain: 1, capped: 3, paused: 0, refused: 1, lost: 0, would: { investigate: 3, ignore: 32 } };
+        const event = (minutes, fields) => ({ eventId: String(minutes).padStart(64, "0"), ruleId: "shop-5xx", source: "prod-alerts", count: 37, at: NOW - minutes * 60_000, state: { severity: "error", count: 37, service: "checkout" }, ...fields });
+        const journal = [
+          event(4, { phase: "answered", would: "investigate", probability: 0.81, proof: "answered", responseId: "gen-1733-7c1e", chargeMicros: 400 }),
+          event(12, { phase: "capped", reason: "dispatcher-day-limit" }),
+          event(26, { phase: "uncertain", would: "investigate", probability: 0.74, proof: "uncertain", chargeMicros: 1000 }),
+          event(40, { phase: "review-needed", proof: "answered", responseId: "gen-1733-19a4", reason: "decision-below-threshold", chargeMicros: 380 }),
+          event(65, { phase: "answered", would: "ignore", probability: 0.95, proof: "answered", responseId: "gen-1733-b302", chargeMicros: 350 }),
+        ];
+        const row = (role, withJournal) => dispatcherForRole({ declaration, state: { today, open: 1, paused: null }, ...(withJournal ? { journal } : {}) }, role);
+        return { list: async (role) => ({ rows: [row(role, false)] }), one: async (id, role) => (id === "infra-dispatch" ? { row: row(role, true) } : { missing: true }), block: () => ({ entries: { "infra-dispatch": declaration } }) };
+      })(),
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over
       // the fixture's real records, with nothing a pi bump can move.
@@ -526,11 +543,11 @@ async function renderInChild() {
         assert.ok(data.connections.providerKeys.rows.some(row => row.provider === "kimi-coding" && row.usage.includes("trigger")));
       }
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data, readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch-board", "zero-touch", "trigger", "resident", "dispatchers"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

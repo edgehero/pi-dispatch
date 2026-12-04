@@ -1044,6 +1044,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // files' part is still drawn (`readCapacity` builds from what it could read and says what it could not).
       hostCapacity: (host, { within } = {}) => m.insights.assembleHostCapacity(side.paths, host, now(), { envFn: () => side.env, ...(within ? { readCapacityFn: (opts) => m.readModel.readCapacity({ ...opts, timeoutMs: within(HOST_CAPACITY_TIMEOUT_MS) }) } : {}) }),
       watch: fleet.watch,
+      // Issue #1097: the Dispatchers tab (dispatchers-view.mjs).
+      dispatchers: fleet.dispatchers,
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,
@@ -1112,6 +1114,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     modelRoles,
     triggerEnvironment,
     watch: fleet.watch,
+    // Issue #1097: a dispatcher's pause and resume (dispatcher-actions.mjs).
+    dispatchers: fleet.dispatchers,
     zeroTouch,
     sandboxes,
     answerer,

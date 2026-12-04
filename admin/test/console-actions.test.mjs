@@ -367,6 +367,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "resident-pause": "resident-pause",
     "artifact-pin": "artifact-pin", "artifact-unpin": "artifact-unpin",
     "model-pool-check": "model-pool-check",
+    "dispatcher-pause": "dispatcher-pause", "dispatcher-resume": "dispatcher-resume",
     "resident-resume": "resident-resume",
     "pause-windows": "pause-windows-set",
     "trigger-add": "trigger-add",
@@ -419,6 +420,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "resident-pause": ["name"], "resident-resume": ["name"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
+    "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -430,7 +432,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 71 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 73 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -570,6 +572,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["queue-resume", { payload: { queue: "pi-jobs" } }, twice("Pause queue pi-jobs again"), { action: "queue-pause", body: { queue: "pi-jobs" } }, "Resume", "Resumed queue pi-jobs"],
     ["resident-pause", { payload: { name: "triage" } }, twice("Resume triage, with Confirm"), { action: "resident-resume", body: { name: "triage" } }, "Pause triage", "Paused resident triage"],
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
+    ["dispatcher-pause", { payload: { id: "infra-dispatch" } }, twice("Resume infra-dispatch"), { action: "dispatcher-resume", body: { id: "infra-dispatch" } }, "Pause infra-dispatch", "Paused dispatcher infra-dispatch"],
+    ["dispatcher-resume", { payload: { id: "infra-dispatch" } }, twice("Pause infra-dispatch again"), { action: "dispatcher-pause", body: { id: "infra-dispatch" } }, "Resume infra-dispatch", "Resumed dispatcher infra-dispatch"],
     ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
@@ -6323,6 +6327,44 @@ test("model-pool-check over its route: a person's paid preview names each call, 
   const byAgent = await c.act("model-pool-check", { index: 0 }, agent);
   assert.equal(byAgent.status, 403, byAgent.text);
   assert.equal(queued.length, 1);
+});
+
+test("dispatcher-pause and dispatcher-resume over their routes: a person's previews, the pause stored with who and cleared; an agent is refused (#1097)", async () => {
+  const { paths } = deployment();
+  let pause = null;
+  const entries = { "infra-dispatch": { id: "infra-dispatch", inputs: [{ watchRule: "checkout-errors" }], limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50" }, decide: { maxCostUsd: "0.001" } } };
+  const dispatchers = {
+    block: () => ({ entries }),
+    pauseOf: async () => ({ row: pause }),
+    setPause: async (_id, by) => { pause = { by, at: T0 }; return { ok: true }; },
+    clearPause: async () => { const had = pause !== null; pause = null; return { ok: had }; },
+  };
+  const c = await start({ paths, a: { dispatchers } });
+  const paused = await c.both("dispatcher-pause", { id: "infra-dispatch" });
+  assert.equal(paused.preview.agent.mode, "person");
+  assert.equal(paused.preview.summary[0], "Pause dispatcher infra-dispatch: a new event its watch rules admit is journaled as paused, and a decision already queued is refused before it holds anything");
+  assert.ok(paused.preview.summary.includes("Its watch rules (checkout-errors) keep running as they do"));
+  assert.equal(paused.preview.summary.at(-1), "Audited as dispatcher-pause");
+  assert.equal(paused.confirm.status, 200, paused.confirm.text);
+  assert.equal(typeof pause?.by, "string");
+  assert.ok(pause.by.length > 0);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["dispatcher-pause", "infra-dispatch", "ok"]);
+  assert.match((await c.act("dispatcher-pause", { id: "infra-dispatch" })).json().summary[0], /is already paused/);
+  const resumed = await c.both("dispatcher-resume", { id: "infra-dispatch" });
+  assert.equal(resumed.preview.agent.mode, "person");
+  assert.ok(resumed.preview.summary.includes("It decides again each event its watch rules admit, as the triggers file reads then: at most 200 decisions and $0.50 a day, each at most $0.001"));
+  assert.equal(resumed.preview.summary.at(-1), "Audited as dispatcher-resume");
+  assert.equal(resumed.confirm.status, 200, resumed.confirm.text);
+  assert.equal(pause, null);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["dispatcher-resume", "infra-dispatch", "ok"]);
+  assert.match((await c.act("dispatcher-resume", { id: "infra-dispatch" })).json().summary[0], /has no stored pause/);
+  assert.equal((await c.act("dispatcher-pause", { id: "billing" })).status, 404, "a dispatcher the file does not declare");
+  assert.equal((await c.act("dispatcher-pause", { id: "Bad Id" })).status, 400, "an id the worker's rule refuses");
+  // An agent token is refused both, and nothing is stored.
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  assert.equal((await c.act("dispatcher-pause", { id: "infra-dispatch" }, agent)).status, 403);
+  assert.equal((await c.act("dispatcher-resume", { id: "infra-dispatch" }, agent)).status, 403);
+  assert.equal(pause, null);
 });
 
 test("artifact-pin over its route: the file found where its page would find it, the pin written with who pinned it; already pinned is no change; a ninth, a name not kept and a run not known are refused (#1192)", async () => {

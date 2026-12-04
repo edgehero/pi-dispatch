@@ -4472,6 +4472,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-04 (#1097), a dispatcher's pause and resume.** `dispatcher-pause` and `dispatcher-resume`, a
+  person's alone (policy person: an agent token is refused), field `id`, neither paid. A pause stores
+  `dispatcher:pause:<id>` (`INT-DISPATCHER-STATE`): a new event its watch rules admit is journaled as paused and a
+  queued decision is refused at pickup, before its hold; a decision already running finishes. A resume clears that key
+  alone and never re-arms a dispatcher the triggers file no longer declares. The preview names the dispatcher, its watch
+  rules (which keep running) and, for a resume, its limits; a dispatcher already paused, or one with no pause, is an
+  unchanged answer, and an id the file does not declare a 404. Neither writes the `dispatchers` block.
 - **AMENDED 2026-12-04 (#1108), a model pool check.** `model-pool-check`, a paid action and a person's alone (policy
   person: an agent token is refused), fields `index` and `capUsd`: one short call to each candidate of the row's random
   pool that no current free key read speaks for and whose one call the cap can bound (`planPoolCheck`), on the queue the
@@ -10931,6 +10938,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `dispatcher-pause` and `dispatcher-resume`, a person's, field `id`, the pause key stored or cleared, unchanged answers for an already paused or unpaused dispatcher, a 404 for one the file does not declare. **Code evidence**: admin/src/console/dispatcher-actions.mjs; admin/src/action-policy.mjs; admin/test/console-actions.test.mjs. |
 | 2026-12-04 (#1097) | **`REQ-DISPATCHERS` LANDED in part**: shadow mode (the block, watch rules as inputs, a fresh decision per admitted event through the watch decision path, the dispatcher's own day limits held before each paid call, a journal with proof, pause and resume, the console's screens); child jobs, proposals, other inputs and the LLM engine still PROPOSED. `OQ-055`, `OQ-056`, `OQ-057` UNCHANGED, checked: inputs stay watch rules alone, nothing is resident, and nothing is proposed. **Code evidence**: worker/src/dispatcher-contract.mjs; worker/src/dispatcher-store.mjs; worker/src/dispatcher-runtime.mjs. |
 | 2026-12-04 (#1108) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet at its head: `model-pool-check`, paid, a person's alone, its preview, reserve and confirm. **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**: the check beside the canary. |
 | 2026-12-04 (#1135) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet in (g1) One trigger after #1141's: each refused job's row in Before you change it is worded as the edit preview words it, from one function (`refusedJobWords`), and a row that names no field, conditions or reason reads `as trigger-skew` on both. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-ACTIONS` (the preview's sentence keeps its words). |
