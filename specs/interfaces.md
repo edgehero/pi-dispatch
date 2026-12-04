@@ -2488,12 +2488,16 @@ refactor apart.
   stated here.
 - **Where it runs.** On the worker that runs the fleet chat resident (its entry's `worker`), which must be the console's
   host: the console's address (`PI_CONSOLE_LISTEN`, the default `127.0.0.1:4790`) must be a loopback address or a unix
-  socket, else the start is refused `console-not-local` before anything spends.
+  socket, and the console's tokens file must be on this host, else the start is refused `console-not-local` before
+  anything spends (the address alone cannot tell: unset, it is the loopback default). The mint never creates the file.
 - **The token.** Once the container runs, the worker makes the fleet chat's console token in the console's tokens file
   (`INT-CONSOLE-TOKENS-FILE-CONTRACT`: name `fleet-chat`, role `fleet-chat`), holds the plaintext in its own memory and
   never hands it to the container, and withdraws it at the head of every stop of the fleet chat's slot (the stop's one
   order, beside a writer's forge token; the boot sweep, a lost lease's fence and a start given up partway included).
-  A stop of any other resident never touches it.
+  The slot is judged by what its start attached, so an edit that takes `console` off the running entry still withdraws
+  it; a stop withdraws only the token its own start made (by its secret), and with nothing attached, any fleet chat
+  token is a crashed worker's leftover, taken only while no fleet chat runs on this worker. A stop of any other resident
+  never touches it.
 - **Valkey keys.**
 
   | Key | Shape | Written by | Read by | Lifetime |
@@ -2505,15 +2509,19 @@ refactor apart.
   None is backed up: a lost one ends the answer in flight.
 - **The console's endpoints the relay calls**, with the fleet chat's session (signed in with its token, as
   `pi-dispatch chat` signs in): `GET /api/chat/setup` answers `{ instructions, skills, docs, tools }`, sent to the runner
-  as its `setup` frame when it says `ready` and every 10 minutes; `POST /api/chat/tool` with `{ turn, call, tool, input }`
+  as its `setup` frame right before a turn when none was sent or the last is over 10 minutes old (so a fleet chat nobody
+  talks to never signs in; a turn whose setup cannot be had ends `fail` `console-unavailable`); `POST /api/chat/tool` with `{ turn, call, tool, input }`
   answers `{ ok: true, value }` or `{ ok: false, error }`, sent back as the `result` frame. The console judges every call
   by its marks; the relay judges none.
 - **Turns.** One at a time, in the order the console added them; at most 20 wait, and the next is answered `fail` `busy`.
-  A `stop` drops a waiting turn and sends the running one's `stop` frame. When the fleet chat stops, the turn in flight
-  and every waiting one end `fail` `stopped`. Without a console (refused, or no token) every turn ends `fail` with why.
+  A `stop` drops a waiting turn and sends the running one's `stop` frame. A running turn that sends no record for
+  5 minutes ends `fail` `no-answer` and its `stop` frame is sent, so a record lost on the way never holds the turns
+  behind it. When the fleet chat stops, the turn in flight and every waiting one end `fail` `stopped`. Without a console (refused, or no token) every turn ends `fail` with why.
 - **Its container's stdio** (`runResidentContainer` with `chat`): the key as frame 1 of the stdin frame channel and stdin
   kept open for the frames after it; on stderr, each signed record goes to the relay and every other byte to the segment
-  log, so the log keeps what the resident printed and never a word of a conversation.
+  log, so the log keeps what the resident printed and never a word of a conversation. A record at or below the last
+  `seq` is dropped as a replay; one past a gap is taken and the gap said, so one lost record never silences the rest; a
+  record's line past 512 KiB is dropped whole.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 

@@ -90,7 +90,9 @@ export function createChatRecordReader({ key, onRecord = () => {}, onDrop = () =
 		if (!Number.isSafeInteger(seq) || !MAC_RE.test(mac) || !B64_RE.test(b64)) return onDrop("json");
 		const expected = Buffer.from(chatRecordMac(key, seq, type, b64), "hex");
 		if (!timingSafeEqual(expected, Buffer.from(mac, "hex"))) return onDrop("mac");
-		if (seq !== lastSeq + 1) return onDrop("order");
+		// A seq at or below the last is a replay, dropped. One past a gap is taken, the gap said: a record lost to a line
+		// another writer cut must not silence every record after it for the rest of the segment.
+		if (seq <= lastSeq) return onDrop("order");
 		if (!CHAT_OUT_TYPES.includes(type)) return onDrop("type");
 		let payload;
 		try {
@@ -98,6 +100,7 @@ export function createChatRecordReader({ key, onRecord = () => {}, onDrop = () =
 		} catch {
 			return onDrop("json");
 		}
+		if (seq > lastSeq + 1) onDrop("gap");
 		lastSeq = seq;
 		onRecord({ seq, type, payload });
 	};
@@ -123,9 +126,11 @@ export function createChatRecordReader({ key, onRecord = () => {}, onDrop = () =
 			}
 			if (data.length > lineMax) {
 				// A line past the bound: a record's would be dropped whole; anything else is the resident's own output.
-				if (data.subarray(0, marker.length).equals(marker)) onDrop("long");
-				else onOther(data);
-				skipping = data.subarray(0, marker.length).equals(marker);
+				// A record's line is dropped whole, every chunk of it; anything else is the resident's own output.
+				const record = skipping || data.subarray(0, marker.length).equals(marker);
+				if (record && !skipping) onDrop("long");
+				else if (!record) onOther(data);
+				skipping = record;
 				data = Buffer.alloc(0);
 			}
 			pending = data;

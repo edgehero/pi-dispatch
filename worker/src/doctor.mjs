@@ -153,7 +153,7 @@ import { dayKey, monthKey, weekKey } from "./budget.mjs";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveAllowanceMicros, effectiveCostCapMicros, formatMicros, optionalUsdMicros, parseUsdMicros } from "./money.mjs";
 import { cronPlacement, envelopeJobPaths } from "./schedules.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
-import { keptTokens, operatorCount, readTokensFile, tokensFilePath } from "./console-tokens.mjs";
+import { WORKER_TOKEN_ROLES, keptTokens, operatorCount, readTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { consoleDevicesDir, devicesState } from "./console-devices.mjs";
 import { RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN, runMirrorMaxRunsOf } from "./retention.mjs";
 import { verifyConsoleAudit } from "./console-audit.mjs";
@@ -6279,7 +6279,11 @@ export function consoleChecks(env, { cwd = process.cwd(), fs = nodeFs, uid = pro
 			if (devicesInside.problem) checks.push({ ok: false, label: `console: the remembered-device folder ${quotedShown(devicesDir)} ${devicesInside.problem}`, fix: devicesInside.fix });
 			if (devices.unreadable > 0) checks.push({ ok: false, label: `console: ${devices.unreadable} remembered-device record${devices.unreadable === 1 ? "" : "s"} in ${quotedShown(devicesDir)} cannot be read, and those browsers must sign in again`, fix: `if a newer pi-dispatch wrote ${devices.unreadable === 1 ? "it" : "them"}, upgrade this host; otherwise remove the file${devices.unreadable === 1 ? "" : "s"} whose name${devices.unreadable === 1 ? " starts" : "s start"} with ${devices.unreadableIds.slice(0, 5).join(", ")} from that folder` });
 		}
-		const kept = keptTokens(read.file).length;
+		// Issue #1191: the fleet chat's own token, which its worker writes and withdraws, is no newer release's entry: said
+		// as what it is, never as something to upgrade for.
+		const workerMade = keptTokens(read.file).filter((t) => WORKER_TOKEN_ROLES.includes(t.role));
+		if (workerMade.length > 0) checks.push({ ok: true, label: `console: the fleet chat's own token (${workerMade.map((t) => t.name).join(", ")}), made by its worker at each start and withdrawn before each stop` });
+		const kept = keptTokens(read.file).filter((t) => !WORKER_TOKEN_ROLES.includes(t.role)).length;
 		if (kept > 0) {
 			const said = kept === 1 ? "1 token carries a role this pi-dispatch does not know, so a console of this release signs it in nowhere" : `${kept} tokens carry a role this pi-dispatch does not know, so a console of this release signs them in nowhere`;
 			checks.push({ ok: false, warn: true, label: `console: ${said}`, fix: "upgrade pi-dispatch and the console" });

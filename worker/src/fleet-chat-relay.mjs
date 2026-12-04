@@ -10,7 +10,8 @@ import { mintWorkerToken, tokensFilePath, withdrawWorkerToken } from "./console-
  *   (`mintWorkerToken`, role `fleet-chat`, name `fleet-chat`), held in this process alone, and withdraws it before each
  *   stop, beside a writer's forge token (the supervisor's `withdrawFirst`). It is made in the console's own tokens file,
  *   which is why the fleet chat runs on the console's host: the console's address must be loopback or a unix socket
- *   (`fleetChatConsoleRefusal`), so the token is never sent off the host.
+ *   (`fleetChatConsoleOf`) and its tokens file must exist here (the mint never creates one), so the token is never sent
+ *   off the host. A stop withdraws only the token its own start made, by its secret.
  *   FROM THE CONSOLE. `chat:in`, a Valkey stream the console writes: `{ t: "turn", turn, conv, person, text }` for a
  *   person's message (the console wrote `chat:turn:<turn>` first) and `{ t: "stop", turn }`. Read from the moment the
  *   relay attached; a turn older than `CHAT_TURN_STALE_MS` when read is answered `fail` `stale`, since its person has
@@ -19,8 +20,9 @@ import { mintWorkerToken, tokensFilePath, withdrawWorkerToken } from "./console-
  *   after its last entry, which the console tails for the person's page.
  *   ITS TOOLS. A `call` record is a `POST /api/chat/tool` `{ turn, call, tool, input }` with the fleet chat's session;
  *   the console's answer, `{ ok, value | error }`, goes back as the `result` frame. The console judges every call by its
- *   marks; the relay judges none. Its offer, `GET /api/chat/setup`, goes in as the `setup` frame when the runner says
- *   `ready`, and again every `CHAT_SETUP_REFRESH_MS`.
+ *   marks; the relay judges none. Its offer, `GET /api/chat/setup`, goes in as the `setup` frame right before a turn
+ *   when none was sent or the last is over `CHAT_SETUP_REFRESH_MS` old: a fleet chat nobody talks to never signs in.
+ *   A turn that sends nothing for `CHAT_TURN_IDLE_MS` is ended.
  *
  * Every Valkey and console step is a seam (`redis`, `client`), and every failure is said and answered, never thrown out
  * of the supervisor's tick: a turn the console cannot be asked for ends `fail`, and the resident runs on.
@@ -37,6 +39,13 @@ export const CHAT_OUT_MAX_ENTRIES = 20_000;
 export const CHAT_TURN_STALE_MS = 60_000;
 export const CHAT_QUEUE_MAX = 20;
 export const CHAT_SETUP_REFRESH_MS = 600_000;
+/**
+ * A turn that has sent no record for this long is ended (`fail` `no-answer`, and its stop sent): a record lost on the
+ * way would otherwise hold every later turn behind it until the segment's end.
+ */
+export const CHAT_TURN_IDLE_MS = 300_000;
+/** How often a running turn's silence is looked at. */
+export const CHAT_IDLE_CHECK_MS = 30_000;
 /** How long one blocking read of `chat:in` waits before it reads again (and notices a detach). */
 export const CHAT_READ_BLOCK_MS = 5_000;
 export const FLEET_CHAT_TOKEN_NAME = "fleet-chat";
@@ -83,46 +92,91 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 		}
 	};
 
+	/** Stop one attached relay in place: its reader, its timer and its channel, nothing of the tokens file. */
+	const detach = (held) => {
+		const { state, chat } = held;
+		state.stopped = true;
+		state.console = null;
+		state.token = null;
+		clearTimer(state.timer);
+		try {
+			chat.close();
+		} catch {
+			// a closed pipe has stopped mattering
+		}
+		try {
+			state.reader?.disconnect?.();
+		} catch {
+			// gone already
+		}
+	};
+
 	const attach = ({ name, chat, segment = null }) => {
-		if (live.has(name)) return live.get(name).state;
-		const state = { name, segment, token: null, console: null, busy: null, queue: [], stopped: false, reader: null, timer: null, lastId: null, refusal: null };
+		// A relay left from an earlier container of this name (its stop missed): stopped first, never reused, so the new
+		// container's records are the ones listened to.
+		if (live.has(name)) {
+			detach(live.get(name));
+			live.delete(name);
+		}
+		const state = { name, segment, token: null, sha: null, console: null, busy: null, busyAt: 0, queue: [], stopped: false, reader: null, timer: null, lastId: null, refusal: null, setupAt: 0 };
 		const where = fleetChatConsoleOf(env);
 		if (where.refusal) {
 			state.refusal = where.refusal;
 			log("fleet_chat_console_refused", { name, why: where.why });
 		} else {
-			const made = mint({ path: tokensPath, name: FLEET_CHAT_TOKEN_NAME, role: FLEET_CHAT_TOKEN_ROLE });
+			// Never creating the file: a host with no console's tokens file is no console's host.
+			const made = mint({ path: tokensPath, name: FLEET_CHAT_TOKEN_NAME, role: FLEET_CHAT_TOKEN_ROLE, create: false });
 			if (made.invalid) {
 				state.refusal = "console-token";
 				log("fleet_chat_token_refused", { name, why: made.invalid });
 			} else {
 				state.token = made.token;
+				state.sha = made.entry?.sha256 ?? null;
 				state.console = client({ address: where.address, token: made.token });
 				log("fleet_chat_token_made", { name, segment });
 			}
 		}
 		live.set(name, { state, chat });
 
+		/**
+		 * The console's offer, asked only when a turn needs it (none yet, or one over `CHAT_SETUP_REFRESH_MS` old): a fleet
+		 * chat nobody talks to signs in to the console never, so a console that has not learnt its role writes no failed
+		 * sign-in for it. True once a setup was sent.
+		 */
 		const sendSetup = async () => {
-			if (state.console === null || state.stopped) return;
+			if (state.console === null || state.stopped) return false;
+			if (state.setupAt > 0 && now() - state.setupAt < CHAT_SETUP_REFRESH_MS) return true;
 			try {
 				const got = await state.console.getJson("/api/chat/setup");
-				const setup = got?.status === 200 ? got.json : null;
-				if (setup === null) log("fleet_chat_setup_refused", { name, status: got?.status ?? null });
-				if (!state.stopped && setup && typeof setup === "object") chat.send({ t: "setup", instructions: setup.instructions ?? "", skills: setup.skills ?? [], docs: setup.docs ?? [], tools: setup.tools ?? [] });
+				const setup = got?.status === 200 && got.json && typeof got.json === "object" ? got.json : null;
+				if (setup === null) {
+					log("fleet_chat_setup_refused", { name, status: got?.status ?? null });
+					return state.setupAt > 0;
+				}
+				if (state.stopped) return false;
+				chat.send({ t: "setup", instructions: setup.instructions ?? "", skills: setup.skills ?? [], docs: setup.docs ?? [], tools: setup.tools ?? [] });
+				state.setupAt = now();
+				return true;
 			} catch (error) {
 				log("fleet_chat_setup_unread", { name, message: String(error?.message ?? error).slice(0, 200) });
+				return state.setupAt > 0;
 			}
 		};
 
-		const next = () => {
+		const next = async () => {
 			if (state.stopped || state.busy !== null) return;
 			const turn = state.queue.shift();
 			if (!turn) return;
 			state.busy = turn.turn;
-			if (!chat.send({ t: "turn", turn: turn.turn, conv: turn.conv, text: turn.text })) {
+			state.busyAt = now();
+			if (!(await sendSetup())) {
 				state.busy = null;
-				void add(turn.turn, "fail", { reason: "channel-closed" });
+				await add(turn.turn, "fail", { reason: "console-unavailable" });
+				return void next();
+			}
+			if (state.stopped || !chat.send({ t: "turn", turn: turn.turn, conv: turn.conv, text: turn.text })) {
+				state.busy = null;
+				await add(turn.turn, "fail", { reason: "channel-closed" });
 			}
 		};
 
@@ -144,9 +198,9 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 
 		chat.listen((record) => {
 			const p = record.payload ?? {};
+			if (typeof p.turn === "string" && p.turn === state.busy) state.busyAt = now();
 			switch (record.type) {
 				case "ready":
-					void sendSetup();
 					return;
 				case "chunk":
 					if (typeof p.turn === "string" && ID_RE.test(p.turn)) void add(p.turn, "chunk", p.part ?? null);
@@ -159,7 +213,7 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 					if (typeof p.turn === "string" && ID_RE.test(p.turn)) void add(p.turn, record.type, record.type === "done" ? { conv: p.conv, message: p.message ?? null, usage: p.usage ?? null, saved: p.saved === true } : { reason: p.reason ?? "error" });
 					if (p.turn === state.busy) {
 						state.busy = null;
-						next();
+						void next();
 					}
 					return;
 				default:
@@ -177,7 +231,9 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 			// `$`, which read again after an empty read loses every turn added between the two.
 			try {
 				const [sec, usec] = await redis.time();
-				state.lastId = `${Number(sec) * 1000 + Math.floor(Number(usec) / 1000)}-0`;
+				// A millisecond back, since a read returns ids strictly after its cursor: a turn added in the attach's own
+				// millisecond is read, not skipped.
+				state.lastId = `${Number(sec) * 1000 + Math.floor(Number(usec) / 1000) - 1}-0`;
 			} catch {
 				state.lastId = `${now()}-0`;
 			}
@@ -214,10 +270,19 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 			if (state.console === null) return void add(f.turn, "fail", { reason: state.refusal ?? "console-unavailable" });
 			if (state.queue.length >= CHAT_QUEUE_MAX) return void add(f.turn, "fail", { reason: "busy" });
 			state.queue.push({ turn: f.turn, conv: f.conv, text: f.text });
-			next();
+			void next();
 		};
 		void read();
-		state.timer = setTimer(() => void sendSetup(), CHAT_SETUP_REFRESH_MS);
+		// A running turn that sends nothing for `CHAT_TURN_IDLE_MS` is ended, so a record lost on the way never holds the
+		// turns behind it until midnight.
+		state.timer = setTimer(() => {
+			if (state.stopped || state.busy === null || now() - state.busyAt < CHAT_TURN_IDLE_MS) return;
+			const turn = state.busy;
+			log("fleet_chat_turn_silent", { name, turn });
+			chat.send({ t: "stop", turn });
+			state.busy = null;
+			void add(turn, "fail", { reason: "no-answer" }).then(() => next());
+		}, CHAT_IDLE_CHECK_MS);
 		state.timer?.unref?.();
 		return state;
 	};
@@ -228,26 +293,17 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 	 */
 	const withdraw = async (name) => {
 		const held = live.get(name);
-		const out = unmint({ path: tokensPath, name: FLEET_CHAT_TOKEN_NAME, role: FLEET_CHAT_TOKEN_ROLE });
-		if (out?.invalid) log("fleet_chat_token_unwithdrawn", { name, why: out.invalid });
-		else if (out?.removed) log("fleet_chat_token_withdrawn", { name });
+		// The token this relay made, by its secret, so a newer start's token (the entry moved to another name) stays. With
+		// nothing attached, any fleet chat token is a crashed worker's leftover, taken only while no fleet chat runs here.
+		if (held || live.size === 0) {
+			const out = unmint({ path: tokensPath, name: FLEET_CHAT_TOKEN_NAME, role: FLEET_CHAT_TOKEN_ROLE, ...(held?.state.sha ? { sha256: held.state.sha } : {}) });
+			if (out?.invalid) log("fleet_chat_token_unwithdrawn", { name, why: out.invalid });
+			else if (out?.removed) log("fleet_chat_token_withdrawn", { name });
+		}
 		if (!held) return;
 		live.delete(name);
-		const { state, chat } = held;
-		state.stopped = true;
-		state.console = null;
-		state.token = null;
-		clearTimer(state.timer);
-		try {
-			chat.close();
-		} catch {
-			// a closed pipe has stopped mattering
-		}
-		try {
-			state.reader?.disconnect?.();
-		} catch {
-			// gone already
-		}
+		const { state } = held;
+		detach(held);
 		const pending = [...(state.busy ? [state.busy] : []), ...state.queue.map((q) => q.turn)];
 		for (const turn of pending) await add(turn, "fail", { reason: "stopped" });
 	};

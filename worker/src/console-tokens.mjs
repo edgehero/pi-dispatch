@@ -416,10 +416,10 @@ export const WORKER_TOKEN_ROLES = Object.freeze(["fleet-chat"]);
  * (its secret, and every session signed in with it, end); a person's token under the name is never touched, and the
  * mint is refused instead. Written as a kept entry, as the file's reader takes a role it does not know.
  */
-export function mintWorkerToken({ path, name, role, fs = nodeFs, now = () => Date.now(), random = randomBytes, uid = processUid() }) {
+export function mintWorkerToken({ path, name, role, create = true, fs = nodeFs, now = () => Date.now(), random = randomBytes, uid = processUid() }) {
 	if (typeof name !== "string" || !TOKEN_NAME_RE.test(name)) return { invalid: "a token name is 1 to 32 characters of a-z, 0-9, '.', '_' and '-', starting with a letter or digit" };
 	if (!WORKER_TOKEN_ROLES.includes(role)) return { invalid: `a worker writes only tokens of the role ${WORKER_TOKEN_ROLES.join(" or ")}` };
-	const loaded = loadForWrite(path, fs, uid, { create: true });
+	const loaded = loadForWrite(path, fs, uid, { create });
 	if (loaded.invalid) return loaded;
 	if (loaded.file.tokens.some((t) => t.name === name)) return { invalid: `a person's token is named "${name}", so the ${role} token was not made: revoke or rename that token` };
 	const kept = keptTokens(loaded.file);
@@ -437,15 +437,17 @@ export function mintWorkerToken({ path, name, role, fs = nodeFs, now = () => Dat
  * Withdraw the worker-written token `name` of `role`: `{ ok, removed }`, `removed` false where none was there, or
  * `{ invalid }`. A person's token under the name is never removed.
  */
-export function withdrawWorkerToken({ path, name, role, fs = nodeFs, random = randomBytes, uid = processUid() }) {
+export function withdrawWorkerToken({ path, name, role, sha256 = null, fs = nodeFs, random = randomBytes, uid = processUid() }) {
 	if (!WORKER_TOKEN_ROLES.includes(role)) return { invalid: `a worker withdraws only tokens of the role ${WORKER_TOKEN_ROLES.join(" or ")}` };
 	// A missing file holds no token: loaded as empty, nothing written.
 	const loaded = loadForWrite(path, fs, uid, { create: true });
 	if (loaded.invalid) return loaded;
 	const kept = keptTokens(loaded.file);
-	if (!kept.some((t) => t.name === name && t.role === role)) return { ok: true, removed: false };
+	// With `sha256`, only the entry holding that secret: one a later mint replaced (another start of the fleet chat) stays.
+	const mine = (t) => t.name === name && t.role === role && (sha256 === null || t.sha256 === sha256);
+	if (!kept.some(mine)) return { ok: true, removed: false };
 	const carry = loaded.file.carry;
-	const written = writeTokens(path, { ...loaded.file, carry: { ...carry, kept: kept.filter((t) => !(t.name === name && t.role === role)) } }, loaded.text, fs, random);
+	const written = writeTokens(path, { ...loaded.file, carry: { ...carry, kept: kept.filter((t) => !mine(t)) } }, loaded.text, fs, random);
 	return written.invalid ? written : { ok: true, removed: true };
 }
 /**

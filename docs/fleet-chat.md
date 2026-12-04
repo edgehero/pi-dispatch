@@ -52,7 +52,8 @@ the job image itself as its image, since its command is built in:
 - `console: true` needs its `models` and `dayHoldUsd`, takes `/fleet-chat` as its command, and keeps no `exchange` and
   no `pages`. A triggers file holds one such entry, and needs version 16 ([triggers](triggers.md)).
 - Its worker refuses to start it where the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix
-  socket (`console-not-local`), and on a job image without `fleetChat` (`image-capability`).
+  socket, or the console's tokens file is not on that host (`console-not-local`), and on a job image without
+  `fleetChat` (`image-capability`).
 - Once its container runs, its worker makes a console token for it (role `fleet-chat`, name `fleet-chat`), keeps it in
   the worker's own memory and withdraws it before every stop. A console that does not know the role yet signs nobody in
   with it.

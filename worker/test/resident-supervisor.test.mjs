@@ -2295,3 +2295,18 @@ test("the fleet chat: its relay attached once its container runs, and its token 
 	assert.ok(o.names().includes("stop"));
 	assert.ok(!o.names().includes("chat-attach") && !o.names().includes("chat-withdraw"), "another resident's never touch the fleet chat's token");
 });
+
+test("an edit that takes console off the running fleet chat still withdraws what its start made: judged by the attach, not the new entry (#1191)", async () => {
+	const chatEntry = { purpose: "the fleet chat", image: IMAGE, command: "/fleet-chat", folder: "/srv/fleet-chat", worker: "mini2", venue: "local", models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, console: true, heartbeat: false };
+	const h = harness({ entries: validateResidents({ "fleet-chat": chatEntry }, "triggers.json"), money: true, chat: true });
+	await h.sup.boot();
+	assert.ok(h.names().includes("chat-attach"));
+	const { console: _gone, ...plain } = chatEntry;
+	h.entries = validateResidents({ "fleet-chat": { ...plain, command: "/something-else" } }, "triggers.json");
+	h.t += RESIDENT_TICK_MS;
+	const from = h.calls.length;
+	await h.sup.tick();
+	const names = h.names(from);
+	assert.ok(names.includes("chat-withdraw"), names.join(","));
+	assert.ok(names.indexOf("chat-withdraw") < names.indexOf("stop"), "first, as every stop of the fleet chat");
+});

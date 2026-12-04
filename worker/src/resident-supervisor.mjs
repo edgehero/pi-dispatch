@@ -319,7 +319,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	 * Issue #1191: whether `slot` is the fleet chat's, by its own entry or, for a slot the boot sweep holds with none, by
 	 * the block's: only its stop withdraws the fleet chat's console token, whose name is fixed, never another resident's.
 	 */
-	const isChat = (slot) => slot.entry?.console === true || (slot.entry == null && entriesNow()?.[slot.name]?.console === true);
+	// Judged by what was attached first (`run.chat`): an edit that takes `console` off the running entry changes
+	// `slot.entry` before the stop it causes, and that stop must still withdraw what its start made.
+	const isChat = (slot) => slot.run?.chat === true || slot.entry?.console === true || (slot.entry == null && entriesNow()?.[slot.name]?.console === true);
 	const withdrawFirst = async (slot) => {
 		try {
 			await withdrawOf(slot);
@@ -1086,6 +1088,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		// the chat's messages. A start that cannot make it still runs, and the relay answers each turn with why.
 		if (entry.console === true && chat !== null && run.handle.chat) {
 			try {
+				run.chat = true;
 				chat.attach({ name: slot.name, chat: run.handle.chat, segment: record.segment });
 			} catch (err) {
 				log("resident_chat_unattached", { name: slot.name, code: codeOf(err), error: classOf(err) });

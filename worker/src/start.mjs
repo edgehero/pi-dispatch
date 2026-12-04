@@ -41,7 +41,7 @@ import { makeCheckForkPolicy } from "./fork-policy.mjs";
 import { makeCheckMergePolicy } from "./merge-policy.mjs";
 import { makeCheckModelSelectionPolicy } from "./model-selection-policy.mjs";
 import { thinkingLevelAllowed } from "./thinking-level.mjs";
-import { readdirSync, readFileSync, statSync, watch } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { homedir, networkInterfaces, release as osRelease, userInfo } from "node:os";
 import { dirname, basename, join } from "node:path";
@@ -100,6 +100,7 @@ import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
 import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
+import { tokensFilePath } from "./console-tokens.mjs";
 import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
 import { makeResidentCredentials } from "./resident-credentials.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
@@ -3579,7 +3580,8 @@ export async function startWorker(
 		// Issue #1191: the fleet chat's worker makes its console token in the console's own tokens file and talks to the
 		// console's own address, so the console must be on this host: refused before anything spends, never a chat that
 		// cannot answer.
-		if (entry.console === true && fleetChatConsoleOf(process.env).refusal) return { reason: "console-not-local" };
+		// The address alone cannot say a console is here (unset, it is the loopback default): its tokens file must be too.
+		if (entry.console === true && (fleetChatConsoleOf(process.env).refusal || !existsSync(tokensFilePath(process.env, process.cwd())))) return { reason: "console-not-local" };
 		if (entry.side === "model") {
 			const admitted = residentModelAdmission(entry, { readOverlay: () => readOverlayModels(config.globalPiDir) });
 			if (admitted.refused) return { reason: admitted.refused, field: "models" };

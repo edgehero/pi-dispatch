@@ -633,7 +633,8 @@ async function run(argv, io) {
       const kept = m.tokens.keptTokens(read.file);
       if (read.file.tokens.length === 0 && kept.length === 0) io.out(`no tokens in ${config.tokensPath}; add one with pi-dispatch-console token add --name <name> --role operator`);
       for (const t of read.file.tokens) io.out(`${t.name}\t${t.role}\t${t.createdAt}`);
-      for (const t of kept) io.out(`${t.name}\t${t.role} (not known to this pi-dispatch-console: signs in nowhere here)\t${t.createdAt}`);
+      // Issue #1191: the fleet chat's token, which its worker makes and withdraws, said as such.
+      for (const t of kept) io.out(`${t.name}\t${t.role} (${(m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role) ? "the fleet chat's, made and withdrawn by its worker" : "not known to this pi-dispatch-console: signs in nowhere here"})\t${t.createdAt}`);
       return 0;
     }
     case "sessions end-all": {
