@@ -20,6 +20,7 @@
  * sign-out; once its answer ends, no tool call is taken for it.
  */
 import { CHAT_TEXT_MAX } from "../chat-service.mjs";
+import { scrubDeep } from "../chat-scrub.mjs";
 
 /** How often a person's open answer is looked at, and the longest it is waited for. */
 export const CHAT_POLL_MS = 150;
@@ -154,7 +155,7 @@ export async function postChat(ctx) {
       for (const row of rows) {
         after = row.id;
         taken = true;
-        if (row.k === "chunk" && row.d && typeof row.d === "object") write(row.d);
+        if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d));
         else if (row.k === "done") {
           await deps.chat.finish({ person, conv: id, message: row.d?.message ?? null }).catch(() => {});
           ended = true;
@@ -200,7 +201,7 @@ export async function postChatStop(ctx) {
 
 export async function postChatNote(ctx) {
   if (noChat(ctx)) return;
-  const out = await ctx.deps.chat.note({ person: ctx.session.name, conv: ctx.body?.conv, text: ctx.body?.text });
+  const out = await ctx.deps.chat.note({ person: ctx.session.name, conv: ctx.body?.conv, text: ctx.body?.text, key: ctx.body?.key ?? null });
   return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true });
 }
 

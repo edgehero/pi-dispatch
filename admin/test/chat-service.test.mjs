@@ -226,3 +226,20 @@ test("the console's note in a person's conversation: kept as the console's own l
   assert.equal((await chat.note({ person: who, conv: t.conv, text: "x".repeat(301) })).status, 400);
   assert.equal((await chat.note({ person: who, conv: t.conv, text: "ghp_abcdefghijklmnop1234" })).status, 400, "a key-shaped note is not kept");
 });
+
+test("what reaches a page is scrubbed as the console's pages scrub text: a kept answer, a conversation read and a note's card key (#1191)", { skip }, async () => {
+  const { scrubDeep } = await import("../src/chat-scrub.mjs");
+  assert.deepEqual(scrubDeep({ type: "text-delta", delta: "a‮b\u0007c", nested: [{ t: "x​y" }], n: 3 }), { type: "text-delta", delta: "a b c", nested: [{ t: "x y" }], n: 3 });
+  const { chat, r } = await service();
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "hello" });
+  turns.push(t.turn);
+  await chat.finish({ person: who, conv: t.conv, message: { id: "m1", role: "assistant", parts: [{ type: "text", text: "evil‮txt" }] } });
+  // A row written before the scrub, read back: scrubbed on the way out too.
+  await r.rpush(`chat:msgs:${who}:${t.conv}`, JSON.stringify({ id: "m2", role: "assistant", parts: [{ type: "text", text: "old‮row" }] }));
+  const texts = (await chat.conversation(who, t.conv)).messages.flatMap((m) => m.parts.map((p) => p.text ?? null)).filter(Boolean);
+  assert.deepEqual(texts, ["hello", "evil txt", "old row"]);
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed it.", key: "a1:call_3" }), { ok: true });
+  assert.deepEqual((await chat.conversation(who, t.conv)).messages.at(-1).parts[0].data, { text: "You confirmed it.", key: "a1:call_3" });
+  assert.equal((await chat.note({ person: who, conv: t.conv, text: "x", key: "<b>" })).status, 400, "a key is a card's own");
+});

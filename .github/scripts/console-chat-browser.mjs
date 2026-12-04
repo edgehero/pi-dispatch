@@ -32,6 +32,7 @@ import { CHAT_SCRIPT } from "../../admin/src/console/chat-assets.generated.mjs";
 import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
+import { PERSON_HEADER } from "../../admin/src/console/session-ends.mjs";
 import { CONSOLE_SCRIPT } from "../../admin/src/console/script.mjs";
 import { CONSOLE_CSS } from "../../admin/src/console/style.mjs";
 import { CHAT_DRAW } from "../../admin/test/helpers/chat-goldens.mjs";
@@ -40,7 +41,7 @@ const CONV = "c9e1d2c3b4a5f6e7d8c9";
 const TURN = "t0a1b2c3d4e5f6a7b8c9";
 const ANSWER = [
 	{ type: "data-turn", data: { turn: TURN, conv: CONV }, transient: true },
-	{ type: "data-queued", data: { ahead: 0 }, transient: true },
+	{ type: "data-queued", data: { ahead: 1 }, transient: true },
 	{ type: "start", messageId: "m1" },
 	{ type: "start-step" },
 	{ type: "text-start", id: "x1" },
@@ -60,7 +61,7 @@ async function listen(handler) {
 		req.on("data", (c) => chunks.push(c));
 		req.on("end", () => {
 			const body = Buffer.concat(chunks).toString("utf8");
-			requests.push({ method: req.method, path: req.url, body, asked: req.headers[ASKED_BY_HEADER] ?? null });
+			requests.push({ method: req.method, path: req.url, body, asked: req.headers[ASKED_BY_HEADER] ?? null, person: req.headers[PERSON_HEADER] ?? null });
 			handler(req, res, body);
 		});
 	});
@@ -102,7 +103,14 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			}
 			if (url.pathname === "/api/chat" && req.method === "POST") {
 				sent += 1;
-				if (sent > 1) return json(400, { error: "That looked like a key or a token, so the console did not send it. Use the key form on Connections.", state: "held" });
+				if (sent === 2) return json(400, { error: "That looked like a key or a token, so the console did not send it. Use the key form on Connections.", state: "held" });
+				if (sent === 3) {
+					// The turn is named late: a Stop pressed before then must stop it once it is.
+					res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
+					req.on("close", () => {});
+					setTimeout(() => res.write(`data: ${JSON.stringify({ type: "data-turn", data: { turn: "t1b2c3d4e5f6a7b8c9d0", conv: CONV }, transient: true })}\n\n`), 700);
+					return;
+				}
 				res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
 				let i = 0;
 				const next = () => {
@@ -115,6 +123,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			}
 			if (url.pathname === "/api/chat/conversations") return json(200, { conversations: [{ id: CONV, title: "how many park?", at: Date.now(), outsideSince: null }] });
 			if (url.pathname === "/api/chat/note" && req.method === "POST") return json(200, { ok: true });
+			if (url.pathname === "/api/chat/stop" && req.method === "POST") return json(200, { ok: true });
 			if (url.pathname === "/api/act/resident-resume/preview" && req.method === "POST") {
 				return json(200, { ticket: "tk-1", action: "resident-resume", html: String(previewBarHtml({ title: "Resume resident labeler", lines: ["Asked by the fleet chat, in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
 			}
@@ -140,12 +149,17 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			console.error("requests:", JSON.stringify(server.requests.map((r) => `${r.method} ${r.path}`)));
 			throw new Error(`timed out waiting for ${what}: ${state}`);
 		};
+		// A desktop's width, where the page is three columns and the preview's place shows.
+		await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 		const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "page load");
 		loaded.catch(() => {});
 		await tab.send("Page.navigate", { url: `${server.origin}/chat` });
 		await loaded;
 		await until("typeof window.piDispatchChat === 'function'", "the chat's bundle");
 		await new Promise((resolve) => setTimeout(resolve, 300));
+		// A mark the page keeps for as long as it is not loaded again: any reload clears it.
+		await evaluate("window.__mark = 'kept'");
+		assert.ok(await evaluate(`!!document.querySelector("[data-chat-convs-empty]")`), "a new page says it has no conversations yet");
 		// The first message.
 		await evaluate(`(() => { const box = document.querySelector("#p-chat textarea"); box.value = "how many park?"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
 		await until(`!!document.querySelector("#p-chat [data-chat-review]")`, "the proposal's card");
@@ -154,15 +168,21 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		const log = await evaluate(`document.querySelector("[data-chat-log]").innerText`);
 		for (const said of ["how many park?", "Two runs park. labeler waits for your confirm.", "Resume a resident", "waiting", "Asked by the fleet chat", "Review and confirm"]) assert.ok(log.includes(said), `the log shows ${JSON.stringify(said)}: ${log}`);
 		assert.equal(await evaluate(`location.pathname + location.search`), `/chat?conv=${CONV}`, "the address names the conversation the first part named");
+		assert.ok(typeof first.person === "string" && /\.operator$/.test(first.person), `the message says the page's person: ${first.person}`);
+		await until(`document.querySelector("[data-chat-status]").hidden`, "the waiting line gone once the answer came");
+		await until(`!document.querySelector("[data-chat-convs-empty]") && document.querySelectorAll("[data-chat-convs] a").length === 1`, "the conversation listed and the empty line gone");
 		// Review, then Confirm a second later: the console's own preview, asked by the conversation.
 		await evaluate(`document.querySelector("#p-chat [data-chat-review]").click()`);
 		await until(`!!document.querySelector("[data-confirm]") && !document.querySelector("[data-confirm]").disabled`, "Confirm armed");
+		// The preview opens right after the card, in the conversation; the page keeps its three columns.
+		assert.ok(await evaluate(`(() => { const slot = document.getElementById("confirm-slot"); const before = slot && slot.previousElementSibling; return !!before && before.matches(".fc-card") && !!slot.closest("#p-chat"); })()`), "the preview is after the card");
+		assert.ok(await evaluate(`(() => { const chat = document.getElementById("p-chat").getBoundingClientRect(); const about = document.getElementById("p-chat-about").getBoundingClientRect(); return about.left >= chat.right && about.top < chat.top + 40; })()`), "This conversation stays in the right column");
 		assert.equal(server.requests.find((r) => r.path === "/api/act/resident-resume/preview")?.asked, `chat=${CONV}`, "the preview is asked with the conversation's header");
 		await evaluate(`document.querySelector("[data-confirm]").click()`);
 		await until(`(document.querySelector("#p-chat [data-chat-confirmed]") || {}).textContent === "Confirmed in your session."`, "the card told");
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		const note = server.requests.find((r) => r.path === "/api/chat/note");
-		assert.deepEqual(JSON.parse(note?.body ?? "null"), { conv: CONV, text: "You confirmed resident-resume labeler." }, "the card posts its note");
+		assert.deepEqual(JSON.parse(note?.body ?? "null"), { conv: CONV, key: "m1:call_1", text: "You confirmed resident-resume labeler." }, "the card posts its note, naming the card");
 		// A refused message: it leaves the log, and the page says why.
 		await evaluate(`(() => { const box = document.querySelector("#p-chat textarea"); box.value = "ghp_abcdefghijklmnop1234"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
 		await until(`!document.querySelector("[data-chat-status]").hidden`, "the refusal said");
@@ -171,7 +191,15 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		const second = server.requests.filter((r) => r.path === "/api/chat")[1];
 		assert.deepEqual(JSON.parse(second.body), { text: "ghp_abcdefghijklmnop1234", conv: CONV }, "the next message names its conversation");
 		assert.ok(!(await evaluate(`document.querySelector("[data-chat-log]").innerText`)).includes("ghp_"), "the refused message left the log");
-		assert.equal(await evaluate(`location.pathname`), "/chat", "no reload");
+		assert.equal(await evaluate(`document.querySelector("#p-chat textarea").value`), "", "a message held back as a key is never put back in the box");
+		// Stop before the console names the turn: the turn is stopped as soon as it is named.
+		await evaluate(`(() => { const box = document.querySelector("#p-chat textarea"); box.value = "and the residents?"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`!document.querySelector("[data-chat-stop]").hidden`, "Stop shown");
+		await evaluate(`document.querySelector("[data-chat-stop]").click()`);
+		await until(`document.querySelector("[data-chat-status]").textContent === "Stopped."`, "the late turn stopped");
+		const stops = server.requests.filter((r) => r.path === "/api/chat/stop");
+		assert.deepEqual(stops.map((r) => JSON.parse(r.body)), [{ turn: "t1b2c3d4e5f6a7b8c9d0" }], "the turn named after Stop was pressed is stopped");
+		assert.equal(await evaluate("window.__mark"), "kept", "no reload, at any step");
 		const seen = await evaluate("window.__seen");
 		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
 		return { ok: true, requests: server.requests.map((r) => `${r.method} ${r.path}`) };

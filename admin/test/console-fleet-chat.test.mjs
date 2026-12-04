@@ -269,3 +269,23 @@ test("a refused message holds no slot, and a page that leaves while its turn is 
   assert.ok(!chat.calls.some((x) => x[0] === "watch"), "and never watched");
   assert.ok(chat.calls.some((x) => x[0] === "finish"), "its answer is still kept");
 });
+
+test("a card's ask names one of the person's own conversations, or nothing is previewed (#1191)", async () => {
+  const c = await start();
+  const op = await c.login(OP);
+  const ask = (conv) => new Promise((resolve, reject) => {
+    const body = JSON.stringify({});
+    const req = request({ host: "127.0.0.1", port: Number(c.host.split(":")[1]), method: "POST", path: "/api/act/fleet-pause/preview", headers: { host: c.host, origin: `http://${c.host}`, "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), cookie: op, "x-pi-dispatch-asked-by": `chat=${conv}` }, setHost: false }, (res) => {
+      const chunks = [];
+      res.on("data", (x) => chunks.push(x));
+      res.on("end", () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString("utf8") }));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+  const theirs = await ask("cnotmine00000");
+  assert.equal(theirs.status, 404);
+  assert.match(theirs.text, /no conversation of yours has that id, so it cannot have asked/);
+  const mine = await ask("c0000000001");
+  assert.doesNotMatch(mine.text, /no conversation of yours has that id/, "the person's own conversation goes on to the action's own preview");
+});

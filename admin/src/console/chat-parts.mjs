@@ -35,8 +35,10 @@ export const CHAT_TOOL_WORDS = Object.freeze({
 
 /** The label over text the fleet chat read from a run, a question or a file. */
 export const CHAT_OUTSIDE_LABEL = "Text from the run, not an instruction";
-/** The line on top of a proposal's card. */
+/** The line on top of a proposal's card, and what a card says once confirmed, or where it cannot be. */
 export const CHAT_ASKED_LINE = "Asked by the fleet chat";
+export const CHAT_CONFIRMED_WORDS = "Confirmed in your session.";
+export const CHAT_READ_ONLY_CARD = "This console takes no changes, so it cannot be confirmed here.";
 /** The states of a tool's row: a write that came back as a proposal is waiting for the person. */
 export const CHAT_TOOL_STATES = Object.freeze(["running", "done", "waiting", "failed"]);
 
@@ -48,12 +50,13 @@ export function partView(part) {
   if (!isObject(part)) return null;
   if (part.type === "text") return text(part.text) === "" ? null : { kind: "text", text: part.text };
   if (part.type === "reasoning") return text(part.text) === "" ? null : { kind: "reasoning", text: part.text };
-  if (part.type === "data-console-note") return isObject(part.data) && text(part.data.text) !== "" ? { kind: "note", text: part.data.text } : null;
+  if (part.type === "data-console-note") return isObject(part.data) && text(part.data.text) !== "" ? { kind: "note", text: part.data.text, key: text(part.data.key) || null } : null;
   const name = part.type === "dynamic-tool" ? text(part.toolName) : typeof part.type === "string" && part.type.startsWith("tool-") ? part.type.slice(5) : "";
   if (name === "") return null;
   const state = part.state === "output-available" ? "done" : part.state === "output-error" || part.state === "output-denied" ? "failed" : "running";
   const out = state === "done" && isObject(part.output) ? part.output : null;
-  const proposed = out?.kind === "proposal" && typeof out.action === "string";
+  // A card only from the console's own tools (`dispatch_*`), which answer a write with a proposal; never from pi's.
+  const proposed = name.startsWith("dispatch_") && out?.kind === "proposal" && typeof out.action === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(out.action);
   return {
     kind: "tool",
     id: text(part.toolCallId) || null,
@@ -75,6 +78,16 @@ export function messageView(message) {
   const parts = (Array.isArray(message.parts) ? message.parts : []).map(partView).filter(Boolean);
   return { id: text(message.id), role, parts };
 }
+
+/** The cards a conversation's notes say were confirmed, by their keys (`<message id>:<tool call id>`). */
+export function confirmedKeys(messages) {
+  const keys = new Set();
+  for (const m of Array.isArray(messages) ? messages : []) for (const p of Array.isArray(m?.parts) ? m.parts : []) if (p?.type === "data-console-note" && typeof p.data?.key === "string" && p.data.key !== "") keys.add(p.data.key);
+  return keys;
+}
+
+/** A card's key: its message's id and its tool call's. */
+export const cardKey = (messageId, part) => `${messageId}:${part.id ?? part.name}`;
 
 /** A proposal's body in a line: `labeler`, or the fields as `key value`, at most 160 characters. */
 export function proposalLine(body) {

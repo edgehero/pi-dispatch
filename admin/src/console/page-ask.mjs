@@ -27,6 +27,9 @@ const CHAT_CONV_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 export const PAGE_ASK_MALFORMED = "the page that asked is not named as a kept file's page (one run id or one resident, one file name, at most one host); nothing was previewed";
 export const PAGE_ASK_AGENT_REFUSAL = "a page's ask is a person's: an agent token opens no kept page";
 export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup action: its preview starts a sign-in";
+/** Issue #1191: a fleet chat card's ask that names no conversation id, or one that is not the person's. */
+export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the fleet chat's (chat=<id>); nothing was previewed";
+export const PAGE_ASK_CHAT_NOT_YOURS = "no conversation of yours has that id, so it cannot have asked; nothing was previewed";
 
 /**
  * The page a header names: null where the header is absent, `{ refusal }` where it is not one page, else
@@ -47,7 +50,7 @@ export function askedByOf(raw) {
   // audit row are the conversation's, as on a write the fleet chat made alone (`fleet-chat:<conv>`).
   if (keys.length === 1 && keys[0] === "chat") {
     const conv = params.get("chat");
-    if (!CHAT_CONV_RE.test(conv)) return { refusal: PAGE_ASK_MALFORMED };
+    if (!CHAT_CONV_RE.test(conv)) return { refusal: PAGE_ASK_CHAT_MALFORMED };
     return { chat: conv, name: "the fleet chat", host: null, text: `fleet-chat:${conv}` };
   }
   const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;

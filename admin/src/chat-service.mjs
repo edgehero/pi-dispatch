@@ -27,6 +27,7 @@ import { TOKEN_NAME_RE } from "@edgehero/pi-dispatch/console-tokens";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
 import { ACTION_AGENT_POLICIES } from "./action-policy.mjs";
+import { scrubDeep } from "./chat-scrub.mjs";
 import { AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
 import { executeToolAction, toolActionRequest, TOOL_ACTIONS } from "./tool-actions.mjs";
 
@@ -62,6 +63,10 @@ const readJson = (text) => {
     return null;
   }
 };
+
+
+/** A card's key on a note (`<message id>:<tool call id>`), as the page draws it. */
+const NOTE_KEY_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
 
 /**
  * Whether `value` holds text the agent copy withholds: a field of `AGENT_READ_PRIVATE_FIELDS` (a run's text, a title, a
@@ -215,17 +220,18 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
     },
     /** Keep a finished answer in the person's conversation. */
     async finish({ person, conv, message }) {
-      if (message && typeof message === "object") await push(person, conv, message);
+      if (message && typeof message === "object") await push(person, conv, scrubDeep(message));
       await touch(person, conv);
     },
     /**
      * The console's own line in a person's conversation (a proposal the person confirmed on its card), drawn as a note
      * and never sent to a model: `{ ok }` or `{ refusal, status }`.
      */
-    async note({ person, conv, text }) {
+    async note({ person, conv, text, key = null }) {
       if (!PERSON_RE.test(person ?? "") || !CHAT_ID_RE.test(conv ?? "") || (await redis.zscore(convsKey(person), conv)) === null) return { refusal: "no conversation of yours has that id", status: 404 };
       if (typeof text !== "string" || text.trim() === "" || text.length > CHAT_NOTE_MAX || holdsTokenShape(text)) return { refusal: `a note is one line of at most ${CHAT_NOTE_MAX} characters`, status: 400 };
-      await push(person, conv, { id: newId("n"), role: "assistant", parts: [{ type: "data-console-note", data: { text: text.trim() } }] });
+      if (key !== null && !(typeof key === "string" && NOTE_KEY_RE.test(key))) return { refusal: "a note's card key is the card's own", status: 400 };
+      await push(person, conv, { id: newId("n"), role: "assistant", parts: [{ type: "data-console-note", data: { text: text.trim(), ...(key ? { key } : {}) } }] });
       await touch(person, conv);
       return { ok: true };
     },
@@ -244,7 +250,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
     async conversation(person, conv) {
       if (!PERSON_RE.test(person ?? "") || !CHAT_ID_RE.test(conv ?? "") || (await redis.zscore(convsKey(person), conv)) === null) return null;
       const meta = (await redis.hgetall(metaKey(person, conv))) ?? {};
-      const messages = ((await redis.lrange(msgsKey(person, conv), 0, -1)) ?? []).map(readJson).filter(Boolean);
+      const messages = ((await redis.lrange(msgsKey(person, conv), 0, -1)) ?? []).map(readJson).filter(Boolean).map((m) => scrubDeep(m));
       return { id: conv, title: meta.title ?? "", outsideSince: meta.outsideSince ? Number(meta.outsideSince) : null, messages };
     },
     /** What the fleet chat is offered. */
@@ -342,4 +348,4 @@ export function readOperateSkill({ fs = nodeFs, url = new URL("../skills/operate
   }
 }
 
-export { TOOL_ACTIONS };
+export { scrubDeep, TOOL_ACTIONS };

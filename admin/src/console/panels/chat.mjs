@@ -12,7 +12,8 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { CHAT_ASKED_LINE, CHAT_OUTSIDE_LABEL, messageView, proposalLine } from "../chat-parts.mjs";
+import { CHAT_ASKED_LINE, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, cardKey, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
+import { scrubDeep } from "../../chat-scrub.mjs";
 import { timeHtml, usdText } from "./common.mjs";
 
 /** The states the page draws for the fleet chat (docs/fleet-chat.md's table), `fleetChatState`'s words. */
@@ -21,6 +22,8 @@ export const CHAT_NO_VALKEY_WORDS = "This console has no Valkey client, so the f
 export const CHAT_EMPTY_WORDS = "No conversations yet. Ask the fleet chat anything about the fleet: why a run parked, what spent the most today, or to pause a resident.";
 export const CHAT_CLEAN_WORDS = "No text from outside has entered this conversation, so the fleet chat may make a change an agent may make alone, and says so when it does.";
 export const CHAT_WAITS_WORDS = "Text from outside entered this conversation, so every change in it waits for your confirm.";
+export const CHAT_UNREAD_WORDS = "This conversation could not be read just now. Reload to try again; a message sent before then could start a new one, so the box waits.";
+export const CHAT_MISSING_WORDS = "No conversation of yours has that id, so this is a new one.";
 
 const viewOf = (view) => view?.data?.fleetChat ?? null;
 const convHref = (id) => `/chat?conv=${encodeURIComponent(id)}`;
@@ -29,7 +32,7 @@ const convHref = (id) => `/chat?conv=${encodeURIComponent(id)}`;
 const TOOL_TONES = Object.freeze({ running: "running", done: "ok", waiting: "attention", failed: "attention" });
 
 /** One kept message, as the bundle draws one (`chat-client.mjs` `messageNode`), in the card's classes. */
-export function messageHtml(message, conv) {
+export function messageHtml(message, conv, { confirmed = new Set(), canConfirm = true } = {}) {
   const view = messageView(message);
   if (view === null) return null;
   if (view.role === "user") return html`<article class="fc-msg fc-msg--me">${view.parts.filter((p) => p.kind === "text").map((p) => html`<div class="fc-bubble fc-said">${p.text}</div>`)}</article>`;
@@ -42,15 +45,19 @@ export function messageHtml(message, conv) {
     const error = part.error ? html`<p class="fc-note">${part.error}</p>` : null;
     const only = part.personOnly ? html`<p class="fc-note">${part.personOnly.sentence}</p>` : null;
     const done = part.done ? html`<p class="fc-note">Done: ${part.done.action}</p>` : null;
-    const card = part.proposal ? proposalCardHtml(part.proposal, conv, `${view.id}:${part.id ?? part.name}`) : null;
+    const key = cardKey(view.id, part);
+    const card = part.proposal ? proposalCardHtml(part.proposal, conv, key, { confirmed: confirmed.has(key), canConfirm }) : null;
     return html`${row}${outside}${error}${only}${done}${card}`;
   });
   return html`<article class="fc-msg">${parts}</article>`;
 }
 
 /** A proposal's card (FleetChatConfirm): what it does, why it waits, and Review, which opens the console's preview. */
-export function proposalCardHtml(proposal, conv, key) {
-  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${conv ? html` data-asked-by="chat=${conv}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p><p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}<div class="fc-card__a"><button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button></div><p class="fc-card__s" data-chat-confirmed hidden></p></div>`;
+export function proposalCardHtml(proposal, conv, key, { confirmed = false, canConfirm = true } = {}) {
+  // Confirmed (its note is in the conversation): said, with no Review. On a console that takes no changes: said why.
+  const actions = confirmed || !canConfirm ? null : html`<div class="fc-card__a"><button type="button" class="btn btn--confirm btn--sm" data-chat-review>Review and confirm</button></div>`;
+  const said = confirmed ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_CONFIRMED_WORDS}</p>` : !canConfirm ? html`<p class="fc-card__s" data-chat-confirmed>${CHAT_READ_ONLY_CARD}</p>` : html`<p class="fc-card__s" data-chat-confirmed hidden></p>`;
+  return html`<div class="fc-card" data-chat-ask data-chat-key="${key}"${conv ? html` data-asked-by="chat=${conv}"` : null}><p class="fc-appr__h">${CHAT_ASKED_LINE}</p><p class="fc-card__h"><span><b>${proposal.action}</b> ${proposalLine(proposal.body)}</span></p>${proposal.why ? html`<p class="fc-card__s">${proposal.why}</p>` : null}${actions}${said}</div>`;
 }
 
 export function chatList(view) {
@@ -73,20 +80,26 @@ export function chatStateBanner(state) {
 
 export function chatConversation(view) {
   const chat = viewOf(view);
-  const conv = chat?.conversation ?? null;
-  const messages = Array.isArray(conv?.messages) ? conv.messages : [];
+  const found = chat?.conversation && !chat.conversation.unread ? chat.conversation : null;
+  const unreadConv = chat?.conversation?.unread === true;
+  const conv = found;
+  // What the browser is handed is scrubbed as the page's own text is, so both draw the same.
+  const messages = scrubDeep(Array.isArray(conv?.messages) ? conv.messages : []);
   const state = chat?.state ?? null;
-  const running = state?.running === true;
-  const seed = encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages, running }));
-  const banner = chatStateBanner(state);
-  const log = messages.map((m) => messageHtml(m, conv?.id ?? null)).filter(Boolean);
+  const running = state?.running === true && !unreadConv;
+  const canConfirm = view?.readOnly !== true;
+  const confirmed = confirmedKeys(messages);
+  const seed = encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages, running, canConfirm }));
+  const banner = unreadConv ? ui.banner({ status: "attention", icon: "info", title: "This conversation could not be read", body: CHAT_UNREAD_WORDS }) : chat?.missing ? ui.banner({ status: "idle", icon: "info", title: "Not a conversation of yours", body: CHAT_MISSING_WORDS }) : chatStateBanner(state);
+  const log = messages.map((m) => messageHtml(m, conv?.id ?? null, { confirmed, canConfirm })).filter(Boolean);
   const box = html`<form class="fc-compose" data-chat-form><div class="fc-compose__box"><label class="sr" for="fc-text">Message the fleet chat</label><textarea id="fc-text" class="textarea" name="text" rows="3" maxlength="16384" placeholder="Ask about the fleet, or ask it to pause a resident"${running ? null : html` disabled`}></textarea></div><div class="fc-card__a"><button type="button" class="btn btn--ghost btn--sm" data-chat-stop hidden>Stop</button><button type="submit" class="btn btn--primary btn--sm" data-chat-send${running ? null : html` disabled`}>Send</button></div><p class="fc-note">Enter sends; Shift and Enter make a new line. A message that looks like a key or a token is not sent.</p></form>`;
   return html`<div class="fc-chat" data-chat-seed="${seed}">${banner}<div class="fc-thread fc-log" data-chat-log aria-live="polite">${log}</div><p class="fc-note" data-chat-status role="status" hidden></p>${box}</div>`;
 }
 
 export function chatAbout(view) {
   const chat = viewOf(view);
-  const conv = chat?.conversation ?? null;
+  const conv = chat?.conversation && !chat.conversation.unread ? chat.conversation : null;
+  if (chat?.conversation?.unread) return ui.card({ title: "This conversation", body: html`<p class="muted">${CHAT_UNREAD_WORDS}</p>` });
   if (conv === null) return ui.card({ title: "This conversation", body: html`<p class="muted">A new conversation. ${CHAT_CLEAN_WORDS}</p>` });
   const views = (conv.messages ?? []).map(messageView).filter(Boolean);
   const tools = views.flatMap((m) => m.parts.filter((p) => p.kind === "tool"));
@@ -104,7 +117,9 @@ export function chatResident(view) {
   const entry = state.entry ?? null;
   const models = Array.isArray(entry?.models) && entry.models.length > 0 ? html`<p>Model: <code>${entry.models[0]}</code>${entry.models.length > 1 ? html`, and ${entry.models.length - 1} more` : null}</p>` : null;
   const spend = state.spend && Number.isSafeInteger(state.spend.todayMicros) ? html`<p>Today: ${usdText(state.spend.todayMicros)}${Number.isSafeInteger(state.spend.holdMicros) ? html` of its ${usdText(state.spend.holdMicros)} day hold` : null}</p>` : entry?.dayHoldUsd ? html`<p>Day hold: $${entry.dayHoldUsd}</p>` : null;
-  return ui.card({ title: "Fleet chat", end: chip, body: html`<p>An AI SDK HarnessAgent with pi under it, run as the resident <a href="/fleet/resident?name=${encodeURIComponent(state.name)}">${state.name}</a>${entry?.worker ? html` on ${entry.worker}` : null}.</p>${models}${spend}` });
+  const who = typeof state.name === "string" && state.name !== "" ? html`, run as the resident <a href="/fleet/resident?name=${encodeURIComponent(state.name)}">${state.name}</a>${entry?.worker ? html` on ${entry.worker}` : null}` : null;
+  const said = state.running ? null : typeof state.sentence === "string" ? html`<p class="muted">${state.sentence.charAt(0).toUpperCase()}${state.sentence.slice(1)}.</p>` : null;
+  return ui.card({ title: "Fleet chat", end: chip, body: html`<p>An AI SDK HarnessAgent with pi under it${who}.</p>${said}${models}${spend}` });
 }
 
 export const CHAT_PANELS = Object.freeze([

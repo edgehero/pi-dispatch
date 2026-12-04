@@ -102,7 +102,10 @@ in the middle the one open; on the right what it did and the fleet chat's own st
 - **A change that waits for you** is a card: *Asked by the fleet chat*, the action and what it acts on, and why it waits.
   Review and confirm opens the console's own preview of that action, the same as on its own page, with *Asked by the
   fleet chat* as its first line. Confirm makes it in your session; the card then says so, and the conversation keeps a
-  note of it. Cancel sends nothing.
+  note of it, so the card stays confirmed after a reload. Cancel sends nothing. On a console that takes no changes
+  (read-only), a card says it cannot be confirmed there.
+- **A reload while an answer streams** loses nothing: the page says the answer may still be coming and draws it once it
+  is kept.
 - **This conversation** says whether its changes wait for you, and since when, and what the fleet chat made alone.
 - **Fleet chat** says whether it runs, its resident and host, its model, and today's spend against its day hold.
 
@@ -115,6 +118,8 @@ in the middle the one open; on the right what it did and the fleet chat's own st
 | Day hold spent | *The fleet chat's day hold is spent.* | Wait for 00:00 UTC, or raise its `dayHoldUsd`. |
 | Stopped or refused | *The fleet chat is not running*, or *its start was refused*, with why. | See its resident page and doctor. |
 | No Valkey client | *The fleet chat cannot be reached.* | Give the console its Valkey (`VALKEY_URL`). |
+| A conversation not read | *This conversation could not be read*, and the box waits. | Reload. |
+| Not your conversation | *Not a conversation of yours*; the box starts a new one. | Pick one of yours on the left. |
 
 ## The job image
 
