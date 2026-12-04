@@ -29,6 +29,7 @@ import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { RUNS_CSS, RUNS_PHONE_MAX, RUNS_TABLE } from "../src/console/runs-css.mjs";
 import { PARKED_CSS, PARKED_LAYOUT, PARKED_PHONE_MAX, QCARD_CSS } from "../src/console/parked-css.mjs";
 import { RESIDENT_CSS, RESIDENT_PAGE_LAYOUT } from "../src/console/residents-css.mjs";
+import { FLEET_CHAT_CSS } from "../src/console/chat-css.mjs";
 
 // The console's one stylesheet (issue #737): the design's tokens and bundle.css, pinned to the design files by hash, the
 // shell's own rules and page rules.
@@ -50,7 +51,7 @@ test("bundle.css and tokens.json are pasted verbatim: each module's text hashes 
 });
 
 test("the stylesheet is the tokens, then bundle.css, the shell and pages, and it fetches nothing", () => {
-  assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, AGENT_POLICY_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n"));
+  assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n"));
   assert.ok(CONSOLE_CSS.startsWith(tokenCss()), "the tokens come first, so every later rule reads them");
   assert.ok(CONSOLE_CSS.indexOf(PULSE_CSS) > tokenCss().length - 1, "bundle.css after the tokens");
   assert.ok(CONSOLE_CSS.endsWith([TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, DISPATCHERS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");

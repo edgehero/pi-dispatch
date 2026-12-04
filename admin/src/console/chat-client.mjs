@@ -175,7 +175,7 @@ const RESUME_FOR_MS = 600_000;
  * the new one); `onAuth` the console's own sign-in probe, asked when an answer says the session ended or changed.
  * Returns `{ chat }`.
  */
-export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {} }) {
+export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {}, aboutOf = () => null, address = true }) {
   const seedText = panel.getAttribute("data-chat-seed") ?? "";
   let seed = {};
   try {
@@ -274,7 +274,10 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     headers,
     prepareSendMessagesRequest: ({ messages }) => {
       const last = messages[messages.length - 1];
-      const text = (last?.parts ?? []).filter((p) => p.type === "text").map((p) => p.text).join("\n");
+      const typed = (last?.parts ?? []).filter((p) => p.type === "text").map((p) => p.text).join("\n");
+      // The page the dock is docked on, where the person kept it as context: said first, as part of the message.
+      const about = aboutOf();
+      const text = about ? `About this page: ${about.title} (${about.path})\n\n${typed}` : typed;
       return { body: { text, ...(conv ? { conv } : {}) } };
     },
   });
@@ -288,7 +291,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         taken = true;
         if (typeof part.data.conv === "string" && part.data.conv !== conv) {
           conv = part.data.conv;
-          try {
+          if (address) try {
             history.replaceState(history.state, "", `/chat?conv=${encodeURIComponent(conv)}`);
           } catch {
             // the address stays; the conversation goes on
@@ -413,4 +416,101 @@ async function refreshList(list, convOf, request) {
   if (items.length > 0) for (const note of list.querySelectorAll("[data-chat-convs-empty]")) note.remove();
 }
 
-if (typeof window !== "undefined") window.piDispatchChat = mountChat;
+/**
+ * The fleet chat in the dock on every page (`chat-dock.mjs`, the FleetChatSidebar card): `dock` the shell's frame. Its
+ * body is drawn here, as the chat page's conversation is (the same log, status line, box and Stop), on the person's
+ * latest conversation, with the page it is docked on as context (`About: <page>`, removable); New conversation starts
+ * an empty one. The page's address never changes for it. Returns `{ mounted }`, a promise of the chat.
+ */
+export function mountDock({ dock, person = null, personHeader = null, onAuth = () => {} }) {
+  const body = dock.querySelector("[data-chat-dock-body]");
+  let about = null;
+  try {
+    about = JSON.parse(decodeURIComponent(dock.getAttribute("data-chat-about") ?? ""));
+  } catch {
+    about = null;
+  }
+  const headers = typeof person === "string" && person !== "" && typeof personHeader === "string" && personHeader !== "" ? { [personHeader]: person } : {};
+  const read = async (path) => {
+    try {
+      const res = await fetch(path, { credentials: "same-origin", headers });
+      const json = await res.json().catch(() => null);
+      if (res.status === 401 || (res.status === 409 && typeof json?.ended === "string")) onAuth();
+      return res.ok ? json : null;
+    } catch {
+      return null;
+    }
+  };
+  let current = null;
+  const draw = async (startNew) => {
+    const [stateGot, listGot] = await Promise.all([read("/api/chat/state"), startNew ? null : read("/api/chat/conversations")]);
+    const state = stateGot?.state ?? { running: false, state: "unknown", sentence: "the fleet chat could not be reached" };
+    const latest = !startNew && Array.isArray(listGot?.conversations) && listGot.conversations.length > 0 ? listGot.conversations[0] : null;
+    const convGot = latest ? await read(`/api/chat/conversation?id=${encodeURIComponent(latest.id)}`) : null;
+    const conv = convGot?.conversation ?? null;
+    const shell = el("div", "fc-chat");
+    shell.setAttribute("data-chat-seed", encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages: conv?.messages ?? [], running: state.running === true, canConfirm: dock.getAttribute("data-can-confirm") !== "false" })));
+    const top = el("div", "fc-drawer__h");
+    const fresh = el("button", "btn btn--ghost btn--sm", "New conversation");
+    fresh.type = "button";
+    fresh.addEventListener("click", () => void draw(true));
+    top.append(el("span", "fc-note", conv ? conv.title || "A conversation" : "A new conversation"), fresh);
+    shell.append(top);
+    if (state.running !== true) shell.append(el("p", "fc-note", typeof state.sentence === "string" ? `${state.sentence.charAt(0).toUpperCase()}${state.sentence.slice(1)}.` : "The fleet chat is not running."));
+    const log = el("div", "fc-thread fc-log");
+    log.setAttribute("data-chat-log", "");
+    log.setAttribute("aria-live", "polite");
+    const status = el("p", "fc-note");
+    status.setAttribute("data-chat-status", "");
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    const form = el("form", "fc-compose");
+    form.setAttribute("data-chat-form", "");
+    const boxWrap = el("div", "fc-compose__box");
+    let keepAbout = about !== null;
+    if (about) {
+      const chip = el("span", "fc-ctx");
+      chip.append(document.createTextNode(`About: ${about.title}`));
+      const x = el("button", "fc-ctx__x", "×");
+      x.type = "button";
+      x.setAttribute("aria-label", "Remove the page as context");
+      x.addEventListener("click", () => {
+        keepAbout = false;
+        chip.remove();
+      });
+      chip.append(x);
+      boxWrap.append(chip);
+    }
+    const label = el("label", "sr", "Message the fleet chat");
+    label.setAttribute("for", "fc-dock-text");
+    const box = el("textarea", "textarea");
+    box.id = "fc-dock-text";
+    box.name = "text";
+    box.rows = 2;
+    box.maxLength = 16384;
+    box.placeholder = "Ask about this page, or the fleet";
+    if (state.running !== true) box.disabled = true;
+    boxWrap.append(label, box);
+    const actions = el("div", "fc-card__a");
+    const stop = el("button", "btn btn--ghost btn--sm", "Stop");
+    stop.type = "button";
+    stop.setAttribute("data-chat-stop", "");
+    stop.hidden = true;
+    const send = el("button", "btn btn--primary btn--sm", "Send");
+    send.type = "submit";
+    send.setAttribute("data-chat-send", "");
+    if (state.running !== true) send.disabled = true;
+    actions.append(stop, send);
+    form.append(boxWrap, actions);
+    shell.append(log, status, form);
+    body.replaceChildren(shell);
+    current = mountChat({ panel: shell, person, personHeader, onAuth, aboutOf: () => (keepAbout ? about : null), address: false });
+    return current;
+  };
+  return { mounted: draw(false) };
+}
+
+if (typeof window !== "undefined") {
+  window.piDispatchChat = mountChat;
+  window.piDispatchChatDock = mountDock;
+}

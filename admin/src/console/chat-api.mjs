@@ -205,6 +205,13 @@ export async function postChatNote(ctx) {
   return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true });
 }
 
+/** The fleet chat's state, for the dock on every page (`chat-dock.mjs`): `{ state }`, as the chat page reads it. */
+export async function getChatState(ctx) {
+  if (noChat(ctx)) return;
+  const state = await Promise.resolve().then(() => ctx.deps.chat.state()).catch(() => ({ running: false, state: "unknown", sentence: "the fleet chat's state could not be read, so whether it runs is not known" }));
+  return sendJson(ctx.res, 200, { state });
+}
+
 export async function getChatConversations(ctx) {
   if (noChat(ctx)) return;
   return sendJson(ctx.res, 200, { conversations: await ctx.deps.chat.conversations(ctx.session.name) });
@@ -226,6 +233,7 @@ export const CHAT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/chat", auth: "operator", write: false, readJson: true, handler: postChat },
   { method: "POST", path: "/api/chat/stop", auth: "operator", write: false, readJson: true, handler: postChatStop },
   { method: "POST", path: "/api/chat/note", auth: "operator", write: false, readJson: true, handler: postChatNote },
+  { method: "GET", path: "/api/chat/state", auth: "operator", write: false, handler: getChatState },
   { method: "GET", path: "/api/chat/conversations", auth: "operator", write: false, handler: getChatConversations },
   { method: "GET", path: "/api/chat/conversation", auth: "operator", write: false, handler: getChatConversation },
 ]);

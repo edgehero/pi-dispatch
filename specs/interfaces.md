@@ -2538,6 +2538,7 @@ refactor apart.
   | `POST /api/chat/tool` | `fleet-chat` | `{ turn, call, tool, input }` | `{ ok: true, value }` or `{ ok: false, error }` |
   | `POST /api/chat` | `operator` | `{ text, conv? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }` |
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
+  | `GET /api/chat/state` | `operator` | none | `{ state }`, the fleet chat's state as the chat page reads it (the dock's) |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
   | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
   | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true }`, or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`) |
@@ -2632,6 +2633,17 @@ refactor apart.
   message with no answer yet (reloaded while one streamed) looks for the answer every 5 s for 10 minutes and draws it
   once it is kept. zod is told it may not compile (`jitless`) before the AI SDK loads, so
   the console's CSP (`script-src 'self'`) reports nothing.
+- **The dock** (ADDED 2026-12-04, #1191, `chat-dock.mjs`): for an operator on a console whose triggers file declares a
+  fleet chat (a resident entry with `console: true`, read as the page is drawn), every page's top bar carries the chat
+  button (`top__chat`, a link to `/chat` where no script runs, current on `/chat`) and every page but `/chat` the dock,
+  an aside after `<main>` in the person's mode: `open` (a column beside the page from 1200 px, a drawer over it when
+  narrower, the whole screen on a phone; the default), `overlay` (over the page, the page dimmed beneath; Escape
+  returns to `open`) or `closed` (a rail with the chat button). The mode is kept in this browser in the cookie
+  `pd_chat_dock=<person>:<mode>`, written by the console's script and read by the server only for the person it
+  names. Opened, the dock loads the bundle (`mountDock`), reads `GET /api/chat/state` and the person's latest
+  conversation, and draws it as the chat page does; a message sent from it begins with the page it is docked on
+  (`About this page: <title> (<path>)`), which the person can remove; New conversation starts an empty one; the page's
+  address never changes. A console with no fleet chat declared, a viewer and an agent are drawn none of it.
 - **A proposal's card.** Review and confirm opens the action's own preview in the person's session, right after the card,
   with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
   `PAGE_ASK_CHAT_MALFORMED`); the preview refuses a conversation that is not the signed-in person's own (404,
@@ -18350,6 +18362,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the dock) | **`INT-CONSOLE-CHAT-API` AMENDED**: the dock on every page (the top bar's button and the aside, for an operator where a fleet chat is declared; its three modes; the `pd_chat_dock` cookie naming the person; the page as context), and `GET /api/chat/state`. |
 | 2026-12-04 (#1191, the chat page) | **`INT-CONSOLE-CHAT-API` AMENDED**: the page (`/chat`, its four panels, its reads), the browser bundle (`/static/chat.js`, the AI SDK's chat state, zod jitless), a proposal's card asking the preview as `chat=<conv>`, and `POST /api/chat/note`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `asked` is `fleet-chat:<conv>` on a confirm a card asked for. |
 | 2026-12-04 (#1191, the console's chat API) | **NEW `INT-CONSOLE-CHAT-API`**: the fleet chat's two routes and the person's four, each its own role; the fleet chat's sign-in by its kept entry; a person's message held back when key-shaped, refused with a state while the fleet chat does not run, and answered as the AI SDK UI message stream from `chat:out:<turn>` with a stream slot and the session judged on each look; conversations per person in `chat:convs:`, `chat:meta:`, `chat:msgs:`; a tool call judged by the marks and the outside-text rule. **`INT-FLEET-CHAT-RELAY` AMENDED**: LANDED, the console's side with it. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the `fleet-chat` role signs in. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `for` on a `write` row the fleet chat made alone, after `asked`; an older verifier reads past it. |
 | 2026-12-04 (#1191, the worker) | **NEW `INT-FLEET-CHAT-RELAY`**: where it runs (the console's host, else `console-not-local`), the token (made after the container runs, never in it, withdrawn first on the fleet chat's stops only), the `chat:in`, `chat:turn:<turn>` and `chat:out:<turn>` keys, the console endpoints it calls (`GET /api/chat/setup`, `POST /api/chat/tool`, which the console's chat API lands), its turns, and its container's stdio. **`INT-RESIDENTS-BLOCK` AMENDED**: the `console` field, its rules and refusals, and the file version 16. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the worker-only role `fleet-chat`, kept by every console that has not learnt it. **`INT-FLEET-CHAT-CHANNEL`**: LANDED, the worker's half. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT`'s keys (the chat's keys are the relay's), `INT-STEER-INBOX-CONTRACT`. **Code evidence**: worker/src/fleet-chat-relay.mjs -> makeFleetChatRelay, fleetChatConsoleOf; worker/src/fleet-chat-channel.mjs -> createChatFrameWriter, createChatRecordReader, encodeChatFrame; worker/src/resident-container.mjs -> residentEnv, runResidentContainer; worker/src/console-tokens.mjs -> mintWorkerToken, withdrawWorkerToken, WORKER_TOKEN_ROLES; worker/src/residents.mjs -> RESIDENT_CONSOLE_COMMAND, residentsBlockVersion; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION. |
