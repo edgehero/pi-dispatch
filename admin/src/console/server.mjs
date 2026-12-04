@@ -94,6 +94,7 @@ import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
 import { CHAT_ROUTES } from "./chat-api.mjs";
+import { dockModeOf, fleetChatDeclared } from "./chat-dock.mjs";
 import { applySecurityHeaders } from "./headers.mjs";
 import * as ui from "./kit.mjs";
 import { isLocalhostAddress, isLoopbackAddress } from "./listen.mjs";
@@ -932,6 +933,8 @@ function pageHandler(name) {
       theme: themeOf(ctx.req.headers.cookie),
       flash: ctx.flash,
       maxStreams: config.maxStreams,
+      // Issue #1191: the fleet chat on every page, for an operator where one is declared, in the person's dock mode.
+      fleetChat: ctx.session.role === "operator" ? { declared: fleetChatDeclared(ctx.deps.actionDeps?.residents), dock: dockModeOf(ctx.req.headers.cookie, ctx.session.name) } : null,
     });
     return sendHtml(ctx.res, out?.status ?? 200, out?.html ?? "");
   };

@@ -69,12 +69,23 @@ export function chatService({ state = RUNNING, conversations = CONVERSATIONS } =
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null };
 }
 
-async function draw(query, { role = "operator", chat = chatService(), readOnly = false } = {}) {
+async function draw(query, { role = "operator", chat = chatService(), readOnly = false, declared = true } = {}) {
   const parsed = parsePageQuery("chat", new URLSearchParams(query));
   if (parsed.refusal) throw new Error(parsed.refusal);
   const session = role === "operator" ? OPERATOR : VIEWER;
   const data = await loadPageData("chat", parsed.query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 1 }, fleetChat: chat }, { role, person: session.name, readOnly });
-  return String((await renderPage("chat", { session, query: parsed.query, data, readOnly })).html);
+  // A console whose triggers file declares the fleet chat draws the top bar's chat button, current on this page.
+  return String((await renderPage("chat", { session, query: parsed.query, data, readOnly, fleetChat: role === "operator" ? { declared, dock: "open" } : null })).html);
+}
+
+/**
+ * An ordinary page (Check an event, drawn by the page table: a page drawn once, so no live pill to agree with) with the
+ * fleet chat docked in `mode` (FleetChatSidebar, FleetChatOverlay).
+ */
+async function dock(mode, { readOnly = false } = {}) {
+  const parsed = parsePageQuery("trigger-check", new URLSearchParams(""));
+  const data = await loadPageData("trigger-check", parsed.query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 1 } }, { role: "operator", readOnly });
+  return String((await renderPage("trigger-check", { session: OPERATOR, query: parsed.query, data, readOnly, fleetChat: { declared: true, dock: mode } })).html);
 }
 
 export const CHAT_DRAW = Object.freeze({
@@ -89,13 +100,19 @@ export const CHAT_DRAW = Object.freeze({
   // FleetChatStates: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
   "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "the fleet is paused, and the fleet chat with it: resume the fleet from Fleet", entry: ENTRY } }) }),
   "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the fleet chat's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
-  "chat-none.operator": () => draw("", { chat: chatService({ state: { running: false, state: "none", sentence: "no fleet chat is declared: give one resident entry console: true (docs/fleet-chat.md)" }, conversations: [] }) }),
+  "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "no fleet chat is declared: give one resident entry console: true (docs/fleet-chat.md)" }, conversations: [] }) }),
   "chat-no-valkey.operator": () => draw("", { chat: null }),
   // A conversation that could not be read (the box waits), one that is not the person's, and a console that takes no
   // changes (its card says it cannot be confirmed here).
   "chat-unread.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: { ...chatService(), conversation: async () => { throw new Error("valkey did not answer"); } } }),
   "chat-missing.operator": () => draw("conv=c00000000000notyours"),
   "chat-read-only.operator": () => draw(`conv=${CHAT_CONV.id}`, { readOnly: true }),
+  // FleetChatSidebar and FleetChatOverlay: the dock beside an ordinary page, over it, closed to its rail, and on a
+  // console that takes no changes (its cards say so).
+  "dock-open.operator": () => dock("open"),
+  "dock-overlay.operator": () => dock("overlay"),
+  "dock-closed.operator": () => dock("closed"),
+  "dock-read-only.operator": () => dock("open", { readOnly: true }),
 });
 
 /** The states above, in the order the panel goldens draw them. */

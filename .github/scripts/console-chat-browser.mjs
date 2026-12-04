@@ -77,6 +77,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 	let tab;
 	try {
 		const page = String(await CHAT_DRAW["chat-new.operator"]());
+		// The fleet chat docked beside an ordinary page (Check an event), open, as the shell draws it.
+		const docked = String(await CHAT_DRAW["dock-open.operator"]());
 		let sent = 0;
 		server = await listen((req, res, body) => {
 			const url = new URL(req.url, "http://127.0.0.1");
@@ -89,6 +91,12 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(page);
 			}
+			if (url.pathname === "/triggers/check") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				return res.end(docked);
+			}
+			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" } });
+			if (url.pathname === "/api/chat/conversation") return json(200, { conversation: { id: CONV, title: "how many park?", outsideSince: null, messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "how many park?" }] }, { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two runs park." }] }] } });
 			if (url.pathname === "/static/console.css") {
 				res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
 				return res.end(CONSOLE_CSS);
@@ -104,6 +112,12 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			if (url.pathname === "/api/chat" && req.method === "POST") {
 				sent += 1;
 				if (sent === 2) return json(400, { error: "That looked like a key or a token, so the console did not send it. Use the key form on Connections.", state: "held" });
+				if (sent === 4) {
+					// The dock's message: answered at once.
+					res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
+					for (const part of [{ type: "data-turn", data: { turn: "t2c3d4e5f6a7b8c9d0e1", conv: CONV }, transient: true }, { type: "start", messageId: "m9" }, { type: "text-start", id: "y" }, { type: "text-delta", id: "y", delta: "triage runs." }, { type: "text-end", id: "y" }, { type: "finish" }]) res.write(`data: ${JSON.stringify(part)}\n\n`);
+					return res.end("data: [DONE]\n\n");
+				}
 				if (sent === 3) {
 					// The turn is named late: a Stop pressed before then must stop it once it is.
 					res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
@@ -200,6 +214,32 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		const stops = server.requests.filter((r) => r.path === "/api/chat/stop");
 		assert.deepEqual(stops.map((r) => JSON.parse(r.body)), [{ turn: "t1b2c3d4e5f6a7b8c9d0" }], "the turn named after Stop was pressed is stopped");
 		assert.equal(await evaluate("window.__mark"), "kept", "no reload, at any step");
+		// The dock beside an ordinary page: open, it loads the person's latest conversation; a message carries the page.
+		const docks = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "dock page load");
+		docks.catch(() => {});
+		await tab.send("Page.navigate", { url: `${server.origin}/triggers/check` });
+		await docks;
+		await until(`(document.querySelector("#fc-dock [data-chat-log]") || {}).innerText && document.querySelector("#fc-dock [data-chat-log]").innerText.includes("Two runs park.")`, "the dock's latest conversation");
+		assert.ok(await evaluate(`document.querySelector("#fc-dock .fc-ctx").textContent.startsWith("About: Check an event")`), "the page is its context");
+		await evaluate(`(() => { const box = document.querySelector("#fc-dock textarea"); box.value = "what runs?"; box.closest("form").requestSubmit(); })()`);
+		await until(`document.querySelector("#fc-dock [data-chat-log]").innerText.includes("triage runs.")`, "the dock's answer");
+		const fromDock = server.requests.filter((r) => r.path === "/api/chat").at(-1);
+		assert.deepEqual(JSON.parse(fromDock.body), { text: "About this page: Check an event (/triggers/check)\n\nwhat runs?", conv: CONV }, "the page goes first in the message, in the latest conversation");
+		assert.equal(await evaluate("location.pathname"), "/triggers/check", "the page's address never changes for the dock");
+		// Overlay, then Escape back to the sidebar; Close to the rail and open again; each kept in this person's cookie.
+		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="overlay"]').click()`);
+		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-overlay") && document.getElementById("fc-dock").getAttribute("data-mode") === "overlay"`), "overlay");
+		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aoverlay/);
+		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+		await until(`document.querySelector(".page").classList.contains("page--chat-open")`, "Escape back to the sidebar");
+		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="closed"]').click()`);
+		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-closed") && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "closed to its rail");
+		assert.equal(await evaluate(`document.querySelector("[data-chat-dock-toggle]").getAttribute("aria-expanded")`), "false");
+		await evaluate(`document.querySelector("[data-chat-dock-toggle]").click()`);
+		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-open")`), "the top bar's button opens it again");
+		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aopen/);
+		const seenDock = await evaluate("window.__seen");
+		assert.deepEqual(seenDock, [], `no CSP violation and no page error on a docked page: ${JSON.stringify(seenDock)}`);
 		const seen = await evaluate("window.__seen");
 		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
 		return { ok: true, requests: server.requests.map((r) => `${r.method} ${r.path}`) };

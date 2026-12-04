@@ -47,14 +47,25 @@ export const CHAT_DESIGN_CSS = `
 .fc-compose__box { display: grid; gap: 6px; min-width: 0; }
 .fc-bubble--held { display: flex; gap: 8px; align-items: flex-start; background: var(--attention-tint); color: var(--attention-ink); }
 .fc-bubble--held .ic { margin-top: 3px; flex: none; }
+.fc-ctx { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 3px 4px 3px 10px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 12px; }
+.fc-ctx__x { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.fc-drawer__h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.fc-drawer__a { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
+.fc-modes { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: var(--surface-2); }
+.fc-modes button { padding: 4px 10px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); font: inherit; font-size: 12px; font-weight: 600; }
+.fc-modes button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 `;
 
-/** The console's own, beside the card's. */
-export const CHAT_CONSOLE_CSS = `
+/** The console's own, beside the card's, for the chat wherever it is drawn: a message keeps its line breaks. */
+export const CHAT_TEXT_CSS = `
 .fc-said { white-space: pre-wrap; overflow-wrap: anywhere; }
-.fc-log { min-height: 240px; max-height: calc(100vh - 380px); overflow-y: auto; }
 .fc-chat .banner { margin-bottom: var(--space-4); }
 .fc-chat [data-chat-status] { margin-top: 8px; }
+`;
+
+/** The chat page's own: the card's three columns, the conversation scrolling in its panel, one column when narrow. */
+export const CHAT_CONSOLE_CSS = `
+.fc-log { min-height: 240px; max-height: calc(100vh - 380px); overflow-y: auto; }
 @media (max-width: 1180px) {
   .fc-layout { grid-template-columns: minmax(0, 1fr); }
   .fc-layout > #p-chat { order: -1; }
@@ -62,4 +73,44 @@ export const CHAT_CONSOLE_CSS = `
 }
 `;
 
-export const CHAT_CSS = `${CHAT_DESIGN_CSS}${CHAT_CONSOLE_CSS}`;
+/**
+ * The dock on every page (`chat-dock.mjs`), the console's own: the card draws the sidebar and the overlay inside a mock-up
+ * of a page, where the console places them on the real one. Open: a column beside the page, from 1200 px; narrower, a
+ * drawer over the page; on a phone, the whole screen. Overlay: over the page, larger, the page dimmed beneath. Closed: a
+ * rail with the chat button. The page's class and the dock's `data-mode` say the mode; the script changes both.
+ */
+export const CHAT_DOCK_CSS = `
+.fc-dockbar__scrim { display: none; }
+.fc-dockbar__rail { display: none; }
+.fc-dockbar__in { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; height: 100%; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.fc-dockbar__in h2 { margin: 0; font-size: 16px; }
+.fc-dockbar__body { flex: 1; min-height: 0; overflow-y: auto; }
+.fc-dockbar__body .fc-log { max-height: none; min-height: 0; }
+.fc-dockbar__body .fc-drawer__h { margin-bottom: var(--space-3); }
+.fc-dockbar__body .fc-drawer__h > .fc-note { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.fc-modes__page { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--radius-pill); color: var(--ink-muted); font-size: 12px; font-weight: 600; text-decoration: none; }
+.page--chat-open { grid-template-columns: minmax(0, 1fr) 420px; column-gap: var(--space-5); }
+.page--chat-open > .top { grid-column: 1 / -1; }
+.page--chat-open > main { grid-column: 1; min-width: 0; }
+.page--chat-open > .fc-dockbar { grid-column: 2; grid-row: 2; position: sticky; top: var(--space-4); align-self: start; height: calc(100vh - 2 * var(--space-4)); }
+.page--chat-overlay > .fc-dockbar { position: fixed; z-index: 60; top: 5vh; left: 50%; transform: translateX(-50%); width: min(880px, calc(100vw - 32px)); height: 90vh; }
+.page--chat-overlay > .fc-dockbar .fc-dockbar__in { box-shadow: 0 24px 80px rgba(0, 0, 0, .28), 0 0 0 1px var(--line); }
+.page--chat-overlay > .fc-dockbar__scrim { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(20, 20, 18, .28); }
+.page--chat-closed > .fc-dockbar { position: fixed; z-index: 40; right: 12px; bottom: 12px; }
+.page--chat-closed > .fc-dockbar .fc-dockbar__in { display: none; }
+.page--chat-closed > .fc-dockbar .fc-dockbar__rail { display: block; padding: 4px; border-radius: var(--radius-pill); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+@media (max-width: 1199px) {
+  .page--chat-open { grid-template-columns: minmax(0, 1fr); }
+  .page--chat-open > .fc-dockbar { position: fixed; z-index: 50; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); height: 100vh; }
+  .page--chat-open > .fc-dockbar .fc-dockbar__in { border-radius: 0; box-shadow: -12px 0 40px rgba(0, 0, 0, .2), 0 0 0 1px var(--line); }
+}
+@media (max-width: 760px) {
+  .page--chat-open > .fc-dockbar, .page--chat-overlay > .fc-dockbar { inset: 0; top: 0; left: 0; transform: none; width: 100vw; height: 100vh; }
+}
+`;
+
+/** Global: the card's rules and the dock's, for every page an operator may open the dock on. */
+export const FLEET_CHAT_CSS = `${CHAT_DESIGN_CSS}${CHAT_TEXT_CSS}${CHAT_DOCK_CSS}`;
+
+/** The chat page's own (`PAGE_CSS.chat`, scoped to it): the three columns and the log's height. */
+export const CHAT_CSS = CHAT_CONSOLE_CSS;

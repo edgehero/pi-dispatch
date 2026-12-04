@@ -56,6 +56,7 @@ import { restartBody } from "./restart-notice.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
 import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
+import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
 
 /**
  * The navigation, in its order: the screens a person works in, then Configuration. Watch stays in Triggers; Models is first in More. Every name is a `PAGES` key with a `nav` label; the shell test holds `NAV` and
@@ -284,7 +285,7 @@ function navHtml(here, role, parked) {
 }
 
 /** The signed-in top bar: the pill, the navigation (`here` the current screen, or none), the end, by the session. */
-function signedInBar({ here, role, parked, live, theme, readOnly, session }) {
+function signedInBar({ here, role, parked, live, theme, readOnly, session, chat = null }) {
   const s = session ?? {};
   // Name and role share one column, so the longer of the two is cut first with an ellipsis where the bar is short of
   // room (for "ops, Operator", the role; SHELL_CSS), and a phone shows the avatar alone, so the block carries both whole
@@ -297,7 +298,7 @@ function signedInBar({ here, role, parked, live, theme, readOnly, session }) {
   // Issue #849: a remembered browser says so beside the role, so a person can always tell a browser that stays signed in from one that does not.
   const roleShown = typeof s.remembered === "string" && role !== null ? `${roleWord}, ${REMEMBERED_WORD}` : roleWord;
   const who = html`<span class="${typeof s.remembered === "string" && role !== null ? "who who--remembered" : "who"}"${whoData} title="${role === null ? whoName : `${whoName}, ${roleShown}`}"><span><b>${whoName}</b><small>${roleShown}</small></span><span class="avatar">${initialsOf(s.name)}</span></span>`;
-  return html`<header class="${readOnly ? "top top--ro" : "top"}">${brandPill()}${navHtml(here, role, parked)}<div class="top__end">${searchButton()}${live}${themeButton(theme)}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${who}<button id="logout" class="roundbtn" type="button" aria-label="Sign out" title="Sign out">${ui.icon("logout")}</button></div></header>`;
+  return html`<header class="${readOnly ? "top top--ro" : "top"}">${brandPill()}${navHtml(here, role, parked)}<div class="top__end">${chat}${searchButton()}${live}${themeButton(theme)}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${who}<button id="logout" class="roundbtn" type="button" aria-label="Sign out" title="Sign out">${ui.icon("logout")}</button></div></header>`;
 }
 
 /** The bar's word for a remembered browser, after the role (issue #849). */
@@ -379,16 +380,24 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const notes = meta.live ? liveNoteHtml({ maxStreams: ctx?.maxStreams, reload }) : null;
   const writes = role === "operator" && !readOnly && ctx?.slot !== false ? confirmSlotHtml() : null;
   const held = meta.live ? html`<template id="held-note">${heldNoteHtml()}</template>` : null;
+  // Issue #1191: the fleet chat on every page, for an operator where a fleet chat is declared (`chat-dock.mjs`): the
+  // top bar's button, and the dock beside the page in the person's mode; on the chat page itself, the button alone.
+  const chatOn = role === "operator" && ctx?.fleetChat?.declared === true;
+  const dockMode = chatOn ? ctx.fleetChat.dock ?? "open" : null;
+  const chatButton = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat" }) : null;
+  const aboutRef = name === "run" ? ctx?.query?.id : ["host", "venue", "resident", "artifact", "project"].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
+  const aboutTitle = typeof aboutRef === "string" && aboutRef !== "" ? `${meta.title} ${aboutRef}` : meta.title;
+  const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="titlebar__sub">${description}</p>`) : name === "run" ? html`<div class="titlebar__sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="titlebar__sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
-<div class="page">
-${signedInBar({ here, role, parked, live: liveHtml, theme: ctx?.theme, readOnly, session: ctx?.session })}
+<div class="${dock === null ? "page" : `page page--chat-${dockMode}`}">
+${signedInBar({ here, role, parked, live: liveHtml, theme: ctx?.theme, readOnly, session: ctx?.session, chat: chatButton })}
 <main id="main" tabindex="-1">
 <div class="titlebar"><div class="titlebar__lead">${back}${beside === null ? html`<h1>${heading}</h1>` : html`<div class="titlebar__head"><h1>${heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>
 ${ro}${restart}${flash}${offer}${notes}${inner}${writes}${held}
 </main>
-</div>`;
+${dock}</div>`;
 }
 
 /**

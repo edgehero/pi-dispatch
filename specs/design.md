@@ -22672,6 +22672,12 @@ read the row as invalid).
   confirm the console answers tells the card instead of reloading the page. Rejected: the AI SDK's React parts (a
   framework for one page); a hand-written stream reader (it would assemble tool and reasoning parts by its own rules);
   the AI SDK's tool approval (the write must run in the person's session, not the resident's).
+- **The dock on every page** (LANDED 2026-12-04, `INT-CONSOLE-CHAT-API` The dock). Drawn only where a fleet chat is
+  declared, so a console with none changes nothing on any page. The person's mode is kept in a cookie that names them,
+  read as the page is drawn, so a page is drawn in its mode and nothing moves after it loads. Rejected: a Valkey key per
+  person read by every page (a read on every page of every operator for a look), and the browser's storage read after
+  load (the dock would open and close as each page loads). The dock is the shell's aside, beside `<main>` in the page's
+  grid, never a panel, so no page's panels or reads change.
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
@@ -22955,6 +22961,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the dock) | **`DES-FLEET-CHAT` AMENDED**: the dock on every page (drawn only where declared, its mode in a cookie naming the person, the shell's aside). |
 | 2026-12-04 (#1191, the chat page) | **`DES-FLEET-CHAT` AMENDED**: the page (the AI SDK's chat state in a bundle the console serves, one module of values for both renderers, kept nodes and remembered cards, the console's own ask for a proposal). |
 | 2026-12-04 (#1191, the console's chat API) | **`DES-FLEET-CHAT` AMENDED**: the console's side (the fleet chat's own role reaching its two routes alone, the outside-text rule judged by the console, proposals confirmed in the person's session, answers polled by the console's held client and kept by the console, key-shaped messages held back). |
 | 2026-12-04 (#1191, the worker) | **`DES-FLEET-CHAT` AMENDED**: the worker's side (the relay on the console's host, the token made after the run and held by the worker, kept until the console learns its role, the stderr split). Rejected: handing the token to the container. **`DES-RESIDENT-SUPERVISOR` AMENDED**, its seams: `chat`, attached once the fleet chat's container runs, its token withdrawn at the head of that slot's stops only (`isChat`). **Code evidence**: worker/src/resident-supervisor.mjs -> makeResidentSupervisor (isChat, withdrawFirst, the attach after the run); worker/src/start.mjs -> residentPreStart (`console-not-local`), the supervisor's `chat`. |

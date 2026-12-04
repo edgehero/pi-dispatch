@@ -10959,9 +10959,9 @@ instead of drifting.
   withdrawn by its worker, the relay through Valkey, and the start refused off the console's host. LANDED 2026-12-04:
   the console's chat API (`INT-CONSOLE-CHAT-API`): the fleet chat's own sign-in and routes, a person's message and its
   streamed answer, conversations per person, and the console's marks and outside-text rule on every tool call. LANDED
-  2026-12-04: its page, `/chat` (the FleetChat, FleetChatConfirm, FleetChatStates and FleetChatEngine cards' ledgers).
-  The rest lands in its own pull requests, each amending this entry: the chat docked on every page and over it (the
-  FleetChatSidebar and FleetChatOverlay cards), and a subscription sign-in for its entry. The cards are
+  2026-12-04: its page, `/chat` (the FleetChat, FleetChatConfirm, FleetChatStates and FleetChatEngine cards' ledgers),
+  and the chat docked on every page and over it (the FleetChatSidebar and FleetChatOverlay cards). The rest lands in
+  its own pull request, amending this entry: a subscription sign-in for its entry. The cards are
   `design/system/components/FleetChat`, `FleetChatSidebar`, `FleetChatOverlay`, `FleetChatEngine`, `FleetChatConfirm`
   and `FleetChatStates`, each Proposed until its part lands.
 - **Purpose**: one chat in the console where an operator talks to pi-dispatch itself: "why did gh-4f21 park?", "pause
@@ -11003,6 +11003,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the dock) | **`REQ-FLEET-CHAT` AMENDED**, its status: the chat docked on every page and over it landed. |
 | 2026-12-04 (#1191, the chat page) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the page landed. |
 | 2026-12-04 (#1191, the console's chat API) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the console's chat API landed (the fleet chat's own sign-in and routes, a person's message and its streamed answer, conversations per person, the marks and the outside-text rule on every tool call). |
 | 2026-12-04 (#1191, the worker) | **`REQ-FLEET-CHAT` AMENDED**, its status: the console side of a resident landed (the `console` entry, its token, the relay, `console-not-local`). **`REQ-RESIDENT-SERVICES` UNCHANGED, checked** (the fleet chat is one more resident under its rules; its entry rule is `INT-RESIDENTS-BLOCK`'s). **Code evidence**: worker/src/fleet-chat-relay.mjs; worker/src/residents.mjs; worker/src/resident-container.mjs; worker/src/console-tokens.mjs. |

@@ -3104,6 +3104,51 @@ ${FIT_JS}
   }
   var historyUi = null;
   function legacyHistory() { return (${historyBrowser.toString()})({ document: document, location: location, history: history, fetch: typeof fetch === "function" ? fetch : null, render: function (markup) { swapPanel(document.getElementById("p-timeline"), markup); }, zooms: ${JSON.stringify(TIMELINE_ZOOMS)}, time: (${timelineLocalTime.toString()}), localTimes: localTimes, personHeader: PERSON_HEADER, person: pagePerson, onAuth: function () { probe(); } }); }
+  // Issue #1191: the fleet chat docked on every page (chat-dock.mjs): its mode on the page's class and the dock, kept in
+  // a cookie that names this person (read by the server as it draws the next page), and its script loaded once the dock
+  // is open. Escape over the page returns an overlay to the sidebar; the top bar's button opens and closes it.
+  var chatDock = document.getElementById("fc-dock");
+  if (chatDock) {
+    var dockPage = chatDock.parentElement;
+    var dockStarted = false;
+    var startDock = function () {
+      if (dockStarted) return;
+      dockStarted = true;
+      var said = function (words) { var body = chatDock.querySelector("[data-chat-dock-body]"); if (body) { var p = document.createElement("p"); p.className = "fc-note"; p.textContent = words; body.replaceChildren(p); } };
+      var go = function () {
+        try { window.piDispatchChatDock({ dock: chatDock, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
+        catch (e) { said("The fleet chat could not start in this browser; reload the page."); }
+      };
+      if (typeof window.piDispatchChatDock === "function") return go();
+      var dockJs = document.createElement("script"); dockJs.src = "/static/chat.js";
+      dockJs.onload = go;
+      dockJs.onerror = function () { said("The fleet chat's script could not load; reload the page."); };
+      document.head.appendChild(dockJs);
+    };
+    var dockMode = function (mode) {
+      ["open", "overlay", "closed"].forEach(function (m) { if (dockPage && dockPage.classList) dockPage.classList.toggle("page--chat-" + m, m === mode); });
+      chatDock.setAttribute("data-mode", mode);
+      var pressed = chatDock.querySelectorAll("button[data-chat-mode]");
+      for (var i = 0; i < pressed.length; i++) if (pressed[i].hasAttribute("aria-pressed")) pressed[i].setAttribute("aria-pressed", pressed[i].getAttribute("data-chat-mode") === mode ? "true" : "false");
+      var toggle = document.querySelector("[data-chat-dock-toggle]");
+      if (toggle) toggle.setAttribute("aria-expanded", mode === "closed" ? "false" : "true");
+      if (typeof pageName === "string" && pageName !== "") { try { document.cookie = "pd_chat_dock=" + encodeURIComponent(pageName + ":" + mode) + "; Path=/; SameSite=Strict; Max-Age=31536000"; } catch (e) { /* the mode holds for this page only */ } }
+      if (mode !== "closed") startDock();
+    };
+    document.addEventListener("click", function (e) {
+      var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-chat-mode], [data-chat-dock-toggle]") : null;
+      if (!t) return;
+      if (t.hasAttribute("data-chat-dock-toggle")) {
+        e.preventDefault();
+        return dockMode(chatDock.getAttribute("data-mode") === "closed" ? "open" : "closed");
+      }
+      dockMode(t.getAttribute("data-chat-mode"));
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e && e.key === "Escape" && chatDock.getAttribute("data-mode") === "overlay") dockMode("open");
+    });
+    if (chatDock.getAttribute("data-mode") !== "closed") startDock();
+  }
   // Issue #1191: the fleet chat's page loads its own script, the AI SDK's chat state over the console's chat routes.
   if (page === "chat") {
     var chatPanel = document.querySelector("#p-chat [data-chat-seed]");

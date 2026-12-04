@@ -62,7 +62,7 @@ function fakeChat() {
   };
 }
 
-async function start({ chat = fakeChat() } = {}) {
+async function start({ chat = fakeChat(), residents = null } = {}) {
   const file = {
     version: 1,
     generation: 0,
@@ -88,17 +88,17 @@ async function start({ chat = fakeChat() } = {}) {
     findToken,
     findWorkerToken,
     consumeLoginCode: () => ({ refusal: "unknown" }),
-    actionDeps: { paths: { logsDir: "/tmp/none" }, env: {} },
+    actionDeps: { paths: { logsDir: "/tmp/none" }, env: {}, ...(residents ? { residents } : {}) },
     pageDeps: { fleet: { snapshot: async () => ({}) } },
     chat,
   });
   servers.push(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const host = `127.0.0.1:${server.address().port}`;
-  const send = (method, path, { cookie = null, body = null } = {}) =>
+  const send = (method, path, { cookie = null, body = null, extraCookie = "" } = {}) =>
     new Promise((resolve, reject) => {
       const data = body === null ? null : JSON.stringify(body);
-      const headers = { host, origin: `http://${host}`, ...(data !== null ? { "content-type": "application/json", "content-length": String(Buffer.byteLength(data)) } : {}), ...(cookie ? { cookie } : {}) };
+      const headers = { host, origin: `http://${host}`, ...(data !== null ? { "content-type": "application/json", "content-length": String(Buffer.byteLength(data)) } : {}), ...(cookie ? { cookie: `${cookie}${extraCookie}` } : {}) };
       const req = request({ host: "127.0.0.1", port: server.address().port, method, path, headers, setHost: false }, (res) => {
         const chunks = [];
         res.on("data", (c) => chunks.push(c));
@@ -288,4 +288,24 @@ test("a card's ask names one of the person's own conversations, or nothing is pr
   assert.match(theirs.text, /no conversation of yours has that id, so it cannot have asked/);
   const mine = await ask("c0000000001");
   assert.doesNotMatch(mine.text, /no conversation of yours has that id/, "the person's own conversation goes on to the action's own preview");
+});
+
+test("the dock's state route answers an operator the fleet chat's state; a viewer is refused (#1191)", async () => {
+  const c = await start();
+  const op = await c.login(OP);
+  const r = await c.send("GET", "/api/chat/state", { cookie: op });
+  assert.deepEqual([r.status, JSON.parse(r.text)], [200, { state: { running: true, state: "running" } }]);
+  assert.equal((await c.send("GET", "/api/chat/state", { cookie: await c.login(VIEW) })).status, 403);
+});
+
+test("a page drawn by the server carries the fleet chat for an operator where one is declared, in the mode this person's cookie keeps (#1191)", async () => {
+  const residents = { block: () => ({ entries: { "fleet-chat": { console: true, side: "model" } } }), read: async () => ({ residents: [] }) };
+  const c = await start({ residents });
+  const op = await c.login(OP);
+  const page = await c.send("GET", "/chat", { cookie: op });
+  assert.equal(page.status, 200, page.text.slice(0, 200));
+  assert.match(page.text, /class="roundbtn top__chat"[^>]*aria-current="page"/, "the button, current on the chat page");
+  const plain = await start({ residents: { block: () => ({ entries: {} }) } });
+  const op2 = await plain.login(OP);
+  assert.doesNotMatch((await plain.send("GET", "/chat", { cookie: op2 })).text, /top__chat/, "none declared: no button");
 });

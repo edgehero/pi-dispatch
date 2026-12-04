@@ -152,6 +152,7 @@ import { checkTimelineBrowser } from "./console-timeline-browser.mjs";
 import { frozenDateSource, openChrome } from "../../launch/chrome-pipe.mjs";
 import { TIMELINE_SCRIPT, TIMELINE_CSS } from "../../admin/src/console/timeline-assets.generated.mjs";
 import { CHAT_SCRIPT } from "../../admin/src/console/chat-assets.generated.mjs";
+import { CHAT_CONV } from "../../admin/test/helpers/chat-goldens.mjs";
 import { artifactFrameHeaders } from "../../admin/src/console/artifact-api.mjs";
 
 // What `/api/artifact` answers here (issue #920): a run's kept image, drawn by the Artifacts card at the thumbnail's own
@@ -2139,6 +2140,11 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			res.writeHead(200, { "content-type": `${type}; charset=utf-8` }).end(body);
 		} else if (path === "/static/console.js") {
 			res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }).end(script);
+		} else if (path === "/api/chat/state" || path === "/api/chat/conversations" || path === "/api/chat/conversation") {
+			// Issue #1191: the dock's reads on a page drawn with the fleet chat docked: running, and the goldens' conversation,
+			// so the dock is measured holding one.
+			const body = path === "/api/chat/state" ? { state: { running: true, state: "running", name: "fleet-chat" } } : path === "/api/chat/conversations" ? { conversations: [{ id: CHAT_CONV.id, title: CHAT_CONV.title, at: 0, outsideSince: CHAT_CONV.outsideSince }] } : { conversation: CHAT_CONV };
+			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
 		} else if (path === "/static/chat.js") {
 			// Issue #1191: the fleet chat's bundle, which the chat page's script loads and starts from its seed; it asks for
 			// nothing until a person sends a message.
