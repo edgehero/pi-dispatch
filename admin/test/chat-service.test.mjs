@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, test } from "node:test";
-import { CHAT_HELD_KEY, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
+import { CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
 
@@ -44,7 +44,7 @@ const person = () => {
 };
 const RUNNING = async () => ({ running: true, state: "running", name: "fleet-chat" });
 
-async function service({ fleetChat = RUNNING, reads = {}, execute = async () => ({ applied: true }), readOnly = false } = {}) {
+async function service({ fleetChat = RUNNING, reads = {}, execute = async () => ({ applied: true }), readOnly = false, lifecycleFeed = null } = {}) {
   const r = await client();
   const executed = [];
   const deps = {
@@ -55,6 +55,7 @@ async function service({ fleetChat = RUNNING, reads = {}, execute = async () => 
     audit: { append() {} },
     fleet: { snapshot: async () => ({ active: [], held: { rows: [] } }) },
     readOnly: () => readOnly,
+    ...(lifecycleFeed ? { lifecycleFeed } : {}),
   };
   const chat = makeChatService({ redis: r, fleetChat, deps, skill: () => "# operate", execute: async (...args) => (executed.push(args), execute(...args)) });
   return { chat, executed, r };
@@ -65,6 +66,12 @@ test("a person's message: turn and conversation made, chat:turn and chat:in writ
   const who = person();
   const held = await chat.startTurn({ person: who, text: "my key is sk-ant-abcdefghijklmnopqrstuvwx please use it" });
   assert.deepEqual([held.refusal, held.state], [CHAT_HELD_KEY, "held"]);
+  // A question that names a scheme or a clone address is not a key.
+  for (const text of ["the forge said bearer authentication failed, why?", "clone of ssh://git@github.com/a/b fails"]) {
+    const asked = await chat.startTurn({ person: who, text });
+    assert.equal(asked.refusal, undefined, text);
+    turns.push(asked.turn);
+  }
   const started = await chat.startTurn({ person: who, text: "why did gh-4f21 park?" });
   turns.push(started.turn);
   assert.match(started.turn, /^t[0-9a-f]{20}$/);
@@ -74,7 +81,8 @@ test("a person's message: turn and conversation made, chat:turn and chat:in writ
   assert.deepEqual([last.t, last.turn, last.conv, last.person, last.text], ["turn", started.turn, started.conv, who, "why did gh-4f21 park?"]);
   assert.ok(!inbox.some(([, f]) => f.join(" ").includes("sk-ant-")), "the held message never reached chat:in");
   const convs = await chat.conversations(who);
-  assert.deepEqual(convs.map((c) => [c.id, c.title]), [[started.conv, "why did gh-4f21 park?"]]);
+  assert.deepEqual(convs[0].title, "why did gh-4f21 park?");
+  assert.equal(convs[0].id, started.conv);
   // A conversation that is not the person's is refused; the next message joins theirs.
   assert.equal((await chat.startTurn({ person: person(), conv: started.conv, text: "x" })).status, 404);
   const second = await chat.startTurn({ person: who, conv: started.conv, text: "and now?" });
@@ -131,6 +139,9 @@ test("the fleet chat's tools: a read as an operator reads, outside text labelled
   // A tool that is not one, and a turn that is over.
   assert.match((await chat.tool({ turn: t.turn, call: "c6", tool: "dispatch_secret_set", input: {} })).error, /not one of the fleet chat's tools/);
   assert.match((await chat.tool({ turn: "tnosuchturn0000", call: "c7", tool: "dispatch_status", input: {} })).error, /that turn is over/);
+  // A write's input past what its tool offers is refused before anything is judged.
+  assert.match((await chat.tool({ turn: t.turn, call: "c9", tool: "dispatch_cancel", input: { allHeld: true } })).error, /allHeld is not one of this tool's inputs/);
+  assert.equal(executed.length, 1);
   // Stopped: no more tool calls for it.
   unwatch();
   assert.deepEqual(await chat.stopTurn({ person: who, turn: t.turn }), { ok: true });
@@ -152,6 +163,18 @@ test("the setup: instructions that keep outside text as data, the operate skill,
   assert.match(readOperateSkill() ?? "", /dispatch_/, "the shipped skill is read beside the code");
   assert.equal(holdsOutsideText({ jobId: "x", outcome: "ok" }), false);
   assert.equal(holdsOutsideText({ jobId: "x", question: "anything" }), true);
+  // Only text in a withheld field marks: an empty list, names, counts and state words never do.
+  assert.equal(holdsOutsideText({ residents: [] }), false);
+  assert.equal(holdsOutsideText({ residents: [{ name: "labeler", paused: null, status: { state: "running", reason: null, host: "mini1", credentials: ["ANTHROPIC_API_KEY"], restarts: 0 }, lease: { generation: 3, host: "mini1" }, segments: [{ number: 2, reason: "segment-end" }] }], unreadable: null }), false);
+  assert.equal(holdsOutsideText({ queue: { paused: false, counts: { waiting: 2 }, workers: ["mini1"] }, budget: { spentMicros: 1 } }), false);
+  assert.equal(holdsOutsideText({ runs: [{ jobId: "gh-1", title: "Fix the login page" }] }), true, "an issue's title is text from outside");
+  assert.equal(holdsOutsideText({ runs: [{ jobId: "gh-1", title: "" }] }), false, "an empty field holds nothing");
+  // The input a tool offers, and no more: a write's console action reads fields its tool does not offer.
+  const cancel = CHAT_TOOLS.find((t) => t.name === "dispatch_cancel").input;
+  assert.match(inputRefusal(cancel, { allHeld: true }), /allHeld is not one of this tool's inputs/);
+  assert.match(inputRefusal(cancel, {}), /jobId is required/);
+  assert.equal(inputRefusal(cancel, { jobId: "gh-1" }), null);
+  assert.match(inputRefusal(CHAT_TOOLS.find((t) => t.name === "dispatch_runs").input, { limit: 500 }), /from 1 to 50/);
 });
 
 test("the fleet chat's state for the console: none declared, paused, quiet, the kill switch, a spent hold, running (#1191)", async () => {
@@ -165,4 +188,25 @@ test("the fleet chat's state for the console: none declared, paused, quiet, the 
   assert.equal((await state({ state: "paused", reason: "kill-switch", at })).state, "fleet-paused");
   assert.equal((await state({ state: "running", reason: "hold-spent", at })).state, "spent");
   assert.deepEqual(await state({ state: "running", reason: null, at }), { running: true, state: "running", name: "fleet-chat" });
+});
+
+test("past the newest fifty conversations, the oldest go with their keys; an ended turn takes no tool call; the console's own lifecycle feed is used for a write (#1191)", { skip }, async () => {
+  const feed = { tag: "console feed" };
+  const { chat, r, executed } = await service({ lifecycleFeed: feed });
+  const who = person();
+  const first = await chat.startTurn({ person: who, text: "the first" });
+  turns.push(first.turn);
+  for (let i = 0; i < CHAT_CONVS_MAX; i++) turns.push((await chat.startTurn({ person: who, text: `number ${i}` })).turn);
+  const convs = await chat.conversations(who);
+  assert.equal(convs.length, CHAT_CONVS_MAX);
+  assert.ok(!convs.some((c) => c.id === first.conv), "the oldest left the list");
+  assert.equal(await r.exists(`${CHAT_META_PREFIX}${who}:${first.conv}`, `${CHAT_MSGS_PREFIX}${who}:${first.conv}`), 0, "and its keys with it");
+  const t = await chat.startTurn({ person: who, text: "pause labeler" });
+  turns.push(t.turn);
+  const unwatch = chat.watch(t.turn);
+  await chat.tool({ turn: t.turn, call: "c1", tool: "dispatch_resident_pause", input: { name: "labeler" } });
+  assert.equal(executed.at(-1)[3].lifecycleFeed, feed);
+  await chat.endTurn(t.turn);
+  assert.match((await chat.tool({ turn: t.turn, call: "c2", tool: "dispatch_status", input: {} })).error, /that turn is over/);
+  unwatch();
 });

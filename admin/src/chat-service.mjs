@@ -25,9 +25,9 @@ import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { TOKEN_NAME_RE } from "@edgehero/pi-dispatch/console-tokens";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
-import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
+import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
 import { ACTION_AGENT_POLICIES } from "./action-policy.mjs";
-import { agentReadProjection } from "./agent-read.mjs";
+import { AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
 import { executeToolAction, toolActionRequest, TOOL_ACTIONS } from "./tool-actions.mjs";
 
 export const CHAT_TEXT_MAX = 16 * 1024;
@@ -62,13 +62,42 @@ const readJson = (text) => {
   }
 };
 
-/** Whether `value` holds text the agent copy withholds: its operator form and its agent form differ. */
+/**
+ * Whether `value` holds text the agent copy withholds: a field of `AGENT_READ_PRIVATE_FIELDS` (a run's text, a title, a
+ * question, a body, a file, a transcript) with something in it, at any depth. Only those fields: a count, a state word,
+ * a list of names or a key the agent copy merely does not name is no text from outside. Too deep or too wide to walk
+ * is taken as holding some.
+ */
 export function holdsOutsideText(value) {
-  try {
-    return JSON.stringify(agentReadProjection(value)) !== JSON.stringify(value);
-  } catch {
-    return true;
+  let seen = 0;
+  const filled = (v) => (typeof v === "string" ? v !== "" : Array.isArray(v) ? v.length > 0 : v !== null && typeof v === "object" ? Object.keys(v).length > 0 : false);
+  const walk = (v, depth) => {
+    if (depth > 24 || ++seen > 200_000) return true;
+    if (Array.isArray(v)) return v.some((x) => walk(x, depth + 1));
+    if (v === null || typeof v !== "object") return false;
+    return Object.entries(v).some(([k, x]) => (AGENT_READ_PRIVATE_FIELDS.has(k) && filled(x)) || walk(x, depth + 1));
+  };
+  return walk(value, 0);
+}
+
+/**
+ * Why `input` is not one `schema` takes, or null: the subset of JSON Schema the fleet chat's tools use (an object of
+ * named string and integer properties, `required`, `minimum`, `maximum`, no other property). The runner checks a model's
+ * input against the same schema; the console checks again, since a write's console action reads more fields than its
+ * tool offers.
+ */
+export function inputRefusal(schema, input) {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return "a tool's input is an object";
+  const props = schema?.properties ?? {};
+  for (const key of Object.keys(input)) if (!Object.hasOwn(props, key)) return `${key.slice(0, 40)} is not one of this tool's inputs`;
+  for (const key of schema?.required ?? []) if (input[key] === undefined) return `${key} is required`;
+  for (const [key, spec] of Object.entries(props)) {
+    const v = input[key];
+    if (v === undefined) continue;
+    if (spec.type === "string" && (typeof v !== "string" || v.length > 512)) return `${key} is text of at most 512 characters`;
+    if (spec.type === "integer" && !(Number.isSafeInteger(v) && (spec.minimum === undefined || v >= spec.minimum) && (spec.maximum === undefined || v <= spec.maximum))) return `${key} is a whole number${spec.minimum !== undefined ? ` from ${spec.minimum}` : ""}${spec.maximum !== undefined ? ` to ${spec.maximum}` : ""}`;
   }
+  return null;
 }
 
 /**
@@ -95,7 +124,6 @@ export const CHAT_TOOLS = Object.freeze([
  * `execute` (`executeToolAction`, a seam), `now`, `random`.
  */
 export function makeChatService({ redis, fleetChat, deps, skill = () => null, execute = executeToolAction, tools = CHAT_TOOLS, now = () => Date.now(), random = randomBytes, log = () => {} }) {
-  const redactor = makeRedactor();
   // The turns whose answer a person's page has open now (this console's own streams): a write in any other waits.
   const watched = new Map();
   const newId = (prefix) => `${prefix}${random(10).toString("hex")}`;
@@ -105,7 +133,12 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
   const touch = async (person, conv) => {
     const t = now();
     await redis.zadd(convsKey(person), String(t), conv);
-    await redis.zremrangebyrank(convsKey(person), 0, -(CHAT_CONVS_MAX + 1));
+    // Past the newest 50: the ids and their keys go together, so nothing is kept that no page can reach.
+    const over = (await redis.zrange(convsKey(person), 0, -(CHAT_CONVS_MAX + 1))) ?? [];
+    if (over.length > 0) {
+      await redis.zrem(convsKey(person), ...over);
+      await redis.del(...over.flatMap((c) => [metaKey(person, c), msgsKey(person, c)]));
+    }
     for (const key of [convsKey(person), metaKey(person, conv), msgsKey(person, conv)]) await redis.pexpire(key, CHAT_KEEP_MS);
   };
   const push = async (person, conv, message) => {
@@ -137,7 +170,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       if (!PERSON_RE.test(person ?? "")) return { refusal: "the signed-in name is not one a conversation can be kept under", status: 400 };
       if (typeof text !== "string" || text.trim() === "") return { refusal: "write a message first", status: 400 };
       if (text.length > CHAT_TEXT_MAX) return { refusal: `a message is at most ${CHAT_TEXT_MAX / 1024} KiB`, status: 413 };
-      if (redactor(text) !== text) return { refusal: CHAT_HELD_KEY, status: 400, state: "held" };
+      if (holdsTokenShape(text)) return { refusal: CHAT_HELD_KEY, status: 400, state: "held" };
       const chat = await fleetChat();
       if (!chat.running) return { refusal: chat.sentence ?? "the fleet chat is not running", status: 503, state: chat.state ?? "stopped" };
       let id = conv;
@@ -153,6 +186,12 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       await touch(person, id);
       await redis.xadd(CHAT_IN_KEY, "MAXLEN", "~", "1000", "*", "t", "turn", "turn", turn, "conv", id, "person", person, "text", text);
       return { turn, conv: id };
+    },
+    /** The fleet chat's state now (`fleetChatState`). */
+    state: () => fleetChat(),
+    /** A turn's answer ended (done or failed): no tool call is taken for it after this. */
+    async endTurn(turn) {
+      if (typeof turn === "string" && CHAT_ID_RE.test(turn)) await redis.del(`${CHAT_TURN_PREFIX}${turn}`);
     },
     /** Stop a turn of the person's own. */
     async stopTurn({ person, turn }) {
@@ -212,6 +251,8 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       if (row === null) return { ok: false, error: "that turn is over, so no tool runs for it" };
       const spec = tools.find((t) => t.name === name);
       if (!spec) return { ok: false, error: `${String(name).slice(0, 64)} is not one of the fleet chat's tools` };
+      const refused = inputRefusal(spec.input, input ?? {});
+      if (refused) return { ok: false, error: `${spec.name}: ${refused}` };
       const { person, conv } = row;
       const meta = (await redis.hgetall(metaKey(person, conv))) ?? {};
       if (spec.kind === "read") {
@@ -242,7 +283,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       }
       if (deps.readOnly?.()) return { ok: false, error: "this console takes no changes (read-only)" };
       try {
-        const result = await execute(name, input ?? {}, {}, { paths: deps.paths, env: deps.env, grantsEnv: deps.env, granted: true, actor: { name: "fleet-chat", role: "agent", session: null }, audit: deps.audit, fleet: deps.fleet, residents: deps.residents, ...(deps.pins ? { pins: deps.pins } : {}), asked: `fleet-chat:${conv}`, forPerson: person });
+        const result = await execute(name, input ?? {}, {}, { paths: deps.paths, env: deps.env, grantsEnv: deps.env, granted: true, actor: { name: "fleet-chat", role: "agent", session: null }, audit: deps.audit, fleet: deps.fleet, residents: deps.residents, ...(deps.pins ? { pins: deps.pins } : {}), ...(deps.lifecycleFeed ? { lifecycleFeed: deps.lifecycleFeed } : {}), asked: `fleet-chat:${conv}`, forPerson: person });
         return { ok: true, value: { kind: "done", action: request.action, result } };
       } catch (error) {
         log("fleet_chat_tool_refused", { action: request.action });

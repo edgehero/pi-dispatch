@@ -210,3 +210,10 @@ test("issue #1106: a cut text loses the start of a held value at its end, in eac
 	assert.equal(redactCutEnd("key o", ["opaque!"]), "key o", "a value under the floor is no secret anywhere");
 	assert.equal(redactCutEnd("key o", []), "key o");
 });
+
+test("holdsTokenShape: a pasted key or token, and nothing the redactor's other rules take (issue #1191)", async () => {
+	const { holdsTokenShape } = await import("../src/redact-secrets.mjs");
+	for (const text of ["use sk-ant-abcdefghijklmnopqrstuvwx", "ghp_abcdefghijklmnop1234", "pdc_abcdefghijklmnopqrstu", "AKIAABCDEFGHIJKLMNOP"]) assert.equal(holdsTokenShape(text), true, text);
+	for (const text of ["the forge said bearer authentication failed, why?", "clone of ssh://git@github.com/a/b fails", "Authorization: Basic is what it wants", "sk-learn and ghp_test", "the task-abcdefghijklmnopqrstu id", ""]) assert.equal(holdsTokenShape(text), false, text);
+	assert.equal(holdsTokenShape("ghp_abcdefghijklmnop1234"), true, "asked twice, the same answer: no shape keeps a position");
+});

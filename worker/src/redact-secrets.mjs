@@ -58,6 +58,17 @@ const TOKEN_SHAPES = [
 	/(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![0-9A-Z])/g,
 ];
 
+/**
+ * Whether `text` holds one of the token shapes above, and only those: a key or a token a person pasted (issue #1191, the
+ * fleet chat holds such a message back). The redactor's other rules (an `Authorization` header, a bare `Bearer`, a URL's
+ * userinfo) are not asked, since a person's question names them ("bearer authentication failed", "ssh://git@host").
+ * `search` starts each shape at 0 and leaves its `lastIndex` as it was.
+ */
+export function holdsTokenShape(text) {
+	const value = String(text ?? "");
+	return TOKEN_SHAPES.some((shape) => value.search(shape) !== -1);
+}
+
 /** `Authorization: <scheme> <credential>`, any case, quoted or not; the scheme is kept. */
 const AUTHORIZATION_HEADER = /(authorization["']?\s*[:=]\s*["']?)([A-Za-z][A-Za-z0-9_-]*)(\s+["']?)([^\s"',;]+)/gi;
 /** An `Authorization` header with no scheme: the whole value is the credential (`Authorization: <credential>`). */

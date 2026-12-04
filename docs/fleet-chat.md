@@ -72,7 +72,8 @@ The console answers the fleet chat and the people who talk to it on routes of it
 - **A person's message** (`POST /api/chat`, operators only) goes to the fleet chat through Valkey, and its answer comes
   back as it is written. A message that looks like it carries a key or a token is held back and never sent: use the key
   form on Connections. While the fleet chat does not run, the message is refused with why (none declared, paused, the
-  fleet paused, its day hold spent, its worker quiet).
+  fleet paused, its day hold spent, its worker quiet). An answer that cannot finish is stopped and says why: nothing
+  took the message within 30 seconds, the fleet chat stopped, ten minutes passed, or you were signed out.
 - **Conversations** are each person's own, kept in Valkey: the newest 50, each with its newest 200 messages, 90 days
   after their last use ([backup](backup.md)).
 - **What a tool may do** is the console's decision, by the marks every agent's write already has:
