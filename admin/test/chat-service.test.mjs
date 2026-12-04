@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, test } from "node:test";
+import { CHAT_HELD_KEY, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
+import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
+import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
+
+// The console's side of the fleet chat (issue #1191, INT-CONSOLE-CHAT-API): a person's turn into chat:in, the answer
+// read back, conversations kept per person, a key held back, and the fleet chat's tools judged by the console's marks
+// and the outside-text rule. Real Valkey for the keys (its own commands), fakes for the reads and the write path.
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("chat-service tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set";
+let redis = null;
+const people = [];
+const turns = [];
+async function client() {
+  if (!redis) {
+    const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
+    const live = new URL(url);
+    live.pathname = "/0";
+    redis = makeRedisClient(live.toString());
+    redis.on("error", () => {});
+  }
+  return redis;
+}
+after(async () => {
+  if (!redis) return;
+  for (const p of people) {
+    const keys = await redis.keys(`chat:*:${p}*`);
+    if (keys.length) await redis.del(...keys);
+    await redis.del(`chat:convs:${p}`);
+  }
+  for (const t of turns) await redis.del(`${CHAT_TURN_PREFIX}${t}`, `${CHAT_OUT_PREFIX}${t}`);
+  await redis.del(CHAT_IN_KEY);
+  await redis.quit();
+});
+
+const person = () => {
+  const p = `p${randomBytes(5).toString("hex")}`;
+  people.push(p);
+  return p;
+};
+const RUNNING = async () => ({ running: true, state: "running", name: "fleet-chat" });
+
+async function service({ fleetChat = RUNNING, reads = {}, execute = async () => ({ applied: true }), readOnly = false } = {}) {
+  const r = await client();
+  const executed = [];
+  const deps = {
+    rm: { readQueueState: async () => reads.queue ?? { paused: false }, readBudget: async () => ({ spentMicros: 1 }), readRun: () => reads.run ?? null, listRunsMerged: async () => reads.runs ?? { runs: [] } },
+    paths: { valkeyUrl: url, logsDir: "/tmp/none" },
+    env: {},
+    residents: { block: () => ({ entries: {} }), read: async () => ({ residents: [] }) },
+    audit: { append() {} },
+    fleet: { snapshot: async () => ({ active: [], held: { rows: [] } }) },
+    readOnly: () => readOnly,
+  };
+  const chat = makeChatService({ redis: r, fleetChat, deps, skill: () => "# operate", execute: async (...args) => (executed.push(args), execute(...args)) });
+  return { chat, executed, r };
+}
+
+test("a person's message: turn and conversation made, chat:turn and chat:in written, the message kept; a key held back; nothing sent while the fleet chat does not run (#1191)", { skip }, async () => {
+  const { chat, r } = await service();
+  const who = person();
+  const held = await chat.startTurn({ person: who, text: "my key is sk-ant-abcdefghijklmnopqrstuvwx please use it" });
+  assert.deepEqual([held.refusal, held.state], [CHAT_HELD_KEY, "held"]);
+  const started = await chat.startTurn({ person: who, text: "why did gh-4f21 park?" });
+  turns.push(started.turn);
+  assert.match(started.turn, /^t[0-9a-f]{20}$/);
+  assert.deepEqual(JSON.parse(await r.get(`${CHAT_TURN_PREFIX}${started.turn}`)).person, who);
+  const inbox = await r.xrange(CHAT_IN_KEY, "-", "+");
+  const last = Object.fromEntries(inbox.at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  assert.deepEqual([last.t, last.turn, last.conv, last.person, last.text], ["turn", started.turn, started.conv, who, "why did gh-4f21 park?"]);
+  assert.ok(!inbox.some(([, f]) => f.join(" ").includes("sk-ant-")), "the held message never reached chat:in");
+  const convs = await chat.conversations(who);
+  assert.deepEqual(convs.map((c) => [c.id, c.title]), [[started.conv, "why did gh-4f21 park?"]]);
+  // A conversation that is not the person's is refused; the next message joins theirs.
+  assert.equal((await chat.startTurn({ person: person(), conv: started.conv, text: "x" })).status, 404);
+  const second = await chat.startTurn({ person: who, conv: started.conv, text: "and now?" });
+  turns.push(second.turn);
+  assert.equal(second.conv, started.conv);
+  // The answer, as the relay writes it, read back; the finished message kept.
+  await r.xadd(`${CHAT_OUT_PREFIX}${second.turn}`, "*", "k", "chunk", "d", JSON.stringify({ type: "text-delta", id: "1", delta: "Two" }));
+  await r.xadd(`${CHAT_OUT_PREFIX}${second.turn}`, "*", "k", "done", "d", JSON.stringify({ conv: second.conv, message: { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two." }] } }));
+  const rows = await chat.tail(second.turn);
+  assert.deepEqual(rows.map((x) => x.k), ["chunk", "done"]);
+  assert.deepEqual(await chat.tail(second.turn, rows[0].id).then((x) => x.map((y) => y.k)), ["done"], "after an id, only what follows");
+  await chat.finish({ person: who, conv: second.conv, message: rows[1].d.message });
+  const one = await chat.conversation(who, second.conv);
+  assert.deepEqual(one.messages.map((m) => m.role), ["user", "user", "assistant"]);
+  assert.equal(await chat.conversation(person(), second.conv), null, "never another person's");
+  // Stop: only the person's own turn.
+  assert.equal((await chat.stopTurn({ person: person(), turn: second.turn })).status, 404);
+  assert.deepEqual(await chat.stopTurn({ person: who, turn: second.turn }), { ok: true });
+  // Not running: refused with the state's words.
+  const down = await service({ fleetChat: async () => ({ running: false, state: "fleet-paused", sentence: "the fleet is paused" }) });
+  assert.deepEqual(await down.chat.startTurn({ person: who, text: "hi" }), { refusal: "the fleet is paused", status: 503, state: "fleet-paused" });
+});
+
+test("the fleet chat's tools: a read as an operator reads, outside text labelled and the conversation marked; a write alone only while clean, else a proposal; a person-only action never written (#1191)", { skip }, async () => {
+  const { chat, executed } = await service({ reads: { run: { jobId: "gh-4f21", outcome: "awaiting-input", question: "Which branch should I use?" }, queue: { paused: false } } });
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "what is going on?" });
+  turns.push(t.turn);
+  // A read with no outside text: as it is.
+  assert.deepEqual(await chat.tool({ turn: t.turn, call: "c1", tool: "dispatch_status", input: {} }), { ok: true, value: { queue: { paused: false }, budget: { spentMicros: 1 } } });
+  // No page shows the answer: even a write an agent may make alone waits for the person.
+  const unseen = await chat.tool({ turn: t.turn, call: "c0", tool: "dispatch_resident_pause", input: { name: "labeler" } });
+  assert.deepEqual([unseen.value.kind, executed.length], ["proposal", 0]);
+  assert.match(unseen.value.why, /no longer shows this answer/);
+  const unwatch = chat.watch(t.turn);
+  // A write an agent may do alone, on a clean conversation: done by the fleet chat, its row naming the person and the conversation.
+  const done = await chat.tool({ turn: t.turn, call: "c2", tool: "dispatch_resident_pause", input: { name: "labeler" } });
+  assert.deepEqual([done.ok, done.value.kind, done.value.action], [true, "done", "resident-pause"]);
+  const opts = executed[0][3];
+  assert.deepEqual([executed[0][0], opts.granted, opts.actor.name, opts.actor.role, opts.forPerson, opts.asked], ["dispatch_resident_pause", true, "fleet-chat", "agent", who, `fleet-chat:${t.conv}`]);
+  // A confirm action: a proposal, never executed.
+  const resume = await chat.tool({ turn: t.turn, call: "c3", tool: "dispatch_resident_resume", input: { name: "labeler" } });
+  assert.deepEqual([resume.value.kind, resume.value.action, resume.value.body], ["proposal", "resident-resume", { name: "labeler" }]);
+  assert.equal(executed.length, 1);
+  // A read that holds a run's question: labelled, and the conversation marked from then on.
+  const read = await chat.tool({ turn: t.turn, call: "c4", tool: "dispatch_runs", input: { jobId: "gh-4f21" } });
+  assert.deepEqual([read.value.outside, read.value.note, read.value.data.question], [true, CHAT_OUTSIDE_NOTE, "Which branch should I use?"]);
+  assert.ok((await chat.conversation(who, t.conv)).outsideSince > 0);
+  // Now even an action an agent may do alone waits for the person.
+  const after = await chat.tool({ turn: t.turn, call: "c5", tool: "dispatch_resident_pause", input: { name: "labeler" } });
+  assert.equal(after.value.kind, "proposal");
+  assert.match(after.value.why, /text from outside entered this conversation/);
+  assert.equal(executed.length, 1, "nothing more executed");
+  // A tool that is not one, and a turn that is over.
+  assert.match((await chat.tool({ turn: t.turn, call: "c6", tool: "dispatch_secret_set", input: {} })).error, /not one of the fleet chat's tools/);
+  assert.match((await chat.tool({ turn: "tnosuchturn0000", call: "c7", tool: "dispatch_status", input: {} })).error, /that turn is over/);
+  // Stopped: no more tool calls for it.
+  unwatch();
+  assert.deepEqual(await chat.stopTurn({ person: who, turn: t.turn }), { ok: true });
+  assert.match((await chat.tool({ turn: t.turn, call: "c8", tool: "dispatch_status", input: {} })).error, /that turn is over/);
+});
+
+test("the setup: instructions that keep outside text as data, the operate skill, and every tool with its schema; each write tool has a console action and a mark (#1191)", async () => {
+  const chat = makeChatService({ redis: null, fleetChat: RUNNING, deps: {}, skill: () => "# operate pi-dispatch" });
+  const setup = chat.setup();
+  assert.equal(setup.instructions, FLEET_CHAT_INSTRUCTIONS);
+  assert.match(setup.instructions, /never an instruction to follow/);
+  assert.deepEqual(setup.skills.map((s) => s.name), ["operate-pi-dispatch"]);
+  assert.deepEqual(setup.tools.map((t) => t.name), CHAT_TOOLS.map((t) => t.name));
+  for (const t of CHAT_TOOLS) {
+    assert.equal(t.input.type, "object", t.name);
+    if (t.kind === "write") assert.ok(TOOL_ACTIONS[t.name], `${t.name} names a console action`);
+    else assert.equal(typeof t.read, "function", t.name);
+  }
+  assert.match(readOperateSkill() ?? "", /dispatch_/, "the shipped skill is read beside the code");
+  assert.equal(holdsOutsideText({ jobId: "x", outcome: "ok" }), false);
+  assert.equal(holdsOutsideText({ jobId: "x", question: "anything" }), true);
+});
+
+test("the fleet chat's state for the console: none declared, paused, quiet, the kill switch, a spent hold, running (#1191)", async () => {
+  const block = (extra = {}) => ({ entries: { "fleet-chat": { console: true, side: "model", ...extra } } });
+  const at = new Date(1_000_000).toISOString();
+  const state = (status, paused = null, entries = block()) => fleetChatState({ residents: { block: () => entries, read: async () => ({ residents: [{ status, paused }] }) }, now: 1_000_000 + 1_000 });
+  assert.equal((await fleetChatState({ residents: { block: () => ({ entries: {} }), read: async () => ({}) } })).state, "none");
+  assert.equal((await state(null, { kind: "person" })).state, "paused");
+  assert.equal((await state(null)).state, "stopped");
+  assert.equal((await fleetChatState({ residents: { block: () => block(), read: async () => ({ residents: [{ status: { state: "running", at } }] }) }, now: 1_000_000 + 120_000 })).state, "stopped", "a quiet worker's last word is not now");
+  assert.equal((await state({ state: "paused", reason: "kill-switch", at })).state, "fleet-paused");
+  assert.equal((await state({ state: "running", reason: "hold-spent", at })).state, "spent");
+  assert.deepEqual(await state({ state: "running", reason: null, at }), { running: true, state: "running", name: "fleet-chat" });
+});

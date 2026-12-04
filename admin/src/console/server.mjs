@@ -92,6 +92,7 @@ import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
 import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "./guards.mjs";
+import { CHAT_ROUTES } from "./chat-api.mjs";
 import { applySecurityHeaders } from "./headers.mjs";
 import * as ui from "./kit.mjs";
 import { isLocalhostAddress, isLoopbackAddress } from "./listen.mjs";
@@ -595,7 +596,9 @@ async function postLogin(ctx) {
   const token = typeof ctx.body.token === "string" ? ctx.body.token : "";
   const file = tokensOr503(ctx);
   if (!file) return;
-  const entry = token === "" ? null : ctx.deps.findToken(file, token);
+  // Issue #1191: the fleet chat's token, a worker-written entry, is found where a person's never is, and signs in under
+  // its own role, which reaches the fleet chat's routes alone.
+  const entry = token === "" ? null : ctx.deps.findToken(file, token) ?? ctx.deps.findWorkerToken?.(file, token) ?? null;
   if (!entry) {
     // The row says that a sign-in failed and nothing about what was presented.
     ctx.record({ actor: ANONYMOUS, action: "login-failed", target: "/login", outcome: "refused", reason: "no token matched" });
@@ -1191,6 +1194,7 @@ export const ROUTES = Object.freeze([
   // Issue #882: a run's short link, the one route matched by its prefix (`lookupRoute`), never an exact path: the
   // repository and the number are the path itself. `/run` with `?id=` stays the run page's own exact route.
   { method: "GET", path: RUN_PATH_PREFIX, prefix: true, auth: "viewer", write: false, handler: getRunPath },
+  ...CHAT_ROUTES,
   { method: "GET", path: "/api/whoami", auth: "viewer", write: false, handler: (ctx) => sendJson(ctx.res, 200, { name: ctx.session.name, role: ctx.session.role, readOnly: Boolean(ctx.deps.config.readOnly) }) },
   { method: "GET", path: "/static/console.js", auth: "none", write: false, anyHost: true, handler: (ctx) => {
     ctx.res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
@@ -1611,6 +1615,9 @@ export function createConsoleServer({
   log = () => {},
   readTokens,
   findToken,
+  // Issue #1191: the fleet chat's own token (a worker-written entry) and the console's side of the fleet chat, or none.
+  findWorkerToken = null,
+  chat = null,
   keptTokens = realKeptTokens,
   consumeLoginCode,
   writePauseWindows,
@@ -1631,7 +1638,7 @@ export function createConsoleServer({
 }) {
   const limits = { ...SERVER_LIMITS, streamsTotal: STREAMS_TOTAL_MAX, streamsOperatorReserve: STREAMS_OPERATOR_RESERVE, ...limitsOverride };
   const refusalRows = makeLoginLimiter({ now, perMinute: REFUSAL_ROWS_PER_MINUTE, burst: 2 * REFUSAL_ROWS_PER_MINUTE });
-  const deps = { devices, config, fs, now, random, audit, sessions, cookies, tickets, limiter, log, readTokens, findToken, keptTokens, consumeLoginCode, writePauseWindows, actionDeps, refusalRows, quieted: { count: 0 }, pages, pageDeps, hub, stateOf, errorPage, limits, streams: { open: 0 }, gateway, consoleOrigin, restartNotice, approvals, writes };
+  const deps = { devices, config, fs, now, random, audit, sessions, cookies, tickets, limiter, log, readTokens, findToken, findWorkerToken, chat, keptTokens, consumeLoginCode, writePauseWindows, actionDeps, refusalRows, quieted: { count: 0 }, pages, pageDeps, hub, stateOf, errorPage, limits, streams: { open: 0 }, gateway, consoleOrigin, restartNotice, approvals, writes };
   // `connectionsCheckingInterval` makes the two timeouts bite within a second of expiring rather than within node's
   // default 30: a client holding connections open without sending holds a slot of `maxConnections` only that long.
   const serverOptions = { headersTimeout: limits.headersTimeout, requestTimeout: limits.requestTimeout, connectionsCheckingInterval: limits.connectionsCheckingInterval };

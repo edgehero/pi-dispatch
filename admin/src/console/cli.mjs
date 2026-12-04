@@ -56,6 +56,7 @@ import { makePinsService } from "../pins-view.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
+import { fleetChatState, makeChatService, readOperateSkill } from "../chat-service.mjs";
 
 export const USAGE = `usage: pi-dispatch-console <command> [--deployment <dir>]
 
@@ -1163,6 +1164,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       log,
       readTokens,
       findToken: m.tokens.findToken,
+      // Issue #1191: the fleet chat's own token (a worker-written entry) and its service: none without a Valkey client.
+      findWorkerToken: m.tokens.findWorkerToken,
+      chat: redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, audit, fleet, readOnly: () => Boolean(config.readOnly) }, skill: () => readOperateSkill({ fs }), now, log }) : null,
       keptTokens: m.tokens.keptTokens,
       consumeLoginCode: (code) => m.loginCodes.consumeLoginCode({ dir: codesDir, code, fs, now }),
       writePauseWindows: m.readModel.writePauseWindows,

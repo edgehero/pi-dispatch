@@ -141,6 +141,9 @@ export function readOnlyRefusal(config) {
 
 /** A route that needs the operator role refuses a viewer. Ranks are fixed: none < viewer < operator. */
 export function roleRefusal(session, need) {
+  // Issue #1191: the fleet chat's routes take its own session and no other; its session takes those routes and no other
+  // (it ranks below a viewer everywhere else, as a role with no rank does).
+  if (need === "fleet-chat") return session?.role === "fleet-chat" ? null : "this is the fleet chat's own route";
   if (session?.role === "agent" && need === "viewer") return null;
   const rank = { none: 0, viewer: 1, operator: 2 };
   const have = session ? rank[session.role] ?? 0 : 0;

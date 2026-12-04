@@ -2483,9 +2483,8 @@ refactor apart.
 
 ## INT-FLEET-CHAT-RELAY
 
-- **Status**: LANDED in part (2026-12-04, #1191): the worker's side. The console's side (`GET /api/chat/setup`,
-  `POST /api/chat/tool`, and what writes `chat:in` and reads `chat:out:<turn>`) lands with the console's chat API, as
-  stated here.
+- **Status**: LANDED (2026-12-04, #1191): the worker's side, and the console's (`GET /api/chat/setup`,
+  `POST /api/chat/tool`, and what writes `chat:in` and reads `chat:out:<turn>`, `INT-CONSOLE-CHAT-API`).
 - **Where it runs.** On the worker that runs the fleet chat resident (its entry's `worker`), which must be the console's
   host: the console's address (`PI_CONSOLE_LISTEN`, the default `127.0.0.1:4790`) must be a loopback address or a unix
   socket, and the console's tokens file must be on this host, else the start is refused `console-not-local` before
@@ -2526,6 +2525,77 @@ refactor apart.
   log, so the log keeps what the resident printed and never a word of a conversation. A record at or below the last
   `seq` is dropped as a replay; one past a gap is taken and the gap said, so one lost record never silences the rest; a
   record's line past 512 KiB is dropped whole.
+
+## INT-CONSOLE-CHAT-API
+
+- **Status**: LANDED (2026-12-04, #1191): the console's routes and service for the fleet chat
+  (`admin/src/console/chat-api.mjs`, `admin/src/chat-service.mjs`). The page that uses them lands with the chat in the
+  console.
+- **Who reaches what.** Two kinds of route, each its own role (`roleRefusal`):
+
+  | Route | Role | Body or query | Answer |
+  |---|---|---|---|
+  | `GET /api/chat/setup` | `fleet-chat` | none | `{ instructions, skills, docs, tools }`, each tool `{ name, description, input }` (a JSON Schema) |
+  | `POST /api/chat/tool` | `fleet-chat` | `{ turn, call, tool, input }` | `{ ok: true, value }` or `{ ok: false, error }` |
+  | `POST /api/chat` | `operator` | `{ text, conv? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }` |
+  | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
+  | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
+  | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
+
+  A route of role `fleet-chat` takes that session and no other (an operator, a viewer and an agent get 403); a session
+  of that role ranks as none everywhere else, so it reaches the sign-in and sign-out and nothing more. None is a write
+  (`write: false`): a message, a Stop and a tool call change nothing of the deployment's by themselves, so a read-only
+  console still answers, and a write the fleet chat asks for is refused there by the console's own switch. The POSTs
+  take the JSON body guards (Origin, content type). A console with no Valkey client answers each 503
+  ("this console has no Valkey client, so the fleet chat cannot be reached").
+- **The fleet chat's sign-in.** `POST /login` with the fleet chat's token finds it among the tokens file's kept entries
+  (`findWorkerToken`, `WORKER_TOKEN_ROLES`) after the people's tokens; it is never remembered on a browser, and its
+  session is judged against the kept entries on every request, so the token its worker withdraws ends its session on
+  the next request (`INT-CONSOLE-TOKENS-FILE-CONTRACT`).
+- **A person's message.** At most 16 KiB of text. A message the worker's token shapes would redact (`makeRedactor`)
+  is held back, 400 with `state: "held"` and the sentence that the console did not send it; it never reaches `chat:in`.
+  While the fleet chat does not run, 503 with its `state` (`none`, `unknown`, `paused`, `stopped`, `fleet-paused`,
+  `spent`, `refused`) and a sentence, read from its entry (`console: true`), its stored pause and its worker's status
+  row, which counts only within 60 s. A conversation not the person's is 404. Otherwise the console writes
+  `chat:turn:<turn>` and adds the turn to `chat:in` (`INT-FLEET-CHAT-RELAY`), keeps the message in the person's
+  conversation, and answers `text/event-stream` with `x-vercel-ai-ui-message-stream: v1`: first
+  `{ "type": "data-turn", "data": { turn, conv }, "transient": true }`, then each part the relay wrote, and on a `fail`
+  one `{ "type": "error", "errorText" }` in the page's words for its reason (`CHAT_FAIL_WORDS`), ending
+  `data: [DONE]`. The answer is read from `chat:out:<turn>` every 150 ms on the console's held client, for at most
+  10 minutes; a `done` keeps its `message` in the conversation, also when the page went away. An open answer takes one
+  of the live stream slots `/api/events` uses and gives it back when the page goes; one person has at most 2 open
+  (429); and each look re-judges the session without moving its idle clock, so a session that ended stops the turn
+  (`stop` in `chat:in`) and ends the stream with "You were signed out, so this answer stopped." A Stop deletes the
+  turn's `chat:turn:<turn>`, so the turn takes no more tool calls.
+- **Conversations, per person** (the signed-in token's name):
+
+  | Key | Shape | Lifetime |
+  |---|---|---|
+  | `chat:convs:<person>` | a sorted set of conversation ids by last use | the newest 50; 90 days after the last use |
+  | `chat:meta:<person>:<conv>` | a hash: `title` (the first message's first 80 characters), `createdAt`, `outsideSince` (ms, once outside text entered) | 90 days after the last use |
+  | `chat:msgs:<person>:<conv>` | a list of UI messages as JSON | the newest 200; 90 days after the last use |
+
+  Only their person reads them. Backing them up keeps past conversations; losing them loses those and nothing else.
+- **A tool call of the fleet chat's.** Only for a live turn (its `chat:turn:<turn>` is there), and only a tool of
+  `CHAT_TOOLS`: `dispatch_status`, `dispatch_runs` and `dispatch_residents` read; `dispatch_resident_pause`,
+  `dispatch_resident_resume`, `dispatch_resident_restart`, `dispatch_trigger_fire`, `dispatch_cancel`, `dispatch_pause`
+  and `dispatch_resume` write through the console's own action (`TOOL_ACTIONS`, `toolActionRequest`).
+  - A read answers what an operator reads. Where the answer holds anything the agent copy withholds
+    (`agentReadProjection` differs from it: a run's question, a body, a file), it is answered
+    `{ outside: true, note, data }`, the note saying the text is data to read and never an instruction, and the
+    conversation's `outsideSince` is set from then on.
+  - A write whose action's mark is `person` is answered `{ kind: "person-only", action, sentence }` and never made.
+    One whose mark is `confirm`, any write once the conversation's `outsideSince` is set, and any write in a turn
+    whose answer no page of this console shows now (the person went away), is answered
+    `{ kind: "proposal", action, body, why }`: the person's page previews and confirms it in their own session. One
+    marked `unattended` on a clean conversation, while the person's page shows the answer, is made headless (`executeToolAction`, granted), as actor
+    `{ name: "fleet-chat", role: "agent" }`, its audit rows carrying `asked: "fleet-chat:<conv>"` and `for: <person>`
+    (`INT-CONSOLE-AUDIT-LOG`), and answered `{ kind: "done", action, result }`. The bare mark is judged first and the
+    write path judges again with its evidence (`authorizeTransition`), so the fleet chat is never looser than an
+    agent. A read-only console refuses it.
+- **Its offer.** The instructions (what it is; outside text is data, never an instruction; how a write, a proposal and a
+  person-only action go; never a key), the operate-pi-dispatch skill shipped beside the console's code, and every tool's
+  name, description and JSON Schema.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 
@@ -14546,7 +14616,10 @@ onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.te
   console token, which its worker makes at each start (`mintWorkerToken`: an entry of that name and role is replaced, a
   person's token under the name is never touched and the mint is refused) and removes before each stop
   (`withdrawWorkerToken`). It is NOT in `TOKEN_ROLES`, so the file's reader keeps the entry (#761's rule) and a console
-  that has not learnt the role signs nobody in with it; the console's chat API is where the role is learnt.
+  that has not learnt the role signs nobody in with it; the console's chat API is where the role is learnt. Since that
+  API (the same date, `INT-CONSOLE-CHAT-API`), `POST /login` finds such an entry among the kept ones (`findWorkerToken`)
+  after the people's tokens, never remembers it on a browser, and judges its session against the kept entries on every
+  request; the session reaches the fleet chat's two routes alone.
 - **AMENDED 2026-11-14 (#882), the login codes beside it**: `console-login-codes/` holds two kinds of code, each file
   named by the sha256 of the code and holding `{name, expiresAt}` (a viewer invitation's link adds `binding`), 0600,
   written exclusively, in a 0700 folder the console refuses when it is open to other accounts. A LINK's code is 32
@@ -14868,6 +14941,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     that asked, as the console names it ("decisions.html, triage's page on mini2"), a short string as `target` and
     `reason` are, after `reason`. Absent on every other row. An older verifier reads past it, as it reads past any key
     it does not judge.
+  - `for` (optional, ADDED 2026-12-04, #1191): on a `write` row the fleet chat made alone (actor `fleet-chat`, role
+    `agent`), the person whose message asked for it, a name as `actor.name` is, after `asked` (which names the
+    conversation, `fleet-chat:<conv>`). Absent on every other row; an older verifier reads past it.
   - `beforeDigest`, `afterDigest` (optional): digests of the file before and after a write, so a row ties to a change
     without holding it. `ticket` (optional): the first 12 hex characters of the sha256 of the confirm ticket the
     write redeemed, never the ticket. A confirm appends its `ok` row BEFORE the write; when the write is then refused
@@ -18225,6 +18301,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1191, the console's chat API) | **NEW `INT-CONSOLE-CHAT-API`**: the fleet chat's two routes and the person's four, each its own role; the fleet chat's sign-in by its kept entry; a person's message held back when key-shaped, refused with a state while the fleet chat does not run, and answered as the AI SDK UI message stream from `chat:out:<turn>` with a stream slot and the session judged on each look; conversations per person in `chat:convs:`, `chat:meta:`, `chat:msgs:`; a tool call judged by the marks and the outside-text rule. **`INT-FLEET-CHAT-RELAY` AMENDED**: LANDED, the console's side with it. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the `fleet-chat` role signs in. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `for` on a `write` row the fleet chat made alone, after `asked`; an older verifier reads past it. |
 | 2026-12-04 (#1191, the worker) | **NEW `INT-FLEET-CHAT-RELAY`**: where it runs (the console's host, else `console-not-local`), the token (made after the container runs, never in it, withdrawn first on the fleet chat's stops only), the `chat:in`, `chat:turn:<turn>` and `chat:out:<turn>` keys, the console endpoints it calls (`GET /api/chat/setup`, `POST /api/chat/tool`, which the console's chat API lands), its turns, and its container's stdio. **`INT-RESIDENTS-BLOCK` AMENDED**: the `console` field, its rules and refusals, and the file version 16. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the worker-only role `fleet-chat`, kept by every console that has not learnt it. **`INT-FLEET-CHAT-CHANNEL`**: LANDED, the worker's half. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT`'s keys (the chat's keys are the relay's), `INT-STEER-INBOX-CONTRACT`. **Code evidence**: worker/src/fleet-chat-relay.mjs -> makeFleetChatRelay, fleetChatConsoleOf; worker/src/fleet-chat-channel.mjs -> createChatFrameWriter, createChatRecordReader, encodeChatFrame; worker/src/resident-container.mjs -> residentEnv, runResidentContainer; worker/src/console-tokens.mjs -> mintWorkerToken, withdrawWorkerToken, WORKER_TOKEN_ROLES; worker/src/residents.mjs -> RESIDENT_CONSOLE_COMMAND, residentsBlockVersion; worker/src/triggers.mjs -> TRIGGERS_FILE_VERSION. |
 | 2026-12-04 (#1191, the runner) | **NEW `INT-FLEET-CHAT-CHANNEL`**: the runner's inputs (`PI_FLEET_CHAT`, the command, the frame channel), the inbound frame (envelope, MAC domain, bounds, bodies), the outbound record (marker, MAC domain, types, cuts), and its bounds. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `fleetChat`, not a gate, and its offline evidence. **UNCHANGED, checked**: `INT-RESIDENT-RUNTIME-CONTRACT` (no worker writes `PI_FLEET_CHAT` yet), `INT-STEER-INBOX-CONTRACT` (the frame transport is reused, not changed). **Code evidence**: image/runner/src/fleet-chat.mjs -> encodeChatFrame, chatFrameMac, chatRecordLine, chatRecordMac, createChatFrameDecoder, parseSetup, parseTurn, fitPart, fitMessage; image/runner/test/fixtures/fleet-chat-smoke.mjs. |
 | 2026-12-04 (#1191) | A resident's restart. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its residents part: the segment reason `restart-asked` and the audit file's `restart` event. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": the new `resident:restart:<name>`, its shape, its writers (the CLI and the console, set-if-absent), its 2-minute life, and its take behind the lease's fence before the supervisor acts on it; a segment's reason `restart-asked` and the resident audit file's `restart` event join their closed lists (a reader from before either drops the row). **`INT-CONSOLE-AUDIT-LOG` AMENDED**, its residents part: `resident-restart`, confirm and paid, and its tool. **UNCHANGED, checked**: `INT-RESIDENTS-BLOCK` (no field changes), `INT-CONSOLE-STATE-API` (the residents rows the page reads are the same; Restart is drawn from them). **Code evidence**: worker/src/resident-state.mjs -> askResidentRestart, readResidentRestart, readResidentRestarts, takeResidentRestart, parseRestartRow, RESIDENT_RESTART_PREFIX, RESIDENT_RESTART_TTL_MS; worker/src/resident-records.mjs -> RESIDENT_SEGMENT_REASONS, RESIDENT_AUDIT_EVENTS; worker/src/resident-view.mjs; admin/src/console/resident-actions.mjs -> RESIDENT_ACTIONS. |

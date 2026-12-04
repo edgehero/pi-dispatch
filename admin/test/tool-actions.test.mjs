@@ -506,3 +506,23 @@ test("dispatch_trigger_fire and dispatch_rerun refuse `after`: no model-callable
   await assert.rejects(toolActionRequest("dispatch_rerun", { jobId: "gh-1", after: "2026-12-01" }), /after is a person's field at the console/);
   assert.deepEqual(await toolActionRequest("dispatch_trigger_fire", { index: 0 }), { action: "trigger-fire", body: { index: 0 } });
 });
+
+test("a write the fleet chat makes alone carries the conversation (asked) and the person (for) on each of its rows, and the real audit keeps both (#1191)", async () => {
+  const f = fixture();
+  const opts = { ...f.options, actor: { name: "fleet-chat", role: "agent", session: null }, asked: "fleet-chat:c0123456789", forPerson: "alice" };
+  assert.equal((await executeToolAction("dispatch_set", { key: "dailyCap", value: "5" }, { hasUI: false }, opts)).applied, true);
+  assert.deepEqual(f.rows.map((r) => [r.action, r.actor.name, r.asked, r.for]), [["write", "fleet-chat", "fleet-chat:c0123456789", "alice"], ["write-applied", "fleet-chat", "fleet-chat:c0123456789", "alice"]]);
+  // A refused one too.
+  await assert.rejects(executeToolAction("dispatch_set", { key: "dailyCap", value: "50" }, { hasUI: false }, opts), /confirm/);
+  assert.deepEqual([f.rows.at(-1).outcome, f.rows.at(-1).for], ["refused", "alice"]);
+  // Without them, no such keys.
+  const g = fixture();
+  await executeToolAction("dispatch_set", { key: "dailyCap", value: "5" }, { hasUI: false }, g.options);
+  assert.ok(g.rows.every((r) => !("for" in r) && !("asked" in r)));
+  const { makeConsoleAudit, readConsoleAudit, verifyConsoleAudit } = await import("@edgehero/pi-dispatch/console-audit");
+  const logsDir = tempDir("pd-1191-audit-");
+  makeConsoleAudit({ logsDir, now: () => NOW }).append({ actor: { name: "fleet-chat", role: "agent", session: null }, action: "write", kind: "setting-set", target: "dailyCap", outcome: "ok", asked: "fleet-chat:c0123456789", for: "alice" });
+  const read = readConsoleAudit({ logsDir, limit: 5 });
+  assert.deepEqual([read.rows[0].asked, read.rows[0].for], ["fleet-chat:c0123456789", "alice"]);
+  assert.equal(verifyConsoleAudit({ logsDir }).ok, true);
+});

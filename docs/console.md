@@ -681,6 +681,10 @@ change, and if it cannot be written (a full disk, a logs folder you cannot write
 sentence saying so. Fix the folder and try again. The one exception is `/dispatch setup`, which builds the deployment
 before there is a log to write to.
 
+**Writes from the fleet chat are in the same log (#1191).** A change the [fleet chat](fleet-chat.md) makes on its own
+is written with the actor `fleet-chat` (role `agent`), the conversation that asked in `asked` (`fleet-chat:<conv>`) and
+the person whose message asked in `for`. A change it proposed and you confirmed is yours, as any confirm is.
+
 **Every write has its outcome on its ticket (2026-11-25, #1072).** The `ok` line a write starts with is written
 before the change, so it says the change was asked for. A change that was refused or failed is followed by a `failed`
 line on the same ticket, and since this release a change that landed is followed by a `write-applied` line, whoever

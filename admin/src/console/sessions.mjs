@@ -109,7 +109,10 @@ export function makeSessionStore({ now = () => Date.now(), random = randomBytes,
   /** Why the tokens file no longer signs `session` in, in the store's order, or null: a moved generation, another role for its hash, its hash gone. */
   function tokenReason(session, file) {
     if (file.generation !== session.generation) return "all";
-    const withHash = file.tokens.filter((entry) => entry?.sha256 === session.tokenHash);
+    // Issue #1191: the fleet chat's session is judged against the worker-written entries it was found among, so its
+    // worker's withdrawal (the entry gone) ends it as a revoked token's does.
+    const pool = session.role === "fleet-chat" ? (Array.isArray(file?.carry?.kept) ? file.carry.kept : []) : file.tokens;
+    const withHash = pool.filter((entry) => entry?.sha256 === session.tokenHash);
     if (!withHash.some((entry) => entry?.role === session.role)) return withHash.length > 0 ? "role" : "revoked";
     return null;
   }

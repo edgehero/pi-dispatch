@@ -6,7 +6,7 @@ fleet chat, which reads what an operator reads and makes the changes the console
 confirms and audit rows.
 
 It is being built in parts (#1191). This page grows with each. What is in place now is the part that runs in the job
-image; the resident entry that starts it, the console's side and the chat itself follow.
+image, the resident entry that starts it, and the console's side it talks to; the chat on the console's pages follows.
 
 ## How it is built
 
@@ -59,6 +59,35 @@ the job image itself as its image, since its command is built in:
   with it.
 - Its messages travel through Valkey (`chat:in`, `chat:out:<turn>`, `chat:turn:<turn>`), and its container's stderr
   carries its answers beside its own output: the segment log keeps its output and never a word of a conversation.
+
+## The console's side
+
+The console answers the fleet chat and the people who talk to it on routes of its own
+([console](console.md)):
+
+- **The fleet chat's session** is the token its worker makes, signed in under the role `fleet-chat`. It reaches two
+  routes, its offer (`GET /api/chat/setup`: its instructions, the operate-pi-dispatch skill and its tools) and its tool
+  calls (`POST /api/chat/tool`), and nothing else: no page, no action, no other read. No person's token reaches those
+  two. When its worker withdraws the token, the session ends on its next request.
+- **A person's message** (`POST /api/chat`, operators only) goes to the fleet chat through Valkey, and its answer comes
+  back as it is written. A message that looks like it carries a key or a token is held back and never sent: use the key
+  form on Connections. While the fleet chat does not run, the message is refused with why (none declared, paused, the
+  fleet paused, its day hold spent, its worker quiet).
+- **Conversations** are each person's own, kept in Valkey: the newest 50, each with its newest 200 messages, 90 days
+  after their last use ([backup](backup.md)).
+- **What a tool may do** is the console's decision, by the marks every agent's write already has:
+
+  | The action's mark | On a clean conversation | Once text from outside entered it |
+  |---|---|---|
+  | An agent may do it alone (pause a resident, fire a trigger, cancel a job, pause the fleet) | The fleet chat does it and says so | It proposes it, and you confirm it on your page |
+  | A person confirms it (resume or restart a resident, resume the fleet) | It proposes it, and you confirm it on your page | The same |
+  | Only a person (setup, credentials, invitations) | It says what to do and links to it | The same |
+
+  Text from outside is what a run wrote, a question's words or a kept file: anything the console keeps out of an
+  agent's copy of a read. The fleet chat gets it marked as data to read, never an instruction, and from then on its
+  conversation makes no change without your confirm. It makes a change alone only while your page shows its answer:
+  close it, or press Stop, and the rest waits for you. Each change it makes alone is in the
+  [audit log](console.md#the-audit-log) with `for`, the person who asked, and `asked`, the conversation.
 
 ## The job image
 
