@@ -81,7 +81,7 @@ test("every page, both roles: the pills in order, aria-current on the screen sho
       const current = [...nav.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]);
       const here = name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes", "artifact"].includes(name) ? "runs" : ["host", "venue", "residents", "resident"].includes(name) ? "fleet" : ["watch", "watch-board", "dispatchers", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
       if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no pill to mark`);
-      // Issue #1191: the fleet chat's page is none of the pills; the top bar's chat button opens it.
+      // Issue #1191: the fleet chat's page is none of the pills, so it marks none.
       else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no pill is the fleet chat`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current pill`);
     }

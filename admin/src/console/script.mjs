@@ -2370,7 +2370,9 @@ ${FIT_JS}
     // for its ask is right above the frame. A kept file's page is never swapped by the stream, so the slot may sit inside
     // its panel there.
     var panel = typeof frame.closest === "function" ? frame.closest("section[data-panel]") : null;
-    var above = panel ? panel.querySelector("[data-artifact-ask]") : null;
+    // Issue #1191: a fleet chat card's preview opens right after the card, in the conversation.
+    var chatCard = typeof frame.hasAttribute === "function" && frame.hasAttribute("data-chat-ask");
+    var above = chatCard ? frame : panel ? panel.querySelector("[data-artifact-ask]") : null;
     var mine = openSlot(frame, action, action, null, above);
     slotAsk = { frame: frame, action: action, body: body };
     post("/api/act/" + action + "/preview", body, true, undefined, asked).then(function (r) {
@@ -2394,7 +2396,13 @@ ${FIT_JS}
   }
   // Issue #1191: the fleet chat's card for a proposal opens the console's own preview, anchored at the card, which names
   // its conversation in data-asked-by; a second ask replaces an open one, since a person pressed it.
-  if (typeof window !== "undefined" && window) window.piDispatchAsk = function (card, action, body) { askAction(card, action, body, true); };
+  // While a confirm is on its way, a second Review waits: opening another preview would drop the first one's answer.
+  if (typeof window !== "undefined" && window) window.piDispatchAsk = function (card, action, body) {
+    if (slotConfirming) return;
+    if (typeof action !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(action) || action.indexOf("setup-") === 0) return;
+    if (body === null || typeof body !== "object" || Array.isArray(body)) return;
+    askAction(card, action, body, true);
+  };
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("message", function (e) {
       var frame = askFrameOf(e && e.source);
@@ -3102,7 +3110,7 @@ ${FIT_JS}
     if (chatPanel) {
       var chatJs = document.createElement("script"); chatJs.src = "/static/chat.js";
       chatJs.onload = function () {
-        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-chat-list") }); }
+        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-chat-list"), person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
         catch (e) { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat could not start in this browser; reload the page."; said.hidden = false; } }
       };
       chatJs.onerror = function () { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat's script could not load; reload the page."; said.hidden = false; } };

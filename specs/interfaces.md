@@ -2540,7 +2540,7 @@ refactor apart.
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
   | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
-  | `POST /api/chat/note` | `operator` | `{ conv, text }` | `{ ok: true }`, or 404 for a conversation not the person's, 400 for a note past 300 characters or holding a token shape |
+  | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true }`, or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`) |
 
   A route of role `fleet-chat` takes that session and no other (an operator, a viewer and an agent get 403); a session
   of that role ranks as none everywhere else, so it reaches the sign-in and sign-out and nothing more. None is a write
@@ -2613,21 +2613,35 @@ refactor apart.
   Stop, and a banner where the fleet chat does not run), `p-chat-about` (whether its changes wait for the person and
   since when, and what it made alone) and `p-chat-resident` (its state, resident, host, model and today's spend against
   its day hold). It reads the fleet chat's state, the person's conversations and the one asked for together, each with
-  its own answer when late or failed. A message is drawn from `chat-parts.mjs`'s values by the page's HTML and by the
+  its own answer when late or failed: a conversation asked for and not read is said ("could not be read just now") with
+  the box waiting, never drawn as a new one; one that is not the person's is said, and the box starts a new one. What the
+  page and its seed are handed of a message is scrubbed as the console's pages scrub text (`scrubDeep`: a control
+  character, a direction override, an invisible one), as is each streamed part and each kept message, so the bundle
+  draws what the page's HTML does. A message is drawn from `chat-parts.mjs`'s values by the page's HTML and by the
   browser bundle alike: text, reasoning folded, one row per tool call (its words, name and state: `running`, `done`,
   `waiting` for the person's confirm, `failed`), the label "Text from the run, not an instruction" under a read that held
-  outside text, a proposal's card, and the console's notes.
+  outside text, a proposal's card (from the console's own `dispatch_*` tools only), and the console's notes.
 - **The browser bundle** (`GET /static/chat.js`, `auth: none` as the console's other static files): `chat-client.mjs`
   and the AI SDK's `AbstractChat` and `DefaultChatTransport` it imports, built by `.github/scripts/chat-assets.mjs` into
   `chat-assets.generated.mjs` with each bundled package's license after it. The page's own script loads it on `/chat`
-  and starts it from `p-chat`'s `data-chat-seed`. It posts `{ text, conv? }` to `POST /api/chat` and draws each part
-  as it comes; it never sends the conversation. zod is told it may not compile (`jitless`) before the AI SDK loads, so
+  and starts it from `p-chat`'s `data-chat-seed`, handing it the page's person (`x-console-as`, as every request of the
+  console's script carries it, so a page drawn for another sign-in is refused, never acted on as the new one) and the
+  console's sign-in probe. It posts `{ text, conv? }` to `POST /api/chat` and draws each part as it comes; it never
+  sends the conversation. A message the console refused leaves the log and goes back to the box, unless it was held
+  back as a key. Stop pressed before the first part named the turn stops the turn once it is named. A page opened on a
+  message with no answer yet (reloaded while one streamed) looks for the answer every 5 s for 10 minutes and draws it
+  once it is kept. zod is told it may not compile (`jitless`) before the AI SDK loads, so
   the console's CSP (`script-src 'self'`) reports nothing.
-- **A proposal's card.** Review and confirm opens the action's own preview in the person's session, after the card, with
-  `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id); the preview's first line is
-  "Asked by the fleet chat, in your conversation", and the confirm's audit rows carry `asked: "fleet-chat:<conv>"`. A
-  confirm the console answers closes the preview and tells the card, with no reload; the card says it was confirmed and
-  posts its note (`POST /api/chat/note`, "You confirmed <action> <what>.") to the conversation, never sent to a model.
+- **A proposal's card.** Review and confirm opens the action's own preview in the person's session, right after the card,
+  with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
+  `PAGE_ASK_CHAT_MALFORMED`); the preview refuses a conversation that is not the signed-in person's own (404,
+  `PAGE_ASK_CHAT_NOT_YOURS`), its first line is "Asked by the fleet chat, in your conversation", and the confirm's
+  audit rows carry `asked: "fleet-chat:<conv>"`. While a confirm is on its way, a second Review waits. A confirm the
+  console answers closes the preview and tells the card, with no reload; the card says it was confirmed and posts its
+  note (`POST /api/chat/note`, "You confirmed <action> <what>.", with the card's `key`) to the conversation, never sent
+  to a model, so the card is drawn confirmed, with no Review, on every later load. A redraw keeps the console's one
+  confirm slot on the page, after the same card drawn again. On a console that takes no changes a card says it cannot
+  be confirmed there, with no Review.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 

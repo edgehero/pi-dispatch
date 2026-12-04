@@ -83,7 +83,7 @@ import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html } from "./html.mjs";
-import { ASKED_BY_HEADER, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_SETUP_REFUSAL, askedByOf, askedLine } from "./page-ask.mjs";
+import { ASKED_BY_HEADER, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { cmd } from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE } from "./watch.mjs";
@@ -3257,6 +3257,12 @@ export async function previewAction(ctx, action) {
   if (asked?.refusal) return refuse(ctx, "preview", 400, asked.refusal);
   if (asked !== null && session.role === "agent") return refuse(ctx, "preview", 403, PAGE_ASK_AGENT_REFUSAL, null, null, true);
   if (asked !== null && action.name.startsWith("setup-")) return refuse(ctx, "preview", 403, PAGE_ASK_SETUP_REFUSAL);
+  // Issue #1191: a fleet chat card names its conversation, which must be the signed-in person's own, so no page can
+  // stamp another's conversation on the confirm's audit row.
+  if (typeof asked?.chat === "string") {
+    const owned = await Promise.resolve().then(() => deps.chat?.conversation?.(session.name, asked.chat) ?? null).catch(() => null);
+    if (owned === null) return refuse(ctx, "preview", 404, PAGE_ASK_CHAT_NOT_YOURS);
+  }
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
   if (action.name.startsWith("setup-") && typeof ctx.res?.once === "function") {

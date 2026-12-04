@@ -50,9 +50,11 @@ export const CHAT_ALONE_CONV = Object.freeze({
         { type: "tool-dispatch_resident_pause", toolCallId: "call_1", state: "output-available", input: { name: "triage" }, output: { kind: "done", action: "resident-pause", result: { applied: true } } },
         { type: "text", text: "Paused triage: it stays stopped until someone resumes it. Answering its question is yours to do on Parked." },
         { type: "tool-dispatch_trigger_fire", toolCallId: "call_2", state: "output-error", input: { index: 9 }, errorText: "there is no trigger 9 in the triggers file" },
+        { type: "tool-dispatch_resident_resume", toolCallId: "call_3", state: "output-available", input: { name: "labeler" }, output: { kind: "proposal", action: "resident-resume", body: { name: "labeler" }, why: "this action needs the person's confirm" } },
       ],
     },
-    { id: "n1", role: "assistant", parts: [{ type: "data-console-note", data: { text: "You confirmed resident-resume labeler." } }] },
+    // The card above, confirmed: its note names it by its key, so the page draws it confirmed after a reload.
+    { id: "n1", role: "assistant", parts: [{ type: "data-console-note", data: { text: "You confirmed resident-resume labeler.", key: "a1:call_3" } }] },
   ],
 });
 
@@ -67,12 +69,12 @@ export function chatService({ state = RUNNING, conversations = CONVERSATIONS } =
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null };
 }
 
-async function draw(query, { role = "operator", chat = chatService() } = {}) {
+async function draw(query, { role = "operator", chat = chatService(), readOnly = false } = {}) {
   const parsed = parsePageQuery("chat", new URLSearchParams(query));
   if (parsed.refusal) throw new Error(parsed.refusal);
   const session = role === "operator" ? OPERATOR : VIEWER;
-  const data = await loadPageData("chat", parsed.query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 1 }, fleetChat: chat }, { role, person: session.name });
-  return String((await renderPage("chat", { session, query: parsed.query, data })).html);
+  const data = await loadPageData("chat", parsed.query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 1 }, fleetChat: chat }, { role, person: session.name, readOnly });
+  return String((await renderPage("chat", { session, query: parsed.query, data, readOnly })).html);
 }
 
 export const CHAT_DRAW = Object.freeze({
@@ -89,6 +91,11 @@ export const CHAT_DRAW = Object.freeze({
   "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the fleet chat's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
   "chat-none.operator": () => draw("", { chat: chatService({ state: { running: false, state: "none", sentence: "no fleet chat is declared: give one resident entry console: true (docs/fleet-chat.md)" }, conversations: [] }) }),
   "chat-no-valkey.operator": () => draw("", { chat: null }),
+  // A conversation that could not be read (the box waits), one that is not the person's, and a console that takes no
+  // changes (its card says it cannot be confirmed here).
+  "chat-unread.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: { ...chatService(), conversation: async () => { throw new Error("valkey did not answer"); } } }),
+  "chat-missing.operator": () => draw("conv=c00000000000notyours"),
+  "chat-read-only.operator": () => draw(`conv=${CHAT_CONV.id}`, { readOnly: true }),
 });
 
 /** The states above, in the order the panel goldens draw them. */

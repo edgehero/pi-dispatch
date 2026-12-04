@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { generatedChatAssets } from "../../.github/scripts/chat-assets.mjs";
 import { CHAT_SCRIPT } from "../src/console/chat-assets.generated.mjs";
 import { CHAT_CONSOLE_CSS, CHAT_DESIGN_CSS } from "../src/console/chat-css.mjs";
-import { CHAT_ASKED_LINE, CHAT_OUTSIDE_LABEL, CHAT_TOOL_STATES, messageView, partView, proposalLine } from "../src/console/chat-parts.mjs";
-import { askedByOf, askedLine, PAGE_ASK_MALFORMED } from "../src/console/page-ask.mjs";
+import { CHAT_ASKED_LINE, CHAT_OUTSIDE_LABEL, CHAT_TOOL_STATES, confirmedKeys, messageView, partView, proposalLine } from "../src/console/chat-parts.mjs";
+import { askedByOf, askedLine, PAGE_ASK_CHAT_MALFORMED, PAGE_ASK_MALFORMED } from "../src/console/page-ask.mjs";
 
 // The fleet chat's page (issue #1191): its stylesheet held to the published FleetChat card, its browser bytes held to
 // their build, the values both of its renderers draw a message from, and the conversation a card's ask names.
@@ -35,7 +35,12 @@ test("a message's parts as the page shows them: text, reasoning folded, each too
   assert.deepEqual(partView({ type: "reasoning", text: "read first" }), { kind: "reasoning", text: "read first" });
   assert.equal(partView({ type: "step-start" }), null);
   assert.equal(partView({ type: "data-queued", data: { ahead: 1 } }), null, "a transient part is never kept or drawn");
-  assert.deepEqual(partView({ type: "data-console-note", data: { text: "You confirmed it." } }), { kind: "note", text: "You confirmed it." });
+  assert.deepEqual(partView({ type: "data-console-note", data: { text: "You confirmed it." } }), { kind: "note", text: "You confirmed it.", key: null });
+  assert.deepEqual(partView({ type: "data-console-note", data: { text: "You confirmed it.", key: "a1:call_3" } }).key, "a1:call_3");
+  assert.deepEqual([...confirmedKeys([{ parts: [{ type: "data-console-note", data: { text: "x", key: "a1:call_3" } }, { type: "text", text: "y" }] }])], ["a1:call_3"], "the cards a conversation's notes say were confirmed");
+  // A card comes only from the console's own tools: an object pi's read answered with is never one.
+  assert.equal(partView({ type: "tool-read", state: "output-available", output: { kind: "proposal", action: "fleet-resume", body: {} } }).proposal, null);
+  assert.equal(partView({ type: "tool-dispatch_pause", state: "output-available", output: { kind: "proposal", action: "Not An Action", body: {} } }).proposal, null, "an action is one of the console's names");
   const read = partView({ type: "tool-dispatch_runs", state: "output-available", output: { outside: true, note: "n", data: {} } });
   assert.deepEqual([read.words, read.state, read.outside, read.proposal], ["Read runs", "done", true, null]);
   const running = partView({ type: "tool-dispatch_status", state: "input-available", input: {} });
@@ -58,7 +63,8 @@ test("a message's parts as the page shows them: text, reasoning folded, each too
 
 test("a card's ask names its conversation alone: chat=<conv>, whose words on the audit row are the conversation's, and whose preview names the fleet chat (#1191)", () => {
   assert.deepEqual(askedByOf("chat=c4f21a9e0d3b7c6e5a10"), { chat: "c4f21a9e0d3b7c6e5a10", name: "the fleet chat", host: null, text: "fleet-chat:c4f21a9e0d3b7c6e5a10" });
-  for (const bad of ["chat=", "chat=Not-An-Id", "chat=c4f21a9e0d3b7c6e5a10&name=x.html", "chat=a&chat=b"]) assert.deepEqual(askedByOf(bad), { refusal: PAGE_ASK_MALFORMED }, bad);
+  for (const bad of ["chat=", "chat=Not-An-Id"]) assert.deepEqual(askedByOf(bad), { refusal: PAGE_ASK_CHAT_MALFORMED }, bad);
+  for (const bad of ["chat=c4f21a9e0d3b7c6e5a10&name=x.html", "chat=a&chat=b"]) assert.deepEqual(askedByOf(bad), { refusal: PAGE_ASK_MALFORMED }, bad);
   assert.match(String(askedLine(askedByOf("chat=c4f21a9e0d3b7c6e5a10"))), /Asked by <b>the fleet chat<\/b>, in your conversation\./);
   assert.match(String(askedLine(askedByOf("resident=triage&name=decisions.html&host=mini2"))), /Asked by <b>decisions\.html<\/b>, triage&#39;s page on mini2\./, "a kept page's ask reads as it did");
 });

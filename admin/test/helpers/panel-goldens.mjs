@@ -19,7 +19,7 @@ import { SPEND_DRAW } from "./spend-goldens.mjs";
 import { FLEET_DRAW } from "./fleet-goldens.mjs";
 import { OVERVIEW_PINS, RESIDENTS_DRAW } from "./residents-goldens.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
-import { CHAT_CONV, CHAT_DRAW } from "./chat-goldens.mjs";
+import { CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
@@ -195,7 +195,7 @@ function counter() {
  * held job's cancel canned here): each key it names replaces that function, the real one or the canned one (a queued
  * job's plan and its removal's answer, a re-run's plan and its enqueue).
  */
-function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null } = {}) {
+function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, triggerEnvironment = null, modelRoles = null, pins = null, residents = null, chat = null } = {}) {
   let t = NOW;
   const now = () => t;
   const dir = tempDir("panel-goldens-");
@@ -230,6 +230,8 @@ function actionWorld({ fleet: fleetOver = {}, rm: rmOver = {}, updates = null, t
     sessions: { setFlash: () => true },
     writePauseWindows: RM.writePauseWindows,
     hub: null,
+    // Issue #1191: the console's chat service, which a fleet chat card's ask is held to (the person's own conversation).
+    ...(chat ? { chat } : {}),
     actionDeps: { ...(pins ? { pins } : {}), ...(residents ? { residents } : {}), ...(updates ? { updates } : {}), ...(triggerEnvironment ? { triggerEnvironment } : {}), ...(modelRoles ? { modelRoles } : {}), rm, plans: WP, paths, fleet, env: { PI_MAX_COST_USD: "2" }, readJobsData: async ({ jobs }) => new Map(jobs.filter((j) => JOB_DATA.has(j.jobId)).map((j) => [j.jobId, JOB_DATA.get(j.jobId)])), urlShown: (u) => u, host: "mini1" },
   };
   const ctxOf = (name, step, body) => ({
@@ -1142,7 +1144,7 @@ const DRAW = {
       stored: async () => ({ row: { kind: "crash-loop", by: "worker", at, raw: JSON.stringify({ kind: "crash-loop", by: "worker", at }) } }),
       read: async () => ({ residents: [] }),
     };
-    const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "labeler" }, { "x-pi-dispatch-asked-by": `chat=${CHAT_CONV.id}` });
+    const answer = await actionWorld({ residents, chat: chatService(), fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "labeler" }, { "x-pi-dispatch-asked-by": `chat=${CHAT_CONV.id}` });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     const page = String(await CHAT_DRAW["chat.operator"]());
     const closed = String(confirmSlotHtml());

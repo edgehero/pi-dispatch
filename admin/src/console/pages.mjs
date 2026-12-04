@@ -1642,8 +1642,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
     const unread = { running: false, state: "unknown", sentence: "the fleet chat's state could not be read, so whether it runs is not known" };
     const settled = (read, fallback) => askedOr(() => Promise.resolve().then(read).catch(() => fallback), fallback);
-    const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), []), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), null) : null]);
-    data.fleetChat = { state, conversations: Array.isArray(conversations) ? conversations : [], conversation };
+    // A conversation asked for and not read is `{ unread: true }`, never a new one; one that is not the person's (or no
+    // longer kept) is `missing`, said, so a message sent from the page is not taken for that conversation's.
+    const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), []), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), { unread: true }) : null]);
+    data.fleetChat = { state, conversations: Array.isArray(conversations) ? conversations : [], conversation, ...(typeof q.conv === "string" && conversation === null ? { missing: q.conv } : {}) };
   };
   // Issue #1192: the pins (`INT-ARTIFACT-PINS-KEY`), one HGETALL, for Overview's Pinned row and a file's Pin or Pinned.
   // An agent's load reads them too: its page names each pin and where it points (`agentReadProjection`), never a file.
