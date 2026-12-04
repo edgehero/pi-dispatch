@@ -2238,6 +2238,31 @@ export const COMPLETIONS_CATALOG_HOSTS = Object.freeze([
 export const COMPLETIONS_EXTRA_HOSTS = Object.freeze(["api.openai.com"]);
 
 /**
+ * The hosts whose `anthropic-messages` answers are evidence of a call's input (issue #1056), each pinned with its reason
+ * by pinned-api.test.mjs. api.anthropic.com: Anthropic's own API reports the input the call is billed for in
+ * `message_start` (input, cache read and cache write tokens), before any content, and pi-ai keeps those counts on the
+ * terminal message of a call that then failed (anthropic-messages.js, "Capture initial token usage from message_start").
+ * Other servers that speak the Anthropic API (OpenRouter, MiniMax, Kimi, z.ai, an operator's own) can report zeros or
+ * estimates there, so their report is no evidence and a failed call on them keeps its whole bound.
+ */
+export const ANTHROPIC_INPUT_HOSTS = Object.freeze(["api.anthropic.com"]);
+
+/**
+ * Whether a call's reported input is evidence enough to charge a failed call by it (issue #1056): provider `anthropic`
+ * on `anthropic-messages`, at an https baseUrl on a host in ANTHROPIC_INPUT_HOSTS, on the default port. A baseUrl that
+ * does not parse is no such host.
+ */
+export function anthropicInputTrusted(model) {
+	if (model?.api !== "anthropic-messages" || model.provider !== "anthropic") return false;
+	try {
+		const url = new URL(model.baseUrl);
+		return url.protocol === "https:" && url.port === "" && ANTHROPIC_INPUT_HOSTS.includes(url.hostname);
+	} catch {
+		return false;
+	}
+}
+
+/**
  * Whether an openai-completions model talks to a server outside COMPLETIONS_CATALOG_HOSTS and COMPLETIONS_EXTRA_HOSTS,
  * where only a cap sent as `max_tokens` is known to be read. A baseUrl that does not parse counts as such a server.
  */
@@ -2322,23 +2347,40 @@ function sendsMaxTokens(model, options) {
  *      the provider reports no split, so one output token costs at most the higher of the two (issue #1119).
  */
 export function callCostBound(method, model, context, options, env = process.env, body = undefined) {
+	return costBoundParts(method, model, context, options, env, body).bound;
+}
+
+/**
+ * The output part of callCostBound (issue #1056), in integer micro-dollars: the output tokens step 5 bounds, at the
+ * dearest output rate step 8 reads, times step 7's multiplier, from the same parts, so it is never above the bound.
+ * Infinity wherever the bound is. The cost guard charges it, beside the reported input, to a hosted Anthropic call that
+ * failed after it started (ANTHROPIC_INPUT_HOSTS).
+ */
+export function callOutputBound(method, model, context, options, env = process.env, body = undefined) {
+	return costBoundParts(method, model, context, options, env, body).output;
+}
+
+const UNBOUNDED = Object.freeze({ bound: Infinity, output: Infinity });
+
+/** callCostBound's steps, answering the bound and its output part together (see there). */
+function costBoundParts(method, model, context, options, env, body) {
 	// 1.
-	if (!PRICED_APIS.includes(model?.api)) return Infinity;
+	if (!PRICED_APIS.includes(model?.api)) return UNBOUNDED;
 	// 2. The tables before tiers; each must be usable.
 	const bases = baseTables(model);
 	const fields = ["input", "output", "cacheRead", "cacheWrite"];
 	for (const table of bases) {
-		if (!table || !fields.every((field) => rate(table[field]))) return Infinity;
-		if (table.imageOutput !== undefined && !rate(table.imageOutput)) return Infinity;
+		if (!table || !fields.every((field) => rate(table[field]))) return UNBOUNDED;
+		if (table.imageOutput !== undefined && !rate(table.imageOutput)) return UNBOUNDED;
 		const tiers = table.tiers ?? [];
-		if (!Array.isArray(tiers)) return Infinity;
+		if (!Array.isArray(tiers)) return UNBOUNDED;
 		for (const tier of tiers) {
-			if (!tier || !fields.every((field) => rate(tier[field])) || !rate(tier.inputTokensAbove)) return Infinity;
+			if (!tier || !fields.every((field) => rate(tier[field])) || !rate(tier.inputTokensAbove)) return UNBOUNDED;
 		}
 	}
 	// 3.
 	const everyRate = [...bases.flatMap((table) => [table, ...(table.tiers ?? [])]).flatMap((table) => fields.map((field) => table[field])), ...bases.map((table) => table.imageOutput ?? 0)];
-	if (everyRate.every((value) => value === 0)) return 0;
+	if (everyRate.every((value) => value === 0)) return { bound: 0, output: 0 };
 	// 4.
 	let serialised;
 	let serialisedBody;
@@ -2346,7 +2388,7 @@ export function callCostBound(method, model, context, options, env = process.env
 		serialised = JSON.stringify(context);
 		if (body !== undefined) serialisedBody = JSON.stringify(body);
 	} catch {
-		return Infinity;
+		return UNBOUNDED;
 	}
 	const bytes = (text) => (typeof text === "string" ? Buffer.byteLength(text, "utf8") : 0);
 	const measured = bytes(serialised) + imageAllowance(model, context);
@@ -2355,7 +2397,7 @@ export function callCostBound(method, model, context, options, env = process.env
 	let output;
 	if (method === "classify") {
 		const outputRates = [...bases.flatMap((table) => [table, ...(table.tiers ?? [])]).map((table) => table.output), ...bases.map((table) => table.imageOutput ?? 0)];
-		if (outputRates.some((value) => value > 0)) return Infinity;
+		if (outputRates.some((value) => value > 0)) return UNBOUNDED;
 		output = 0;
 	} else {
 		// A PRESENT maxTokens that is not a finite number is unboundable: pi's clampMaxTokensToContext turns NaN into a
@@ -2368,9 +2410,9 @@ export function callCostBound(method, model, context, options, env = process.env
 		// residual named in DES-DOLLAR-RESERVE-AND-SETTLE). The other apis refuse a cap of 0 or less, or raise it
 		// (openai-responses' 16 floor), so there it bounds nothing and the model's cap applies.
 		const raw = options?.maxTokens;
-		if (raw !== undefined && raw !== null && !(typeof raw === "number" && Number.isFinite(raw))) return Infinity;
+		if (raw !== undefined && raw !== null && !(typeof raw === "number" && Number.isFinite(raw))) return UNBOUNDED;
 		const present = typeof raw === "number";
-		if (present && raw < 0 && model.api === "openai-completions") return Infinity;
+		if (present && raw < 0 && model.api === "openai-completions") return UNBOUNDED;
 		const asked = present && raw > 0 ? raw : undefined;
 		const modelMax = typeof model.maxTokens === "number" && Number.isFinite(model.maxTokens) && model.maxTokens > 0 ? model.maxTokens : undefined;
 		if (completionsOwnServer(model)) {
@@ -2384,10 +2426,10 @@ export function callCostBound(method, model, context, options, env = process.env
 			output = sendsMaxTokens(model, options) ? (asked ?? modelMax) : modelMax;
 		}
 		if (options?.reasoning) output = modelMax === undefined || output === undefined ? undefined : Math.max(output, modelMax);
-		if (output === undefined) return Infinity;
+		if (output === undefined) return UNBOUNDED;
 		if (MIN_OUTPUT_APIS.has(model.api)) output = Math.max(output, MIN_OUTPUT_TOKENS);
 		output = samplingOutput(model, options, output);
-		if (!Number.isFinite(output)) return Infinity;
+		if (!Number.isFinite(output)) return UNBOUNDED;
 	}
 	// 6.
 	const anthropic = ANTHROPIC_PRICED_APIS.has(model.api);
@@ -2399,6 +2441,7 @@ export function callCostBound(method, model, context, options, env = process.env
 	const multiplier = SERVICE_TIER_APIS.has(model.api) ? (model.id === "gpt-5.5" ? 2.5 : 2) : 1;
 	// 2 and 8: every table that could price this call, the dearest of them.
 	let dearest = 0;
+	let dearestOutputRate = 0;
 	for (const table of bases) {
 		const tiers = table.tiers ?? [];
 		// Each candidate with its image rate: the base table's for itself and every tier (pi reads `model.cost.imageOutput`
@@ -2410,10 +2453,13 @@ export function callCostBound(method, model, context, options, env = process.env
 		for (const [rates, image] of candidates) {
 			const inputRate = Math.max(rates.input, rates.cacheRead, rates.cacheWrite, longWrite ? 2 * rates.input : 0);
 			dearest = Math.max(dearest, inputBound * inputRate + output * Math.max(rates.output, image));
+			dearestOutputRate = Math.max(dearestOutputRate, rates.output, image);
 		}
 	}
 	const bound = Math.ceil(dearest * multiplier);
-	return Number.isFinite(bound) ? bound : Infinity;
+	if (!Number.isFinite(bound)) return UNBOUNDED;
+	// The output part: never above the bound, since one table's whole term is at least its output term.
+	return { bound, output: Math.min(bound, Math.ceil(output * dearestOutputRate * multiplier)) };
 }
 
 /**
@@ -2670,7 +2716,9 @@ export function unreportedUsage(message, api) {
  * it at the base rates the provider does not bill; a dollar settlement treats such a job's cost as incomplete. A
  * call whose cost is unknown (no finite cost.total, or a rejected result) stays charged at its BOUND, and the meter
  * counts it unpriced; a call that ended `error` or `aborted` after it STARTED (any content block) is charged at
- * least its bound, because its usage is partial, and one that never started is charged its metered cost and counted
+ * least its bound, because its usage is partial, except on Anthropic's own API (anthropicInputTrusted, issue #1056),
+ * where it is charged at least the input message_start reported plus the output part of its bound (callOutputBound),
+ * and one that never started is charged its metered cost and counted
  * as `costUnanswered`; a successful call that reports no input at all is charged its bound. A charge is never below zero. `costUnjudged` counts the compat entries the
  * installer found displaced under the cap (calls there may have run unjudged and unmetered). A call whose dispatch
  * threw synchronously (the wrappers bind `undefined` for it) or returned neither a stream nor a promise stays charged
@@ -2752,6 +2800,22 @@ export function unreportedUsage(message, api) {
  *     first, so this is the guard's own invariant made visible, not a case it expects.
  * Every job's line stays as it was: run-job hands `bounds` to a resident's guard only.
  */
+/**
+ * The input a failed hosted Anthropic call reported, priced, in integer micro-dollars (issue #1056), or null when the
+ * report is no evidence: the ticket's model is not anthropicInputTrusted (its `output` is then null), the output part
+ * is not a finite number, no input was reported, or the input's price is not a finite non-negative number. Doubled
+ * where the synthetic long-context tier applies (no catalog tiers and more than LONG_CONTEXT_TOKENS of input), as the
+ * settle's synthetic charge doubles it.
+ */
+function trustedInputMicros(ticket, usage, inputSide, catalogTiers) {
+	if (typeof ticket.output !== "number" || !Number.isFinite(ticket.output) || ticket.output < 0 || !(inputSide > 0)) return null;
+	const cost = usage?.cost;
+	const parts = [cost?.input ?? 0, cost?.cacheRead ?? 0, cost?.cacheWrite ?? 0];
+	if (!parts.every((part) => typeof part === "number" && Number.isFinite(part) && part >= 0)) return null;
+	const longContext = catalogTiers.length === 0 && inputSide > LONG_CONTEXT_TOKENS ? 2 : 1;
+	return Math.ceil(longContext * (parts[0] + parts[1] + parts[2]) * 1e6);
+}
+
 /** Whether the call's model carries the pinned entry's api, cost (tiers included) and compat (fallbacks, maxTokensField). */
 function pricedAsPinned(model, pinned) {
 	if (pinned === null || typeof pinned !== "object") return false;
@@ -2765,7 +2829,7 @@ export const COST_WAIT_IDLE_MS = 15 * 60 * 1000;
 /** The drain timer's period while anyone waits (issue #985): the child-fold and re-arm tick's. */
 export const COST_WAIT_TICK_MS = 1000;
 
-export function createCostGuard({ capMicros, env = process.env, log = () => {}, bound = callCostBound, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, notional = null, bounds = null }) {
+export function createCostGuard({ capMicros, env = process.env, log = () => {}, bound = callCostBound, outputBound = callOutputBound, external = null, externalInflight = null, claim = null, outsideWaiting = null, onQueue = null, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, notional = null, bounds = null }) {
 	if (!Number.isSafeInteger(capMicros) || capMicros < 0) throw new Error(`invalid PI_MAX_COST_MICROS: ${capMicros}`);
 	if (bounds !== null && typeof bounds?.unresolved !== "function") throw new Error("createCostGuard: bounds must be { unresolved } or null");
 	if (external !== null && typeof external !== "function") throw new Error("createCostGuard: external must be a function");
@@ -3064,7 +3128,8 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// report usage only at the stream's end, anthropic-messages what message_start carried (the input and one
 		// output token) until message_delta, so a stream cut after 2,000 output deltas settles at about 0, and pi then
 		// auto-retries it. So a failed call that STARTED (the settled message holds any content block; usage counts
-		// do not decide it, see started()) is charged at least its bound. One that never
+		// do not decide it, see started()) is charged at least its bound, or on Anthropic's own API its reported input
+		// plus the output part of its bound (issue #1056, below). One that never
 		// started (a 429 or a 5xx before the stream, an in-band error before any content, a connection lost before the
 		// answer) is charged its metered cost and counted as `costUnanswered`: charging it the bound would stop a
 		// rate-limited job as cost-cap at $0 spent, and the counter tells a settlement the cost may be a floor, because
@@ -3079,11 +3144,18 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// forward must not run under the cap at $0.
 		const failed = message?.stopReason === "error" || message?.stopReason === "aborted";
 		const unanswered = failed && !started(message) && !ticket.withheld;
-		if (failed && !started(message)) {
-			if (!ticket.withheld) state.unanswered += 1;
-		} else if (failed || unreportedUsage(message, ticket.model?.api)) charged = Math.max(charged, ticket.bound);
 		const catalogTiers = ticket.model?.cost?.tiers ?? [];
 		const inputSide = (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
+		// Issue #1056: a STARTED failed call on Anthropic's own API (anthropicInputTrusted) is charged the input it reported
+		// plus the output part of its bound, not its whole bound. Its input is what message_start reported, billed as
+		// reported; only its output is partial, and that part stays at its worst case, so the cap stays hard. The input
+		// is priced as pi priced it, and doubled where the synthetic long-context tier below applies. Anything that is no
+		// such evidence keeps the whole bound: another host, no reported input, an output part that is not a number.
+		const reportedInput = failed && started(message) ? trustedInputMicros(ticket, usage, inputSide, catalogTiers) : null;
+		if (failed && !started(message)) {
+			if (!ticket.withheld) state.unanswered += 1;
+		} else if (reportedInput !== null) charged = Math.max(charged, reportedInput + ticket.output);
+		else if (failed || unreportedUsage(message, ticket.model?.api)) charged = Math.max(charged, ticket.bound);
 		if (ANTHROPIC_PRICED_APIS.has(ticket.model?.api) && catalogTiers.length === 0 && inputSide > LONG_CONTEXT_TOKENS) {
 			state.longContext += 1;
 			const cost = usage.cost;
@@ -3159,7 +3231,9 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 			}
 			state.inflight += b;
 			state.tickets += 1;
-			pending = { bound: b, model, stream: !RUNTIME_RESULT_METHODS.includes(method), waitable, waited: queued };
+			// The output part of the bound (issue #1056), only for a call whose reported input a failed settle may trust.
+			const output = anthropicInputTrusted(model) ? outputBound(method, model, context, options, env) : null;
+			pending = { bound: b, output, model, stream: !RUNTIME_RESULT_METHODS.includes(method), waitable, waited: queued };
 			return null;
 		}
 		if (waitable && waitHelps(b, reading, state.inflight, behind) && !(queued && idle(waiter))) {
@@ -3298,6 +3372,11 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 					const longCache = (value) => value && typeof value === "object" && (value.cache_control?.ttl === "1h" || value.cachePoint?.ttl === "1h" || Object.values(value).some(longCache));
 					const options = { ...given, maxTokens, ...(longCache(sent) ? { cacheRetention: "long" } : {}), ...(sent.n !== undefined ? { samplingParams: { ...given.samplingParams, n: sent.n } } : {}) };
 					finalBound = bound(method, model, context, options, env, sent);
+					// The output part grows with the body's cap as the bound does (issue #1056). Only a sent call can start, so
+					// it is safe to grow here, before the room is judged.
+					if (ticket.output !== null && ticket.output !== undefined) {
+						try { ticket.output = Math.max(ticket.output, outputBound(method, model, context, options, env, sent)); } catch { ticket.output = Infinity; }
+					}
 				} catch { /* A body we cannot bound must never reach the transport. */ }
 				const enlarged = Math.max(ticket.bound, finalBound);
 				const reading = outsideNow();

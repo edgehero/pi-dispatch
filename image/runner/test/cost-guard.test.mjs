@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { test } from "node:test";
 import {
+	ANTHROPIC_INPUT_HOSTS,
+	anthropicInputTrusted,
 	BOUND_OVERHEAD_TOKENS,
 	callCostBound,
+	callOutputBound,
+	LONG_CONTEXT_TOKENS,
 	completionsOwnServer,
 	IMAGE_RESIZE_MAX,
 	IMAGE_TOKEN_CEILINGS,
@@ -934,7 +938,8 @@ test("a failed call that STARTED is charged at least its bound; one that never s
 	assert.deepEqual([guard.state.spent, snap.costUnanswered], [2325, 4], "an output count alone is not a start");
 	snap = await settleWith(failed({ content: [{ type: "text", text: "x" }], cost: 0.005 }));
 	assert.deepEqual([guard.state.spent, guard.state.boundExceeded], [7325, 1], "a partial cost above the bound is still its cost");
-	// A started call that DID report its input (anthropic's message_start) is still charged its bound, not its partial cost.
+	// A started call that DID report its input is still charged its bound, not its partial cost, on a server whose report
+	// is no evidence (FLAT is an operator's own; Anthropic's own API is the next test, issue #1056).
 	await settleWith(failed({ content: [{ type: "text", text: "x" }], input: 500, cost: 0.0001 }));
 	assert.equal(guard.state.spent, 8325, "its input was reported, and it is still the bound");
 	// A successful call that reports no input at all is broken reporting: the bound. Cache-only input is input.
@@ -961,6 +966,96 @@ test("a failed call that STARTED is charged at least its bound; one that never s
 	};
 	assert.equal(await loop(failed()), 10, "ten 429s in a row are all admitted: nothing was billed");
 	assert.equal(await loop(failed({ content: [{ type: "text", text: "x" }] })), 2, "two started-then-cut calls fit 2500 at 1000 each");
+});
+
+test("issue #1056: a started call that failed on Anthropic's own API is charged its reported input plus the output part of its bound", async () => {
+	const ctx = inputOf(100_000);
+	const options = { maxTokens: 4000 };
+	const bound = callCostBound("streamSimple", OPUS_4_5, ctx, options, NO_ENV);
+	assert.equal(bound, 100_000 * 6.25 + 4000 * 25, "the premise: the bound is the dearest input rate on the whole context, plus the output");
+	assert.equal(callOutputBound("streamSimple", OPUS_4_5, ctx, options, NO_ENV), 4000 * 25, "its output part");
+	// pi's terminal message of a call cut after content: message_start's counts, priced as pi prices them.
+	const cut = ({ input = 20_000, cacheRead = 0, cacheWrite = 0, output = 3, content = [{ type: "text", text: "partial" }], stopReason = "error" } = {}) => {
+		const cost = { input: (input * 5) / 1e6, output: (output * 25) / 1e6, cacheRead: (cacheRead * 0.5) / 1e6, cacheWrite: (cacheWrite * 6.25) / 1e6 };
+		cost.total = cost.input + cost.output + cost.cacheRead + cost.cacheWrite;
+		return { role: "assistant", stopReason, content, usage: { input, output, cacheRead, cacheWrite, cost } };
+	};
+	const settleOne = async (model, msg, ctxOf = ctx) => {
+		const guard = createCostGuard({ capMicros: 100_000_000, env: NO_ENV });
+		assert.equal(guard.admit({ method: "streamSimple", model, args: [ctxOf, options] }), null);
+		const stream = new FakeStream();
+		guard.bind(stream);
+		stream.end(msg);
+		await flush();
+		return { spent: guard.state.spent, snap: guard.snapshot() };
+	};
+	// Its input as reported (20,000 x $5/M = $0.1) plus 4,000 output tokens at $25/M: $0.2, not the $0.725 bound.
+	assert.equal((await settleOne(OPUS_4_5, cut())).spent, 100_000 + 100_000);
+	assert.equal((await settleOne(OPUS_4_5, cut({ stopReason: "aborted" }))).spent, 200_000, "aborted after it started: the same");
+	// Cache reads and writes are input too, each at its own price.
+	// Rounded up to the micro-dollar, never down: the three float prices sum to a hair above $0.0375.
+	const cached = (await settleOne(OPUS_4_5, cut({ input: 1000, cacheRead: 40_000, cacheWrite: 2000 }))).spent;
+	assert.ok(cached >= 5000 + 20_000 + 12_500 + 100_000 && cached <= 5000 + 20_000 + 12_500 + 100_000 + 1, `${cached}`);
+	// Every rule of the old charge still holds where the report is no evidence: the whole bound.
+	const elsewhere = [
+		{ ...OPUS_4_5, provider: "openrouter", baseUrl: "https://openrouter.ai/api" },
+		{ ...OPUS_4_5, provider: "minimax", baseUrl: "https://api.minimax.io/anthropic" },
+		{ ...OPUS_4_5, baseUrl: "https://openrouter.ai/api" },
+		{ ...OPUS_4_5, baseUrl: "http://api.anthropic.com" },
+		{ ...OPUS_4_5, baseUrl: "https://api.anthropic.com:8443" },
+		{ ...OPUS_4_5, baseUrl: "https://api.anthropic.com.example.test" },
+		{ ...OPUS_4_5, baseUrl: "http://127.0.0.1:9" },
+		{ ...OPUS_4_5, baseUrl: "not a url" },
+		{ ...OPUS_4_5, provider: "vercel-ai-gateway" },
+	];
+	for (const model of elsewhere) {
+		assert.equal(anthropicInputTrusted(model), false, `${model.provider} ${model.baseUrl}`);
+		assert.equal((await settleOne(model, cut())).spent, bound, `${model.provider} ${model.baseUrl}: the whole bound`);
+	}
+	assert.deepEqual([...ANTHROPIC_INPUT_HOSTS], ["api.anthropic.com"]);
+	assert.equal(anthropicInputTrusted(OPUS_4_5), true);
+	assert.equal(anthropicInputTrusted({ ...OPUS_4_5, baseUrl: "https://api.anthropic.com/" }), true, "a path is no other host");
+	// No input reported (a report broken or cut before message_start's counts): the whole bound.
+	assert.equal((await settleOne(OPUS_4_5, cut({ input: 0 }))).spent, bound, "no input: the whole bound");
+	// An input price that is not a number: the whole bound.
+	const broken = cut();
+	broken.usage.cost.input = Number.NaN;
+	assert.equal((await settleOne(OPUS_4_5, broken)).spent, bound, "an unpriced input: the whole bound");
+	// Never started on Anthropic's own API: as before, metered and counted.
+	const none = await settleOne(OPUS_4_5, cut({ content: [] }));
+	assert.deepEqual([none.spent, none.snap.costUnanswered], [Math.ceil(cut({ content: [] }).usage.cost.total * 1e6), 1], "never started: its metered cost (about $0.100075, rounded up), counted");
+	// A charge is never below pi's own price.
+	const dear = cut();
+	dear.usage.cost.total = 0.9;
+	assert.equal((await settleOne(OPUS_4_5, dear)).spent, 900_000, "pi's price above both: pi's price");
+	// More than LONG_CONTEXT_TOKENS of input with no catalog tiers: the input doubled, the output at 1.5 x (the synthetic
+	// tier the bound already reads), so the long-context lift is part of the charge.
+	const longCtx = inputOf(300_000);
+	assert.equal(callOutputBound("streamSimple", OPUS_4_5, longCtx, options, NO_ENV), 4000 * 25 * 1.5);
+	const long = await settleOne(OPUS_4_5, cut({ input: 250_000 }), longCtx);
+	assert.ok(250_000 > LONG_CONTEXT_TOKENS);
+	assert.equal(long.spent, 2 * 250_000 * 5 + 4000 * 37.5, "doubled input plus the 1.5 x output part");
+	assert.equal(long.snap.longContext, 1, "and it counts as a long-context call, as before");
+});
+
+test("issue #1056: callOutputBound is the output term of callCostBound, never above it, and unbounded where the bound is", () => {
+	const ctx = inputOf(10_000);
+	// The dearest output rate over the model's table and its fallbacks' (FABLE_5's are cheaper: its own $50/M wins).
+	assert.equal(callOutputBound("streamSimple", FABLE_5, ctx, { maxTokens: 1000 }, NO_ENV), 1000 * 50);
+	assert.equal(callOutputBound("streamSimple", OPUS_4_5, ctx, {}, NO_ENV), 64_000 * 25, "no cap asked: the model's maxTokens, as the bound reads");
+	assert.equal(callOutputBound("streamSimple", OPUS_4_5, ctx, { maxTokens: 1000, reasoning: "high" }, NO_ENV), 64_000 * 25, "reasoning lifts the cap to the model's, as the bound reads");
+	for (const model of [OPUS_4_5, FABLE_5, GPT_5_4, GPT_5_5, FLAT]) {
+		for (const opts of [{}, { maxTokens: 10 }, { maxTokens: 2000 }]) {
+			const b = callCostBound("streamSimple", model, ctx, opts, NO_ENV);
+			const o = callOutputBound("streamSimple", model, ctx, opts, NO_ENV);
+			assert.ok(Number.isSafeInteger(o) && o >= 0 && o <= b, `${model.id} ${JSON.stringify(opts)}: ${o} within ${b}`);
+		}
+	}
+	assert.equal(callOutputBound("streamSimple", { ...OPUS_4_5, api: "no-such-api" }, ctx, {}, NO_ENV), Infinity);
+	assert.equal(callOutputBound("streamSimple", OPUS_4_5, ctx, { maxTokens: Number.NaN }, NO_ENV), Infinity);
+	assert.equal(callOutputBound("streamSimple", { ...FLAT, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }, ctx, {}, NO_ENV), 0, "zero-rated: 0");
+	// The service tier multiplies it as it multiplies the bound.
+	assert.equal(callOutputBound("streamSimple", GPT_5_4, ctx, { maxTokens: 1000, apiKey: "sk-x" }, NO_ENV), Math.ceil(1000 * GPT_5_4.cost.output * 2));
 });
 
 test("an admitted dispatch that threw, or returned no answer object, counts costUnanswered; a slot a synchronous forward flushed does not (issue #571)", async () => {

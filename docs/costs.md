@@ -381,7 +381,9 @@ each call rounded up to the micro-dollar. The lift comes from two rules that kee
 is not the whole cost:
 
 - **A call charged its most** (the bound under [Parallel calls](#parallel-calls)): one that failed or was cut after its
-  answer started, since its usage is partial and pi sends it again; one whose answer reported broken usage
+  answer started, since its usage is partial and pi sends it again (on Anthropic's own API, `api.anthropic.com`, such a
+  call is charged the input it reported plus its most output instead, since that API reports the input it bills before
+  the answer starts); one whose answer reported broken usage
   ([A call that reports no usage](#a-call-that-reports-no-usage)); one with no price at all; and the call of a provider
   that forwarded to another model, or whose dispatch threw.
 - **The long-context rate**: an Anthropic call past 200,000 input tokens is charged twice the input rates and 1.5 times
@@ -740,7 +742,10 @@ is an open issue.
   over it, so keep the dollar settings the same on every host.
 - **Uncatalogued fees** (server-side tools, Bedrock regional pricing) are outside both the bound and pi's cost.
 - **A failed stream** that had started counts at its bound against the per-job cap during the run, and counts in
-  `costUnreported`, so the windows settle at the floor. A stream that failed before it started
+  `costUnreported`, so the windows settle at the floor. On Anthropic's own API it counts its reported input plus its
+  most output instead of its bound, against the per-job cap only; the windows still settle at the floor. Other servers
+  that speak Anthropic's API (OpenRouter, MiniMax, your own) keep the bound, since their reported input is not
+  evidence. A stream that failed before it started
   settles at the floor through `costUnanswered`.
 - **A provider's server-side fallback** is billed on the requested model's row.
 - **The bound trusts the api id** an overlay or extension model declares. A model that names a priced api but is

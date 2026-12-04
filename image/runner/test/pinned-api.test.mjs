@@ -9,7 +9,7 @@ import { test } from "node:test";
 // Pure -- no static pi import in its module graph -- so it needs none of the gating below. Importing
 // the runner's OWN candidate resolver is deliberate: the layout fact it encodes is the thing that
 // breaks silently, so pin the function the runner actually calls rather than a copy of its reasoning.
-import { BOUND_OVERHEAD_TOKENS, callCostBound, COMPLETIONS_CATALOG_HOSTS, COMPLETIONS_EXTRA_HOSTS, completionsOwnServer, IMAGE_RESIZE_MAX, makeDeferredStream, PI_AI_REGISTRY_FUNCTIONS, piOwnPackageDir, PRICED_APIS, resolvePiAiCompat, RUNTIME_RESULT_METHODS, RUNTIME_STREAM_METHODS, VIRTUAL_MODEL_API, WAIT_ABORTED_MESSAGE } from "../src/usage-meter.mjs";
+import { ANTHROPIC_INPUT_HOSTS, anthropicInputTrusted, BOUND_OVERHEAD_TOKENS, callCostBound, COMPLETIONS_CATALOG_HOSTS, COMPLETIONS_EXTRA_HOSTS, completionsOwnServer, IMAGE_RESIZE_MAX, makeDeferredStream, PI_AI_REGISTRY_FUNCTIONS, piOwnPackageDir, PRICED_APIS, resolvePiAiCompat, RUNTIME_RESULT_METHODS, RUNTIME_STREAM_METHODS, VIRTUAL_MODEL_API, WAIT_ABORTED_MESSAGE } from "../src/usage-meter.mjs";
 import * as catalogModels from "./helpers/catalog-models.mjs";
 import { captureTerminal, classifyPromptRejection, classifyStopReason, decideExit, loadRetryPredicate, STOP_REASONS } from "../src/outcome.mjs";
 import { jobSettings, THINKING_LEVELS } from "../src/config.mjs";
@@ -2212,6 +2212,26 @@ test("COMPLETIONS_CATALOG_HOSTS is exactly the hosts the pinned catalog serves o
 	assert.match(src, /if \(compat\.maxTokensField === "max_tokens"\) \{[^}]*params\.max_tokens = options\.maxTokens;\s*\}\s*else \{\s*params\.max_completion_tokens = options\.maxTokens;/, "max_tokens only when compat says so");
 	assert.match(src, /maxTokensField: model\.compat\.maxTokensField \?\? detected\.maxTokensField,/, "the model's compat wins over detection");
 	assert.match(src, /maxTokensField: useMaxTokens \? "max_tokens" : "max_completion_tokens",/, "detection's default is max_completion_tokens");
+});
+
+test("ANTHROPIC_INPUT_HOSTS is Anthropic's own host, which only provider anthropic serves anthropic-messages from, and pi keeps message_start's input on a failed call (issue #1056)", { skip }, () => {
+	const dataDir = join(dirname(fileURLToPath(resolvePiAiCompat()[0].url)), "providers", "data");
+	const byHost = new Map();
+	for (const file of readdirSync(dataDir).filter((name) => name.endsWith(".json"))) {
+		for (const row of Object.values(JSON.parse(readFileSync(join(dataDir, file), "utf8"))["anthropic-messages"] ?? {})) {
+			let host = "";
+			try { host = new URL(row.baseUrl).hostname; } catch {}
+			byHost.set(host, new Set([...(byHost.get(host) ?? []), row.provider]));
+			assert.equal(anthropicInputTrusted(row), row.provider === "anthropic" && row.baseUrl === "https://api.anthropic.com", `${row.provider}/${row.id} at ${row.baseUrl}`);
+		}
+	}
+	assert.deepEqual([...ANTHROPIC_INPUT_HOSTS], ["api.anthropic.com"]);
+	assert.deepEqual([...(byHost.get("api.anthropic.com") ?? [])], ["anthropic"], "another provider serves anthropic-messages from Anthropic's host: re-check whose report that is");
+	// The evidence the charge rests on: pi copies message_start's counts onto the message before any content, and its
+	// failure path keeps the message (and so those counts) as the terminal error.
+	const src = nestedPiAi("api", "anthropic-messages.js");
+	assert.match(src, /if \(event\.type === "message_start"\) \{[\s\S]{0,1600}?output\.usage\.input = event\.message\.usage\.input_tokens \|\| 0;\s*output\.usage\.output = event\.message\.usage\.output_tokens \|\| 0;\s*output\.usage\.cacheRead = event\.message\.usage\.cache_read_input_tokens \|\| 0;\s*output\.usage\.cacheWrite = event\.message\.usage\.cache_creation_input_tokens \|\| 0;/, "message_start's counts are no longer copied as they were");
+	assert.match(src, /output\.stopReason = options\?\.signal\?\.aborted \? "aborted" : "error";\s*output\.errorMessage = [^;]+;\s*stream\.push\(\{ type: "error", reason: output\.stopReason, error: output \}\);/, "the failure path no longer ends with the message it built");
 });
 
 test("the catalog rows the bound tests price against are the pinned catalog's (issue #501)", { skip }, () => {
