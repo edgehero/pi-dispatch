@@ -5628,6 +5628,12 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 
 ## INT-TRIGGERS-FILE-CONTRACT
 
+**Dispatchers (AMENDED 2026-12-04, #1097, LANDED).** A new top-level `dispatchers` block (`INT-DISPATCHERS-BLOCK`), with
+no `TRIGGERS_BLOCK_VERSIONS` row: an older build ignores the block and so decides nothing and spends nothing, where an
+ignored `residents` block left containers unsupervised. The loader refuses a near miss of its name, as it refuses one of
+`residents`. Every writer carries the block through by value and never writes it; a write that would leave a dispatcher
+naming a watch rule the file no longer holds is refused by the loader, file untouched (`writeTriggers`).
+
 **Residents (AMENDED 2026-11-29, #1136, LANDED 2026-11-29).** A new top-level `residents` block
 (`INT-RESIDENTS-BLOCK`) is the first row of `TRIGGERS_BLOCK_VERSIONS`, which is empty today: `{ residents: 14 }`, the
 next file version after #917's 13, so a file holding the block, even an empty one, is stamped 14 and
@@ -7576,6 +7582,48 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   restarts the resident from the current configuration.
 - **Traces to**: `REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`, `INT-TRIGGERS-FILE-CONTRACT`,
   `INT-RESIDENT-RUNTIME-CONTRACT`, `DES-STORE-VERSION-WHEN-NEEDED`, `CONST-TOKEN-SCOPED-PER-JOB`.
+
+## INT-DISPATCHERS-BLOCK
+
+- **Status**: **LANDED** (2026-12-04, issue #1097). The `dispatchers` block of `triggers.json` (`REQ-DISPATCHERS`),
+  shadow mode only. The engine that reads it is `DES-DISPATCHER-ADMISSION` and `DES-DISPATCHER-DECISION-ENGINE`, its
+  state `INT-DISPATCHER-STATE`.
+- **Shape**: `"dispatchers": { "<id>": { purpose, mode, inputs, decide, would?, limits } }`, an object keyed by id,
+  strict (an unknown field of an entry refuses the file), at most 16 entries (`DISPATCHER_LIMITS`,
+  `worker/src/dispatcher-contract.mjs`). The id matches `^[a-z][a-z0-9-]{0,47}$` and is the dispatcher's stable
+  identity: the journal and the day counts are keyed by it, and an edit of anything else keeps them.
+  - `purpose`: one line of at most 240 bytes, no control or bidirectional character. Shown to every console role.
+  - `mode`: `"shadow"`, the only mode built. Starting a child job and proposing a trigger come in later issues; any
+    other value refuses the file rather than loading as shadow.
+  - `inputs`: 1 to 8 entries, each exactly `{ "watchRule": "<on.id>" }` naming a watch rule of the same file, at most
+    once. A watch source, a forge reader or any other input kind refuses the file, pointing at `OQ-055`.
+  - `decide`: a decision policy with a watch rule's `decide` shape and admission (`validateDecisionPolicy`,
+    `worker/src/watch-decision.mjs`): `model` (a builtin classifier resolved by its type, with an input price, no
+    output price and an api the runner's bound prices, the watch rule's `admittedDecisionModel`), `maxCostUsd` (the
+    per-decision cap, a string or a number), `questions` (1 to 16, as a watch rule's, one of them `act`, a `choice`),
+    `act` (a threshold above 0.5 and at most 1 for at least one of `act`'s options, and nothing else: no `otherwise`),
+    and `fields` (up to 32 reviewed scalar names, as a watch rule's). Unlike a watch rule's, `act`'s options are the
+    operator's names (each `^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$`, not a reserved name), not the closed
+    `investigate`/`file_issue`/`ignore`.
+  - `would` (optional): one line of at most 160 bytes per `act` option, saying in the operator's words what the
+    dispatcher would do for that answer. Shown beside the journal; it buys nothing.
+  - `limits`: exactly `{ decisionsPerDay, maxUsdPerDay }`: a whole number from 1 to 10,000, and a dollar amount of at
+    most $1,000 that is at least `decide.maxCostUsd`, so at least one decision can be held. Both are UTC-day bounds of
+    this dispatcher alone; every deployment and scoped limit applies beside them.
+- **Near misses**: a top-level key that reads as `dispatchers` after lowercasing and dropping `_`, space, `.` and `-`
+  (`dispatcher`, `Dispatchers`, `dispatchers_`) refuses the file (`isDispatchersNearMiss`): a block the loader ignored
+  would decide nothing while the file reads as declaring a dispatcher.
+- **Versions**: no `TRIGGERS_BLOCK_VERSIONS` row. An older worker, receiver or console ignores an unknown top-level
+  block, so after a rollback it decides nothing and spends nothing; a decision queued by a newer worker is refused by
+  an older one as a job kind it does not know.
+- **Doctor**: one ok line per dispatcher (`dispatcherDoctorChecks`, id `dispatchers.<first 16 hex of sha256(id)>`): its
+  mode, its watch rules, its model, its cap and its day limits. A broken block is the triggers file's parse error.
+- **Traces**: `REQ-DISPATCHERS`, `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `INT-DISPATCHER-STATE`,
+  `INT-TRIGGERS-FILE-CONTRACT`, `OQ-055`.
+- **Code evidence**: worker/src/dispatcher-contract.mjs -> validateDispatchers, isDispatchersNearMiss,
+  DISPATCHER_LIMITS; worker/src/triggers.mjs -> parseTriggersDocument, admittedDecisionModel; worker/src/watch-decision.mjs
+  -> validateDecisionPolicy, readDecisionAnswer; worker/src/doctor.mjs -> dispatcherDoctorChecks;
+  worker/test/dispatcher-contract.test.mjs.
 
 ## INT-PI-PACKAGES-FILE-CONTRACT
 
@@ -18014,6 +18062,8 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, a paragraph "Dispatchers": the `dispatchers` block, no version row (an older build ignores it and spends nothing), its near misses refused, carried by every writer by value, and a write that would orphan a dispatcher's watch rule refused. **Code evidence**: worker/src/triggers.mjs; worker/src/dispatcher-contract.mjs; worker/test/triggers-file.test.mjs. |
+| 2026-12-04 (#1097) | **NEW `INT-DISPATCHERS-BLOCK`**, LANDED: the `dispatchers` block of the triggers file, shadow mode only: an id-keyed strict object of at most 16 entries, each a purpose, the mode, 1 to 8 watch rules as inputs, a decision policy with a watch rule's `decide` shape and admission but the operator's option names and no `otherwise`, optional words per option, and UTC-day limits on decisions and dollars; near misses refused; no version row (an older build ignores the block); one doctor line per dispatcher. **Code evidence**: worker/src/dispatcher-contract.mjs; worker/src/triggers.mjs; worker/src/watch-decision.mjs; worker/src/doctor.mjs; worker/test/dispatcher-contract.test.mjs. |
 | 2026-12-04 (#1097) | **`INT-QUESTION-GROUPS` AMENDED**: `question-group.json` may carry `responseId` on a job that asked (an image declaring `decisionResponseId`), logged and never stored. The answer draft output bullet: `responseIds` on a job that asked, inside the digested bytes, logged and never stored; the pickup refuses a decision model the runner could not call under the cap. **Code evidence**: worker/src/question-group-runtime.mjs; worker/src/answerer-runtime.mjs; image/runner/src/question-grouping.mjs; image/runner/src/answerer.mjs. |
 | 2026-12-04 (#1069) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW bullet "Google's own quota details": the observer wraps Google's two apis' per-call fetch, and a Google 429 (or a stream's RESOURCE_EXHAUSTED event) is read for a per-day quota id (`quota-exhausted`, no reset) or a RetryInfo retry delay (`rate-limited` until then), before the text rule. The exit line's `providerFailure` shape is UNCHANGED, checked. **Code evidence**: image/runner/src/provider-failure.mjs -> FETCH_APIS, GOOGLE_APIS, googleEvidence, googleFailureFromResponse, classifyProviderFailure; image/runner/test/provider-failure.test.mjs. |
 | 2026-12-04 (#1108) | **NEW `INT-MODEL-POOL-CHECK-JOB`**: the paid model pool check as a reference job, its pickup, workspace, image capability, runner mode, bound, record and read-back, and that it writes no cooldown. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/model-pool-check.json`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the check mode's exits and `model-pool-check-refused`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose:"model-pool-check"`, `modelPoolCheck`, and four reasons in the reason enum. UNCHANGED, checked: `INT-MODEL-SELECTION-STATE` (a check carries no pool and draws nothing), `INT-MODEL-COOLDOWN-KEY`, `INT-CONSOLE-AUDIT-LOG` (the row's kind is the action's, `model-pool-check`). |

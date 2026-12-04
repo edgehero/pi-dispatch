@@ -983,3 +983,21 @@ test("a file a newer release wrote is told to upgrade, whatever shape its trigge
 	assert.match(res.invalid, /written by a newer pi-dispatch/);
 	assert.equal(realReadFileSync(path, "utf8"), text);
 });
+
+// ── issue #1097: the dispatchers block, carried by value through the writers ──────────
+
+const watchRuleTrigger = () => ({ on: { type: "watch", id: "checkout-errors", source: "prod", fingerprint: ["service"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 4 }, run: { kind: "local", mode: "investigate", folder: "/srv/site", flow: "triage", task: "Investigate", maxCostUsd: "0.40" } });
+const DISPATCHERS = { "infra-dispatch": { purpose: "Decide each admitted prod event; journal only.", mode: "shadow", inputs: [{ watchRule: "checkout-errors" }], decide: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.001", questions: { act: { type: "choice", criteria: { investigate: "Worth a look.", ignore: "Noise." } } }, act: { investigate: 0.7 } }, would: { investigate: "start triage-incident, read-only" }, limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50" } } };
+const dispatchersDoc = (triggers) => ({ triggers, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } }, dispatchers: DISPATCHERS });
+
+test("writeTriggers carries the dispatchers block by value, and refuses a write that would leave a dispatcher naming a rule that is gone (#1097)", () => {
+	const fs = triggerFs({ [T_PATH]: docFile(dispatchersDoc([watchRuleTrigger()])) });
+	assert.deepEqual(writeTriggers({ triggersPath: T_PATH, fs, mutate: (list) => [...list, labelTrigger()] }), { ok: true });
+	const after = JSON.parse(fs.files[T_PATH]);
+	assert.equal(JSON.stringify(after.dispatchers), JSON.stringify(DISPATCHERS), "the block, byte for byte");
+	assert.equal(after.triggers.length, 2);
+	const before = fs.files[T_PATH];
+	const gone = writeTriggers({ triggersPath: T_PATH, fs, mutate: (list) => list.filter((t) => t.on.type !== "watch") });
+	assert.match(gone.invalid, /names "checkout-errors", which is no watch rule in this file/);
+	assert.equal(fs.files[T_PATH], before, "the file is untouched");
+});

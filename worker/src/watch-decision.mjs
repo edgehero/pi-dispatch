@@ -7,6 +7,16 @@ const finite = (value) => typeof value === "number" && Number.isFinite(value);
 const safeName = (value) => typeof value === "string" && NAME.test(value) && !["constructor", "prototype", "__proto__", "samples", "message", "text"].includes(value);
 
 export function validateWatchDecision(value, { resolveModel = () => null } = {}) {
+	return validateDecisionPolicy(value, { resolveModel, actions: ACTIONS, otherwise: true });
+}
+
+/**
+ * A decision policy's shape and model admission, shared by a watch rule's `decide` and a dispatcher's (issue #1097).
+ * `actions` is the closed set the `act` question's options must come from (a watch rule's three), or null for options
+ * the operator names (a dispatcher's, each a safe name); `otherwise` admits the watch rule's `otherwise: "file_issue"`.
+ */
+export function validateDecisionPolicy(value, { resolveModel = () => null, actions = ACTIONS, otherwise = true } = {}) {
+	const allowed = (option) => (actions === null ? safeName(option) : actions.has(option));
 	if (!record(value) || Object.keys(value).some((key) => !["model", "maxCostUsd", "questions", "act", "fields"].includes(key))) return fail();
 	if (typeof value.model !== "string" || value.model.length > 256 || !value.model.includes("/")) return fail();
 	if (typeof value.maxCostUsd !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(value.maxCostUsd)) return fail();
@@ -23,9 +33,10 @@ export function validateWatchDecision(value, { resolveModel = () => null } = {})
 		for (const [option, criteria] of Object.entries(question.criteria)) if (!safeName(option) || typeof criteria !== "string" || criteria.length > 2048) return fail();
 		if (["bool", "noul"].includes(question.type) && Object.keys(question.criteria).sort().join() !== "false,true") return fail();
 	}
-	if (value.questions.act?.type !== "choice" || Object.keys(value.questions.act.criteria).some((option) => !ACTIONS.has(option))) return fail();
-	if (!record(value.act) || Object.keys(value.act).some((key) => !ACTIONS.has(key) && key !== "otherwise")) return fail();
-	if (value.act.otherwise !== undefined && value.act.otherwise !== "file_issue") return fail();
+	if (value.questions.act?.type !== "choice" || Object.keys(value.questions.act.criteria).some((option) => !allowed(option))) return fail();
+	// A dispatcher's policy names at least one threshold (a watch rule's may name none: its every answer files an issue).
+	if (!record(value.act) || (actions === null && !Object.keys(value.act).length) || Object.keys(value.act).some((key) => !allowed(key) && !(otherwise && key === "otherwise"))) return fail();
+	if (value.act.otherwise !== undefined && (!otherwise || value.act.otherwise !== "file_issue")) return fail();
 	for (const [action, threshold] of Object.entries(value.act)) {
 		if (action === "otherwise") continue;
 		if (!Object.hasOwn(value.questions.act.criteria, action) || !finite(threshold) || threshold <= 0.5 || threshold > 1) return fail();
@@ -60,19 +71,34 @@ export function prepareWatchDecision(config, finding, { resolveModel, boundCostM
 
 export function selectWatchDecision(config, result) {
 	const fallback = { action: "file_issue", reason: "decide-unanswered" };
-	if (!record(result) || result.stopReason !== "stop" || !record(result.answers)) return fallback;
+	const read = readDecisionAnswer(config, result);
+	if (read.ok === false && !read.probabilities) return fallback;
+	if (read.ok === false) return { ...fallback, probabilities: read.probabilities, confidence: read.confidence };
+	if (!ACTIONS.has(read.choice)) return fallback;
+	return { action: read.choice, ...(read.choice === "ignore" && { reason: "watch-ignored" }), probabilities: read.probabilities, confidence: read.confidence };
+}
+
+/**
+ * The `act` answer of a classify result, judged against its policy (issue #1097, shared by a watch rule and a
+ * dispatcher): `{ ok: true, choice, probability, probabilities, confidence }` when the call stopped normally, the choice
+ * is one of the policy's options, the probabilities cover exactly those options, each in [0, 1], summing to 1, and the
+ * chosen one is the largest and at least its threshold. `{ ok: false }` otherwise, with the probabilities and confidence
+ * when only the threshold or the largest failed.
+ */
+export function readDecisionAnswer(config, result) {
+	if (!record(result) || result.stopReason !== "stop" || !record(result.answers)) return { ok: false };
 	const answer = result.answers.act;
-	if (!record(answer) || answer.type !== "choice" || !ACTIONS.has(answer.choice) || !record(answer.probabilities) || !finite(answer.confidence) || answer.confidence < 0 || answer.confidence > 1) return fallback;
+	if (!record(answer) || answer.type !== "choice" || typeof answer.choice !== "string" || !record(answer.probabilities) || !finite(answer.confidence) || answer.confidence < 0 || answer.confidence > 1) return { ok: false };
 	const allowed = config?.questions?.act?.criteria;
-	if (!record(allowed) || !Object.hasOwn(allowed, answer.choice) || Object.keys(answer.probabilities).sort().join() !== Object.keys(allowed).sort().join()) return fallback;
+	if (!record(allowed) || !Object.hasOwn(allowed, answer.choice) || Object.keys(answer.probabilities).sort().join() !== Object.keys(allowed).sort().join()) return { ok: false };
 	let sum = 0;
 	for (const probability of Object.values(answer.probabilities)) {
-		if (!finite(probability) || probability < 0 || probability > 1) return fallback;
+		if (!finite(probability) || probability < 0 || probability > 1) return { ok: false };
 		sum += probability;
 	}
-	if (Math.abs(sum - 1) > 0.000001) return fallback;
+	if (Math.abs(sum - 1) > 0.000001) return { ok: false };
 	const probability = answer.probabilities[answer.choice];
 	const threshold = config.act?.[answer.choice];
-	if (!finite(threshold) || probability < threshold || Object.values(answer.probabilities).some((p) => p > probability)) return { ...fallback, probabilities: { ...answer.probabilities }, confidence: answer.confidence };
-	return { action: answer.choice, ...(answer.choice === "ignore" && { reason: "watch-ignored" }), probabilities: { ...answer.probabilities }, confidence: answer.confidence };
+	if (!finite(threshold) || probability < threshold || Object.values(answer.probabilities).some((p) => p > probability)) return { ok: false, probabilities: { ...answer.probabilities }, confidence: answer.confidence };
+	return { ok: true, choice: answer.choice, probability, probabilities: { ...answer.probabilities }, confidence: answer.confidence };
 }
