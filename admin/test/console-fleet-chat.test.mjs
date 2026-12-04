@@ -210,6 +210,9 @@ test("a turn ends for the fleet chat too, with the page's words: no relay took i
   const r1 = await a.send("POST", "/api/chat", { cookie: await a.login(OP), body: { text: "anyone?" } });
   assert.deepEqual(partsOf(r1.text).at(-1), { type: "error", errorText: CHAT_NOT_TAKEN });
   assert.deepEqual(none.calls.filter((x) => ["stop", "end"].includes(x[0])), [["stop", "alice", "t0000000001"], ["end", "t0000000001"]]);
+  // The conversation keeps why no answer came, so a page opened on it later waits for nothing.
+  const kept = none.calls.find((x) => x[0] === "finish")?.[1];
+  assert.deepEqual([kept?.conv, kept?.message.parts], ["c0000000001", [{ type: "data-console-note", data: { text: `No answer: ${CHAT_NOT_TAKEN}` } }]]);
   // Taken, then the fleet chat stops: its state's sentence, and the turn stopped.
   const quits = fakeChat();
   let first = true;
@@ -234,6 +237,7 @@ test("a turn ends for the fleet chat too, with the page's words: no relay took i
   await d.send("POST", "/api/chat", { cookie: await d.login(OP), body: { text: "how many?" } });
   assert.deepEqual(done.calls.filter((x) => ["watch", "unwatch", "end"].includes(x[0])).map((x) => x[0]), ["watch", "end", "unwatch"]);
   assert.ok(!done.calls.some((x) => x[0] === "stop"), "a done turn is not stopped");
+  assert.equal(done.calls.filter((x) => x[0] === "finish").length, 1, "an answered turn keeps its answer and no note");
 });
 
 test("a refused message holds no slot, and a page that leaves while its turn is being started never counts as watching it (#1191)", async () => {

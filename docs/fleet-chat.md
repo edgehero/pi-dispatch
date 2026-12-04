@@ -111,10 +111,12 @@ in the middle the one open; on the right what it did and the fleet chat's own st
 
 **On every page.** Where a fleet chat is declared, an operator's top bar has a chat button, and the chat is docked on
 the right of every page, open until you close it. Sidebar, Overlay and Page at its top show the same conversation
-beside the page, over it (Escape comes back), or as the full page; Close leaves a small button in the corner. The
-console remembers your choice in this browser. The dock opens on your latest conversation, or New conversation, and a
-message you send from it begins with the page you are on (*About: Residents*), which you can remove. On a narrow
-screen it opens over the page, and on a phone it takes the whole screen.
+beside the page, over it (Escape comes back), or as the full page, the same conversation; Close leaves a small button
+in the corner. The console remembers your choice in this browser. The dock opens on your latest conversation, or New
+conversation (which stops an answer still coming), and a message you send from it carries the page you are on
+(*About: Check an event*), which you can remove; the fleet chat reads it first, and your message stays as you typed
+it. On a window narrower than 1200 px the dock waits as the small button until you open it, then opens over the page
+(Escape hides it), and on a phone it takes the whole screen.
 
 | State | The page says | What to do |
 |---|---|---|

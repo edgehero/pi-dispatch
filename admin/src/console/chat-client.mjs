@@ -175,7 +175,7 @@ const RESUME_FOR_MS = 600_000;
  * the new one); `onAuth` the console's own sign-in probe, asked when an answer says the session ended or changed.
  * Returns `{ chat }`.
  */
-export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {}, aboutOf = () => null, address = true }) {
+export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {}, aboutOf = () => null, address = true, resume: resumeLook = true, onConv = () => {} }) {
   const seedText = panel.getAttribute("data-chat-seed") ?? "";
   let seed = {};
   try {
@@ -274,11 +274,11 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     headers,
     prepareSendMessagesRequest: ({ messages }) => {
       const last = messages[messages.length - 1];
-      const typed = (last?.parts ?? []).filter((p) => p.type === "text").map((p) => p.text).join("\n");
-      // The page the dock is docked on, where the person kept it as context: said first, as part of the message.
+      const text = (last?.parts ?? []).filter((p) => p.type === "text").map((p) => p.text).join("\n");
+      // The page the dock is docked on, where the person kept it as context: its own field, which the console says
+      // first to the fleet chat and keeps beside the message, never in the text the person typed.
       const about = aboutOf();
-      const text = about ? `About this page: ${about.title} (${about.path})\n\n${typed}` : typed;
-      return { body: { text, ...(conv ? { conv } : {}) } };
+      return { body: { text, ...(conv ? { conv } : {}), ...(about ? { about } : {}) } };
     },
   });
   const chat = new ConsoleChat({
@@ -291,6 +291,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         taken = true;
         if (typeof part.data.conv === "string" && part.data.conv !== conv) {
           conv = part.data.conv;
+          onConv(conv);
           if (address) try {
             history.replaceState(history.state, "", `/chat?conv=${encodeURIComponent(conv)}`);
           } catch {
@@ -342,9 +343,11 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
   };
   chat.messages = Array.isArray(seed.messages) ? seed.messages : [];
   draw();
+  if (conv) onConv(conv);
   // A page opened on a message with no answer yet (reloaded while one streamed): its answer is looked for until kept.
+  // A turn that ended without an answer leaves the console's note after it, so this is a turn still in flight.
   const lastSeed = chat.messages[chat.messages.length - 1];
-  if (conv && lastSeed?.role === "user") {
+  if (resumeLook && conv && lastSeed?.role === "user") {
     say(CHAT_STILL_COMING);
     const until = Date.now() + RESUME_FOR_MS;
     const look = async () => {
@@ -394,7 +397,29 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     }
     void stopNow();
   });
-  return { chat };
+  /**
+   * Ends this chat before its panel is drawn away (the dock's New conversation): a turn still answering is stopped for
+   * the fleet chat too, its request ended, the look for an answer cleared, and the console's confirm slot, where a card
+   * of this chat holds it, closed and kept on the page.
+   */
+  const dispose = async () => {
+    if (resume !== null) {
+      clearTimeout(resume);
+      resume = null;
+    }
+    const slot = document.getElementById("confirm-slot");
+    if (slot && panel.contains(slot)) {
+      const cancel = slot.querySelector("[data-cancel], [data-close]");
+      if (cancel && !cancel.disabled) cancel.click();
+      panel.after(slot);
+    }
+    if (chat.status === "submitted" || chat.status === "streaming") {
+      if (turn) await post("/api/chat/stop", { turn });
+      else stopAsked = true;
+      await chat.stop();
+    }
+  };
+  return { chat, dispose };
 }
 
 async function refreshList(list, convOf, request) {
@@ -424,6 +449,7 @@ async function refreshList(list, convOf, request) {
  */
 export function mountDock({ dock, person = null, personHeader = null, onAuth = () => {} }) {
   const body = dock.querySelector("[data-chat-dock-body]");
+  const pageLink = dock.querySelector("[data-chat-page-link]");
   let about = null;
   try {
     about = JSON.parse(decodeURIComponent(dock.getAttribute("data-chat-about") ?? ""));
@@ -441,13 +467,27 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
       return null;
     }
   };
+  // Page opens the conversation the dock shows, or a new one.
+  const onConv = (id) => {
+    if (pageLink) pageLink.setAttribute("href", typeof id === "string" && id !== "" ? `/chat?conv=${encodeURIComponent(id)}` : "/chat");
+  };
   let current = null;
+  let drawing = 0;
   const draw = async (startNew) => {
+    const mine = (drawing += 1);
+    // The chat drawn before this one is ended first: no turn of it goes on unseen.
+    if (current) {
+      const was = current;
+      current = null;
+      await was.dispose();
+    }
     const [stateGot, listGot] = await Promise.all([read("/api/chat/state"), startNew ? null : read("/api/chat/conversations")]);
     const state = stateGot?.state ?? { running: false, state: "unknown", sentence: "the fleet chat could not be reached" };
     const latest = !startNew && Array.isArray(listGot?.conversations) && listGot.conversations.length > 0 ? listGot.conversations[0] : null;
     const convGot = latest ? await read(`/api/chat/conversation?id=${encodeURIComponent(latest.id)}`) : null;
+    if (mine !== drawing) return null;
     const conv = convGot?.conversation ?? null;
+    onConv(conv?.id ?? null);
     const shell = el("div", "fc-chat");
     shell.setAttribute("data-chat-seed", encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages: conv?.messages ?? [], running: state.running === true, canConfirm: dock.getAttribute("data-can-confirm") !== "false" })));
     const top = el("div", "fc-drawer__h");
@@ -477,6 +517,7 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
       x.addEventListener("click", () => {
         keepAbout = false;
         chip.remove();
+        box.focus();
       });
       chip.append(x);
       boxWrap.append(chip);
@@ -504,10 +545,11 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
     form.append(boxWrap, actions);
     shell.append(log, status, form);
     body.replaceChildren(shell);
-    current = mountChat({ panel: shell, person, personHeader, onAuth, aboutOf: () => (keepAbout ? about : null), address: false });
+    current = mountChat({ panel: shell, person, personHeader, onAuth, aboutOf: () => (keepAbout ? about : null), address: false, onConv });
+    if (startNew) box.focus();
     return current;
   };
-  return { mounted: draw(false) };
+  return { mounted: draw(false), focus: () => body.querySelector("textarea:not([disabled])")?.focus() };
 }
 
 if (typeof window !== "undefined") {

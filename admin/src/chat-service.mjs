@@ -65,6 +65,19 @@ const readJson = (text) => {
 };
 
 
+/**
+ * A message's page (`{ title, path }`): null for none, false for one that is not a page of this console's (a title of at
+ * most 120 characters, an address of this console's at most 300 long), else the two, scrubbed as page text is.
+ */
+function aboutOf(about) {
+  if (about === null || about === undefined) return null;
+  if (typeof about !== "object" || Array.isArray(about)) return false;
+  const { title, path } = about;
+  if (typeof title !== "string" || title.trim() === "" || title.length > 120) return false;
+  if (typeof path !== "string" || !/^\/[^\s]{0,299}$/.test(path) || path.startsWith("//")) return false;
+  return { title: scrubDeep(title.trim()), path: scrubDeep(path) };
+}
+
 /** A card's key on a note (`<message id>:<tool call id>`), as the page draws it. */
 const NOTE_KEY_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
 
@@ -172,7 +185,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       };
     },
     /** A person's message: `{ turn, conv }`, or `{ refusal, status, state? }` with the words the page shows. */
-    async startTurn({ person, conv = null, text }) {
+    async startTurn({ person, conv = null, text, about = null }) {
       if (!PERSON_RE.test(person ?? "")) return { refusal: "the signed-in name is not one a conversation can be kept under", status: 400 };
       if (typeof text !== "string" || text.trim() === "") return { refusal: "write a message first", status: 400 };
       if (text.length > CHAT_TEXT_MAX) return { refusal: `a message is at most ${CHAT_TEXT_MAX / 1024} KiB`, status: 413 };
@@ -186,11 +199,16 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
         id = newId("c");
         await redis.hset(metaKey(person, id), "title", text.trim().slice(0, 80), "createdAt", String(now()));
       }
+      // The page the dock sent it from (`{ title, path }`, the person's to remove): said first to the fleet chat, kept beside
+      // the message as its own part, and never in the title or the text the person typed.
+      const page = aboutOf(about);
+      if (page === false) return { refusal: "the page a message is about is its title and its address on this console", status: 400 };
+      const asked = page ? `About this page: ${page.title} (${page.path})\n\n${text}` : text;
       const turn = newId("t");
       await redis.set(`${CHAT_TURN_PREFIX}${turn}`, JSON.stringify({ person, conv: id, at: now() }), "PX", CHAT_TURN_TTL_MS);
-      await push(person, id, { id: `u${turn}`, role: "user", parts: [{ type: "text", text }] });
+      await push(person, id, { id: `u${turn}`, role: "user", parts: [{ type: "text", text }, ...(page ? [{ type: "data-about", data: page }] : [])] });
       await touch(person, id);
-      await redis.xadd(CHAT_IN_KEY, "MAXLEN", "~", "1000", "*", "t", "turn", "turn", turn, "conv", id, "person", person, "text", text);
+      await redis.xadd(CHAT_IN_KEY, "MAXLEN", "~", "1000", "*", "t", "turn", "turn", turn, "conv", id, "person", person, "text", asked);
       return { turn, conv: id };
     },
     /** The fleet chat's state now (`fleetChatState`). */

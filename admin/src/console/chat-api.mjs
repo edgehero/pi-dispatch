@@ -77,7 +77,7 @@ export async function postChat(ctx) {
   if (noChat(ctx)) return;
   const { deps, session, res } = ctx;
   const person = session.name;
-  const { text, conv = null } = ctx.body ?? {};
+  const { text, conv = null, about = null } = ctx.body ?? {};
   if (typeof text !== "string" || text.length > CHAT_TEXT_MAX) return sendJson(res, 400, { error: `a message is text of at most ${CHAT_TEXT_MAX / 1024} KiB` });
   // Every count is taken before the first wait and given back once, on whichever path ends this request, so two posts at
   // once cannot pass a limit together and a refusal leaves no slot held.
@@ -104,7 +104,7 @@ export async function postChat(ctx) {
   });
   let started;
   try {
-    started = await deps.chat.startTurn({ person, conv, text });
+    started = await deps.chat.startTurn({ person, conv, text, about });
   } catch {
     started = { refusal: "the console could not reach Valkey, so the message was not sent", status: 503 };
   }
@@ -139,10 +139,14 @@ export async function postChat(ctx) {
   let after = "-";
   let taken = false;
   let stateAt = began;
+  // Why the turn ended without an answer, kept in the conversation as the console's note, so a page opened on it later
+  // never waits for an answer that will not come.
+  let unanswered = null;
   // Ends the turn for the fleet chat too (its stop, and no more tool calls), with the page's words.
   const stop = async (words) => {
     await deps.chat.stopTurn({ person, turn }).catch(() => {});
     write({ type: "error", errorText: words });
+    unanswered = words;
   };
   let ended = false;
   try {
@@ -161,7 +165,9 @@ export async function postChat(ctx) {
           ended = true;
           break;
         } else if (row.k === "fail") {
-          write({ type: "error", errorText: CHAT_FAIL_WORDS[row.d?.reason] ?? CHAT_FAIL_WORDS.error });
+          const words = CHAT_FAIL_WORDS[row.d?.reason] ?? CHAT_FAIL_WORDS.error;
+          write({ type: "error", errorText: words });
+          unanswered = words;
           ended = true;
           break;
         }
@@ -187,6 +193,7 @@ export async function postChat(ctx) {
       await wait(timing.pollMs);
     }
   } finally {
+    if (unanswered !== null) await deps.chat.finish({ person, conv: id, message: { id: `x${turn}`, role: "assistant", parts: [{ type: "data-console-note", data: { text: `No answer: ${unanswered}` } }] } }).catch(() => {});
     await deps.chat.endTurn?.(turn).catch(() => {});
     release();
     if (!gone && !res.destroyed) res.end("data: [DONE]\n\n");

@@ -243,3 +243,16 @@ test("what reaches a page is scrubbed as the console's pages scrub text: a kept 
   assert.deepEqual((await chat.conversation(who, t.conv)).messages.at(-1).parts[0].data, { text: "You confirmed it.", key: "a1:call_3" });
   assert.equal((await chat.note({ person: who, conv: t.conv, text: "x", key: "<b>" })).status, 400, "a key is a card's own");
 });
+
+test("a message sent from the dock about a page: the fleet chat reads the page first; the kept message, its text and the conversation's title are what the person typed (#1191)", { skip }, async () => {
+  const { chat, r } = await service();
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "what runs here?", about: { title: "Run gh-1", path: "/run?id=gh-1" } });
+  turns.push(t.turn);
+  const sent = Object.fromEntries((await r.xrange(CHAT_IN_KEY, "-", "+")).at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  assert.equal(sent.text, "About this page: Run gh-1 (/run?id=gh-1)\n\nwhat runs here?");
+  const conv = await chat.conversation(who, t.conv);
+  assert.equal(conv.title, "what runs here?");
+  assert.deepEqual(conv.messages[0].parts, [{ type: "text", text: "what runs here?" }, { type: "data-about", data: { title: "Run gh-1", path: "/run?id=gh-1" } }]);
+  for (const about of [{ title: "x", path: "https://elsewhere.example/" }, { title: "x", path: "//evil" }, { title: "", path: "/" }, { title: "y".repeat(121), path: "/" }, "Run gh-1"]) assert.equal((await chat.startTurn({ person: who, text: "hi", about })).status, 400, JSON.stringify(about));
+});
