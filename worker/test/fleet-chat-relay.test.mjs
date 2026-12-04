@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_OUT_TTL_MS, CHAT_TURN_PREFIX, CHAT_TURN_STALE_MS, FLEET_CHAT_TOKEN_NAME, fleetChatConsoleOf, makeFleetChatRelay } from "../src/fleet-chat-relay.mjs";
-import { parseTokensFile } from "../src/console-tokens.mjs";
+import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_OUT_TTL_MS, CHAT_TURN_IDLE_MS, CHAT_TURN_PREFIX, CHAT_TURN_STALE_MS, FLEET_CHAT_TOKEN_NAME, fleetChatConsoleOf, makeFleetChatRelay } from "../src/fleet-chat-relay.mjs";
+import { addToken, parseTokensFile } from "../src/console-tokens.mjs";
 import * as fs from "node:fs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -70,14 +70,19 @@ function fakeRedis() {
 	return { redis, reader };
 }
 
-function rig({ env = { PI_CONSOLE_LISTEN: "127.0.0.1:4790" }, answer = (path, body) => ({ status: 200, json: path === "/api/chat/setup" ? { instructions: "be brief", skills: [], docs: [], tools: [{ name: "dispatch_runs", description: "runs", input: { type: "object" } }] } : { ok: true, value: { runs: 2, asked: body } } }) } = {}) {
+function rig({ env = { PI_CONSOLE_LISTEN: "127.0.0.1:4790" }, tokensFile = true, tokensPath = null, answer = (path, body) => ({ status: 200, json: path === "/api/chat/setup" ? { instructions: "be brief", skills: [], docs: [], tools: [{ name: "dispatch_runs", description: "runs", input: { type: "object" } }] } : { ok: true, value: { runs: 2, asked: body } } }) } = {}) {
 	const { redis, reader } = fakeRedis();
 	const logs = [];
 	const calls = [];
-	const tokensPath = join(tempDir("fleet-chat-relay-"), "console-tokens.json");
-	const relay = makeFleetChatRelay({ redis, readerFor: reader, env, tokensPath, client: ({ address, token }) => ({ address, token, getJson: async (path) => (calls.push(["GET", path, token]), answer(path)), postJson: async (path, body) => (calls.push(["POST", path, body, token]), answer(path, body)) }), log: (e, f) => logs.push([e, f]), now: () => T0, setTimer: () => ({ unref() {} }), clearTimer: () => {} });
-	return { relay, redis, logs, calls, tokensPath };
+	const timers = [];
+	const clock = { t: T0 };
+	const path = tokensPath ?? join(tempDir("fleet-chat-relay-"), "console-tokens.json");
+	// The console's own tokens file, as a console host has it (an operator in it); the mint never creates one.
+	if (tokensFile && !fs.existsSync(path)) addToken({ path, name: "ops", role: "operator" });
+	const relay = makeFleetChatRelay({ redis, readerFor: reader, env, tokensPath: path, client: ({ address, token }) => ({ address, token, getJson: async (p) => (calls.push(["GET", p, token]), answer(p)), postJson: async (p, body) => (calls.push(["POST", p, body, token]), answer(p, body)) }), log: (e, f) => logs.push([e, f]), now: () => clock.t, setTimer: (fn) => (timers.push(fn), { unref() {} }), clearTimer: () => {} });
+	return { relay, redis, logs, calls, tokensPath: path, timers, clock };
 }
+const kept = (path) => parseTokensFile(fs.readFileSync(path, "utf8"), path).carry?.kept ?? [];
 
 const startTurn = async (redis, turn, { at = T0, conv = "c0000001", text = "which runs park?" } = {}) => {
 	redis.strings.set(`${CHAT_TURN_PREFIX}${turn}`, JSON.stringify({ person: "ops", conv, at }));
@@ -92,19 +97,19 @@ test("the console must be on this host: loopback or a unix socket, else console-
 	assert.equal(fleetChatConsoleOf({ PI_CONSOLE_LISTEN: "not an address" }).refusal, "console-not-local");
 });
 
-test("attach makes the token in this process alone, ready sends the console's setup, a turn goes in, its records go out, a tool call is asked of the console; withdraw takes the token first (#1191)", async () => {
+test("attach makes the token in this process alone; a turn brings the console's setup first, then goes in; its records go out, a tool call is asked of the console; withdraw takes the token first (#1191)", async () => {
 	const r = rig();
 	const chat = fakeChat();
 	r.relay.attach({ name: "fleet-chat", chat, segment: 4 });
-	const kept = parseTokensFile(fs.readFileSync(r.tokensPath, "utf8"), r.tokensPath).carry.kept;
-	assert.deepEqual(kept.map((t) => [t.name, t.role]), [[FLEET_CHAT_TOKEN_NAME, "fleet-chat"]]);
+	assert.deepEqual(kept(r.tokensPath).map((t) => [t.name, t.role]), [[FLEET_CHAT_TOKEN_NAME, "fleet-chat"]]);
 	chat.record("ready", {});
 	await flush();
-	assert.deepEqual(chat.sent[0], { t: "setup", instructions: "be brief", skills: [], docs: [], tools: [{ name: "dispatch_runs", description: "runs", input: { type: "object" } }] });
-	assert.match(r.calls[0][2], /^pdc_/, "the console is asked with the fleet chat's own token");
+	assert.deepEqual([chat.sent, r.calls], [[], []], "nobody talks to it: it never signs in to the console");
 	await startTurn(r.redis, "t0000001");
 	await new Promise((resolve) => setTimeout(resolve, 20));
-	assert.deepEqual(chat.sent.at(-1), { t: "turn", turn: "t0000001", conv: "c0000001", text: "which runs park?" });
+	assert.deepEqual(chat.sent[0], { t: "setup", instructions: "be brief", skills: [], docs: [], tools: [{ name: "dispatch_runs", description: "runs", input: { type: "object" } }] });
+	assert.match(r.calls[0][2], /^pdc_/, "the console is asked with the fleet chat's own token");
+	assert.deepEqual(chat.sent[1], { t: "turn", turn: "t0000001", conv: "c0000001", text: "which runs park?" });
 	// A second turn waits until the first is done.
 	await startTurn(r.redis, "t0000002", { text: "and now?" });
 	await new Promise((resolve) => setTimeout(resolve, 20));
@@ -119,9 +124,11 @@ test("attach makes the token in this process alone, ready sends the console's se
 	await flush();
 	assert.deepEqual(outOf(r.redis, "t0000001").map(([k]) => k), ["chunk", "done"]);
 	assert.equal(r.redis.ttls.get(`${CHAT_OUT_PREFIX}t0000001`), CHAT_OUT_TTL_MS);
+	await flush();
 	assert.deepEqual(chat.sent.at(-1), { t: "turn", turn: "t0000002", conv: "c0000001", text: "and now?" }, "the next turn goes in once the first is done");
+	assert.equal(r.calls.filter((c) => c[1] === "/api/chat/setup").length, 1, "the setup is asked again only once it is ten minutes old");
 	await r.relay.withdraw("fleet-chat");
-	assert.deepEqual(parseTokensFile(fs.readFileSync(r.tokensPath, "utf8"), r.tokensPath).carry?.kept ?? [], [], "the token is gone");
+	assert.deepEqual(kept(r.tokensPath), [], "the token is gone");
 	assert.deepEqual(outOf(r.redis, "t0000002"), [["fail", { reason: "stopped" }]], "the turn in flight ends for its person");
 	assert.ok(chat.sent.at(-1).closed);
 	assert.equal(r.relay.attached("fleet-chat"), null);
@@ -152,7 +159,7 @@ test("a turn the console did not start, a stale one, a stop, a refused tool call
 	const far = rig({ env: { PI_CONSOLE_LISTEN: "10.0.0.5:4790" } });
 	const c2 = fakeChat();
 	far.relay.attach({ name: "fleet-chat", chat: c2 });
-	assert.equal(fs.existsSync(far.tokensPath), false, "no token is made for a console off this host");
+	assert.deepEqual(kept(far.tokensPath), [], "no token is made for a console off this host");
 	await startTurn(far.redis, "t0000005");
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	assert.deepEqual(outOf(far.redis, "t0000005"), [["fail", { reason: "console-not-local" }]]);
@@ -162,8 +169,55 @@ test("a turn the console did not start, a stale one, a stop, a refused tool call
 	crashed.relay.attach({ name: "fleet-chat", chat: fakeChat() });
 	const again = makeFleetChatRelay({ redis: crashed.redis, readerFor: () => ({ xread: async () => null, on() {} }), env: {}, tokensPath: crashed.tokensPath, log: () => {} });
 	await again.withdraw("fleet-chat");
-	assert.deepEqual(parseTokensFile(fs.readFileSync(crashed.tokensPath, "utf8"), crashed.tokensPath).carry?.kept ?? [], []);
+	assert.deepEqual(kept(crashed.tokensPath), []);
 	await crashed.relay.withdraw("fleet-chat");
+});
+
+test("no console tokens file here: no token made, none created, every turn answered with why; a stop withdraws only the token its start made (#1191)", async () => {
+	const bare = rig({ tokensFile: false });
+	const chat = fakeChat();
+	bare.relay.attach({ name: "fleet-chat", chat });
+	assert.equal(fs.existsSync(bare.tokensPath), false, "a host with no console's tokens file gets none");
+	assert.ok(bare.logs.some(([e]) => e === "fleet_chat_token_refused"));
+	await startTurn(bare.redis, "t0000006");
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(outOf(bare.redis, "t0000006"), [["fail", { reason: "console-token" }]]);
+	await bare.relay.withdraw("fleet-chat");
+	// Two starts (the entry moved to another name, or a stale relay): the first's stop leaves the second's token.
+	const a = rig();
+	a.relay.attach({ name: "old-chat", chat: fakeChat() });
+	const b = rig({ tokensPath: a.tokensPath });
+	b.relay.attach({ name: "new-chat", chat: fakeChat() });
+	const newer = kept(a.tokensPath)[0].sha256;
+	await a.relay.withdraw("old-chat");
+	assert.deepEqual(kept(a.tokensPath).map((t) => t.sha256), [newer], "the newer start's token stays");
+	await b.relay.withdraw("new-chat");
+	assert.deepEqual(kept(a.tokensPath), []);
+});
+
+test("a turn that sends nothing for five minutes is ended and its stop sent, so the turns behind it go on; a second attach replaces a stale relay (#1191)", async () => {
+	const r = rig();
+	const chat = fakeChat();
+	r.relay.attach({ name: "fleet-chat", chat });
+	await startTurn(r.redis, "t0000007");
+	await startTurn(r.redis, "t0000008", { text: "next" });
+	await new Promise((resolve) => setTimeout(resolve, 30));
+	assert.equal(chat.sent.filter((x) => x.t === "turn").length, 1);
+	r.clock.t = T0 + CHAT_TURN_IDLE_MS - 1;
+	r.timers.at(-1)();
+	assert.equal(outOf(r.redis, "t0000007").length, 0, "not yet");
+	r.clock.t = T0 + CHAT_TURN_IDLE_MS + 1;
+	r.timers.at(-1)();
+	await flush();
+	await flush();
+	assert.deepEqual(outOf(r.redis, "t0000007"), [["fail", { reason: "no-answer" }]]);
+	assert.ok(chat.sent.some((x) => x.t === "stop" && x.turn === "t0000007"));
+	assert.deepEqual(chat.sent.filter((x) => x.t === "turn").map((x) => x.turn), ["t0000007", "t0000008"], "the next turn goes on");
+	// A second attach under the name stops the first relay rather than reuse it.
+	const fresh = fakeChat();
+	r.relay.attach({ name: "fleet-chat", chat: fresh });
+	assert.ok(chat.sent.at(-1).closed, "the stale relay's channel is closed");
+	await r.relay.withdraw("fleet-chat");
 });
 
 const url = process.env.VALKEY_TEST_URL;
@@ -178,7 +232,9 @@ test("live Valkey: the stream commands the relay sends are ones Valkey takes, an
 	const turn = `t${Date.now().toString(36)}live`;
 	let r = null;
 	try {
-		r = makeFleetChatRelay({ redis, env: { PI_CONSOLE_LISTEN: "127.0.0.1:4790" }, tokensPath: join(tempDir("fleet-chat-live-"), "console-tokens.json"), client: () => ({ getJson: async () => ({ status: 200, json: { instructions: "", skills: [], docs: [], tools: [] } }), postJson: async () => ({ status: 200, json: { ok: true, value: 1 } }) }), log: () => {} });
+		const tokensPath = join(tempDir("fleet-chat-live-"), "console-tokens.json");
+		addToken({ path: tokensPath, name: "ops", role: "operator" });
+		r = makeFleetChatRelay({ redis, env: { PI_CONSOLE_LISTEN: "127.0.0.1:4790" }, tokensPath, client: () => ({ getJson: async () => ({ status: 200, json: { instructions: "", skills: [], docs: [], tools: [] } }), postJson: async () => ({ status: 200, json: { ok: true, value: 1 } }) }), log: () => {} });
 		const chat = fakeChat();
 		r.attach({ name: "fleet-chat", chat });
 		await redis.set(`${CHAT_TURN_PREFIX}${turn}`, JSON.stringify({ person: "ops", conv: "c0000001", at: Date.now() }), "PX", 60_000);

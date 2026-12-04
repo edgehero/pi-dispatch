@@ -2427,7 +2427,7 @@ then longer, at most a minute apart.
 | Reason | What happened | What to do |
 |---|---|---|
 | `credentials-not-built` | A worker of an earlier release, which did not run a resident's credentials, refused an entry that names them. | Run this release on the entry's worker. |
-| `console-not-local` | The [fleet chat](fleet-chat.md)'s worker is not on the console's host: the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix socket. Its worker makes its console token in the console's own tokens file and never sends it off the host. | Name the console host's worker in the entry's `worker`. |
+| `console-not-local` | The [fleet chat](fleet-chat.md)'s worker is not on the console's host: the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix socket, or the console's tokens file is not on this host. Its worker makes its console token in the console's own tokens file and never sends it off the host. | Name the console host's worker in the entry's `worker`. |
 | `egress-host-not-allowed` | A host in the entry's `egress` is not on the allowlist. | Add it to `egress-allowlist.conf`, or remove it. |
 | `egress-provider-host` | A writer lists a host where a provider's models are served. | Remove that host: a writer holds no model key. |
 | `private-endpoint-unknown` | The entry names an endpoint `private-endpoints.json` does not declare. | Declare it, or remove it. |

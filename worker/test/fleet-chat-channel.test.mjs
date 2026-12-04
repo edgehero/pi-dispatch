@@ -67,11 +67,19 @@ test("a record that does not verify, skips or repeats a seq, names an unknown ty
 	const drops = [];
 	const r = createChatRecordReader({ key: KEY, onRecord: (x) => got.push(x.seq), onDrop: (w) => drops.push(w) });
 	r.push(Buffer.from(forged + good(1, "ready", {}) + good(1, "ready", {}) + good(3, "chunk", {}) + unknown + good(2, "ready", {})));
-	assert.deepEqual(got, [1, 2]);
-	assert.deepEqual(drops, ["mac", "order", "order", "type"]);
+	// A replay is dropped; one past a gap is taken and the gap said, so a lost record never silences the rest.
+	assert.deepEqual(got, [1, 3]);
+	assert.deepEqual(drops, ["mac", "order", "gap", "order", "order"]);
 	const long = createChatRecordReader({ key: KEY, onRecord: (x) => got.push(x.seq), onDrop: (w) => drops.push(w), lineMax: 64 });
 	long.push(Buffer.from(`${CHAT_RECORD_MARKER}1 chunk ${"a".repeat(64)} ${"b".repeat(200)}`));
 	long.push(Buffer.from("more\n"));
 	long.push(Buffer.from(good(1, "ready", {}).slice(0, 60)));
 	assert.equal(drops.at(-1), "long");
+	// Every chunk of an over-long record's line is dropped, none of it reaches the log.
+	const logged = [];
+	const big = createChatRecordReader({ key: KEY, onOther: (b) => logged.push(b.toString()), onDrop: () => {}, lineMax: 64 });
+	big.push(Buffer.from(`${CHAT_RECORD_MARKER}1 chunk ${"a".repeat(80)}`));
+	big.push(Buffer.from("b".repeat(80)));
+	big.push(Buffer.from("c".repeat(10) + "\nplain line\n"));
+	assert.deepEqual(logged, ["plain line\n"]);
 });
