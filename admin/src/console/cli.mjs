@@ -1166,7 +1166,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       findToken: m.tokens.findToken,
       // Issue #1191: the fleet chat's own token (a worker-written entry) and its service: none without a Valkey client.
       findWorkerToken: m.tokens.findWorkerToken,
-      chat: redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, audit, fleet, readOnly: () => Boolean(config.readOnly) }, skill: () => readOperateSkill({ fs }), now, log }) : null,
+      chat: redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly) }, skill: () => readOperateSkill({ fs }), now, log }) : null,
       keptTokens: m.tokens.keptTokens,
       consumeLoginCode: (code) => m.loginCodes.consumeLoginCode({ dir: codesDir, code, fs, now }),
       writePauseWindows: m.readModel.writePauseWindows,

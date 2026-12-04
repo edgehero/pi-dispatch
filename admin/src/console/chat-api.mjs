@@ -15,7 +15,9 @@
  * The answer is polled from `chat:out:<turn>` on the console's held client, never a blocking read per page, and the
  * finished message is kept in the person's conversation even when the page went away before it came. An open answer
  * takes one of the console's live stream slots (`/api/events`'s, shared) and re-judges the person's session on every
- * look, as the hub does an event stream, so a token withdrawn or a session ended stops it within one look.
+ * look, as the hub does an event stream, so a token withdrawn or a session ended stops it within one look. A turn ends
+ * for the fleet chat too (its stop) when no relay takes it in 30 s, when the fleet chat stops, at ten minutes, and at a
+ * sign-out; once its answer ends, no tool call is taken for it.
  */
 import { CHAT_TEXT_MAX } from "../chat-service.mjs";
 
@@ -63,86 +65,128 @@ export async function postChatTool(ctx) {
 }
 
 const open = new Map();
+/** The longest a turn waits for its relay to say it took it (its first part, `data-queued`), and how often the fleet chat's state is read again. */
+export const CHAT_PICKUP_MS = 30_000;
+export const CHAT_STATE_EVERY_MS = 10_000;
+export const CHAT_SIGNED_OUT = "You were signed out, so this answer stopped.";
+export const CHAT_TOO_LONG = "The answer took longer than ten minutes, so it was stopped.";
+export const CHAT_NOT_TAKEN = "The fleet chat did not take this message, so it was not sent; send it again.";
 
 export async function postChat(ctx) {
   if (noChat(ctx)) return;
-  const person = ctx.session.name;
+  const { deps, session, res } = ctx;
+  const person = session.name;
   const { text, conv = null } = ctx.body ?? {};
-  if (typeof text !== "string" || text.length > CHAT_TEXT_MAX) return sendJson(ctx.res, 400, { error: `a message is text of at most ${CHAT_TEXT_MAX / 1024} KiB` });
-  if ((open.get(person) ?? 0) >= CHAT_OPEN_PER_PERSON) return sendJson(ctx.res, 429, { error: "two answers are already coming for you; wait for one" });
-  const { deps, session } = ctx;
-  if (deps.streams && deps.limits && deps.streams.open >= deps.limits.streamsTotal) return sendJson(ctx.res, 429, { error: "the console holds as many live streams as it allows; close a tab and try again" });
-  const started = await deps.chat.startTurn({ person, conv, text });
-  if (started.refusal) return sendJson(ctx.res, started.status ?? 400, { error: started.refusal, ...(started.state ? { state: started.state } : {}) });
-  const { turn, conv: id } = started;
-  const slot = deps.sessions?.streamAcquire ? deps.sessions.streamAcquire(session.id) : true;
-  if (!slot) {
-    await deps.chat.stopTurn({ person, turn }).catch(() => {});
-    return sendJson(ctx.res, 429, { error: "this token's sign-ins hold as many live streams as it allows; close a tab and try again" });
-  }
-  if (deps.streams) deps.streams.open += 1;
+  if (typeof text !== "string" || text.length > CHAT_TEXT_MAX) return sendJson(res, 400, { error: `a message is text of at most ${CHAT_TEXT_MAX / 1024} KiB` });
+  // Every count is taken before the first wait and given back once, on whichever path ends this request, so two posts at
+  // once cannot pass a limit together and a refusal leaves no slot held.
+  if ((open.get(person) ?? 0) >= CHAT_OPEN_PER_PERSON) return sendJson(res, 429, { error: "two answers are already coming for you; wait for one" });
+  if (deps.streams && deps.limits && deps.streams.open >= deps.limits.streamsTotal) return sendJson(res, 429, { error: "the console holds as many live streams as it allows; close a tab and try again" });
+  if (deps.sessions?.streamAcquire && !deps.sessions.streamAcquire(session.id)) return sendJson(res, 429, { error: "this token's sign-ins hold as many live streams as it allows; close a tab and try again" });
   open.set(person, (open.get(person) ?? 0) + 1);
-  // While this page shows the answer, the fleet chat may make a write an agent may make alone; once it goes, none.
-  const unwatch = deps.chat.watch ? deps.chat.watch(turn) : () => {};
-  // The session as the tokens file has it now, without moving its idle clock (`peek`); an unreadable file ends nothing.
-  const signedIn = () => {
-    const file = (() => {
-      try {
-        return deps.readTokens?.()?.file ?? null;
-      } catch {
-        return null;
-      }
-    })();
-    return file === null || !deps.sessions?.peek ? true : deps.sessions.peek(session.id, file) !== null;
-  };
-  const res = ctx.res;
-  res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no", "x-vercel-ai-ui-message-stream": "v1" });
-  // The slot goes back when the page goes away; the answer is still read to its end, so it is kept in the conversation.
+  if (deps.streams) deps.streams.open += 1;
+  let unwatch = () => {};
   let released = false;
   const release = () => {
-    unwatch();
     if (released) return;
     released = true;
+    unwatch();
+    open.set(person, Math.max(0, (open.get(person) ?? 1) - 1));
     if (deps.streams) deps.streams.open -= 1;
     if (deps.sessions?.streamRelease) deps.sessions.streamRelease(session.id);
   };
+  // From the first moment, so a page that goes while the turn is being started is known to have gone.
   let gone = false;
   res.on?.("close", () => {
     gone = true;
     release();
   });
+  let started;
+  try {
+    started = await deps.chat.startTurn({ person, conv, text });
+  } catch {
+    started = { refusal: "the console could not reach Valkey, so the message was not sent", status: 503 };
+  }
+  if (started.refusal) {
+    release();
+    return sendJson(res, started.status ?? 400, { error: started.refusal, ...(started.state ? { state: started.state } : {}) });
+  }
+  const { turn, conv: id } = started;
+  // The service may carry shorter times (a test's); the console's own has none.
+  const timing = { pollMs: CHAT_POLL_MS, pickupMs: CHAT_PICKUP_MS, stateEveryMs: CHAT_STATE_EVERY_MS, answerMaxMs: CHAT_ANSWER_MAX_MS, ...(deps.chat.timing ?? {}) };
+  // While this page shows the answer the fleet chat may make a write an agent may make alone; once it goes, none.
+  if (!gone) unwatch = deps.chat.watch ? deps.chat.watch(turn) : () => {};
+  // The session as the tokens file has it now, without moving its idle clock; a file or a device store that cannot be
+  // read ends nothing (`unjudged`), as the hub judges an event stream.
+  const signedIn = () => {
+    let file = null;
+    try {
+      file = deps.readTokens?.()?.file ?? null;
+    } catch {
+      file = null;
+    }
+    if (file === null || !deps.sessions?.verdict) return true;
+    return deps.sessions.verdict(session.id, file).ended === undefined;
+  };
+  if (!gone) res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no", "x-vercel-ai-ui-message-stream": "v1" });
   const write = (part) => {
     if (!gone && !res.destroyed) res.write(`data: ${JSON.stringify(part)}\n\n`);
   };
   write({ type: "data-turn", data: { turn, conv: id }, transient: true });
-  const until = Date.now() + CHAT_ANSWER_MAX_MS;
+  const began = Date.now();
+  const until = began + timing.answerMaxMs;
   let after = "-";
+  let taken = false;
+  let stateAt = began;
+  // Ends the turn for the fleet chat too (its stop, and no more tool calls), with the page's words.
+  const stop = async (words) => {
+    await deps.chat.stopTurn({ person, turn }).catch(() => {});
+    write({ type: "error", errorText: words });
+  };
   let ended = false;
   try {
-    while (!ended && Date.now() < until) {
+    while (!ended) {
       if (!signedIn()) {
-        await deps.chat.stopTurn({ person, turn }).catch(() => {});
-        write({ type: "error", errorText: "You were signed out, so this answer stopped." });
-        ended = true;
+        await stop(CHAT_SIGNED_OUT);
         break;
       }
-      const rows = await ctx.deps.chat.tail(turn, after).catch(() => []);
+      const rows = await deps.chat.tail(turn, after).catch(() => []);
       for (const row of rows) {
         after = row.id;
+        taken = true;
         if (row.k === "chunk" && row.d && typeof row.d === "object") write(row.d);
         else if (row.k === "done") {
-          await ctx.deps.chat.finish({ person, conv: id, message: row.d?.message ?? null }).catch(() => {});
+          await deps.chat.finish({ person, conv: id, message: row.d?.message ?? null }).catch(() => {});
           ended = true;
+          break;
         } else if (row.k === "fail") {
           write({ type: "error", errorText: CHAT_FAIL_WORDS[row.d?.reason] ?? CHAT_FAIL_WORDS.error });
           ended = true;
+          break;
         }
       }
-      if (!ended) await wait(CHAT_POLL_MS);
+      if (ended) break;
+      const t = Date.now();
+      if (!taken && t - began >= timing.pickupMs) {
+        await stop(CHAT_NOT_TAKEN);
+        break;
+      }
+      if (t >= until) {
+        await stop(CHAT_TOO_LONG);
+        break;
+      }
+      if (t - stateAt >= timing.stateEveryMs && deps.chat.state) {
+        stateAt = t;
+        const now = await Promise.resolve(deps.chat.state()).catch(() => null);
+        if (now && now.running === false) {
+          await stop(now.sentence ?? "The fleet chat stopped, so this answer stopped.");
+          break;
+        }
+      }
+      await wait(timing.pollMs);
     }
-    if (!ended) write({ type: "error", errorText: "The answer took too long; it may still arrive in this conversation." });
   } finally {
-    open.set(person, Math.max(0, (open.get(person) ?? 1) - 1));
+    await deps.chat.endTurn?.(turn).catch(() => {});
     release();
     if (!gone && !res.destroyed) res.end("data: [DONE]\n\n");
   }

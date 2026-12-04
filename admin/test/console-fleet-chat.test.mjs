@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { after, test } from "node:test";
 import { findToken, findWorkerToken } from "@edgehero/pi-dispatch/console-tokens";
 import { makeConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
-import { CHAT_FAIL_WORDS, CHAT_NO_VALKEY } from "../src/console/chat-api.mjs";
+import { CHAT_FAIL_WORDS, CHAT_NOT_TAKEN, CHAT_NO_VALKEY, CHAT_SIGNED_OUT, CHAT_TOO_LONG } from "../src/console/chat-api.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
@@ -38,6 +38,10 @@ function fakeChat() {
   const calls = [];
   return {
     calls,
+    timing: { pollMs: 5, pickupMs: 80, stateEveryMs: 20, answerMaxMs: 400 },
+    watch: (turn) => (calls.push(["watch", turn]), () => calls.push(["unwatch", turn])),
+    state: async () => ({ running: true, state: "running" }),
+    endTurn: async (turn) => calls.push(["end", turn]),
     setup: () => (calls.push(["setup"]), { instructions: "be brief", skills: [], docs: [], tools: [] }),
     tool: async (args) => (calls.push(["tool", args]), { ok: true, value: { runs: 2 } }),
     startTurn: async ({ person, conv, text }) => {
@@ -106,7 +110,7 @@ async function start({ chat = fakeChat() } = {}) {
     const r = await send("POST", "/login", { body: { token } });
     return r.headers["set-cookie"]?.[0]?.split(";")[0] ?? null;
   };
-  return { send, login, chat, file, advance: (ms) => (t += ms) };
+  return { send, login, chat, file, host, advance: (ms) => (t += ms) };
 }
 
 test("the fleet chat's token signs in under its own role, which reaches its two routes and nothing else; no other role reaches them (#1191)", async () => {
@@ -186,6 +190,77 @@ test("an open answer re-judges the person's session on each look: a token withdr
   const r = await c.send("POST", "/api/chat", { cookie: op, body: { text: "still there?" } });
   assert.equal(r.status, 200);
   const parts = r.text.split("\n\n").filter(Boolean).map((e) => e.replace(/^data: /, "")).filter((e) => e !== "[DONE]").map((e) => JSON.parse(e));
-  assert.deepEqual(parts.at(-1), { type: "error", errorText: "You were signed out, so this answer stopped." });
+  assert.deepEqual(parts.at(-1), { type: "error", errorText: CHAT_SIGNED_OUT });
   assert.deepEqual(chat.calls.find((x) => x[0] === "stop"), ["stop", "alice", "t0000000001"], "the turn is stopped for the fleet chat too");
+});
+
+const partsOf = (text) => text.split("\n\n").filter(Boolean).map((e) => e.replace(/^data: /, "")).filter((e) => e !== "[DONE]").map((e) => JSON.parse(e));
+const QUEUED = { id: "1-0", k: "chunk", d: { type: "data-queued", data: { ahead: 0 }, transient: true } };
+
+test("a turn ends for the fleet chat too, with the page's words: no relay took it, the fleet chat stopped, ten minutes passed; its tool calls end when its answer does (#1191)", async () => {
+  // No relay took it: no first part within the pickup time.
+  const none = fakeChat();
+  none.tail = async () => [];
+  const a = await start({ chat: none });
+  const r1 = await a.send("POST", "/api/chat", { cookie: await a.login(OP), body: { text: "anyone?" } });
+  assert.deepEqual(partsOf(r1.text).at(-1), { type: "error", errorText: CHAT_NOT_TAKEN });
+  assert.deepEqual(none.calls.filter((x) => ["stop", "end"].includes(x[0])), [["stop", "alice", "t0000000001"], ["end", "t0000000001"]]);
+  // Taken, then the fleet chat stops: its state's sentence, and the turn stopped.
+  const quits = fakeChat();
+  let first = true;
+  quits.tail = async () => (first ? ((first = false), [QUEUED]) : []);
+  quits.state = async () => ({ running: false, state: "fleet-paused", sentence: "the fleet is paused, and the fleet chat with it" });
+  const b = await start({ chat: quits });
+  const r2 = await b.send("POST", "/api/chat", { cookie: await b.login(OP), body: { text: "still?" } });
+  assert.deepEqual(partsOf(r2.text).map((p) => p.type), ["data-turn", "data-queued", "error"]);
+  assert.equal(partsOf(r2.text).at(-1).errorText, "the fleet is paused, and the fleet chat with it");
+  assert.ok(quits.calls.some((x) => x[0] === "stop"));
+  // Taken and running, but past the longest answer: stopped, said.
+  const slow = fakeChat();
+  let once = true;
+  slow.tail = async () => (once ? ((once = false), [QUEUED]) : []);
+  const c = await start({ chat: slow });
+  const r3 = await c.send("POST", "/api/chat", { cookie: await c.login(OP), body: { text: "take your time" } });
+  assert.deepEqual(partsOf(r3.text).at(-1), { type: "error", errorText: CHAT_TOO_LONG });
+  assert.ok(slow.calls.some((x) => x[0] === "stop"));
+  // A done one: kept, its tool calls ended, its page's watch given back.
+  const done = fakeChat();
+  const d = await start({ chat: done });
+  await d.send("POST", "/api/chat", { cookie: await d.login(OP), body: { text: "how many?" } });
+  assert.deepEqual(done.calls.filter((x) => ["watch", "unwatch", "end"].includes(x[0])).map((x) => x[0]), ["watch", "end", "unwatch"]);
+  assert.ok(!done.calls.some((x) => x[0] === "stop"), "a done turn is not stopped");
+});
+
+test("a refused message holds no slot, and a page that leaves while its turn is being started never counts as watching it (#1191)", async () => {
+  const c = await start();
+  const op = await c.login(OP);
+  for (let i = 0; i < 4; i++) assert.equal((await c.send("POST", "/api/chat", { cookie: op, body: { text: "sk-held" } })).status, 400);
+  assert.equal((await c.send("POST", "/api/chat", { cookie: op, body: { text: "fine" } })).status, 200, "the held ones gave their counts back");
+  // A page that goes during the start: the turn runs on (its answer is kept), but no page watches it.
+  const chat = fakeChat();
+  let letGo;
+  const held = new Promise((resolve) => (letGo = resolve));
+  const plain = chat.startTurn;
+  chat.startTurn = async (args) => (await held, plain(args));
+  const e = await start({ chat });
+  const cookie = await e.login(OP);
+  const { request: rq } = await import("node:http");
+  const port = Number(e.host.split(":")[1]);
+  await new Promise((resolve) => {
+    const body = JSON.stringify({ text: "gone soon" });
+    const req = rq({ host: "127.0.0.1", port, method: "POST", path: "/api/chat", headers: { host: e.host, origin: `http://${e.host}`, "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), cookie }, setHost: false });
+    req.on("error", () => resolve());
+    req.end(body);
+    setTimeout(() => {
+      req.destroy();
+      setTimeout(() => {
+        letGo();
+        resolve();
+      }, 20);
+    }, 30);
+  });
+  for (let i = 0; i < 50 && !chat.calls.some((x) => x[0] === "end"); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(chat.calls.some((x) => x[0] === "start"), "the turn was started");
+  assert.ok(!chat.calls.some((x) => x[0] === "watch"), "and never watched");
+  assert.ok(chat.calls.some((x) => x[0] === "finish"), "its answer is still kept");
 });
