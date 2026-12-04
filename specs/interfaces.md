@@ -745,7 +745,11 @@ Evidence convention as in `constitution.md`.
   `quotaId` names a per-day quota (`PerDay`) gives `quota-exhausted` with no reset, whatever retry delay or header came
   with it; otherwise the first `google.rpc.RetryInfo` `retryDelay` that parses as a protobuf Duration, above 0 and at
   most six hours away, or else a `Retry-After` header, gives `rate-limited` until then. A 429 with neither stays
-  `quota-exhausted` with no reset, as before. These come before the text rule, which reads RESOURCE_EXHAUSTED as a
+  `quota-exhausted` with no reset, as before, and so does a 429 whose body cannot be read (too large, too slow, or
+  neither Google's object nor Vertex's array of them, whose first element is read): it keeps no header reset, since only
+  the body says whether the quota is per day. A Google 401 or 403 carries no measured status and is read from pi's
+  message as before these apis were wrapped, so Google's billing refusal (a 403 asking to enable billing) stays a
+  used-up quota by the text rule and a plain permission refusal stays no evidence. These come before the text rule, which reads RESOURCE_EXHAUSTED as a
   used-up quota and so cooled every Google 429, a per-minute limit included, for six hours. The message and every
   other field stay unread; nothing new crosses the exit line (`providerFailure` keeps its closed shape).
 

@@ -179,6 +179,15 @@ const GOOGLE_CASES = [
 	["a 503", googleJson(503, googleError(503, "UNAVAILABLE")), { kind: "overloaded" }],
 	["a stream's RESOURCE_EXHAUSTED event after a 200", () => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "hi" }], role: "model" }, index: 0 }] })}\r\n\r\ndata: ${JSON.stringify(googleError(429, "RESOURCE_EXHAUSTED", [RETRY_37S]))}\r\n\r\n`, { status: 200, headers: { "content-type": "text/event-stream" } }), { kind: "rate-limited", resetAt: NOW + 37_000 }],
 	["a 400 on a bad argument", googleJson(400, googleError(400, "INVALID_ARGUMENT")), null],
+	// A 401 or 403 is read from pi's message as it was before Google was wrapped: Google's billing refusal stays a used-up
+	// quota (its message asks to enable billing), a plain permission refusal stays no evidence.
+	["a 403 asking to enable billing", googleJson(403, { error: { code: 403, message: "This API method requires billing to be enabled. Please enable billing on project #1 then retry.", status: "PERMISSION_DENIED" } }), { kind: "quota-exhausted" }],
+	["a 403 permission refusal", googleJson(403, { error: { code: 403, message: "Permission denied on resource project example.", status: "PERMISSION_DENIED" } }), null],
+	["a 401", googleJson(401, { error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } }), null],
+	// A 429 whose body cannot be read keeps no header reset: only the body says whether the quota is per day.
+	["a 429 past 64 KiB with a Retry-After header", googleJson(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "m".repeat(70_000), details: [quotaFailure("GenerateRequestsPerDayPerProjectPerModel-FreeTier")] } }, { "retry-after": "20" }), { kind: "quota-exhausted" }],
+	// Vertex's array of messages: its error is the first one's.
+	["a 429 as an array of messages", googleJson(429, [googleError(429, "RESOURCE_EXHAUSTED", [RETRY_37S])]), { kind: "rate-limited", resetAt: NOW + 37_000 }],
 ];
 for (const [provider, id] of [["google", "gemini-2.5-flash"], ["google-vertex", "gemini-3-flash-preview"]]) {
 	test(`issue #1069: pinned ${provider} failures reach evidence through the per-call fetch, read from Google's own details`, { skip: !pi }, async () => {
