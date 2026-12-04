@@ -5,14 +5,18 @@
  *   match, threshold, window, cooldown and caps). For each dispatcher naming that rule it journals one event, once
  *   (`dispatcherEventId` of the dispatcher and the finding), and queues a reference job. The rule's own path goes on
  *   unchanged, and nothing a dispatcher does can fail it.
- * - **resolve** runs at pickup. It reads the triggers file as it stands, holds the dispatcher's day counts (one decision
- *   and its cap) before anything is paid, and builds the smallest job that makes one classify call: a local job with an
- *   empty read-only workspace and the watch decision gate, so the runner's watch decision path runs unchanged.
+ * - **resolve** runs at pickup. It reads the triggers file as it stands and builds the smallest job that makes one
+ *   classify call: a local job with an empty read-only workspace and the watch decision gate, so the runner's watch
+ *   decision path runs unchanged. It holds nothing: a pickup gate after it may still defer the job, and a deferred job
+ *   is resolved again from its reference.
+ * - **hold** runs in the processor after prepare, past every gate that can defer the job and before the token-cap read
+ *   and every reserve: it holds the dispatcher's day counts (one decision and its cap) before anything is paid.
  * - **collect** reads the decision the runner wrote, settles the hold and writes the event's terminal phase: `answered`
  *   with the provider's response id as proof, `review-needed` for an answer under its threshold or malformed, or
  *   `uncertain` (no proof the call was not made: its hold stays spent).
- * - **refused** releases the hold of an event whose job was refused before any container, and **reconcile** settles,
- *   at worker start, events left open with no job in the queue.
+ * - From the hold to the container, a way out that starts no container (a refusal, a throw) gives the hold back whole:
+ *   collect is told whether the container ran. **refused** closes an event refused before its hold, and **reconcile**
+ *   settles, at worker start, events left open with no job in the queue.
  *
  * Shadow mode: nothing is queued after a decision. No child job, no proposal, no issue, no host model.
  */
@@ -30,6 +34,8 @@ const policy = (reason) => ({ outcome: "policy", reason, budgetReserved: false }
 const modelRef = (ref) => { const at = ref.indexOf("/"); return { provider: ref.slice(0, at), id: ref.slice(at + 1) }; };
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const ID_RE = /^[a-z][a-z0-9-]{0,47}$/;
+/** How old an open event must be before a boot's reconciliation may settle it: another worker may be between its admission and its enqueue, or between its hold and its container. */
+export const DISPATCHER_RECONCILE_GRACE_MS = 15 * 60 * 1000;
 const EVENT_RE = /^[a-f0-9]{64}$/;
 
 /** Whether queue data is a dispatcher decision reference. */
@@ -65,8 +71,10 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 		},
 		/** Pickup: `{ data }`, `{ result }`, `{ deferUntil }` or `{ newer }`, as the watch runtime answers. */
 		async resolve(data, runId) {
+			// The reference alone selects the work, whatever else the queued data says: a deferral that persisted a resolved
+			// job's data (kind local) is resolved again from it, never run from those bytes.
 			const ref = data?.dispatcherDecision;
-			if (data?.kind !== "dispatcher-decision" || ref === null || typeof ref !== "object" || Object.keys(ref).sort().join() !== "dispatcherId,eventId" || !ID_RE.test(ref.dispatcherId ?? "") || !EVENT_RE.test(ref.eventId ?? "")) return { result: policy("dispatcher-reference-invalid") };
+			if (ref === null || typeof ref !== "object" || Object.keys(ref).sort().join() !== "dispatcherId,eventId" || !ID_RE.test(ref.dispatcherId ?? "") || !EVENT_RE.test(ref.eventId ?? "")) return { result: policy("dispatcher-reference-invalid") };
 			let doc;
 			try { doc = document(); } catch (error) {
 				if (error?.newer === true) return { newer: "the triggers file" };
@@ -84,10 +92,10 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 			const settings = getSettings();
 			if (settings?.invalid && settings.newer === true) return { newer: "the settings file" };
 			if (settings?.invalid || typeof settings?.provider !== "string" || typeof settings?.model !== "string") return { result: await close(ref, "refused", "dispatcher-unavailable") };
-			const held = await store.hold({ dispatcherId: dispatcher.id, eventId: ref.eventId, decisionsPerDay: dispatcher.limits.decisionsPerDay, maxUsdPerDayMicros: dispatcher.limits.maxUsdPerDayMicros, capMicros: dispatcher.capMicros });
-			if (held === "paused") return { result: policy("dispatcher-paused") };
-			if (held === "capped") return { result: policy("dispatcher-day-limit") };
-			if (held !== "held") return { result: policy("dispatcher-replay") };
+			if (await store.pause(dispatcher.id)) {
+				await store.settle({ dispatcherId: dispatcher.id, eventId: ref.eventId, phase: "paused", fields: { reason: "dispatcher-paused" } }).catch(() => {});
+				return { result: policy("dispatcher-paused") };
+			}
 			const model = modelRef(dispatcher.decide.model);
 			const decision = { ...ref };
 			// Private evidence and the policy live in memory only: a deferral that persists job.data never writes them.
@@ -95,14 +103,39 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 				gate: { value: { version: 1, model, state: event.state ?? {}, questions: dispatcher.decide.questions } },
 				configDigest: { value: dispatcherConfigDigest(dispatcher) },
 				runId: { value: runId },
+				limits: { value: { decisionsPerDay: dispatcher.limits.decisionsPerDay, maxUsdPerDayMicros: dispatcher.limits.maxUsdPerDayMicros, capMicros: dispatcher.capMicros } },
 			});
 			const primary = `${settings.provider}/${settings.model}`;
 			return { data: { kind: "local", purpose: "dispatcher-decision", provider: settings.provider, model: settings.model, maxCostUsd: dispatcher.decide.maxCostUsd, models: [...new Set([primary, dispatcher.decide.model])], maxTurns: 1, packages: false, github: false, dispatcherDecisionModel: model, dispatcherDecision: decision } };
 		},
-		/** After the container: read the decision, settle the hold, write the terminal phase. Never throws. */
-		async collect({ job, prepared, completed, policyRefused = false, usage }) {
+		/**
+		 * In the processor, after prepare and before the token-cap read and every reserve: hold one decision and its cap on
+		 * the dispatcher's UTC day. `{}` when held; `{ result }` (a free policy refusal) when paused, at its day limit, or no
+		 * longer admitted. A job resolved by an earlier build carries no limits and is refused.
+		 */
+		async hold(job) {
+			const ref = job?.dispatcherDecision;
+			const limits = ref?.limits;
+			if (!ref || !limits) return { result: policy("dispatcher-reference-invalid") };
+			const held = await store.hold({ dispatcherId: ref.dispatcherId, eventId: ref.eventId, decisionsPerDay: limits.decisionsPerDay, maxUsdPerDayMicros: limits.maxUsdPerDayMicros, capMicros: limits.capMicros });
+			if (held === "held") return {};
+			if (held === "paused") return { result: policy("dispatcher-paused") };
+			if (held === "capped") return { result: policy("dispatcher-day-limit") };
+			return { result: policy("dispatcher-replay") };
+		},
+		/**
+		 * After the container, or after any way out between the hold and it: read the decision, settle the hold, write the
+		 * terminal phase. `containerRan` false gives the hold back whole: no paid call can have been made. Never throws.
+		 */
+		async collect({ job, prepared, completed, policyRefused = false, usage, containerRan = true }) {
 			const ref = job?.dispatcherDecision;
 			if (!ref || !prepared?.outboxDir) return null;
+			if (containerRan === false) {
+				try {
+					const settled = await store.settle({ dispatcherId: ref.dispatcherId, eventId: ref.eventId, phase: "refused", release: true, fields: { reason: "dispatcher-not-started" } });
+					return { phase: "refused", settled };
+				} catch { log("dispatcher_collect_unavailable", { dispatcher: ref.dispatcherId }); return null; }
+			}
 			try {
 				let doc, dispatcher;
 				try { doc = document(); dispatcher = doc.dispatchers?.[ref.dispatcherId]; } catch {}
@@ -130,19 +163,18 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 			}
 		},
 		/**
-		 * The job ended without a container (a refusal before one: budget, image, venue): release the hold, nothing was
-		 * paid. An event already settled by collect is left as it is (`not-open`).
+		 * The job ended with a result and no container (a refusal at a pickup gate, before its hold): close the event, so a
+		 * refused event does not wait for a boot. An event that holds (`dispatching`) is collect's, which knows whether its
+		 * container ran; one already settled is left as it is.
 		 */
 		async refused(data, result) {
 			const ref = data?.dispatcherDecision;
 			if (!ref || !ID_RE.test(ref.dispatcherId ?? "") || !EVENT_RE.test(ref.eventId ?? "")) return null;
-			// A container that exited may have made the paid call: its event is collect's, or reconcile's as uncertain,
-			// never released here. Only a refusal with no container exit (`exitCode` null) gives the hold back.
 			if (Number.isInteger(result?.exitCode)) return null;
 			try {
 				const event = await store.read(ref.dispatcherId, ref.eventId);
-				if (!event || !["admitted", "dispatching"].includes(event.phase)) return null;
-				return await store.settle({ dispatcherId: ref.dispatcherId, eventId: ref.eventId, phase: "refused", chargeMicros: 0, fields: { reason: typeof result?.reason === "string" ? result.reason : "dispatcher-unavailable" } });
+				if (event?.phase !== "admitted") return null;
+				return await store.settle({ dispatcherId: ref.dispatcherId, eventId: ref.eventId, phase: "refused", fields: { reason: typeof result?.reason === "string" ? result.reason : "dispatcher-unavailable" } });
 			} catch { return null; }
 		},
 		/**
@@ -156,10 +188,12 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 			let reconciled = 0;
 			for (const id of Object.keys(doc.dispatchers ?? {})) {
 				for (const eventId of await store.open(id)) {
+					const event = await store.read(id, eventId);
+					if (!event) { await store.settle({ dispatcherId: id, eventId, phase: "lost" }).catch(() => {}); continue; }
+					// Young events are another worker's in flight (between its admission and its enqueue, or its hold and its container).
+					if (now() - Math.max(event.at ?? 0, event.heldAt ?? 0) < DISPATCHER_RECONCILE_GRACE_MS) continue;
 					const state = await jobState(eventId).catch(() => "unknown");
 					if (state !== "missing" && state !== "completed" && state !== "failed") continue;
-					const event = await store.read(id, eventId);
-					if (!event) continue;
 					const phase = event.phase === "dispatching" ? "uncertain" : "lost";
 					const settled = await store.settle({ dispatcherId: id, eventId, phase, fields: { proof: "uncertain", reason: "dispatcher-unavailable" } });
 					if (settled === "settled") reconciled += 1;

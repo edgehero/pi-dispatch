@@ -91,6 +91,7 @@ if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'changed' end
 redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
 redis.call('SREM', KEYS[3], ARGV[7])
 if redis.call('EXISTS', KEYS[2]) == 1 then
+	if tonumber(ARGV[8]) ~= 0 then redis.call('HINCRBY', KEYS[2], 'decisions', tonumber(ARGV[8])) end
 	redis.call('HINCRBY', KEYS[2], 'heldMicros', -tonumber(ARGV[3]))
 	redis.call('HINCRBY', KEYS[2], 'settledMicros', tonumber(ARGV[4]))
 	if ARGV[5] ~= '' then redis.call('HINCRBY', KEYS[2], ARGV[5], 1) end
@@ -156,19 +157,23 @@ export function makeDispatcherStore(redis, { now = Date.now, prefix = "dispatche
 		 */
 		// `chargeMicros` absent charges the whole hold: only a caller that knows what was paid (an answered call's metered
 		// cost) or that nothing was (a refusal before any container, 0) says less.
-		async settle({ dispatcherId, eventId, phase, chargeMicros = null, fields = {}, would = null }) {
+		// `release`: the hold is given back whole, its decision included (a decision that never reached a container), so
+		// the charge is 0 and the day's decision count drops by the one the hold took.
+		async settle({ dispatcherId, eventId, phase, chargeMicros = null, fields = {}, would = null, release = false }) {
 			if (!DISPATCHER_PHASES.includes(phase) || OPEN_PHASES.has(phase)) throw new Error("invalid terminal phase");
 			const { raw, event } = await readRaw(dispatcherId, eventId);
-			if (event === null) return "missing";
+			// An event whose key expired while it was open must not hold a place in the open set for good.
+			if (event === null) { await redis.srem(openKey(dispatcherId), checkEvent(eventId)); return "missing"; }
 			if (!OPEN_PHASES.has(event.phase)) return "not-open";
 			const hold = event.phase === "dispatching" && Number.isSafeInteger(event.holdMicros) ? event.holdMicros : 0;
-			const charge = Math.max(0, Math.min(hold, Number.isSafeInteger(chargeMicros) ? chargeMicros : hold));
+			const charge = release ? 0 : Math.max(0, Math.min(hold, Number.isSafeInteger(chargeMicros) ? chargeMicros : hold));
+			const decisionsDelta = release && event.phase === "dispatching" ? -1 : 0;
 			const day = event.phase === "dispatching" && DAY_RE.test(event.day ?? "") ? event.day : utcDay(event.at ?? now());
 			const counter = { answered: "answered", "review-needed": "reviewNeeded", uncertain: "uncertain", capped: "capped", paused: "paused", refused: "refused", lost: "lost" }[phase];
 			// The event's bounded state stays: it is the operator's evidence of what was asked (INT-DISPATCHER-STATE).
 			const next = { ...event, ...fields, phase, settledAt: now(), ...(event.phase === "dispatching" ? { chargeMicros: charge } : {}) };
 			return redis.eval(SETTLE_SCRIPT, 3, eventKey(dispatcherId, eventId), dayKey(dispatcherId, day), openKey(dispatcherId),
-				raw, encode(next), hold, charge, counter, typeof would === "string" && would ? `would:${would}` : "", eventId);
+				raw, encode(next), hold, charge, counter, typeof would === "string" && would ? `would:${would}` : "", eventId, decisionsDelta);
 		},
 		/** The events still open (admitted or dispatching), for the restart reconciliation. */
 		async open(dispatcherId) {

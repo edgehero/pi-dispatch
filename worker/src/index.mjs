@@ -1329,7 +1329,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// The repo or folder slot's reason. A chained child (its parent enqueued it before the parent's finally gave the
 		// folder back) waits on that parent's run; any other job on the scope's own limit, by its kind.
 		const scopeWhy = typeof job.data?.parentJobId === "string" ? "chained" : job.data?.kind === "local" ? "scope-folder" : "scope-repo";
-		if (job.data?.kind === "local" && deps?.localWorkspaceIdentity) {
+		// Only a job that names a folder has one to guard: a grouping, a model pool check or a dispatcher decision is a
+		// local job with an empty workspace of its own and no folder, and reading the identity of none threw.
+		if (job.data?.kind === "local" && typeof job.data.folder === "string" && deps?.localWorkspaceIdentity) {
 			try { localWorkspace = deps.localWorkspaceIdentity(job.data.folder); }
 			catch (error) {
 				await releaseAllHolds();

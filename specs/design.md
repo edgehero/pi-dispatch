@@ -21709,7 +21709,8 @@ read the row as invalid).
   fenced cursor lease below is not built and not needed for this input. Built as specified: replay protection by a
   stable event identity journaled once (`INT-DISPATCHER-STATE`); the configuration read again at pickup before any
   paid phase; the pause checked at admission and at pickup; separate dispatcher day counters held atomically before
-  the paid start, the last slot and the last dollar going to one pickup; settlement against the hold's own day, so
+  the paid start (after prepare, past every gate that can defer the job), the last slot and the last dollar going to
+  one pickup, and given back whole by any way out that starts no container; settlement against the hold's own day, so
   midnight frees nothing; an `admitted` and a `dispatching` phase persisted before any container, a phase interrupted
   with no job settled at boot as `lost` (nothing held) or `uncertain` (hold kept, no second call); an open-event bound
   that refuses admission rather than evicting work; and the deployment's own job and dollar windows around each

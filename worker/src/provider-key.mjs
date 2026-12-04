@@ -109,13 +109,13 @@ export function declaredKeyName(job, { forwardEnv = [], candidatesOf = () => [] 
 /**
  * The model routes beside a job's main one that the processor asks a credential for (issue #1155: one list for the processor
  * and the console): `roles`, a decision model on another provider than the job's (a watch rule's `decide` model, a grouping
- * job's classifier, an answer draft's decision model), each asked at the pickup's credential gate; and `auxiliary`, one per
+ * job's classifier, an answer draft's decision model, a dispatcher decision's model), each asked at the pickup's credential gate; and `auxiliary`, one per
  * provider of `run.auxiliaryModels` other than the job's own, with its first model there, asked after the secret resolver.
  * Each `{ provider, model }`.
  */
 export function credentialRoutes(job) {
 	const roles = [];
-	for (const [flag, ref] of [[job?.watch, job?.watchDecisionModel], [job?.questionGrouping, job?.questionGroupModel], [job?.answerDraft, job?.answerDecisionModel]]) {
+	for (const [flag, ref] of [[job?.watch, job?.watchDecisionModel], [job?.questionGrouping, job?.questionGroupModel], [job?.answerDraft, job?.answerDecisionModel], [job?.dispatcherDecision, job?.dispatcherDecisionModel]]) {
 		if (flag && ref && ref.provider !== job.provider) roles.push({ provider: ref.provider, model: ref.id });
 	}
 	const auxiliary = new Map();

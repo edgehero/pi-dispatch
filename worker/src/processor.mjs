@@ -2543,6 +2543,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				return { outcome: "policy", reason: LOCAL_FOLDER_PROJECT_CHANGED, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			}
 		}
+		// Issue #1097: a dispatcher decision's day hold, taken here: past every pickup gate that can defer the job and after
+		// prepare, before the token-cap read and every reserve. A dispatcher paused or at its day limit refuses free; from
+		// here to its container, any way out that starts none gives the hold back (collect's `containerRan`).
+		if (job.dispatcherDecision) {
+			const held = deps.dispatcherRuntime ? await deps.dispatcherRuntime.hold(job) : { result: { outcome: "policy", reason: "dispatcher-unavailable", budgetReserved: false } };
+			if (held?.result) return { ...held.result, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+		}
 
 		// The archive's base is copied before agent-written git state exists. Never mount the archive itself.
 		if (forkStore && sourceRunId && (job.resume === true || job.fork !== undefined) && sessionKeyFor(job) && prepared.sha && !isRecovery) {
@@ -3650,7 +3657,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (prepared && job.watch) await collectWatch({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage }).catch(() => {});
 		if (prepared && job.questionGrouping) await deps.questionGroupRuntime?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
 		// Issue #1097: a dispatcher decision settles its day hold and writes its journal entry, whatever the container did.
-		if (prepared && job.dispatcherDecision) await deps.dispatcherRuntime?.collect({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage }).catch(() => {});
+		if (prepared && job.dispatcherDecision) await deps.dispatcherRuntime?.collect({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage, containerRan }).catch(() => {});
 		if (prepared && job.answerDraft) await deps.answerDraftRuntime?.collect({ job, prepared, completed: watchCompleted, result: answerUsage }).catch(() => {});
 		// The job goes with it (issue #1023): the cleanup asks whether this job's own trigger keeps a sandbox for its runs.
 		if (prepared) await cleanup(prepared, { job }).catch(() => {});

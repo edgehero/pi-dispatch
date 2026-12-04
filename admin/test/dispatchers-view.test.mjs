@@ -68,6 +68,7 @@ test("issue #1097: the service reads the block and today's state, projects by ro
   assert.equal(operator.row.journal[0].responseId, "gen-…1e9f");
   assert.deepEqual(operator.row.journal[0].state, { service: "checkout" });
   assert.deepEqual(await service.one("billing", "viewer"), { missing: true });
+  assert.deepEqual(await service.one("constructor", "viewer"), { missing: true }, "an inherited name is no dispatcher");
   assert.match((await service.one("Bad", "viewer")).refusal, /lowercase/);
   assert.deepEqual(await service.pauseOf("infra-dispatch"), { row: null });
   assert.deepEqual(await service.setPause("infra-dispatch", "ops"), { ok: true });
