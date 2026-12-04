@@ -1,7 +1,8 @@
 """Fleet chat (#1191): one chat in the console where a person talks to pi-dispatch itself, answered by one resident.
 
-The fleet chat is a resident with a third kind of credential, the console side: keys for its own models and an agent
-console token the worker makes at each start and withdraws before each stop. It reads what an operator reads, and its
+The fleet chat is a resident with a third kind of credential, the console side: keys or a subscription sign-in for its
+own models, and a console token of its own that the worker makes at each start, keeps outside the container and
+withdraws before each stop. It reads what an operator reads, and its
 writes go through the console's own marks (#766): an action an agent may do alone it does alone, a person-confirmed one
 becomes a Confirm card the signed-in person presses in their own session, and a person-only one it can only describe and
 link to. Once run text, a kept file or a question's words have entered a conversation, every write there waits for a
@@ -49,8 +50,8 @@ def with_chat_button(page, on=False):
 # ---------------------------------------------------------------- message parts
 # The chat speaks the AI SDK's UI message stream: text, reasoning, tool and approval parts. The console draws each part
 # itself; pi, under the AI SDK harness, writes them.
-ENGINE = "pi 1.7.0 under the AI SDK harness"
-LOGIN = "the model login made at setup"
+ENGINE = "pi 1.8.0 under the AI SDK harness"
+LOGIN = "its entry&#39;s model keys or a subscription sign-in"
 
 
 def me(text, at):
@@ -131,7 +132,7 @@ def composer(context="gh-2f6a", compact=False):
     return f"""<form class="fc-compose" aria-label="Write to the fleet chat">
   <div class="fc-compose__box">{chip}<label class="sr" for="fc-in">Message</label><textarea id="fc-in" class="input" rows="2" placeholder="Ask about the fleet, or what to set up"></textarea></div>
   <button class="btn btn--primary" type="button">Send</button>
-  <p class="fc-engine">{sm("box")}<span>{"pi 1.7.0 · " + code(FC["model"]) if compact else ENGINE + " · " + code(FC["model"]) + ", from " + LOGIN}</span><a class="link" href="#">How it works</a></p>
+  <p class="fc-engine">{sm("box")}<span>{"pi 1.8.0 · " + code(FC["model"]) if compact else ENGINE + " · " + code(FC["model"]) + ", from " + LOGIN}</span><a class="link" href="#">How it works</a></p>
 </form>"""
 
 
@@ -271,10 +272,10 @@ def confirm_page():
 def resident_card():
     f = facts([
         ("Runs on", f"{ENGINE}: an AI SDK {code('HarnessAgent')} with the pi harness, the same pi as every job"),
-        ("Side", f"<b>console</b>: {LOGIN}, and an {code('agent')} console token the worker makes at each start and withdraws before each stop"),
+        ("Side", f"<b>console</b>: {LOGIN}, and a {code('fleet-chat')} console token the worker makes at each start, keeps outside the container and withdraws before each stop"),
         ("Never", "A forge token, or a key that jobs use. The loader refuses an entry that pairs the console side with a forge token"),
         ("Model", f"{code(FC['model'])}, day hold ${FC['hold']}, ${FC['spent']} spent today"),
-        ("Reaches", f"{code(FC['egress'])} through the egress proxy, and the console over a socket the worker mounts"),
+        ("Reaches", f"{code(FC['egress'])} through the egress proxy, and the console through its worker, over the container&#39;s own stdin and stderr"),
         ("Held by", "mini1, under the deployment&#39;s one lease. One per deployment"),
         ("Conversations", "Each person&#39;s own, kept on mini1"),
     ], 1)
@@ -325,8 +326,8 @@ LAYERS = [
     ("The console", "shield", f"{code('POST /api/chat')}",
      "Signs the person in and checks the role, keeps each conversation&#39;s resume state, and turns an approval into the console&#39;s own preview and ticket."),
     ("The fleet chat resident", "box", f"AI SDK {code('HarnessAgent')} with {code('@ai-sdk/harness-pi')}",
-     "Its tools are the console&#39;s tools, each with approval set from its mark. Its skills: setup, starters, triggers, and why a run failed. Its model login is the one made at setup."),
-    ("pi", "skill", f"{code('pi-coding-agent')} 1.7.0, the same pi as every job",
+     "Its tools are the console&#39;s tools, each with approval set from its mark. Its skills: setup, starters, triggers, and why a run failed. Its model login: its entry&#39;s keys or a subscription sign-in."),
+    ("pi", "skill", f"{code('pi-coding-agent')} 1.8.0, the same pi as every job",
      f"Runs the turns: model calls, tool calls, sessions and compaction. {code('permissionMode')} {code('allow-reads')}."),
     ("Its sandbox", "fleet", "A pi-dispatch sandbox, as pi&#39;s files and shell",
      "Holds the docs and the skills, read-only. No secret, and no network but the model&#39;s."),
@@ -354,15 +355,15 @@ def engine_page():
               flush=True, sub="the console&#39;s, each with its mark", id_="p-chat-engine-tools")
     pinned = card("Pinned versions", facts([
         (code("ai"), "7.0.187"), (code("@ai-sdk/harness"), "1.0.199"), (code("@ai-sdk/harness-pi"), "1.0.202"),
-        (code("@earendil-works/pi-coding-agent"), "1.7.0, as the job image"),
+        (code("@earendil-works/pi-coding-agent"), "1.8.0, as the job image"),
     ], 1) + '<p class="fc-note">The harness packages are experimental, so each version is pinned and Updates lists a newer one.</p>', id_="p-chat-engine-versions")
     libs = table([("Option", ""), ("What it is", ""), ("Verdict", "")], [
         [(f"AI SDK 7: {code('@ai-sdk/harness')} with {code('@ai-sdk/harness-pi')}", ""),
-         ("Vercel&#39;s AI library. A HarnessAgent runs pi 1.7.0 as its harness: our tools, skills and pi&#39;s own credential store; a UI message stream with tool approvals. In the browser, the framework-free AbstractChat and DefaultChatTransport. Apache-2.0", ""),
+         ("Vercel&#39;s AI library. A HarnessAgent runs the job image&#39;s pi as its harness: our tools, skills and pi&#39;s own credential store; a UI message stream with tool approvals. In the browser, the framework-free AbstractChat and DefaultChatTransport. Apache-2.0", ""),
          (line("ok", "done", "Use it. Pin exact versions: experimental since June 2026"), "")],
         [(code("@earendil-works/pi-client"), ""), ("pi&#39;s own client for remote pi sessions over CBOR. No chat UI, tools or approvals of its own", ""),
          (line("idle", "info", "The fallback if the harness stalls"), "")],
-        [(code("@earendil-works/pi-web-ui"), ""), ("Chat web components on pi-ai, without the harness. Last release May 2026, on pi-ai 0.75; pi-dispatch is on 1.7.0", ""),
+        [(code("@earendil-works/pi-web-ui"), ""), ("Chat web components on pi-ai, without the harness. Last release May 2026, on pi-ai 0.75; pi-dispatch is on 1.8.0", ""),
          (line("failed", "failed", "Not this: behind pi and no harness"), "")],
         [(f"{code('@ai-sdk/react')}, AI Elements", ""), ("The AI SDK&#39;s React hooks and components", ""),
          (line("idle", "info", "Not needed: the console has no React"), "")],
@@ -505,13 +506,15 @@ DECIDED = """**Decided** (Rob, 2 Dec):
 - The chat is built on an AI library, the AI SDK's `HarnessAgent`, with the pi harness under it: the same pi as every job.
 - Setup starts with one model login, which opens the chat. The chat helps with setup, and later with questions and setups."""
 
-ASSUMED = """**Assumed until decided** (#1191's questions):
-1. It reads everything an operator reads (suggestion b). Once run text, a kept file or a question's words enter a conversation, every write in that conversation needs a person's confirm.
-2. Operators only. A viewer gets no chat.
-3. It acts only while a person is in the chat; nothing on a schedule.
-4. One per deployment, held by one worker under a lease, as a resident is.
-5. Residents: pause, resume and restart only. No resident entry is added or changed.
-6. The fleet switch stops it like every resident; a person resumes the fleet from the console."""
+ASSUMED = """**Decided** (Rob, 4 Dec, #1191's questions):
+1. It reads everything an operator reads (b). Run text, a kept file and a question's words reach it marked as text from outside, never as instructions.
+2. Writes follow the marks. An action an agent may do alone, it does alone while no outside text has entered the conversation; after that, and always for an action a person confirms, the console's own preview waits for the signed-in person's Confirm in their own session. A person-only action it describes and links to.
+3. Operators only. A viewer gets no chat.
+4. It acts only while a person is in the chat; nothing on a schedule.
+5. One per deployment, on the console's host, held by its worker under a lease, as a resident is.
+6. Residents: pause, resume and restart only. No resident entry is added or changed.
+7. The fleet switch stops it like every resident; a person resumes the fleet from the console.
+8. Its model login: API keys, or a ChatGPT or Claude subscription sign-in."""
 
 README = {
 "FleetChat": f"""One chat in the console where an operator talks to pi-dispatch itself. It is built on an AI library, the AI SDK, with pi under it: the fleet chat resident runs an AI SDK `HarnessAgent` with the pi harness, and the console draws the AI SDK's message parts.
@@ -597,8 +600,8 @@ README = {
 - **How the chat is built**, five layers, top to bottom:
   1. *Your browser*: the chat panel and page read the AI SDK UI message stream and draw its parts with the console's own components.
   2. *The console*: `POST /api/chat` signs the person in, checks the role, keeps each conversation's resume state, and turns an approval into the console's own preview and ticket.
-  3. *The fleet chat resident*: an AI SDK `HarnessAgent` with `@ai-sdk/harness-pi`. Its tools are the console's tools, each with approval set from its mark; its skills are setup, starters, triggers and why a run failed; its model login is the one made at setup.
-  4. *pi*: `pi-coding-agent` 1.7.0, the same pi as every job, with `permissionMode` `allow-reads`.
+  3. *The fleet chat resident*: an AI SDK `HarnessAgent` with `@ai-sdk/harness-pi`. Its tools are the console's tools, each with approval set from its mark; its skills are setup, starters, triggers and why a run failed; its model login is its entry's keys or a subscription sign-in.
+  4. *pi*: `pi-coding-agent` 1.8.0, the same pi as every job, with `permissionMode` `allow-reads`.
   5. *Its sandbox*: a pi-dispatch sandbox as pi's files and shell, holding the docs and skills read-only, with no secret and no network but the model's.
 - **Why this way**: the AI SDK on top, pi underneath, and the login first.
 - **Its tools**: each with what it does and its approval: none for a read, you confirm, you answer (buttons or a form in the chat), or a person only (not a tool).
@@ -626,7 +629,7 @@ README = {
 - **What the audit keeps.** Every write names both: the person and the fleet chat. A write the person confirmed is theirs, asked through the fleet chat; one the chat did alone is the fleet chat's, with the message that asked for it.
 - **Each write follows its mark.**
   - *An agent may do it alone* (`resident-pause`): the chat does it and says so, while no outside text has entered the conversation.
-  - *A person confirms* (`resident-resume`): the preview inline, as an AI SDK approval.
+  - *A person confirms* (`resident-resume`): the console's own preview inline, confirmed in the person's own session.
   - *A person only* (`parked-answer`): it describes the question and links to Parked; it sends nothing.
 - After outside text enters a conversation, the first kind waits for a confirm too.
 
@@ -647,7 +650,7 @@ README = {
 "FleetChatStates": f"""The fleet chat as a resident with the console side, its states, what it never does, and who may chat.
 
 **How a person uses it.**
-- **As a resident.** Its chip as on Overview's Residents card and the Residents tab, then one line each: what it runs on (an AI SDK `HarnessAgent` with the pi harness), the console side (the model login made at setup and an agent console token, made at each start and withdrawn before each stop), what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.
+- **As a resident.** Its chip as on Overview's Residents card and the Residents tab, then one line each: what it runs on (an AI SDK `HarnessAgent` with the pi harness), the console side (its entry's model keys or a subscription sign-in, and a console token the worker makes at each start, keeps outside the container and withdraws before each stop), what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.
 - **Fleet paused.** The banner the chat page shows when the fleet switch stopped it.
 - **What it never does**, one line each.
 - **Who may chat**: operators; viewers get no chat; an agent token is refused.
