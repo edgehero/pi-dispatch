@@ -1,10 +1,21 @@
 /** Measured, closed failover evidence (issue #716). No provider text or headers leave this module. */
 export const FAILURE_KINDS = Object.freeze(["rate-limited", "quota-exhausted", "overloaded", "context-overflow"]);
 export const MAX_RESET_MS = 6 * 60 * 60 * 1000;
-// The pinned HTTP adapters whose per-call fetch this observer wraps. Bedrock takes none. pi 1.6.0's two Google adapters
-// take one too (up to 1.5.2 they threw on it), but their answers have not been measured through this observer, so they
-// stay out and their failures are read from what outcome.mjs sees.
-const FETCH_APIS = new Set(["anthropic-messages", "openai-completions", "openai-responses", "azure-openai-responses"]);
+// The pinned HTTP adapters whose per-call fetch this observer wraps. Bedrock takes none. pi's two Google adapters take
+// one since pi 1.6.0 (up to 1.5.2 they threw on it) and always hand @google/genai a fetch; measured through this observer
+// for issue #1069 (GOOGLE_APIS below), so they are in.
+const FETCH_APIS = new Set(["anthropic-messages", "openai-completions", "openai-responses", "azure-openai-responses", "google-generative-ai", "google-vertex"]);
+/**
+ * The two Google apis (issue #1069). Measured offline through pi's real adapters and @google/genai with Google's
+ * documented error answers: the per-call fetch sees each attempt's status, and pi's terminal message is the error body
+ * itself (a 429 reads `{"error":{"code":429,...,"status":"RESOURCE_EXHAUSTED","details":[...]}}`, a stream's error
+ * event `got status: RESOURCE_EXHAUSTED. {...}`). The text rule below reads RESOURCE_EXHAUSTED as a used-up quota with
+ * no reset, so every Google 429, a per-minute limit with a retry delay of seconds included, cooled its model down for
+ * the longest cooldown. Google says when to retry in the body, not a header: `google.rpc.RetryInfo.retryDelay`, a
+ * protobuf Duration such as "37s", beside a `google.rpc.QuotaFailure` whose quota ids say whether the limit is per day.
+ * So a Google 429 (and a stream's RESOURCE_EXHAUSTED event) is read for those two details alone (googleEvidence).
+ */
+const GOOGLE_APIS = new Set(["google-generative-ai", "google-vertex"]);
 /**
  * The closed subscription quota codes, exported so the worker's copy (worker/src/model-failover-protocol.mjs) is pinned to
  * this list. The two `subscription_sharing_*_limit_exceeded` codes are a ChatGPT subscription's own usage limit and a
@@ -27,7 +38,24 @@ const PROXY_TUNNEL_REFUSAL = /Proxy response \(\d{3}\) !== 200 when HTTP Tunneli
 
 /** Inspect only bounded structured error fields. Provider prose cannot create a persistent subscription pause. */
 export async function subscriptionFailureFromResponse(response, { now = Date.now } = {}) {
-	if (response.status !== 429 || typeof response.clone !== "function") return null;
+	if (response.status !== 429) return null;
+	const body = await readErrorBody(response);
+	return body === null ? null : subscriptionEvidence(body?.error, now);
+}
+
+/**
+ * A Google 429's two details (issue #1069, GOOGLE_APIS), read from a clone of its body within the same bounds as a
+ * subscription's, or null: the body did not parse, or it was too large or too slow.
+ */
+export async function googleFailureFromResponse(response, { now = Date.now } = {}) {
+	if (response.status !== 429) return null;
+	const body = await readErrorBody(response);
+	return body === null ? null : googleEvidence(body?.error, now);
+}
+
+/** A failed answer's body, parsed from a clone: at most 64 KiB, within 2 s, or null. Never its text elsewhere. */
+async function readErrorBody(response) {
+	if (typeof response.clone !== "function") return null;
 	let reader;
 	let timer;
 	try {
@@ -43,11 +71,40 @@ export async function subscriptionFailureFromResponse(response, { now = Date.now
 			if (length > 65_536) return null;
 			chunks.push(chunk.value);
 		}
-		const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-		return subscriptionEvidence(body?.error, now);
+		return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 	} catch { return null; }
 	finally { clearTimeout(timer); try { void reader?.cancel().catch(() => {}); } catch {} }
 }
+
+/** A protobuf Duration as Google writes it in JSON ("37s", "0.5s"): whole seconds and up to nine decimals. */
+const GOOGLE_DURATION = /^(\d{1,9})(?:\.(\d{1,9}))?s$/;
+
+/**
+ * The closed evidence of one Google error object (issue #1069), or null when it is not a used-up quota (code 429 or
+ * status RESOURCE_EXHAUSTED). `googleQuota` is "daily" when any QuotaFailure violation's quota id names a per-day quota
+ * (Google's ids read `...PerDay...`), with no reset: classifyProviderFailure keeps none for it, a header's included,
+ * since a retry delay of seconds on a daily quota would bring the model back long before the quota does. Otherwise it
+ * is "short", with `resetAt` from the first RetryInfo
+ * `retryDelay` that parses, is above 0 and is at most MAX_RESET_MS away. Only these two details are read: never the
+ * message, never another field.
+ */
+export function googleEvidence(error, now) {
+	if (error === null || typeof error !== "object" || Array.isArray(error)) return null;
+	if (ownField(error, "code") !== 429 && ownField(error, "status") !== "RESOURCE_EXHAUSTED") return null;
+	const details = Array.isArray(ownField(error, "details")) ? ownField(error, "details").slice(0, 16) : [];
+	const typed = (suffix) => details.filter((detail) => typeof ownField(detail, "@type") === "string" && ownField(detail, "@type").endsWith(suffix));
+	const violations = typed("google.rpc.QuotaFailure").flatMap((detail) => (Array.isArray(ownField(detail, "violations")) ? ownField(detail, "violations").slice(0, 16) : []));
+	if (violations.some((violation) => typeof ownField(violation, "quotaId") === "string" && /PerDay/.test(ownField(violation, "quotaId")))) return { googleQuota: "daily" };
+	for (const detail of typed("google.rpc.RetryInfo")) {
+		const delay = ownField(detail, "retryDelay");
+		const match = typeof delay === "string" ? GOOGLE_DURATION.exec(delay) : null;
+		if (match === null) continue;
+		const ms = Number(match[1]) * 1000 + Math.ceil(Number(`0.${match[2] ?? "0"}`) * 1000);
+		if (ms > 0 && ms <= MAX_RESET_MS) return { googleQuota: "short", resetAt: now() + ms };
+	}
+	return { googleQuota: "short" };
+}
+
 
 /** One structured error object's closed code and its reset, shared by the 429 body and the event stream. Never its message. */
 function subscriptionEvidence(error, now) {
@@ -264,6 +321,11 @@ export function classifyProviderFailure(terminal, measured = null) {
 	// Issue #1106: a provider's spending limit is a used-up quota, under a 403 too, so it is read before the 401/403 rule.
 	if (providerSpendLimit(terminal, measured)) return { kind: "quota-exhausted", ...(Number.isSafeInteger(measured?.resetAt) ? { resetAt: measured.resetAt } : {}) };
 	if (status === 401 || status === 403) return null;
+	// Issue #1069: a Google quota read from its own details, before the text rule (which reads RESOURCE_EXHAUSTED as a
+	// used-up quota with no reset): a daily quota is used up, with no reset whatever delay or header came with it, and a
+	// short one with a retry delay is a rate limit until then.
+	if (measured?.googleQuota === "daily") return { kind: "quota-exhausted" };
+	if (measured?.googleQuota === "short" && Number.isSafeInteger(measured.resetAt)) return { kind: "rate-limited", resetAt: measured.resetAt };
 	if (measured?.subscriptionCode && SUBSCRIPTION_CODES.has(measured.subscriptionCode)) return { kind: "quota-exhausted", subscriptionCode: measured.subscriptionCode, subscriptionProvider: measured.subscriptionProvider, ...(Number.isSafeInteger(measured.resetAt) ? { resetAt: measured.resetAt } : {}) };
 	let kind;
 	if (/context_length_exceeded|maximum context length|prompt is too long|input is too long|context (?:window|length).{0,48}(?:exceed|overflow)|exceed(?:s|ed)?.{0,48}context (?:window|length)|input token count.{0,64}exceeds/i.test(text)) kind = "context-overflow";
@@ -289,7 +351,23 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 	 * The reader fills THIS call's evidence object in place, never the `measured` variable: a request pi gave up on and
 	 * retried can go on streaming, and its late events must not land on the retry's evidence.
 	 */
-	const readSubscriptionEvents = (response, evidence) => {
+	const readSubscriptionEvents = (response, evidence) => readStreamErrors(response, evidence, (error) => {
+		const subscription = subscriptionEvidence(error, now);
+		if (!subscription) return null;
+		const fallback = subscription.resetAt ? null : resetFromHeaders(response.headers, now(), 32 * 86_400_000);
+		return { ...subscription, subscriptionProvider: "openai", ...(fallback === null ? {} : { resetAt: fallback }) };
+	});
+	/**
+	 * The 200 event stream of a Google call, read on its way to pi for a RESOURCE_EXHAUSTED error event (issue #1069):
+	 * Google sends a stream's failure as a `data:` frame holding `{"error":{...}}`, which the reader hands on as it hands
+	 * on OpenAI's. Only googleEvidence's two details are taken from it.
+	 */
+	const readGoogleEvents = (response, evidence) => readStreamErrors(response, evidence, (error) => googleEvidence(error, now));
+	/**
+	 * A 2xx event stream passed through sseErrorReader, the first failing event's evidence (`found`, or null to ignore it)
+	 * merged into THIS call's evidence object in place, and into every nested wrapper's that joins the same response.
+	 */
+	const readStreamErrors = (response, evidence, found) => {
 		const joined = reading.get(response);
 		if (joined) {
 			joined.targets.add(evidence);
@@ -299,11 +377,10 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 		if (response.status < 200 || response.status > 299 || !response.body || !/^text\/event-stream\b/i.test(response.headers?.get?.("content-type") ?? "")) return response;
 		const state = { targets: new Set([evidence]), found: null };
 		const reader = sseErrorReader((error) => {
-			const subscription = subscriptionEvidence(error, now);
-			if (!subscription) return;
-			const fallback = subscription.resetAt ? null : resetFromHeaders(response.headers, now(), 32 * 86_400_000);
-			state.found = { ...subscription, subscriptionProvider: "openai", ...(fallback === null ? {} : { resetAt: fallback }) };
-			for (const target of state.targets) Object.assign(target, state.found);
+			const value = found(error);
+			if (!value) return;
+			state.found = value;
+			for (const target of state.targets) Object.assign(target, value);
 		});
 		const read = new Response(response.body.pipeThrough(reader), { status: response.status, statusText: response.statusText, headers: response.headers });
 		// The SDK names the url in its debug log; a constructed Response has none of its own.
@@ -336,8 +413,12 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 					}
 					const resetAt = resetFromHeaders(response.headers, now());
 					const subscription = model.provider === "openai" || model.provider === "anthropic" ? await subscriptionFailureFromResponse(response, { now }) : null;
+					const google = GOOGLE_APIS.has(model.api) ? await googleFailureFromResponse(response, { now }) : null;
 					const evidence = { status: response.status, ...(resetAt === null ? {} : { resetAt }), ...(model.provider === "anthropic" && response.status === 429 ? { subscriptionProvider: "anthropic" } : {}), ...(subscription ? { ...subscription, subscriptionProvider: model.provider } : {}), ...(subscription && !subscription.resetAt && resetFromHeaders(response.headers, now(), 32 * 86_400_000) ? { resetAt: resetFromHeaders(response.headers, now(), 32 * 86_400_000) } : {}) };
+					// A short Google quota keeps the header's reset unless its body gave its own.
+					if (google !== null) Object.assign(evidence, google);
 					measured = evidence;
+					if (GOOGLE_APIS.has(model.api)) return readGoogleEvents(response, evidence);
 					return model.provider === "openai" && model.api === "openai-responses" ? readSubscriptionEvents(response, evidence) : response;
 				} };
 			}

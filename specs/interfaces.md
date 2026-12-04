@@ -736,6 +736,19 @@ Evidence convention as in `constitution.md`.
   not admitted are named residuals of the credential row below. Exit codes, signing and supervisor precedence are
   UNCHANGED, checked.
 
+- **Google's own quota details (#1069)**: the observer wraps the per-call fetch of `google-generative-ai` and
+  `google-vertex` too (`FETCH_APIS`), which pi takes since 1.6.0 and always hands @google/genai. Measured offline
+  through pi's real adapters with Google's documented answers: the fetch sees each attempt's status, and pi's terminal
+  message is the error body itself. Google says when to retry in the body, never reliably in a header, so a Google 429,
+  and a RESOURCE_EXHAUSTED event in a 200 stream (read by the same pass-through reader as #960's), is read for two
+  details alone (`googleEvidence`, from a clone within 64 KiB and 2 s): a `google.rpc.QuotaFailure` violation whose
+  `quotaId` names a per-day quota (`PerDay`) gives `quota-exhausted` with no reset, whatever retry delay or header came
+  with it; otherwise the first `google.rpc.RetryInfo` `retryDelay` that parses as a protobuf Duration, above 0 and at
+  most six hours away, or else a `Retry-After` header, gives `rate-limited` until then. A 429 with neither stays
+  `quota-exhausted` with no reset, as before. These come before the text rule, which reads RESOURCE_EXHAUSTED as a
+  used-up quota and so cooled every Google 429, a per-minute limit included, for six hours. The message and every
+  other field stay unread; nothing new crosses the exit line (`providerFailure` keeps its closed shape).
+
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
 **container → worker, secret resolver → worker, and wait profile → worker.**
@@ -17987,6 +18000,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1069) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW bullet "Google's own quota details": the observer wraps Google's two apis' per-call fetch, and a Google 429 (or a stream's RESOURCE_EXHAUSTED event) is read for a per-day quota id (`quota-exhausted`, no reset) or a RetryInfo retry delay (`rate-limited` until then), before the text rule. The exit line's `providerFailure` shape is UNCHANGED, checked. **Code evidence**: image/runner/src/provider-failure.mjs -> FETCH_APIS, GOOGLE_APIS, googleEvidence, googleFailureFromResponse, classifyProviderFailure; image/runner/test/provider-failure.test.mjs. |
 | 2026-12-04 (#1108) | **NEW `INT-MODEL-POOL-CHECK-JOB`**: the paid model pool check as a reference job, its pickup, workspace, image capability, runner mode, bound, record and read-back, and that it writes no cooldown. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/model-pool-check.json`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the check mode's exits and `model-pool-check-refused`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `purpose:"model-pool-check"`, `modelPoolCheck`, and four reasons in the reason enum. UNCHANGED, checked: `INT-MODEL-SELECTION-STATE` (a check carries no pool and draws nothing), `INT-MODEL-COOLDOWN-KEY`, `INT-CONSOLE-AUDIT-LOG` (the row's kind is the action's, `model-pool-check`). |
 | 2026-12-04 (#1108) | **NEW `INT-OPENROUTER-KEY-READ`**: doctor's free read of an OpenRouter key's budget for a random pool candidate, its request, bounds, answer and what it never carries. **`INT-DOCTOR-RESULTS-KEY` AMENDED**: a "Key read exception", the typed `keyRead` on the named id `models.key-read`. UNCHANGED, checked: `INT-MODEL-COOLDOWN-KEY` (a check writes no cooldown). |
 | 2026-12-03 (#1192) | **NEW `INT-ARTIFACT-PINS-KEY`**: `artifact:pins` and `artifact:pins:held`, the pin's id and value, the one-step writes (eight in all, a resident's hold), the reads and what an agent reads. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the `/inbox` row (every entry with `pages`), and a new bullet "Its pins": `pins.json` in `/pages`, the runner's `pin_page` and `unpin_page`, the worker's reconcile and its answer in `/inbox`. UNCHANGED, checked: `INT-CONSOLE-STATE-API` (the pins are a page's read, not the state's), `INT-ARTIFACTS-STORE-CONTRACT` (`pins.json` is never kept, as `page.json` is not). |

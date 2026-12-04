@@ -552,6 +552,13 @@ Such a job runs further under its cap after a cut stream; its cap stays hard. Ot
 keep the old charge. The windows settle as before (the call still counts in `costUnreported`). Only the job image
 changes.
 
+### Unreleased: a Google rate limit cools its model only as long as Google asks (#1069)
+
+The job image reads a Google 429 (google-generative-ai and google-vertex) for Google's own retry delay and quota id. A
+per-minute limit with a retry delay now cools the model until then, where every Google 429 cooled it for six hours; a
+per-day quota still cools it for six hours. The runner also observes Google's HTTP status now, so a Google 402 counts as
+a spending limit. Only the job image changes.
+
 ### 5.5.2
 
 #### A kept page inside the console, its scripts sealed, its buttons, and pins (#1192)

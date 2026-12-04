@@ -9,7 +9,7 @@ import { createJobModelRuntime, loadPiAuthStorage } from "../src/model-runtime.m
 import { captureTerminal, classifyStopReason, decideExit, loadRetryPredicate } from "../src/outcome.mjs";
 import { jobSettings } from "../src/config.mjs";
 import { createPolicyGuard, createUsageMeter, installProcessUsageMeter, resolvePiAiCompat } from "../src/usage-meter.mjs";
-import { classifyProviderFailure, createToolStartLatch, installProviderFailureObserver, MAX_RESET_MS, providerReplaySafe, providerSpendLimit, resetFromHeaders } from "../src/provider-failure.mjs";
+import { classifyProviderFailure, createToolStartLatch, googleEvidence, googleFailureFromResponse, installProviderFailureObserver, MAX_RESET_MS, providerReplaySafe, providerSpendLimit, resetFromHeaders } from "../src/provider-failure.mjs";
 
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 const error = (errorMessage) => ({ role: "assistant", stopReason: "error", errorMessage });
@@ -126,9 +126,9 @@ test("observer preserves stream identity, fetch behavior and per-call evidence, 
 
 test("unsupported custom-fetch transports are left untouched", async () => {
 	const options = { apiKey: "sentinel" };
-	class Runtime { streamSimple(model, context, passed) { assert.equal(passed, options); return { result: async () => error("RESOURCE_EXHAUSTED") }; } }
+	class Runtime { streamSimple(model, context, passed) { assert.equal(passed, options); return { result: async () => error("ThrottlingException") }; } }
 	const observer = installProviderFailureObserver({ ModelRuntime: Runtime, now: () => NOW });
-	try { await new Runtime().streamSimple({ api: "google-generative-ai" }, {}, options).result(); } finally { observer.uninstall(); }
+	try { await new Runtime().streamSimple({ api: "bedrock-converse-stream" }, {}, options).result(); } finally { observer.uninstall(); }
 });
 
 let pi;
@@ -163,6 +163,70 @@ for (const [provider, api] of [["anthropic", "anthropic-messages"], ["openai", "
 		} finally { observer.uninstall(); }
 	});
 }
+
+// Issue #1069: Google's documented error answers through pi's real google-generative-ai and google-vertex adapters
+// (@google/genai, pi's per-call fetch), the measurement the issue asked for, kept as a test. Before this change every
+// Google 429 read as a used-up quota with no reset (the text rule's RESOURCE_EXHAUSTED), the longest cooldown.
+const RETRY_37S = { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "37s" };
+const quotaFailure = (quotaId) => ({ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/generate_content_free_tier_requests", quotaId, quotaDimensions: { location: "global", model: "gemini-2.5-flash" }, quotaValue: "10" }] });
+const googleError = (code, status, details = []) => ({ error: { code, message: `${status} (loopback stub)`, status, details } });
+const googleJson = (code, body, headers = {}) => () => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json; charset=UTF-8", ...headers } });
+const GOOGLE_CASES = [
+	["a 429 with a retry delay and a per-minute quota", googleJson(429, googleError(429, "RESOURCE_EXHAUSTED", [quotaFailure("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"), RETRY_37S])), { kind: "rate-limited", resetAt: NOW + 37_000 }],
+	["a 429 with a Retry-After header and no details", googleJson(429, googleError(429, "RESOURCE_EXHAUSTED"), { "retry-after": "20" }), { kind: "rate-limited", resetAt: NOW + 20_000 }],
+	["a 429 on a per-day quota, its retry delay and header ignored", googleJson(429, googleError(429, "RESOURCE_EXHAUSTED", [quotaFailure("GenerateRequestsPerDayPerProjectPerModel-FreeTier"), RETRY_37S]), { "retry-after": "20" }), { kind: "quota-exhausted" }],
+	["a 429 that says nothing of when", googleJson(429, googleError(429, "RESOURCE_EXHAUSTED")), { kind: "quota-exhausted" }],
+	["a 503", googleJson(503, googleError(503, "UNAVAILABLE")), { kind: "overloaded" }],
+	["a stream's RESOURCE_EXHAUSTED event after a 200", () => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "hi" }], role: "model" }, index: 0 }] })}\r\n\r\ndata: ${JSON.stringify(googleError(429, "RESOURCE_EXHAUSTED", [RETRY_37S]))}\r\n\r\n`, { status: 200, headers: { "content-type": "text/event-stream" } }), { kind: "rate-limited", resetAt: NOW + 37_000 }],
+	["a 400 on a bad argument", googleJson(400, googleError(400, "INVALID_ARGUMENT")), null],
+];
+for (const [provider, id] of [["google", "gemini-2.5-flash"], ["google-vertex", "gemini-3-flash-preview"]]) {
+	test(`issue #1069: pinned ${provider} failures reach evidence through the per-call fetch, read from Google's own details`, { skip: !pi }, async () => {
+		const root = tempDir("pi-failure-google-");
+		const AuthStorage = await loadPiAuthStorage();
+		const runtime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, AuthStorage, agentDir: root, modelsPath: join(root, "models.json"), readFile: () => "{}" });
+		const model = runtime.getModel(provider, id);
+		assert.ok(model, `pin must retain ${provider}/${id}`);
+		for (const [name, answer, expected] of GOOGLE_CASES) {
+			let calls = 0;
+			const observer = installProviderFailureObserver({ ModelRuntime: pi.ModelRuntime, now: () => NOW, fetch: async () => { calls += 1; return answer(); } });
+			try {
+				const terminal = await runtime.streamSimple(model, { messages: [{ role: "user", content: "test", timestamp: 0 }], tools: [] }, { apiKey: "fake-key", maxRetries: 0 }).result();
+				assert.equal(terminal.stopReason, "error", name);
+				assert.equal(calls, 1, `${name}: the observer's fetch answered the one attempt`);
+				assert.deepEqual(observer.failure(terminal), expected, name);
+				assert.ok(!JSON.stringify(observer.measured(terminal) ?? {}).includes("loopback stub"), `${name}: no provider text in the evidence`);
+			} finally { observer.uninstall(); }
+		}
+	});
+}
+
+test("issue #1069: googleEvidence reads only a quota's two details, within bounds", () => {
+	const now = () => NOW;
+	assert.equal(googleEvidence(null, now), null);
+	assert.equal(googleEvidence({ code: 503, status: "UNAVAILABLE" }, now), null, "not a quota");
+	assert.deepEqual(googleEvidence({ code: 429 }, now), { googleQuota: "short" });
+	assert.deepEqual(googleEvidence({ status: "RESOURCE_EXHAUSTED", details: [RETRY_37S] }, now), { googleQuota: "short", resetAt: NOW + 37_000 });
+	assert.deepEqual(googleEvidence({ code: 429, details: [{ ...RETRY_37S, retryDelay: "0.25s" }] }, now), { googleQuota: "short", resetAt: NOW + 250 });
+	for (const bad of ["37", "-1s", "0s", "1e3s", "37 s", 37, "999999999s"]) assert.deepEqual(googleEvidence({ code: 429, details: [{ ...RETRY_37S, retryDelay: bad }] }, now), { googleQuota: "short" }, `retryDelay ${JSON.stringify(bad)}`);
+	assert.deepEqual(googleEvidence({ code: 429, details: [{ "@type": "type.example/Other", retryDelay: "37s" }] }, now), { googleQuota: "short" }, "a delay outside RetryInfo is not read");
+	assert.deepEqual(googleEvidence({ code: 429, details: [quotaFailure("GenerateContentInputTokensPerModelPerDay-FreeTier"), RETRY_37S] }, now), { googleQuota: "daily" });
+	assert.deepEqual(googleEvidence({ code: 429, details: [quotaFailure("GenerateContentInputTokensPerModelPerMinute"), RETRY_37S] }, now), { googleQuota: "short", resetAt: NOW + 37_000 });
+	const inherited = Object.create({ code: 429, details: [RETRY_37S] });
+	assert.equal(googleEvidence(inherited, now), null, "own fields only");
+	assert.deepEqual(googleEvidence({ code: 429, message: "retry in 5s, per day", details: [] }, now), { googleQuota: "short" }, "the message is never read");
+});
+
+test("issue #1069: a Google 429 body is read within 64 KiB, from a clone, and only on a 429", async () => {
+	const now = () => NOW;
+	const body = (pad) => JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "m".repeat(pad), details: [RETRY_37S] } });
+	const small = new Response(body(10), { status: 429 });
+	assert.deepEqual(await googleFailureFromResponse(small, { now }), { googleQuota: "short", resetAt: NOW + 37_000 });
+	assert.equal(JSON.parse(await small.text()).error.code, 429, "a clone was read: the body is still there for pi");
+	assert.equal(await googleFailureFromResponse(new Response(body(65_536), { status: 429 }), { now }), null, "past 64 KiB: not read");
+	assert.equal(await googleFailureFromResponse(new Response(body(10), { status: 503 }), { now }), null, "not a 429");
+	assert.equal(await googleFailureFromResponse(new Response("not json", { status: 429 }), { now }), null);
+});
 
 test("replay safety refuses tools, child/loose/non-root calls, missing coverage and unresolved calls", () => {
 	const clean = { toolsStarted: false, observer: { nonRootCalls: false, rootCalls: 1 }, tokens: { metered: true, calls: 1, sessions: 1, unresolved: 0 } };
