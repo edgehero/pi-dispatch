@@ -535,7 +535,9 @@ restart number `maxRestarts + 1` inside `withinMinutes`, the resident is stopped
 stopped until a person resumes it. Exit 2 stops it as `exit-2` the same way.
 
 A segment is one container's life, and ends at the latest at 00:00:00 UTC: the worker then stops it and starts a fresh
-one at once. That is not a restart and counts as none. Once the worker is stopping, nothing is restarted: a container
+one at once. That is not a restart and counts as none, and neither is a person's restart
+([below](#pause-resume-restart-and-the-kill-switch)): it ends the segment as `restart-asked` and starts the next at
+once. Once the worker is stopping, nothing is restarted: a container
 that ends then is recorded `worker-stop`.
 
 Every stop runs in one order: a writer's token is withdrawn (a model key is not: it leaves with the container), the
@@ -563,12 +565,13 @@ that time: the proxy may be gone, so the resident reaches no host, or only not a
 Doctor, `list` and the console show it, and the log says `resident_egress_unchecked` at each such check; the audit file
 has no line for it.
 
-## Pause, resume and the kill switch
+## Pause, resume, restart and the kill switch
 
 ```
 pi-dispatch resident list
 pi-dispatch resident pause triage
 pi-dispatch resident resume triage        # asks to confirm, or --yes
+pi-dispatch resident restart triage       # asks to confirm, or --yes
 pi-dispatch resident logs triage
 ```
 
@@ -581,6 +584,15 @@ pause stored meanwhile: one its worker stored since the command read the pauses 
 the command says it is already paused, with its kind and who stored it; where that pause is gone again by the time it
 looks (a resume), or is a row this release cannot read, it says which and exits 1, and nothing was changed. Resume clears any stored stop (a
 person's pause, an exit 2 or a crash loop) and starts it again from the current entry.
+
+Restart stops a resident and starts it again at once, from the current entry, in a new segment. It asks the worker
+that runs it (`resident:restart:<name>`, for 2 minutes): that worker takes the ask on its next tick, stops the resident
+in the stop's one order (its segment ends `restart-asked`) and starts it again the same tick. A restart counts toward
+no crash loop and starts no backoff; a resident waiting out a crash's backoff starts at once, its crashes still counted.
+It never clears a pause: a resident stopped by a stored pause is refused (resume it instead), and while the kill switch
+holds a resident its worker drops the ask. One ask waits at a time, so a second while the first waits says so, and an
+ask no worker took within 2 minutes lapses and restarts nothing. Like a resume it starts something that may spend, so it
+asks to confirm (or `--yes`) and writes its row to the audit file first.
 
 The fleet's kill switch covers residents: while `pi-dispatch pause` holds (the `pi-jobs` queue), or this worker's own
 host queue is paused, its residents are stopped, and they start again on the first tick after both are resumed. A
@@ -660,9 +672,14 @@ model-side resident, what it can spend of what is left of today's hold, or, on a
 starts again without its model key until 00:00 UTC; it clears only that pause, so a pause that changed since the preview
 is refused and nothing is cleared. While the kill switch holds a resident (`pi-jobs`, or its host's `pi-jobs@<worker>`,
 paused), Resume is refused and names Fleet, whether or not a pause of its own is stored: Fleet's resume starts it
-again. Both are in the console's audit log (`resident-pause`,
-`resident-resume`), and a model can ask for them through `dispatch_resident_pause` and `dispatch_resident_resume`
-(the second always with a person's Confirm). A viewer sees states, hosts, segments, beats, restarts and spend, and no
+again. **Restart**, on a resident's own page beside Pause while its worker runs it, needs Confirm too: its preview says
+it stops the resident on its worker's next tick and starts it again at once from its entry as the triggers file reads
+then, in a new segment counted toward no crash loop, and, for a model-side resident, what it can spend of what is left
+of today's hold. It asks the worker as `pi-dispatch resident restart` does, and is refused over a stored pause (Resume
+starts that one), while the kill switch holds the resident, and where its worker has not said within a minute that it
+runs it or is starting it. All three are in the console's audit log (`resident-pause`, `resident-resume`,
+`resident-restart`), and a model can ask for them through `dispatch_resident_pause`, `dispatch_resident_resume` and
+`dispatch_resident_restart` (the second and third always with a person's Confirm). A viewer sees states, hosts, segments, beats, restarts and spend, and no
 credential name, folder, egress host, entry, reason code (its status's, why a segment ended, or why its grant does not
 hold) or action; an agent
 reads ids, times, counts and closed words only. The console never writes the `residents` block: only a person changes an entry, in the triggers file.

@@ -99,7 +99,7 @@ import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
-import { clearResidentPage, pushResidentSegment, readResidentPauses, refuseResidentPage, setResidentPaused, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
+import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
 import { makeResidentCredentials } from "./resident-credentials.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
 import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch } from "./resident-supervisor.mjs";
@@ -3698,6 +3698,9 @@ export async function startWorker(
 			writePage: writeResidentPage,
 			refusePage: refuseResidentPage,
 			clearPage: clearResidentPage,
+			// Issue #1191: a person's restart, read once a tick and taken behind the lease's fence.
+			readRestarts: (names) => readResidentRestarts(redis, names),
+			takeRestart: takeResidentRestart,
 		},
 		hostBudget: () => residentHostBudget,
 		egress: residentEgress,

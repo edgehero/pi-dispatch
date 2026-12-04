@@ -196,6 +196,7 @@ const KEY_FAMILIES = new Map([
 	["resident:segments:*", [["worker/src/resident-state.mjs", 'RESIDENT_SEGMENTS_PREFIX = "resident:segments:"']]],
 	// Issue #1153: the duplicate-name note, ephemeral.
 	["resident:elsewhere:*", [["worker/src/resident-state.mjs", 'RESIDENT_ELSEWHERE_PREFIX = "resident:elsewhere:"']]],
+	["resident:restart:*", [["worker/src/resident-state.mjs", 'RESIDENT_RESTART_PREFIX = "resident:restart:"']]],
 	// Issue #1164: a resident's living page, read again from its /pages folder once a minute.
 	["resident:page:*", [["worker/src/resident-state.mjs", 'RESIDENT_PAGE_PREFIX = "resident:page:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],

@@ -28,7 +28,7 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_envelope_set: "envelope-set", dispatch_priorities_set: "priorities-set", dispatch_allocation_revert: "allocation-revert",
   dispatch_wait_cancel: "cancel-held", dispatch_cancel: "cancel-active", dispatch_retry_failed: "retry-failed", dispatch_remove_failed: "remove-failed",
   dispatch_rerun: "rerun", dispatch_pause: "fleet-pause", dispatch_resume: "fleet-resume", dispatch_run: "run-enqueue",
-  dispatch_resident_pause: "resident-pause", dispatch_resident_resume: "resident-resume",
+  dispatch_resident_pause: "resident-pause", dispatch_resident_resume: "resident-resume", dispatch_resident_restart: "resident-restart",
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
 });
 

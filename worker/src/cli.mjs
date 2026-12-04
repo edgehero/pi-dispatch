@@ -122,6 +122,9 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
   pi-dispatch resident resume <name> [--yes]
                            clear that pause after you confirm (or --yes): it starts again from the current
                            configuration and may spend again
+  pi-dispatch resident restart <name> [--yes]
+                           stop one running resident and start it again at once, from the current
+                           configuration, after you confirm (or --yes); a paused one is resumed instead
   pi-dispatch resident logs <name> [--lines <n>]
                            the end of its current segment's log on this host, or which host runs it
   pi-dispatch pause        stop taking new jobs (durable; survives worker restart)

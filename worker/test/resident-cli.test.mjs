@@ -36,7 +36,7 @@ async function client() {
 test.after(async () => {
 	if (!redis) return;
 	for (const name of names) {
-		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), `resident:elsewhere:${name}`);
+		await redis.del(residentLeaseKey(name), residentGenKey(name), residentStatusKey(name), residentSegmentsKey(name), `resident:elsewhere:${name}`, `resident:restart:${name}`);
 		await redis.hdel(RESIDENT_PAUSED_KEY, name);
 	}
 	await redis.quit();
@@ -74,7 +74,7 @@ async function deployment({ fsSeam = fs } = {}) {
 
 test("usage: each verb's shape, and a name the rule refuses, exit 2 before anything is read (#1136)", async () => {
 	const run = (args) => runResident(args, { env: {}, write: () => {}, writeErr: () => {}, pickUrls: () => { throw new Error("must not be read"); } });
-	for (const args of [[], ["status"], ["list", "x"], ["pause"], ["resume"], ["logs"], ["pause", "pi-x"], ["pause", "a", "b"], ["pause", "ab", "--lines", "5"], ["list", "--yes"], ["logs", "ab", "--json"], ["logs", "ab", "--lines", "0"], ["logs", "ab", "--lines", "2001"], ["list", "--bogus"]]) {
+	for (const args of [[], ["status"], ["list", "x"], ["pause"], ["resume"], ["restart"], ["logs"], ["pause", "pi-x"], ["restart", "pi-x"], ["pause", "a", "b"], ["restart", "a", "b"], ["pause", "ab", "--lines", "5"], ["list", "--yes"], ["pause", "ab", "--yes"], ["restart", "ab", "--json"], ["logs", "ab", "--json"], ["logs", "ab", "--lines", "0"], ["logs", "ab", "--lines", "2001"], ["list", "--bogus"]]) {
 		assert.equal(await run(args), 2, args.join(" "));
 	}
 });
@@ -83,10 +83,10 @@ test("cli.mjs routes `resident` to the command, and its usage names every verb (
 	const out = [];
 	const err = [];
 	assert.equal(await main(["resident"], {}, { write: (s) => out.push(s), writeErr: (s) => err.push(s) }), 2);
-	assert.match(err.join(""), /usage: pi-dispatch resident list \[--json\] \| pause <name> \| resume <name> \[--yes\] \| logs <name>/);
+	assert.match(err.join(""), /usage: pi-dispatch resident list \[--json\] \| pause <name> \| resume <name> \[--yes\] \| restart <name> \[--yes\] \| logs <name>/);
 	const help = [];
 	await main(["--help"], {}, { write: (s) => help.push(s) });
-	for (const verb of ["list", "pause <name>", "resume <name> [--yes]", "logs <name>"]) assert.ok(help.join("").includes(`pi-dispatch resident ${verb}`), verb);
+	for (const verb of ["list", "pause <name>", "resume <name> [--yes]", "restart <name> [--yes]", "logs <name>"]) assert.ok(help.join("").includes(`pi-dispatch resident ${verb}`), verb);
 });
 
 test("list: every entry of the block, what its worker last said, its pause and its lease; --json the same as data (#1136)", { skip }, async () => {
@@ -291,6 +291,49 @@ test("resume admits a start, so an audit row that cannot be written refuses it a
 	assert.equal(out.code, 1);
 	assert.match(out.err, /the resident audit file could not be written \(ENOSPC\), so .* was not resumed/);
 	assert.equal(JSON.parse(await redis.hget(RESIDENT_PAUSED_KEY, d.a)).kind, "person");
+});
+
+test("restart: confirmed at a terminal or with --yes, asks its worker once for 2 minutes, and writes its audit row first (#1191)", { skip }, async () => {
+	const d = await deployment();
+	const headless = await d.run(["restart", d.a]);
+	assert.equal(headless.code, 2);
+	assert.match(headless.err, /restart starts a new segment of a resident that may spend: confirm at a terminal, or pass --yes/);
+	assert.match(headless.out, /Restart stops .* on its worker's next tick and starts it again at once from the current configuration in .*triggers\.json: its next container starts with the entry as the file says now, it counts no restart toward a crash loop, and it starts a new segment\./);
+	const declined = await d.run(["restart", d.a], { isTTY: true, ask: async () => "n" });
+	assert.equal(declined.code, 0);
+	assert.match(declined.out, /not restarted; nothing was changed/);
+	assert.equal(await redis.get(`resident:restart:${d.a}`), null);
+	assert.equal(d.auditRows().length, 0);
+	const asked = [];
+	const yes = await d.run(["restart", d.a], { isTTY: true, ask: async (q) => (asked.push(q), "y") });
+	assert.equal(yes.code, 0, yes.err);
+	assert.deepEqual(asked, [`Restart ${d.a}? [y/N] `]);
+	assert.match(yes.out, /asked: .*'s worker stops it and starts it again on its next tick \(an ask its worker has not taken within 2 minutes lapses, and restarts nothing\)\n$/);
+	assert.deepEqual(JSON.parse(await redis.get(`resident:restart:${d.a}`)), { by: "cli@mini2", at: new Date(T0).toISOString() });
+	const ttl = await redis.pttl(`resident:restart:${d.a}`);
+	assert.ok(ttl > 100_000 && ttl <= 120_000, `${ttl}`);
+	assert.deepEqual([d.auditRows().at(-1).event, d.auditRows().at(-1).by], ["restart", "cli@mini2"]);
+	// A second ask while the first waits asks nothing more.
+	const again = await d.run(["restart", d.a, "--yes"]);
+	assert.equal(again.code, 0);
+	assert.match(again.out, /a restart of .* is already asked \(by cli@mini2 at .*\): its worker takes it on its next tick; nothing was changed/);
+	assert.equal(d.auditRows().filter((r) => r.event === "restart").length, 1);
+	// A resident stopped by a stored pause is resumed, never restarted; one not in the block is refused.
+	await setResidentPaused(redis, d.b, { by: "mini3", kind: "crash-loop", now: () => T0 });
+	const paused = await d.run(["restart", d.b, "--yes"]);
+	assert.equal(paused.code, 1);
+	assert.match(paused.err, /is stopped by a stored pause \(crash-loop, by mini3 at .*\), so a restart would start nothing: pi-dispatch resident resume .* starts it; nothing was changed/);
+	assert.equal(await redis.get(`resident:restart:${d.b}`), null);
+	assert.match((await d.run(["restart", "nosuchresident", "--yes"])).err, /no resident is named nosuchresident in/);
+});
+
+test("restart admits a start, so an audit row that cannot be written refuses it and nothing is asked (#1191)", { skip }, async () => {
+	const full = { ...fs, appendFileSync: () => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); } };
+	const d = await deployment({ fsSeam: full });
+	const out = await d.run(["restart", d.a, "--yes"]);
+	assert.equal(out.code, 1);
+	assert.match(out.err, /the resident audit file could not be written \(ENOSPC\), so .* was not restarted/);
+	assert.equal(await redis.get(`resident:restart:${d.a}`), null);
 });
 
 test("logs: the tail of the current segment's log on this host, which host runs it otherwise, and nothing invented (#1136)", { skip }, async () => {

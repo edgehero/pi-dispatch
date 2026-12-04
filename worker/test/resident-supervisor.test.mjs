@@ -40,7 +40,7 @@ function fakeHandle() {
  */
 function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false } = {}) {
 	const calls = [];
-	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [] };
+	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [], restarts: {}, restartsUnreadable: false, takeFenced: false };
 	const lease = {
 		async acquire() {
 			calls.push(["lease-acquire"]);
@@ -81,6 +81,18 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			if (h.noteFails) throw Object.assign(new Error("no answer"), { code: "ETIMEDOUT" });
 			h.notes.push({ name, ...fields });
 			return { ok: true, written: true };
+		},
+		// Issue #1191: a person's restart, as resident-state.mjs answers: asks by name, taken only while it is the one read.
+		async readRestarts(names) {
+			if (h.restartsUnreadable) return { restarts: null, unreadable: "ETIMEDOUT" };
+			return { restarts: Object.fromEntries(names.filter((n) => h.restarts[n]).map((n) => [n, h.restarts[n]])), unreadable: null };
+		},
+		async takeRestart(l, name, raw) {
+			calls.push(["restart-take", name, l === lease]);
+			if (h.takeFenced) return { ok: false, fenced: true };
+			if (h.restarts[name]?.raw !== raw) return { ok: true, taken: false };
+			delete h.restarts[name];
+			return { ok: true, taken: true };
 		},
 	};
 	// Issue #1164: the living page's three writes, each logged with the lease it was handed, where the test asks for pages.
@@ -669,6 +681,100 @@ test("every stop path runs one order: withdraw, stop, grant and network, record,
 	h.t += RESIDENT_TICK_MS;
 	await h.sup.tick();
 	assert.equal(h.calls.filter((c) => c[0] === "run").length, 2);
+});
+
+const askRestart = (h, by = "ops") => {
+	h.restarts.triage = { by, at: new Date(h.t).toISOString(), raw: JSON.stringify({ by, at: new Date(h.t).toISOString() }) };
+};
+
+test("a person's restart: taken behind the fence, then the stop's one order with reason restart-asked and a new segment the same tick, no restart counted (#1191)", async () => {
+	const h = harness();
+	await h.sup.boot();
+	assert.equal(h.calls.filter((c) => c[0] === "run").length, 1);
+	askRestart(h);
+	h.t += RESIDENT_TICK_MS;
+	const from = h.calls.length;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.find((c, i) => i >= from && c[0] === "restart-take"), ["restart-take", "triage", true], "taken with the slot's own lease");
+	assert.deepEqual(h.names(from).filter((n) => ["restart-take", "withdraw", "stop", "record-close", "run"].includes(n)), ["restart-take", "withdraw", "stop", "record-close", "run"], "taken first, stopped in the stop's order, started again at once");
+	assert.equal(h.calls.find((c, i) => i >= from && c[0] === "record-close")[2], "restart-asked");
+	assert.deepEqual(h.restarts, {}, "the ask is gone");
+	assert.equal(h.sup.snapshot()[0].restarts, 0, "a person's restart counts toward no crash loop");
+	assert.equal(h.sup.snapshot()[0].state, "running");
+	assert.ok(h.logs.some(([e, f]) => e === "resident_restart_taken" && f.by === "ops"));
+	// The next tick has nothing to take: one ask, one restart.
+	h.t += RESIDENT_TICK_MS;
+	const after = h.calls.length;
+	await h.sup.tick();
+	assert.ok(!h.names(after).includes("stop") && !h.names(after).includes("restart-take"));
+});
+
+test("a restart never outranks the kill switch or a stored pause: the ask is taken and dropped, said in the log, and nothing starts (#1191)", async () => {
+	for (const stop of ["kill", "pause"]) {
+		const h = harness();
+		await h.sup.boot();
+		askRestart(h);
+		if (stop === "kill") h.kill = true;
+		else h.pauses.triage = { by: "ops", at: new Date(h.t).toISOString(), kind: "person" };
+		h.t += RESIDENT_TICK_MS;
+		const from = h.calls.length;
+		await h.sup.tick();
+		assert.equal(h.calls.find((c, i) => i >= from && c[0] === "record-close")[2], stop === "kill" ? "kill-switch" : "paused", stop);
+		assert.ok(!h.names(from).includes("run"), `${stop}: nothing starts`);
+		assert.deepEqual(h.restarts, {}, `${stop}: the ask is taken, so it cannot act once the stop lifts`);
+		assert.ok(h.logs.some(([e, f]) => e === "resident_restart_dropped" && f.state === "paused"), stop);
+	}
+});
+
+test("a restart of a resident waiting out a crash's backoff starts it now and keeps its restarts counted; a refused entry is never started early (#1191)", async () => {
+	const h = harness();
+	await h.sup.boot();
+	h.handles.at(-1).finish(1);
+	await flush();
+	h.t += 1_000;
+	await h.sup.tick();
+	assert.deepEqual(h.calls.at(-1), ["status", "restarting", "restart"]);
+	askRestart(h);
+	h.t += 1_000;
+	await h.sup.tick();
+	assert.equal(h.calls.filter((c) => c[0] === "run").length, 2, "started inside the backoff, at the person's ask");
+	assert.equal(h.sup.snapshot()[0].restarts, 1, "the crash stays counted");
+	// A refused start keeps its backoff: an ask does not start it early.
+	const r = harness();
+	r.preStart = { reason: "credentials-not-built" };
+	await r.sup.boot();
+	assert.deepEqual([r.sup.snapshot()[0].state, r.sup.snapshot()[0].reason], ["refused", "credentials-not-built"]);
+	askRestart(r);
+	r.t += 1_000;
+	const from = r.calls.length;
+	await r.sup.tick();
+	assert.ok(!r.names(from).includes("options") && !r.names(from).includes("run"), "no start is tried inside a refusal's backoff");
+	assert.ok(r.logs.some(([e, f]) => e === "resident_restart_dropped" && f.state === "refused"));
+});
+
+test("a restart a worker could not take (its fence, or a read Valkey did not answer) restarts nothing, and the ask waits (#1191)", async () => {
+	const h = harness();
+	await h.sup.boot();
+	askRestart(h);
+	h.takeFenced = true;
+	h.t += RESIDENT_TICK_MS;
+	let from = h.calls.length;
+	await h.sup.tick();
+	assert.ok(!h.names(from).includes("stop"), "not taken, not acted on");
+	assert.ok(h.restarts.triage, "the ask is still there for the holder");
+	assert.ok(h.logs.some(([e, f]) => e === "resident_restart_untaken" && f.fenced === true));
+	h.takeFenced = false;
+	h.restartsUnreadable = true;
+	h.t += RESIDENT_TICK_MS;
+	from = h.calls.length;
+	await h.sup.tick();
+	assert.ok(!h.names(from).includes("stop") && !h.names(from).includes("restart-take"), "an unread tick is no restart, never a stop");
+	assert.ok(h.logs.some(([e]) => e === "resident_restarts_unread"));
+	h.restartsUnreadable = false;
+	h.t += RESIDENT_TICK_MS;
+	from = h.calls.length;
+	await h.sup.tick();
+	assert.equal(h.calls.find((c, i) => i >= from && c[0] === "record-close")?.[2], "restart-asked", "read again, it is taken and acted on");
 });
 
 test("the fleet kill switch stops a running resident and keeps it stopped; a pause flag that cannot be read starts nothing (fail closed) (#1136)", async () => {

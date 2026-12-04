@@ -359,11 +359,19 @@ def more(opened=False, operator=True):
     return panel("p-lp-more", kcard("More", body, sub="folded until you need it"))
 
 
+def restart_btn(r, operator=True):
+    """A resident's second action on its own page (`residentRestart`, #1191): Restart while its worker runs it or is
+    starting it, with no stored pause; none for a viewer."""
+    if not operator or r["state"] not in ("running", "starting", "restarting"):
+        return ""
+    return btn("Restart", "ghost", "rerun", sm=False)
+
+
 def resident_page(opened=False):
     t = TRIAGE
     inner = (f'<div class="stack">{panel("p-rd-tabs", tabs(None))}{status_strip()}</div>'
              f'<div class="cols"><div class="stack">{living_page()}{segments()}</div><div class="stack">{gets()}{pages_card()}{more(opened)}</div></div>')
-    end = f'{sbadge(t["state"])}{act(t, sm=False)}'
+    end = f'{sbadge(t["state"])}{act(t, sm=False)}{restart_btn(t)}'
     return shell("Fleet", inner, "triage", sub=E(t["purpose"]), end=end, back="Residents")
 
 
@@ -864,7 +872,7 @@ One resident in full (`/fleet/resident?name=`), here triage: ResidentPage's page
 **Built (#1136; calmer since #1167).** The console draws it from the snapshot's resident row and, on the resident's own host, its feed copy and audit file (`DES-RESIDENT-SUPERVISOR`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-JOB-LIFECYCLE-FEED`). A name the triggers file does not hold is a 404.
 
 **How a person uses it.**
-- **The title bar** gives its name, its purpose in one sentence, a way back to Residents, its state, and its one action (*Pause*, or *Resume* over a stored pause).
+- **The title bar** gives its name, its purpose in one sentence, a way back to Residents, its state, and its actions: *Pause*, or *Resume* over a stored pause, and *Restart* while its worker runs it (#1191), which stops it and starts it again at once from its entry as the triggers file reads now, with a Confirm, counting no restart toward a crash loop.
 - **The tabs.** Fleet and Residents, neither current: this is one resident's page under them.
 - **The status line, Its page, What it gets, Segments and Pages**, as on ResidentPage.
 - **More**, opened here:

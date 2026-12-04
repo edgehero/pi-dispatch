@@ -3,7 +3,7 @@ One resident in full (`/fleet/resident?name=`), here triage: ResidentPage's page
 **Built (#1136; calmer since #1167).** The console draws it from the snapshot's resident row and, on the resident's own host, its feed copy and audit file (`DES-RESIDENT-SUPERVISOR`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-JOB-LIFECYCLE-FEED`). A name the triggers file does not hold is a 404.
 
 **How a person uses it.**
-- **The title bar** gives its name, its purpose in one sentence, a way back to Residents, its state, and its one action (*Pause*, or *Resume* over a stored pause).
+- **The title bar** gives its name, its purpose in one sentence, a way back to Residents, its state, and its actions: *Pause*, or *Resume* over a stored pause, and *Restart* while its worker runs it (#1191), which stops it and starts it again at once from its entry as the triggers file reads now, with a Confirm, counting no restart toward a crash loop.
 - **The tabs.** Fleet and Residents, neither current: this is one resident's page under them.
 - **The status line, Its page, What it gets, Segments and Pages**, as on ResidentPage.
 - **More**, opened here:

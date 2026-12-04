@@ -17,11 +17,19 @@
  *                    queues' paused flags, never from a status row), whether or not a pause of its own is stored:
  *                    clearing that pause would start nothing, and Fleet's resume is the one that does.
  *
- * Both read through `ctx.a.residents` (`residents-view.mjs` `makeResidentsService`), which the console and a tool wire;
- * neither writes the `residents` block, which only a person changes, in the triggers file.
+ *   resident-restart confirm, as a resume is (issue #1191): restarting stops a resident and starts it again at once from
+ *                    its entry as the triggers file reads then, in a new segment that may spend. It asks the worker
+ *                    (`askResidentRestart`: `resident:restart:<name>`, set-if-absent, for 2 minutes), and the supervisor
+ *                    that holds the lease takes the ask on its next tick, counting no restart toward a crash loop. It is
+ *                    refused over a stored pause (Resume starts that one), while the kill switch holds the resident, and
+ *                    for a resident its worker has not said it runs (no status, a status over a minute old, or a state
+ *                    that is not running, starting or restarting): a restart there would start nothing.
+ *
+ * All three read through `ctx.a.residents` (`residents-view.mjs` `makeResidentsService`), which the console and a tool
+ * wire; none writes the `residents` block, which only a person changes, in the triggers file.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_STATUS_STALE_MS, residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
 import { killSwitchOver, residentNameRefusal, residentPauseKindWords } from "../residents-view.mjs";
 import { utcText } from "./panels/common.mjs";
 
@@ -32,6 +40,11 @@ export const RESIDENT_PAUSE_UNREAD = "the deployment's Valkey did not answer the
 export const RESIDENT_KILL_SWITCH_UNREAD = "the deployment's Valkey did not answer the read of the fleet's queues, so whether the kill switch holds this resident is not known; nothing was changed; try again";
 /** The bound on that read, the console's one snapshot bound. */
 const KILL_SWITCH_READ_MS = 10_000;
+
+/** A restart whose read of its waiting ask Valkey did not answer: nothing is written at a preview. */
+export const RESIDENT_RESTART_UNREAD = "the deployment's Valkey did not answer the read of the resident's restart, so this could not be previewed; nothing was changed; try again";
+/** The states a restart acts on: a resident its worker runs, or is starting, or waits to start again after a crash. */
+const RESTARTABLE = new Set(["running", "starting", "restarting"]);
 
 const NEEDS = Object.freeze(["residents"]);
 const RESUME_NEEDS = Object.freeze(["residents", "fleet"]);
@@ -191,6 +204,63 @@ export const RESIDENT_ACTIONS = [
       return { invalid: `Valkey did not answer the resume (${codeOf(out?.unreadable)}), so ${name} may or may not be resumed: look at Residents before trying again`, partial: true };
     },
   },
+  {
+    name: "resident-restart",
+    kind: "resident-restart",
+    paid: true,
+    bulk: false,
+    needs: RESUME_NEEDS,
+    async preview(body, ctx) {
+      const named = nameOf(body);
+      if (named.refusal) return named;
+      const { name } = named;
+      const found = entryOf(ctx, name);
+      if (found.refusal) return found;
+      const { entry } = found;
+      const stored = await ctx.a.residents.stored(name);
+      if (stored.unreadable) return { refusal: RESIDENT_PAUSE_UNREAD, status: 503, state: "valkey" };
+      // A stored pause stops it until a person resumes it, and its worker drops a restart over one: Resume is what starts it.
+      if (stored.row) return { refusal: `${name} is stopped by a stored pause (${residentPauseKindWords(stored.row.kind)}, by ${stored.row.by} at ${utcText(Date.parse(stored.row.at))}), so a restart would start nothing: Resume starts it; nothing was changed` };
+      const kill = await killSwitchRead(ctx, entry.worker);
+      if (kill.unknown) return { refusal: RESIDENT_KILL_SWITCH_UNREAD, status: 503, state: "valkey" };
+      if (kill.held.length > 0) {
+        const queues = kill.held.join(" and ");
+        return { refusal: `${name} is held by the fleet's kill switch (${queues} ${kill.held.length === 1 ? "is" : "are"} paused), so a restart would start nothing: resume ${kill.held.length === 1 ? "that queue" : "those queues"} from Fleet; nothing was changed` };
+      }
+      const waiting = await ctx.a.residents.restartAsked(name);
+      if (waiting.unreadable) return { refusal: RESIDENT_RESTART_UNREAD, status: 503, state: "valkey" };
+      if (waiting.row) return { unchanged: `a restart of ${name} is already asked, by ${waiting.row.by} at ${utcText(Date.parse(waiting.row.at))}: its worker takes it on its next tick; nothing was changed` };
+      const read = await ctx.a.residents.read([name], { spendFor: entry.side === "model" ? [name] : [] });
+      const row = read?.residents?.[0] ?? null;
+      const status = row?.status ?? null;
+      // Only a worker that is running it, or about to, takes the ask; anything else would leave it to lapse unseen. Judged
+      // from what its worker last said, and only while that is recent: a quiet worker's last word is not now.
+      if (status === null) return { refusal: `${name}'s worker (${entry.worker}) has not said it runs it${read?.unreadable ? ` (Valkey did not answer: ${codeOf(read.unreadable)})` : ""}, so a restart would reach nothing: look at Residents; nothing was changed` };
+      const age = (typeof ctx.now === "function" ? ctx.now() : Date.now()) - Date.parse(status.at);
+      if (!(age <= RESIDENT_STATUS_STALE_MS)) return { refusal: `${name}'s worker last said its state at ${utcText(Date.parse(status.at))}, over a minute ago, so nothing is running it now to restart: look at Fleet; nothing was changed` };
+      if (!RESTARTABLE.has(status.state)) return { refusal: `${name} is ${status.state}${status.reason ? ` (${status.reason})` : ""}: a restart starts only a resident its worker runs or is starting; nothing was changed` };
+      const how = entry.side === "model" ? spendLine(entry, row?.spend ?? { unreadable: read?.unreadable ?? "unknown" }) : entry.side === "writer" ? `It gets a fresh forge token (profile ${entry.forge.profile} on ${entry.forge.host}) and calls no model` : "It holds no credential and calls no model";
+      return {
+        target: name,
+        payload: { name },
+        summary: [
+          `Restart resident ${name}: its worker stops it on its next tick, withdrawing any forge credential first (a model key leaves with its container), and starts it again at once`,
+          `Starts it from its entry in the triggers file as it reads now (entry ${residentEntryDigest(entry).slice(0, 12)}), in a new segment; it counts no restart toward a crash loop and starts no backoff`,
+          how,
+          `Asked once, for 2 minutes: an ask its worker (${entry.worker}) has not taken by then lapses, and restarts nothing`,
+          "Audited as resident-restart",
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { name } = entry.payload;
+      // Set-if-absent: an ask written since the preview (another person's) is never asked again over.
+      const out = await ctx.a.residents.restart({ name, by: byOf(ctx) });
+      if (out?.ok) return { ok: true };
+      if (out?.exists) return { invalid: `a restart of ${name} was asked since the preview: its worker takes that one on its next tick; nothing more was asked` };
+      return { invalid: `Valkey did not answer the restart (${codeOf(out?.unreadable)}), so ${name} may or may not restart: look at Residents before trying again`, partial: true };
+    },
+  }
 ];
 
 export const RESIDENT_WRITE_RULES = {
@@ -209,5 +279,15 @@ export const RESIDENT_WRITE_RULES = {
     inverse: (out) => ({ action: "resident-pause", body: { name: out.payload.name } }),
     confirmLabel: (out) => `Resume ${out.payload.name}`,
     done: (out) => `Resumed resident ${out.payload.name}`,
+  },
+  "resident-restart": {
+    fields: ["name"],
+    // Paid, as a resume is: it starts a new segment that may spend. The console's rule makes an action paid or
+    // destructive, never both, and the stop it makes first is the planned end of a segment, not a loss.
+    danger: false,
+    undo: () => "A restart cannot be taken back: the stopped container is gone. Pause it to keep it stopped.",
+    inverse: () => null,
+    confirmLabel: (out) => `Restart ${out.payload.name}`,
+    done: (out) => `Asked resident ${out.payload.name} to restart`,
   },
 };

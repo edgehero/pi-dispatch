@@ -1,6 +1,6 @@
 /**
- * `pi-dispatch resident <list|pause|resume|logs> [<name>]` (issue #1136, `REQ-RESIDENT-SERVICES`): a person's view of the
- * residents and the two acts a person takes on one, from any host of the deployment.
+ * `pi-dispatch resident <list|pause|resume|restart|logs> [<name>]` (issue #1136, `REQ-RESIDENT-SERVICES`): a person's view
+ * of the residents and the three acts a person takes on one, from any host of the deployment.
  *
  *   list            every entry of the `residents` block, with what its worker last said (`resident:status:<name>`, a
  *                   grant that has not held since a check among it, issue #1152), where it runs elsewhere by its lease
@@ -15,6 +15,11 @@
  *                   `--yes`, and only if the pause is still the one shown. It admits the resident again from the CURRENT
  *                   configuration, so a narrowed entry is narrow from its next container. Resuming starts spending again,
  *                   so a resume whose audit row cannot be written does not happen.
+ *   restart <name>  (issue #1191) asks its worker to stop it and start it again at once, from the CURRENT configuration,
+ *                   after a person confirms at a terminal or with `--yes`: `resident:restart:<name>`, set only if absent
+ *                   and for 2 minutes, which the worker that holds its lease takes on its next tick. A resident stopped by
+ *                   a stored pause is refused (resume it instead), and a restart already asked is left as it is. It starts
+ *                   a new segment, so a restart whose audit row cannot be written does not happen.
  *   logs <name>     the tail of the current segment's log on this host (`residentLogPath`), or which host runs it.
  *
  * Read like `capacity` and `cancel`: the Valkey URL by the kill switch's rule (`killSwitchValkeyUrls`), refusing until
@@ -32,7 +37,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { formatMicros } from "./money.mjs";
 import { makeResidentAudit, currentResidentSegment, residentLogPath } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
-import { RESIDENT_EGRESS_UNREAD_TEXT, clearResidentPaused, readResidentPause, readResidentPauses, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
+import { RESIDENT_EGRESS_UNREAD_TEXT, askResidentRestart, clearResidentPaused, readResidentPause, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** The deployment keys this command reads beside the Valkey URL. */
@@ -43,7 +48,7 @@ export const RESIDENT_LOG_LINES_MAX = 2000;
 /** How much of a segment log's end `logs` reads: the lines come from its last 256 KiB at most. */
 const LOG_TAIL_BYTES = 256 * 1024;
 
-const USAGE = "usage: pi-dispatch resident list [--json] | pause <name> | resume <name> [--yes] | logs <name> [--lines <n>]  [--valkey-url <url>]";
+const USAGE = "usage: pi-dispatch resident list [--json] | pause <name> | resume <name> [--yes] | restart <name> [--yes] | logs <name> [--lines <n>]  [--valkey-url <url>]";
 
 /** The `residents` block of the deployment's triggers file: `{ residents, path }`, or `{ problem }`. A file without the block holds none. */
 function readBlock(env, cwd, fs) {
@@ -146,14 +151,14 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 		return fail(`${error.message}\n  ${USAGE}`, 2);
 	}
 	const [verb, name, ...extra] = parsed.positionals;
-	if (!["list", "pause", "resume", "logs"].includes(verb) || extra.length > 0 || (verb === "list" ? name !== undefined : name === undefined)) return fail(USAGE, 2);
+	if (!["list", "pause", "resume", "restart", "logs"].includes(verb) || extra.length > 0 || (verb === "list" ? name !== undefined : name === undefined)) return fail(USAGE, 2);
 	if (verb !== "list" && residentNameProblem(name) !== null) return fail(`${JSON.stringify(name)} is not a resident's name: a resident's name ${residentNameProblem(name)}`, 2);
 	let lines = RESIDENT_LOG_LINES_DEFAULT;
 	if (parsed.values.lines !== undefined) {
 		lines = /^[1-9][0-9]{0,5}$/.test(parsed.values.lines) ? Number(parsed.values.lines) : NaN;
 		if (!(lines <= RESIDENT_LOG_LINES_MAX) || verb !== "logs") return fail(`--lines goes with logs and takes 1 to ${RESIDENT_LOG_LINES_MAX}`, 2);
 	}
-	if (parsed.values.yes && verb !== "resume") return fail("--yes goes with resume", 2);
+	if (parsed.values.yes && verb !== "resume" && verb !== "restart") return fail("--yes goes with resume or restart", 2);
 	if (parsed.values.json && verb !== "list") return fail("--json goes with list", 2);
 
 	const deployment = deploymentEnv(env, RESIDENT_CLI_ENV_KEYS);
@@ -167,7 +172,7 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 	const logsDir = logsDirPath(deployment.env);
 	const block = readBlock(deployment.env, cwd, fs);
 	if (block.problem) return fail(block.problem);
-	if (verb === "pause" && !Object.hasOwn(block.residents, name)) return fail(`no resident is named ${name} in ${block.path}`);
+	if ((verb === "pause" || verb === "restart") && !Object.hasOwn(block.residents, name)) return fail(`no resident is named ${name} in ${block.path}`);
 
 	const { killSwitchValkeyUrls, makeRedisClient, urlShown } = await import("./connection.mjs");
 	const picked = (pickUrls ?? killSwitchValkeyUrls)({ env, cwd, flagUrl: parsed.values["valkey-url"] ?? null });
@@ -250,6 +255,43 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 				// A stop is never refused for its audit row: the pause stands, and the missing row is said.
 				writeErr(`warning: the pause is stored, but its row in the resident audit file could not be written (${typeof error?.code === "string" ? error.code : "error"})\n`);
 			}
+			return 0;
+		}
+
+		if (verb === "restart") {
+			// A stored pause stops a resident until a person resumes it, and a restart never clears one: its worker would drop
+			// the ask, so it is refused here, where the person can be told what does start it.
+			if (stored) return fail(`${name} is stopped by a stored pause (${stored.kind}, by ${stored.by} at ${stored.at}), so a restart would start nothing: pi-dispatch resident resume ${name} starts it; nothing was changed`);
+			const waiting = await readResidentRestart(redis, name);
+			if (waiting.unreadable) return fail(`Valkey at ${urlShown(url)} did not answer (${waiting.unreadable}), so nothing was changed`);
+			if (waiting.row) {
+				write(`a restart of ${name} is already asked (by ${waiting.row.by} at ${waiting.row.at}): its worker takes it on its next tick; nothing was changed\n`);
+				return 0;
+			}
+			write(`Restart stops ${name} on its worker's next tick and starts it again at once from the current configuration in ${block.path}: its next container starts with the entry as the file says now, it counts no restart toward a crash loop, and ${block.residents[name].side === "model" ? "it starts a new segment against what is left of today's day hold" : "it starts a new segment"}.\n`);
+			if (!parsed.values.yes) {
+				if (!isTTY) return fail("restart starts a new segment of a resident that may spend: confirm at a terminal, or pass --yes", 2);
+				const answer = await (ask ?? defaultAsk)(`Restart ${name}? [y/N] `);
+				if (!/^y(es)?$/i.test(String(answer ?? "").trim())) {
+					write("not restarted; nothing was changed\n");
+					return 0;
+				}
+			}
+			// The row first, as a resume's: a restart admits a start, and no start is admitted without its row. An ask that
+			// then loses to another leaves that row standing for a restart this command did not ask, the direction that
+			// admits nothing more.
+			try {
+				audit.append({ event: "restart", name, by });
+			} catch (error) {
+				return fail(`the resident audit file could not be written (${typeof error?.code === "string" ? error.code : "error"}), so ${name} was not restarted: a start is never admitted without its row`);
+			}
+			const out = await askResidentRestart(redis, name, { by, now });
+			if (out.exists) {
+				write(`a restart of ${name} was asked by someone else while you were asked: its worker takes that one on its next tick; nothing more was asked\n`);
+				return 0;
+			}
+			if (!out.ok) return fail(`Valkey at ${urlShown(url)} did not answer (${out.unreadable ?? "error"}), so ${name} may or may not restart: run pi-dispatch resident list to see`);
+			write(`asked: ${name}'s worker stops it and starts it again on its next tick (an ask its worker has not taken within 2 minutes lapses, and restarts nothing)\n`);
 			return 0;
 		}
 
