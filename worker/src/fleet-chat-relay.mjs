@@ -183,7 +183,9 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 		const onCall = async ({ turn, call, tool, input }) => {
 			if (typeof call !== "string" || typeof tool !== "string" || !TOOL_RE.test(tool)) return;
 			let answer;
-			if (state.console === null) answer = { ok: false, error: `the fleet chat cannot reach the console (${state.refusal ?? "unavailable"})` };
+			// Only for the turn being answered: the console takes the turn a call names as the conversation it acts in.
+			if (turn !== state.busy) answer = { ok: false, error: "that tool call is not for the turn being answered, so the console was not asked" };
+			else if (state.console === null) answer = { ok: false, error: `the fleet chat cannot reach the console (${state.refusal ?? "unavailable"})` };
 			else {
 				try {
 					const got = await state.console.postJson("/api/chat/tool", { turn, call, tool, input: input ?? {} });
@@ -259,7 +261,10 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 		};
 		const take = async (f) => {
 			if (f.t === "stop" && typeof f.turn === "string") {
+				// A waiting turn ends here, said, so its person's page is not left waiting; a running one ends as its runner says.
+				const waiting = state.queue.some((q) => q.turn === f.turn);
 				state.queue = state.queue.filter((q) => q.turn !== f.turn);
+				if (waiting) await add(f.turn, "fail", { reason: "stopped" });
 				if (state.busy === f.turn) chat.send({ t: "stop", turn: f.turn });
 				return;
 			}
@@ -269,7 +274,10 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 			if (Number.isSafeInteger(started.at) && now() - started.at > CHAT_TURN_STALE_MS) return void add(f.turn, "fail", { reason: "stale" });
 			if (state.console === null) return void add(f.turn, "fail", { reason: state.refusal ?? "console-unavailable" });
 			if (state.queue.length >= CHAT_QUEUE_MAX) return void add(f.turn, "fail", { reason: "busy" });
+			// Taken: its first part says so and how many turns are before it, so the console knows a relay holds it.
+			const ahead = state.queue.length + (state.busy === null ? 0 : 1);
 			state.queue.push({ turn: f.turn, conv: f.conv, text: f.text });
+			await add(f.turn, "chunk", { type: "data-queued", data: { ahead }, transient: true });
 			void next();
 		};
 		void read();
