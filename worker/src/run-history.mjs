@@ -1352,7 +1352,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		jobId: job.id,
 		// Internal references can refuse before they resolve to a local execution envelope. Keep the public
 		// forge/local vocabulary intact; purpose below identifies this analysis without inventing a forge kind.
-		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" ? null : kind ?? null,
+		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" || kind === "dispatcher-decision" ? null : kind ?? null,
 		target: targetFor(kind, data),
 		flow: data.flow ?? null,
 		startedAt: startedAt ?? null,
@@ -1610,6 +1610,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// Issue #1108: a model pool check, its reference without the cap, so Models and doctor find the newest result for a
 		// row's candidate (`paidResultOf`); out of workload rates like the grouping job.
 		...(isModelPoolCheck(data) && modelPoolCheckRefOf(data.modelPoolCheck) ? { purpose: "model-pool-check", modelPoolCheck: (({ index, candidate, rowDigest }) => ({ index, candidate, rowDigest }))(modelPoolCheckRefOf(data.modelPoolCheck)) } : {}),
+		// Issue #1097: a dispatcher decision names its dispatcher; out of workload rates like the grouping job. The event it
+		// decides is the dispatcher journal's, never the record's.
+		...((data.purpose === "dispatcher-decision" || kind === "dispatcher-decision") && /^[a-z][a-z0-9-]{0,47}$/.test(data.dispatcherDecision?.dispatcherId ?? "") ? { purpose: "dispatcher-decision", dispatcherDecision: { dispatcherId: data.dispatcherDecision.dispatcherId } } : {}),
 		...(data.purpose === "answer-draft" && ANSWER_RUN_RE.test(data.answerDraft?.runId ?? "") && ANSWER_ID_RE.test(data.answerDraft?.ruleId ?? "") ? { purpose: "answer-draft", answerDraft: { sourceRunId: data.answerDraft.runId, ruleId: data.answerDraft.ruleId } } : {}),
 		...(touchTracking ? { touchTrackingVersion: 1, touchScopeId: touchScopeOf(data, host) } : {}),
 		...(Array.isArray(source.touches) ? { touches: source.touches.slice(0, 16).map(cleanTouch).filter(Boolean) } : {}),

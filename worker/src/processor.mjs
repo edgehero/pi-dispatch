@@ -2100,7 +2100,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #997: but for a declared key the gate admitted above, the role model's own or, when the role model shares the
 		// main provider, the main one, which the resolver then judges with the rest of the main provider's names. The same
 		// for an answer draft's decision model and a grouping job's classifier since issue #1013.
-		const secondaryCredentialNames = new Set((job.answerDraft && job.answerDecisionModel ? providerKeyCandidates(job.answerDecisionModel.provider) : job.questionGrouping && job.questionGroupModel ? providerKeyCandidates(job.questionGroupModel.provider) : job.watch && job.watchDecisionModel ? providerKeyCandidates(job.watchDecisionModel.provider) : []).filter((name) => name !== mainDeclared && name !== roleDeclared));
+		const secondaryCredentialNames = new Set((job.answerDraft && job.answerDecisionModel ? providerKeyCandidates(job.answerDecisionModel.provider) : job.questionGrouping && job.questionGroupModel ? providerKeyCandidates(job.questionGroupModel.provider) : job.watch && job.watchDecisionModel ? providerKeyCandidates(job.watchDecisionModel.provider) : job.dispatcherDecision && job.dispatcherDecisionModel ? providerKeyCandidates(job.dispatcherDecisionModel.provider) : []).filter((name) => name !== mainDeclared && name !== roleDeclared));
 		const loadReserved = secretsArmed(job) ? [...Object.keys(job.secrets ?? {}), ...Object.keys(job.secretFiles ?? {})].find((name) => isReservedEnvName(name) || secondaryCredentialNames.has(name)) : undefined;
 		// Issue #967: the declared main credential is the one name the resolver lifts out of its reserved set, and only when
 		// it is asked to by name; the resolver checks the name against the same rule again. Without it the call is the one
@@ -2535,7 +2535,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Refused here, after prepare and before the token-cap read and every reserve: free, determinate, never retried. A
 		// resolved folder in no project is not refused, because the named spelling is the operator's own membership
 		// (a symlinked member is listed by the path the triggers use, docs/projects.md).
-		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
+		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.dispatcherDecision && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
 			const resolvedProject = folderProject(prepared.workspace);
 			if (resolvedProject !== null && resolvedProject !== pickupProject) {
 				await comment(job, REFUSAL_COMMENTS["local-folder-project-changed"]);
@@ -3649,6 +3649,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	} finally {
 		if (prepared && job.watch) await collectWatch({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage }).catch(() => {});
 		if (prepared && job.questionGrouping) await deps.questionGroupRuntime?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
+		// Issue #1097: a dispatcher decision settles its day hold and writes its journal entry, whatever the container did.
+		if (prepared && job.dispatcherDecision) await deps.dispatcherRuntime?.collect({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage }).catch(() => {});
 		if (prepared && job.answerDraft) await deps.answerDraftRuntime?.collect({ job, prepared, completed: watchCompleted, result: answerUsage }).catch(() => {});
 		// The job goes with it (issue #1023): the cleanup asks whether this job's own trigger keeps a sandbox for its runs.
 		if (prepared) await cleanup(prepared, { job }).catch(() => {});

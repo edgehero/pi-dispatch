@@ -223,6 +223,23 @@ test("issue #1097: a grouping or answer draft job asks for response ids only on 
 	assert.equal(Object.hasOwn(await ask(ghJob, ["decisionResponseId"]) ?? {}, "responseId"), false, "an ordinary job never carries the option");
 });
 
+test("issue #1097: a dispatcher decision is collected after its container, with what the container did, and needs the watch runner", async () => {
+	const decision = { dispatcherId: "infra-dispatch", eventId: "a".repeat(64) };
+	const job = { kind: "local", folder: "/srv/x", purpose: "dispatcher-decision", provider: "anthropic", model: "m", maxTurns: 1, maxCostUsd: "0.001", packages: false, github: false, dispatcherDecisionModel: { provider: "openrouter", id: "typesafe/jev-1.13" }, dispatcherDecision: decision };
+	const collected = [];
+	const { deps: d } = deps({ redis: fakeRedis(), imagePreflight: async () => ({ ok: true, piVersion: "1.4.0", capabilities: ["watch", "costCap", "modelPolicy", "exitAuth"] }), prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j", outboxDir: "/j/outbox", workspaceReadOnly: true }), runContainer: async () => ({ code: 0, aborted: false, tokens: { cost: 0.0004 } }), dispatcherRuntime: { collect: async (args) => collected.push(args) } });
+	await runJob(job, d);
+	assert.equal(collected.length, 1, "collected once, in the processor's finally");
+	assert.equal(collected[0].job.dispatcherDecision, decision);
+	assert.equal(collected[0].prepared.outboxDir, "/j/outbox");
+	assert.equal(typeof collected[0].completed, "boolean");
+	// The decision runs the watch decision path, so an image without the watch runner is refused by its gate (the
+	// preflight's own table, before anything is prepared or reserved).
+	const { lackingCapability } = await import("../src/image-preflight.mjs");
+	assert.equal(lackingCapability(job, ["costCap", "modelPolicy", "exitAuth"])?.reason, "job-image-watch-unsupported");
+	assert.equal(lackingCapability(job, ["watch", "costCap", "modelPolicy", "exitAuth"]), null);
+});
+
 test("soft-hold refuses AFTER prepare but BEFORE the container, with a distinct soft-hold reason", async () => {
 	// day cap 5, 80% band -> threshold floor(4)=4; counter at 4 makes the reservation land at 5 (in-band).
 	const { deps: d, calls } = deps({ redis: fakeRedis(4), caps: { day: 5, week: null, month: null }, softHoldPct: 80 });

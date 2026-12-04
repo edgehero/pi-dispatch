@@ -79,6 +79,21 @@ export async function enqueueModelPoolCheckJob(queue, { index, candidate, rowDig
 }
 
 /**
+ * A dispatcher decision (issue #1097, INT-DISPATCHER-STATE): a reference only, to one journaled event of one dispatcher,
+ * which the worker resolves at pickup against the triggers file as it then stands. One paid attempt; its id is the
+ * event's, so a second admission of the same event queues nothing new.
+ */
+export async function enqueueDispatcherDecisionJob(queue, { dispatcherId, eventId }) {
+	if (!/^[a-z][a-z0-9-]{0,47}$/.test(dispatcherId ?? "") || !/^[a-f0-9]{64}$/.test(eventId ?? "")) throw new Error("invalid dispatcher decision reference");
+	const jobId = dispatcherDecisionJobId(eventId);
+	await queue.add("dispatcher-decision", { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId, eventId } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/** The queue id of a dispatcher event's decision job. */
+export const dispatcherDecisionJobId = (eventId) => `dispatcher-decision-${eventId}`;
+
+/**
  * The queue a HOST-AFFINE job goes to (issue #57): work only one machine can do, because the folder, the
  * secret resolver or the wait-check script lives there.
  *

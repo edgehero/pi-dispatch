@@ -214,6 +214,7 @@ const KEY_FAMILIES = new Map([
 	["cancel:*", [["worker/src/cancel-state.mjs", "`cancel:req:"]]],
 	["slot:*", [["worker/src/fleet-lease.mjs", "`slot:s:"], ["worker/src/fleet-lease.mjs", "`slot:m:"]]],
 	["watch:*", [["worker/src/watch-store.mjs", 'prefix = "watch"']]],
+	["dispatcher:*", [["worker/src/dispatcher-store.mjs", 'prefix = "dispatcher"']]],
 	["answerer:*", [["worker/src/answerer.mjs", 'prefix = "answerer:"']]],
 	["touch:*", [["worker/src/touch-state.mjs", '"touch:index"']]],
 	["zero-touch:*", [["worker/src/question-groups.mjs", '"zero-touch:questions:'], ["worker/src/zero-touch-fixes.mjs", '"zero-touch:fixes:']]],

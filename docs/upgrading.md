@@ -525,6 +525,15 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: dispatchers in shadow mode (#1097)
+
+A new top-level `dispatchers` block in `triggers.json` declares a dispatcher that decides each event your watch rules admit
+and journals what it would have done, starting nothing ([dispatchers](dispatchers.md)). Its state is new Valkey keys,
+`dispatcher:*`. Upgrade every worker and the console together before you declare one: an earlier worker ignores the
+block (it decides nothing and spends nothing) and refuses a decision job a newer worker queued, as a job kind it does
+not know. The decision job uses the job image's `watch` capability, which every image since watch decisions has. A file
+without the block changes nothing.
+
 ### Unreleased: answer drafts and question grouping log their decision model's response id (#1097)
 
 A job image that declares the new capability `decisionResponseId` writes each classify answer's provider id beside a

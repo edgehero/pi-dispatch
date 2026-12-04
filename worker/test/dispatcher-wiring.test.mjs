@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { enqueueDispatcherDecisionJob, dispatcherDecisionJobId } from "../src/queue.mjs";
+import { isDispatcherDecision } from "../src/dispatcher-runtime.mjs";
+import { buildRecord } from "../src/run-history.mjs";
+import { REASONS } from "../src/reason-catalog.mjs";
+import { DISPATCHER_REASONS } from "../src/dispatcher-runtime.mjs";
+
+// Issue #1097: how a dispatcher decision is queued, picked up, recorded and wired at start.
+const ref = { dispatcherId: "infra-dispatch", eventId: "a".repeat(64) };
+const at = { startedAt: "2030-01-15T10:00:00.000Z", endedAt: "2030-01-15T10:00:02.000Z" };
+
+test("issue #1097: a decision is a reference only, queued once per event under the event's own id, with one attempt", async () => {
+	const added = [];
+	const queue = { add: async (...args) => added.push(args) };
+	assert.equal(await enqueueDispatcherDecisionJob(queue, ref), dispatcherDecisionJobId(ref.eventId));
+	assert.deepEqual(added[0][1], { kind: "dispatcher-decision", dispatcherDecision: ref });
+	assert.equal(added[0][2].jobId, `dispatcher-decision-${ref.eventId}`);
+	assert.equal(added[0][2].attempts, 1);
+	for (const bad of [{ ...ref, dispatcherId: "Bad" }, { ...ref, eventId: "short" }, { dispatcherId: "x" }]) await assert.rejects(enqueueDispatcherDecisionJob(queue, bad), JSON.stringify(bad));
+	assert.equal(added.length, 1);
+	assert.ok(isDispatcherDecision({ kind: "dispatcher-decision" }) && isDispatcherDecision({ kind: "local", dispatcherDecision: ref }) && !isDispatcherDecision({ kind: "local" }));
+});
+
+test("issue #1097: a decision's record names its dispatcher alone, out of workload rates, its pickup refusals included", () => {
+	const ran = buildRecord({ job: { id: dispatcherDecisionJobId(ref.eventId), data: { kind: "local", purpose: "dispatcher-decision", provider: "anthropic", model: "claude-haiku-4-5", dispatcherDecision: ref } }, result: { outcome: "completed", exitCode: 0 }, ...at });
+	assert.equal(ran.purpose, "dispatcher-decision");
+	assert.deepEqual(ran.dispatcherDecision, { dispatcherId: "infra-dispatch" }, "the event is the journal's, never the record's");
+	const refused = buildRecord({ job: { id: dispatcherDecisionJobId(ref.eventId), data: { kind: "dispatcher-decision", dispatcherDecision: ref } }, result: { outcome: "policy", reason: "dispatcher-day-limit" }, ...at });
+	assert.equal(refused.kind, null, "a reference is no forge or local kind");
+	assert.equal(refused.purpose, "dispatcher-decision");
+	assert.equal(refused.reason, "dispatcher-day-limit");
+	assert.ok(!JSON.stringify({ ...refused, jobId: null }).includes(ref.eventId), "the event's hash rides only in the job id");
+	for (const reason of DISPATCHER_REASONS) assert.ok(REASONS[reason], `${reason} is in the catalog`);
+});
+
+test("issue #1097: pickup resolves a decision before any slot, gives a hold back after a refusal, and start wires the engine into the watch runtime", () => {
+	const index = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
+	assert.match(index, /if \(isDispatcherDecision\(job\.data\)\) \{\n\t+if \(!deps\.dispatcherRuntime\) return \{ outcome: "policy", reason: "dispatcher-unavailable", budgetReserved: false \};/);
+	const pickup = index.indexOf("if (isDispatcherDecision(job.data))");
+	assert.ok(pickup > 0 && pickup < index.indexOf("const sandboxBoundary = await deps.checkSandboxWorkspace"), "resolved before the boundaries, the slot and the pickup");
+	assert.equal([...index.matchAll(/if \(job\.data\?\.dispatcherDecision && result\?\.outcome !== "completed"\) await deps\.dispatcherRuntime\?\.refused\(job\.data, result\)\.catch\(\(\) => \{\}\);/g)].length, 2, "both pickup paths, with and without the host budget");
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(start, /makeWatchRuntime\(\{[^\n]*dispatchers: dispatcherRuntime \}\);/);
+	assert.match(start, /enqueue: \(fields\) => enqueueDispatcherDecisionJob\(runtimeQueue, fields\)/, "the shared queue: an empty workspace runs on any host");
+	assert.match(start, /\n\t\t\tdispatcherRuntime,\n/, "handed to the pickup");
+	assert.match(start, /void dispatcherRuntime\.reconcile\(/, "settled at boot");
+});

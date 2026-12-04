@@ -21694,6 +21694,18 @@ read the row as invalid).
 
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), the common admission and persistence design
   for `REQ-DISPATCHERS`. No producer, runtime configuration shape or Valkey key is introduced here.
+- **LANDED in part (2026-12-04, issue #1097), shadow mode.** The producer is the watch rule: its own admission (match,
+  threshold, window, cooldown, caps) admits the event, and its single take of the event is the replay identity, so the
+  fenced cursor lease below is not built and not needed for this input. Built as specified: replay protection by a
+  stable event identity journaled once (`INT-DISPATCHER-STATE`); the configuration read again at pickup before any
+  paid phase; the pause checked at admission and at pickup; separate dispatcher day counters held atomically before
+  the paid start, the last slot and the last dollar going to one pickup; settlement against the hold's own day, so
+  midnight frees nothing; an `admitted` and a `dispatching` phase persisted before any container, a phase interrupted
+  with no job settled at boot as `lost` (nothing held) or `uncertain` (hold kept, no second call); an open-event bound
+  that refuses admission rather than evicting work; and the deployment's own job and dollar windows around each
+  decision job, as for every job. A provider `responseId` proves an answered decision; its absence leaves the decision
+  `uncertain` with its hold spent, whatever the answer says. Not built: child jobs, the child coalescer and its claim,
+  proposals, operator association, and the deterministic producer for other inputs (`OQ-055`).
 - **Pointer (2026-11-29, #1136, PROPOSED, spec only)**: the resident services of `REQ-RESIDENT-SERVICES` do not
   reuse this entry's fenced lease. It is unbuilt, and it fences input cursors, not where a container runs; the resident
   lease (`resident:lease:<name>`, a Lua acquire, compare-and-set renew and release, a self-fence at 15 seconds) is
@@ -21780,6 +21792,14 @@ read the row as invalid).
 
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776). The card's resident Jev model container is
   rejected in favor of deterministic collection and one fresh decision container per admitted event.
+- **LANDED in part (2026-12-04, issue #1097), shadow mode.** One fresh container per admitted event, built from the
+  dispatcher's declaration at pickup: a local job with an empty read-only workspace, the watch decision gate
+  (`watch.json`, `watch-decision.json`) and the runner's watch decision path unchanged (`executeWatchDecision`: one
+  guarded classify call, ten seconds, no resource loader and no agent session), the image's `watch` capability, the
+  decision model's provider key alone, `maxTurns: 1`, `maxCostUsd` the policy's cap. The model is admitted at load as a
+  watch rule's is. The host reads `decision.json` after the container and judges it with the watch rule's own reader
+  (`readDecisionAnswer`): a proven answer over its threshold is what the dispatcher would have done; anything else is
+  `review-needed` with no child, no issue and no host model call. Shadow mode buys nothing after a decision.
 - **Pointer (2026-11-29, #1136, PROPOSED, spec only)**: that rejection stands for dispatchers. A resident service
   (`REQ-RESIDENT-SERVICES`) is a separate kind for operator code, admitted by its own constitutional amendment; it
   gives a dispatcher no resident decision container, and this engine keeps one fresh container per admitted event.
@@ -22835,6 +22855,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-04 (#1097) | **`DES-DISPATCHER-ADMISSION` and `DES-DISPATCHER-DECISION-ENGINE` LANDED in part**, shadow mode: the watch rule as producer and its take as the replay identity (no cursor lease needed for this input), the journal and its phases, day holds and their settlement, the boot reconciliation, pause, and one fresh decision container through the watch decision path judged by the watch rule's reader; children, the coalescer, proposals and other inputs still PROPOSED. **Code evidence**: worker/src/dispatcher-runtime.mjs; worker/src/dispatcher-store.mjs; worker/src/watch-runtime.mjs; worker/src/watch-decision.mjs -> readDecisionAnswer. |
 | 2026-12-04 (#1097) | **`DES-DECISION-MODEL-BEFORE-THE-JOB` AMENDED**, a dated paragraph: answer drafts and question grouping record each classify answer's response id behind the image capability `decisionResponseId`, asked only of an image that declares it and kept in the worker's log alone; an answer rule's decision model is refused at pickup with the grouping model's rule, resolved as its job resolves it. **Code evidence**: worker/src/image-preflight.mjs -> DECISION_RESPONSE_ID_CAPABILITY; worker/src/processor.mjs; worker/src/prepare.mjs; worker/src/answerer-runtime.mjs -> stageAnswerDraft, collect, resolve; worker/src/question-group-runtime.mjs -> prepareQuestionGrouping, collect; worker/src/model-status.mjs -> inputOnlyClassifier; image/runner/src/answerer.mjs; image/runner/src/question-grouping.mjs; image/verify-image.sh. |
 | 2026-12-04 (#1069) | **`DES-MODEL-FAILOVER` AMENDED**, NEW dated bullet "A Google rate limit": a Google 429 is read from Google's own details through the per-call fetch, a retry delay giving a rate limit until then and a per-day quota id a used-up quota, where every Google 429 cooled its model for six hours. **Code evidence**: image/runner/src/provider-failure.mjs -> googleEvidence; image/runner/test/provider-failure.test.mjs. |
 | 2026-12-04 (#1056) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**, "A failed call: started or not": a started failed call on Anthropic's own API is charged its reported input plus the output part of its bound (`callOutputBound`), not its whole bound, when the api, provider, https host (`ANTHROPIC_INPUT_HOSTS`, `api.anthropic.com` alone) and a reported input above 0 make the report evidence; everything else keeps the whole bound, and the meter's `costUnreported` and the worker's floor are unchanged. **Code evidence**: image/runner/src/usage-meter.mjs -> anthropicInputTrusted, trustedInputMicros, callOutputBound, createCostGuard settle; image/runner/test/cost-guard.test.mjs, anthropic-failed-charge.test.mjs, pinned-api.test.mjs. |

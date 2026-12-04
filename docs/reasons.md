@@ -2061,6 +2061,48 @@ The job image does not declare isolated question grouping.
 
 What to do: Check the Zero touch grouping status and reviewed configuration before trying again.
 
+### dispatcher-unavailable
+
+The dispatcher could not decide this event: dispatchers are not wired on this worker, its settings could not be read, or its state was unavailable. No call was made, or none can be shown.
+
+What to do: Upgrade every worker to one release, check the settings file and Valkey, and read the dispatcher's journal.
+
+### dispatcher-config-changed
+
+The dispatcher was removed, left shadow mode, or stopped naming the event's watch rule after the event was admitted. No call was made.
+
+What to do: Read the dispatchers block in the triggers file; a later event is decided by the dispatcher as it stands.
+
+### dispatcher-paused
+
+A person paused the dispatcher. The event is journaled as paused and no call was made.
+
+What to do: Resume the dispatcher on its page in the console when its decisions should start again.
+
+### dispatcher-day-limit
+
+The dispatcher's own day limit (decisions or dollars) was reached, so the event was journaled as capped. No call was made.
+
+What to do: Raise limits.decisionsPerDay or limits.maxUsdPerDay in the dispatchers block, or wait for the next UTC day.
+
+### dispatcher-replay
+
+The event was already decided, closed or is gone, so this pickup made no second call.
+
+What to do: Nothing to do: each event is decided at most once.
+
+### dispatcher-reference-invalid
+
+The queued dispatcher reference was malformed. No call was made.
+
+What to do: Nothing to do unless it repeats; then check what writes to the job queue.
+
+### dispatcher-backlog-full
+
+As many of the dispatcher's events wait for a decision as it may hold open, so this one was journaled as refused. No call was made.
+
+What to do: Check that workers are picking up jobs; the dispatcher admits again once its open events are decided.
+
 ### model-pool-check-unavailable
 
 Model pool checks are not wired on this worker. No call was made.
