@@ -6,6 +6,8 @@ import { validateAnswerRules, validateStandingAnswers } from "./answerer.mjs";
 import { validateZeroTouchConfig } from "./question-groups.mjs";
 // Issue #1136: the residents block's own shape, from its module; the keys it declares are judged here, by `run.secrets`' code.
 import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from "./residents.mjs";
+// Issue #1097: the dispatchers block, its shape in its own module.
+import { isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
 // Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
 export { isResidentsNearMiss };
 /**
@@ -579,6 +581,8 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		if (key !== "secretBundles" && isSecretBundleNearMiss(key)) {
 			throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "secretBundles"? A bundle block the loader ignores grants nothing while the file reads as granting it, so a near miss is refused rather than dropped: ${path}`);
 		}
+		// Issue #1097: likewise a misspelt dispatchers block, which would decide nothing.
+		if (isDispatchersNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "dispatchers"? A dispatchers block the loader ignores decides nothing while the file reads as declaring a dispatcher, so a near miss is refused rather than dropped: ${path}`);
 		// Issue #1136: a misspelt residents block the loader ignored would run nothing while the file reads as declaring one.
 		if (key !== "residents" && isResidentsNearMiss(key)) {
 			throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "residents"? A residents block the loader ignores runs nothing while the file reads as declaring a resident, so a near miss is refused rather than dropped: ${path}`);
@@ -608,6 +612,10 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		if (entry.secrets !== undefined || entry.secretsProfile !== undefined) validateDeclaredKeys(entry, `resident ${JSON.stringify(name)}`, path);
 		if (entry.secretFiles !== undefined) validateSecretFiles(entry, `resident ${JSON.stringify(name)}`, path, "");
 	}
+	// Issue #1097: the dispatchers block, after the triggers, since each input names one of the file's watch rules, and with
+	// the watch rule's own decision model admission. No version row: an older build ignores the block, so after a rollback
+	// it decides nothing and spends nothing, and a queued decision is refused as a job kind that build does not know.
+	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(triggers.filter((t) => t.on.type === "watch").map((t) => t.on.id)), resolveModel: admittedDecisionModel });
 	// Issue #761: a block, a `run` key or a value that needs a higher version than the file declares, after every other
 	// check so a broken file names its first broken entry as it always did. Such a file was hand-edited or written by a
 	// writer that dropped the stamp, and an older loader would read it without the key, or refuse the value as broken
@@ -629,7 +637,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		const shortRun = valueUnderDeclared(entry.run, runValueTable, parsed.version);
 		if (shortRun) throw configError(`trigger at index ${index}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
 	});
-	return { triggers, secretBundles, modelRoles, ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}) };
+	return { triggers, secretBundles, modelRoles, ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
 }
 
 function normalizeTrigger(entry, index, path, state) {
@@ -801,6 +809,16 @@ function normalizeWatchQueries(value) {
 	return out;
 }
 
+/**
+ * A decision model reference as a watch rule's `decide` and a dispatcher admit one at load: the catalog's classifier of
+ * that id (by its type, `builtinClassifier`), when the runner's bound prices its api, else null.
+ */
+function admittedDecisionModel(ref) {
+	const i = ref.indexOf("/");
+	const model = builtinClassifier(ref.slice(0, i), ref.slice(i + 1));
+	return model && runnerPricesApi(model.api) ? model : null;
+}
+
 function normalizeWatchDecisionConfig(value, issue) {
 	if (!issue) throw configError("watch: decide requires a reviewed run.issue fallback");
 	if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(k => !["model", "maxCostUsd", "questions", "act", "fields", "shadow"].includes(k))) throw configError("watch: invalid decide block");
@@ -810,7 +828,7 @@ function normalizeWatchDecisionConfig(value, issue) {
 	const { shadow = true, ...policy } = value;
 	// A classifier on an api the runner's bound does not price would be refused inside its container under the decision's
 	// cap, after a container started: refused here instead (runnerPricesApi).
-	const checked = validateWatchDecision({ ...policy, maxCostUsd: String(policy.maxCostUsd) }, { resolveModel: ref => { const i = ref.indexOf("/"); const model = builtinClassifier(ref.slice(0, i), ref.slice(i + 1)); return model && runnerPricesApi(model.api) ? model : null; } });
+	const checked = validateWatchDecision({ ...policy, maxCostUsd: String(policy.maxCostUsd) }, { resolveModel: admittedDecisionModel });
 	if (!checked.ok) throw configError("watch: decide-refused; require a known input-only classifier whose api the cost bound prices, and bounded questions");
 	return { ...checked.config, shadow };
 }

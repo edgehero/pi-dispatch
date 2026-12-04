@@ -2178,7 +2178,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, modelRuns, privateRuns, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, modelRuns, privateRuns, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2195,6 +2195,8 @@ export async function collectChecks(shellVars, seams) {
 	// so a secret only the `.env` set was called missing. The lines judge its presence only.
 	const watchSecretFile = service.extra(Object.values(triggerWatchSources ?? {}).map((source) => source.secretEnv)).fromFile;
 	checks.push(...watchDoctorChecks({ sources: triggerWatchSources, rules: triggerWatchRules, env: { ...env, ...watchSecretFile } }));
+	// Issue #1097: each dispatcher, what it reads and what it may spend (the loader has already judged the block).
+	checks.push(...dispatcherDoctorChecks({ dispatchers: triggerDispatchers }));
 	// FIRST, and fail rather than warn: every check below this line reads counts that a parse failure
 	// zeroed, so a green run here would be reporting on a file nobody could read. The receiver loads this
 	// file unconditionally and refuses to start without it, which is the consequence worth naming.
@@ -7832,7 +7834,7 @@ function triggerLabel(t, index) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], watchSources: {}, watchRules: 0, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -7844,7 +7846,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 		if (!statSync(path).isFile()) return { ...none, parseError: `triggers file is not a regular file: ${path}`, path };
 		const text = readFileSync(path, "utf8");
 		// The document parser, so the file's `secretBundles` (issue #704) is judged by the loaders' one rule too.
-		const { triggers, secretBundles, modelRoles, watchSources, answerRules, zeroTouch, residents } = parseTriggersDocument(text, path, versionTables.triggers);
+		const { triggers, secretBundles, modelRoles, watchSources, answerRules, zeroTouch, residents, dispatchers } = parseTriggersDocument(text, path, versionTables.triggers);
 		// Issue #1013: each answer rule and the zeroTouch block that declares its models' provider keys, for the secret lines:
 		// its label, its main and role model (the zeroTouch block's main model is the deployment default, the grouping job's,
 		// so null here), the names, and the profile the worker resolves them through.
@@ -7886,6 +7888,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			jobDataVersionNeed: triggers.reduce((need, t) => Math.max(need, jobDataVersionFor({ ...t?.run, ...(t?.run?.kind === "local" && sourceForgeOf(t) ? { localEvent: {} } : {}) }, versionTables.jobData)), 1),
 			watchSources,
 			watchRules: triggers.filter(t => t.on.type === "watch").length,
+			// Issue #1097: the dispatchers block, for one line per dispatcher.
+			dispatchers: dispatchers ?? {},
 			secretBundles,
 			modelRoles,
 			onceArmed: rawEntries.filter((t) => t?.on?.once === true && t.on.disarmed === undefined).length,
@@ -13511,6 +13515,20 @@ export function watchDoctorChecks({ sources = {}, rules = 0, env = {} } = {}) {
 		}
 	}
 	return checks;
+}
+
+/**
+ * One line per dispatcher (issue #1097): its mode, the watch rules it reads, its decision model and what it may spend.
+ * The loader has judged the block, so a line never fails; the id is a digest of the dispatcher's id, as a watch source's
+ * is, so a published record carries no name.
+ */
+export function dispatcherDoctorChecks({ dispatchers = {} } = {}) {
+	return Object.values(dispatchers ?? {}).map((d) => {
+		const identity = createHash("sha256").update(d.id).digest("hex").slice(0, 16);
+		const many = d.inputs.length > 1;
+		const rules = d.inputs.map((input) => input.watchRule).join(", ");
+		return { id: `dispatchers.${identity}`, ok: true, label: `Dispatcher ${d.id}: ${d.mode} mode, decides each event watch rule${many ? "s" : ""} ${rules} admit${many ? "" : "s"}, with ${d.decide.model} at most $${d.decide.maxCostUsd} a decision, ${d.limits.decisionsPerDay} decisions and $${d.limits.maxUsdPerDay} a day; in shadow mode it starts no job and proposes nothing` };
+	});
 }
 
 /** Prompt text never reaches doctor output or its published checks. */

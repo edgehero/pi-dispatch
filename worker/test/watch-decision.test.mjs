@@ -71,3 +71,17 @@ test("a decide block loads Copilot's gpt-6-luna-decisions, and every builtin cla
 	assert.equal(runnerPricesApi("pi-messages"), false);
 	assert.equal(runnerPricesApi("openai-decisions"), true);
 });
+
+test("issue #1097: a watch rule's act options stay its three actions, while the shared policy check admits a dispatcher's own names", async () => {
+	const { validateDecisionPolicy } = await import("../src/watch-decision.mjs");
+	const resolveModel = () => ({ type: "classifier", cost: { input: 1, output: 0 } });
+	const policy = (options, act) => ({ model: "test/classifier", maxCostUsd: "0.01", questions: { act: { type: "choice", criteria: Object.fromEntries(options.map((o) => [o, `when ${o}`])) } }, act });
+	assert.equal(validateWatchDecision(policy(["investigate", "ignore"], { investigate: 0.7 }), { resolveModel }).ok, true);
+	assert.equal(validateWatchDecision(policy(["investigate", "escalate"], { investigate: 0.7 }), { resolveModel }).ok, false, "an option outside investigate, file_issue and ignore");
+	assert.equal(validateWatchDecision(policy(["investigate"], { escalate: 0.7 }), { resolveModel }).ok, false, "a threshold outside them");
+	assert.equal(validateWatchDecision(policy(["investigate"], {}), { resolveModel }).ok, true, "a watch rule may name no threshold");
+	assert.equal(validateDecisionPolicy(policy(["investigate", "escalate"], { escalate: 0.7 }), { resolveModel, actions: null, otherwise: false }).ok, true, "a dispatcher's own names");
+	assert.equal(validateDecisionPolicy(policy(["escalate"], {}), { resolveModel, actions: null, otherwise: false }).ok, false, "a dispatcher names at least one threshold");
+	assert.equal(validateDecisionPolicy(policy(["escalate"], { escalate: 0.7, otherwise: "file_issue" }), { resolveModel, actions: null, otherwise: false }).ok, false, "and no otherwise");
+	assert.equal(validateDecisionPolicy(policy(["constructor"], { constructor: 0.7 }), { resolveModel, actions: null, otherwise: false }).ok, false, "a reserved name");
+});
