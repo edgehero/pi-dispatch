@@ -3736,7 +3736,8 @@ test("resident-restart over its route: confirm and paid, its preview says what i
   const w = residentWorld();
   const real = makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 });
   let status = { state: "running", reason: null, at: new Date(T0 - 5_000).toISOString() };
-  const spend = { day: "2026-10-15", settledMicros: 1_200_000, heldMicros: 800_000, spent: false };
+  // A running segment holds the rest of the day's hold: $4.00 less the $1.20 settled.
+  let spend = { day: "2026-10-15", settledMicros: 1_200_000, heldMicros: 2_800_000, spent: false };
   const residents = { ...real, read: async (names) => ({ residents: [{ name: names[0], status, spend }], unreadable: null }) };
   const c = await start({ paths: w.paths, a: { residents, fleet: residentQueues() } });
   const p = await c.act("resident-restart", { name: w.name });
@@ -3748,7 +3749,7 @@ test("resident-restart over its route: confirm and paid, its preview says what i
   assert.equal(pj.confirmLabel, `Restart ${w.name}`);
   assert.equal(pj.summary[0], `Restart resident ${w.name}: its worker stops it on its next tick, withdrawing any forge credential first (a model key leaves with its container), and starts it again at once`);
   assert.match(pj.summary[1], /^Starts it from its entry in the triggers file as it reads now \(entry [0-9a-f]{12}\), in a new segment; it counts no restart toward a crash loop and starts no backoff$/);
-  assert.equal(pj.summary[2], "It can spend up to $2.00 left today (UTC 2026-10-15) of its $4.00 day hold (settled $1.20, held $0.80)");
+  assert.equal(pj.summary[2], "It can spend up to $2.80 today (UTC 2026-10-15) of its $4.00 day hold, less what its running segment used: that segment's hold of $2.80 settles at its use when it stops (settled so far $1.20)", "never the resume's $0.00: the running hold is released by the stop");
   assert.equal(pj.summary[3], "Asked once, for 2 minutes: an ask its worker (build3) has not taken by then lapses, and restarts nothing");
   const ok = await c.confirm("resident-restart", pj.ticket);
   assert.equal(ok.status, 200, ok.text);
@@ -3782,6 +3783,12 @@ test("resident-restart over its route: confirm and paid, its preview says what i
   // The kill switch, read from the queues' flags.
   const k = await start({ paths: w.paths, a: { residents, fleet: { snapshot: async () => ({ queue: {}, queueCounts: [{ queue: "pi-jobs", paused: true }, { queue: "pi-jobs@build3", paused: false }] }) } } });
   assert.match((await k.act("resident-restart", { name: w.name })).json().error, /held by the fleet's kill switch \(pi-jobs is paused\), so a restart would start nothing: resume that queue from Fleet/);
+  // A spent day: it starts again keyless. An unread day: up to the whole hold.
+  status = { state: "running", reason: "hold-spent", at: new Date(T0).toISOString() };
+  spend = { day: "2026-10-15", settledMicros: 3_900_000, heldMicros: 0, spent: true };
+  assert.match((await c.act("resident-restart", { name: w.name })).json().summary[2], /^Today's \(UTC 2026-10-15\) \$4\.00 day hold is spent, so it starts again without its model key until 00:00 UTC/);
+  spend = { day: "2026-10-15", unreadable: "ETIMEDOUT" };
+  assert.match((await c.act("resident-restart", { name: w.name })).json().summary[2], /could not be read \(ETIMEDOUT\), so it may spend up to \$4\.00 before 00:00 UTC$/);
   // An agent's session previews no restart (confirm).
   const agent = await c.cookieFor(AGENT_TOKEN);
   assert.equal((await c.act("resident-restart", { name: w.name }, agent)).status, 403);

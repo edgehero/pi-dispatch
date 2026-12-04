@@ -194,6 +194,8 @@ const RESTARTABLE_STATES = new Set(["running", "starting", "restarting"]);
  */
 export function residentRestart(r, view) {
   if (!canAct(view) || r.paused || !RESTARTABLE_STATES.has(r.state) || r.elsewhere) return null;
+  // A state that is only what its worker last said (stale, or kept with no lease behind it) has nobody to take the ask.
+  if (residentLastSaid(r, { now: view.now })) return null;
   if ((killSwitchOver(view?.data?.snapshot, r.host).held?.length ?? 0) > 0) return null;
   return ui.actForm({ action: "resident-restart", hidden: [["name", r.name]], label: "Restart", kind: ["ghost", "paid"], icon: "rerun" });
 }
@@ -1001,10 +1003,10 @@ export function residentEntry(view) {
   return { sub: "read-only, changed in the triggers file", body: html`${text === null ? html`<p class="note">The entry could not be read from the triggers file.</p>` : html`<pre class="code rd-entry">${linesHtml(text)}</pre>`}<p class="rd-entry-n">${ui.icon("shield", { size: "sm" })}<span><b>Only a person changes this, in the triggers file.</b> The console shows it and has no control to change it, and its own writes to the file carry it through untouched. A change to the entry restarts the resident from it.</span></p>` };
 }
 
-const AUDIT_ICON = Object.freeze({ start: "play", stop: "cancel", pause: "pause", resume: "play", "egress-reattached": "globe", "egress-lost": "globe", renewal: "key", withdrawal: "key" });
+const AUDIT_ICON = Object.freeze({ start: "play", stop: "cancel", pause: "pause", resume: "play", restart: "rerun", "egress-reattached": "globe", "egress-lost": "globe", renewal: "key", withdrawal: "key" });
 
 /** Whose rows the resident audit file holds: its worker's, and the CLI's; never the console's. */
-export const AUDIT_FOOT_TEXT = "its worker's own rows, and the pauses and resumes made with pi-dispatch resident on that host. A pause or resume made in the console is in the console's audit log, not here: a person's pause shows here as its worker's stop, reason paused.";
+export const AUDIT_FOOT_TEXT = "its worker's own rows, and the pauses, resumes and restarts asked with pi-dispatch resident on that host. One made in the console is in the console's audit log, not here: a person's pause shows here as its worker's stop, reason paused, and a restart as a stop, reason restart-asked.";
 
 /** The audit's fold: its rows from its host's resident audit file, an operator's alone. */
 export function residentAudit(view) {

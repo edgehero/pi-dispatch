@@ -89,6 +89,23 @@ function spendLine(entry, spend) {
 }
 
 /**
+ * What a model side's restart spends today, in one line (issue #1191). Unlike a resume, a restart meets a RUNNING
+ * segment, whose hold is the rest of the day's hold (`reserveHold` with what was left); the stop settles that hold at
+ * what it used and releases the rest, so what the new segment may spend is the hold less what has SETTLED, the running
+ * segment's use among it once it settles. Measured against `held` too, as a resume is, it read $0.00 for every running
+ * resident: a paid Confirm that understated the spend.
+ */
+function restartSpendLine(entry, spend) {
+  const hold = entry.dayHoldMicros;
+  if (spend?.spent === true) return `Today's (UTC ${spend.day}) ${usd(hold)} day hold is spent, so it starts again without its model key until 00:00 UTC, when a new ${usd(hold)} hold opens`;
+  if (!spend || spend.unreadable || spend.unknown || !Number.isSafeInteger(spend.settledMicros) || !Number.isSafeInteger(spend.heldMicros)) {
+    return `It starts a new segment against today's ${usd(hold)} day hold; what is left of it could not be read (${spend?.unreadable ? codeOf(spend.unreadable) : "unknown"}), so it may spend up to ${usd(hold)} before 00:00 UTC`;
+  }
+  const left = Math.max(0, hold - spend.settledMicros);
+  return `It can spend up to ${usd(left)} today (UTC ${spend.day}) of its ${usd(hold)} day hold, less what its running segment used: that segment's hold of ${usd(spend.heldMicros)} settles at its use when it stops (settled so far ${usd(spend.settledMicros)})`;
+}
+
+/**
  * Whether the fleet's kill switch holds a resident on `worker` now (`killSwitchOver`), from the fleet's snapshot: the
  * queues' paused flags the console reads, under the console's snapshot bound. `{ held: [queue, ...] }` or `{ unknown }`.
  */
@@ -239,7 +256,7 @@ export const RESIDENT_ACTIONS = [
       const age = (typeof ctx.now === "function" ? ctx.now() : Date.now()) - Date.parse(status.at);
       if (!(age <= RESIDENT_STATUS_STALE_MS)) return { refusal: `${name}'s worker last said its state at ${utcText(Date.parse(status.at))}, over a minute ago, so nothing is running it now to restart: look at Fleet; nothing was changed` };
       if (!RESTARTABLE.has(status.state)) return { refusal: `${name} is ${status.state}${status.reason ? ` (${status.reason})` : ""}: a restart starts only a resident its worker runs or is starting; nothing was changed` };
-      const how = entry.side === "model" ? spendLine(entry, row?.spend ?? { unreadable: read?.unreadable ?? "unknown" }) : entry.side === "writer" ? `It gets a fresh forge token (profile ${entry.forge.profile} on ${entry.forge.host}) and calls no model` : "It holds no credential and calls no model";
+      const how = entry.side === "model" ? restartSpendLine(entry, row?.spend ?? { unreadable: read?.unreadable ?? "unknown" }) : entry.side === "writer" ? `It gets a fresh forge token (profile ${entry.forge.profile} on ${entry.forge.host}) and calls no model` : "It holds no credential and calls no model";
       return {
         target: name,
         payload: { name },
