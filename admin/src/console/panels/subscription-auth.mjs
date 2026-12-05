@@ -35,13 +35,25 @@ const title = (row, status) => html`<div class="sa-title"><h3>${code(row.id)}</h
 const readsUsage = row => row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === true;
 export const NO_USAGE_READ_TEXT = "This connection reports no usage, so its quota is known only from refusals and the automatic retest.";
 
+/**
+ * Issue #1193, the SetupLogin card: sign this connection in here, in this browser, where this console has host setup and
+ * the connection's owner host is the console's own. The page's script drives it (`/api/setup/login`); without it, the
+ * terminal commands below stay.
+ */
+export const BROWSER_LOGIN_WORDS = "Sign it in here: this console starts the login on its own host, shows the provider's page and any code it gives, and asks you what the provider asks. Signing in again logs the connection out until it finishes.";
+function browserLogin(view, row) {
+  const here = view?.data?.browserLogin ?? null;
+  if (!allowed(view) || here === null || typeof row?.id !== "string" || (row.ownerHost !== null && row.ownerHost !== undefined && here.host !== null && row.ownerHost !== here.host)) return null;
+  return html`<div class="sa-login" data-login-box data-connection="${row.id}"><p class="sa-note">${BROWSER_LOGIN_WORDS}</p>${ui.btn({ label: `Sign in ${row.id} here`, kind: ["sm", "primary"], type: "button" })}<div class="sa-login__live" data-login-live hidden aria-live="polite"></div></div>`;
+}
+
 function commands(view, row, quotaOnly) {
   if (!allowed(view)) return null;
   const trial = row.quota.blockedUnknownReset && !row.quota.trialAvailable ? ["trial"] : [];
   const usage = readsUsage(row) ? ["usage"] : [];
   const commands = quotaOnly ? [...usage, ...trial] : ["login", "logout", ...usage, ...trial];
   if (commands.length === 0) return null;
-  return html`<div class="sa-commands"><p class="sa-note">Run in a terminal on ${row.ownerHost ?? "the owning host"}. Sign-in and refresh never run in this browser. ${row.quota.blockedUnknownReset ? row.quota.retestAt ? row.quota.trialAvailable ? "One quota trial is already authorized. It starts no job here; a trial job the provider answers clears the refusal." : "Trial authorizes one fresh, normally budgeted pickup check. It starts no job here; a trial job the provider answers clears the refusal." : row.quota.trialAvailable ? "One quota trial is already authorized. It does not clear account exhaustion or start a job here." : "Trial authorizes one fresh, normally budgeted pickup check; it does not clear account exhaustion or start a job here." : null}</p>${commands.map(command => html`<div><p class="sa-note">${({ login: "Sign in or reauthenticate", logout: "Disconnect this connection", usage: "Refresh quota observations", trial: "Authorize one quota trial" })[command]}</p>${ui.cmd(["pi-dispatch", "auth", command, row.id])}</div>`)}</div>`;
+  return html`${quotaOnly ? null : browserLogin(view, row)}<div class="sa-commands"><p class="sa-note">Run in a terminal on ${row.ownerHost ?? "the owning host"}${view?.data?.browserLogin ? ", or sign in here above" : ""}. A refresh never runs in this browser. ${row.quota.blockedUnknownReset ? row.quota.retestAt ? row.quota.trialAvailable ? "One quota trial is already authorized. It starts no job here; a trial job the provider answers clears the refusal." : "Trial authorizes one fresh, normally budgeted pickup check. It starts no job here; a trial job the provider answers clears the refusal." : row.quota.trialAvailable ? "One quota trial is already authorized. It does not clear account exhaustion or start a job here." : "Trial authorizes one fresh, normally budgeted pickup check; it does not clear account exhaustion or start a job here." : null}</p>${commands.map(command => html`<div><p class="sa-note">${({ login: "Sign in or reauthenticate", logout: "Disconnect this connection", usage: "Refresh quota observations", trial: "Authorize one quota trial" })[command]}</p>${ui.cmd(["pi-dispatch", "auth", command, row.id])}</div>`)}</div>`;
 }
 
 const partial = data => data.connections.length && data.partial ? ui.banner({ status: "attention", sm: true, title: "Partial subscription observations", body: data.truncated ? "The display limit was reached. Additional connection records are not shown; missing observations are unknown." : "Some host observations are missing or incomplete. Published facts remain visible; missing observations are unknown." }) : null;

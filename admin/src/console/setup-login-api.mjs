@@ -1,0 +1,49 @@
+/**
+ * The browser sign-in's routes (issue #1193, the SetupLogin card), over `setup-login.mjs`'s sessions: an operator's alone
+ * (never the fleet chat's role, never an agent's), refused on a read-only console like every write, and audited as a
+ * `write` of kind `subscription-login` naming the connection, never a link, a code or an answer.
+ *
+ *   POST /api/setup/login          { connection }   -> { id, connection }
+ *   GET  /api/setup/login?id=                        -> { state, frames, ask }
+ *   POST /api/setup/login/answer   { id, text }     -> { ok }
+ *   POST /api/setup/login/cancel   { id }           -> { ok }
+ */
+const NOT_HERE = "Signing in from the browser needs host setup on this console (pi-dispatch service install --console --host-setup).";
+const logins = (ctx) => ctx.deps.setupLogins ?? null;
+const answer = (ctx, out) => (out.refusal ? ctx.json(out.status ?? 400, { error: out.refusal }) : ctx.json(200, out));
+
+export async function postSetupLogin(ctx) {
+  const l = logins(ctx);
+  if (l === null) return ctx.json(409, { error: NOT_HERE });
+  const connection = typeof ctx.body?.connection === "string" ? ctx.body.connection : null;
+  const out = l.start({ person: ctx.session.name, connection });
+  ctx.record({ actor: ctx.actor(), action: "write", kind: "subscription-login", target: typeof connection === "string" ? connection.slice(0, 64) : "unknown", outcome: out.refusal ? "refused" : "ok", ...(out.refusal ? { reason: out.refusal } : {}) });
+  return answer(ctx, out);
+}
+
+export async function getSetupLogin(ctx) {
+  const l = logins(ctx);
+  if (l === null) return ctx.json(409, { error: NOT_HERE });
+  return answer(ctx, l.read({ person: ctx.session.name, id: ctx.searchParams.get("id") }));
+}
+
+export async function postSetupLoginAnswer(ctx) {
+  const l = logins(ctx);
+  if (l === null) return ctx.json(409, { error: NOT_HERE });
+  return answer(ctx, l.answer({ person: ctx.session.name, id: ctx.body?.id, text: ctx.body?.text }));
+}
+
+export async function postSetupLoginCancel(ctx) {
+  const l = logins(ctx);
+  if (l === null) return ctx.json(409, { error: NOT_HERE });
+  const out = l.cancel({ person: ctx.session.name, id: ctx.body?.id });
+  if (!out.refusal) ctx.record({ actor: ctx.actor(), action: "write", kind: "subscription-login-cancel", target: "subscription-login", outcome: "ok" });
+  return answer(ctx, out);
+}
+
+export const SETUP_LOGIN_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/setup/login", auth: "operator", write: true, handler: postSetupLogin },
+  { method: "GET", path: "/api/setup/login", auth: "operator", write: false, handler: getSetupLogin },
+  { method: "POST", path: "/api/setup/login/answer", auth: "operator", write: true, handler: postSetupLoginAnswer },
+  { method: "POST", path: "/api/setup/login/cancel", auth: "operator", write: true, handler: postSetupLoginCancel },
+]);

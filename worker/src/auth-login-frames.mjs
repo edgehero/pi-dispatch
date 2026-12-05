@@ -1,0 +1,102 @@
+/**
+ * A subscription sign-in driven from the console's browser (issue #1193, the SetupLogin card):
+ * `pi-dispatch auth login <connection> --frames`, the same login as at a terminal, with its interaction spoken as one JSON
+ * line per frame on stdout and its answers read one JSON line each from stdin. The console (`admin/src/setup-login.mjs`)
+ * relays the frames to the person's page and their answers back; it never sees a token.
+ *
+ *   out  {"t":"link","url":...}          the provider's sign-in page: https, its origin one of `LOGIN_LINK_ORIGINS`,
+ *                                         at most 2048 characters; any other link is dropped, never relayed
+ *        {"t":"code","code":...}         a device code to type there: 4 to 16 of A-Z, 0-9 and -
+ *        {"t":"ask","kind","hint","options"?}  a question: `select` (its options numbered, each label cleaned and cut to
+ *                                         60 characters) or `text` (`hint` callback-url or code, in the console's words)
+ *        {"t":"done","state"}             the connection's state after the login, from the host service's safe status
+ *        {"t":"failed","code"}            the login's closed failure code
+ *   in   {"answer":"..."}                 the answer to the open question, at most 4096 characters
+ *        {"cancel":true}                   the person cancelled: the login ends as `auth-login-cancelled`
+ *
+ * At most `LOGIN_ASKS_MAX` questions: a provider that keeps asking ends the login rather than a person typing on.
+ */
+import { createInterface } from "node:readline";
+import { authError } from "./auth-store.mjs";
+
+export const LOGIN_LINK_ORIGINS = Object.freeze(["https://auth.openai.com", "https://claude.ai", "https://console.anthropic.com"]);
+export const LOGIN_ASKS_MAX = 4;
+export const LOGIN_ANSWER_MAX = 4096;
+const CODE_RE = /^[A-Z0-9-]{4,16}$/;
+const clean = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+
+/** The frame a login event becomes, or null for one this channel never relays. */
+export function loginFrameOf(event) {
+	if (event?.type === "auth_url" && typeof event.url === "string" && event.url.length <= 2048 && URL.canParse(event.url)) {
+		const url = new URL(event.url);
+		if (url.protocol === "https:" && LOGIN_LINK_ORIGINS.includes(url.origin)) return { t: "link", url: event.url };
+		return null;
+	}
+	if (event?.type === "device_code") {
+		const code = String(event.code ?? event.userCode ?? "").toUpperCase();
+		return CODE_RE.test(code) ? { t: "code", code } : null;
+	}
+	return null;
+}
+
+/** The question a provider asks, in the console's words: a select's options numbered, a text's hint judged. */
+export function loginAskOf(question) {
+	if (question?.type === "select" && Array.isArray(question.options)) return { t: "ask", kind: "select", options: question.options.slice(0, 8).map((o, i) => ({ n: i + 1, label: clean(o?.label ?? o?.value ?? o?.id) || `Choice ${i + 1}` })) };
+	return { t: "ask", kind: "text", hint: /callback|redirect|url|address/i.test(String(question?.message ?? "")) ? "callback-url" : "code" };
+}
+
+/** Answers from `input`, one JSON line each: `next()` resolves the next answer, or rejects on a cancel or the end. */
+export function lineAnswers(input) {
+	const queue = [];
+	const waiting = [];
+	let ended = false;
+	const settle = (item) => {
+		const w = waiting.shift();
+		if (w) item instanceof Error ? w.reject(item) : w.resolve(item);
+		else queue.push(item);
+	};
+	const rl = createInterface({ input, crlfDelay: Infinity });
+	rl.on("line", (line) => {
+		let msg;
+		try {
+			msg = JSON.parse(line);
+		} catch {
+			return;
+		}
+		if (msg?.cancel === true) settle(authError("auth-login-cancelled"));
+		else if (typeof msg?.answer === "string" && msg.answer.length <= LOGIN_ANSWER_MAX) settle(msg.answer);
+	});
+	rl.on("close", () => {
+		ended = true;
+		while (waiting.length > 0) waiting.shift().reject(authError("auth-login-cancelled"));
+	});
+	return {
+		next() {
+			if (queue.length > 0) {
+				const item = queue.shift();
+				return item instanceof Error ? Promise.reject(item) : Promise.resolve(item);
+			}
+			if (ended) return Promise.reject(authError("auth-login-cancelled"));
+			return new Promise((resolve, reject) => waiting.push({ resolve, reject }));
+		},
+		close: () => rl.close(),
+	};
+}
+
+/** The login's interaction over frames: `send(frame)` writes one line; `answers` is `lineAnswers`. */
+export function framesInteraction({ send, answers, select }) {
+	let asks = 0;
+	return {
+		async notify(event) {
+			const frame = loginFrameOf(event);
+			if (frame) send(frame);
+		},
+		async prompt(question) {
+			asks += 1;
+			if (asks > LOGIN_ASKS_MAX) throw authError("auth-login-too-many-asks");
+			send(loginAskOf(question));
+			const answer = await answers.next();
+			return question?.type === "select" ? select(question, answer) : answer;
+		},
+	};
+}

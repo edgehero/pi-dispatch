@@ -1164,6 +1164,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
     const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }) }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
+    // Issue #1193: a subscription's sign-in from the browser, on a console with host setup, by the worker's own entry.
+    const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv }) : null;
+    pageDeps.browserLogin = () => (setupLogins ? { host: side.env?.PI_WORKER_NAME ?? null } : null);
     // Issue #1193: the Starters pages read the starters the console's own starter actions know.
     pageDeps.starters = () => actionDeps.starters?.galleryView?.() ?? null;
     server = m.server.createConsoleServer({
@@ -1184,6 +1187,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1191: the fleet chat's own token (a worker-written entry) and its service: none without a Valkey client.
       findWorkerToken: m.tokens.findWorkerToken,
       chat,
+      setupLogins,
       keptTokens: m.tokens.keptTokens,
       consumeLoginCode: (code) => m.loginCodes.consumeLoginCode({ dir: codesDir, code, fs, now }),
       writePauseWindows: m.readModel.writePauseWindows,

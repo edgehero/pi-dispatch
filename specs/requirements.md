@@ -10551,6 +10551,12 @@ instead of drifting.
 
 ## REQ-SUBSCRIPTION-AUTHENTICATION
 
+- **From the browser (2026-12-05, #1193)**: on a console with host setup, an operator signs a connection owned by the
+  console's host in from Connections: `pi-dispatch auth login <connection> --frames` on that host, its link relayed only
+  for the providers' own origins, a device code, at most four questions in the console's words, and its outcome as
+  frames; one sign-in at a time, the person's own, ended at 10 minutes or by Cancel, audited without what was typed. The
+  console holds no token. Acceptance: `worker/test/auth-cli.test.mjs` (the frames, a phishing link never relayed, a
+  cancel), `admin/test/setup-login.test.mjs` (the sessions, another person's 404, the time limit, the output bound).
 - **Residents (2026-12-05, #1218)**: a model-side resident whose session model's provider its worker binds to a
   subscription connection runs on that connection as a job does: admission by the same check (binding, quota windows,
   reserve, adapter), a renewable lease of at most 30 minutes renewed all day and kept in step with sibling jobs, and the
@@ -11089,6 +11095,8 @@ instead of drifting.
 
 ## REQ-FLEET-CHAT
 
+- **Browser sign-in (LANDED 2026-12-05, #1193)**: the SetupLogin card's sign-in, `REQ-SUBSCRIPTION-AUTHENTICATION`
+  "From the browser": a person's, never the fleet chat's.
 - **Setting up (LANDED 2026-12-05, #1193)**: it leads a setup in three questions and proposes the starters as one card;
   its tools `dispatch_starters`, `dispatch_models`, `dispatch_starter_apply`, `dispatch_starter_undo` and
   `dispatch_resident_add`, `_edit` and `_delete` (chat-only: no pi tool) take bounded lists and objects (four levels, 64
@@ -11154,6 +11162,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, the browser sign-in) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "From the browser". **`REQ-FLEET-CHAT` AMENDED**, its sign-in landed and never the chat's. **Code evidence**: worker/src/auth-login-frames.mjs -> loginFrameOf, loginAskOf, lineAnswers, framesInteraction; worker/src/auth-cli.mjs -> runAuth (--frames); admin/src/setup-login.mjs -> makeSetupLogins, setupLoginFrame; admin/src/console/setup-login-api.mjs -> SETUP_LOGIN_ROUTES; admin/src/console/panels/subscription-auth.mjs -> browserLogin; admin/src/console/script.mjs (the sign-in client). |
 | 2026-12-05 (#1193, the chat's setup tools) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "Setting up": the three questions, the starters and models reads, the proposals, the bounded inputs. **Code evidence**: admin/src/chat-service.mjs -> CHAT_TOOLS, chatStartersOf, inputRefusal, FLEET_CHAT_INSTRUCTIONS; admin/src/held-models.mjs -> readHeldModels; admin/src/console/cli.mjs (the chat's starters and models). |
 | 2026-12-05 (#1193, setup's way in) | **`REQ-STARTERS` AMENDED**, its status: `/setup`'s Setting up panel, by step. **Code evidence**: admin/src/console/panels/setup.mjs -> setupWay, setupPhase, SETUP_WAY_WORDS; admin/src/console/pages.mjs (setup reads starters and the fleet chat). |
 | 2026-12-05 (#1193, the Starters pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "Starters": `/starters` and `/starters/starter`. **`REQ-STARTERS` AMENDED**, its status. **Code evidence**: admin/src/console/panels/starters.mjs -> STARTERS_PANELS, STARTER_PANELS, readmeHtml; admin/src/console/pages.mjs (the two pages, their read); admin/src/starter-apply.mjs -> starterGalleryView; admin/src/console/script.mjs (the starter form). |
