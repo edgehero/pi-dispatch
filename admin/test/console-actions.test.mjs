@@ -6610,7 +6610,7 @@ test("a starter through the ticket, audit and CAS pipeline: every file in the pr
   assert.equal(applied.confirm.status, 200, applied.confirm.text);
   assert.equal(lastWrite(c).kind, "starter-apply");
   const doc = JSON.parse(read(paths.triggersPath));
-  assert.equal(doc.triggers[0].on.id, "founder-weekly.weekly");
+  assert.equal(doc.triggers[0].on.id, "founder-weekly_weekly");
   assert.equal(doc.residents["founder-weekly-desk"].starter, "founder-weekly");
   assert.ok(JSON.parse(read(paths.projectsFile)).projects.some((x) => x.id === "founder-weekly"));
   assert.equal((await c.act("starter-apply", body)).status, 409, "applied already");

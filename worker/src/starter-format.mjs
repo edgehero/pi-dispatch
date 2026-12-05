@@ -20,14 +20,14 @@ import { residentNameProblem } from "./container-names.mjs";
 
 export const STARTER_FORMAT_VERSION = 1;
 export const STARTER_NAME_RE = /^[a-z][a-z0-9-]{1,23}$/;
-export const STARTER_PART_KEY_RE = /^[a-z][a-z0-9-]{0,31}$/;
+export const STARTER_PART_KEY_RE = /^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 export const STARTER_SKILL_RE = /^[a-z][a-z0-9-]{0,63}$/;
 /** The roles a starter may name, and what each is for. `explorer` takes cheap's candidates unless mapped. */
 export const STARTER_ROLES = Object.freeze(["strong", "cheap", "explorer"]);
 /** The closed placeholders, each inside a string only. Any other `{{` refuses the starter. */
 export const STARTER_PLACEHOLDERS = Object.freeze(["forge", "repo", "folder", "skillsDir", "starter", "project"]);
 /** The `run` fields a starter's trigger may set. */
-export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task", "skillsDir", "model", "maxTurns", "maxCostUsd", "folder", "github", "progress", "statusComment", "awaitInput"]);
+export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task", "skillsDir", "model", "maxTurns", "maxCostUsd", "folder", "repository", "github", "progress", "statusComment", "awaitInput"]);
 /** The resident fields a starter's desk may set; image, folder, worker, venue and egress are the apply's. */
 export const STARTER_RESIDENT_FIELDS = Object.freeze(["purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus"]);
 export const STARTER_LIMITS = Object.freeze({ parts: 16, residents: 4, skills: 24, files: 200, bytes: 1024 * 1024, fileBytes: 256 * 1024 });
@@ -98,7 +98,12 @@ export function validateStarter(doc) {
 		validRole(t.run.model, part.key);
 		if (typeof t.run.flow !== "string" || !STARTER_SKILL_RE.test(t.run.flow)) fail(`${part.key}: run.flow names one of its skills`);
 		if (t.run.skillsDir !== "{{skillsDir}}") fail(`${part.key}: run.skillsDir is {{skillsDir}}`);
-		if (t.on.type === "cron" && (t.run.kind !== "local" || t.run.folder !== "{{folder}}" || part.where !== "folder")) fail(`${part.key}: a schedule runs on the folder ({{folder}}), kind local, where folder`);
+		// A schedule runs on the folder (kind local), or on the GitHub repository itself (issue #834: kind {{forge}}, the
+		// repository {{repo}}, GitHub alone), which needs no clone on this computer.
+		const onFolder = t.run.kind === "local" && t.run.folder === "{{folder}}" && part.where === "folder" && t.run.repository === undefined;
+		const onRepo = t.run.kind === "{{forge}}" && t.run.repository === "{{repo}}" && part.where === "repo" && t.run.folder === undefined && t.run.github === undefined && t.run.awaitInput === undefined && t.run.statusComment === undefined && part.forges?.length === 1 && part.forges[0] === "github";
+		if (t.on.type === "cron" && !onFolder && !onRepo) fail(`${part.key}: a schedule runs on the folder ({{folder}}, kind local, where folder) or on the GitHub repository ({{repo}}, kind {{forge}}, where repo, forges github)`);
+		if (t.on.type !== "cron" && t.run.repository !== undefined) fail(`${part.key}: run.repository is a schedule's on the repository`);
 		if (t.on.type === "cron" && (typeof t.run.task !== "string" || t.run.task.trim() === "" || t.run.task.length > 300)) fail(`${part.key}: a schedule says its task in run.task, one line`);
 		if (t.on.type === "cron" && t.on.id !== undefined) fail(`${part.key}: a schedule's id is the apply's (<starter>.<part key>), so the starter leaves on.id out`);
 		if (t.on.type !== "cron" && (t.run.kind !== "{{forge}}" || part.where !== "repo")) fail(`${part.key}: a forge event runs on {{forge}}, where repo`);
@@ -155,11 +160,12 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 	for (const part of doc.parts) {
 		if (leaveOut.includes(part.key)) { leftOut.push({ key: part.key, why: "you left it out" }); continue; }
 		if (part.where === "folder" && !folder) { leftOut.push({ key: part.key, why: "it runs on a schedule, which needs a folder on this computer (a clone of the repository will do)" }); continue; }
-		if (part.where === "repo" && !forge) { leftOut.push({ key: part.key, why: "it answers a forge's events, and no forge was chosen" }); continue; }
+		if (part.where === "repo" && !forge) { leftOut.push({ key: part.key, why: part.trigger.on.type === "cron" ? "it runs on a repository, and none was named" : "it answers a forge's events, and no forge was chosen" }); continue; }
+		if (part.where === "repo" && part.trigger.on.type === "cron" && !repo) { leftOut.push({ key: part.key, why: "it runs on a repository, and none was named" }); continue; }
 		if (part.optional === true && !include.includes(part.key)) { leftOut.push({ key: part.key, why: "it is optional, and you did not choose it" }); continue; }
 		if (part.forges !== undefined && !part.forges.includes(forge)) { leftOut.push({ key: part.key, why: `it works on ${part.forges.join(" or ")} only` }); continue; }
 		const trigger = fillPlaceholders(part.trigger, answers);
-		if (trigger.on.type === "cron") trigger.on.id = `${doc.name}.${part.key}`;
+		if (trigger.on.type === "cron") trigger.on.id = cronIdOf(doc.name, part.key);
 		triggers.push({ ...trigger, starter: doc.name });
 	}
 	const residents = {};
@@ -174,7 +180,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		if (entry.reads !== undefined) {
 			// A schedule left out, a repository or a folder not given: that read goes, and the desk goes when none is left.
 			const reads = {
-				triggers: (entry.reads.triggers ?? []).filter((id) => keptCron.has(id)),
+				triggers: (desk.entry.reads.triggers ?? []).map((ref) => cronIdOf(doc.name, ref.slice("{{starter}}.".length))).filter((id) => keptCron.has(id)),
 				repos: (entry.reads.repos ?? []).filter(() => Boolean(forge && repo)),
 				folders: (entry.reads.folders ?? []).filter(() => Boolean(folder)),
 			};
@@ -186,6 +192,12 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 	}
 	return { triggers, residents, leftOut };
 }
+
+/**
+ * A starter's schedule id: `<starter>_<part>`, which both a folder schedule's id rule and a repository schedule's
+ * (`CRON_FORGE_ID_RE`, issue #834: letters, digits, dash and underscore) take, so two starters never collide.
+ */
+export const cronIdOf = (starter, key) => `${starter}_${key}`;
 
 /** A starter's desk as a resident: `<starter>-<desk>`, which `validateStarter` holds to a resident's name. */
 export const deskNameOf = (starter, desk) => `${starter}-${desk}`;

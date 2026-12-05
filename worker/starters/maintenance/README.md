@@ -18,7 +18,6 @@ for the allowance rather than moving to a paid key.
 ## What it needs from you
 
 - The GitHub App on the repository (pi-dispatch setup github)
-- A clone of the repository on this computer, for the morning and Friday parts
 - The vulnerability check reaches its database: add the hosts the preview names to egress, or the check says it could not
 
 ## What it sets up

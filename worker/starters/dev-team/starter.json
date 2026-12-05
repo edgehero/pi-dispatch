@@ -141,7 +141,7 @@
     },
     {
       "key": "learn-rules",
-      "where": "folder",
+      "where": "repo",
       "forges": [
         "github"
       ],
@@ -151,14 +151,13 @@
           "pattern": "0 6 * * 1"
         },
         "run": {
-          "kind": "local",
-          "folder": "{{folder}}",
+          "kind": "{{forge}}",
+          "repository": "{{repo}}",
           "flow": "learn-rules",
           "task": "Weekly: rules people keep asking for in reviews, added to the contributor notes on a branch.",
           "skillsDir": "{{skillsDir}}",
           "model": "role:cheap",
-          "maxCostUsd": "1",
-          "github": true
+          "maxCostUsd": "1"
         }
       }
     }

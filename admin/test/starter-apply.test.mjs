@@ -55,7 +55,7 @@ test("dev-team on a repository and its clone: one preview writes nothing, one Co
   assert.equal(doc.triggers.length, 6);
   assert.ok(doc.triggers.every((t) => t.starter === "dev-team"));
   assert.ok(doc.triggers.every((t) => t.run.skillsDir === join(d.deploy, "starters", "dev-team", "skills")));
-  assert.deepEqual(doc.triggers.filter((t) => t.on.type === "cron").map((t) => t.on.id), ["dev-team.tidy", "dev-team.learn-rules"]);
+  assert.deepEqual(doc.triggers.filter((t) => t.on.type === "cron").map((t) => [t.on.id, t.run.kind]), [["dev-team_tidy", "local"], ["dev-team_learn-rules", "github"]], "the house rules run on the repository itself");
   assert.equal(doc.triggers.find((t) => t.on.type === "label").run.model, "role:strong");
   const desk = doc.residents["dev-team-triage"];
   assert.deepEqual([desk.image, desk.worker, desk.venue, desk.starter, desk.project, desk.command], [DIGEST, "mini1", "local", "dev-team", "dev-team", "/desk triage-board"]);

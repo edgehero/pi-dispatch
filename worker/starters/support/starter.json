@@ -17,16 +17,13 @@
     "cheap"
   ],
   "where": [
-    "repo",
-    "folder"
+    "repo"
   ],
   "needs": [
-    "The GitHub App on the repository (pi-dispatch setup github)",
-    "A clone of the repository on this computer, for the weekly gaps"
+    "The GitHub App on the repository (pi-dispatch setup github)"
   ],
   "inputs": [
-    "repo",
-    "folder"
+    "repo"
   ],
   "egressNeeds": [],
   "parts": [
@@ -51,7 +48,7 @@
     },
     {
       "key": "faq-gaps",
-      "where": "folder",
+      "where": "repo",
       "forges": [
         "github"
       ],
@@ -61,14 +58,13 @@
           "pattern": "0 9 * * 1"
         },
         "run": {
-          "kind": "local",
-          "folder": "{{folder}}",
+          "kind": "{{forge}}",
+          "repository": "{{repo}}",
           "flow": "faq-gaps",
           "task": "Weekly: the questions people keep asking that the docs do not answer.",
           "skillsDir": "{{skillsDir}}",
           "model": "role:cheap",
-          "maxCostUsd": "1",
-          "github": true
+          "maxCostUsd": "1"
         }
       }
     }
