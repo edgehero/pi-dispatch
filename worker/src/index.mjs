@@ -10,6 +10,7 @@ import { isTransientOverlayRead } from "./model-catalog.mjs";
 import { checkFailoverCandidate, markModelCooldown, readModelAttempt, selectFailoverJob, writeModelAttempt } from "./model-failover.mjs";
 import { isModelPoolCheck } from "./model-pool-check-runtime.mjs";
 import { isDispatcherDecision } from "./dispatcher-runtime.mjs";
+import { isWorkflowStep } from "./dispatcher-workflow-runtime.mjs";
 import { modelAttemptIdOf } from "./model-attempts.mjs";
 import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
@@ -2958,6 +2959,26 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (resolved.result) return recordBeforePickup(job, resolved.result);
 			job.data = resolved.data;
 		}
+		// Issue #789: a workflow dispatcher's step, a reference to one workflow at one step, resolved against the file and the
+		// workflow as they stand now: every gate again, the step's hold taken in the processor before any reserve.
+		if (isWorkflowStep(job.data)) {
+			if (!deps.workflowRuntime) return { outcome: "policy", reason: "dispatcher-unavailable", budgetReserved: false };
+			if (pauseWindowsNewer() === true) {
+				deps?.log?.("newer_release_hold", { jobId: job.id, what: "the pause windows file", delayMs: NEWER_RELEASE_RECHECK_MS });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			}
+			const resolved = await deps.workflowRuntime.resolve(job.data, job.id);
+			if (typeof resolved.newer === "string") {
+				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			}
+			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
+			if (resolved.result) {
+				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
+				return resolved.result;
+			}
+			job.data = resolved.data;
+		}
 		if (job.data?.kind === "watch" || job.data?.watch) {
 			if (!deps.watchRuntime) return { outcome: "policy", reason: "watch-unavailable" };
 			// Issue #761: the watch runtime judges its own pause window below (`pauseUntil`, from the last good windows), and
@@ -3000,6 +3021,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (job.data?.answerDraft && result?.outcome !== "completed") await deps.answerDraftRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #1097: a decision refused before any container gives its day hold back; one collect settled is left alone.
 			if (job.data?.dispatcherDecision && result?.outcome !== "completed") await deps.dispatcherRuntime?.refused(job.data, result).catch(() => {});
+			if (job.data?.workflowStep && result?.outcome !== "completed") await deps.workflowRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			return result;
@@ -3013,6 +3035,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (job.data?.answerDraft && result?.outcome !== "completed") await deps.answerDraftRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #1097: a decision refused before any container gives its day hold back; one collect settled is left alone.
 			if (job.data?.dispatcherDecision && result?.outcome !== "completed") await deps.dispatcherRuntime?.refused(job.data, result).catch(() => {});
+			if (job.data?.workflowStep && result?.outcome !== "completed") await deps.workflowRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
 			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			hostBudget.forget(job.id);

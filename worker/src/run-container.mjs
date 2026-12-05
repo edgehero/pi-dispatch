@@ -1378,6 +1378,8 @@ export function makeRunContainer({
 				let questionRefDigest = null;
 				// Issue #917: the question file's digest, off a signed completed line only; the processor reads the file with it.
 				let askDigest = null;
+				// Issue #789: a workflow step's wait file digest, off a verified line only, as the question's is.
+				let waitDigest = null;
 				// Issue #501 (PR #542's review, round 3): the decisive exit line's own `code` (decisiveExitLine), which the
 				// dollar settlement compares with the container's real exit code before it trusts that line's cost.
 				let exitLineCode = null;
@@ -1411,7 +1413,7 @@ export function makeRunContainer({
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null } = await sink.close());
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, askDigest = null, waitDigest = null } = await sink.close());
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1421,6 +1423,7 @@ export function makeRunContainer({
 					exitReason = null;
 					approval = null;
 					askDigest = null;
+					waitDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
 					exitCostRefusal = null;
@@ -1449,6 +1452,7 @@ export function makeRunContainer({
 					exitReason = null;
 					approval = null;
 					askDigest = null;
+					waitDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
 					exitCostRefusal = null;
@@ -1472,6 +1476,7 @@ export function makeRunContainer({
 				// so a line from a runner the worker did not arm, or an unsigned one, hands over nothing. The file is read by the
 				// processor once a copying venue has brought the session folder back (question-runtime.mjs readQuestionHandoff).
 				const asked = job.awaitInput === true && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(askDigest ?? "") ? { askDigest } : {};
+				const waited = job.workflowStep && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(waitDigest ?? "") ? { waitDigest } : {};
 				// `exitWhy` only when the line named one, so every other run resolves the object it always did, and its numbers
 				// (`exitCostRefusal`, issue #985) the same.
 				// Issue #1106: the provider's message only off a verified line, with every secret this attempt held taken out by its
@@ -1508,7 +1513,7 @@ export function makeRunContainer({
 				// resolves the object it always did, and the processor's image-only value stands.
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...waited, ...why, ...used, ...auth, ...ranProgress, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
 			});
 		});
 

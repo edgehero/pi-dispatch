@@ -6,6 +6,7 @@ import { isDispatcherDecision } from "../src/dispatcher-runtime.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { REASONS } from "../src/reason-catalog.mjs";
 import { DISPATCHER_REASONS } from "../src/dispatcher-runtime.mjs";
+import { WORKFLOW_REASONS } from "../src/dispatcher-workflow-runtime.mjs";
 
 // Issue #1097: how a dispatcher decision is queued, picked up, recorded and wired at start.
 const ref = { dispatcherId: "infra-dispatch", eventId: "a".repeat(64) };
@@ -33,6 +34,8 @@ test("issue #1097: a decision's record names its dispatcher alone, out of worklo
 	assert.equal(refused.reason, "dispatcher-day-limit");
 	assert.ok(!JSON.stringify({ ...refused, jobId: null }).includes(ref.eventId), "the event's hash rides only in the job id");
 	for (const reason of DISPATCHER_REASONS) assert.ok(REASONS[reason], `${reason} is in the catalog`);
+	// Issue #789: and every reason a workflow step records.
+	for (const reason of WORKFLOW_REASONS) assert.ok(REASONS[reason], `${reason} is in the catalog`);
 });
 
 test("issue #1097: pickup resolves a decision before any slot, gives a hold back after a refusal, and start wires the engine into the watch runtime", () => {
@@ -42,7 +45,8 @@ test("issue #1097: pickup resolves a decision before any slot, gives a hold back
 	assert.ok(pickup > 0 && pickup < index.indexOf("const sandboxBoundary = await deps.checkSandboxWorkspace"), "resolved before the boundaries, the slot and the pickup");
 	assert.equal([...index.matchAll(/if \(job\.data\?\.dispatcherDecision && result\?\.outcome !== "completed"\) await deps\.dispatcherRuntime\?\.refused\(job\.data, result\)\.catch\(\(\) => \{\}\);/g)].length, 2, "both pickup paths, with and without the host budget");
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.match(start, /makeWatchRuntime\(\{[^\n]*dispatchers: dispatcherRuntime \}\);/);
+	// Issue #789: and to the workflow dispatchers, after the shadow ones.
+	assert.match(start, /makeWatchRuntime\(\{[^\n]*dispatchers: \{ admitEvents: async \(args\) => \{ await dispatcherRuntime\.admitEvents\(args\); await workflowRuntime\.admitEvents\(args\); \} \} \}\);/);
 	assert.match(start, /enqueue: \(fields\) => enqueueDispatcherDecisionJob\(runtimeQueue, fields\)/, "the shared queue: an empty workspace runs on any host");
 	assert.match(start, /\n\t\t\tdispatcherRuntime,\n/, "handed to the pickup");
 	assert.match(start, /void dispatcherRuntime\.reconcile\(/, "settled at boot");

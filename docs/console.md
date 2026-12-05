@@ -888,6 +888,7 @@ readers ([Live updates](#live-updates)).
 | `/watch?rule=<rule>` | Watch sources, rules and the retained findings for a rule, read fresh with Reload ([Watch](watch.md)). |
 | `/watch/board?rule=<rule>&finding=<finding>` | A finding's board, its evidence and each decision ([Watch decisions](watch-decisions.md)). |
 | `/dispatchers?id=<id>` | One dispatcher in shadow mode, the first the triggers file declares unless `id` names another: what it reads, how it decides, its day counts and its journal of decisions with their proof; for an operator its events' fields, a shortened response id, and Pause or Resume ([Dispatchers](dispatchers.md)). |
+| `/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: how its steps run and its last workflows; with `wf`, one workflow's steps, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
 | `/config` | The triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
 | `/config/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
 | `/config/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
@@ -3134,6 +3135,14 @@ nothing else of it; a file not in the writer's layout is rewritten whole, as the
 turning shadow off says what the worker will then do, and that doctor on each worker says whether it has a merge
 identity. The switch reaches each host whose worker reads this triggers file. A viewer sees no button, and a page a job
 wrote cannot ask for either. Every other field of a grant is edited by hand.
+
+A workflow dispatcher's page (#789) draws how its steps run (its model, cap, waits and limits), its last 50
+workflows, each with its phase, step, next wake and spend, and, with `?wf=`, that workflow's steps (when each ended,
+what it said, why it stopped, what it cost), its totals against its limits and its checkpoint's size and the step that
+wrote it. The console reads the checkpoint's length and never its words. An operator also reads the events waiting for
+the next step and gets `workflow-pause`, `workflow-resume` and `workflow-cancel` at the foot of the totals, as the
+workflow's phase allows, each a person's through the same pipeline: a resume is refused when the dispatcher's step,
+waits or inputs changed since the workflow started, and a cancel deletes its checkpoint and cannot be taken back.
 
 ## Configuration and trigger pages
 

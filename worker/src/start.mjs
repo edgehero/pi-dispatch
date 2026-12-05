@@ -145,9 +145,11 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
+import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
+import { makeWorkflowRuntime } from "./dispatcher-workflow-runtime.mjs";
 import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
@@ -2510,7 +2512,14 @@ export async function startWorker(
 	});
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
 	void dispatcherRuntime.reconcile({ jobState: async (eventId) => { const job = await runtimeQueue.getJob(dispatcherDecisionJobId(eventId)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_reconcile_unavailable", {}));
-	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: dispatcherRuntime });
+	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes
+	// the waiting workflows whose time came (no model), and the boot settles a running step with no job left for review.
+	const workflowStore = makeWorkflowStore({ redis, now });
+	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
+	void workflowRuntime.reconcile({ jobState: async (wfId, step) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
+	const workflowTicker = setInterval(() => { void workflowRuntime.tick().catch(() => {}); }, 60_000);
+	workflowTicker.unref?.();
+	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
@@ -4023,6 +4032,7 @@ export async function startWorker(
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
 			mergeReview,
+			workflowRuntime,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
 			defaultVenue: config.defaultBackend,

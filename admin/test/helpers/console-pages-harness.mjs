@@ -115,6 +115,8 @@ export const SHOTS = Object.freeze([
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
   ["dispatchers", "dispatchers", "id=infra-dispatch"],
+  // Issue #789: the DispatcherWorkflow card, one workflow of a workflow dispatcher chosen.
+  ["dispatcher-workflow", "dispatchers", "id=release-watch&wf=7c1e9f30aaaaaaaaaaaaaaaaaaaaaaaa"],
   ["audit", "audit", ""],
 ]);
 export const ROLES = Object.freeze(["viewer", "operator"]);
@@ -496,7 +498,14 @@ async function renderInChild() {
           event(65, { phase: "answered", would: "ignore", probability: 0.95, proof: "answered", responseId: "gen-1733-b302", chargeMicros: 350 }),
         ];
         const row = (role, withJournal) => dispatcherForRole({ declaration, state: { today, open: 1, paused: null }, ...(withJournal ? { journal } : {}) }, role);
-        return { list: async (role) => ({ rows: [row(role, false)] }), one: async (id, role) => (id === "infra-dispatch" ? { row: row(role, true) } : { missing: true }), block: () => ({ entries: { "infra-dispatch": declaration } }) };
+        // Issue #789: a workflow dispatcher beside it, two of its workflows kept, one stopped for a person.
+        const workflowDeclaration = { id: "release-watch", purpose: "Follow each deployment until its errors settle.", mode: "workflow", inputs: [{ watchRule: "deploys" }, { watchRule: "shop-5xx" }], workflow: { step: { task: "Read the deployment's health.", model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.10", capMicros: 100_000, maxTurns: 6, maxMinutes: 10 }, wake: { minMinutes: 5, maxMinutes: 60, events: ["shop-5xx"] }, checkpoint: { maxBytes: 4096 }, limits: { maxActive: 4, maxSteps: 8, maxAgeHours: 24, maxWakesPerHour: 6, maxUsdPerWorkflow: "0.50", maxUsdPerWorkflowMicros: 500_000 } } };
+        const workflows = [
+          { wfId: "7c1e9f30aaaaaaaaaaaaaaaaaaaaaaaa", phase: "waiting", step: 2, startedAt: NOW - 3_600_000, updatedAt: NOW - 300_000, wakeAt: NOW + 1_500_000, wakeEvents: ["shop-5xx"], spentMicros: 61_000, heldMicros: 0, pending: [{ ruleId: "shop-5xx", count: 12, at: NOW - 120_000 }], steps: [{ n: 1, endedAt: NOW - 2_400_000, next: "wait", costMicros: 29_000, minutes: 30 }, { n: 2, endedAt: NOW - 300_000, next: "wait", costMicros: 32_000, minutes: 30 }], checkpointStep: 2 },
+          { wfId: "19a4b302bbbbbbbbbbbbbbbbbbbbbbbb", phase: "review", reason: "workflow-wait-invalid", step: 1, startedAt: NOW - 7_200_000, updatedAt: NOW - 6_000_000, spentMicros: 100_000, heldMicros: 0, steps: [{ n: 1, endedAt: NOW - 6_000_000, next: "review", reason: "workflow-wait-invalid", costMicros: 100_000 }] },
+        ];
+        const workflowRow = (role, wf) => dispatcherForRole({ declaration: workflowDeclaration, state: { open: 2, paused: null }, ...(wf !== undefined ? { workflows, ...(wf ? { selected: { record: workflows.find((w) => w.wfId === wf), checkpointBytes: 912 } } : {}) } : {}) }, role);
+        return { list: async (role) => ({ rows: [row(role, false), workflowRow(role)] }), one: async (id, role, { wf = null } = {}) => (id === "infra-dispatch" ? { row: row(role, true) } : id === "release-watch" ? { row: workflowRow(role, workflows.some((w) => w.wfId === wf) ? wf : null) } : { missing: true }), block: () => ({ entries: { "infra-dispatch": declaration, "release-watch": workflowDeclaration } }) };
       })(),
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over

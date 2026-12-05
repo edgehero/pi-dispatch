@@ -42,6 +42,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // spends nothing, a resume lets it spend again.
   "dispatcher-pause": rule("person", "A dispatcher is paused by a person, from its page."),
   "dispatcher-resume": rule("person", "A dispatcher's decisions, which spend, are resumed by a person, from its page."),
+  // Issue #789: one workflow of a workflow dispatcher, from its page; its steps spend, and a cancel deletes its checkpoint.
+  "workflow-pause": rule("person", "A workflow dispatcher's workflow is paused by a person, from its page."),
+  "workflow-resume": rule("person", "A workflow's steps, which spend, are resumed by a person, from its page."),
+  "workflow-cancel": rule("person", "A workflow is cancelled by a person, from its page: its checkpoint is deleted and cannot be brought back."),
   "artifact-unpin": rule("unattended", "An unpin takes a pin off Overview and touches no file.", "dispatch_artifact_unpin"),
   "cancel-active": rule("unattended", "Cancellation stops work without widening its authority.", "dispatch_cancel"),
   "cancel-queued": rule("unattended", "Removal prevents a queued start.", "dispatch_cancel"),

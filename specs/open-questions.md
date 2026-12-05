@@ -2785,6 +2785,10 @@ adversarial passes did.
 
 ## OQ-056: Long-lived LLM dispatchers, reservations and credential lifetime
 
+- **Pointer (2026-12-05, #789)**: workflow mode (`DES-DISPATCHER-WORKFLOWS`) answers the lifetime part for
+  dispatchers: a workflow lives for days while no container, reservation or credential outlives its step; each step
+  holds its own cap and its credentials only for its job. The question stays open for what it asks beyond that.
+
 - **CORRECTED 2026-11-29 (#1136), stale citations**: the question below asked about living beyond `REQ-JOB-TIMEOUT-30M`,
   which is SUPERSEDED by `REQ-JOB-ACTIVITY-LIMITS` (issue #888): a job its activity watch covers has no 30-minute bound,
   while one no watch covers, or one holding an expiring credential nothing renews, keeps the 30-minute wall clock as a
@@ -2818,6 +2822,10 @@ adversarial passes did.
   `REQ-RESIDENT-SERVICES`, `OQ-062`.
 
 ## OQ-057: Dispatcher authority beyond read-only local jobs and person adoption
+
+- **Pointer (2026-12-05, #789)**: a workflow dispatcher's step gains no authority: it is a read-only local job whose
+  one output is a wait, a finish or a stop for a person (`INT-DISPATCHER-WAIT-FILE`). Child jobs and proposals stay
+  open here.
 
 - **Status**: **PROPOSED, OPEN, spec only** (2026-11-02, issue #776). No authority expansion is admitted here.
 - **Question**: may a dispatcher ever start a forge/code-changing job without an admitted human actor, or apply
@@ -3037,6 +3045,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#789) | **`OQ-056` AMENDED**, a pointer: workflow mode answers the lifetime part for dispatchers; still open. **`OQ-057` AMENDED**, a pointer: a step gains no authority; still open. |
 | 2026-12-05 (#1193, the desk) | **`OQ-062` AMENDED**, NEW bullet "A starter's desk": the residual of pi-durable itself. |
 | 2026-12-05 (#834, merging for real) | **`OQ-057` REWORDED**: "stays unchanged regardless" now says what still holds after #834's exception: dispatchers get no merge power, and no dispatcher can write or widen a merge grant. Its question is otherwise unchanged. |
 | 2026-12-04 (#1097) | `OQ-055`, `OQ-056` and `OQ-057` UNCHANGED, checked against the shadow-mode build: a dispatcher's only input is its file's watch rules (other inputs still wait for `OQ-055`), each decision is a fresh container and nothing is resident (`OQ-056`), and nothing is proposed or applied (`OQ-057`). |

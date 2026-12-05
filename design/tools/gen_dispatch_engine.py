@@ -219,7 +219,7 @@ README = {
 if __name__ == "__main__":
     write("DispatcherShadow", card_marker("Triggers", 1500, 1440, "A dispatcher in shadow mode: watch rules in, a decision per admitted event, a journal with proof"),
           "infra-dispatch, shadow mode", shadow_page(), CSS)
-    write("DispatcherWorkflow", card_marker("Planned and proposed", 1400, 1440, "A workflow that waits for a time or an event between fresh step jobs: steps, waits, totals, controls"),
+    write("DispatcherWorkflow", card_marker("Triggers", 1400, 1440, "A workflow that waits for a time or an event between fresh step jobs: steps, waits, totals, controls"),
           "release-watch: wf-3c1a", workflow_page(), CSS)
     for name, text in README.items():
         readme(name, text)

@@ -4521,6 +4521,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
   alone and never re-arms a dispatcher the triggers file no longer declares. The preview names the dispatcher, its watch
   rules (which keep running) and, for a resume, its limits; a dispatcher already paused, or one with no pause, is an
   unchanged answer, and an id the file does not declare a 404. Neither writes the `dispatchers` block.
+- **AMENDED 2026-12-05 (#789), one workflow's pause, resume and cancel.** `workflow-pause`, `workflow-resume` and
+  `workflow-cancel`, each a person's alone (policy person: an agent token is refused), fields `id` and `wf` (the
+  dispatcher's id and the workflow's 32 hex characters), none paid; `workflow-cancel` is destructive. Each confirm is
+  one compare-and-set on the workflow's record (`INT-DISPATCHER-STATE` "Workflows"), so a race with a step or a wake
+  changes nothing and says so. A pause takes a waiting, woken or starting workflow out of every wake, and a step already
+  queued for it is refused before it holds anything; a resume wakes a paused workflow, or one stopped for a person, at
+  once, and is refused (409) when the dispatcher's step, waits or inputs differ from what the workflow started with,
+  while a raised bound is no difference; a cancel ends any open workflow and deletes its checkpoint, and its Undo says
+  it cannot be taken back. Pause and resume undo each other. A workflow already in the asked phase is an unchanged
+  answer, a shadow dispatcher's id a 409, a workflow the store does not keep a 404. The dispatcher pause's preview speaks
+  to its mode. None writes the `dispatchers` block.
 - **AMENDED 2026-12-04 (#1108), a model pool check.** `model-pool-check`, a paid action and a person's alone (policy
   person: an agent token is refused), fields `index` and `capUsd`: one short call to each candidate of the row's random
   pool that no current free key read speaks for and whose one call the cap can bound (`planPoolCheck`), on the queue the
@@ -5023,7 +5034,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`) and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`) and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -10745,6 +10756,25 @@ instead of drifting.
   (`OQ-055`), the LLM engine (`DES-DISPATCHER-LLM-ENGINE`) and `dispatcherId` on child run provenance. The acceptance
   list below stays the obligation for those builds; for shadow mode it is met by the tests named in
   `INT-DISPATCHER-STATE` and `INT-DISPATCHERS-BLOCK`.
+- **LANDED in part (2026-12-05, issue #789): workflow mode.** A dispatcher with `mode: "workflow"`
+  (`INT-DISPATCHERS-BLOCK`) starts a workflow for each event its watch rules admit, or wakes a workflow waiting for that
+  rule. Each step is a fresh read-only job of at most 30 minutes with the dispatcher's own task, the events that woke it
+  and the last checkpoint, fenced below the task as data; its cap is held against the workflow's dollar bound before
+  any reserve, and every ordinary pickup gate runs again. A step ends with the runner's `dispatcher_wait` tool
+  (`INT-DISPATCHER-WAIT-FILE`): wait (a time within the reviewed range, or one of the reviewed watch rules, whichever
+  comes first), finish, or stop for a person. The host keeps the wait (`DES-DISPATCHER-WORKFLOWS`): between steps no
+  container, job slot or credential is held and no model is called. A checkpoint is the model's own notes for the next
+  step, at most 16 KiB, never shown and never an instruction. A person pauses, resumes or cancels one workflow from its
+  dispatcher's page, and the dispatcher's own pause starts no workflow and holds every queued step. A changed step,
+  waits or inputs refuses the next paid step and its resume; a raised bound does not. Not built: child jobs, trigger
+  proposals and wakes from input kinds other than watch rules (`OQ-055`, `OQ-057`). **Acceptance**, met by
+  `worker/test/dispatcher-workflow.integration.test.mjs` on a live Valkey: a deployment event starts one workflow and
+  its replay starts nothing; step 1 waits, the worker restarts, the event it waits for wakes it, step 2 runs in a new
+  job folder with the checkpoint and finishes; two competing ticks wake a due workflow once; a changed step refuses
+  the next step and drops its checkpoint; a wait without its signed digest, or outside the reviewed waits, stops for a
+  person with the step's whole cap spent; the dollar, step and age bounds hold; a step running when its worker died
+  stops for a person with its hold kept and is never replayed; and the runner's and the host's judgments of a wait take
+  and refuse the same calls.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
   The cards are `design/system/components/DispatchersScreen` and `DispatcherScreen`, both Proposed. The
@@ -11162,6 +11192,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#789) | **`REQ-DISPATCHERS` AMENDED**, NEW bullet "LANDED in part (2026-12-05, issue #789): workflow mode" with its acceptance. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `workflow-pause`, `workflow-resume` and `workflow-cancel`, a person's, fields `id` and `wf`, `workflow-cancel` destructive; the destructive actions' list gains `workflow-cancel`. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (the Dispatchers screen draws the workflow panels within its route; its `?id=` is now parsed, which it never was), `REQ-JOB-ACTIVITY-LIMITS` (a step keeps the 30-minute ceiling as watch jobs do), `REQ-ADMIN-VIA-PI-EXTENSION` (no tool proposes these). **Code evidence**: worker/src/dispatcher-contract.mjs, worker/src/dispatcher-workflow-store.mjs, worker/src/dispatcher-workflow-runtime.mjs, image/runner/src/dispatcher-wait.mjs, admin/src/console/dispatcher-actions.mjs -> DISPATCHER_ACTIONS, admin/src/dispatchers-view.mjs -> workflowForRole, admin/src/console/panels/dispatchers.mjs. |
 | 2026-12-05 (#1193, the browser sign-in) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "From the browser". **`REQ-FLEET-CHAT` AMENDED**, its sign-in landed and never the chat's. **Code evidence**: worker/src/auth-login-frames.mjs -> loginFrameOf, loginAskOf, lineAnswers, framesInteraction; worker/src/auth-cli.mjs -> runAuth (--frames); admin/src/setup-login.mjs -> makeSetupLogins, setupLoginFrame; admin/src/console/setup-login-api.mjs -> SETUP_LOGIN_ROUTES; admin/src/console/panels/subscription-auth.mjs -> browserLogin; admin/src/console/script.mjs (the sign-in client). |
 | 2026-12-05 (#1193, the chat's setup tools) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "Setting up": the three questions, the starters and models reads, the proposals, the bounded inputs. **Code evidence**: admin/src/chat-service.mjs -> CHAT_TOOLS, chatStartersOf, inputRefusal, FLEET_CHAT_INSTRUCTIONS; admin/src/held-models.mjs -> readHeldModels; admin/src/console/cli.mjs (the chat's starters and models). |
 | 2026-12-05 (#1193, setup's way in) | **`REQ-STARTERS` AMENDED**, its status: `/setup`'s Setting up panel, by step. **Code evidence**: admin/src/console/panels/setup.mjs -> setupWay, setupPhase, SETUP_WAY_WORDS; admin/src/console/pages.mjs (setup reads starters and the fleet chat). |

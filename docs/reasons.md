@@ -2082,7 +2082,7 @@ What to do: Upgrade every worker to one release, check the settings file and Val
 
 ### dispatcher-config-changed
 
-The dispatcher was removed, left shadow mode, or stopped naming the event's watch rule after the event was admitted. No call was made.
+The dispatcher was removed, changed its mode, or stopped naming the event's watch rule after the event was admitted, or a workflow's dispatcher changed its workflow block since the workflow started. No call was made.
 
 What to do: Read the dispatchers block in the triggers file; a later event is decided by the dispatcher as it stands.
 
@@ -2103,6 +2103,78 @@ What to do: Raise limits.decisionsPerDay or limits.maxUsdPerDay in the dispatche
 The event was already decided, closed or is gone, so this pickup made no second call.
 
 What to do: Nothing to do: each event is decided at most once.
+
+### workflow-replay
+
+The workflow was already at another step, finished or gone, so this pickup ran no second step.
+
+What to do: Nothing to do: each step of a workflow runs at most once.
+
+### workflow-expired
+
+The workflow passed its whole-workflow age bound (workflow.limits.maxAgeHours), so its next step did not run. Nothing was spent on it.
+
+What to do: Raise maxAgeHours in the dispatcher's workflow block if workflows should live longer; the next event starts a new one.
+
+### workflow-steps-spent
+
+The workflow ran as many steps as workflow.limits.maxSteps allows, so it stopped for a person before another.
+
+What to do: Read its steps on the dispatcher's page, then cancel it, or raise maxSteps and resume it.
+
+### workflow-spend-bound
+
+Another step's cap would have passed the workflow's dollar bound (workflow.limits.maxUsdPerWorkflow), so it stopped for a person before the step.
+
+What to do: Read its steps and spend on the dispatcher's page, then cancel it, or raise maxUsdPerWorkflow and resume it.
+
+### workflow-wakes-bound
+
+The workflow woke more often in an hour than workflow.limits.maxWakesPerHour allows, so it stopped for a person.
+
+What to do: Check what keeps waking it on the dispatcher's page, then resume or cancel it.
+
+### workflow-step-failed
+
+The workflow's step did not complete (it failed, was stopped, or was refused before its container), so the workflow stopped for a person. A step that ran keeps its whole cap spent.
+
+What to do: Read the step's run, then resume the workflow or cancel it.
+
+### workflow-wait-unproven
+
+The step left a wait file, but its run's signed exit line did not carry the file's digest, so the host did not trust it and the workflow stopped for a person. The step's whole cap stays spent.
+
+What to do: Rebuild the job image if it does not declare dispatcherWorkflow; otherwise read the step's run, then resume or cancel the workflow.
+
+### workflow-wait-invalid
+
+The step asked for a wait outside its reviewed workflow (a time out of range, an event it does not name, an oversized checkpoint or an unknown field), so the workflow stopped for a person.
+
+What to do: Read the step's run; the reviewed waits are in the dispatcher's workflow block. Resume or cancel the workflow.
+
+### workflow-cancelled
+
+A person cancelled the workflow. Its checkpoint was deleted and no later step runs.
+
+What to do: Nothing to do; the next event its dispatcher's inputs admit starts a new workflow.
+
+### workflow-reference-invalid
+
+The queued workflow step reference was malformed, or its job was resolved by an earlier build. No step ran.
+
+What to do: Nothing to do unless it repeats; then check what writes to the job queue.
+
+### workflow-job-lost
+
+The workflow's step was running when its worker stopped, and no job for it was left, so the workflow stopped for a person with the step's hold kept: there is no proof the step was not paid for, and it is never replayed.
+
+What to do: Read the step's run if it has one, then resume the workflow or cancel it.
+
+### job-image-dispatcher-workflow-unsupported
+
+The job image does not declare workflow dispatcher steps, so its runner could not offer dispatcher_wait or prove a wait. No container started and nothing was spent.
+
+What to do: Rebuild the job image from this release (it declares dispatcherWorkflow), then resume the workflow on its dispatcher's page.
 
 ### dispatcher-reference-invalid
 
