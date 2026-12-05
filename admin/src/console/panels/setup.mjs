@@ -7,6 +7,7 @@ import { setupState, SETUP_STATES, SETUP_PROGRESS_STATES, SETUP_PROGRESS_STAGES,
 import { firstRunCommandHint } from "../../doctor-view.mjs";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 import { setupProviderKeys } from "./provider-keys.mjs";
+import { heldModelsView } from "../../held-models.mjs";
 
 export const SETUP_DESCRIPTION = "Finish supported steps here. The terminal way remains available for every step.";
 export const SETUP_GITHUB_NOTICE = "GitHub App creation and forge credentials stay in the terminal. Choose a webhook URL, or --no-webhook when using the poller.";
@@ -70,4 +71,51 @@ export function setupReady(view) {
 export function setupStart(view) {
   return ui.card({ title: "The one command", body: html`<p class="muted su-p">Use the durable installation from the Quickstart, then bootstrap the console on the deployment host.</p>${view.role === "operator" ? html`${ui.cmd(SETUP_BOOTSTRAP_COMMAND)}<p class="muted su-p su-p2">If that file is not there:</p>${ui.cmd(SETUP_BOOTSTRAP_INSTALLED)}<p class="muted su-p su-p2">Or from pi, which opens this page for you:</p>${ui.cmd(["/dispatch", "setup"])}` : html`<p class="muted su-p">An operator runs the host bootstrap. You can watch its progress here.</p>`}<p class="su-small"><a class="link" href="/config/connections#p-provider-keys">Manage provider API keys</a>, also after setup is ready.</p><p class="su-small"><a class="link" href="/">Open the Overview</a></p>` });
 }
-export const SETUP_PANELS = Object.freeze([["p-setup", setupMain], ["p-setup-ready", setupReady], ["p-setup-start", setupStart]]);
+/** Issue #1193: the way in, by phase: a model, the fleet chat, a starter, ready. */
+export const SETUP_PHASES = Object.freeze(["login", "chat", "starter", "ready"]);
+export const SETUP_WAY_WORDS = Object.freeze({
+  login: "First, a model to work with: add a provider key below, or sign in with ChatGPT or Claude on Connections. The fleet chat needs one before it can help.",
+  chat: "A model is ready. Switch on the fleet chat and it sets up the rest with you: what this deployment is for, where the work lives and which of your models does what. Or choose a starter yourself.",
+  starter: "The fleet chat is on. Ask it to set you up, or choose a starter yourself and answer three questions on its page.",
+  ready: "Set up. Your starters run on their own from here, and the fleet chat stays beside every page for questions and changes.",
+  terminal: "One step needs a terminal: GitHub events. Creating a GitHub App needs a browser session with GitHub that this console does not hold, so run it on the host:",
+});
+
+/**
+ * The phase from what the page read: no model held (`login`), a starter applied (`ready`), a model and no fleet chat
+ * declared (`chat`), the fleet chat declared (`starter`). Null where a read it needs failed or was not made: the panel then
+ * says nothing rather than send a person a step back.
+ */
+export function setupPhase({ setup, fleetChat, starters }) {
+  if (!setup || !setup.providerKeys) return null;
+  if (heldModelsView({ inventory: setup.providerKeys }).held.length === 0) return "login";
+  if ((starters?.applied ?? []).some((a) => a.state === "applied")) return "ready";
+  const state = fleetChat?.state?.state ?? null;
+  if (state === null || state === "unknown") return null;
+  return state === "none" ? "chat" : "starter";
+}
+
+export function setupWay(view) {
+  if (view.role !== "operator") return null;
+  const d = view.data ?? {};
+  const phase = setupPhase({ setup: d.setup, fleetChat: d.fleetChat, starters: d.starters });
+  if (phase === null) return null;
+  const labels = ["A model", "The fleet chat", "A starter", "Ready"];
+  const at = SETUP_PHASES.indexOf(phase);
+  const track = html`<ol class="sw-steps">${labels.map((label, i) => html`<li class="${i < at ? "sw-done" : i === at ? "sw-now" : "sw-next"}"${i === at ? html` aria-current="step"` : null}>${label}</li>`)}</ol>`;
+  let body;
+  if (phase === "login") body = html`<p>${SETUP_WAY_WORDS.login}</p><p><a class="link" href="/connections">Sign in with ChatGPT or Claude</a></p>`;
+  else if (phase === "chat") {
+    const models = heldModelsView({ inventory: d.setup.providerKeys }).roles.cheap ?? [];
+    const options = models.length > 0 ? models.map((m) => html`<option value="${m}">${m}</option>`) : html`<option value="">No model to suggest: add a key first</option>`;
+    body = html`<p>${SETUP_WAY_WORDS.chat}</p><form class="act sw-form" data-action="fleet-chat-declare" autocomplete="off"><fieldset data-config-controls disabled><div class="field"><label for="sw-model">The fleet chat's model</label><select class="select" id="sw-model" name="models" data-type="list" aria-describedby="sw-model-hint">${options}</select><p class="field__hint" id="sw-model-hint">A model you hold; a cheap one answers well. It holds at most $2 a day.</p></div>${ui.btn({ label: "Switch on the fleet chat", type: "submit", kind: "primary" })}</fieldset><p class="field__err" data-form-error hidden role="alert"></p></form><p><a class="link" href="/starters">Set up without the chat: choose a starter</a></p>`;
+  } else if (phase === "starter") body = html`<p>${SETUP_WAY_WORDS.starter}</p><p><a class="link" href="/chat">Open the fleet chat</a> · <a class="link" href="/starters">Choose a starter</a></p>`;
+  else {
+    const applied = (d.starters?.applied ?? []).filter((a) => a.state === "applied");
+    const label = (n) => (d.starters?.builtins ?? []).find((b) => b.name === n)?.label ?? n;
+    body = html`<p>${SETUP_WAY_WORDS.ready}</p><ul class="sw-list">${applied.map((a) => html`<li>${label(a.name)}</li>`)}</ul><p>${SETUP_WAY_WORDS.terminal}</p>${ui.cmd(["pi-dispatch", "setup", "github"])}`;
+  }
+  return ui.card({ title: "Setting up", sub: `step ${at + 1} of 4`, body: html`${track}${body}` });
+}
+
+export const SETUP_PANELS = Object.freeze([["p-setup-way", setupWay], ["p-setup", setupMain], ["p-setup-ready", setupReady], ["p-setup-start", setupStart]]);

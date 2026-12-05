@@ -11083,8 +11083,9 @@ instead of drifting.
   sources (`admin/test/starter-apply.test.mjs`); the console's ticket, audit and CAS path with Undo and Undo's Undo
   (`admin/test/console-actions.test.mjs`).
 - **Status**: **LANDED in part** (2026-12-05, #1193): the format, the nine, the apply engine, the outside sources, the
-  console actions and the Starters pages (`REQ-OPERATOR-CONSOLE-SCREENS` "Starters"). The setup flow lands in the same
-  pull request, amending this entry.
+  console actions and the Starters pages (`REQ-OPERATOR-CONSOLE-SCREENS` "Starters"), and setup's way in (`/setup`'s
+  Setting up panel: a model, the fleet chat, a starter, ready). The fleet chat's setup tools and the browser sign-in land
+  in the same pull request, amending this entry.
 
 ## REQ-FLEET-CHAT
 
@@ -11148,6 +11149,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, setup's way in) | **`REQ-STARTERS` AMENDED**, its status: `/setup`'s Setting up panel, by step. **Code evidence**: admin/src/console/panels/setup.mjs -> setupWay, setupPhase, SETUP_WAY_WORDS; admin/src/console/pages.mjs (setup reads starters and the fleet chat). |
 | 2026-12-05 (#1193, the Starters pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "Starters": `/starters` and `/starters/starter`. **`REQ-STARTERS` AMENDED**, its status. **Code evidence**: admin/src/console/panels/starters.mjs -> STARTERS_PANELS, STARTER_PANELS, readmeHtml; admin/src/console/pages.mjs (the two pages, their read); admin/src/starter-apply.mjs -> starterGalleryView; admin/src/console/script.mjs (the starter form). |
 | 2026-12-05 (#1193, starters) | **NEW `REQ-STARTERS`**: the nine, the closed lists, a person's Confirm, the fleet chat's card for a built-in one only, the preview's refusals, the take-back and the Undo. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "Starters". **Code evidence**: worker/src/starter-format.mjs -> validateStarter, resolveStarter, readStarterFolder, starterFromFiles, builtinStarters; worker/starters/; admin/src/starter-apply.mjs -> createStarterActions, starterProposalRefusal; admin/src/starter-sources.mjs -> parseStarterSource, fetchGithubStarter, starterFilesFromTar; admin/src/console/actions.mjs -> starterActions. |
 | 2026-12-05 (#1193, resident entries) | **`REQ-FLEET-CHAT` AMENDED**: it may propose adding, changing or deleting a resident's entry, never its own and never a widening field (the owner's 5 Dec decision, reversing 4 Dec's "no entry writes"). **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "A resident's entry": four actions, the defaults, the chat's sweep, kept pages excluded. **Code evidence**: admin/src/resident-plans.mjs -> createResidentEntryActions, residentProposalRefusal, defaultImageOf, providerHostsOf; admin/src/console/actions.mjs -> residentEntryActions, PAGE_ASKABLE_ACTIONS; admin/src/action-policy.mjs; admin/src/tool-actions.mjs. |

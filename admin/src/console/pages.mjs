@@ -298,7 +298,7 @@ const PAGE_HEADLINES = Object.freeze({ overview: overviewHeadline, run: runHeadl
  * its screen exactly once (checked as this module loads), so no panel is drawn twice or lost.
  */
 const PAGE_LAYOUT = Object.freeze({
-  setup: [{ cls: "cols setup-layout", items: ["p-setup", { cls: "stack", items: ["p-setup-ready", "p-setup-start"] }] }],
+  setup: [{ cls: "stack", items: ["p-setup-way"] }, { cls: "cols setup-layout", items: ["p-setup", { cls: "stack", items: ["p-setup-ready", "p-setup-start"] }] }],
   models: [{ cls: "stack", items: ["p-model-problems"] }, { cls: "cols models-layout", items: [{ cls: "stack", items: ["p-roles", "p-model-pools"] }, { cls: "stack", items: ["p-cooldowns", "p-models"] }] }, { cls: "stack", items: ["p-subscription-quota", "p-proposals"] }],
   sandboxes: [{ cls: "cols", items: [{ cls: "stack", items: ["p-sb-run", "p-sb-new"] }, { cls: "stack", items: ["p-sb-open", "p-sb-kept", "p-sb-browser"] }] }],
   // Issue #1097: the DispatcherShadow card's layout: the banner, four numbers in a row, what it reads and how it decides
@@ -749,7 +749,8 @@ export function returnPathOf(raw) {
  * `/api/state`, and a reader built to read them would make every other screen pay for a read it never draws.
  */
 export const PAGE_READS = Object.freeze({
-  setup: ["snapshot", "setup"],
+  // Issue #1193: the way in reads the starters applied here and the fleet chat's state.
+  setup: ["snapshot", "setup", "starters", "fleetChat"],
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
