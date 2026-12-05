@@ -1,0 +1,86 @@
+{
+  "card": "StarterApply",
+  "pr": 1193,
+  "words": "eb2b4bb2ee108952b461b68d69796ec339184fb17b3b854acce141307783b8b7",
+  "elements": [
+    {
+      "el": "p-starter-readme", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [
+        "starter.operator",
+        "starter.viewer"
+      ],
+      "shows": "What it does"
+    },
+    {
+      "el": "p-starter-parts", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [
+        "starter.operator",
+        "starter.viewer"
+      ],
+      "shows": "What it sets up"
+    },
+    {
+      "el": "p-starter-apply", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [
+        "starter.operator",
+        "starter.viewer"
+      ],
+      "shows": "Apply it"
+    },
+    {
+      "el": "p-starter-files", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [
+        "starter.operator",
+        "starter.viewer"
+      ],
+      "shows": "Its files"
+    },
+    {
+      "el": "**Its README**: what it does, a typical day, what it needs, what it sets up, its desk, what to connect, and undoing it.", "kind": "readme", "status": "new", "panel": "p-starter-readme", "source": "admin/src/console/panels/starters.mjs#readmeHtml", "golden": [
+        "starter.operator",
+        "starter.viewer"
+      ],
+      "shows": [
+        "A typical day",
+        "What to connect",
+        "Undoing it"
+      ]
+    },
+    {
+      "el": "**What it sets up**: each part, when it runs, its flow, its role and its cap per run, and its desk with its day hold.", "kind": "readme", "status": "new", "panel": "p-starter-parts", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [
+        "starter.operator",
+        "starter.viewer"
+      ],
+      "shows": [
+        "a pull request is opened or reopened",
+        "a desk, all day",
+        "its day hold"
+      ]
+    },
+    {
+      "el": "**Apply it**: where the work lives (a forge and a repository, a folder on this computer, or both), the parts to leave out and the optional ones to add, and a lower day cap. The preview shows a diff of each file: the triggers and desks, the project, its cap and the starter's files; a clash is refused before anything is written.", "kind": "readme", "status": "new", "panel": "p-starter-apply", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [
+        "starter.operator"
+      ],
+      "shows": [
+        "Folder on this computer",
+        "Leave out review",
+        "A lower day cap",
+        "Preview the starter"
+      ]
+    },
+    {
+      "el": "**Its files**: what the Confirm writes to `starters/<name>/`, by path and size.", "kind": "readme", "status": "new", "panel": "p-starter-files", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [
+        "starter.operator",
+        "starter.viewer"
+      ],
+      "shows": [
+        "written to starters/dev-team/",
+        "skills/review/SKILL.md"
+      ]
+    },
+    {
+      "el": "**Who sees what.** Operators apply. Viewers read the README, the parts and the files.", "kind": "readme", "status": "new", "panel": "p-starter-apply", "source": "admin/src/console/panels/starters.mjs#STARTERS_VIEWER_WORDS", "holds": "an operator applies", "golden": [
+        "starter.viewer"
+      ],
+      "shows": [
+        "A viewer reads the starters; an operator applies and undoes them."
+      ]
+    }
+  ]
+}
