@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeAllSync } from "./exit-line.mjs";
 import { configError } from "./outcome.mjs";
+import { subscriptionAuthStore, withoutSubscriptionEnv } from "./subscription-credentials.mjs";
 
 /**
  * The fleet chat (issue #1191, `REQ-FLEET-CHAT`, `INT-FLEET-CHAT-CHANNEL`): a resident that answers a person's messages
@@ -480,7 +481,7 @@ export function readFleetChatMode(env, { resident, frames, key }) {
  * The production pieces: the HarnessAgent factory over the pi harness and the just-bash sandbox, seeded with the
  * setup's docs (under /docs) and nothing else. Imported lazily, so a job's runner never loads the AI SDK.
  */
-export async function createHarnessAgentFactory({ model, modelsPath = null, fs = nodeFs }) {
+export async function createHarnessAgentFactory({ model, modelsPath = null, fs = nodeFs, subscription = null, env = process.env }) {
 	const [{ HarnessAgent }, { createPi }, ai] = await Promise.all([import("@ai-sdk/harness/agent"), import("@ai-sdk/harness-pi"), import("ai")]);
 	// The harness builds its own pi runtime from an agent dir, and pi writes its models cache (`models-store.json`) beside
 	// `models.json`: in a resident that folder is read-only (the image's, or the worker's copy mounted as a file), where
@@ -489,14 +490,37 @@ export async function createHarnessAgentFactory({ model, modelsPath = null, fs =
 	// and no settings.
 	const agentDir = fs.mkdtempSync(join(tmpdir(), "fleet-chat-pi-"));
 	if (modelsPath !== null && fs.existsSync(modelsPath)) fs.copyFileSync(modelsPath, join(agentDir, "models.json"));
+	// Issue #1245: in a resident that holds a ChatGPT or Claude subscription, the harness must not build a provider of
+	// its own from the subscription's token, which it does from any `OPENAI_API_KEY` it sees: the registration guard
+	// refused it and every turn failed, whatever model the chat used. Its auth environment is then this process's less
+	// the subscribed providers' variables. In that mode the harness reads nothing else and loads no models.json, so the
+	// copy's providers go in as registrations (a resident's are custom ones with their whole model lists; a models.json
+	// override layer has no registration form and stays out), the subscribed ones never. pi still asks that a provider
+	// has a key before a prompt, which a store answers for the subscribed ones with a stand-in. The token reaches each
+	// call as it reaches the runner's own (subscription-credentials.mjs), and the guard copies a Claude adapter's
+	// approved transport into each runtime the harness makes while this factory lives.
+	const subscribed = subscription?.providers ?? [];
+	const auth = subscribed.length > 0 ? withoutSubscriptionEnv(env, subscribed) : null;
+	const credentials = subscribed.length > 0 ? subscriptionAuthStore(subscribed) : null;
+	const providers = subscribed.length > 0 ? registrationsOf(join(agentDir, "models.json"), subscribed, fs) : null;
+	let unmirror = null;
+	try {
+		if (subscribed.length > 0) unmirror = subscription.mirrorCreated();
+	} catch (error) {
+		fs.rmSync(agentDir, { recursive: true, force: true });
+		throw error;
+	}
 	return {
 		agentDir,
 		/** The folder goes when the command ends: a resident's /tmp is in its RAM, and each segment makes one. */
-		dispose: () => fs.rmSync(agentDir, { recursive: true, force: true }),
+		dispose: () => {
+			unmirror?.();
+			fs.rmSync(agentDir, { recursive: true, force: true });
+		},
 		makeAgent: async ({ setup, tools }) =>
 			new HarnessAgent({
 				// The docs live in the sandbox's /docs, outside each session's own folder: readable, never writable.
-				harness: createPi({ agentDir, fileToolPathPolicy: { readableRoots: [CHAT_DOCS_DIR] } }),
+				harness: createPi({ agentDir, fileToolPathPolicy: { readableRoots: [CHAT_DOCS_DIR] }, ...(auth !== null && { auth, credentials }), ...(providers !== null && { providers }) }),
 				id: "fleet-chat",
 				model,
 				instructions: setup.instructions,
@@ -506,6 +530,23 @@ export async function createHarnessAgentFactory({ model, modelsPath = null, fs =
 			}),
 		tool: (spec, execute) => ai.tool({ description: spec.description, inputSchema: ai.jsonSchema(spec.input), execute }),
 	};
+}
+
+/** A models.json copy's providers as registrations, without the subscribed ones and without the override layer. */
+function registrationsOf(path, subscribed, fs) {
+	let providers = {};
+	try {
+		providers = fs.existsSync(path) ? (JSON.parse(fs.readFileSync(path, "utf8"))?.providers ?? {}) : {};
+	} catch {
+		providers = {};
+	}
+	const out = {};
+	for (const [id, entry] of Object.entries(providers)) {
+		if (subscribed.includes(id) || entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
+		const { modelOverrides: _overrides, ...rest } = entry;
+		out[id] = rest;
+	}
+	return out;
 }
 
 export async function createDocsSandbox(setup) {
@@ -520,14 +561,16 @@ export async function createDocsSandbox(setup) {
  * The `/fleet-chat` command as a pi extension factory: on dispatch it opens the frame channel, says `ready`, and reads
  * frames every `CHAT_POLL_MS` until the channel ends or breaks, then waits for the turn in flight. It returns only then,
  * which the runner reads as the command completing: a fleet chat whose worker went away has nothing to answer.
+ * `subscription` is `{ providers, mirrorCreated }` in a resident that holds a ChatGPT or Claude subscription (the
+ * subscribed provider ids and the registration guard's `mirrorCreated`), else null (#1245).
  */
-export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, modelsPath = null, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS, beatPath = null, beatMs = CHAT_BEAT_MS }) {
+export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, modelsPath = null, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS, beatPath = null, beatMs = CHAT_BEAT_MS, subscription = null }) {
 	const factory = (pi) => {
 		pi.registerCommand(FLEET_CHAT_COMMAND, {
 			description: "The fleet chat: answers a person's messages in the console (pi-dispatch).",
 			handler: async () => {
 				const recorder = createChatRecorder({ key, write });
-				const built = factories ?? (await createHarnessAgentFactory({ model, modelsPath, fs }));
+				const built = factories ?? (await createHarnessAgentFactory({ model, modelsPath, fs, subscription }));
 				// The resident's heartbeat (INT-RESIDENT-RUNTIME-CONTRACT): this command is the resident's own code, so it beats,
 				// or its worker would restart it every `missedAfterSeconds` for a chat that is only waiting for a message.
 				const beat = () => {

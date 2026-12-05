@@ -38,6 +38,7 @@ export function installSubscriptionRegistrationGuard({ ModelRuntime, entries }) 
 	const conflicts = new Set();
 	let sealed = false;
 	let sealedRuntime = null;
+	const unmirrors = new Set();
 	function validConfig(provider, config) { return typeof config?.streamSimple === "function" && config.streamSimple[marker] === expected.get(provider) && config.api === "anthropic-messages" && (config.baseUrl === undefined || config.baseUrl === "https://api.anthropic.com") && !["apiKey", "headers", "authHeader", "models", "refreshModels", "images", "classifiers"].some((key) => config[key] !== undefined); }
 	function refuse(provider) { conflicts.add(provider); throw new Error("auth-adapter-conflicting"); }
 	for (const name of ["registerProvider", "registerNativeProvider", "unregisterProvider"]) {
@@ -87,6 +88,37 @@ export function installSubscriptionRegistrationGuard({ ModelRuntime, entries }) 
 			if (!sealed || conflicts.has(provider) || !actual(sealedRuntime, provider)) return false;
 			return true;
 		},
-		uninstall() { for (const [name, original] of originals) if (ModelRuntime.prototype[name] === wrappers.get(name)) ModelRuntime.prototype[name] = original; },
+		/**
+		 * Issue #1245: a second pi runtime in this process (the fleet chat's harness builds one per conversation) gets the
+		 * approved adapter's transport, the very object the sealed runtime composed, and nothing else. Until the returned
+		 * function is called, each runtime `ModelRuntime.create` makes is given it as it is made; any later registration
+		 * there is refused as anywhere else. `openai` needs nothing: its check is that no runtime registers it at all.
+		 * Refused before the seal and after a conflict.
+		 */
+		mirrorCreated() {
+			if (!sealed || conflicts.size || [...expected.keys()].some((provider) => !actual(sealedRuntime, provider))) throw new Error("auth-adapter-conflicting");
+			const create = ModelRuntime.create;
+			if (typeof create !== "function") throw new Error("auth-adapter-unavailable");
+			const mirror = (runtime) => {
+				for (const provider of expected.keys()) {
+					if (provider === "openai") continue;
+					if (conflicts.size || !actual(sealedRuntime, provider)) throw new Error("auth-adapter-conflicting");
+					const config = sealedRuntime.getRegisteredProviderConfig(provider);
+					originals.get("registerProvider").call(runtime, provider, config);
+					if (!selected.has(runtime)) selected.set(runtime, new Map());
+					selected.get(runtime).set(provider, config.streamSimple);
+				}
+				return runtime;
+			};
+			const wrapper = async function (...args) { return mirror(await create.apply(this, args)); };
+			ModelRuntime.create = wrapper;
+			const unmirror = () => { unmirrors.delete(unmirror); if (ModelRuntime.create === wrapper) ModelRuntime.create = create; };
+			unmirrors.add(unmirror);
+			return unmirror;
+		},
+		uninstall() {
+			for (const unmirror of [...unmirrors]) unmirror();
+			for (const [name, original] of originals) if (ModelRuntime.prototype[name] === wrappers.get(name)) ModelRuntime.prototype[name] = original;
+		},
 	};
 }

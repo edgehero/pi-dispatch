@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { SMOKE_MODEL, fleetChatTurn } from "./fixtures/fleet-chat-smoke.mjs";
+import { SMOKE_CLAUDE_MODEL, SMOKE_CLAUDE_TOKEN, SMOKE_MODEL, SMOKE_SUBSCRIPTION_TOKEN, chatgptStandIn, fleetChatTurn, installSmokeSubscription, smokeClaudeAdapter } from "./fixtures/fleet-chat-smoke.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
 
@@ -69,6 +69,70 @@ test("a cap the next call would pass refuses it before the provider: the turn en
 	assert.deepEqual(out.stops, ["cost-cap"]);
 	const last = out.records.at(-1);
 	assert.ok(last.type === "fail" || (last.type === "done" && out.records.some((x) => x.type === "chunk" && x.payload.part.type === "error")), JSON.stringify(last));
+});
+
+test("in a resident that holds a ChatGPT subscription, a turn answers and the harness registers no provider of its own for openai, so the guard stays clear (#1245)", { skip, timeout: 60_000 }, async () => {
+	// Found on a real worker: the harness turned the subscription's OPENAI_API_KEY into a custom `openai` provider, the
+	// guard refused it, and every turn failed `auth-adapter-conflicting`, whatever model the chat itself used.
+	const subscription = installSmokeSubscription(pi);
+	let out;
+	try {
+		out = await fleetChatTurn({ pi, root: tempDir("fleet-chat-sub-"), subscription });
+		assert.equal(subscription.guard.admitted("openai"), true, "the subscription is still admitted after the turn");
+	} finally {
+		subscription.uninstall();
+	}
+	assert.deepEqual(out.errors, []);
+	const done = out.records.at(-1);
+	assert.equal(done?.type, "done", JSON.stringify(done));
+	assert.ok(done.payload.message.parts.some((p) => p.type === "text" && p.text === "One run is parked: gh-4f21."));
+	assert.equal(out.meter.usageSnapshot()?.models.find((m) => m.model === SMOKE_MODEL)?.calls, 3, "every call metered");
+});
+
+test("in a resident on a ChatGPT subscription, a turn on the ChatGPT model goes to the Responses route with the subscription's token as its bearer, metered (#1245)", { skip, timeout: 60_000 }, async () => {
+	const standIn = chatgptStandIn("One run is parked: gh-4f21.");
+	const subscription = installSmokeSubscription(pi);
+	const fetchBefore = globalThis.fetch;
+	globalThis.fetch = standIn.fetch;
+	let out;
+	try {
+		out = await fleetChatTurn({ pi, root: tempDir("fleet-chat-chatgpt-"), subscription, model: "openai/gpt-5.4-mini" });
+		assert.equal(subscription.guard.admitted("openai"), true);
+	} finally {
+		globalThis.fetch = fetchBefore;
+		subscription.uninstall();
+	}
+	assert.deepEqual(out.errors, []);
+	const done = out.records.at(-1);
+	assert.equal(done?.type, "done", JSON.stringify(done));
+	assert.ok(done.payload.message.parts.some((p) => p.type === "text" && p.text === "One run is parked: gh-4f21."), JSON.stringify(done.payload.message.parts));
+	assert.ok(standIn.seen.length >= 1, "the Responses route was asked");
+	for (const req of standIn.seen) assert.deepEqual(req, { model: "gpt-5.4-mini", bearer: `Bearer ${SMOKE_SUBSCRIPTION_TOKEN}` });
+	assert.equal(out.seen.length, 0, "nothing reached the stand-in");
+	assert.equal(out.meter.usageSnapshot()?.models.find((m) => m.model === "gpt-5.4-mini")?.calls, standIn.seen.length, "every call metered");
+});
+
+test("in a resident on a Claude subscription, a turn on the Claude model runs through the approved adapter with the subscription's token, metered; a runtime made after the chat ends gets no copy (#1245)", { skip, timeout: 60_000 }, async () => {
+	const adapter = await smokeClaudeAdapter("One run is parked: gh-4f21.");
+	const subscription = installSmokeSubscription(pi, { adapter });
+	let out;
+	try {
+		out = await fleetChatTurn({ pi, root: tempDir("fleet-chat-claude-"), subscription, model: `anthropic/${SMOKE_CLAUDE_MODEL}` });
+		assert.equal(subscription.guard.admitted("anthropic"), true, "the subscription is still admitted after the turn");
+		const later = await pi.ModelRuntime.create({ modelsPath: null, allowModelNetwork: false, credentials: { async read() {}, async list() { return []; }, async modify() {}, async delete() {} } });
+		const model = later.getModels("anthropic").find((m) => m.id === SMOKE_CLAUDE_MODEL);
+		assert.throws(() => later.streamSimple(model, { messages: [] }, {}), /auth-adapter-conflicting/, "the copies end with the chat's harness");
+	} finally {
+		subscription.uninstall();
+	}
+	assert.deepEqual(out.errors, []);
+	const done = out.records.at(-1);
+	assert.equal(done?.type, "done", JSON.stringify(done));
+	assert.ok(done.payload.message.parts.some((p) => p.type === "text" && p.text === "One run is parked: gh-4f21."), JSON.stringify(done.payload.message.parts));
+	assert.ok(adapter.calls.length >= 1, "the adapter answered");
+	for (const call of adapter.calls) assert.deepEqual(call, { model: SMOKE_CLAUDE_MODEL, apiKey: SMOKE_CLAUDE_TOKEN });
+	assert.equal(out.seen.length, 0, "nothing reached the stand-in");
+	assert.equal(out.meter.usageSnapshot()?.models.find((m) => m.model === SMOKE_CLAUDE_MODEL)?.calls, adapter.calls.length, "every call metered");
 });
 
 test("the image declares fleetChat, and verify-image.sh proves it with the baked runner's own turn, offline (#1191)", () => {

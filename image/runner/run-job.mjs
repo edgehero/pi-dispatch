@@ -696,6 +696,9 @@ async function main() {
 				modelsPath,
 				beatPath: resident.heartbeat,
 				log,
+				// Issue #1245: a resident on a ChatGPT or Claude subscription. The handler asks the guard for its copies once
+				// the runtime has sealed it, which it has before the command runs.
+				subscription: subscriptionRegistration ? { providers: subscriptionEntries.map((row) => row.provider), mirrorCreated: () => subscriptionRegistration.mirrorCreated() } : null,
 			})
 		: null;
 	// Issue #1193: a starter's desk, built in for every other resident: its pi-durable turn on this runtime, which the
