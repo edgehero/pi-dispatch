@@ -96,7 +96,8 @@ test("a pooled continuation whose asker's pool and flow both changed is named on
 });
 
 /** A store's `openIds` and `readMany` over `records`, the index holding `total`. */
-const indexOf = (records, total = records.length) => ({ async zrevrange(_key, start, stop) { return records.slice(start, stop + 1).map((r) => r.id); }, async zcard() { return total; }, async mget(...keys) { return keys.map((key) => JSON.stringify(records.find((r) => key.endsWith(r.id)) ?? null)); }, async get() { return null; } });
+// The skills' open index holds `records`; the residents' own index (issue #1166) none.
+const indexOf = (records, total = records.length) => ({ async zrevrange(key, start, stop) { return key.endsWith("open:resident") ? [] : records.slice(start, stop + 1).map((r) => r.id); }, async zcard(key) { return key.endsWith("open:resident") ? 0 : total; }, async mget(...keys) { return keys.map((key) => JSON.stringify(records.find((r) => key.endsWith(r.id)) ?? null)); }, async get() { return null; } });
 const stored = (n, over = {}) => ({ version: 1, id: String(n).padStart(64, "0"), state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: n }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: `gh-ask-${n}`, askedAt: AT, expiresAt: AT + 1, runs: [], text: "Q?", triggerIndex: 0, configDigest: LIVE_DIGEST, continueJobJson: "{}", ...over });
 
 test("the open questions a digest covers are counted by trigger and digest, a cut index is a floor, and a read that fails is never a count of none", async () => {

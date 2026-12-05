@@ -31,7 +31,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { html } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
-import { NEXT_REFRESH_TEXT, ageText, canAct, timeHtml, unreadText } from "./common.mjs";
+import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, residentQuestionHref, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -865,25 +865,32 @@ function answerWords(q) {
  * state, who answered what and when (an operator's), and the answer forms while it is open on a console that takes
  * changes. A viewer reads the cue's words, the state and the times.
  */
-function pageQuestion(q, view, i) {
+function pageQuestion(q, view, i, wholeWords = false) {
   const operator = view.role === "operator";
   const about = operator && typeof q.item === "string" ? html` <span class="lp-about">about ${itemHtml(q.item, view, residentItemLinked(localOf(view)?.reads ?? null, q.item))}</span>` : null;
   const head = html`<p class="lp-q__h">${ui.chip(q.cueWords ?? "Awaiting input", { status: "parked", icon: "parked" })}${about}</p>`;
-  const text = operator && typeof q.question === "string" ? html`<p class="lp-q__t">${q.question}</p>` : null;
+  // Issue #1166: its words whole while the panel's budget lasts (`wholeWords`) or where the page's query names it
+  // (`?question=<id>`), else cut at `RESIDENT_WORDS_SHOWN` with a link to that.
+  const name = typeof view.query?.name === "string" ? view.query.name : null;
+  const shown = residentWordsOf(q.question, { whole: wholeWords || q.id === view.query?.question });
+  const whole = shown.cut && name !== null && /^[a-f0-9]{64}$/.test(q.id ?? "") ? html` <a class="link" href="${residentQuestionHref(name, q.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
+  const text = operator && typeof q.question === "string" ? html`<p class="lp-q__t">${shown.text}${whole}</p>` : null;
   const said = `${q.stateText.charAt(0).toUpperCase()}${q.stateText.slice(1)}`;
   // Who answered what and when, an operator's; anyone else reads when, beside the state's own words.
   const state = operator && q.answer
     ? html`<p class="lp-q__s">${said}: <b>${answerWords(q)}</b>, by ${q.answer.by ?? "a person"}${Number.isFinite(q.answer.at) ? html` at ${timeHtml(q.answer.at)}` : null}.</p>`
     : html`<p class="lp-q__s">${said}${!operator && Number.isFinite(q.answeredAt) ? html`, answered at ${timeHtml(q.answeredAt)}` : null}.</p>`;
   const forms = canAct(view) && q.state === "open" && Number.isSafeInteger(q.generation) ? ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, ...(q.options === "choice" ? { choices: list(q.choices).map((c) => ({ key: c.key, label: c.label })) } : {}), id: `lp-question-${i + 1}`, hint: "Nothing is sent until you confirm. The answer starts no run and spends nothing." }) : null;
-  return html`<div class="lp-q${q.state === "open" ? "" : " lp-q--done"}">${head}${text}${state}${forms}</div>`;
+  const cls = `lp-q${q.state === "open" ? "" : " lp-q--done"}`;
+  return /^[a-f0-9]{64}$/.test(q.id ?? "") ? html`<div class="${cls}" id="lp-q-${q.id.slice(0, 12)}">${head}${text}${state}${forms}</div>` : html`<div class="${cls}">${head}${text}${state}${forms}</div>`;
 }
 
 /** Its questions, under "Waiting on you" with the count still open. */
 function pageQuestions(questions, view) {
   if (questions.length === 0) return null;
   const open = questions.filter((q) => q.state === "open").length;
-  return html`<div class="lp-qs"><h3 class="lp-h">${open > 0 ? "Waiting on you" : "Its questions"} <span class="lp-count">${String(open > 0 ? open : questions.length)}</span></h3>${questions.map((q, i) => pageQuestion(q, view, i))}</div>`;
+  const whole = view.role === "operator" ? residentWordsWhole(questions.map((q) => (typeof q.question === "string" ? q.question : null))) : new Set();
+  return html`<div class="lp-qs"><h3 class="lp-h">${open > 0 ? "Waiting on you" : "Its questions"} <span class="lp-count">${String(open > 0 ? open : questions.length)}</span></h3>${questions.map((q, i) => pageQuestion(q, view, i, whole.has(i)))}</div>`;
 }
 
 /** An agent's page reads the head's counts and times (`agentResidents`' page), never the resident's words. */

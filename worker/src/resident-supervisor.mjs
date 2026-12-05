@@ -406,7 +406,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			// at least hourly on an unchanged page, so a block whose record's life ended asks again.
 			if (asks && questions !== null && (slot.questionsSynced !== sha || now() - slot.questionsSyncedAt >= RESIDENT_QUESTIONS_RESYNC_MS) && held(slot)) {
 				const synced = await questions.sync({ name: slot.name, lease: slot.lease, worker: workerName, questions: residentPageQuestions(judged.page) });
-				if (synced?.fenced !== true && synced?.failed === 0) {
+				// A sync the hourly open bound stopped (`limited`) is not done: the next read asks the rest once the window lets it.
+				if (synced?.fenced !== true && synced?.failed === 0 && !synced.limited) {
 					slot.questionsSynced = sha;
 					slot.questionsSyncedAt = now();
 				} else if (synced?.failed) log("resident_questions_unsynced", { name: slot.name, code: typeof synced.failed === "string" ? synced.failed : "partial" });
@@ -438,10 +439,10 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	 * Issue #1166: the answers a person gave this resident's questions, into its `/inbox` and claimed, behind the fence
 	 * (`questions.deliver`, which asks `held` again before each file). Never a throw.
 	 */
-	const deliverAnswers = async (slot) => {
+	const deliverAnswers = async (slot, { force = false } = {}) => {
 		if (questions === null || slot.entry?.pages?.questions !== true || !held(slot)) return;
 		try {
-			await questions.deliver({ name: slot.name, lease: slot.lease, held: () => held(slot) });
+			await questions.deliver({ name: slot.name, lease: slot.lease, held: () => held(slot), force });
 		} catch (err) {
 			log("resident_answers_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 		}
@@ -999,8 +1000,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			return refuse(slot, "residents-dir-unwritable", t);
 		}
 		// Issue #1166: the answers that waited while it was stopped, in its /inbox before its container starts. Free, so
-		// before anything that reserves; a refused start later leaves them there for the next.
-		await deliverAnswers(slot);
+		// before anything that reserves; a refused start later leaves them there for the next. Read whole, whatever the
+		// resident's `v` says (`force`).
+		await deliverAnswers(slot, { force: true });
 		// The model side: keys, models file and the reservation, before anything is made for the container.
 		if (!held(slot)) return;
 		let money = entry.side === "model" ? await prepareMoney(slot, entry, t) : null;

@@ -1278,3 +1278,50 @@ export {
   fromSnapshot, costText, capMicrosOf, beatCell, blessedText, outcomeText, bannerCut,
   parkedAnswerForm
 };
+
+/**
+ * Issue #1166: what a panel draws of residents' questions' words, on Parked and on a resident's page. A question may hold
+ * 4,000 characters, and escaping can make each six bytes (`&quot;`), so a panel that drew every one whole outgrew the
+ * live stream's buffer (`LIVE_DEFAULTS.maxBufferBytes`) and was cut and sent again for ever. So a panel draws each
+ * question's words whole while they fit what is left of `RESIDENT_WORDS_BUDGET` (escaped bytes, in the order it draws
+ * them: about 30 questions of 1,200 characters take a quarter of it), and the rest cut at `RESIDENT_WORDS_SHOWN`
+ * characters with a link to read them whole on the resident's page (`?question=<id>`). A test pins each panel's worst
+ * case well under the buffer.
+ */
+export const RESIDENT_WORDS_BUDGET = 128 * 1024;
+export const RESIDENT_WORDS_SHOWN = 300;
+
+/** The bytes a text takes once escaped, as a panel draws it. */
+const escapedBytes = (text) => Buffer.byteLength(String(html`${text}`));
+
+/**
+ * Of `texts`, in the order a panel draws them, the indexes it draws whole: each in turn whose escaped words still fit
+ * what is left of `RESIDENT_WORDS_BUDGET`. Every other is cut (`residentWordsOf`).
+ */
+export function residentWordsWhole(texts) {
+  let left = RESIDENT_WORDS_BUDGET;
+  const whole = new Set();
+  (Array.isArray(texts) ? texts : []).forEach((text, i) => {
+    if (typeof text !== "string") return;
+    const size = escapedBytes(text);
+    if (size <= left) {
+      whole.add(i);
+      left -= size;
+    }
+  });
+  return whole;
+}
+
+/** A resident's question's words as a panel draws them: `{ text, cut }`, cut at `RESIDENT_WORDS_SHOWN` unless `whole`. */
+export function residentWordsOf(text, { whole = false } = {}) {
+  if (typeof text !== "string") return { text: "", cut: false };
+  const chars = [...text];
+  if (whole || chars.length <= RESIDENT_WORDS_SHOWN) return { text, cut: false };
+  return { text: `${chars.slice(0, RESIDENT_WORDS_SHOWN).join("").trimEnd()}…`, cut: true };
+}
+
+/** After a resident's question's words cut at `RESIDENT_WORDS_SHOWN`, the link to read them whole. */
+export const RESIDENT_WORDS_WHOLE = "Read all of it on its page";
+
+/** Where a resident's question is read whole: its page, with that question drawn in full. */
+export const residentQuestionHref = (name, id) => `/fleet/resident?${new URLSearchParams({ name, question: id })}#lp-q-${id.slice(0, 12)}`;

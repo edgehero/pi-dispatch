@@ -2902,6 +2902,15 @@ adversarial passes did.
   record, a log or a console (only the record's id, a digest), so a model cannot write words onto a surface through it.
 - **What closes it**: keys declared by the trigger (`run.questionKeys`), refused at the runner when outside the list, or a
   decision that the cap is enough.
+- **AMENDED 2026-12-05 (#1166), a resident's keys**: a resident's question keys are chosen by its own code (often a
+  model) on its living page, so the same risk holds there, and three questions a page kept it small until the cap rose
+  to 50. The cap alone no longer bounds it: a page that names 50 new keys on every minute's read would make 50 records a
+  minute, each kept 32 days once dropped (about 114 GB per resident at steady state with the longest text, measured in
+  review at a cap of 200). Bounded now by four things together: at most 50 open (`QUESTION_CAP_PER_RESIDENT`), at most
+  100 opened an hour (`QUESTION_RESIDENT_OPENS_MAX`, refused `question-rate` before anything is written), a question
+  that ended unanswered as its block left kept a day (`QUESTION_RESIDENT_DROPPED_TTL_MS`), and no scan of the
+  resident's records below its cap; so at most about 2,400 dropped records per resident at any time (about 30 MB at the
+  longest text). As for a skill, a key never reaches a run record, a log or a viewer's console. Still ACCEPTED RISK.
 - **Traces**: `REQ-QUESTION-LIFECYCLE`, `INT-QUESTION-STATE-CONTRACT`.
 
 ## OQ-062: Resident services: residuals
@@ -3045,6 +3054,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1166, the question cap) | **`OQ-061` AMENDED**, a dated bullet "a resident's keys": its claim that the cap bounds model-chosen keys did not hold for a resident once its cap rose from three, since a page that names new keys on every read made records faster than they expired; bounded now by its cap of 50 open, 100 opened an hour, a day's keep of one that ended unanswered as its block left, and no scan below the cap. Status UNCHANGED, ACCEPTED RISK. UNCHANGED, checked: `OQ-059`, `OQ-060` (a skill's questions as they were), `OQ-062` (a resident's residuals: none of them is about its questions). **Code evidence**: worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_DROPPED_TTL_MS. |
 | 2026-12-05 (#789) | **`OQ-056` AMENDED**, a pointer: workflow mode answers the lifetime part for dispatchers; still open. **`OQ-057` AMENDED**, a pointer: a step gains no authority; still open. |
 | 2026-12-05 (#1193, the desk) | **`OQ-062` AMENDED**, NEW bullet "A starter's desk": the residual of pi-durable itself. |
 | 2026-12-05 (#834, merging for real) | **`OQ-057` REWORDED**: "stays unchanged regardless" now says what still holds after #834's exception: dispatchers get no merge power, and no dispatcher can write or widen a merge grant. Its question is otherwise unchanged. |

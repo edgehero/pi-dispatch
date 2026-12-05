@@ -442,10 +442,10 @@ export function residentPageState(row, { now } = {}) {
  * A resident's full page from Valkey, for its own page (issue #1164): the worker's reader with the page itself
  * (`readResidentPage`, judged again by this release's rules), or `{ unreadable }`. Never for an agent's load.
  */
-export async function readResidentLivingPage(redis, name, { boundMs = RESIDENTS_COMMAND_MS, read = readResidentPage } = {}) {
+export async function readResidentLivingPage(redis, name, { boundMs = RESIDENTS_COMMAND_MS, read = readResidentPage, known = null } = {}) {
   if (!redis || residentNameProblem(name) !== null) return { unreadable: "unavailable" };
   try {
-    return await read(redis, name, { full: true, boundMs });
+    return await read(redis, name, { full: true, boundMs, ...(known !== null ? { known } : {}) });
   } catch (error) {
     return { unreadable: codeOf(error) };
   }
