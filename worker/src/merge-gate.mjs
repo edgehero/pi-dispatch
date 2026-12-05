@@ -21,7 +21,7 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { issueBranch, scheduleBranch } from "./branch.mjs";
-import { strictestRequirements } from "./merge-gate-reads.mjs";
+import { branchWord, githubGateAdapter } from "./merge-gate-forges.mjs";
 import { changeFloor, mergeGrantDigest, pathAllowed } from "./merge-grant.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
@@ -84,6 +84,8 @@ export function gateSubjectOf(job, record) {
 	};
 }
 
+export { branchWord };
+
 /** The branch the subject's run pushed to: a schedule's own, or its issue's. */
 export const branchOfSubject = (subject) => (subject.type === "cron" ? scheduleBranch(subject.trigger.id) : issueBranch(subject.target.number));
 
@@ -119,8 +121,12 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, stopped = () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, now = () => Date.now(), log = () => {} }) {
 	const entriesNow = () => parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers;
+	// Issue #1231: one adapter per forge (merge-gate-forges.mjs). Without a map, the top-level reads, merge identity and
+	// merging function are GitHub's, as they were before there was a second forge.
+	const adapters = forges ?? { github: githubGateAdapter({ reads, read, mergeAccess, merge, selfId }) };
+	const adapterOf = (subject) => (Object.hasOwn(adapters, subject?.kind ?? "") ? adapters[subject.kind] : null);
 
 	/** After a run's record is written: queue its gate when the trigger in the file grants that run. Never throws. */
 	async function afterRun({ job, record }) {
@@ -150,8 +156,10 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 	/** The tip of the branch the subject's run pushed to, or null when it cannot be read. Never throws. */
 	async function pushedTipOf(subject) {
 		try {
-			const { request } = await reads(subject.repo);
-			return await read.branchTipOf({ request, repo: subject.repo, branch: branchOfSubject(subject) });
+			const f = adapterOf(subject);
+			if (f === null) return null;
+			const { request } = await f.reads(subject.repo);
+			return await f.read.branchTipOf({ request, repo: subject.repo, branch: branchOfSubject(subject) });
 		} catch (error) {
 			log("merge_gate_pin_unread", { code: error?.code ?? error?.status ?? null });
 			return null;
@@ -172,33 +180,36 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		const { entry, grant } = found;
 		facts.grant = "held";
 		const digest = mergeGrantDigest(entry);
-		const { request, token } = await reads(subject.repo);
+		// Issue #1231: the subject's forge answers every read; a forge this build has no adapter for is never judged.
+		const f = adapterOf(subject);
+		if (f === null) return finish(subject, { at, digest, mode: grant.mode, facts: { ...facts, forge: "unknown" }, reason: "unknown" });
+		const { request, token } = await f.reads(subject.repo);
 		// Issue #1228: the stop, read once per look before anything is spent; unreadable is unknown, never clear.
 		const stopNow = await stoppedOrNull();
 		const stop = stopNow === null ? "unknown" : stopNow ? "set" : "clear";
 		// A merge asked of GitHub on an earlier look whose answer was never recorded (a crash, a store write that failed):
 		// GitHub's own state of that pull request says what happened, and nothing is asked of it again.
 		if (current?.outcome === "waiting" && current?.facts?.merge === "attempted" && Number.isSafeInteger(current.pullRequest)) {
-			const state = await read.pullRequestStateOf({ request, repo: subject.repo, number: current.pullRequest });
+			const state = await f.read.pullRequestStateOf({ request, repo: subject.repo, number: current.pullRequest });
 			const merged = state !== null && state.merged === true && state.head === current.head;
 			return finish(subject, { at, digest, mode: grant.mode, head: current.head ?? null, pullRequest: current.pullRequest, facts: { ...current.facts, merge: merged ? "merged" : "unknown" }, reason: merged ? null : "unknown", merged, mergeCommit: merged ? state.mergeCommit : null });
 		}
 		const reasons = [];
 		const unknown = () => reasons.push("unknown");
 		if (subject.type !== "cron") {
-			const can = await read.issueAuthorCanWrite({ request, repo: subject.repo, number: subject.target.number });
+			const can = await f.read.issueAuthorCanWrite({ request, repo: subject.repo, number: subject.target.number });
 			facts.author = can === null ? "unknown" : can ? "writer" : "not-writer";
 			if (can === false) reasons.push("author-not-writer"); else if (can === null) unknown();
 		} else facts.author = "file";
 		facts.clean = subject.clean === true ? "clean" : subject.clean === false ? "not-clean" : "unknown";
 		if (subject.clean === false) reasons.push("job-not-clean"); else if (subject.clean !== true) unknown();
 		const branch = branchOfSubject(subject);
-		const defaultBranch = await read.defaultBranchOf({ request, repo: subject.repo });
-		const pr = await read.findJobPullRequest({ request, repo: subject.repo, branch });
+		const defaultBranch = await f.read.defaultBranchOf({ request, repo: subject.repo });
+		const pr = await f.read.findJobPullRequest({ request, repo: subject.repo, branch });
 		let head = null;
 		if (pr === null) { facts.pullRequest = "none"; reasons.push("no-pull-request"); }
 		else if (pr.ambiguous || defaultBranch === null) { facts.pullRequest = "unknown"; unknown(); }
-		else if (pr.authorId !== selfId() || pr.base !== defaultBranch) { facts.pullRequest = "not-job"; reasons.push("not-job-pull-request"); }
+		else if (pr.authorId !== f.selfId() || pr.base !== defaultBranch) { facts.pullRequest = "not-job"; reasons.push("not-job-pull-request"); }
 		else { facts.pullRequest = "job"; head = pr.head; }
 		// The head is pinned at the first look, queued as the run ended: a later push (another run on the branch, a person)
 		// is never judged as this run's work, and leaves it `head-moved`.
@@ -208,20 +219,18 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		if (grant.mode === "merge" && facts.pin !== "push") unknown();
 		if (head !== null && pr.draft === true) reasons.push("draft");
 		const next = { ...subject, ...(head !== null && { head }) };
-		let requirements = null;
-		if (defaultBranch !== null) requirements = await read.branchRequirementsOf({ request, repo: subject.repo, branch: defaultBranch });
-		// Merging for real (issue #834): the merge identity, and a branch that requires what merging under a grant stands on
-		// (an approving review, which only that identity gives; stale approvals dismissed; checks it names), read with the
-		// identity's Administration read where a classic rule holds it. Before the review, so nothing is spent where the
-		// deployment could not merge. Shadow records the branch and decides nothing with it.
+		// Merging for real (issue #834): the merge identity, and a branch that holds what merging there stands on, as the
+		// forge's adapter reads it (on GitHub an approving review only that identity gives, stale approvals dismissed, the
+		// checks it names, no code owner's review; a classic rule read with the identity's Administration read). Before the
+		// review, so nothing is spent where the deployment could not merge. Shadow records the branch and decides nothing.
 		let access = null;
 		if (grant.mode === "merge") {
-			access = await mergeAccess(subject.repo);
+			access = await f.mergeAccess(subject.repo);
 			facts.identity = access === null ? "missing" : "held";
 			if (access === null) reasons.push("merge-identity-missing");
-			else if (defaultBranch !== null) requirements = strictestRequirements(requirements, await read.classicProtectionOf({ request: access.request, repo: subject.repo, branch: defaultBranch }));
 		}
-		facts.branch = branchWord(requirements);
+		const readiness = defaultBranch === null ? { word: "unknown", requiredChecks: null } : await f.readiness({ request, access, repo: subject.repo, branch: defaultBranch });
+		facts.branch = readiness.word;
 		if (access !== null) {
 			if (facts.branch === "unknown") unknown();
 			else if (facts.branch !== "ready") reasons.push("branch-not-ready");
@@ -230,9 +239,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 			// The files of one head are read once: a look while the checks run reuses the judgement it carries.
 			let judged = subject.judged?.head === head ? subject.judged : null;
 			if (judged === null) {
-				const base = await read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head });
+				const base = await f.read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head });
 				if (base === null) judged = { head, facts: { state: "unknown" }, reason: "unknown" };
-				else judged = { head, base, ...judgeFiles(await read.readChangeSet({ repo: subject.repo, base, head, token }), grant) };
+				else judged = { head, base, ...judgeFiles(await f.read.readChangeSet({ repo: subject.repo, base, head, token }), grant) };
 			}
 			next.judged = judged;
 			facts.files = judged.facts;
@@ -257,13 +266,13 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 					return { outcome: "waiting", step, review: "requested" };
 				}
 			}
-			const required = requirements?.checks ?? null;
-			const checks = await read.checksStateOf({ request, repo: subject.repo, sha: head, required });
+			const required = readiness.requiredChecks;
+			const checks = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required });
 			let state = checks.state;
 			// Merge mode counts every check reported on the head, required or not: a failing scan the branch does not
 			// require still stops a merge, and one still running is waited for.
 			if (grant.mode === "merge" && required !== null && state !== "failed" && state !== "unreadable") {
-				const every = await read.checksStateOf({ request, repo: subject.repo, sha: head, required: null });
+				const every = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required: null });
 				if (every.state === "failed" || every.state === "unreadable") state = every.state;
 				else if (every.state === "pending" && state === "passed") state = "pending";
 			}
@@ -299,7 +308,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		if (reasons.length === 0 && reason === null && grant.mode === "merge") {
 			await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts: { ...facts, merge: "attempted" } } });
 			// The stop is read once more inside, right before the approval: any answer but "not stopped" stops it there.
-			const merged = await merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: async () => (await stoppedOrNull()) !== false });
+			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: async () => (await stoppedOrNull()) !== false });
 			if (merged?.merged === true) {
 				facts.merge = "merged";
 				return finish(subject, { at, digest, mode: grant.mode, head, pullRequest: pr.number, facts, reason: null, merged: true, mergeCommit: merged.mergeCommit });
@@ -353,8 +362,10 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 
 	/** A person's verdict on a decided run, read back from the forge. Never throws for a read the forge refused. */
 	async function agreement(subject) {
-		const { request } = await reads(subject.repo);
-		const state = await read.pullRequestStateOf({ request, repo: subject.repo, number: subject.pullRequest });
+		const f = adapterOf(subject);
+		if (f === null) return { read: false };
+		const { request } = await f.reads(subject.repo);
+		const state = await f.read.pullRequestStateOf({ request, repo: subject.repo, number: subject.pullRequest });
 		if (state === null) return { read: false };
 		// A pull request merged at another head than the one judged (a later run pushed on) is no verdict on this decision.
 		const person = state.merged && typeof subject.head === "string" && state.head !== null && state.head !== subject.head ? "moved" : state.merged ? "merged" : state.closed ? "closed" : "open";
@@ -366,15 +377,6 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 }
 
 /** What the default branch requires, as one word: `ready`, `no-review`, `stale-kept`, `no-checks` or `unknown`. */
-export function branchWord(requirements) {
-	if (requirements === null || requirements === undefined || requirements.approvals === null) return "unknown";
-	if (requirements.approvals < 1) return "no-review";
-	if (requirements.dismissStale !== true) return "stale-kept";
-	if (!Array.isArray(requirements.checks) || requirements.checks.length === 0) return "no-checks";
-	// A code owner's review is one the merge identity cannot give: every merge would be refused after its approval.
-	if (requirements.codeOwners === true) return "code-owners";
-	return "ready";
-}
 
 /** The files condition: the first floor word, then a path off the grant's paths, then the limits. Counts only, never a path. */
 export function judgeFiles({ changes, lines, binary = 0 }, grant) {

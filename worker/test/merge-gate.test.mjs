@@ -746,3 +746,53 @@ test("the stop: set, nothing merges and no review is bought; unreadable, the run
 	// afterRun queues whatever the stop says: the look records it, so a run that ends while merging is stopped has its decision.
 	for (const stoppedNow of [async () => true, async () => { throw new Error("down"); }]) assert.equal((await harness({ stopped: stoppedNow }).gate.afterRun({ job: cronJob, record: record() })).queued, true);
 });
+
+// -- forge adapters (issue #1231) ----------------------------------------------------------------------------------------
+
+test("the gate asks the subject's forge's adapter for every read, and never judges a forge it has no adapter for", async () => {
+	const { githubGateAdapter, branchWord: forgesBranchWord } = await import("../src/merge-gate-forges.mjs");
+	assert.equal(forgesBranchWord, branchWord, "one readiness word, re-exported where its callers read it");
+	const asked = [];
+	const base = harness();
+	const trace = (name, fn) => async (...args) => (asked.push(name), fn(...args));
+	const read = {
+		issueAuthorCanWrite: trace("author", async () => true),
+		defaultBranchOf: trace("default", async () => "main"),
+		findJobPullRequest: trace("pr", async () => ({ number: 5, head: SHA, base: "main", authorId: 42, draft: false })),
+		branchRequirementsOf: trace("rules", async () => ({ approvals: 1, dismissStale: true, lastPush: false, checks: ["test"] })),
+		classicProtectionOf: trace("classic", async () => ({ approvals: 0, dismissStale: false, lastPush: false, checks: null })),
+		mergeBaseOf: trace("base", async () => BASE),
+		readChangeSet: trace("files", async () => ({ changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 })),
+		checksStateOf: trace("checks", async () => ({ state: "passed", names: ["test"] })),
+		pullRequestStateOf: trace("state", async () => ({ merged: false, closed: false, head: SHA })),
+		branchTipOf: trace("tip", async () => SHA),
+	};
+	const github = githubGateAdapter({ reads: async () => ({ request: async () => { throw new Error("faked"); }, token: "t" }), read, selfId: () => 42 });
+	const dir = tempDir("pi-merge-gate-forges-");
+	const triggersPath = join(dir, "triggers.json");
+	writeFileSync(triggersPath, fileOf([CRON]));
+	const recorded = [];
+	const gate = makeMergeGate({
+		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
+		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		enqueue: async () => {}, forges: { github },
+	});
+	assert.deepEqual(await gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" }), { outcome: "would-merge", reason: null });
+	assert.deepEqual(asked.sort(), ["base", "checks", "default", "files", "pr", "rules"], "shadow on GitHub: its reads, no classic rule without the merge identity");
+	asked.length = 0;
+	// Another forge's subject is never read through GitHub's adapter.
+	assert.deepEqual(await gate.agreement({ ...gateSubjectOf(cronJob, record()), kind: "forgejo", pullRequest: 5 }), { read: false });
+	assert.deepEqual(asked, [], "GitHub's reads are GitHub's subjects' alone");
+	// A gate built without the subject's forge never judges it, and asks nothing.
+	const bare = makeMergeGate({
+		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
+		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		enqueue: async () => {}, forges: {},
+	});
+	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };
+	assert.deepEqual(await bare.check(subject), { outcome: "left", reason: "unknown" });
+	assert.equal(recorded.at(-1).decision.facts.forge, "unknown");
+	assert.deepEqual(asked, [], "a forge with no adapter is asked nothing");
+	assert.deepEqual(await bare.agreement({ ...subject, pullRequest: 5 }), { read: false });
+	assert.equal(base.gate !== undefined, true);
+});

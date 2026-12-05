@@ -51,6 +51,12 @@ const PLANTED = [
 	'{ event: "APPROVE" }',
 	'{"event":"APPROVE"}',
 	"event=APPROVE",
+	// Issue #1231: the other forges' approve and merge calls.
+	"POST /projects/1/merge_requests/2/approve",
+	"{ completionOptions: { mergeStrategy: \"squash\" } }",
+	"{ head_commit_id: head }",
+	'{ "vote": 10 }',
+	"{ vote: 10 }",
 ];
 // Reading a pull request's reviews is the receiver's job (the poller's review feed, issue #66), so this one is refused
 // only where the pi bump runs.

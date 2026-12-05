@@ -60,7 +60,8 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	assert.match(start, /if \(config\.mergeIdentity === null \|\| config\.github\?\.source !== "app"\) return null;/, "a person's token opened the pull request: no merge");
 	assert.match(start, /mergeAuth\.mintToken\(\{ kind: "github", repo, permissions: \{ contents: "write", pull_requests: "write", administration: "read", metadata: "read" \} \}\)/);
 	assert.match(start, /catch \(error\) \{ if \(error\?\.piDispatchConfig === true\) return null; throw error; \}/, "an App not installed there is no access; anything else retries the step");
-	assert.match(start, /\n\t\tmerge: mergeGrantedPullRequest,\n/);
+	assert.match(start, /\n\t+merge: mergeGrantedPullRequest,\n/);
+	assert.match(start, /forges: \{\n\t+github: githubGateAdapter\(\{/, "GitHub's adapter carries the one merging file (issue #1231)");
 	assert.match(start, /mergeIdentity: loadMergeIdentity\(env, fileExists\)|config\.mergeIdentity/);
 	const config = readFileSync(new URL("../src/config.mjs", import.meta.url), "utf8");
 	assert.match(config, /mergeIdentity: loadMergeIdentity\(env, fileExists\),/, "loaded at boot, so a broken identity refuses the worker's start");
