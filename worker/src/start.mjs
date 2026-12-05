@@ -45,6 +45,8 @@ import { existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs"
 import { lookup as dnsLookup } from "node:dns/promises";
 import { homedir, networkInterfaces, release as osRelease, userInfo } from "node:os";
 import { dirname, basename, join } from "node:path";
+import { CONTAINER_GLOBAL_PI_DIR } from "./container-spec.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { configError, ensureJobsDir, ensureResidentsDir, ensureSandboxDir, ensureUnderAccountRoot, loadConfig } from "./config.mjs";
 import { passwdNameFrom, probeTcpAddress, readSubuidRanges, resolveWorkerValkey } from "./podman-stack.mjs";
 import { valkeyClientContext } from "./valkey-endpoint.mjs";
@@ -3565,6 +3567,17 @@ export async function startWorker(
 	// the venue's own job-user and cgroup decisions, the ones its jobs run under: a resident's container is never given
 	// a uid or a parent a job on that venue would not get.
 	const residentImageReason = (pre) => (pre?.ok ? null : pre?.unavailable ? "runtime-unavailable" : pre?.missing ? "image-missing" : "image-capability");
+	// Issue #1218: the providers of a model side's entry this host binds to a subscription, whose credential is that
+	// connection's lease: asked at each start (a binding can change), by the model start and the image check alike.
+	const residentBoundProviders = async (entry) => {
+		if (entry?.side !== "model" || !subscriptions?.auth) return [];
+		const providers = [...new Set((entry.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => typeof p === "string"))];
+		const out = [];
+		for (const provider of providers) if ((await subscriptions.auth.check(provider)).managed) out.push(provider);
+		return out;
+	};
+	// A resident on a subscription needs the image that reads its lease, its renewals and its allowance.
+	const residentImageJob = async (entry) => ({ image: entry.image, resident: (await residentBoundProviders(entry).catch(() => [])).length > 0 ? { ...entry, subscribed: true } : entry });
 	const residentVenues = {};
 	// Each venue's image check is built on its first use: a host that serves no resident builds none.
 	const residentPreflights = {};
@@ -3578,7 +3591,7 @@ export async function startWorker(
 			residentsDir: config.residentsDir,
 			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
 			options: async (entry) => {
-				const pre = await preflight({ image: entry.image, resident: entry });
+				const pre = await preflight(await residentImageJob(entry));
 				if (residentImageReason(pre)) return { refused: residentImageReason(pre) };
 				const chosen = await localJobUserPreflight({ backend: DEFAULT_BACKEND }, { capabilities: pre.capabilities ?? [] });
 				if (chosen.refused || chosen.unavailable) return { refused: "runtime-unavailable" };
@@ -3595,7 +3608,7 @@ export async function startWorker(
 			residentsDir: config.residentsDir,
 			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
 			options: async (entry) => {
-				const pre = await preflight({ image: entry.image, resident: entry });
+				const pre = await preflight(await residentImageJob(entry));
 				if (residentImageReason(pre)) return { refused: residentImageReason(pre) };
 				const read = await (podmanInfo ?? readPodmanInfoFn)();
 				const decision = decidePodmanJobUser({ platform: jobUserIdentity.platform, euid: jobUserIdentity.euid, egid: jobUserIdentity.egid, read });
@@ -3750,6 +3763,8 @@ export async function startWorker(
 		authFromPi: config.authFromPi,
 		forwardEnv: config.forwardEnv,
 		endpoints: () => modelEndpoints.current ?? [],
+		// Issue #1218: the providers this host binds to a subscription, whose credential is the connection's lease.
+		bound: (entry) => residentBoundProviders(entry),
 		log,
 	});
 	// Issue #1136, the writer side: a writer's token from the operator's renewable profile (`PI_RENEWABLE_PROFILES`, env
@@ -3811,6 +3826,20 @@ export async function startWorker(
 		spend: residentSegments,
 		models: residentModels,
 		credentials: residentCredentials,
+		// Issue #1218: a model side on a subscription, through the jobs' own subscription runtime, and each Claude adapter's
+		// staged folder found on this host from the container path the snapshot names.
+		subscriptions: subscriptions?.runtime ? {
+			check: (job) => subscriptions.runtime.check(job),
+			prepare: (job, opts) => subscriptions.runtime.prepare(job, opts),
+			extend: (snapshot, opts) => subscriptions.runtime.extend(snapshot, opts),
+			current: typeof subscriptions.runtime.current === "function" ? (snapshot) => subscriptions.runtime.current(snapshot) : null,
+			watch: typeof subscriptions.runtime.watch === "function" ? (snapshot, fn) => subscriptions.runtime.watch(snapshot, fn) : null,
+			adapterHostRoot: (root) => {
+				const prefix = `${CONTAINER_GLOBAL_PI_DIR}/`;
+				if (!config.globalPiDir || typeof root !== "string" || !root.startsWith(`${prefix}packages/`) || root.includes("..")) return null;
+				return join(config.globalPiDir, root.slice(prefix.length));
+			},
+		} : null,
 		pages: residentPages,
 		questions: residentQuestions,
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.

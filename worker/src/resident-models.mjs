@@ -165,9 +165,21 @@ export function residentModelEndpointIds(dials) {
  * `model-overlay-unreadable` when a custom provider's keyless endpoint could not be judged on this read. A host
  * credential is never a subscription login: an OAuth token variable is left out, and with nothing else the provider is
  * unconfigured.
+ *
+ * Issue #1218: `bound` lists the providers this host binds to a ChatGPT or Claude subscription connection. Such a provider
+ * resolves no key here: its credential is the connection's leased snapshot, which the supervisor prepares after this,
+ * and the binding is authoritative, as for a job: a key the entry declares for it is held back (`declared_key_withheld`),
+ * and the host's API key never stands in for the subscription.
  */
-export async function resolveResidentModelKeys({ entry, resolveSecrets, overlayProfiles = {}, hostEnv = {}, authFromPi = false, agentDir, readFile, forwardEnv = [], modelEndpoints = null, keyNames = providerKeyCandidates, log = () => {} }) {
-	const providers = [...new Set((entry?.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => typeof p === "string"))];
+export async function resolveResidentModelKeys({ entry, resolveSecrets, overlayProfiles = {}, hostEnv = {}, authFromPi = false, agentDir, readFile, forwardEnv = [], modelEndpoints = null, keyNames = providerKeyCandidates, bound = [], log = () => {} }) {
+	const all = [...new Set((entry?.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => typeof p === "string"))];
+	const boundHere = all.filter((p) => bound.includes(p));
+	if (boundHere.length > 0) {
+		const named = Object.keys(entry?.secrets ?? {}).filter((name) => boundHere.some((provider) => keyNames(provider).includes(name)));
+		if (named.length > 0) log("declared_key_withheld", { resident: entry.name, names: named.sort(), why: "subscription-bound" });
+	}
+	const providers = all.filter((p) => !boundHere.includes(p));
+	if (providers.length === 0) return { ok: true, keys: {}, names: [] };
 	const declared = declaredKeyFields(entry, providers, keyNames);
 	if (declared.withheld.length > 0) log("declared_key_withheld", { resident: entry.name, names: declared.withheld });
 	let secrets = {};
@@ -274,14 +286,21 @@ export function writeResidentModelsFile({ residentsDir, name, json, fs = nodeFs 
  * none is answered, while the admission and the copy are as for any start. `readOverlay` reads the overlay's
  * `models.json` at each call, so a rotated key and an edited overlay both reach the next container.
  */
-export function makeResidentModelStart({ residentsDir, readOverlay = () => null, resolveSecrets, overlayProfiles = () => ({}), hostEnv = {}, authFromPi = false, agentDir, readFile, forwardEnv = [], endpoints = () => [], fs = nodeFs, log = () => {} }) {
+export function makeResidentModelStart({ residentsDir, readOverlay = () => null, resolveSecrets, overlayProfiles = () => ({}), hostEnv = {}, authFromPi = false, agentDir, readFile, forwardEnv = [], endpoints = () => [], bound = async () => [], fs = nodeFs, log = () => {} }) {
 	return {
 		async prepare(entry, { keys: withKeys = true } = {}) {
 			const read = overlayOnce(readOverlay);
 			const admitted = residentModelAdmission(entry, { readOverlay: read });
 			if (admitted.refused) return admitted;
 			const overlay = read();
-			const resolved = withKeys ? await resolveResidentModelKeys({ entry, resolveSecrets, overlayProfiles: overlayProfiles() ?? {}, hostEnv, authFromPi, agentDir, readFile, forwardEnv, modelEndpoints: { endpoints: endpoints() ?? [], models: overlay }, log }) : { keys: {}, names: [] };
+			// Issue #1218: the providers this host binds to a subscription, asked at each start (a binding can change).
+			let boundNow = [];
+			try {
+				boundNow = withKeys ? ((await bound(entry)) ?? []) : [];
+			} catch {
+				return refused("auth-store-unavailable");
+			}
+			const resolved = withKeys ? await resolveResidentModelKeys({ entry, resolveSecrets, overlayProfiles: overlayProfiles() ?? {}, hostEnv, authFromPi, agentDir, readFile, forwardEnv, modelEndpoints: { endpoints: endpoints() ?? [], models: overlay }, bound: boundNow, log }) : { keys: {}, names: [] };
 			if (resolved.refused) return resolved;
 			let modelsFile;
 			try {

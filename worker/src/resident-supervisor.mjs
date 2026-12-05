@@ -120,6 +120,8 @@ import { parseTriggersDocument } from "./triggers.mjs";
 
 /** How often the supervisor ticks. */
 export const RESIDENT_TICK_MS = 5_000;
+/** Issue #1218: a resident's subscription lease, as long as a job's (30 minutes), renewed before its deadline. */
+export const RESIDENT_SUBSCRIPTION_LEASE_MS = 30 * 60_000;
 /** The restart backoff: from 5 s, doubling, to at most 300 s. */
 export const RESIDENT_BACKOFF_MIN_MS = 5_000;
 export const RESIDENT_BACKOFF_MAX_MS = 300_000;
@@ -308,7 +310,7 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, pages = null, questions = null, pins = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, pins = null, chat = null, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -1003,7 +1005,23 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (!held(slot)) return;
 		const money = entry.side === "model" ? await prepareMoney(slot, entry, t) : null;
 		if (money?.lapsed) return;
+		// Issue #1218: a quota or reserve wait of the subscription its session model is bound to: `restarting` until the
+		// reset (or midnight), with nothing reserved and no backoff growing; never a refusal.
+		const waitFor = (answer) => {
+			set(slot, "restarting", answer.wait);
+			slot.notBefore = Math.min(Number.isSafeInteger(answer.until) ? answer.until : t + 60_000, nextUtcMidnight(t));
+			log("resident_subscription_wait", { name: slot.name, wait: answer.wait, until: slot.notBefore });
+		};
+		if (money?.wait) return waitFor(money);
 		if (money?.refused) return refuse(slot, money.refused, t);
+		// Then its lease (at most 30 minutes, renewed all day), its drop folder and its adapter's folder, behind the hold.
+		const subscription = money?.subscription ? await leaseSubscription(slot, entry, money, t) : null;
+		if (subscription?.lapsed || subscription?.wait || subscription?.refused) {
+			if (money?.hold) await spend.release(slot.name, money.hold);
+			if (subscription.lapsed) return;
+			if (subscription.wait) return waitFor(subscription);
+			return refuse(slot, subscription.refused, t);
+		}
 		/**
 		 * A start whose lease lapsed while it waited writes nothing more (THE GUARD): what it took is undone the fence's way,
 		 * the writer's token withdrawn and the network it made removed, and nothing else; a hold it reserved and a record
@@ -1026,6 +1044,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 				await withdrawFirst(slot);
 				removeCredentials(slot.name);
 			}
+			// Issue #1218: a subscription session's drop folder; its lease runs out on its own.
+			if (subscription !== null) removeCredentials(slot.name);
 		};
 		if (!held(slot)) return lapsed({ forge });
 		feedFilter?.sync(entry);
@@ -1068,11 +1088,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await abandon();
 			return refuse(slot, "history-unwritable", t);
 		}
-		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null, egressUnread: null, secretValues: Object.values(money?.keys ?? {}).filter((value) => typeof value === "string") };
+		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null, egressUnread: null, subscription: subscription !== null, notional: subscription?.notional === true, secretValues: [...Object.values(money?.keys ?? {}), ...(subscription?.snapshots ?? []).flatMap((s) => Object.values(s.env ?? {}))].filter((value) => typeof value === "string") };
 		try {
 			// A keyless container (after a spent hold, or nothing of the day hold left) is told so (PI_RESIDENT_KEYLESS): its runner
 			// refuses a model call and goes on, rather than end the segment on it.
-			run.handle = venue.run({ entry, segment: record.segment, segmentEndMs: segmentEnd, maxTurns, options, sessionModel: money?.sessionModel ?? null, maxCostMicros: money?.cap ?? 0, keys: money?.keys ?? {}, modelsFile: money?.modelsFile ?? null, ...(money?.keyless === true ? { keyless: true } : {}), ...(forge !== null ? { forgeToken: forge.token } : {}) });
+			run.handle = venue.run({ entry, segment: record.segment, segmentEndMs: segmentEnd, maxTurns, options, sessionModel: money?.sessionModel ?? null, maxCostMicros: money?.cap ?? 0, keys: money?.keys ?? {}, modelsFile: money?.modelsFile ?? null, ...(money?.keyless === true ? { keyless: true } : {}), ...(forge !== null ? { forgeToken: forge.token } : {}), ...(subscription !== null ? { subscription: { snapshots: subscription.snapshots, adapters: subscription.adapters, allowanceMicros: subscription.notional ? money.cap : null } } : {}) });
 		} catch (err) {
 			// `check` built this argv already, so what is left is the segment log that could not be opened (a code of the
 			// filesystem), or a defect: either way a refused start, never a restart.
@@ -1093,6 +1113,20 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			} catch (err) {
 				log("resident_chat_unattached", { name: slot.name, code: codeOf(err), error: classOf(err) });
 			}
+		}
+		// Issue #1218: a subscription session's renewals, for this container's life, kept in step with jobs on the same
+		// connection; a lease that cannot be renewed before it runs out stops it on the next tick (`credential-expired`).
+		if (subscription !== null) {
+			credentials.armModel?.(slot.name, {
+				segment: record.segment,
+				generation: slot.lease.generation() ?? null,
+				extend: (snapshot, opts) => subscriptions.extend(snapshot, opts),
+				current: typeof subscriptions.current === "function" ? (snapshot) => subscriptions.current(snapshot) : null,
+				watch: typeof subscriptions.watch === "function" ? (snapshot, fn) => subscriptions.watch(snapshot, fn) : null,
+				onExpired: () => {
+					if (slot.run === run) run.credentialExpired = true;
+				},
+			});
 		}
 		// A writer's renewals, for this container's life: a token not renewed before it runs out stops it on the next tick.
 		if (forge !== null) {
@@ -1137,14 +1171,77 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (prepared.refused) return prepared;
 		// The keys' resolve waited: no reservation is written behind a lease that lapsed meanwhile.
 		if (!held(slot)) return { lapsed: true };
-		const opened = await spend.open(entry, t);
+		// Issue #1218: a session model bound to a subscription here is judged first (binding, quota, reserve, adapter), so
+		// a quota wait reserves nothing and a notional session reserves its allowance in no dollar window.
+		const sub = prepared.sessionModel ? await checkSubscription(slot, entry, prepared.sessionModel) : null;
+		if (sub?.wait || sub?.refused) return sub;
+		if (!held(slot)) return { lapsed: true };
+		const opened = await spend.open(entry, t, sub?.notional === true ? { notional: true } : {});
 		if (opened.refused) return opened;
 		if (Number.isSafeInteger(opened.todayMicros)) slot.today = { day, micros: opened.todayMicros };
 		if (opened.keyless) {
 			slot.holdSpentDay = day;
 			return keyless(prepared.modelsFile ?? null);
 		}
-		return { hold: opened.hold, cap: opened.cap, keys: prepared.keys ?? {}, names: prepared.names ?? [], sessionModel: prepared.sessionModel ?? null, modelsFile: prepared.modelsFile ?? null, keyless: false };
+		return { hold: opened.hold, cap: opened.cap, keys: prepared.keys ?? {}, names: prepared.names ?? [], sessionModel: prepared.sessionModel ?? null, modelsFile: prepared.modelsFile ?? null, keyless: false, subscription: sub };
+	};
+
+	/** A subscription runtime's answer as the supervisor acts on it: a wait, the owner host's refusal, or its own refusal. */
+	const subscriptionAnswer = (answer) => {
+		if (answer?.wait === "subscription-owner") return { refused: "auth-owner-host" };
+		if (typeof answer?.wait === "string") return { wait: answer.wait, until: answer.until ?? null };
+		return { refused: typeof answer?.reason === "string" ? answer.reason : "auth-store-unavailable" };
+	};
+	/** The job-like request a resident's session is judged by, its day hold the bound of a paid connection's credit. */
+	const subscriptionJob = (entry, sessionModel, maxCostMicros) => ({ kind: "resident", provider: sessionModel.provider, model: sessionModel.model, models: [...(entry.models ?? [])], maxCostMicros, backend: entry.venue });
+
+	/**
+	 * Issue #1218, before the hold: whether the session model's provider is bound to a subscription here, judged as a job's
+	 * routes are (`subscriptions.check`: the binding, the quota windows, the reserve, the adapter). Null for a session on a
+	 * key (nothing bound), `{ managed: true, notional }` (notional: no paid extra usage on any of its connections), a wait,
+	 * or a refusal.
+	 */
+	const checkSubscription = async (slot, entry, sessionModel) => {
+		if (subscriptions === null || typeof subscriptions.check !== "function") return null;
+		let checked;
+		try {
+			checked = await subscriptions.check(subscriptionJob(entry, sessionModel, entry.dayHoldMicros ?? 0));
+		} catch (err) {
+			log("resident_subscription_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+			return { refused: "auth-store-unavailable" };
+		}
+		if (!checked?.ok) return subscriptionAnswer(checked);
+		if (!Array.isArray(checked.managed) || checked.managed.length === 0) return null;
+		return { managed: true, notional: checked.managed.every((row) => !(Number.isSafeInteger(row?.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0)) };
+	};
+
+	/**
+	 * Issue #1218, behind the hold: a lease of at most 30 minutes (`prepare`, renewable, and never a retest trial, which the
+	 * segment would hold all day), its drop folder (`credentials.prepareModel`) and each Claude adapter's staged folder to
+	 * mount. `{ snapshots, adapters, notional }`, a wait, a refusal, or `{ lapsed }` when the lease went meanwhile.
+	 */
+	const leaseSubscription = async (slot, entry, money, t) => {
+		let prepared;
+		try {
+			prepared = await subscriptions.prepare(subscriptionJob(entry, money.sessionModel, money.cap), { deadlineAt: t + RESIDENT_SUBSCRIPTION_LEASE_MS, renewable: true, attemptId: `resident:${slot.name}:${t}`, trial: false });
+		} catch (err) {
+			log("resident_subscription_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
+			return { refused: "auth-store-unavailable" };
+		}
+		if (!prepared?.ok) return subscriptionAnswer(prepared);
+		if (!held(slot)) return { lapsed: true };
+		const made = credentials?.prepareModel?.(entry, { snapshots: prepared.snapshots }) ?? { refused: "credentials-not-built" };
+		if (made.refused) return { refused: made.refused };
+		const adapters = [];
+		for (const snapshot of prepared.snapshots) {
+			if (typeof snapshot.root !== "string") continue;
+			const hostRoot = subscriptions.adapterHostRoot?.(snapshot.root) ?? null;
+			if (typeof hostRoot !== "string") return { refused: "auth-adapter-unavailable" };
+			adapters.push({ host: hostRoot, container: snapshot.root });
+		}
+		const notional = prepared.snapshots.length > 0 && prepared.snapshots.every((s) => s.notional === true);
+		log("resident_subscription_leased", { name: slot.name, providers: prepared.snapshots.map((s) => s.provider), notional });
+		return { snapshots: prepared.snapshots, adapters, notional };
 	};
 
 	/**

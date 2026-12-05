@@ -1028,6 +1028,15 @@ IWHANG
 				[ "$fc_code" = 0 ] && echo "$fc_out" | grep -q '^fleet chat capability holds$' \
 					|| fail "the image declares 'fleetChat' but its offline fleet chat turn failed (exit $fc_code): $fc_out"
 				;;
+			residentSubscription)
+				# Issue #1218. The claim is that a resident's runner runs on a ChatGPT or Claude subscription as a job's does: it
+				# reads the closed metadata and the list-price allowance, still refuses a staged package list, and ends the
+				# segment as its day hold spent once the allowance is reached. Proved offline with the baked runner's own modules.
+				rs_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/resident-subscription-smoke.mjs 2>&1) && rs_code=0 || rs_code=$?
+				[ "$rs_code" = 0 ] && echo "$rs_out" | grep -q '^resident subscription capability holds$' \
+					|| fail "the image declares 'residentSubscription' but its resident subscription proof failed (exit $rs_code): $rs_out"
+				;;
 			subscriptionRoles)
 				# Issue #946. The claim is that a subscription job's role child runs inside the runner, on the runtime the runner
 				# admitted and sealed, so the parent's subagent call is answered and the job goes on. Proved offline, twice. First the

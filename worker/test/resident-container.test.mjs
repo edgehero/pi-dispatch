@@ -389,3 +389,25 @@ test("the fleet chat's container: stdin-frames and PI_FLEET_CHAT in its env, its
 	assert.match(log, /pi says hello/);
 	assert.ok(!log.includes("pifc") && !log.includes("secret words"), "no record and none of a conversation's words in the log");
 });
+
+test("a subscription session's env and mounts: each token a bare -e, the closed metadata, renewal on, the allowance for a notional one, its drop and its adapter's folder read-only, never with a forge token or keyless (#1218)", () => {
+	const snapshot = { provider: "anthropic", connectionId: "claude-main", adapter: "pi-anthropic-oauth@0.3.11", generation: 3, expiresAt: 3_600_000, deadlineAt: 1_800_000, root: "/opt/pi-global/packages/pi-anthropic-oauth-0.3.11", digest: "a".repeat(64), env: { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat-lease-1" }, notional: true };
+	const base = { name: "triage", command: "/fleet-chat", heartbeat: false, segmentEndMs: 1_800_000_000_000, maxTurns: 30, maxCostMicros: 2_000_000, models: ["anthropic/claude-sonnet-5-5"], sessionModel: { provider: "anthropic", model: "claude-sonnet-5-5" } };
+	const env = residentEnv({ ...base, subscriptions: [snapshot], allowanceMicros: 2_000_000 });
+	assert.equal(env.ANTHROPIC_OAUTH_TOKEN, "sk-ant-oat-lease-1");
+	assert.equal(env.PI_CREDENTIAL_REFRESH, "1");
+	assert.equal(env.PI_SUBSCRIPTION_ALLOWANCE_MICROS, "2000000");
+	assert.deepEqual(JSON.parse(env.PI_SUBSCRIPTION_AUTH), [{ provider: "anthropic", connectionId: "claude-main", adapter: "pi-anthropic-oauth@0.3.11", generation: 3, expiresAt: 3_600_000, deadlineAt: 1_800_000, root: snapshot.root, digest: snapshot.digest, notional: true }], "metadata only, never the token");
+	assert.ok(!JSON.stringify(JSON.parse(env.PI_SUBSCRIPTION_AUTH)).includes("sk-ant-oat"));
+	assert.equal(residentEnv({ ...base, subscriptions: [snapshot] }).PI_SUBSCRIPTION_ALLOWANCE_MICROS, undefined, "a paid connection's calls count against the cap");
+	assert.throws(() => residentEnv({ ...base, subscriptions: [snapshot], forgeToken: "ghs_0123456789abcdef" }), /never both|model login/);
+	assert.throws(() => residentEnv({ ...base, subscriptions: [snapshot], keyless: true, maxCostMicros: 0, sessionModel: null }), /model login|keyless/);
+	assert.throws(() => residentEnv({ ...base, allowanceMicros: 5 }), /allowance/);
+	assert.throws(() => residentEnv({ ...base, subscriptions: [{ ...snapshot, env: { PI_SNEAKY: "x" } }] }), /subscription token/);
+	const args = buildResidentRunArgs({ bin: "docker", name: "triage", image: `pi-job@sha256:${"b".repeat(64)}`, memMiB: 1024, cpuCenti: 50, mounts: { state: "/srv/triage", heartbeat: "/r/triage/heartbeat", feed: "/r/triage/feed", credentials: "/r/triage/credentials", adapters: [{ host: "/srv/pi-global/packages/pi-anthropic-oauth-0.3.11", container: snapshot.root }] }, env });
+	assert.ok(args.includes(`/r/triage/credentials:${RESIDENT_MOUNTS.credentials}:ro`));
+	assert.ok(args.includes(`/srv/pi-global/packages/pi-anthropic-oauth-0.3.11:${snapshot.root}:ro`), "only the adapter's own folder, read-only");
+	assert.ok(!args.some((a) => a.includes("/opt/pi-global:")), "never the whole overlay");
+	assert.ok(args.includes("ANTHROPIC_OAUTH_TOKEN") && !args.some((a) => a.includes("sk-ant-oat")), "the token rides the client env, never the argv");
+	assert.throws(() => buildResidentRunArgs({ bin: "docker", name: "triage", image: `pi-job@sha256:${"b".repeat(64)}`, memMiB: 1024, cpuCenti: 50, mounts: { state: "/srv/triage", heartbeat: "/h", feed: "/f", adapters: [{ host: "/x", container: "/opt/pi-global/../etc" }] }, env }), /adapter mount/);
+});

@@ -371,3 +371,9 @@ test("run-job.mjs hands a resident's credential refresher the withdrawal, and on
 	const at = src.indexOf("? createCredentialRefresher({");
 	assert.ok(at > 0 && src.indexOf("withdraw: resident !== null,", at) > at && src.indexOf("withdraw: resident !== null,", at) < src.indexOf("credentialRefresher?.start();"), "beside the refresher's own options");
 });
+
+test("a subscription session's allowance reached is its day hold spent (issue #1218): the segment ends as resident-hold-spent, as a paid one's cap does", async () => {
+	const { residentExitFields, RESIDENT_HOLD_SPENT } = await import("../src/resident.mjs");
+	const { EXIT_POLICY, SUBSCRIPTION_ALLOWANCE } = await import("../src/outcome.mjs");
+	assert.deepEqual(residentExitFields({ code: 3, reason: SUBSCRIPTION_ALLOWANCE, message: "allowance" }), { code: EXIT_POLICY, reason: RESIDENT_HOLD_SPENT, message: "allowance" });
+});

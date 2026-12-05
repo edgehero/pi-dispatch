@@ -313,7 +313,10 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 		 * The day is listed before any hold can be held in it, so a crash at any step leaves no hold the boot walk cannot
 		 * find; holds of earlier segments still `held` (a settlement that did not reach Valkey) are floored first.
 		 */
-		async open(entry, t) {
+		// `notional` (issue #1218): a session on a subscription with no paid extra usage, whose calls cost nothing on the books
+		// (as a job's do, #1008): its day hold is reserved as the day's allowance in the resident's own ledger, in no dollar
+		// window, so the deployment's, project's and model caps stay free for paid work.
+		async open(entry, t, { notional = false } = {}) {
 			const name = entry.name;
 			const day = residentDayOf(t);
 			const id = idOf(name, day);
@@ -340,8 +343,8 @@ export function makeResidentSegments({ redis: client, dollarInputs = () => ({}),
 				await unlistIfDone(name, day);
 				return { keyless: true, todayMicros: used };
 			}
-			const inputs = dollarInputs(entry) ?? {};
-			const ledgers = dollarLedgers(inputs.caps ?? null, { scope: inputs.scope ?? null, project: inputs.project ?? null, other: inputs.other ?? null, models: inputs.models ?? [] });
+			const inputs = notional === true ? {} : (dollarInputs(entry) ?? {});
+			const ledgers = notional === true ? [] : dollarLedgers(inputs.caps ?? null, { scope: inputs.scope ?? null, project: inputs.project ?? null, other: inputs.other ?? null, models: inputs.models ?? [] });
 			// Issue #1149: reserved and recorded in one script, so no crash leaves a reservation that no record names; a crash
 			// between a reserve and a separate record did, and every settle path (the walk included) starts from a record.
 			const reservation = await ledger.reserveHold(id, seq, { ledgers, amountMicros: remaining, now: new Date(t) });

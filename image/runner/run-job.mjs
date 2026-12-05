@@ -714,12 +714,13 @@ async function main() {
 		...(extensionFactories.length > 0 && { extensionFactories }),
 		// Issue #1136: a resident loads only what its image baked in, from this agent dir (src/loader.mjs
 		// buildResidentResourceLoader), and none of the job's tiers above.
-		...(resident !== null && { resident: true, agentDir }),
+		...(resident !== null && { resident: true, agentDir, adapterRoots: subscriptionEntries.filter((entry) => entry.provider === "anthropic" && typeof entry.root === "string").map((entry) => entry.root) }),
 	});
 
 	// Read ONCE, unconditionally: the flow check below needs the loaded set whether or not packages
 	// are staged, and the packages diagnostics block reuses the same bindings.
-	for (const entry of subscriptionEntries) if (entry.provider === "anthropic" && (!cfg.packages.includes(entry.root) || !resourceLoader.getExtensions().extensions.some((extension) => extension.path.startsWith(`${entry.root}/`)))) throw configError("the selected subscription adapter did not load");
+	// Issue #1218: a resident's adapter comes from its verified root alone, never PI_PACKAGES, which a resident never carries.
+	for (const entry of subscriptionEntries) if (entry.provider === "anthropic" && ((resident === null && !cfg.packages.includes(entry.root)) || !resourceLoader.getExtensions().extensions.some((extension) => extension.path.startsWith(`${entry.root}/`)))) throw configError("the selected subscription adapter did not load");
 	// Issue #796: a failed load only logs and the job carries on, so a canary says on its exit line whether its candidate really loaded.
 	if (cfg.packageCanary) {
 		const canaryLoad = cfg.packages.includes(cfg.packageCanary) ? canaryLoadOf(cfg.packageCanary, resourceLoader) : "failed";

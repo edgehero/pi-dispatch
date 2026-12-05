@@ -29,6 +29,7 @@ import { runWithInput } from "./endpoint-grants.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { CPU_SHARES_MAX, PARENTLESS_SHARES_MAX, cpuSharesOf, formatCpus, formatMemory, shmMiBOf } from "./job-size.mjs";
 import { modelListProblem } from "./model-ref.mjs";
+import { subscriptionAuthValue } from "./env-allowlist.mjs";
 import { RESIDENT_HEARTBEAT_CONTAINER_PATH, RESIDENT_HEARTBEAT_MOUNT, mountableHostPath, residentPaths } from "./residents.mjs";
 import { residentLogPath } from "./resident-records.mjs";
 import { authenticExitLines } from "./run-history.mjs";
@@ -131,8 +132,15 @@ function checkedHostPath(field, path, { optional = false } = {}) {
  * a drop whose `forge` is null (`INT-CREDENTIAL-DROP`). `secretFileNames` are the entry's `secretFiles` names: each is
  * set to its file's path under `/run/secrets`, never its value, and `PI_SECRET_FILES` lists them, the job path's
  * contract (#919) that the runner verifies before anything loads. Never beside a provider key: one kind of credential.
+ *
+ * Issue #1218: `subscriptions` are the leased snapshots of a model-side resident on a ChatGPT or Claude subscription
+ * (`subscriptionRuntime.prepare`), each token under its own variable as a bare `-e NAME`, their closed metadata as
+ * `PI_SUBSCRIPTION_AUTH` (the job path's spelling, `subscriptionAuthValue`), and `PI_CREDENTIAL_REFRESH=1`, so the
+ * runner applies each renewal the worker drops. `allowanceMicros` is the day hold's rest at list price for a notional
+ * session (a connection with no paid extra usage), as `PI_SUBSCRIPTION_ALLOWANCE_MICROS`: the runner bounds those calls by
+ * it as the cap bounds paid ones.
  */
-export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [], fleetChat = false }) {
+export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [], fleetChat = false, subscriptions = [], allowanceMicros = null }) {
 	if (residentNameProblem(name) !== null) throw new TypeError("residentEnv: not a resident name");
 	if (typeof command !== "string" || !command.startsWith("/") || command.length < 2) throw new TypeError("residentEnv: command is the entry's /name args");
 	if (!Number.isSafeInteger(segmentEndMs) || segmentEndMs <= 0) throw new TypeError("residentEnv: segmentEndMs is an epoch in milliseconds");
@@ -155,10 +163,22 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 	if (typeof keyless !== "boolean" || (keyless && (models === null || maxCostMicros !== 0 || sessionModel !== null || Object.keys(keys).length > 0))) throw new TypeError("residentEnv: keyless is a model-side container with no key, no session model and a cap of 0");
 	// Issue #1191: the fleet chat, a model side whose one command is built into the image, on the stdin frame channel.
 	if (typeof fleetChat !== "boolean" || (fleetChat && (models === null || command !== "/fleet-chat" || forgeToken !== null))) throw new TypeError("residentEnv: fleetChat is a model side running /fleet-chat");
+	if (!Array.isArray(subscriptions) || subscriptions.length > 2 || subscriptions.some((s) => s === null || typeof s !== "object" || typeof s.provider !== "string" || s.env === null || typeof s.env !== "object")) throw new TypeError("residentEnv: subscriptions are the leased snapshots");
+	if (subscriptions.length > 0 && (models === null || forgeToken !== null || keyless)) throw new TypeError("residentEnv: a subscription session is a model side holding a model login");
+	if (allowanceMicros !== null && (!Number.isSafeInteger(allowanceMicros) || allowanceMicros < 0 || subscriptions.length === 0)) throw new TypeError("residentEnv: allowanceMicros is a notional session's day allowance");
+	const subscriptionEnv = {};
+	for (const snapshot of subscriptions) {
+		for (const [key, value] of Object.entries(snapshot.env)) {
+			if (!BARE_ENV_NAME.test(key) || key.startsWith("PI_") || Object.hasOwn(egressEnv ?? {}, key) || typeof value !== "string" || value === "") throw new TypeError("residentEnv: a subscription token is a provider variable with a value");
+			subscriptionEnv[key] = value;
+		}
+	}
+	const subscription = subscriptions.length === 0 ? {} : { ...subscriptionEnv, PI_SUBSCRIPTION_AUTH: subscriptionAuthValue(subscriptions), PI_CREDENTIAL_REFRESH: "1", ...(allowanceMicros !== null ? { PI_SUBSCRIPTION_ALLOWANCE_MICROS: String(allowanceMicros) } : {}) };
 	const forge = forgeToken === null ? {} : { ...Object.fromEntries(RESIDENT_FORGE_TOKEN_VARS.map((variable) => [variable, forgeToken])), PI_CREDENTIAL_REFRESH: "1" };
 	const files = secretFileNames.length === 0 ? {} : { ...Object.fromEntries(secretFileNames.map((file) => [file, `${RESIDENT_MOUNTS.secretFiles}/${file}`])), PI_SECRET_FILES: secretFileNames.join(",") };
 	return {
 		...keys,
+		...subscription,
 		...files,
 		...forge,
 		...egressEnv,
@@ -252,6 +272,12 @@ export function buildResidentRunArgs(spec) {
 	if (pages !== null) mount(pages, RESIDENT_MOUNTS.pages, false, own);
 	const inbox = checkedHostPath("inbox", mounts.inbox, { optional: true });
 	if (inbox !== null) mount(inbox, RESIDENT_MOUNTS.inbox, true, own);
+	// Issue #1218: a Claude subscription's reviewed adapter package, only its own staged folder, read-only at the path the
+	// snapshot names under /opt/pi-global/packages (never the whole overlay). No `:Z`: the jobs' overlay shares the label.
+	for (const adapter of Array.isArray(mounts.adapters) ? mounts.adapters : []) {
+		if (typeof adapter?.container !== "string" || !/^\/opt\/pi-global\/packages\/[A-Za-z0-9._@/-]+$/.test(adapter.container) || adapter.container.includes("..")) throw new Error("resident run: an adapter mount is a folder under /opt/pi-global/packages");
+		mount(checkedHostPath("adapter", adapter.host), adapter.container, true, []);
+	}
 	args.push(`--workdir=${RESIDENT_MOUNTS.state}`, image);
 	return args;
 }
@@ -494,12 +520,15 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 	// the cap, the provider keys and the models.json copy are the caller's, for a container that holds a model key, and
 	// default to none, 0, none and none. A writer's drop folder and file secrets folder are mounted from its own folders
 	// (`residentPaths`), and its token is the caller's (`forgeToken`, null for `check`, which builds the same mounts).
-	const argvOf = ({ entry, segmentEndMs, maxTurns, options: chosen, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null }) => {
+	const argvOf = ({ entry, segmentEndMs, maxTurns, options: chosen, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null, subscription = null }) => {
 		const paths = residentPaths(residentsDir, entry.name);
 		const user = chosen?.user ?? null;
 		const writer = entry.side === "writer";
 		const secretFileNames = writer && entry.secretFiles ? Object.keys(entry.secretFiles) : [];
-		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames, fleetChat: entry.console === true });
+		// Issue #1218: a subscription session's snapshots, its drop folder (the writer's own folder, mounted the same way) and
+		// its adapter's staged folder, each read-only.
+		const snapshots = Array.isArray(subscription?.snapshots) ? subscription.snapshots : [];
+		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames, fleetChat: entry.console === true, subscriptions: snapshots, allowanceMicros: subscription?.allowanceMicros ?? null });
 		const args = buildResidentRunArgs({
 			bin,
 			name: entry.name,
@@ -509,7 +538,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 			cgroupParent: chosen?.cgroupParent === null ? null : RESIDENT_CGROUP_PARENT,
 			user,
 			relabel: chosen?.relabel === true,
-			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null, inbox: entry.pages ? paths.inbox : null },
+			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer || snapshots.length > 0 ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null, inbox: entry.pages ? paths.inbox : null, adapters: Array.isArray(subscription?.adapters) ? subscription.adapters : [] },
 			env,
 		});
 		return { env, args };
@@ -526,9 +555,9 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 		 * Start one segment's container: `runResidentContainer`'s handle. Throws when the argv is refused, and for a writer
 		 * handed no token: its container never starts without the credential its entry grants.
 		 */
-		run({ entry, segment, segmentEndMs, maxTurns, options: chosen, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null }) {
+		run({ entry, segment, segmentEndMs, maxTurns, options: chosen, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null, subscription = null }) {
 			if (entry.side === "writer" && forgeToken === null) throw new TypeError("resident run: a writer's container starts with its forge token");
-			const { env, args } = argvOf({ entry, segmentEndMs, maxTurns, options: chosen, sessionModel, maxCostMicros, keys, keyless, modelsFile, forgeToken });
+			const { env, args } = argvOf({ entry, segmentEndMs, maxTurns, options: chosen, sessionModel, maxCostMicros, keys, keyless, modelsFile, forgeToken, subscription });
 			return runResidentContainer({ bin, args, env, logPath: residentLogPath(logsDir, entry.name, segment), spawnFn, fs, hostEnv, ...(mintExitKey ? { mintExitKey } : {}), chat: entry.console === true });
 		},
 		stop: (container, { graceSeconds } = {}) => stopResidentContainer({ step, bin, container, ...(Number.isSafeInteger(graceSeconds) ? { graceSeconds } : {}) }),

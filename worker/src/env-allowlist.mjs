@@ -81,6 +81,14 @@ const EVERY_VAR_SET = new Proxy({}, { get: (_target, name) => (typeof name === "
  * operator should set, `resolveProviderCredential` reads values out of the env it was handed, and
  * `secrets.mjs` reserves what a trigger may not name.
  */
+/**
+ * `PI_SUBSCRIPTION_AUTH`'s value for these leased snapshots: the closed metadata the runner checks before it loads any
+ * code, never a token. ONE spelling for a job's container and, since issue #1218, a resident's.
+ */
+export function subscriptionAuthValue(snapshots) {
+	return JSON.stringify(snapshots.map(({ provider, connectionId, adapter, generation, expiresAt, deadlineAt, root, digest, notional }) => ({ provider, connectionId, adapter, generation, expiresAt, deadlineAt, ...(root ? { root, digest } : {}), ...(notional === true ? { notional: true } : {}) })));
+}
+
 export function providerKeyCandidates(provider) {
 	// pi looks its provider up in a plain object literal, so an id that names an Object.prototype member
 	// (`__proto__`, `constructor`, `toString`) resolves up the prototype chain. Up to 1.5.2 pi wrapped that
@@ -801,7 +809,7 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 			for (const name of providerKeyCandidates(snapshot.provider)) delete env[name];
 			Object.assign(env, snapshot.env);
 		}
-		env.PI_SUBSCRIPTION_AUTH = JSON.stringify(subscriptionAuth.map(({ provider, connectionId, adapter, generation, expiresAt, deadlineAt, root, digest, notional }) => ({ provider, connectionId, adapter, generation, expiresAt, deadlineAt, ...(root ? { root, digest } : {}), ...(notional === true ? { notional: true } : {}) })));
+		env.PI_SUBSCRIPTION_AUTH = subscriptionAuthValue(subscriptionAuth);
 	}
 
 	// The shipped egress policy's variables (REQ-EGRESS-ALLOWLIST), AFTER the PI_FORWARD_ENV loop so a

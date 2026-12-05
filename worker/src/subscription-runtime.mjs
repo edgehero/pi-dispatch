@@ -163,7 +163,9 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		const rootConnection = job.auxiliaryModels === undefined ? (managed.length === 1 ? managed[0] : null) : managed.find(row => row.provider === job.provider);
 		return withRoot({ ok: true, managed, ...(job.modelSelection ? { binding: rootConnection ? subscriptionBindingDigest(rootConnection) : null } : {}) });
 	}
-	async function prepare(job, { deadlineAt, signal, attemptId, renewable = false } = {}) {
+	// `trial: false` (issue #1218): a resident never claims a blocked connection's retest trial, which its segment would
+	// hold until it exits near midnight, refusing every job on that connection meanwhile; such a block is a wait for it.
+	async function prepare(job, { deadlineAt, signal, attemptId, renewable = false, trial = true } = {}) {
 		const preview = await check(job);
 		if (!preview.ok) return preview;
 		for (const row of preview.managed) if (row.needsUsage) {
@@ -172,7 +174,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			// `auth-binding-changed`, or the adapter's own reason or kind. A token only, so no adapter text reaches a log.
 			if (result.kind !== "observation") return { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, why: [result.reason, result.kind].find((value) => typeof value === "string" && RECORD_REASON_RE.test(value)) ?? "unknown" };
 		}
-		const checked = await check(job, { attemptId, consumeTrial: true });
+		const checked = await check(job, { attemptId, consumeTrial: trial !== false });
 		if (!checked.ok) return checked;
 		const snapshots = [];
 		for (const row of checked.managed) {

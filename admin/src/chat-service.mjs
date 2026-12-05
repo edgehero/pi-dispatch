@@ -368,6 +368,9 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
  * The fleet chat resident's state for the console: `{ running, state, reason, name, sentence }`, from the residents
  * block (the entry with `console`) and its worker's status, judged fresh only within `staleMs`.
  */
+/** Issue #1218: a resident refusal that means the fleet chat's subscription sign-in needs signing in again. */
+export const CHAT_LOGIN_EXPIRED_REASONS = Object.freeze(["auth-reauth-required", "auth-refresh-uncertain", "auth-snapshot-too-short", "auth-binding-changed", "subscription-stale-binding"]);
+
 export async function fleetChatState({ residents, now = Date.now(), staleMs = 60_000 }) {
   const block = residents.block();
   if (!block?.entries) return { running: false, state: "unknown", sentence: "the triggers file could not be read, so whether a fleet chat runs is not known" };
@@ -388,6 +391,12 @@ async function readFleetChatState(residents, name, now, staleMs) {
   if (now - Date.parse(status.at) > staleMs) return { running: false, state: "stopped", name, sentence: "the fleet chat's worker has gone quiet, so nothing answers now" };
   if (status.state === "paused" && status.reason === "kill-switch") return { running: false, state: "fleet-paused", name, sentence: "the fleet is paused, and the fleet chat with it: resume the fleet from Fleet" };
   if ((status.state === "running" || status.state === "restarting") && status.reason === "hold-spent") return { running: false, state: "spent", name, sentence: "the fleet chat's day hold is spent: it answers again after 00:00 UTC" };
+  // Issue #1218 (the FleetChatStates card): a model login that is not there yet, one that needs signing in again, and a
+  // subscription's quota or reserve wait, each in words that say what to do.
+  if (status.state === "restarting" && (status.reason === "subscription-quota" || status.reason === "subscription-reserve")) return { running: false, state: "waiting", name, reason: status.reason, sentence: status.reason === "subscription-quota" ? "the fleet chat's subscription has reached its limit for now: it answers again when the limit resets" : "the fleet chat waits while the subscription keeps its reserve for jobs: it answers again at the reset" };
+  if (status.state === "refused" && CHAT_LOGIN_EXPIRED_REASONS.includes(status.reason)) return { running: false, state: "login-expired", name, reason: status.reason, sentence: "the fleet chat's model sign-in needs signing in again: sign in on Setup, and the conversation waits" };
+  if ((status.state === "refused" && status.reason === "credential-expired") || status.reason === "credential-expired") return { running: false, state: "login-expired", name, reason: "credential-expired", sentence: "the fleet chat's model sign-in could not be renewed: sign in again on Setup, and the conversation waits" };
+  if (status.state === "refused" && status.reason === "provider-unconfigured") return { running: false, state: "no-login", name, reason: status.reason, sentence: "the fleet chat has no model sign-in yet: add a key or sign in to a subscription on Setup" };
   if (status.state !== "running") return { running: false, state: status.state === "refused" ? "refused" : "stopped", name, reason: status.reason ?? null, sentence: `the fleet chat is ${status.state}${status.reason ? ` (${status.reason})` : ""}` };
   return { running: true, state: "running", name, ...(status.spend ? { spend: { todayMicros: status.spend.todayMicros ?? null, holdMicros: status.spend.holdMicros ?? null } } : {}) };
 }

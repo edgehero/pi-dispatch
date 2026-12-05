@@ -884,11 +884,14 @@ const NO_PROMPT_ADDITIONS = Object.freeze({ overlay: undefined, repository: unde
  * read as configuration, whatever HOME says or a link in the image points at. The guardrails stay the system prompt's
  * floor, for any turn the command asks for. The recursion guard and the load-failure report run as for a job.
  */
-export async function buildResidentResourceLoader({ agentDir = getAgentDir(), cwd = WORKSPACE, guardrailsPath = GUARDRAILS_PATH, settingsManager, extensionFactories = [], log = defaultLog, fs = nodeFs, realpath } = {}) {
+export async function buildResidentResourceLoader({ agentDir = getAgentDir(), cwd = WORKSPACE, guardrailsPath = GUARDRAILS_PATH, settingsManager, extensionFactories = [], adapterRoots = [], log = defaultLog, fs = nodeFs, realpath } = {}) {
 	const dir = join(agentDir, "extensions");
 	const skipped = [];
 	const entries = discoverExtensionEntries(dir, { fs, skipped });
-	assertOutsideResidentMounts([agentDir, ...entries], realpath ? { realpath } : {});
+	// Issue #1218: a Claude subscription's reviewed adapter, from the one root its verified snapshot names (mounted read-only
+	// by the worker under the overlay's packages folder), loaded after the image's own extensions; never a staged package list.
+	const adapters = (Array.isArray(adapterRoots) ? adapterRoots : []).filter((root) => typeof root === "string" && root.startsWith(`${GLOBAL_PI_DIR}/packages/`) && !root.includes(".."));
+	assertOutsideResidentMounts([agentDir, ...entries, ...adapters], realpath ? { realpath } : {});
 	const guardrails = guardrailsForMerge(readFileSync(guardrailsPath, "utf8"), false);
 	const loader = rememberPromptAdditions(new DefaultResourceLoader({
 		cwd,
@@ -900,8 +903,8 @@ export async function buildResidentResourceLoader({ agentDir = getAgentDir(), cw
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
-		additionalExtensionPaths: entries,
-		extensionsOverride: (loaded) => dropAdminExtensions(reportExtensionLoadErrors(loaded, { roots: [dir], log, skipped }), { roots: [dir], log }),
+		additionalExtensionPaths: [...entries, ...adapters],
+		extensionsOverride: (loaded) => dropAdminExtensions(reportExtensionLoadErrors(loaded, { roots: [dir, ...adapters], log, skipped }), { roots: [dir], log }),
 		appendSystemPromptOverride: () => [guardrails],
 	}), NO_PROMPT_ADDITIONS);
 	await loader.reload();

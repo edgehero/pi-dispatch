@@ -292,6 +292,9 @@ export function makeResidentCredentials({ residentsDir, profiles = {}, resolveSe
 			// The renewals end first, so no renewal can publish a token after the withdrawal.
 			session.refresher?.stop();
 			writeWithdrawal(name, session.dir, (session.refresher?.state?.seq ?? 0) + 1);
+			// Issue #1218: a model session's leases are a subscription's, never a forge token: nothing is revoked (no
+			// installation token to revoke, and a lease runs out on its own within 30 minutes).
+			if (session.model === true) return { withdrawn: true, revoked: null };
 			const t = now();
 			const live = [...session.tokens].filter(([, expiresAt]) => expiresAt > t).map(([token]) => token);
 			const word = await revokeAll(name, live);
@@ -387,6 +390,69 @@ export function makeResidentCredentials({ residentsDir, profiles = {}, resolveSe
 		return { token: got.token, names: [entry.forge.profile] };
 	}
 
+	/**
+	 * Issue #1218: a model-side resident on a ChatGPT or Claude subscription: a fresh private drop folder for its leased
+	 * snapshots, which the runner reads renewed values from (`armModel`), the job path's credential drop. Nothing to
+	 * withdraw at a stop: a lease runs out on its own (30 minutes at most) and the connection's store is the host's.
+	 * `{ dir }` or `{ refused }`.
+	 */
+	function prepareModel(entry, { snapshots = [] } = {}) {
+		if (entry?.side !== "model" || !Array.isArray(snapshots) || snapshots.length === 0) return { refused: "credentials-not-built" };
+		if (sessions.has(entry.name)) remove(entry.name);
+		const paths = residentPaths(residentsDir, entry.name);
+		try {
+			freshPrivateDir(fs, paths.credentials);
+		} catch (err) {
+			say("resident_credentials_unwritable", { resident: entry.name, code: codeOf(err) });
+			return { refused: "residents-dir-unwritable" };
+		}
+		const tokens = new Map();
+		for (const snapshot of snapshots) for (const value of Object.values(snapshot?.env ?? {})) if (typeof value === "string" && value !== "") tokens.set(value, snapshot.deadlineAt ?? null);
+		sessions.set(entry.name, { entry, dir: paths.credentials, tokens, fileValues: [], expiresAt: null, refresher: null, withdrawn: false, segment: null, generation: null, model: true, snapshots });
+		return { dir: paths.credentials };
+	}
+
+	/**
+	 * Issue #1218: a model-side session's renewals, for its container's life: each leased snapshot extended before its
+	 * deadline (`extend`, the subscription runtime's), kept in step when a job on the same connection rotates the refresh
+	 * token (`current`, `watch`), and a renewal that cannot be made before the last delivered deadline stops the resident
+	 * (`credential-expired`), the job path's refresher with no forge token.
+	 */
+	function armModel(name, { segment = null, generation = null, extend, current = null, watch = null, onExpired = () => {} } = {}) {
+		const session = sessions.get(name);
+		if (session === undefined || session.model !== true || session.refresher !== null) return false;
+		session.segment = segment;
+		session.generation = generation;
+		session.refresher = makeCredentialRefresher({
+			dir: session.dir,
+			subscriptions: session.snapshots,
+			extend,
+			current,
+			watch,
+			now,
+			timers,
+			checkMs,
+			log: (event, fields) => say(event, { resident: name, ...fields }),
+			// Each renewed token joins the values cleaned out of what the resident writes, before it is published.
+			onCredentials: (drop) => {
+				for (const row of Array.isArray(drop?.subscriptions) ? drop.subscriptions : []) if (typeof row?.token === "string" && row.token !== "") session.tokens.set(row.token, row.deadlineAt ?? null);
+			},
+			write: (payload) => {
+				writeCredentialDrop(session.dir, payload, { fs });
+				auditRow({ event: "renewal", name, by: host, segment: session.segment, generation: session.generation });
+			},
+			onExpired: () => {
+				try {
+					onExpired("credential-expired");
+				} catch {
+					// the supervisor reads the expiry on its next tick either way
+				}
+			},
+		});
+		session.refresher.start();
+		return true;
+	}
+
 	function arm(name, { segment = null, generation = null, onExpired = () => {} } = {}) {
 		const session = sessions.get(name);
 		if (session === undefined || session.withdrawn || session.refresher !== null) return false;
@@ -437,6 +503,8 @@ export function makeResidentCredentials({ residentsDir, profiles = {}, resolveSe
 	return {
 		prepare,
 		arm,
+		prepareModel,
+		armModel,
 		withdraw,
 		remove,
 		held: (name) => sessions.has(name) && sessions.get(name).withdrawn === false,

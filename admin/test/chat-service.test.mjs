@@ -187,6 +187,14 @@ test("the fleet chat's state for the console: none declared, paused, quiet, the 
   assert.equal((await fleetChatState({ residents: { block: () => block(), read: async () => ({ residents: [{ status: { state: "running", at } }] }) }, now: 1_000_000 + 120_000 })).state, "stopped", "a quiet worker's last word is not now");
   assert.equal((await state({ state: "paused", reason: "kill-switch", at })).state, "fleet-paused");
   assert.equal((await state({ state: "running", reason: "hold-spent", at })).state, "spent");
+  // Issue #1218: a model login not there yet, one to sign in to again, and a subscription's wait.
+  assert.equal((await state({ state: "refused", reason: "provider-unconfigured", at })).state, "no-login");
+  for (const reason of ["auth-reauth-required", "auth-refresh-uncertain", "credential-expired"]) assert.equal((await state({ state: "refused", reason, at })).state, "login-expired", reason);
+  for (const reason of ["subscription-quota", "subscription-reserve"]) {
+    const waiting = await state({ state: "restarting", reason, at });
+    assert.deepEqual([waiting.state, waiting.running, waiting.reason], ["waiting", false, reason]);
+    assert.match(waiting.sentence, /answers again/);
+  }
   assert.deepEqual(await state({ state: "running", reason: null, at, spend: { todayMicros: 120_000, holdMicros: 3_000_000 } }), { running: true, state: "running", name: "fleet-chat", spend: { todayMicros: 120_000, holdMicros: 3_000_000 }, entry: { models: [], dayHoldUsd: null, worker: null } });
   // Its entry's model, day hold and worker, for the page's resident panel.
   const declared = await fleetChatState({ residents: { block: () => block({ models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" }), read: async () => ({ residents: [{ status: null, paused: null }] }) }, now: 1_000_000 });
