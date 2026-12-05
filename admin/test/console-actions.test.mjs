@@ -210,7 +210,7 @@ after(async () => {
 });
 
 /** A running console over `paths` with the real tickets and audit log; `actionDeps` overrides go in `a`. */
-async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null } = {}) {
+async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null, setupLogins = null } = {}) {
   const tokenFile = structuredClone(FILE);
   let t = T0;
   const now = () => t;
@@ -260,6 +260,7 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
     hub,
     devices,
     writes,
+    setupLogins,
   });
   servers.push(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -7563,4 +7564,20 @@ test("issue #1219 (the lab): a model side on a local model gets no egress field 
   assert.deepEqual(defaultEgressOf(["ollama/qwen3:8b"]), {});
   assert.deepEqual(defaultEgressOf([]), {});
   assert.deepEqual(defaultEgressOf(["anthropic/claude-sonnet-5-5"]), { egress: ["api.anthropic.com"] });
+});
+
+test("issue #1193: the browser sign-in reaches its sessions through the real server, audited first; a console built without them says it needs host setup", async () => {
+  const { paths } = deployment();
+  const started = [];
+  const setupLogins = { start: ({ person, connection }) => (started.push([person, connection]), { id: "l1", connection }), read: () => ({ state: "running", frames: [], ask: null }), answer: () => ({ ok: true }), cancel: () => ({ ok: true }) };
+  const c = await start({ paths, setupLogins });
+  const res = await c.post("/api/setup/login", { connection: "chatgpt-main" }, { cookie: c.op });
+  assert.equal(res.status, 200, res.text);
+  assert.deepEqual(res.json(), { id: "l1", connection: "chatgpt-main" });
+  assert.equal(started.length, 1, "its sessions were reached");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["subscription-login", "chatgpt-main"]);
+  const none = await start({ paths });
+  const refused = await none.post("/api/setup/login", { connection: "chatgpt-main" }, { cookie: none.op });
+  assert.equal(refused.status, 409);
+  assert.match(refused.json().error, /needs host setup/);
 });
