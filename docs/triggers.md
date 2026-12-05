@@ -97,7 +97,7 @@ A label predicate's lists (`any`, `all`, `none`) take at most 256 labels each, a
 (an Azure DevOps tag's limit, the longest of the four forges) with no control character; a file beyond that is refused
 at load.
 
-Every type also needs `run.kind` (`local` for cron, or `github` for [a cron run on a repository](#a-cron-trigger-on-a-repository), or the forge for a forge job). A forge event can instead
+Every type also needs `run.kind` (`local` for cron, or the forge for [a cron run on a repository](#a-cron-trigger-on-a-repository) or a forge job). A forge event can instead
 start a local command using the additional fields below. You must pick exactly one of
 `run.flow` or `run.command` (naming both, or neither, refuses to load in both services). Cron additionally
 needs `folder` (a host path the worker checks exists when it loads the file; make it absolute, since a
@@ -174,22 +174,30 @@ allowlist below is the one additional actor authorization; it does not change or
 
 ## A cron trigger on a repository
 
-A cron trigger can run on a GitHub repository instead of a folder on this host (issue #834). Its job clones the
-repository like any GitHub job, does the task, and opens one pull request for a person to review:
+A cron trigger can run on a repository on any forge instead of a folder on this host (issue #834). Its job clones the
+repository like any forge job, does the task, and opens one pull or merge request for a person to review:
 
 ```json
 { "on": { "type": "cron", "id": "docs", "pattern": "0 3 * * *" },
   "run": { "kind": "github", "repository": "acme/web", "flow": "tidy-docs", "task": "Fix broken links in docs/." } }
 ```
 
-- **What it needs.** `run.repository` is the repository's `owner/name`. `run.flow` is a skill in that repository's
+- **What it needs.** `run.kind` is the forge, and `run.repository` names the repository as that forge does:
+
+  | `run.kind` | `run.repository` |
+  |---|---|
+  | `github`, `forgejo` | `owner/name` |
+  | `gitlab` | the project's whole path, `group/project` or `group/subgroup/project` |
+  | `azure` | `Project/repository` |
+
+  `run.flow` is a skill in that repository's
   `.pi/skills` on its default branch, and `run.task` is the job's whole prompt, written here and nowhere else. No issue
   or pull request starts it, so nothing a forge user wrote reaches the job's prompt.
 - **One branch, one pull request.** Its work goes on `pi/issue-cron-<id>`, so every run of the schedule updates the same
   pull request. The name sits under `pi/issue-*`, the branches every job image's standing rules let a job push to. Two
   runs of one schedule never overlap: a tick that comes while the last run is still going waits for it. If the task needs no change, the job opens none. The `id` is held to what a branch name can carry: 1
   to 64 letters, digits, `-` and `_`, starting and ending with a letter or digit, and no dot.
-- **The same gates as any GitHub job.** A token for that one repository, the default branch's protection checked
+- **The same gates as any forge job.** That forge's token, the default branch's protection checked
   before any clone or spend (`unprotected-branch`), and the budget caps. It never merges: the job is told so last,
   as an issue job is.
 - **Where it runs.** On a single host, that host. On a fleet it must name `run.worker`, or every host would run each
@@ -202,8 +210,7 @@ repository like any GitHub job, does the task, and opens one pull request for a 
   not offer it.
 - **Its runs.** The run record's target is the repository, and the job's `/job/event.json` is
   `{ "event": "schedule", "repository": { "full_name": "acme/web" }, "schedule": { "id": "docs", "pattern": "0 3 * * *" } }`.
-- **Version.** A file holding one needs version 17, which the writers stamp for you. GitLab, Forgejo and Azure DevOps
-  come later, each in its own issue.
+- **Version.** A file holding one needs version 17, which the writers stamp for you.
 
 ## A forge event running a local command
 

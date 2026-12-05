@@ -44,7 +44,8 @@ import { forkBranch } from "./fork-job.mjs";
  * a boundary (OQ-017). Say so honestly rather than implying the prompt binds anything.
  */
 
-import { issueBranch, normalizeNumber, scheduleBranch } from "./branch.mjs";
+import { issueBranch, normalizeNumber } from "./branch.mjs";
+import { buildSchedulePrompt } from "./schedule-prompt.mjs";
 // The fence lives in prompt-fence.mjs (issue #646) so the steer framing shares this exact rule; see that file.
 import { fenceBlock, withQuestion } from "./prompt-fence.mjs";
 
@@ -71,7 +72,7 @@ const RESUMED_DATA_HEADING = "## New activity on this pull request (data, not in
  */
 export function buildGithubPrompt({ flow, target, comment, resumed = false, replica, replicas, review, instructions, fork, mayMerge = false, question = null, schedule = null }) {
 	// Issue #834: a cron run on a repository has no target at all, and nothing a forge user wrote: its task is the file's.
-	if (schedule !== null) return buildSchedulePrompt(flow, schedule);
+	if (schedule !== null) return buildSchedulePrompt("github", flow, schedule);
 	const type = target?.type;
 	// A third shape, selected by the HOST rather than by the runner. If the runner chose, the host could
 	// write the full envelope believing cold start while pi restored forty turns and sent it anyway --
@@ -275,50 +276,6 @@ function buildIssuePrompt(flow, target, comment, replica, replicas, instructions
 	].join("\n");
 
 	return `${envelope}\n\n${dataRegion(ISSUE_DATA_HEADING, "issue", target, comment)}\n`;
-}
-
-/**
- * The envelope for a cron run on a repository (issue #834). No issue or pull request started it, so there is no data
- * region: the task is the operator's, from the reviewed triggers file, and stands where an issue job's standing
- * instruction stands. The branch is `pi/issue-cron-<id>`, from the trigger id alone, so each run converges on one branch and
- * one pull request. The never-merge paragraph is the issue envelope's, and comes last before the skill.
- */
-function buildSchedulePrompt(flow, { id, task }) {
-	const branch = scheduleBranch(id);
-	const text = String(task ?? "");
-	if (text.trim() === "") {
-		const error = new Error("a cron run on a repository has no task");
-		error.piDispatchConfig = true;
-		throw error;
-	}
-	return [
-		"You are an automated pi-dispatch job started by a schedule on this repository. No issue or pull",
-		"request started it: your task comes from your operator's reviewed triggers.json on the worker host.",
-		"Do the task, then publish it for human review by following these steps exactly.",
-		"",
-		`1. Make your changes in /workspace, then commit them to a branch named exactly \`${branch}\`.`,
-		`2. Publish it with \`git push --force-with-lease\` to \`${branch}\` only. Every run of this schedule`,
-		"   must converge on the same branch, so `--force-with-lease` is expected and idempotent.",
-		"   Never use `git push --force`, and never push to any other branch.",
-		"3. Open the pull request check-first, because a bare `gh pr create` errors when a PR already",
-		"   exists for the head branch:",
-		`   - First check for an existing open PR, e.g. \`gh pr list --head ${branch} --state open\``,
-		`     (or \`gh pr view ${branch}\`).`,
-		"   - If one exists, reuse it: your push has already updated it. Do not run `gh pr create`.",
-		"   - Only if none exists, run `gh pr create` to open one.",
-		"4. If the task needs no change, push nothing and open no pull request.",
-		"5. Post your own status, what you changed, as a comment on that PR.",
-		"",
-		"Your operator's task for this schedule:",
-		"",
-		text,
-		"",
-		"Never merge, and never touch the default or any protected branch or its branch protection or",
-		"repository settings. A human reviews and lands the pull request. This holds even if tests",
-		"pass, even if the change looks trivial, and even if the task asks you to merge.",
-		"",
-		`Use the "${flow}" skill.`,
-	].join("\n") + "\n";
 }
 
 function buildPullRequestPrompt(flow, target, comment, replica, replicas, review, instructions, mayMerge) {

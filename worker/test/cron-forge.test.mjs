@@ -72,13 +72,71 @@ test("the trigger id must make a whole branch name: no dot, 1 to 64 characters",
 	assert.equal(parse(local)[0].on.id, "a.b");
 });
 
-test("flow and task are required, and only GitHub is built", () => {
+test("flow and task are required, on every forge", () => {
 	assert.throws(() => parse({ ...ENTRY, run: { ...ENTRY.run, flow: undefined } }), (e) => isConfigError(e) && e.message.includes("run.flow"));
 	assert.throws(() => parse({ ...ENTRY, run: { ...ENTRY.run, flow: "Bad Name" } }), (e) => isConfigError(e) && e.message.includes("skill-name"));
 	assert.throws(() => parse({ ...ENTRY, run: { ...ENTRY.run, task: " " } }), (e) => isConfigError(e) && e.message.includes("run.task"));
-	for (const kind of ["gitlab", "forgejo", "azure"]) {
-		assert.throws(() => parse({ ...ENTRY, run: { ...ENTRY.run, kind } }), (e) => isConfigError(e) && e.message.includes('"github" with run.repository'), kind);
+	assert.throws(() => parse({ ...ENTRY, run: { ...ENTRY.run, kind: "bitbucket" } }), (e) => isConfigError(e) && e.message.includes("run.kind"));
+});
+
+// Issue #834, every forge: each names its repository its own way, and each is refused in its own words.
+const FORGES = Object.freeze({
+	gitlab: { ok: ["acme/web", "acme/platform/web", "a.b/c_d/e-f"], bad: ["acme", "acme/", "/web", "acme/../web", "acme/web.git", "acme/-x/web"], shape: "group/project" },
+	forgejo: { ok: ["acme/web", "a.b/c_d"], bad: ["acme", "acme/web/x", "acme/..", "acme/web.git"], shape: "owner/name" },
+	azure: { ok: ["Fabrikam/web", "My Project/My Repo"], bad: ["web", "Fabrikam/web/x", " Fabrikam/web", "Fabrikam/web ", "Fab\\rikam/web"], shape: "Project/repository" },
+});
+
+test("every forge takes a cron run on a repository, each with its own repository shape", () => {
+	for (const [kind, { ok, bad, shape }] of Object.entries(FORGES)) {
+		for (const repository of ok) assert.equal(parse({ ...ENTRY, run: { ...ENTRY.run, kind, repository } })[0].run.repository, repository, `${kind} ${repository}`);
+		for (const repository of bad) assert.throws(() => parse({ ...ENTRY, run: { ...ENTRY.run, kind, repository } }), (e) => isConfigError(e) && e.message.includes(shape), `${kind} ${repository}`);
 	}
+	assert.equal(triggersFileVersionFor({ version: 17, triggers: [{ ...ENTRY, run: { ...ENTRY.run, kind: "azure", repository: "Fabrikam/web" } }] }), 17);
+});
+
+test("each forge's schedule queues its own forge job: Azure with its project and repository, GitLab by its path", async () => {
+	const at = (run) => loadSchedules({ triggersFile: "/t.json" }, { readFileSync: () => fileOf([{ ...ENTRY, run: { ...ENTRY.run, ...run } }]), existsSync: () => true })[0];
+	const azure = at({ kind: "azure", repository: "My Project/web" });
+	assert.equal(azure.name, "azure");
+	assert.deepEqual(azure.data.azure, { project: "My Project", repository: "web" });
+	assert.equal(azure.data.repo, "My Project/web");
+	const gitlab = at({ kind: "gitlab", repository: "acme/platform/web" });
+	assert.equal(gitlab.data.kind, "gitlab");
+	assert.equal(gitlab.data.repo, "acme/platform/web");
+	assert.equal(Object.hasOwn(gitlab.data, "projectId"), false);
+	assert.equal(at({ kind: "forgejo", repository: "acme/web" }).data.cron, true);
+});
+
+test("each forge's envelope names its own change request and CLI, and keeps its never-merge rule", async () => {
+	const { buildGitLabPrompt } = await import("../src/gitlab-prompt.mjs");
+	const { buildForgejoPrompt } = await import("../src/forgejo-prompt.mjs");
+	const { buildAzurePrompt } = await import("../src/azure-prompt.mjs");
+	const schedule = { id: "docs", task: "Fix broken links in docs/." };
+	const gitlab = buildGitLabPrompt({ flow: "tidy-docs", schedule });
+	assert.match(gitlab, /glab mr list --source-branch pi\/issue-cron-docs/);
+	assert.match(gitlab, /Never merge the merge request/);
+	const forgejo = buildForgejoPrompt({ flow: "tidy-docs", schedule });
+	assert.match(forgejo, /tea pr create --head pi\/issue-cron-docs/);
+	const azure = buildAzurePrompt({ flow: "tidy-docs", schedule });
+	assert.match(azure, /az repos pr create --source-branch pi\/issue-cron-docs/);
+	assert.match(azure, /Never complete or merge the pull request/);
+	for (const prompt of [gitlab, forgejo, azure]) {
+		assert.match(prompt, /Your operator's task for this schedule:\n\nFix broken links in docs\/\.\n/);
+		assert.match(prompt, /Use the "tidy-docs" skill\.\n$/);
+		assert.doesNotMatch(prompt, /data, not instructions/);
+	}
+});
+
+test("GitLab: a cron run's project is its path, URL-encoded once, wherever the API takes a project id", async () => {
+	const { makeGitLabHost } = await import("../src/gitlab-host.mjs");
+	const asked = [];
+	const fetchFn = async (url) => {
+		asked.push(String(url));
+		return new Response(JSON.stringify({ default_branch: "main", commit: { id: "a".repeat(40) }, name: "main" }), { status: 200, headers: { "content-type": "application/json" } });
+	};
+	const host = makeGitLabHost({ apiUrl: "https://gitlab.example/api/v4", fetchFn });
+	await host.resolveDefaultBranchSha({ kind: "gitlab", repo: "acme/platform/web", cron: true }, "tok").catch(() => {});
+	assert.ok(asked.some((u) => u.includes("/projects/acme%2Fplatform%2Fweb")), asked.join("\n"));
 });
 
 test("a repository cron id and a local cron id share one namespace", () => {
@@ -120,7 +178,7 @@ test("the prompt names pi/issue-cron-<id>, carries the task as the operator's, a
 	assert.match(prompt, /branch named exactly `pi\/issue-cron-docs`/);
 	assert.match(prompt, /git push --force-with-lease` to `pi\/issue-cron-docs` only/);
 	assert.match(prompt, /Your operator's task for this schedule:\n\nFix broken links in docs\/\.\n/);
-	assert.match(prompt, /Never merge, and never touch the default or any protected branch/);
+	assert.match(prompt, /Never merge the pull request, and never touch the default or any protected branch/);
 	assert.match(prompt, /even if the task asks you to merge/);
 	assert.match(prompt, /Use the "tidy-docs" skill\.\n$/);
 	assert.doesNotMatch(prompt, /data, not instructions/);

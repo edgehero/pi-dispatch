@@ -224,6 +224,9 @@ function normalizeCronSchedule({ on, run }, path, existsSync, fleet, dataVersion
 export function cronForgeRunData(run) {
 	return {
 		kind: run.kind, repo: run.repository, cron: true, flow: run.flow, task: run.task,
+		// Azure DevOps names a repository by project and repository, which every Azure git API takes (azure-host.mjs
+		// resolves the repository's id by name); the entry's `Project/repository` is split once, at its one slash.
+		...(run.kind === "azure" && { azure: { project: run.repository.split("/")[0], repository: run.repository.split("/")[1] } }),
 		provider: run.provider, model: run.model, maxTurns: run.maxTurns,
 		packages: run.packages, image: run.image,
 		...Object.fromEntries([
