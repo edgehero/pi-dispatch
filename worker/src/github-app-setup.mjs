@@ -38,7 +38,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { ENV_WRITER_FS, readEnvAssignments, updateEnvFile } from "./env-file.mjs";
-import { GITHUB_APP_GATE_PERMISSIONS, GITHUB_APP_PERMISSIONS } from "./identity.mjs";
+import { GITHUB_APP_GATE_PERMISSIONS, GITHUB_APP_PERMISSIONS, MERGE_APP_PERMISSIONS } from "./identity.mjs";
 import { openBrowser as defaultOpenBrowser } from "./open-browser.mjs";
 import { defaultPrompt } from "./up.mjs";
 
@@ -58,10 +58,12 @@ export const NO_WEBHOOK_URL = "https://no-webhook.invalid/";
 // GitHub app names are GLOBALLY unique and capped at 34 characters.
 const NAME_MAX = 34;
 
-const FLAG_HELP = `usage: pi-dispatch setup github (--webhook-url <URL> | --no-webhook) [--org <org>] [--name <appName>]
+const FLAG_HELP = `usage: pi-dispatch setup github (--webhook-url <URL> | --no-webhook | --merge-identity) [--org <org>] [--name <appName>]
 
   --webhook-url <URL>  the public URL of your pi-dispatch-receiver — GitHub delivers events there
   --no-webhook         create the App with its webhook INACTIVE (the polling-ready shape; no public URL needed)
+  --merge-identity     create the MERGE IDENTITY instead: a second App, held by the worker alone, that approves and
+                       merges what a merge grant's gate decided (no webhook, no events; writes MERGE_APP_*)
   --org <org>          create the App under an organization instead of your user account
   --name <appName>     the App's name (globally unique on GitHub, max ${NAME_MAX} chars; default pi-dispatch-<host>)`;
 
@@ -101,6 +103,7 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 				name: { type: "string" },
 				"webhook-url": { type: "string" },
 				"no-webhook": { type: "boolean", default: false },
+				"merge-identity": { type: "boolean", default: false },
 			},
 		}));
 	} catch (error) {
@@ -108,7 +111,15 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		return 1;
 	}
 	const webhookUrl = values["webhook-url"];
-	const noWebhook = values["no-webhook"];
+	const mergeIdentity = values["merge-identity"];
+	// Issue #834: the merge identity receives nothing, so it takes no webhook shape and has its webhook inactive.
+	if (mergeIdentity && (webhookUrl || values["no-webhook"])) {
+		say(`error: --merge-identity takes no webhook flag: the merge identity receives no events\n\n${FLAG_HELP}\n`);
+		return 1;
+	}
+	const noWebhook = values["no-webhook"] || mergeIdentity;
+	// The three settings this run writes: the jobs' App's, or the merge identity's.
+	const KEYS = mergeIdentity ? { id: "MERGE_APP_ID", key: "MERGE_APP_PRIVATE_KEY_PATH", inst: "MERGE_APP_INSTALLATION_ID" } : { id: "GITHUB_APP_ID", key: "GITHUB_APP_PRIVATE_KEY_PATH", inst: "GITHUB_APP_INSTALLATION_ID" };
 	// Deliberately UNDEFAULTED, like GITLAB_WEBHOOK_MODE: a receiver URL cannot be guessed, and
 	// silently creating a hook-inactive App for an operator who wanted deliveries is the kind of
 	// "helpful" default that surfaces as a webhook that never fires.
@@ -120,7 +131,7 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		say(`error: --webhook-url and --no-webhook contradict each other — pass exactly one\n\n${FLAG_HELP}\n`);
 		return 1;
 	}
-	const appName = sanitizeAppName(values.name ?? defaultAppName(hostname()));
+	const appName = sanitizeAppName(values.name ?? (mergeIdentity ? mergeAppName(hostname()) : defaultAppName(hostname())));
 	const postTarget = values.org
 		? `https://github.com/organizations/${encodeURIComponent(values.org)}/settings/apps/new`
 		: "https://github.com/settings/apps/new";
@@ -135,7 +146,7 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 	let listener;
 	try {
 		listener = await listen((baseUrl) =>
-			buildFormPage(buildManifest({ name: appName, redirectUrl: `${baseUrl}/callback`, webhookUrl: noWebhook ? undefined : webhookUrl }), postTarget),
+			buildFormPage(buildManifest({ name: appName, redirectUrl: `${baseUrl}/callback`, webhookUrl: noWebhook ? undefined : webhookUrl, mergeIdentity }), postTarget),
 		);
 	} catch (error) {
 		say(`error: could not bind a loopback listener (${error?.message ?? "unknown"})\n`);
@@ -204,12 +215,12 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		}
 
 		// -- (d) show EXACTLY what would be written, then ONE consent -----------------------------
-		const pemPath = join(cwd, `github-app-${app.slug}.pem`);
+		const pemPath = join(cwd, `${mergeIdentity ? "merge-app" : "github-app"}-${app.slug}.pem`);
 		const envPath = join(cwd, ".env");
 		// The secret is only worth writing when the App actually delivers webhooks: under --no-webhook
 		// nothing will ever sign a delivery with it, and planting it would only shadow whatever the
 		// operator sets when they wire a real receiver later.
-		const offerSecret = !noWebhook && typeof app.webhook_secret === "string" && app.webhook_secret !== "";
+		const offerSecret = !noWebhook && !mergeIdentity && typeof app.webhook_secret === "string" && app.webhook_secret !== "";
 		// Issue #879: the transport this run leaves. `--no-webhook` writes `poll`. With a webhook, an earlier `poll` (from a
 		// `--no-webhook` run) would keep `serve` from mounting the route this App now delivers to, and its own next step,
 		// the receiver, would answer every delivery 404; so it becomes `both`, and the poller keeps running until the
@@ -222,15 +233,15 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		} catch {
 			priorIngest = null;
 		}
-		const writeIngest = noWebhook ? "poll" : priorIngest === "poll" ? "both" : null;
+		const writeIngest = mergeIdentity ? null : noWebhook ? "poll" : priorIngest === "poll" ? "both" : null;
 		say(`\nGitHub created the App "${app.slug}" (id ${app.id}). Nothing is written locally yet.\n\n`);
 		say("setup would write:\n");
 		say(`  ${pemPath}\n`);
 		say("      the App's private key, mode 0600 (contents never shown; refuses if the file already exists)\n");
 		say(`  ${envPath}\n`);
-		say("      GITHUB_AUTH_SOURCE=app\n");
-		say(`      GITHUB_APP_ID=${app.id}\n`);
-		say(`      GITHUB_APP_PRIVATE_KEY_PATH=${pemPath}\n`);
+		if (!mergeIdentity) say("      GITHUB_AUTH_SOURCE=app\n");
+		say(`      ${KEYS.id}=${app.id}\n`);
+		say(`      ${KEYS.key}=${pemPath}\n`);
 		if (writeIngest === "poll") {
 			say("      GITHUB_INGEST=poll — this App delivers no webhook, so `pi-dispatch-receiver serve` mounts no GitHub route and needs no WEBHOOK_SECRET\n");
 		} else if (writeIngest === "both") {
@@ -269,10 +280,16 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		// print. The App itself is already created on GitHub by this point, so saying exactly what landed
 		// is the whole remaining value.
 		try {
-			updateEnvFile(envPath, "GITHUB_AUTH_SOURCE", "app", { fs, overwrite: true });
-			updateEnvFile(envPath, "GITHUB_APP_ID", String(app.id), { fs, overwrite: true });
-			updateEnvFile(envPath, "GITHUB_APP_PRIVATE_KEY_PATH", pemPath, { fs, overwrite: true });
-			summary.push(["auth source", "GITHUB_AUTH_SOURCE=app (+ app id and key path) written to .env"]);
+			if (mergeIdentity) {
+				updateEnvFile(envPath, KEYS.id, String(app.id), { fs, overwrite: true });
+				updateEnvFile(envPath, KEYS.key, pemPath, { fs, overwrite: true });
+				summary.push(["merge identity", "MERGE_APP_ID and MERGE_APP_PRIVATE_KEY_PATH written to .env"]);
+			} else {
+				updateEnvFile(envPath, "GITHUB_AUTH_SOURCE", "app", { fs, overwrite: true });
+				updateEnvFile(envPath, "GITHUB_APP_ID", String(app.id), { fs, overwrite: true });
+				updateEnvFile(envPath, "GITHUB_APP_PRIVATE_KEY_PATH", pemPath, { fs, overwrite: true });
+				summary.push(["auth source", "GITHUB_AUTH_SOURCE=app (+ app id and key path) written to .env"]);
+			}
 			if (writeIngest !== null) {
 				// Issue #879. GITHUB_AUTH_SOURCE=app, written just above, is one of the two signals `serve` reads as "this
 				// deployment serves GitHub" while GITHUB_INGEST is unset, so without `poll` a receiver for another forge
@@ -291,8 +308,9 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 			}
 		} catch (err) {
 			say(`error: could not write the App's lines into ${envPath}: ${err?.message}\n`);
-			say(`    → the App exists on GitHub and its key is at ${pemPath}. Add GITHUB_AUTH_SOURCE=app, GITHUB_APP_ID=${app.id}${writeIngest !== null ? `, GITHUB_INGEST=${writeIngest}` : ""} and GITHUB_APP_PRIVATE_KEY_PATH=${pemPath} to that file by hand\n`);
-			summary.push(["auth source", `NOT written: ${err?.message}`]);
+			if (mergeIdentity) say(`    → the merge identity exists on GitHub and its key is at ${pemPath}. Add MERGE_APP_ID=${app.id} and MERGE_APP_PRIVATE_KEY_PATH=${pemPath} to that file by hand, never the GITHUB_APP_* lines: those are the jobs' App\n`);
+			else say(`    → the App exists on GitHub and its key is at ${pemPath}. Add GITHUB_AUTH_SOURCE=app, GITHUB_APP_ID=${app.id}${writeIngest !== null ? `, GITHUB_INGEST=${writeIngest}` : ""} and GITHUB_APP_PRIVATE_KEY_PATH=${pemPath} to that file by hand\n`);
+			summary.push([mergeIdentity ? "merge identity" : "auth source", `NOT written: ${err?.message}`]);
 		}
 		say(`✓ credentials written\n`);
 
@@ -300,11 +318,11 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		const installUrl = `https://github.com/apps/${app.slug}/installations/new`;
 		say(`\nInstall the App on the repositories it should work on (a GitHub consent screen — deliberately not automated):\n\n  ${installUrl}\n\n`);
 		openBrowser(installUrl);
-		const manualIdHint = `find the id later under the App's settings → Install App (the number in the installation URL), then set GITHUB_APP_INSTALLATION_ID=<id> in ${envPath}`;
+		const manualIdHint = `find the id later under the App's settings → Install App (the number in the installation URL), then set ${KEYS.inst}=<id> in ${envPath}`;
 		if (!(await consent(prompt, "installed? [y/N] "))) {
 			say(`\nno problem — install it whenever you like at the URL above; ${manualIdHint}\n`);
-			summary.push(["installation id", "not discovered (App not installed yet) — set GITHUB_APP_INSTALLATION_ID by hand after installing"]);
-			printSummary(say, summary, { noWebhook });
+			summary.push(["installation id", `not discovered (App not installed yet): set ${KEYS.inst} by hand after installing`]);
+			printSummary(say, summary, { noWebhook, mergeIdentity });
 			return 0;
 		}
 		// A ~15-line hand-rolled RS256 JWT (mintAppJwt below), deliberately NOT @octokit/auth-app:
@@ -342,8 +360,8 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		if (installations.length === 0) {
 			say(`\nGitHub reports no installations yet — the install may still be in flight.\n`);
 			say(`    → install at ${installUrl}, then ${manualIdHint}\n`);
-			summary.push(["installation id", "none found — install the App, then set GITHUB_APP_INSTALLATION_ID by hand"]);
-			printSummary(say, summary, { noWebhook });
+			summary.push(["installation id", `none found: install the App, then set ${KEYS.inst} by hand`]);
+			printSummary(say, summary, { noWebhook, mergeIdentity });
 			return 0;
 		}
 		if (installations.length === 1) {
@@ -354,8 +372,8 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 			const answer = String((await prompt("installation id to use (blank to skip): ")) ?? "").trim();
 			if (answer === "") {
 				say(`skipped — ${manualIdHint}\n`);
-				summary.push(["installation id", "skipped — set GITHUB_APP_INSTALLATION_ID by hand"]);
-				printSummary(say, summary, { noWebhook });
+				summary.push(["installation id", `skipped: set ${KEYS.inst} by hand`]);
+				printSummary(say, summary, { noWebhook, mergeIdentity });
 				return 0;
 			}
 			chosen = installations.find((inst) => String(inst.id) === answer);
@@ -366,23 +384,23 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 		}
 		// Consented and shown first, like every other write in this wizard — an id is not a secret,
 		// so this one IS printed in full.
-		say(`\nsetup would write to ${envPath}:\n      GITHUB_APP_INSTALLATION_ID=${chosen.id}${chosen.account?.login ? ` (account: ${chosen.account.login})` : ""}\n`);
+		say(`\nsetup would write to ${envPath}:\n      ${KEYS.inst}=${chosen.id}${chosen.account?.login ? ` (account: ${chosen.account.login})` : ""}\n`);
 		if (await consent(prompt, "write it? [y/N] ")) {
 			try {
-				updateEnvFile(envPath, "GITHUB_APP_INSTALLATION_ID", String(chosen.id), { fs, overwrite: true });
+				updateEnvFile(envPath, KEYS.inst, String(chosen.id), { fs, overwrite: true });
 			} catch (err) {
-				say(`error: could not write GITHUB_APP_INSTALLATION_ID into ${envPath}: ${err?.message}\n`);
-				say(`    → add GITHUB_APP_INSTALLATION_ID=${chosen.id} to that file by hand\n`);
+				say(`error: could not write ${KEYS.inst} into ${envPath}: ${err?.message}\n`);
+				say(`    → add ${KEYS.inst}=${chosen.id} to that file by hand\n`);
 			}
-			say("✓ GITHUB_APP_INSTALLATION_ID written\n");
-			summary.push(["installation id", `GITHUB_APP_INSTALLATION_ID=${chosen.id} written to .env`]);
+			say(`✓ ${KEYS.inst} written\n`);
+			summary.push(["installation id", `${KEYS.inst}=${chosen.id} written to .env`]);
 		} else {
 			say(`declined — ${manualIdHint}\n`);
-			summary.push(["installation id", "declined — set GITHUB_APP_INSTALLATION_ID by hand"]);
+			summary.push(["installation id", `declined: set ${KEYS.inst} by hand`]);
 		}
 
 		// -- (g) summary ---------------------------------------------------------------------------
-		printSummary(say, summary, { noWebhook });
+		printSummary(say, summary, { noWebhook, mergeIdentity });
 		return 0;
 	} finally {
 		listener.close();
@@ -390,11 +408,15 @@ export async function runGithubAppSetup(argv = [], deps = {}) {
 }
 
 /** What was written and what remains — up.mjs's summary voice, so the two wizards read as one tool. */
-function printSummary(say, summary, { noWebhook }) {
+function printSummary(say, summary, { noWebhook, mergeIdentity = false }) {
 	say("\nsetup github: summary\n");
 	for (const [name, note] of summary) say(`  ${name.padEnd(17)} ${note}\n`);
 	say("\nNext:\n");
-	if (noWebhook) {
+	if (mergeIdentity) {
+		say("  the merge identity receives no events. Install it only on the repositories whose merge grants merge, set a\n");
+		say("  grant's mode to merge once its shadow decisions match yours, and restart the worker. The jobs keep their own App\n");
+		say("  (GITHUB_AUTH_SOURCE=app); the merge identity must stay another App. See docs/merge-grant.md.\n");
+	} else if (noWebhook) {
 		say("  the App was created with its webhook INACTIVE (--no-webhook) — the polling-ready shape.\n");
 		say("  start the poller so events reach the queue: `pi-dispatch-receiver poll`. Under GITHUB_AUTH_SOURCE=app it\n");
 		say("  watches the repositories of the installation GITHUB_APP_INSTALLATION_ID names; POLL_REPOS names a list of\n");
@@ -412,6 +434,11 @@ function printSummary(say, summary, { noWebhook }) {
 async function consent(prompt, question) {
 	const answer = await prompt(question);
 	return /^y(es)?$/i.test(String(answer ?? "").trim());
+}
+
+/** `pi-dispatch-merge-<host>`, the merge identity's default name (issue #834), before sanitization. */
+export function mergeAppName(host) {
+	return `pi-dispatch-merge-${host ?? ""}`;
 }
 
 /** `pi-dispatch-<host>`, before sanitization — split out so the derivation is testable without os. */
@@ -455,7 +482,9 @@ export function sanitizeAppName(raw) {
  * on later without a visit to the App's settings page, while a subscribed one an operator does not want
  * costs a 204 and a log line. Existing Apps predate this and must add the event by hand.
  */
-export function buildManifest({ name, redirectUrl, webhookUrl }) {
+export function buildManifest({ name, redirectUrl, webhookUrl, mergeIdentity = false }) {
+	// Issue #834: the merge identity's manifest, its webhook inactive, no event, and exactly what approving and merging take.
+	if (mergeIdentity) return { name, url: HOMEPAGE, redirect_url: redirectUrl, hook_attributes: { url: NO_WEBHOOK_URL, active: false }, public: false, default_permissions: { ...MERGE_APP_PERMISSIONS }, default_events: [] };
 	return {
 		name,
 		url: HOMEPAGE,

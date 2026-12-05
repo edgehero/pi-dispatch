@@ -51,7 +51,6 @@ export function validateMergeGrant(run, onType) {
 	if (run.replicas !== undefined) throw new Error("run.mergeGrant is not accepted beside run.replicas: a grant covers the one pull request a run opens");
 	const mode = grant.mode ?? "shadow";
 	if (!GRANT_MODES.includes(mode)) throw new Error(`run.mergeGrant.mode must be ${GRANT_MODES.join(" or ")}`);
-	if (mode === "merge") throw new Error("run.mergeGrant.mode merge is not built yet: write shadow, which records what the gate would do and merges nothing");
 	const from = grant.from ?? ["cron"];
 	if (!Array.isArray(from) || from.length === 0 || from.some((t) => !GRANT_RUN_TYPES.includes(t)) || new Set(from).size !== from.length) {
 		throw new Error(`run.mergeGrant.from must list distinct run types from ${GRANT_RUN_TYPES.join(", ")} (cron when absent)`);

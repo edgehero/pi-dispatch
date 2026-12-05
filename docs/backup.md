@@ -43,6 +43,7 @@ Both exist because getting them wrong is silent.
 | Workspace checkpoints | `<PI_SESSIONS_DIR>/.checkpoints` | `PI_CHECKPOINTS_DIR` | Crash recovery of [durable runs](durable-runs.md). As PII bearing as the transcripts: back it up only with them |
 | Fork sources | `<PI_SESSIONS_DIR>/.fork-sources` | follows `PI_SESSIONS_DIR` | Forking a finished run, for seven days. Transcripts too. A session key's own forks sit in its `forks/` folder |
 | GitHub App key | `./github-app-<slug>.pem` | `GITHUB_APP_PRIVATE_KEY_PATH` | Forge authentication |
+| Merge identity key | `./merge-app-<slug>.pem` | `MERGE_APP_PRIVATE_KEY_PATH` | Merging under a merge grant in merge mode (issue #834); without it, every such grant leaves its pull requests for a person |
 | Sandbox hosts | `./sandbox-hosts.json`, on the console host | `PI_SANDBOX_HOSTS_FILE` | The hosts approved for sandboxes: each one's terminal target, set on its Fleet host page |
 | Sandbox gateways | `./sandbox-gateways.json`, on the console host | `PI_SANDBOX_GATEWAYS_FILE` | The browser gateways enrolled for [sandbox attachment](sandbox-gateway.md). Absent turns attachment off |
 | Opener hosts | `~/.config/pi-dispatch/opener/hosts.json`, on each machine that opens sandboxes | `XDG_CONFIG_HOME` | The host configuration the native opener approved |

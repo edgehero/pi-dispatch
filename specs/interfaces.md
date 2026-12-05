@@ -5860,8 +5860,8 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 ## INT-TRIGGERS-FILE-CONTRACT
 
 **A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub cron run on a repository, label or issue
-entry may hold `run.mergeGrant` (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`; `merge` refused
-until built), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
+entry may hold `run.mergeGrant` (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
+`merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
 (boolean), `method` (`merge`, `squash` or `rebase`), `checksWaitMinutes` (5 to 720, 120 when absent) and `review`
 (`{ flow, maxCostUsd? }`: a skill name, and a cap above 0 and never above `run.maxCostUsd`), and any other key is
@@ -7901,9 +7901,13 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`checksSeen`).
 - **Keys** (prefix `merge-gate:`):
   - `merge-gate:run:<run id>`: one decision, JSON, 35 days: `v` 1, `runId`, `at`, `digest` (sha256 of the trigger entry
-    it was judged against), `mode`, `head`, `pullRequest`, `outcome` (`would-merge`, `left` or `waiting`), `reason`
-    (one of `MERGE_GATE_REASONS`, null for would-merge and waiting), `facts` (each condition's word, the files' counts
-    and floor word, the branch's word), and later `agreement: { person, at }`, `person` `merged`, `closed`, `open` or
+    it was judged against), `mode`, `head`, `pullRequest`, `outcome` (`would-merge`, `merged`, `left` or `waiting`),
+    `reason` (one of `MERGE_GATE_REASONS`, null for would-merge, merged and waiting), `mergeCommit` (merged only),
+    `facts` (each condition's word, the files' counts and floor word, the branch's word, and in merge mode `identity`
+    (`held` or `missing`), `merge` (`attempted` on a waiting decision written right before GitHub is asked, then
+    `merged` or the merge's reason word) and, after a failed merge, `approval` (`dismissed`, `standing` or `none`)).
+    The record script never replaces a `merged` decision (it answers 0), so a later look keeps it; a look that finds a
+    waiting `attempted` decision reads the pull request's state instead of asking GitHub again, and later `agreement: { person, at }`, `person` `merged`, `closed`, `open` or
     `moved` (merged at another head than the one judged, no verdict on this decision).
   - `merge-gate:trigger:<key>`: a sorted set of run ids by decision time, the newest 200, 35 days; `<key>` is
     `cron:<id>` or `rule:<row>`.
@@ -18449,6 +18453,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, merging for real) | **`INT-MERGE-GATE-STATE` AMENDED**: the `merged` outcome and `mergeCommit`, `facts.identity` and `facts.merge`, a merged decision read first on every look and given no agreement reads; reasons `merge-identity-missing`, `branch-not-ready` and `merge-refused`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.mode: "merge"` is accepted. |
 | 2026-12-05 (#834, the review) | **`INT-MERGE-GATE-STATE` AMENDED**: the `check-review` step, the `merge-gate:review:<run id>` key, `facts.review`, and the review job's shape and id. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/merge-review.json` and the `merge_verdict` tool's `/outbox/merge-verdict.json`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.review`. The record's reason enum gains `job-image-merge-review-unsupported`, `merge-review-invalid` and `merge-review-grant-changed`. |
 | 2026-12-05 (#834, cron runs on every forge) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron run on a repository on every forge, each repository shape, GitLab's path and Azure's project and repository. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `INT-MERGE-GATE-STATE`**: the step job, its keys and its writes. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant`, its fields, refusals and why it needs no version row. |

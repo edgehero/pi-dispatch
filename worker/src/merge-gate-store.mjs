@@ -18,7 +18,14 @@ export const triggerKey = (key, prefix = MERGE_GATE_PREFIX) => `${prefix}:trigge
 /** A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null. */
 export const reviewKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:review:${runId}`;
 
+// A merged decision is final (issue #834): no later write replaces it, so a step replayed after the merge, or a second
+// look racing the first, can never turn "merged" into "left". Returns 0 when it kept a merged decision.
 const RECORD = `-- merge-gate-record
+local cur = redis.call('GET', KEYS[1])
+if cur then
+  local ok, d = pcall(cjson.decode, cur)
+  if ok and type(d) == 'table' and d.outcome == 'merged' then return 0 end
+end
 redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[4])
 redis.call('ZADD', KEYS[2], ARGV[2], ARGV[3])
 local n = redis.call('ZCARD', KEYS[2])
@@ -38,7 +45,7 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 	return {
 		async record({ key, runId, decision }) {
 			if (!KEY_RE.test(key) || !RUN_ID_RE.test(runId)) throw new TypeError("merge gate key or run id out of range");
-			await redis.eval(RECORD, 2, runKey(runId, prefix), triggerKey(key, prefix), JSON.stringify(decision), decision.at, runId, MERGE_GATE_KEPT_MS, MERGE_GATE_JOURNAL_MAX);
+			return (await redis.eval(RECORD, 2, runKey(runId, prefix), triggerKey(key, prefix), JSON.stringify(decision), decision.at, runId, MERGE_GATE_KEPT_MS, MERGE_GATE_JOURNAL_MAX)) === 1;
 		},
 		async setReview({ runId, review }) {
 			if (!RUN_ID_RE.test(runId) || !/^[0-9a-f]{40}$/.test(review?.head ?? "") || ![null, "approve", "reject"].includes(review.verdict)) throw new TypeError("merge gate review out of range");
@@ -69,7 +76,7 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 export function decisionOf(raw) {
 	let d;
 	try { d = JSON.parse(raw); } catch { return null; }
-	if (d === null || typeof d !== "object" || d.v !== 1 || !["would-merge", "left", "waiting"].includes(d.outcome)) return null;
+	if (d === null || typeof d !== "object" || d.v !== 1 || !["would-merge", "merged", "left", "waiting"].includes(d.outcome)) return null;
 	return d;
 }
 
@@ -102,12 +109,14 @@ export async function readMergeGateDecision(redis, runId, { prefix = MERGE_GATE_
 }
 
 export function countsOf(decisions) {
-	const counts = { wouldMerge: 0, left: 0, waiting: 0, agreed: 0, disagreed: 0, pending: 0 };
+	const counts = { wouldMerge: 0, merged: 0, left: 0, waiting: 0, agreed: 0, disagreed: 0, pending: 0 };
 	for (const d of decisions) {
 		if (d.outcome === "would-merge") counts.wouldMerge++;
+		else if (d.outcome === "merged") counts.merged++;
 		else if (d.outcome === "left") counts.left++;
 		else counts.waiting++;
-		if (d.outcome !== "waiting") counts[agreementWord(d)]++;
+		// A merged pull request has no person's verdict to read (issue #834): it is in no agreement count.
+		if (d.outcome !== "waiting" && d.outcome !== "merged") counts[agreementWord(d)]++;
 	}
 	return counts;
 }

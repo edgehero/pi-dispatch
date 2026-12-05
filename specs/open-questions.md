@@ -2836,7 +2836,8 @@ adversarial passes did.
   cannot remove a person's narrowing, as #766's deferred agent-added-trigger work requires. Measure failure
   rates on both honest mistakes and attacker-controlled events/text, with counterexamples for self-widening,
   target switching and replay. Human review of the proposed authority amendment is necessary; a successful
-  classifier probability is not authorization. `CONST-MERGE-NEVER-AUTOMATIC` stays unchanged regardless.
+  classifier probability is not authorization. Dispatchers get no merge power regardless: `CONST-MERGE-NEVER-AUTOMATIC`'s
+  only exception is a person's merge grant on one trigger (#834), and no dispatcher can write or widen one.
 - **Traces**: `REQ-DISPATCHERS`, `DES-DISPATCHER-TRIGGER-PROPOSALS`, `CONST-TRIGGER-AUTHOR-GATE`,
   `CONST-MERGE-NEVER-AUTOMATIC`, `REQ-AI-TRIGGERED-RUNS`, `OQ-051`, `OQ-052`.
 
@@ -3035,6 +3036,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, merging for real) | **`OQ-057` REWORDED**: "stays unchanged regardless" now says what still holds after #834's exception: dispatchers get no merge power, and no dispatcher can write or widen a merge grant. Its question is otherwise unchanged. |
 | 2026-12-04 (#1097) | `OQ-055`, `OQ-056` and `OQ-057` UNCHANGED, checked against the shadow-mode build: a dispatcher's only input is its file's watch rules (other inputs still wait for `OQ-055`), each decision is a fresh container and nothing is resident (`OQ-056`), and nothing is proposed or applied (`OQ-057`). |
 | 2026-11-25 (#1094, pi 1.6.1) | `OQ-055`, `OQ-056` and `OQ-057` UNCHANGED, checked against pi 1.6.1's decision models (GitHub Copilot's Luna Decisions, Radius's `pi-decision` models, a provider `responseId` on every answer): none adds an input adapter, a reason to keep a decision or LLM container alive, or an authority. A dispatcher, when built, still makes one fresh decision container per admitted event, and the resident Jev container stays rejected until `OQ-056` is decided in its own issue. |
 | 2026-11-11 (#849, part 6) | **NEW `OQ-058`**: adding another browser from a signed-in browser stays a host step; what would close it. Every other entry: UNCHANGED, checked. |

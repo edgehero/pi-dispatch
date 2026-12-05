@@ -199,7 +199,7 @@ repository like any forge job, does the task, and opens one pull or merge reques
   to 64 letters, digits, `-` and `_`, starting and ending with a letter or digit, and no dot.
 - **The same gates as any forge job.** That forge's token, the default branch's protection checked
   before any clone or spend (`unprotected-branch`), and the budget caps. It never merges: the job is told so last,
-  as an issue job is.
+  as an issue job is. A [merge grant](merge-grant.md) can let the worker merge its pull request, never the job.
 - **Where it runs.** On a single host, that host. On a fleet it must name `run.worker`, or every host would run each
   tick, and the worker refuses the file until it does.
 - **What it refuses.** `folder`, `github`, `command`, `portfolio`, `resume`, `awaitInput`, `statusComment`,
@@ -680,8 +680,8 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   flow trigger; it is refused on local, cron, Watch and command jobs. See [the policy and prerequisites](#allowing-a-job-to-land-its-change).
 
 - `"mergeGrant": { ... }` grants this trigger's runs a merge gate (issue #834): after each run, the worker checks the
-  pull request it opened and records whether it would merge it, or why it leaves it for a person. Shadow mode only for
-  now: nothing merges. GitHub only, on a cron trigger on a repository, a label trigger or an issue trigger, and never
+  pull request it opened and records whether it would merge it, or why it leaves it for a person. In shadow mode
+  nothing merges; in `merge` mode the worker merges it with a second GitHub App once every condition holds. GitHub only, on a cron trigger on a repository, a label trigger or an issue trigger, and never
   beside `mayMerge`. See [merge-grant.md](merge-grant.md).
 
 - `"secrets": { "STRIPE_KEY": "op://ci-vault/stripe/api-key" }` names vault references this trigger's

@@ -42,6 +42,13 @@ export const GITHUB_APP_PERMISSIONS = Object.freeze({ contents: "write", pull_re
  */
 export const GITHUB_APP_GATE_PERMISSIONS = Object.freeze({ checks: "read", statuses: "read" });
 
+/**
+ * The merge identity's permissions (issue #834): a second App, held by the worker alone, that approves and merges a pull
+ * request a merge grant's gate decided. Pull requests write approves, Contents write merges, Administration read reads a
+ * classic protection rule, and Metadata read is the API's floor. Nothing else: no issues, no checks, no events.
+ */
+export const MERGE_APP_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", administration: "read", metadata: "read" });
+
 /** GitHub's permission levels in order. A level this table does not know ranks as none, so it is named, never passed. */
 const PERMISSION_RANK = Object.freeze({ read: 1, write: 2, admin: 3 });
 const rankOf = (level) => (typeof level === "string" && Object.hasOwn(PERMISSION_RANK, level) ? PERMISSION_RANK[level] : 0);

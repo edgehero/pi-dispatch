@@ -34,7 +34,7 @@ test("a grant loads on a cron run on a repository with shadow and cron as its de
 	assert.deepEqual(parseTriggers(fileOf([issue]), "t")[0].run.mergeGrant, { mode: "shadow", from: ["issue"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: true, method: "squash", checksWaitMinutes: 30 });
 });
 
-test("a grant is refused where no person chose its run type, beside mayMerge, and in a mode not built", () => {
+test("a grant is refused where no person chose its run type, beside mayMerge, and in a mode it does not know", () => {
 	const refuse = (entry, words) => assert.throws(() => parseTriggers(fileOf([entry]), "t"), (e) => isConfigError(e) && e.message.includes(words), words);
 	refuse({ ...LABEL, run: { ...LABEL.run, mergeGrant: GRANT } }, "must name this trigger's type, label");
 	refuse({ ...LABEL, run: { ...LABEL.run, mergeGrant: { ...GRANT, from: ["label", "cron"] } } }, "names cron, which this label trigger never runs");
@@ -45,7 +45,7 @@ test("a grant is refused where no person chose its run type, beside mayMerge, an
 	for (const kind of ["gitlab", "forgejo"]) refuse({ ...CRON, run: { ...CRON.run, kind, repository: "acme/web" } }, "built for GitHub only");
 	refuse({ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web" } }, "built for GitHub only");
 	refuse({ ...LABEL, run: { ...LABEL.run, mayMerge: true } }, "never on one trigger");
-	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge" } } }, "mode merge is not built yet");
+	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "land" } } }, "mode must be shadow or merge");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "Bad Flow" } } } }, "review.flow must name a skill");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "review", model: "x" } } } }, "review.model is not a field");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "review", maxCostUsd: "0" } } } }, "review.maxCostUsd must be");
@@ -180,12 +180,16 @@ test("checks: required contexts only when a ruleset names them, one not reported
 test("branch requirements come from active rulesets; a classic rule reads as unknown", async () => {
 	const answer = (data) => ({ request: async () => ({ data }) });
 	const got = await branchRequirementsOf({ ...answer([{ type: "pull_request", parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true } }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }] } }]), repo: "a/b", branch: "main" });
-	assert.deepEqual(got, { approvals: 1, dismissStale: true, lastPush: false, checks: ["test"] });
+	assert.deepEqual(got, { approvals: 1, dismissStale: true, lastPush: false, codeOwners: false, checks: ["test"] });
 	assert.equal(branchWord(got), "ready");
 	assert.equal(branchWord(await branchRequirementsOf({ ...answer([]), repo: "a/b", branch: "main" })), "unknown");
 	assert.equal(branchWord({ approvals: 0, dismissStale: true, checks: ["t"] }), "no-review");
 	assert.equal(branchWord({ approvals: 1, dismissStale: false, checks: ["t"] }), "stale-kept");
 	assert.equal(branchWord({ approvals: 1, dismissStale: true, checks: null }), "no-checks");
+	// Issue #834, merging for real: a ruleset requiring a code owner's review is one the merge identity cannot satisfy.
+	const owners = await branchRequirementsOf({ ...answer([{ type: "pull_request", parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true } }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }] } }]), repo: "a/b", branch: "main" });
+	assert.equal(owners.codeOwners, true);
+	assert.equal(branchWord(owners), "code-owners");
 });
 
 // -- the gate ----------------------------------------------------------------------------------------------------------
@@ -196,7 +200,7 @@ const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "r
 const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const cronJob = { id: "repeat:docs:1764900000000", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
 
-function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null } = {}) {
+function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false } = {}) {
 	const dir = tempDir("pi-merge-gate-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -214,21 +218,27 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 		readChangeSet: async () => ({ changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 }),
 		checksStateOf: async () => ({ state: "passed", names: ["test"] }),
 		pullRequestStateOf: async () => ({ merged: true, closed: true }),
+		classicProtectionOf: async () => ({ approvals: 0, dismissStale: false, lastPush: false, checks: null }),
 		...reads,
 	};
+	const merges = [];
+	const accessed = [];
 	const gate = makeMergeGate({
 		triggersPath, read, now: () => now, selfId: () => 42, stopped: () => stopped,
 		reads: async () => ({ request: async () => { throw new Error("the reads are faked"); }, token: "t" }),
 		store: {
-			record: async (r) => recorded.push(r), agreement: async (a) => agreements.push(a), reviewOf: async () => stored.review,
+			// `keepsMerged`: the store holds a merged decision already and refuses the write, as its script does.
+			record: async (r) => (recorded.push(r), keepsMerged ? false : true), agreement: async (a) => agreements.push(a), reviewOf: async () => stored.review,
 			// The first write wins, as the store's SET NX does.
 			setReview: async ({ review: r }) => stored.review === null ? ((stored.review = r), true) : false,
 			decisionOf: async () => decision,
 		},
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		enqueueReview: async (reference) => reviews.push(reference),
+		mergeAccess: async (repo) => (accessed.push(repo), access),
+		merge: async (args) => (merges.push({ ...args, stoppedNow: args.stopped() }), merged),
 	});
-	return { gate, recorded, queued, agreements, reviews, stored, triggersPath };
+	return { gate, recorded, queued, agreements, reviews, stored, merges, accessed, triggersPath };
 }
 
 test("a granted cron run is queued for its gate; an ungranted, local or failed run is not", async () => {
@@ -337,7 +347,7 @@ test("a person's verdict is read back and weighed against the gate's", async () 
 	assert.equal(agreementWord({ outcome: "left", agreement: { person: "merged" } }), "disagreed");
 	assert.equal(agreementWord({ outcome: "left", agreement: { person: "closed" } }), "agreed");
 	assert.equal(agreementWord({ outcome: "left", agreement: { person: "open" } }), "pending");
-	assert.deepEqual(countsOf([{ outcome: "would-merge", agreement: { person: "merged" } }, { outcome: "left" }, { outcome: "waiting" }]), { wouldMerge: 1, left: 1, waiting: 1, agreed: 1, disagreed: 0, pending: 1 });
+	assert.deepEqual(countsOf([{ outcome: "would-merge", agreement: { person: "merged" } }, { outcome: "left" }, { outcome: "waiting" }]), { wouldMerge: 1, merged: 0, left: 1, waiting: 1, agreed: 1, disagreed: 0, pending: 1 });
 });
 
 test("cleanRun reads the runner's own report, and says unknown without one", () => {
@@ -403,6 +413,12 @@ test("the store keeps one decision per run, the trigger's newest 200, and adds a
 	assert.equal(await store.agreement({ runId: "repeat:docs:1", person: "merged", at: 5 }), false, "a decision that expired takes no verdict");
 	assert.ok(await redis.pttl(`${prefix}:run:repeat:docs:1202`) > 30 * 24 * 3_600_000, "the verdict keeps the decision's expiry");
 	await assert.rejects(store.record({ key: "../x", runId: "r", decision: { at: 1 } }), TypeError);
+	// A merged decision is final (issue #834, merging for real): no later write replaces it.
+	assert.equal(await store.record({ key: "cron:docs", runId: "repeat:docs:9", decision: { v: 1, runId: "repeat:docs:9", at: 9, outcome: "merged", reason: null, facts: {}, mergeCommit: "c".repeat(40) } }), true);
+	assert.equal(await store.record({ key: "cron:docs", runId: "repeat:docs:9", decision: { v: 1, runId: "repeat:docs:9", at: 10, outcome: "left", reason: "no-pull-request", facts: {} } }), false);
+	assert.equal((await store.decisionOf("repeat:docs:9")).outcome, "merged");
+	assert.equal(await store.record({ key: "cron:docs", runId: "repeat:docs:8", decision: { v: 1, runId: "repeat:docs:8", at: 8, outcome: "waiting", reason: null, facts: {} } }), true);
+	assert.equal(await store.record({ key: "cron:docs", runId: "repeat:docs:8", decision: { v: 1, runId: "repeat:docs:8", at: 9, outcome: "merged", reason: null, facts: {} } }), true, "anything else is replaced, by a merge too");
 	// The review (issue #834): the first write for a run wins, so a later settle never changes what the gate read.
 	const head = "a".repeat(40);
 	assert.equal(await store.setReview({ runId: "repeat:docs:1", review: { v: 1, head, verdict: "approve", reason: null, at: 1 } }), true);
@@ -547,4 +563,117 @@ test("the store's review read throws on a Valkey error, so the step retries rath
 	await assert.rejects(store.reviewOf("repeat:docs:1"), /connection lost/);
 	await assert.rejects(store.decisionOf("repeat:docs:1"), /connection lost/);
 	assert.equal(await makeMergeGateStore({ redis: { get: async () => "{" } }).reviewOf("repeat:docs:1"), null, "a value that is not one is no review");
+});
+
+// -- merging for real (issue #834, PR 4) -------------------------------------------------------------------------------
+
+const MERGING = { ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge", method: "squash" } } };
+const IDENTITY = { request: async () => { throw new Error("the identity's reads are faked"); } };
+
+test("merge mode loads; shadow never asks for the merge identity and never merges", async () => {
+	assert.equal(parseTriggers(fileOf([MERGING]), "t")[0].run.mergeGrant.mode, "merge");
+	const shadow = harness({ access: IDENTITY });
+	assert.deepEqual(await shadow.gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" }), { outcome: "would-merge", reason: null });
+	assert.deepEqual([shadow.accessed.length, shadow.merges.length], [0, 0]);
+});
+
+test("merge mode merges the judged head with the grant's method once every condition held, and reads no person's verdict after", async () => {
+	const h = harness({ entries: [MERGING], access: IDENTITY });
+	assert.deepEqual(await h.gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" }), { outcome: "merged", reason: null });
+	assert.equal(h.merges.length, 1);
+	assert.deepEqual([h.merges[0].repo, h.merges[0].number, h.merges[0].head, h.merges[0].method, h.merges[0].request, h.merges[0].stoppedNow], ["acme/web", 5, SHA, "squash", IDENTITY.request, false]);
+	assert.equal(h.recorded.at(-1).decision.outcome, "merged");
+	assert.equal(h.recorded.at(-1).decision.mergeCommit, "c".repeat(40));
+	assert.equal(h.recorded.at(-1).decision.facts.identity, "held");
+	assert.equal(h.recorded.at(-1).decision.facts.merge, "merged");
+	assert.equal(h.queued.filter((q) => q.step.startsWith("agreement-")).length, 0, "nothing is left for a person to merge or close");
+	const noMethod = harness({ entries: [{ ...MERGING, run: { ...MERGING.run, mergeGrant: { ...GRANT, mode: "merge" } } }], access: IDENTITY });
+	await noMethod.gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" });
+	assert.equal(noMethod.merges[0].method, null, "the repository's default");
+});
+
+test("merge mode leaves the run where the deployment or the branch could not merge, before any review is bought", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };
+	const REVIEWED_MERGE = { ...MERGING, run: { ...MERGING.run, mergeGrant: { ...MERGING.run.mergeGrant, review: { flow: "review" } } } };
+	const none = harness({ entries: [REVIEWED_MERGE] });
+	assert.deepEqual(await none.gate.check(subject), { outcome: "left", reason: "merge-identity-missing" });
+	assert.deepEqual([none.merges.length, none.reviews.length], [0, 0]);
+	for (const [requirements, word] of [[{ approvals: 0, dismissStale: true, lastPush: false, checks: ["test"] }, "no-review"], [{ approvals: 1, dismissStale: false, lastPush: false, checks: ["test"] }, "stale-kept"], [{ approvals: 1, dismissStale: true, lastPush: false, checks: null }, "no-checks"]]) {
+		const h = harness({ entries: [REVIEWED_MERGE], access: IDENTITY, reads: { branchRequirementsOf: async () => requirements } });
+		assert.deepEqual(await h.gate.check(subject), { outcome: "left", reason: "branch-not-ready" }, word);
+		assert.equal(h.recorded.at(-1).decision.facts.branch, word);
+		assert.deepEqual([h.merges.length, h.reviews.length], [0, 0], word);
+	}
+	// A classic rule, read with the identity, counts with the rulesets: the stricter of the two.
+	const classic = harness({ entries: [MERGING], access: IDENTITY, reads: { branchRequirementsOf: async () => ({ approvals: null, dismissStale: null, lastPush: null, checks: null }), classicProtectionOf: async ({ request }) => (assert.equal(request, IDENTITY.request), { approvals: 1, dismissStale: true, lastPush: false, checks: ["test"] }) } });
+	assert.deepEqual(await classic.gate.check(subject), { outcome: "merged", reason: null });
+	const unread = harness({ entries: [MERGING], access: IDENTITY, reads: { branchRequirementsOf: async () => null, classicProtectionOf: async () => null } });
+	assert.deepEqual(await unread.gate.check(subject), { outcome: "left", reason: "unknown" }, "a branch nothing could read is never ready");
+});
+
+test("merge mode: the merge's own refusal is the reason, a merged run is never judged again, and the switch reaches the merge", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };
+	for (const reason of ["merge-refused", "head-moved", "stop-switch", "no-pull-request", "unknown"]) {
+		const h = harness({ entries: [MERGING], access: IDENTITY, merged: { merged: false, reason } });
+		assert.deepEqual(await h.gate.check(subject), { outcome: "left", reason }, reason);
+		assert.equal(h.recorded.at(-1).decision.facts.merge, reason);
+	}
+	const odd = harness({ entries: [MERGING], access: IDENTITY, merged: { merged: false, reason: "something-else" } });
+	assert.deepEqual(await odd.gate.check(subject), { outcome: "left", reason: "unknown" });
+	const replay = harness({ entries: [MERGING], access: IDENTITY, decision: { outcome: "merged", facts: {} } });
+	assert.deepEqual(await replay.gate.check(subject), { outcome: "merged", reason: null });
+	assert.deepEqual([replay.recorded.length, replay.merges.length, replay.accessed.length], [0, 0, 0]);
+	const stopped = harness({ entries: [MERGING], access: IDENTITY, stopped: true });
+	assert.deepEqual(await stopped.gate.check(subject), { outcome: "left", reason: "stop-switch" });
+	assert.equal(stopped.merges.length, 0);
+	assert.deepEqual(countsOf([{ outcome: "merged" }, { outcome: "would-merge", agreement: { person: "merged" } }, { outcome: "left" }]), { wouldMerge: 1, merged: 1, left: 1, waiting: 0, agreed: 1, disagreed: 0, pending: 1 });
+});
+
+test("merge mode marks the merge attempted before asking GitHub, and a later look reads GitHub's answer rather than asking again", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };
+	const h = harness({ entries: [MERGING], access: IDENTITY });
+	await h.gate.check(subject);
+	const [attempt, done] = h.recorded.slice(-2).map((r) => r.decision);
+	assert.deepEqual([attempt.outcome, attempt.facts.merge, attempt.head, attempt.pullRequest], ["waiting", "attempted", SHA, 5]);
+	assert.equal(done.outcome, "merged");
+	const attempted = { outcome: "waiting", head: SHA, pullRequest: 5, facts: { merge: "attempted", identity: "held" } };
+	const landed = harness({ entries: [MERGING], access: IDENTITY, decision: attempted, reads: { pullRequestStateOf: async () => ({ merged: true, closed: true, head: SHA, mergeCommit: "e".repeat(40) }) } });
+	assert.deepEqual(await landed.gate.check(subject), { outcome: "merged", reason: null });
+	assert.equal(landed.merges.length, 0, "GitHub is not asked twice");
+	assert.deepEqual([landed.recorded.at(-1).decision.outcome, landed.recorded.at(-1).decision.mergeCommit], ["merged", "e".repeat(40)]);
+	for (const state of [{ merged: false, closed: false, head: SHA, mergeCommit: null }, { merged: true, closed: true, head: "f".repeat(40), mergeCommit: "e".repeat(40) }, null]) {
+		const notLanded = harness({ entries: [MERGING], access: IDENTITY, decision: attempted, reads: { pullRequestStateOf: async () => state } });
+		assert.deepEqual(await notLanded.gate.check(subject), { outcome: "left", reason: "unknown" }, JSON.stringify(state));
+		assert.equal(notLanded.merges.length, 0, "an attempt whose answer is unknown is a person's to finish");
+	}
+});
+
+test("merge mode: a store that holds a merged decision wins over a racing look, an unlisted reason word still leaves, and a failed merge says what became of its approval", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };
+	const raced = harness({ entries: [MERGING], access: IDENTITY, merged: { merged: false, reason: "merge-refused", approval: "dismissed" }, keepsMerged: true });
+	assert.deepEqual(await raced.gate.check(subject), { outcome: "merged", reason: null });
+	assert.equal(raced.queued.filter((q) => q.step.startsWith("agreement-")).length, 0);
+	const odd = harness({ entries: [MERGING], access: IDENTITY });
+	assert.deepEqual(await odd.gate.check({ ...subject, head: SHA, judged: { head: SHA, base: BASE, facts: { state: "read", files: 1, lines: 1 }, reason: "a-word-from-another-version" } }), { outcome: "left", reason: "unknown" });
+	assert.equal(odd.merges.length, 0, "a reason the list does not know never reads as no reason");
+	for (const approval of ["dismissed", "standing"]) {
+		const h = harness({ entries: [MERGING], access: IDENTITY, merged: { merged: false, reason: "merge-refused", approval } });
+		await h.gate.check(subject);
+		assert.equal(h.recorded.at(-1).decision.facts.approval, approval);
+	}
+});
+
+test("merge mode counts every check on the head, required or not, and a branch requiring a code owner's review is not ready", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };
+	const both = (requiredState, everyState) => async ({ required }) => (required === null ? { state: everyState, names: ["scan", "test"] } : { state: requiredState, names: ["test"] });
+	const failing = harness({ entries: [MERGING], access: IDENTITY, reads: { checksStateOf: both("passed", "failed") } });
+	assert.deepEqual(await failing.gate.check(subject), { outcome: "left", reason: "checks-failed" }, "a failing scan the branch does not require still stops a merge");
+	const running = harness({ entries: [MERGING], access: IDENTITY, reads: { checksStateOf: both("passed", "pending") } });
+	assert.deepEqual(await running.gate.check(subject, 0), { outcome: "waiting", step: 0 });
+	const shadow = harness({ reads: { checksStateOf: both("passed", "failed") } });
+	assert.deepEqual(await shadow.gate.check(subject), { outcome: "would-merge", reason: null }, "shadow keeps counting the required checks alone");
+	const owners = harness({ entries: [MERGING], access: IDENTITY, reads: { branchRequirementsOf: async () => ({ approvals: 1, dismissStale: true, lastPush: false, codeOwners: true, checks: ["test"] }) } });
+	assert.deepEqual(await owners.gate.check(subject), { outcome: "left", reason: "branch-not-ready" });
+	assert.equal(owners.recorded.at(-1).decision.facts.branch, "code-owners");
+	assert.equal(owners.merges.length, 0);
 });

@@ -911,6 +911,14 @@ passing, on the record — issue #80.)
   against the current trigger before each container. It does not permit self-approval, direct pushes to a
   default or protected branch, changes to protection or repository settings, or bypassing checks or approvals.
   This entry keeps its permanent ID; the opt-in exception is the amendment of issue #908.
+  **Delegated merge exception (#834):** a person may grant one GitHub trigger `run.mergeGrant` in `merge` mode. For a
+  run of that trigger, and only when every condition of `REQ-DELEGATED-MERGE` holds for the pull request's exact head
+  commit, the worker approves that commit and asks the forge to merge it at that commit, with a merge identity (a
+  second GitHub App) that stays on the host. No job holds it, and the jobs' own App cannot approve. The branch's
+  protection still decides, and must require an approving review, stale approvals dismissed and its checks. Anything
+  unknown leaves the pull request for a person, with the reason named. No model decides that a merge happens: a second
+  agent's review is at most one condition among the others. With no grant, or a grant in `shadow` mode, nothing
+  changes.
 - **Why**: Injection is expected, not hypothetical. Mandatory human review remains the default, because
   **the tests live in the same repository the agent is allowed to edit**: a sufficiently capable injection
   can write its own green check. Issue #908 deliberately permits an operator to choose a different review
@@ -920,8 +928,19 @@ passing, on the record — issue #80.)
   and branch protection are that barrier, and this feature neither changes them nor promises a merge will
   be possible. In an opted-in repository, merge-gated content may have passed the operator's selected
   automation rather than a human review; it retains the trust described by `CONST-NO-CONTEXT-FILES-MANDATORY`.
-- **Traces to**: `REQ-JOB-STATUS-COMMENTS`, `REQ-TRIGGER-MERGE-POLICY`, `DES-TRIGGER-MERGE-POLICY`
-- **Acceptance**: No harness code path calls a merge API — not GitHub's `PUT /pulls/{n}/merge`, GitLab's
+  The #834 exception does not claim injection is solved. It narrows what one can reach: only work a person granted,
+  started by a schedule or by an issue whose author can write, in files a person listed, never in what later jobs
+  load or in CI and review rules. Rejected alternatives: merging when the tests pass (the tests live in the same
+  repository), and merging when a model approves (it reads the same text, and a self-approval is a merge by another
+  name).
+- **Traces to**: `REQ-JOB-STATUS-COMMENTS`, `REQ-TRIGGER-MERGE-POLICY`, `DES-TRIGGER-MERGE-POLICY`, `REQ-DELEGATED-MERGE`,
+  `DES-DELEGATED-MERGE`
+- **Acceptance**: No harness code path outside the delegated merge gate's one file, `worker/src/merge-gate-github.mjs`,
+  calls a merge or approval API; the `no automatic merge` scan exempts that file by its path and nothing else, and
+  only `worker/src/start.mjs` imports it. No job holds the merge identity: its key is a worker-only secret, refused as
+  a forwarded variable, a trigger's secret and a resident's environment. Given a trigger with no grant, a job's pull
+  request is never merged by the harness; given a grant, a change touching one file off its paths or on the floor is
+  left for a person, with the reason on its record. Otherwise no harness code path calls a merge API: not GitHub's `PUT /pulls/{n}/merge`, GitLab's
   `PUT /projects/:id/merge_requests/:iid/merge`, Forgejo's `POST /repos/{o}/{r}/pulls/{i}/merge`, or Azure
   DevOps' `PATCH .../pullrequests/{id}` with `status: "completed"`. Grep is the test, and it now has four
   surfaces. The forge MCP servers a job may be handed (`DES-FORGE-MCP`) run with the forges' dedicated merge and
@@ -1594,7 +1613,10 @@ passing, on the record — issue #80.)
   `CONST-MERGE-NEVER-AUTOMATIC`). Its explicit `run.mayMerge` exception permits an operator to use the
   same scoped credential to land a job's own change through the forge's existing requirements; the flag
   never widens the token's permissions, bypass rights, repository scope, custody or expiry.
-  A freshly-minted GitHub App installation token satisfies these properties. **Renewal in a running job (issue
+  A freshly-minted GitHub App installation token satisfies these properties. **The host's merge credential (#834)**
+  is not a container credential and never becomes one: the merge identity's installation token is minted by the
+  worker, for one repository and the hour, with Contents and Pull requests write and Administration and Metadata read,
+  used for one look's approve-and-merge, and held in no file, no job input and no environment a container receives. **Renewal in a running job (issue
   #888)**: since a job runs as long as it keeps working, the worker mints the job a new installation token before
   the old one's hour runs out and hands it in through a read-only mount (`INT-CREDENTIAL-DROP`). Each renewed token
   has every property above, the one repository and the hour included; what renewal changes is how long a JOB holds a
@@ -1835,6 +1857,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, merging for real) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a person's grant in `merge` mode lets the worker approve and merge one pull request at its exact head with a host-only merge identity, every condition of `REQ-DELEGATED-MERGE` held; its Acceptance names the one exempt file. **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**: the host's merge credential is no container credential. **`CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked**: a job still neither merges nor deviates, and the prompts keep their never-merge paragraph. |
 | 2026-12-05 (#834, the review) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its "Merge review" clause: the review is a stage of an admitted run with no new target and no forge token. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: the review writes no approval and calls no merge API, and the `no automatic merge` scan passes on the whole tree unnarrowed. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: the merge gate in shadow mode reads the forge and records a decision; it calls no merge or approval API and enables no automatic landing, and the `no automatic merge` scan passes on the whole tree unnarrowed. |
 | 2026-11-30 (#1149) | **`CONST-BUDGET-BEFORE-TOKENS` CORRECTED**, its "A resident spends in segments" paragraph: a segment's hold is reserved in a job's windows and recorded in its day ledger in the same step (`DES-RUN-BUDGET-LEDGER`'s `reserveHold`), where it named the `reserveDollars` path, which reserved before it recorded. The ordering is UNCHANGED: the reserve is still the last gate before the container. **Code evidence**: worker/src/resident-segments.mjs -> `open`; worker/src/run-budget-ledger.mjs -> `reserveHold`. |

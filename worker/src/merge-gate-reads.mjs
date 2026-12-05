@@ -91,8 +91,45 @@ export async function branchRequirementsOf({ request, repo, branch }) {
 		approvals,
 		dismissStale: reviews.length === 0 ? null : reviews.some((p) => p.dismiss_stale_reviews_on_push === true),
 		lastPush: reviews.length === 0 ? null : reviews.some((p) => p.require_last_push_approval === true),
+		codeOwners: reviews.length === 0 ? null : reviews.some((p) => p.require_code_owner_review === true),
 		checks: checks.length === 0 ? null : [...new Set(checks.map((c) => c?.context).filter((c) => typeof c === "string" && c !== ""))].sort(),
 	};
+}
+
+/**
+ * What a CLASSIC protection rule on the branch requires (issue #834), read with the merge identity's Administration: read:
+ * the same shape as `branchRequirementsOf`. No rule (404) requires nothing; a refusal (403) is null, unknown.
+ */
+export async function classicProtectionOf({ request, repo, branch }) {
+	const [owner, name] = split(repo);
+	let data;
+	try {
+		({ data } = await request("GET /repos/{owner}/{repo}/branches/{branch}/protection", { owner, repo: name, branch, ...bounded() }));
+	} catch (error) {
+		if (error?.status === 404) return { approvals: 0, dismissStale: false, lastPush: false, codeOwners: false, checks: null };
+		if (error?.status === 403) return null;
+		throw error;
+	}
+	const reviews = data?.required_pull_request_reviews ?? null;
+	const status = data?.required_status_checks ?? null;
+	const contexts = [...(Array.isArray(status?.contexts) ? status.contexts : []), ...(Array.isArray(status?.checks) ? status.checks.map((c) => c?.context) : [])].filter((c) => typeof c === "string" && c !== "");
+	return {
+		approvals: reviews === null ? 0 : Number.isSafeInteger(reviews.required_approving_review_count) ? reviews.required_approving_review_count : 0,
+		dismissStale: reviews?.dismiss_stale_reviews === true,
+		lastPush: reviews?.require_last_push_approval === true,
+		codeOwners: reviews?.require_code_owner_reviews === true,
+		checks: contexts.length === 0 ? null : [...new Set(contexts)].sort(),
+	};
+}
+
+/** The stricter of two requirement sets (rulesets and a classic rule both apply): null where neither says. */
+export function strictestRequirements(a, b) {
+	if (a === null || a === undefined) return b ?? null;
+	if (b === null || b === undefined) return a;
+	const most = (x, y) => (x === null ? y : y === null ? x : Math.max(x, y));
+	const any = (x, y) => (x === null && y === null ? null : x === true || y === true);
+	const checks = [...new Set([...(a.checks ?? []), ...(b.checks ?? [])])].sort();
+	return { approvals: most(a.approvals, b.approvals), dismissStale: any(a.dismissStale, b.dismissStale), lastPush: any(a.lastPush, b.lastPush), codeOwners: any(a.codeOwners ?? null, b.codeOwners ?? null), checks: checks.length === 0 ? null : checks };
 }
 
 const PASSED = new Set(["success", "neutral", "skipped"]);
@@ -157,7 +194,7 @@ export async function pullRequestStateOf({ request, repo, number }) {
 	const [owner, name] = split(repo);
 	try {
 		const { data } = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: number, ...bounded() });
-		return { merged: data?.merged === true, closed: data?.state === "closed", head: SHA.test(data?.head?.sha ?? "") ? data.head.sha : null };
+		return { merged: data?.merged === true, closed: data?.state === "closed", head: SHA.test(data?.head?.sha ?? "") ? data.head.sha : null, mergeCommit: data?.merged === true && SHA.test(data?.merge_commit_sha ?? "") ? data.merge_commit_sha : null };
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;

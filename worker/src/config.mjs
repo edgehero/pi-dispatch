@@ -158,12 +158,13 @@ function commaList(raw) {
  * Kept separate from `MINTED_TOKEN_VARS`, which is defined as "every name any forge's mint can write"
  * and derived from the forge table. This is not that, and folding it in would make that definition a lie.
  */
-export const WORKER_ONLY_SECRET_VARS = new Set(["GITHUB_APP_PRIVATE_KEY", "VALKEY_PASSWORD"]);
+export const WORKER_ONLY_SECRET_VARS = new Set(["GITHUB_APP_PRIVATE_KEY", "VALKEY_PASSWORD", "MERGE_APP_PRIVATE_KEY"]);
 
 /** Why each of `WORKER_ONLY_SECRET_VARS` stays in the worker, for the refusal that names it. */
 const WORKER_ONLY_WHY = Object.freeze({
 	GITHUB_APP_PRIVATE_KEY: "the App's signing key mints tokens for every repository the App is installed on",
 	VALKEY_PASSWORD: "the queue's password lets whoever holds it read, enqueue and delete this deployment's jobs",
+	MERGE_APP_PRIVATE_KEY: "the merge identity's signing key approves and merges pull requests wherever that App is installed (issue #834)",
 });
 
 /**
@@ -762,6 +763,8 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// two 10s twins in what it protects: nothing here holds a slot or delays a container.
 		onFailureTimeoutMs: positiveInt(env, "PI_ON_FAILURE_TIMEOUT_MS", 10000),
 		github: { ...loadGitHubAuth(env, fileExists), allowGhResume: env.PI_SESSIONS_ALLOW_GH_SOURCE === "1" },
+		// Issue #834: the merge identity, a second App only the worker holds; null when not set up.
+		mergeIdentity: loadMergeIdentity(env, fileExists),
 		gitlab: loadGitLabAuth(env),
 		forgejo: loadForgejoAuth(env),
 		azure: loadAzureAuth(env),
@@ -930,6 +933,28 @@ export function loadGitHubAuth(env, fileExists) {
 	}
 
 	return { source, patVar, appId, installationId, privateKeyPath, privateKey };
+}
+
+/**
+ * The merge identity (issue #834, `CONST-MERGE-NEVER-AUTOMATIC`'s delegated merge exception): a SECOND GitHub App, held by
+ * the worker alone, that approves and merges a pull request a merge grant's gate decided, at its exact head. Null when
+ * `MERGE_APP_ID` is unset, and every grant in `merge` mode is then left `merge-identity-missing`. Its key is never a
+ * job's (`WORKER_ONLY_SECRET_VARS`), and it must be another App than the jobs' own: a job's App that could approve would
+ * approve its own work.
+ */
+export function loadMergeIdentity(env, fileExists) {
+	const appId = (env.MERGE_APP_ID ?? "").trim();
+	if (appId === "") return null;
+	const installationId = (env.MERGE_APP_INSTALLATION_ID ?? "").trim();
+	const inlineKey = (env.MERGE_APP_PRIVATE_KEY ?? "").trim();
+	const privateKeyPath = (env.MERGE_APP_PRIVATE_KEY_PATH ?? "").trim();
+	if (!/^\d{1,12}$/.test(appId)) throw configError("MERGE_APP_ID must be the merge identity App's numeric id");
+	if (!/^\d{1,15}$/.test(installationId)) throw configError("MERGE_APP_ID requires MERGE_APP_INSTALLATION_ID, the merge identity App's numeric installation id");
+	if (inlineKey !== "" && privateKeyPath !== "") throw configError("MERGE_APP_PRIVATE_KEY and MERGE_APP_PRIVATE_KEY_PATH are both set -- supply the merge identity's key exactly once");
+	if (inlineKey === "" && privateKeyPath === "") throw configError("MERGE_APP_ID requires MERGE_APP_PRIVATE_KEY_PATH (or MERGE_APP_PRIVATE_KEY)");
+	if (privateKeyPath !== "" && !fileExists(privateKeyPath)) throw configError(`MERGE_APP_PRIVATE_KEY_PATH does not exist: ${privateKeyPath}`);
+	if ((env.GITHUB_APP_ID ?? "").trim() === appId) throw configError("MERGE_APP_ID is the jobs' own App (GITHUB_APP_ID): the merge identity must be a second App, so no job's token can approve its own work");
+	return { source: "app", appId, installationId, privateKeyPath: privateKeyPath === "" ? null : privateKeyPath, privateKey: inlineKey === "" ? null : normalizeAppPrivateKey(inlineKey) };
 }
 
 /** The three answers `GITHUB_INGEST` takes (issue #879). Exported so the console's display vocabulary is this list. */

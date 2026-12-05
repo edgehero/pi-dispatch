@@ -400,7 +400,7 @@ ${v.data?.snapshot?.triggerTasks?.[v.query.index] ?? v.data?.fileTexts?.tasks?.[
   );
 }
 /** The grant's mode as the trigger page says it (issue #834). */
-const GRANT_MODE_WORDS = Object.freeze({ shadow: "Shadow: the gate records what it would do, and a person still merges", merge: "Merges for real" });
+const GRANT_MODE_WORDS = Object.freeze({ shadow: "Shadow: the gate records what it would do, and a person still merges", merge: "Merge: the gate merges with the merge identity once every condition holds" });
 
 /**
  * A trigger's merge grant (issue #834, `REQ-DELEGATED-MERGE`), in shadow mode: what it allows, the floor no grant
@@ -413,7 +413,7 @@ export function triggerMergeGrant(v) {
   if (!g) return null;
   const journal = v.data?.mergeGateJournal;
   const c = journal?.counts;
-  const decided = c ? c.wouldMerge + c.left : 0;
+  const decided = c ? c.wouldMerge + (c.merged ?? 0) + c.left : 0;
   return card(
     "Merge grant",
     html`${ui.facts([
@@ -433,6 +433,7 @@ export function triggerMergeGrant(v) {
         : journal.unread ? html`<p>Valkey could not be read, so the gate's decisions are not known. Reload to try again.</p>`
         : decided === 0 && c.waiting === 0 ? html`<p>No run of this trigger has been through the gate yet.</p>`
         : facts([
+            ...(g.mode === "merge" || (c.merged ?? 0) > 0 ? [["Merged", String(c.merged ?? 0)]] : []),
             ["Would merge", String(c.wouldMerge)],
             ["Left for a person", String(c.left)],
             ["Waiting for checks", String(c.waiting)],

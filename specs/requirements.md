@@ -1016,6 +1016,11 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   protected by rulesets alone that the worker admits; moving it to the worker's reads is left to the change
   that wakes it (#876).
   The refusal itself stays in the worker pre-spend either way.
+- **A merge grant in merge mode (AMENDED 2026-12-05, #834)**: tightened for that trigger's merges. Before the worker
+  merges, the default branch must require at least one approving review, dismiss stale approvals on a push, and name
+  its required checks, read from its active rulesets and, with the merge identity's Administration read, its classic
+  protection rule, the stricter of the two holding. Anything less leaves the run `branch-not-ready`, and a branch
+  nothing could read `unknown`. The admission above is unchanged for every job.
 - **Traces to**: `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`
 - **Acceptance**: Given a forge-backed job whose default branch has no protection, the worker returns a
   policy refusal before `reserveBudget` and before any container starts — no budget slot is consumed, no
@@ -6805,13 +6810,14 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-DELEGATED-MERGE
 
-- **Status**: **AMENDED, LANDED in part** (2026-12-05, issue #834): the grant and its gate in shadow mode, and a second
-  agent's review as one optional condition. Merging for real (the merge identity, the constitution's second exception,
-  doctor's branch checks) is not built; the loader refuses `mode: "merge"` until it is.
+- **Status**: **AMENDED, LANDED** (2026-12-05, issue #834) on GitHub: the grant and its gate in shadow mode, a second
+  agent's review as one optional condition, and merging for real in `merge` mode with the merge identity under
+  `CONST-MERGE-NEVER-AUTOMATIC`'s delegated merge exception. The other forges are not built: a grant is refused there.
 - **Statement**: A person may grant one GitHub trigger a merge grant, `run.mergeGrant`. After each completed run of that
   trigger, deterministic worker code checks the pull request the run opened, at its exact head commit, and records
-  "would merge" or why it leaves the pull request for a person. No model decides, the job is told never to merge as
-  without a grant, and in shadow mode nothing is merged, approved or written to the forge.
+  "would merge" or why it leaves the pull request for a person; in `merge` mode, when every condition held, the worker
+  approves that head and merges it at that head with the merge identity, and records "merged". No model decides, the
+  job is told never to merge as without a grant, and in shadow mode nothing is merged, approved or written to the forge.
 - **Scope**: A cron run on a repository (the default, `from: ["cron"]`), and a label or issue run when the grant names
   that type; never a comment or pull_request run, never beside `run.mayMerge`, `run.command` or `run.replicas`. The
   grant's paths are an allowlist under a fixed floor no grant overrides: pi's trust roots, CI and review rules, renames,
@@ -6829,6 +6835,14 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   deployment's switch (`PI_MERGE_GATE=off`) not set. A step that fails on its last attempt
   records `unknown`. No tool may edit a trigger that holds a grant. What the default branch requires is recorded
   beside them. Anything that could not be read is `unknown` and leaves the pull request for a person.
+- **Merge mode**: Before any review is bought, the deployment must hold a merge identity installed on the repository
+  with the jobs running as their own GitHub App (else `merge-identity-missing`), and the default branch must be ready
+  (`REQ-BRANCH-PROTECTION-PRECONDITION`'s #834 clause, else `branch-not-ready`). Every condition held, the worker reads
+  the pull request again (open, not a draft, at the judged head, the switch off), approves that commit, and merges with
+  `sha` set to it and the grant's method; GitHub's refusal is `merge-refused` and a moved head `head-moved`, and an
+  approval the merge did not follow is dismissed at once. A merged run is never judged again and reads no person's
+  verdict back. In merge mode every check reported on the head counts, required or not, and a branch requiring a code
+  owner's review is not ready.
 - **Review**: Optional per grant (`review: { flow, maxCostUsd? }`). It runs once per head, only after every condition
   before it held, so nothing is spent on a change the floor already leaves. It is a job of its own with the head
   checked out read only, the default branch's `.pi/`, and no forge token, and its one output is `approve` or `reject`
@@ -6838,15 +6852,20 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
   would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
   them.
-- **Traces to**: `CONST-MERGE-NEVER-AUTOMATIC` (UNCHANGED, checked: the gate calls no merge or approval API),
+- **Traces to**: `CONST-MERGE-NEVER-AUTOMATIC` (AMENDED: the delegated merge exception, one file),
+  `CONST-TOKEN-SCOPED-PER-JOB`, `REQ-BRANCH-PROTECTION-PRECONDITION`,
   `CONST-ISSUE-TEXT-IS-DATA`, `DES-DELEGATED-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`,
   `REQ-CRON-SCHEDULED-JOBS`, `REQ-TRIGGER-MERGE-POLICY`
 - **Acceptance**: Given a granted cron run whose pull request changes only granted files and whose checks passed, the
   gate records `would-merge` with its head commit and facts. Given one change on the floor, off the paths or past a
   limit, a run that did not finish clean, a pull request another author opened, a failed or missing check, a review
   that rejected or gave no verdict for that head, or an unreadable answer, it records `left` with that reason word.
-  Given a grant with a review and a change the floor leaves, no review job is queued. A decision holds reason words, counts, ids and times,
-  never a title, a body, a branch or a path. The `no automatic merge` scan passes on the whole tree.
+  Given a grant with a review and a change the floor leaves, no review job is queued. Given merge mode and every
+  condition held, the worker approves the judged head and merges at it, and records `merged` with the merge commit;
+  given no merge identity, jobs not on a GitHub App, or a branch not requiring an approving review, stale approvals
+  dismissed and its checks, nothing is approved or merged and the reason is recorded. The `no automatic merge` scan
+  passes with one exempt file. A decision holds reason words, counts, ids and times,
+  never a title, a body, a branch or a path.
 
 ## REQ-PER-TRIGGER-SKILLS
 
@@ -11061,6 +11080,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, merging for real) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED**: `merge` mode, its conditions (the merge identity, a ready branch), the approve-and-merge at the exact head, the `merged` outcome. **`REQ-BRANCH-PROTECTION-PRECONDITION` AMENDED**: tightened for a grant in merge mode. |
 | 2026-12-05 (#834, the review) | **`REQ-DELEGATED-MERGE` AMENDED**: a second agent's review as one optional condition per grant, asked once per head after every earlier condition held, read only and with no forge token, its verdict accepted only for that head. |
 | 2026-12-05 (#834, cron runs on every forge) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron run on a repository on GitLab, Forgejo and Azure DevOps too. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `REQ-DELEGATED-MERGE`**, LANDED in part: `run.mergeGrant`, its scope, authority and floor, the gate's conditions in shadow mode, and the agreement reads. Merging for real and the review are not built. |

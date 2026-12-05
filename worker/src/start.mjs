@@ -149,6 +149,8 @@ import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
 import * as mergeGateReads from "./merge-gate-reads.mjs";
+// Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
+import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
@@ -2277,6 +2279,8 @@ export async function startWorker(
 	// Issue #834: the merge gate and its review, made once the shared queue is (below); a run that ends before then queues no gate.
 	let mergeGate = null;
 	let mergeReview = null;
+	// Issue #834: the merge identity's auth, made at the first merge-mode look that needs it.
+	let mergeAuth = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2485,6 +2489,18 @@ export async function startWorker(
 		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: mergeReviewJobId(reference.subject.runId, reference.head) }),
 		selfId: () => forges.github?.auth?.selfId ?? null,
 		stopped: () => config.mergeGate === false,
+		// The merge identity's request for one repository, or null where it cannot merge: no identity set up, or jobs that do
+		// not run as a GitHub App (a person's token opened the pull request, so an approval would be one person's on their
+		// own work). A mint the App refused (not installed there) is null too; any other failure retries the step.
+		mergeAccess: async (repo) => {
+			if (config.mergeIdentity === null || config.github?.source !== "app") return null;
+			mergeAuth ??= await makeAuth(config.mergeIdentity, { log });
+			let token;
+			try { token = await mergeAuth.mintToken({ kind: "github", repo, permissions: { contents: "write", pull_requests: "write", administration: "read", metadata: "read" } }); }
+			catch (error) { if (error?.piDispatchConfig === true) return null; throw error; }
+			return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request };
+		},
+		merge: mergeGrantedPullRequest,
 		now, log,
 	});
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });

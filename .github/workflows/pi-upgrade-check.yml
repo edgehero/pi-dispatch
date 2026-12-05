@@ -301,16 +301,24 @@ jobs:
           # grep exits 0 on a match, 1 on none and 2 on an error, a missing path among them. Only 1 is clean: an `if grep`
           # would read a renamed or deleted path in scope as "no match" and pass. worker/test/no-automatic-merge.test.mjs
           # runs this script on a planted tree and on the real one.
+          #
+          # ONE EXEMPTION (issue #834, the delegated merge exception): worker/src/merge-gate-github.mjs, the one file that
+          # approves and merges, with the host's merge identity, a pull request a merge grant's gate decided. grep's
+          # --exclude matches a file's NAME, so a file of that name anywhere else in scope turns this red below, and only
+          # start.mjs may import it (worker/test/no-automatic-merge.test.mjs).
           runtime=(worker/src image/runner receiver/src gateway/src)
           bump=(.github/workflows/pi-bump.yml .github/scripts)
+          gate=worker/src/merge-gate-github.mjs
           found=0
           check() {
             set +e
-            grep -rn --exclude-dir=node_modules "$@"
+            grep -rn --exclude-dir=node_modules --exclude=merge-gate-github.mjs "$@"
             rc=$?
             set -e
             if [ "$rc" -ne 1 ]; then found=1; fi
           }
+          others=$(find "${runtime[@]}" "${bump[@]}" -name merge-gate-github.mjs -not -path '*/node_modules/*' 2>/dev/null | grep -vx "$gate" || true)
+          if [ -n "$others" ]; then echo "$others: only $gate is exempt"; found=1; fi
           check -E 'pulls\.merge|gh[[:space:]]+pr[[:space:]]+merge|mergePullRequest|merge_pull_request|/pulls/.*/merge|glab mr merge|merge_requests/[^ ]*/merge|acceptMergeRequest' "${runtime[@]}" "${bump[@]}"
           check -iE 'auto[-_]?merge' "${runtime[@]}" "${bump[@]}"
           check -E 'gh[[:space:]]+pr[[:space:]]+review.*(--approve|[[:space:]]-a([[:space:]]|$))|addPullRequestReview|createReview|event"?[[:space:]]*[=:]?[[:space:]]*"?APPROVE' "${runtime[@]}" "${bump[@]}"
@@ -319,7 +327,7 @@ jobs:
             echo "::error::A merge or approval symbol is listed above, or a path in scope is missing. CONST-MERGE-NEVER-AUTOMATIC forbids any merge call, and the scope must exist to be checked."
             exit 1
           fi
-          echo "OK: no merge or approval symbols (both forges, and the pi bump workflow)"
+          echo "OK: no merge or approval symbols outside $gate (every forge, and the pi bump workflow)"
 
       - name: No test may steal the runner's stdout
         run: |

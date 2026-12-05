@@ -643,3 +643,42 @@ test("setup github: the closing steps name the receiver's compose profile only w
 	assert.equal(await h.run(), 0);
 	assert.match(h.text(), /start the receiver so deliveries have somewhere to land: `pi-dispatch-receiver`\n {2}\(or, where the folder holds deploy\/docker-compose\.yml, its receiver profile\)/);
 });
+
+// -- the merge identity (issue #834) -------------------------------------------------------------------
+
+test("setup github --merge-identity: the merge manifest, its own key file, MERGE_APP_* only, and nothing of the jobs' App touched", async () => {
+	const seed = "GITHUB_AUTH_SOURCE=app\nGITHUB_APP_ID=1111\nGITHUB_APP_PRIVATE_KEY_PATH=/deploy/github-app-jobs.pem\nGITHUB_APP_INSTALLATION_ID=2222\nGITHUB_INGEST=webhook\nWEBHOOK_SECRET=keep\n";
+	const h = harness({ argv: ["--merge-identity"], files: { [ENV_PATH]: seed }, answers: ["y", "y", "y"] });
+	assert.equal(await h.run(), 0);
+	const manifest = embeddedManifest(h.getPageFor()("http://127.0.0.1:43210"));
+	assert.deepEqual(manifest.default_permissions, { contents: "write", pull_requests: "write", administration: "read", metadata: "read" });
+	assert.deepEqual(manifest.default_events, [], "the merge identity receives nothing");
+	assert.equal(manifest.hook_attributes.active, false);
+	assert.match(manifest.name, /^pi-dispatch-merge-/);
+	const pem = h.writes.find(([p]) => p === "/deploy/merge-app-pi-dispatch-testbox.pem");
+	assert.ok(pem, "its key file is named for the merge identity, never the jobs' App's");
+	assert.deepEqual(pem[2], { mode: 0o600 });
+	assert.equal(h.store.get(ENV_PATH), `${seed}MERGE_APP_ID=4242\nMERGE_APP_PRIVATE_KEY_PATH=/deploy/merge-app-pi-dispatch-testbox.pem\nMERGE_APP_INSTALLATION_ID=987654\n`, "the jobs' App, the ingest and the webhook secret are untouched");
+	assert.match(h.text(), /the merge identity receives no events/);
+	// What the consent showed: from "setup would write:" to the first write's check mark.
+	const preview = h.text().split("setup would write:")[1].split("✓")[0];
+	assert.match(preview, /MERGE_APP_ID=4242/);
+	assert.match(preview, /MERGE_APP_PRIVATE_KEY_PATH=\/deploy\/merge-app-pi-dispatch-testbox\.pem/);
+	assert.doesNotMatch(preview, /GITHUB_AUTH_SOURCE|GITHUB_APP_ID|GITHUB_INGEST|WEBHOOK_SECRET/, "the consent lists exactly what this run writes");
+	assertNoSecrets(h.text());
+	for (const argv of [["--merge-identity", "--no-webhook"], ["--merge-identity", "--webhook-url", "https://hooks.example/github"]]) {
+		const refused = harness({ argv });
+		assert.equal(await refused.run(), 1, argv.join(" "));
+		assert.match(refused.text(), /--merge-identity takes no webhook flag/);
+	}
+});
+
+test("setup github --merge-identity: a .env it cannot write names MERGE_APP_* to add by hand, never the jobs' App's lines", async () => {
+	const h = harness({ argv: ["--merge-identity"], files: { [ENV_PATH]: SEED_ENV }, answers: ["y", "y", "y"] });
+	h.deps.fs.statSync = () => ({ mode: 0o100600, uid: (process.getuid?.() ?? 0) + 1, gid: process.getgid?.() ?? 0 });
+	await h.run();
+	const text = h.text();
+	assert.match(text, /Add MERGE_APP_ID=4242 and MERGE_APP_PRIVATE_KEY_PATH=\/deploy\/merge-app-pi-dispatch-testbox\.pem to that file by hand/);
+	assert.doesNotMatch(text, /Add GITHUB_AUTH_SOURCE=app/, "following the hint must never put the merge identity in the jobs' App's place");
+	assert.match(text, /merge identity\s+NOT written/);
+});
