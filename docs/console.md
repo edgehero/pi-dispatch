@@ -1620,6 +1620,12 @@ shows, which it counts as not read), or both in one sentence. Under the groups, 
 
 ### First run
 
+For an operator, `/setup` starts with **Setting up**, the way in by step (#1193): a model to work with (a provider key, or
+a ChatGPT or Claude sign-in on Connections), then the fleet chat (switched on there with the model you choose, at most $2
+a day), then a starter (ask the fleet chat, or choose one on [Starters](starters.md)), then ready, with the one step left
+that needs a terminal: `pi-dispatch setup github`, since creating a GitHub App needs a browser session with GitHub that
+the console does not hold. It says nothing where what it reads could not be read, rather than send you a step back.
+
 `/setup` is the live checklist for finishing a deployment. The overview links to it while Valkey answers,
 no run is recorded and either no host is registered or no trigger exists. The direct setup page remains available
 once jobs run. A temporary outage never turns an established deployment into a new one. When this console has host
