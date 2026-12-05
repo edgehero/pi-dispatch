@@ -424,7 +424,7 @@ export function triggerMergeGrant(v) {
         ["Manifests and lockfiles", g.allowManifests ? "Allowed by this grant" : "On the floor"],
         ["Merge method", g.method ?? "The repository's default"],
         ["Waits for checks", `Up to ${g.checksWaitMinutes} minutes`],
-        ["A second agent's review", "None: not built yet"],
+        ["A second agent's review", g.review ? `Flow ${g.review.flow}, read only, on the head commit${g.review.maxCostUsd ? `, up to $${g.review.maxCostUsd}` : ""}` : "None in this grant"],
       ], { cols: 1 })}
       <h3>Never merged, whatever the paths say</h3>
       <ul class="plain">${MERGE_FLOOR_LINES.map((line) => html`<li>${line}</li>`)}${g.allowManifests ? null : html`<li>Manifests and lockfiles</li>`}</ul>

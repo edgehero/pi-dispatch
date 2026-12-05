@@ -99,8 +99,18 @@ export const dispatcherDecisionJobId = (eventId) => `dispatcher-decision-${event
  * container, so it holds no slot of a job's and two attempts are enough for a forge's blip.
  */
 export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, jobId }) {
-	if (!/^(?:check-\d{1,3}|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
+	if (!/^(?:check-\d{1,3}|check-review|check-deadline|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
 	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
+ * A merge grant's review (issue #834, merge-review.mjs): a reference the worker resolves at pickup against the triggers
+ * file into a local job of its own. Its id is the run's and the head's (`mergeReviewJobId`), so a head is reviewed once.
+ * One attempt: a review that fails stores no verdict, and the gate leaves the pull request for a person.
+ */
+export async function enqueueMergeReviewJob(queue, reference, { jobId }) {
+	await queue.add("merge-review", stampJobData({ kind: "merge-review", mergeReview: reference }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
 	return jobId;
 }
 

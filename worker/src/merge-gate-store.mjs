@@ -4,7 +4,8 @@
  *
  *   merge-gate:run:<run id>        one JSON decision per run, its person's verdict added later (`agreement`);
  *   merge-gate:trigger:<key>       the trigger's runs, a sorted set by decision time, the newest `MERGE_GATE_JOURNAL_MAX`;
- * `<key>` is `cron:<id>` or `rule:<row>`. Both expire `MERGE_GATE_KEPT_MS` after their last write, so a trigger that
+ *   merge-gate:review:<run id>     the review verdict for the head it was asked about (the grant's `review`);
+ * `<key>` is `cron:<id>` or `rule:<row>`. All expire `MERGE_GATE_KEPT_MS` after their last write, so a trigger that
  * stops running leaves nothing behind.
  */
 export const MERGE_GATE_JOURNAL_MAX = 200;
@@ -14,6 +15,8 @@ const RUN_ID_RE = /^[A-Za-z0-9._:@-]{1,200}$/;
 const KEY_RE = /^(?:cron:[A-Za-z0-9_-]{1,64}|rule:\d{1,6})$/;
 export const runKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:run:${runId}`;
 export const triggerKey = (key, prefix = MERGE_GATE_PREFIX) => `${prefix}:trigger:${key}`;
+/** A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null. */
+export const reviewKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:review:${runId}`;
 
 const RECORD = `-- merge-gate-record
 redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[4])
@@ -36,6 +39,24 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 		async record({ key, runId, decision }) {
 			if (!KEY_RE.test(key) || !RUN_ID_RE.test(runId)) throw new TypeError("merge gate key or run id out of range");
 			await redis.eval(RECORD, 2, runKey(runId, prefix), triggerKey(key, prefix), JSON.stringify(decision), decision.at, runId, MERGE_GATE_KEPT_MS, MERGE_GATE_JOURNAL_MAX);
+		},
+		async setReview({ runId, review }) {
+			if (!RUN_ID_RE.test(runId) || !/^[0-9a-f]{40}$/.test(review?.head ?? "") || ![null, "approve", "reject"].includes(review.verdict)) throw new TypeError("merge gate review out of range");
+			// First write wins: a run has one pinned head and one review, and a later settle of the same review (the pickup's
+			// refused hook after the processor's collect) must never change a verdict the gate may already have read.
+			return (await redis.set(reviewKey(runId, prefix), JSON.stringify(review), "PX", MERGE_GATE_KEPT_MS, "NX")) === "OK";
+		},
+		/** The stored review, or null when there is none or it is not one. A Valkey error throws, so the gate's step retries. */
+		async reviewOf(runId) {
+			if (!RUN_ID_RE.test(runId)) return null;
+			const raw = await redis.get(reviewKey(runId, prefix));
+			let review;
+			try { review = JSON.parse(raw); } catch { return null; }
+			return review !== null && typeof review === "object" && review.v === 1 && /^[0-9a-f]{40}$/.test(review.head ?? "") && [null, "approve", "reject"].includes(review.verdict) ? review : null;
+		},
+		/** The run's decision as it stands, or null. A Valkey error throws. */
+		async decisionOf(runId) {
+			return readMergeGateDecision(redis, runId, { prefix });
 		},
 		async agreement({ runId, person, at }) {
 			if (!RUN_ID_RE.test(runId) || !["merged", "closed", "open", "moved"].includes(person)) throw new TypeError("merge gate agreement out of range");

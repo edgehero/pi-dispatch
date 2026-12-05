@@ -220,6 +220,19 @@ else
 				done
 				rm -rf "$merge_job"
 				;;
+			mergeReview)
+				# Issue #834. The claim is that the baked runner arms its merge_verdict tool from the worker's /job input, records
+				# one verdict for that head in the outbox and refuses a second: the evidence a merge gate's review reads back.
+				mr_job=$(mktemp -d)
+				chmod a+rx "$mr_job"
+				printf '%s\n' '{"version":1,"head":"0123456789abcdef0123456789abcdef01234567"}' >"$mr_job/merge-review.json"
+				chmod a+r "$mr_job/merge-review.json"
+				mr_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$mr_job:/job:ro" \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/merge-review-smoke.mjs 2>&1) && mr_code=0 || mr_code=$?
+				rm -rf "$mr_job"
+				[ "$mr_code" = 0 ] && echo "$mr_out" | grep -q '^merge review capability holds$' \
+					|| fail "the image declares 'mergeReview' but its offline merge verdict proof failed (exit $mr_code): $mr_out"
+				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string
 				# only the command classification emits. A runner without it would run a PI_COMMAND job to

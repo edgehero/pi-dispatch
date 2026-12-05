@@ -656,6 +656,13 @@ operation even though the trigger permits it. Nothing was spent.
 What to do: rebuild or replace the image with one declaring `mergePolicy`, then rerun. See
 [job images](job-image.md) and [trigger merge permission](triggers.md#allowing-a-job-to-land-its-change).
 
+### job-image-merge-review-unsupported
+
+The image does not declare support for a merge grant's review (issue #834), so its runner cannot record the review's
+verdict. Nothing was spent, and the merge gate leaves the pull request for a person (`review-missing`).
+
+What to do: rebuild or replace the image with one declaring `mergeReview`. See [merge grants](merge-grant.md).
+
 ### job-image-replicas-unsupported
 
 The image does not declare replica support, so its guardrails would name the wrong branch. See
@@ -2096,6 +2103,26 @@ What to do: Nothing to do: each event is decided at most once.
 The queued dispatcher reference was malformed. No call was made.
 
 What to do: Nothing to do unless it repeats; then check what writes to the job queue.
+
+### merge-review-invalid
+
+The queued merge review was malformed, or this worker cannot prepare one. No call was made.
+
+What to do: Nothing to do unless it repeats; then check what writes to the job queue.
+
+### merge-review-grant-changed
+
+The trigger no longer grants the run a review (issue #834), so none was made. The merge gate's next look judges the run
+by the trigger as it stands.
+
+What to do: Nothing to do: the trigger as it stands decides.
+
+### merge-review-not-needed
+
+The merge gate no longer needs this review (issue #834): it already settled, for example its deadline passed while it
+waited for a slot, or the gate is switched off (`PI_MERGE_GATE=off`). None was made, and nothing was spent.
+
+What to do: Nothing to do.
 
 ### dispatcher-backlog-full
 

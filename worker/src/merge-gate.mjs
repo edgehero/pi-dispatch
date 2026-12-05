@@ -29,7 +29,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 export const MERGE_GATE_REASONS = Object.freeze([
 	"grant-changed", "author-not-writer", "job-not-clean", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
 	"no-change", "floor", "rename", "copy", "symlink", "submodule", "binary", "file-off-paths", "too-many-files",
-	"too-many-lines", "checks-pending", "checks-failed", "checks-none", "stop-switch", "unknown",
+	"too-many-lines", "review-rejected", "review-missing", "checks-pending", "checks-failed", "checks-none", "stop-switch", "unknown",
 ]);
 /** How long after a run the gate looks again for checks still running, at most, between looks. */
 export const MERGE_GATE_RECHECK_MS = 5 * 60_000;
@@ -107,7 +107,13 @@ export function grantEntryOf(entries, subject) {
  * the read functions are merge-gate-reads.mjs's, injected so tests answer them. `store` is merge-gate-store.mjs's;
  * `enqueue(step, subject, { delayMs })` queues the next step; `selfId()` is this worker's GitHub identity.
  */
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, enqueue, selfId, stopped = () => false, now = () => Date.now(), log = () => {} }) {
+/** How long the gate waits for a review to settle before its deadline look leaves the pull request (issue #834). */
+export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
+
+/** The look a review's verdict or deadline starts again from: the one that asked for it. */
+export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
+
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, selfId, stopped = () => false, now = () => Date.now(), log = () => {} }) {
 	const entriesNow = () => parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers;
 
 	/** After a run's record is written: queue its gate when the trigger in the file grants that run. Never throws. */
@@ -168,11 +174,31 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 			if (judged === null) {
 				const base = await read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head });
 				if (base === null) judged = { head, facts: { state: "unknown" }, reason: "unknown" };
-				else judged = { head, ...judgeFiles(await read.readChangeSet({ repo: subject.repo, base, head, token }), grant) };
+				else judged = { head, base, ...judgeFiles(await read.readChangeSet({ repo: subject.repo, base, head, token }), grant) };
 			}
 			next.judged = judged;
 			facts.files = judged.facts;
 			if (judged.reason !== null) reasons.push(judged.reason);
+			// The grant's review by a second agent, asked once per head and only when every condition before it holds, so
+			// nothing is spent on a change the floor or the paths already leave. Its verdict comes back on a later look.
+			// The deployment's switch is read before anything is spent: a stopped gate asks for no review.
+			if (grant.review === undefined) facts.review = "none";
+			else if (reasons.length === 0 && !stopped()) {
+				const review = await store.reviewOf(subject.runId);
+				if (review !== null && review.head === head) {
+					facts.review = review.verdict ?? "missing";
+					if (review.verdict === "reject") reasons.push("review-rejected");
+					else if (review.verdict !== "approve") reasons.push("review-missing");
+				} else {
+					facts.review = "requested";
+					await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts } });
+					// The verdict's look and the deadline's both start again from this step, so the next look's id is one never used.
+					// The deadline decides when the review never settles (a worker lost mid-container, a store that failed).
+					await enqueue("check-deadline", { ...next, reviewStep: step }, { delayMs: MERGE_REVIEW_DEADLINE_MS });
+					await enqueueReview({ subject: { ...next, reviewStep: step }, head, base: judged.base, pullRequest: pr.number });
+					return { outcome: "waiting", step, review: "requested" };
+				}
+			}
 			const required = requirements?.checks ?? null;
 			const checks = await read.checksStateOf({ request, repo: subject.repo, sha: head, required });
 			let state = checks.state;
@@ -221,7 +247,24 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 	 */
 	async function giveUp(subject, step) {
 		if (typeof step !== "string" || !step.startsWith("check-")) return { outcome: null };
+		// A run already decided keeps its decision: only a first look, or one while the gate waits, is ended as unknown.
+		const current = await store.decisionOf(subject.runId);
+		if (current !== null && current.outcome !== "waiting") return { outcome: null };
 		return finish(subject, { at: now(), head: subject.head ?? null, facts: { grant: "held", stage: "unavailable" }, reason: "unknown" });
+	}
+
+	/**
+	 * The review's deadline (issue #834): a review that never settled (its worker lost mid-container, its store write or
+	 * its look's queueing failed) stores no verdict, and the gate's look leaves the pull request `review-missing`. A
+	 * review that did settle is its own look's, unless the run still waits on it, which means that look was never queued.
+	 */
+	async function reviewDeadline(subject) {
+		const stored = await store.setReview({ runId: subject.runId, review: { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() } });
+		if (!stored) {
+			const current = await store.decisionOf(subject.runId);
+			if (current?.outcome !== "waiting" || current?.facts?.review !== "requested") return { outcome: null };
+		} else log("merge_review_timed_out", { runId: subject.runId });
+		return check(subject, reviewStepOf(subject));
 	}
 
 	/** A person's verdict on a decided run, read back from the forge. Never throws for a read the forge refused. */
@@ -235,7 +278,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		return { read: true, person };
 	}
 
-	return { afterRun, check, agreement, giveUp };
+	return { afterRun, check, agreement, giveUp, reviewDeadline };
 }
 
 /** What the default branch requires, as one word: `ready`, `no-review`, `stale-kept`, `no-checks` or `unknown`. */

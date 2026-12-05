@@ -8528,11 +8528,28 @@ decision model is still refused under a cap as `unboundable`.
 - **Shadow is not held by the branch.** What the default branch requires (an approving review, stale approvals dismissed,
   required checks) is read from its active rulesets and recorded. Shadow decides nothing with it; merging for real
   will require it, read with the merge identity's Administration read where a classic rule holds it.
+- **The review is a job, the verdict a file.** When the grant names `review` and every condition before it held, the
+  gate queues a reference (`{ kind: "merge-review", mergeReview }`, id from the run and the head, one attempt) and
+  waits. At pickup the worker resolves it against the triggers file as it stands into a local job with no folder
+  (`purpose: "merge-review"`, merge-review.mjs): its workspace is the head and the base, fetched by the worker with a
+  token minted read only for that one repository, checked out detached and mounted read only; its `.pi/` is the base
+  commit's, materialized as every local job's is, so the review's instructions are the default branch's and never the
+  change's; the container gets no forge token. The runner arms `merge_verdict` from `/job/merge-review.json` (image
+  capability `mergeReview`, refused before spending on an older image), and the tool writes one verdict, with the head
+  it was given, to `/outbox/merge-verdict.json`. After the container the worker accepts it only for that head, stores
+  it under the run, and queues the gate's `check-review` look, which starts again from the pinned head: a later push is
+  still `head-moved`. A review refused, failed or with no verdict stores a null verdict, so the gate's look leaves the
+  pull request rather than waiting forever; one that never settles at all (its worker lost mid-container) is ended by
+  a `check-deadline` look queued with it, 6 hours on. The first stored verdict wins and only its writer queues the
+  look, so nothing judges a decided run again. A switched-off gate asks for no review, and a review is never retried.
 - **The name.** `run.mergeGrant` and `PI_MERGE_GATE`: the `no automatic merge` scan refuses any `auto merge` spelling in
   the harness, on purpose, and is not narrowed for this.
 - **Rejected**: carrying the grant on the job (the job does nothing differently under it, and the file at gate time is
   the authority); the PR files API for the diff (no modes, so no symlink or submodule); counting a check the ruleset
-  does not require against a required one; a model's review as the only condition (`REQ-DELEGATED-MERGE`).
+  does not require against a required one; a model's review as the only condition (`REQ-DELEGATED-MERGE`); the review
+  as a forge approval or a comment (it writes nothing to the forge); the review reading the pull request's `.pi/` (the
+  change could rewrite the instructions it is judged by); the review carrying the trigger's secrets, MCP servers or
+  endpoints (it reads an untrusted change, so it runs on the worker's own provider credential); a review before the files conditions (spending on a change already left).
 - **Traces to**: `REQ-DELEGATED-MERGE`, `CONST-MERGE-NEVER-AUTOMATIC`, `INT-MERGE-GATE-STATE`, `DES-TRIGGER-MERGE-POLICY`
 
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
@@ -23001,6 +23018,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, the review) | **`DES-DELEGATED-MERGE` AMENDED**: the review as a reference job resolved at pickup into a read-only local job with the base's `.pi/` and no forge token, its verdict a file accepted only for the head it was asked about. |
 | 2026-12-05 (#834, cron runs on every forge) | **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ <forge>` for every forge. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `DES-DELEGATED-MERGE`**: the gate as a step on the shared queue, read from the forge with the worker's own git, shadow not held by the branch, and the field's name. |
 | 2026-12-05 (#834, cron runs on a repository) | **`DES-CRON-VIA-BULLMQ-SCHEDULER` AMENDED**: the GitHub half built, scheduled on its owner's queue, placed by `run.worker` on a fleet. **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ github` with `run.repository`, its trust argument, the keys it refuses, its id rule and the version 17 stamp. |

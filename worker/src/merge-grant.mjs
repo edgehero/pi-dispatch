@@ -19,6 +19,8 @@
  */
 import { createHash } from "node:crypto";
 import { AGENTS_DIR, CONTEXT_FILE_NAMES, PI_CONFIG_DIR } from "./trust-paths.mjs";
+import { SKILL_NAME_RE } from "./flow-gate.mjs";
+import { parseUsdMicros } from "./money.mjs";
 
 /** The run types a grant may cover. Comment and pull_request runs never qualify: their text is a stranger's or a human's branch. */
 export const GRANT_RUN_TYPES = Object.freeze(["cron", "label", "issue"]);
@@ -70,7 +72,9 @@ export function validateMergeGrant(run, onType) {
 	const maxLines = grant.maxLines;
 	if (!Number.isSafeInteger(maxLines) || maxLines < 1 || maxLines > GRANT_LIMITS.maxLines) throw new Error(`run.mergeGrant.maxLines must be an integer from 1 to ${GRANT_LIMITS.maxLines}`);
 	if (grant.allowManifests !== undefined && typeof grant.allowManifests !== "boolean") throw new Error("run.mergeGrant.allowManifests must be true or false");
-	if (grant.review !== undefined) throw new Error("run.mergeGrant.review is not built yet: a grant without a review records that no second agent reviewed the change");
+	const review = reviewOf(grant.review);
+	// The review is a stage of the granted run, inside its caps: a review cap above the trigger's own is a typo, not a raise.
+	if (review?.maxCostUsd !== undefined && run.maxCostUsd !== undefined && parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd") > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.mergeGrant.review.maxCostUsd must be at most run.maxCostUsd");
 	if (grant.method !== undefined && !GRANT_METHODS.includes(grant.method)) throw new Error(`run.mergeGrant.method must be ${GRANT_METHODS.join(", ")}`);
 	const wait = grant.checksWaitMinutes ?? GRANT_LIMITS.checksWaitDefault;
 	if (!Number.isSafeInteger(wait) || wait < GRANT_LIMITS.checksWaitMin || wait > GRANT_LIMITS.checksWaitMax) {
@@ -78,8 +82,26 @@ export function validateMergeGrant(run, onType) {
 	}
 	return {
 		mode, from: [...from], paths: [...paths], maxFiles, maxLines, allowManifests: grant.allowManifests === true,
+		...(review !== undefined && { review }),
 		...(grant.method !== undefined && { method: grant.method }), checksWaitMinutes: wait,
 	};
+}
+
+/**
+ * The grant's review by a second agent (issue #834), or undefined when it names none: `flow`, a skill of the repository's
+ * default branch (the skill charset), and an optional `maxCostUsd`, the review run's cap, a dollar amount above 0.
+ */
+function reviewOf(review) {
+	if (review === undefined) return undefined;
+	if (review === null || typeof review !== "object" || Array.isArray(review)) throw new Error("run.mergeGrant.review must be an object");
+	for (const key of Object.keys(review)) if (!["flow", "maxCostUsd"].includes(key)) throw new Error(`run.mergeGrant.review.${key} is not a field (known: flow, maxCostUsd)`);
+	if (typeof review.flow !== "string" || !SKILL_NAME_RE.test(review.flow)) throw new Error("run.mergeGrant.review.flow must name a skill (lowercase letters, digits, dash and underscore, 1 to 64 characters)");
+	if (review.maxCostUsd !== undefined) {
+		let micros;
+		try { micros = parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd"); } catch (error) { throw new Error(error.message); }
+		if (!(micros > 0)) throw new Error("run.mergeGrant.review.maxCostUsd must be above 0");
+	}
+	return { flow: review.flow, ...(review.maxCostUsd !== undefined && { maxCostUsd: String(review.maxCostUsd) }) };
 }
 
 /** Why `glob` is not a grant path, or null. */

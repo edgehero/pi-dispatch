@@ -25,11 +25,13 @@ test("no tool writes a grant, by its name or a near miss of it", () => {
 
 test("every reason the gate records has words on the page, and every condition word too", () => {
 	assert.deepEqual(Object.keys(MERGE_GATE_REASON_WORDS).sort(), [...MERGE_GATE_REASONS].sort());
-	const rows = mergeGateRows({ facts: { grant: "held", author: "file", clean: "clean", pullRequest: "job", files: { state: "read", files: 2, lines: 9 }, checks: "passed", stop: "clear" } });
-	assert.equal(rows.length, 7);
+	const rows = mergeGateRows({ facts: { grant: "held", author: "file", clean: "clean", pullRequest: "job", files: { state: "read", files: 2, lines: 9 }, review: "approve", checks: "passed", stop: "clear" } });
+	assert.equal(rows.length, 8);
 	assert.ok(rows.every(([, , ok]) => ok === true), JSON.stringify(rows));
 	const stopped = mergeGateRows({ facts: { grant: "changed" } });
-	assert.deepEqual(stopped.map(([, , ok]) => ok), [false, null, null, null, null, null, null], "conditions not reached say so");
+	assert.deepEqual(stopped.map(([, , ok]) => ok), [false, null, null, null, null, null, null, null], "conditions not reached say so");
+	assert.equal(mergeGateRows({ facts: { review: "reject" } })[5][2], false, "a rejected review is not held");
+	assert.equal(mergeGateRows({ facts: { review: "none" } })[5][2], true, "a grant without a review holds that condition");
 	assert.equal(MERGE_GATE_FACT_WORDS.checks.unreadable, "Not readable with this App's permissions, or more than one page of them");
 	assert.match(MERGE_GATE_FACT_WORDS.checks["passed-once"], /looks again/);
 });

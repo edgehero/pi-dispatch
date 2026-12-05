@@ -569,12 +569,12 @@ export function makeRunContainer({
 			hostEnv,
 			egress, // REQ-EGRESS-ALLOWLIST: emits HTTPS_PROXY/HTTP_PROXY/NO_PROXY/NODE_USE_ENV_PROXY, or nothing
 			egressProxy,
-			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision ? false : allowGlobalExtensions,
+			allowGlobalExtensions: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.purpose === "merge-review" ? false : allowGlobalExtensions,
 			// REQ-GLOBAL-PI-OVERLAY: the per-job value comes off `job` (like maxTurns), the staged set off
 			// the closure (like allowGlobalExtensions) -- so a trigger can withhold what the operator staged.
 			packagePaths: jobPackagePaths,
 			packageCanaryPath: canaryPathOf(),
-			forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision ? [] : forwardEnv,
+			forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.purpose === "merge-review" ? [] : forwardEnv,
 			// REQ-RESUMABLE-SESSION: the fixed container path, emitted only when this job HAS a transcript file, which
 			// since issue #643 is every prepared job (the live file), resume or not. The constant is imported rather than
 			// re-typed so the mount below and this variable name one path -- two literals is how they drift with both
@@ -740,7 +740,8 @@ export function makeRunContainer({
 			// Both facts, the kind the preparers branch on AND containment in this job's own directory, so a kind added later
 			// that works on a folder in place fails closed rather than relabelling it.
 			workspaceOwned: job?.kind !== "local" && insideDir(prepared.jobDir, prepared.workspace),
-			workspaceReadOnly: Boolean(job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision),
+			// Issue #834: a merge review reads the pull request's head and writes only its verdict to the outbox.
+			workspaceReadOnly: Boolean(job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.purpose === "merge-review"),
 			// Issue #545: `-i`, so the container's stdin is the pipe the key is written to. Absent otherwise, and the argv is
 			// byte-identical to one built before the signed exit line.
 			...(exitKey !== null ? { extraFlags: ["-i"] } : {}),

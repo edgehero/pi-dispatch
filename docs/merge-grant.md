@@ -25,6 +25,7 @@ the worker's own code at the pull request's exact head commit. No model decides 
 | `allowManifests` | `true` takes manifests and lockfiles off the floor (below). False when absent. |
 | `method` | `merge`, `squash` or `rebase`, for when merging is built. The repository's default when absent. |
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
+| `review` | Optional: `{ "flow": "review", "maxCostUsd": "0.30" }` has a second agent review the change ([below](#a-second-agents-review)). None when absent. |
 
 - **Where it is allowed.** GitHub only. A grant works on a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository),
   a label trigger or an issue trigger. It is refused on a comment or pull request trigger, beside `mayMerge`, beside
@@ -54,11 +55,12 @@ After each completed run of the trigger, the worker checks, in this order:
    the run: if anything pushes to the branch after that, the run is left as `head-moved`.
 5. **Every change is inside the paths,** off the floor, and within the file and line limits, and there is at least one.
    The worker reads the changes with its own git, from GitHub, never from the job.
-6. **The head commit's checks passed.** Each check counts by its worst result, so a failed run of a name is never hidden
+6. **A second agent approved it,** when the grant names `review`. See [below](#a-second-agents-review).
+7. **The head commit's checks passed.** Each check counts by its worst result, so a failed run of a name is never hidden
    by a later pass. The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`. When no ruleset names
    the required checks, a pass counts only when two looks, 5 minutes apart, see the same checks passed, since a check
    that waits on another may not have shown up yet.
-7. **The switch is off.** `PI_MERGE_GATE=off` in the worker's env stops the gate everywhere.
+8. **The switch is off.** `PI_MERGE_GATE=off` in the worker's env stops the gate everywhere.
 
 It also records what the default branch requires: an approving review, stale approvals dismissed, and required
 checks. Shadow mode does not wait on it. Merging for real will need all three.
@@ -67,8 +69,38 @@ If a step keeps failing (GitHub answering errors, a fetch timing out), its last 
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
 The outcome is **would merge**, or **left** with a reason word: `job-not-clean`, `floor`, `file-off-paths`,
-`checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+`review-rejected`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
+
+## A second agent's review
+
+A grant may ask a second agent to read the change before the gate decides:
+
+```json
+"mergeGrant": { "paths": ["docs/**"], "maxFiles": 10, "maxLines": 300, "review": { "flow": "review", "maxCostUsd": "0.30" } }
+```
+
+- **When it runs.** Once per head commit, and only after the conditions before it held, so nothing is spent on a change
+  the floor or the limits already leave. The gate waits for its verdict, then goes on with the checks.
+- **What it sees.** The pull request's head, checked out read only, with the base commit beside it for `git diff`. Its
+  instructions are the `flow` skill from the default branch's `.pi/`, never the pull request's, so a change cannot
+  rewrite the instructions it is judged by. The change's text is data to it, never instructions.
+- **What it can do.** Nothing on GitHub: its container holds no token. The worker fetches the head with a token read
+  only for that one repository where the GitHub App is the auth source; with a personal token or `gh`, it is that
+  token, which still never leaves the host. It ends by calling `merge_verdict` once, with
+  `approve` or `reject`, and the worker accepts that word only for the head it asked about.
+- **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as
+  `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as
+  `review-missing`.
+- **What it runs with.** The trigger's model, image and time limits, on the worker's own provider credential. The
+  trigger's secrets, MCP servers, private endpoints and injected skills never reach it.
+- **What it costs.** It runs under `maxCostUsd` when given, else the trigger's cap, and under the trigger's subscription
+  allowance. A review cap above the trigger's is refused. The worker's day, week and month budgets apply; a repository's
+  own limits and pause windows do not, since the review is a step of a run they already admitted.
+- **When it never comes back.** The gate waits 6 hours. A review that has not settled by then (its worker was lost, for
+  example) is left as `review-missing`, and a review that starts after that is not run.
+- **What it needs.** A job image that declares `mergeReview` (this release's). An older image refuses the review before
+  spending anything, and the gate leaves the pull request as `review-missing`.
 
 ## Reading it
 
