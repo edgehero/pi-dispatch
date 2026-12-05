@@ -1130,6 +1130,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     watch: fleet.watch,
     // Issue #1097: a dispatcher's pause and resume (dispatcher-actions.mjs).
     dispatchers: fleet.dispatchers,
+    // Issue #1228: the stop every worker reads (merge-gate-actions.mjs).
+    mergeGate: fleet.mergeGate,
     zeroTouch,
     sandboxes,
     answerer,

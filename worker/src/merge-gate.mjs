@@ -64,7 +64,8 @@ const MATCHED_KEYS = Object.freeze(["index", "type", "action", "label", "phrase"
  */
 export function gateSubjectOf(job, record) {
 	const data = job?.data;
-	if (data?.kind !== "github" || typeof data.repo !== "string" || data.command !== undefined) return null;
+	// A fork (issue #1228's check) pushes to a branch of its own and is a person's experiment: no grant covers it.
+	if (data?.kind !== "github" || typeof data.repo !== "string" || data.command !== undefined || data.fork !== undefined) return null;
 	const runId = record?.jobId;
 	if (typeof runId !== "string" || runId === "") return null;
 	const cronId = cronJobId(data);
@@ -82,6 +83,9 @@ export function gateSubjectOf(job, record) {
 		endedAt: Date.parse(record.endedAt ?? "") || null,
 	};
 }
+
+/** The branch the subject's run pushed to: a schedule's own, or its issue's. */
+export const branchOfSubject = (subject) => (subject.type === "cron" ? scheduleBranch(subject.trigger.id) : issueBranch(subject.target.number));
 
 /** The journal a decision is listed under: a cron trigger by its id, an event rule by its row. */
 export function gateTriggerKey(subject) {
@@ -121,15 +125,36 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 	/** After a run's record is written: queue its gate when the trigger in the file grants that run. Never throws. */
 	async function afterRun({ job, record }) {
 		try {
-			if (stopped()) return { queued: false, why: "stop-switch" };
+			// Queued whatever the stop says: the look reads the stop and records it as the run's reason, so a run that ends
+			// while merging is stopped still has its decision (issue #1228).
 			const subject = gateSubjectOf(job, record);
 			if (subject === null) return { queued: false, why: "not-covered" };
 			if (grantEntryOf(entriesNow(), subject) === null) return { queued: false, why: "no-grant" };
-			await enqueue("check-0", subject, { delayMs: 0 });
-			return { queued: true };
+			// Issue #1228: the head is pinned at what the run pushed, read now, after its container exited, so a later push
+			// (another run of the trigger, a person) is never judged as this run's work. A tip that cannot be read pins at the
+			// gate's first look instead, which shadow accepts and merge mode never merges on.
+			const tip = await pushedTipOf(subject);
+			await enqueue("check-0", tip === null ? { ...subject, pin: "first-look" } : { ...subject, head: tip, pin: "push" }, { delayMs: 0 });
+			return { queued: true, pin: tip === null ? "first-look" : "push" };
 		} catch (error) {
 			log("merge_gate_enqueue_failed", { code: error?.code ?? null });
 			return { queued: false, why: "unavailable" };
+		}
+	}
+
+	/** The stop as true or false, or null when it cannot be read (issue #1228: a Valkey key every worker reads). */
+	async function stoppedOrNull() {
+		try { return (await stopped()) === true; } catch { return null; }
+	}
+
+	/** The tip of the branch the subject's run pushed to, or null when it cannot be read. Never throws. */
+	async function pushedTipOf(subject) {
+		try {
+			const { request } = await reads(subject.repo);
+			return await read.branchTipOf({ request, repo: subject.repo, branch: branchOfSubject(subject) });
+		} catch (error) {
+			log("merge_gate_pin_unread", { code: error?.code ?? error?.status ?? null });
+			return null;
 		}
 	}
 
@@ -148,6 +173,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		facts.grant = "held";
 		const digest = mergeGrantDigest(entry);
 		const { request, token } = await reads(subject.repo);
+		// Issue #1228: the stop, read once per look before anything is spent; unreadable is unknown, never clear.
+		const stopNow = await stoppedOrNull();
+		const stop = stopNow === null ? "unknown" : stopNow ? "set" : "clear";
 		// A merge asked of GitHub on an earlier look whose answer was never recorded (a crash, a store write that failed):
 		// GitHub's own state of that pull request says what happened, and nothing is asked of it again.
 		if (current?.outcome === "waiting" && current?.facts?.merge === "attempted" && Number.isSafeInteger(current.pullRequest)) {
@@ -164,7 +192,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		} else facts.author = "file";
 		facts.clean = subject.clean === true ? "clean" : subject.clean === false ? "not-clean" : "unknown";
 		if (subject.clean === false) reasons.push("job-not-clean"); else if (subject.clean !== true) unknown();
-		const branch = subject.type === "cron" ? scheduleBranch(subject.trigger.id) : issueBranch(subject.target.number);
+		const branch = branchOfSubject(subject);
 		const defaultBranch = await read.defaultBranchOf({ request, repo: subject.repo });
 		const pr = await read.findJobPullRequest({ request, repo: subject.repo, branch });
 		let head = null;
@@ -175,6 +203,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		// The head is pinned at the first look, queued as the run ended: a later push (another run on the branch, a person)
 		// is never judged as this run's work, and leaves it `head-moved`.
 		if (head !== null && typeof subject.head === "string" && subject.head !== head) { facts.pullRequest = "moved"; reasons.push("head-moved"); head = null; }
+		// Issue #1228: where the head was pinned. Merge mode merges only a head pinned at the run's own push.
+		facts.pin = subject.pin === "push" ? "push" : "first-look";
+		if (grant.mode === "merge" && facts.pin !== "push") unknown();
 		if (head !== null && pr.draft === true) reasons.push("draft");
 		const next = { ...subject, ...(head !== null && { head }) };
 		let requirements = null;
@@ -210,7 +241,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 			// nothing is spent on a change the floor or the paths already leave. Its verdict comes back on a later look.
 			// The deployment's switch is read before anything is spent: a stopped gate asks for no review.
 			if (grant.review === undefined) facts.review = "none";
-			else if (reasons.length === 0 && !stopped()) {
+			else if (reasons.length === 0 && stop === "clear") {
 				const review = await store.reviewOf(subject.runId);
 				if (review !== null && review.head === head) {
 					facts.review = review.verdict ?? "missing";
@@ -258,15 +289,17 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 			else if (state === "none") reasons.push("checks-none");
 			else if (state !== "passed") unknown();
 		}
-		facts.stop = stopped() ? "set" : "clear";
-		if (stopped()) reasons.push("stop-switch");
+		facts.stop = stop;
+		if (stop === "set") reasons.push("stop-switch");
+		else if (stop === "unknown") unknown();
 		// A reason word this list does not know is still a reason: the run is left, never merged.
 		let reason = MERGE_GATE_REASONS.find((word) => reasons.includes(word)) ?? (reasons.length > 0 ? "unknown" : null);
 		// Every condition held, in merge mode: the one file that merges approves and merges this head with the identity.
 		// The attempt is recorded first, so a look after a crash reads GitHub's answer instead of asking again.
 		if (reasons.length === 0 && reason === null && grant.mode === "merge") {
 			await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts: { ...facts, merge: "attempted" } } });
-			const merged = await merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: () => stopped() === true });
+			// The stop is read once more inside, right before the approval: any answer but "not stopped" stops it there.
+			const merged = await merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: async () => (await stoppedOrNull()) !== false });
 			if (merged?.merged === true) {
 				facts.merge = "merged";
 				return finish(subject, { at, digest, mode: grant.mode, head, pullRequest: pr.number, facts, reason: null, merged: true, mergeCommit: merged.mergeCommit });

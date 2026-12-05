@@ -17,7 +17,7 @@ import { html as escapedHtml } from "../html.mjs";
 // Keep indented source readable without emitting whitespace-only lines when an optional fragment is absent.
 const html = (strings, ...values) => escapedHtml(strings.map(s => s.replace(/[ \t]*\n[ \t]*/g, "\n")), ...values);
 import * as ui from "../kit.mjs";
-import { noChangeText, canAct, changesOffered, shownPath, runLink, moneyHtml, timeHtml, schedulesShort, waitingFloor } from "./common.mjs";
+import { noChangeText, canAct, changesOffered, shownPath, runLink, moneyHtml, timeHtml, schedulesShort, waitingFloor, utcText } from "./common.mjs";
 import { actForm, field, area, table, facts } from "./config-ui.mjs";
 const card = (title, body) => ui.card({ title, body });
 const detail = (v) => v.data?.triggerDetail ?? {};
@@ -399,6 +399,22 @@ ${v.data?.snapshot?.triggerTasks?.[v.query.index] ?? v.data?.fileTexts?.tasks?.[
         : null}`,
   );
 }
+/**
+ * The stop every worker reads (issue #1228), on the grant's card: a banner while it holds, with Resume merging for an
+ * operator (a person's action; an agent token is refused it), and Stop all merging otherwise, which an operator or an
+ * agent may take. A stop Valkey did not answer is said as not known, never as merging.
+ */
+function mergeStopHtml(v) {
+  const s = v.data?.mergeGateStop;
+  if (s === undefined || s === null) return null;
+  const act = canAct(v) && changesOffered(v);
+  if (s.unreadable) return html`<p class="muted">Whether merging is stopped is not known: Valkey did not answer. Reload to try again.</p>`;
+  if (s.row) {
+    return html`${ui.banner({ status: "attention", sm: true, icon: "pause", title: "All merging is stopped, on every worker", body: `Stopped by ${s.row.by}${Number.isFinite(s.row.at) ? ` at ${utcText(s.row.at)}` : ""}. The gate merges nothing and asks for no review until a person resumes it.` })}${act ? ui.actForm({ action: "merge-gate-resume", hidden: [], label: "Resume merging", kind: ["sm"] }) : null}`;
+  }
+  return act ? ui.actForm({ action: "merge-gate-stop", hidden: [], label: "Stop all merging", kind: ["sm", "ghost"] }) : null;
+}
+
 /** The grant's mode as the trigger page says it (issue #834). */
 const GRANT_MODE_WORDS = Object.freeze({ shadow: "Shadow: the gate records what it would do, and a person still merges", merge: "Merge: the gate merges with the merge identity once every condition holds" });
 
@@ -441,7 +457,7 @@ export function triggerMergeGrant(v) {
             ["A person agreed", String(c.agreed)],
             ["A person disagreed", String(c.disagreed)],
             ["No verdict yet", String(c.pending)],
-          ])}${canAct(v) && changesOffered(v) && Number.isSafeInteger(v.query?.index) && typeof v.data?.triggerGets?.pageDigest === "string"
+          ])}${mergeStopHtml(v)}${canAct(v) && changesOffered(v) && Number.isSafeInteger(v.query?.index) && typeof v.data?.triggerGets?.pageDigest === "string"
         ? g.mode === "merge"
           ? ui.actForm({ action: "merge-grant-shadow", hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Back to shadow", kind: ["sm"] })
           : ui.actForm({ action: "merge-grant-on", hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Turn shadow off", kind: ["sm", "danger"] })

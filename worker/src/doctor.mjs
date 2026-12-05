@@ -79,7 +79,7 @@ import { GRANT_HELPER_TARGET, PRIVATE_DIR_TARGET, PRIVATE_ENDPOINTS_FILE_NAME, P
 import { KEYLESS_API_KEY, KEYLESS_HOW, MODEL_ENDPOINTS_FILE_NAME, MODEL_ENDPOINTS_INCLUDE_NAME, MODEL_ENDPOINT_ID_RE, OVERLAY_LINK_FIX, OVERLAY_NOT_A_FILE_FIX, RENAMED_PROVIDERS, baseUrlTarget, endpointsAt, keylessVerdict, loadModelEndpoints, providerRenameHint, readOverlayModels, renderEndpointsInclude, unreportedUsageModels } from "./model-endpoints.mjs";
 import { declaredEndpointsIn, declaredPrivateEndpointsIn, endpointsDeclaredIn, endpointsFileSetting, reloadCommand, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
 import { privateEndpointChecks, privateRunsOf, sharedServerChecks } from "./private-endpoints-doctor.mjs";
-import { mergeGrantChecks, mergeGrantsOf } from "./merge-doctor.mjs";
+import { mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
 import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
@@ -2587,6 +2587,9 @@ export async function collectChecks(shellVars, seams) {
 	}
 	// Issue #834: the merge identity's settings, and every merge grant in merge mode this deployment cannot honor.
 	checks.push(...mergeGrantChecks({ env, grants: parseError ? [] : mergeGrants, fileExists, modeOf: (path) => { try { return statSync(path).mode; } catch { return null; } } }));
+	// Issue #1228: with a merge identity set up, what GitHub says of each merge-mode grant's repository and of every
+	// repository the file names, bounded (merge-doctor.mjs). `seams.mergeNetwork` replaces it in the tests.
+	checks.push(...(await (seams.mergeNetwork ?? mergeGrantNetworkChecks)({ env, grants: parseError ? [] : mergeGrants, repositories: parseError ? [] : repositories, fileExists })));
 	// Issue #918, part 3: the private endpoints as the service would load them, the triggers that name them, and what that
 	// means on this host (private-endpoints-doctor.mjs), for every venue: which device each trigger reaches, an id this
 	// host lacks, a venue that refuses a grant, the device's blast radius, the policy off, and a model endpoint that is the

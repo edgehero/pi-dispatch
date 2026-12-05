@@ -91,6 +91,8 @@ test("both actions are a person's in the console's one table, take the row alone
 	assert.deepEqual([...on.fields], ["index", "pageDigest"]);
 	assert.deepEqual([...shadow.fields], ["index", "pageDigest"]);
 	assert.equal(PAGE_ASKABLE_ACTIONS.some((name) => name.startsWith("merge-grant-")), false, "a page a job wrote can ask for neither");
+	assert.equal(PAGE_ASKABLE_ACTIONS.includes("merge-gate-resume"), false, "nor for resuming merging (issue #1228)");
+	assert.equal(PAGE_ASKABLE_ACTIONS.includes("merge-gate-stop"), true, "stopping only prevents harm");
 	assert.deepEqual([...on.needs], ["mergeGrantMode"], "a tool's context never carries it");
 });
 

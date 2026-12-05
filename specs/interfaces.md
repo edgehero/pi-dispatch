@@ -8003,6 +8003,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `moved` (merged at another head than the one judged, no verdict on this decision).
   - `merge-gate:trigger:<key>`: a sorted set of run ids by decision time, the newest 200, 35 days; `<key>` is
     `cron:<id>` or `rule:<row>`.
+  - `merge-gate:stop` (AMENDED 2026-12-05, #1228): `{ v: 1, by, at }`, no expiry. Any value stops; every worker reads it
+    at each look and right before a merge, and a read that fails is `unknown`, never clear. A subject carries `pin`
+    (`push` with `head` the branch's tip read when the run's record was written, or `first-look`), and a decision's
+    `facts.pin` says which; `facts.stop` is `set`, `clear` or `unknown`.
   - `merge-gate:review:<run id>`: the review's verdict, JSON, 35 days: `v` 1, `head`, `verdict` (`approve`, `reject` or
     null), `reason` (null, `no-verdict`, `not-completed`, `refused`, `grant-changed`, `stopped` or `timed-out`), `at`.
     The first write for a run wins (`SET NX`), so a later settle never changes a verdict the gate may have read, and
@@ -15046,6 +15050,9 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
+- **The merge stop (AMENDED 2026-12-05, #1228, LANDED)**: `merge-gate-stop` and `merge-gate-resume`, each through
+  `auditedWrite`; a `write` row whose `kind` names it and whose `target` is `merge-gate:stop`. `CONSOLE_AUDIT_ACTIONS`
+  is UNCHANGED, checked.
 - **Merge grants (AMENDED 2026-12-05, #834, LANDED)**: two action names, `merge-grant-on` and `merge-grant-shadow`,
   each a person's, each through `auditedWrite`, so a mode switch that cannot be audited does not happen. Each is a
   `write` row whose `kind` names it and whose `target` is the triggers file; `CONSOLE_AUDIT_ACTIONS` is UNCHANGED,
@@ -18593,6 +18600,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1228) | **`INT-MERGE-GATE-STATE` AMENDED**: `merge-gate:stop`, the subject's `pin`, `facts.pin`, `facts.stop` `unknown`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the merge stop's two write rows. |
 | 2026-12-05 (#1226's read) | **`INT-STARTER-LEDGER` AMENDED**: the whole record while applying, `body` its own slice, `projectId`, and a shared project and its cap kept while another starter uses them. **`INT-STARTER-FORMAT` AMENDED**: no `run.github`. **`INT-DISPATCHER-STATE` AMENDED**: an open workflow's record is kept until it ends, its `attempt`, and an open set pruned of records that are gone. |
 | 2026-12-05 (#1218, the Model login line) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": `resident:status:<name>` gains an optional `login`, `{ providers, notional }`, for a segment on a subscription, read by doctor's model login line and the resident page's Model login row; an older reader drops it. |
 | 2026-12-05 (#1219, what a real worker found) | **`INT-CONTAINER-JOB-INPUTS` CORRECTED**, the file secret placement: a workspace the worker makes beneath the attempt's own job directory is allowed for every kind, so a dispatcher decision and a workflow step start. |

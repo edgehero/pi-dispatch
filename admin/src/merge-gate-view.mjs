@@ -3,7 +3,7 @@
  * a trigger's decisions with their counts for its trigger page. Reason words, counts and times only, as the worker
  * writes them; nothing here writes. Every role reads the same: a decision holds no text a viewer may not see.
  */
-import { MERGE_GATE_JOURNAL_MAX, readMergeGateDecision, readMergeGateJournal } from "@edgehero/pi-dispatch/merge-gate-store";
+import { MERGE_GATE_JOURNAL_MAX, makeMergeGateStore, readMergeGateDecision, readMergeGateJournal } from "@edgehero/pi-dispatch/merge-gate-store";
 import { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES } from "@edgehero/pi-dispatch/merge-grant";
 
 /** How many of a trigger's decisions its page lists, newest first. */
@@ -16,7 +16,18 @@ export function mergeGateKeyOf(trigger) {
 }
 
 export function makeMergeGateService({ redis }) {
+  const store = makeMergeGateStore({ redis });
   return {
+    // Issue #1228: the stop every worker reads. `unreadable` where Valkey did not answer, which a page says, never "running".
+    async stopOf() {
+      try { return { row: await store.stopOf() }; } catch { return { unreadable: "error" }; }
+    },
+    async setStop(by, at) {
+      try { await store.setStop({ by, at }); return { ok: true }; } catch { return { unreadable: "error" }; }
+    },
+    async clearStop() {
+      try { return { ok: await store.clearStop() }; } catch { return { unreadable: "error" }; }
+    },
     async decision(runId) {
       try { return await readMergeGateDecision(redis, runId); } catch { return { unread: true }; }
     },
@@ -57,7 +68,7 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "checks-pending": "The checks were still running when the grant's wait ended",
   "checks-failed": "A check failed on the head commit",
   "checks-none": "No check ran on the head commit",
-  "stop-switch": "The deployment's switch is off (PI_MERGE_GATE=off)",
+  "stop-switch": "Merging is stopped: Stop all merging on the console, or this worker's own PI_MERGE_GATE=off",
   "merge-refused": "GitHub refused the merge: the branch's protection said no",
   unknown: "Something could not be read, so nothing is assumed",
 });
@@ -69,7 +80,8 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   clean: { clean: "Completed, with its flow", "not-clean": "Not clean", unknown: "The runner did not say" },
   pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
   checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
-  stop: { clear: "Off", set: "On: the gate is stopped" },
+  stop: { clear: "Off", set: "On: the gate is stopped", unknown: "Not known: Valkey did not answer, so nothing merges" },
+  pin: { push: "The run's own push, read when its record was written", "first-look": "The gate's first look: the run's push could not be read, so merge mode merges nothing" },
   identity: { held: "Set up, and installed on this repository", missing: "Not set up, or not installed on this repository" },
   approval: { dismissed: "Its approval was taken back", standing: "Its approval is still standing: dismiss it by hand", none: "No approval was given" },
   merge: { merged: "Merged at the judged commit", attempted: "Asked of GitHub; the gate reads its answer", "merge-refused": "Refused by GitHub", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "GitHub's answer could not be read" },
@@ -94,6 +106,8 @@ export function mergeGateRows(decision) {
     ["A second agent reviewed it", word("review", f.review), f.review === undefined ? null : f.review === "approve" || f.review === "none"],
     ["The checks passed", word("checks", f.checks), f.checks === undefined ? null : f.checks === "passed"],
     ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
+    // Issue #1228: where the head was pinned. A first-look pin is no failure in shadow mode, and never merged in merge mode.
+    ...(f.pin === undefined ? [] : [["Its head is pinned at", word("pin", f.pin), f.pin === "push" ? true : decision?.mode === "merge" ? false : null]]),
     // Merge mode only (issue #834): the identity that merges, and what GitHub answered.
     ...(f.identity === undefined ? [] : [["The merge identity", word("identity", f.identity), f.identity === "held"]]),
     ...(f.merge === undefined ? [] : [["GitHub merged it", word("merge", f.merge), f.merge === "merged"]]),

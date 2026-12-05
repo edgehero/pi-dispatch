@@ -98,3 +98,12 @@ test("merge mode on the console: what became of an approval, a merge being read 
 	assert.equal(row({ merge: "attempted" }, "GitHub merged it")[1], "Asked of GitHub; the gate reads its answer");
 	assert.equal(MERGE_GATE_FACT_WORDS.branch["code-owners"], "Requires a code owner's review, which the merge identity cannot give");
 });
+
+test("the pin and the stop on the run page: where the head was pinned, and a stop that cannot be read (issue #1228)", () => {
+  const row = (decision, label) => mergeGateRows(decision).find(([l]) => l === label);
+  assert.deepEqual(row({ mode: "merge", facts: { pin: "push" } }, "Its head is pinned at"), ["Its head is pinned at", MERGE_GATE_FACT_WORDS.pin.push, true]);
+  assert.equal(row({ mode: "merge", facts: { pin: "first-look" } }, "Its head is pinned at")[2], false, "never merged in merge mode");
+  assert.equal(row({ mode: "shadow", facts: { pin: "first-look" } }, "Its head is pinned at")[2], null, "no failure in shadow mode");
+  assert.equal(row({ facts: { stop: "unknown" } }, "The switch is off")[1], MERGE_GATE_FACT_WORDS.stop.unknown);
+  assert.match(MERGE_GATE_REASON_WORDS["stop-switch"], /Stop all merging on the console/);
+});

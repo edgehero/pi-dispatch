@@ -15,6 +15,12 @@ const RUN_ID_RE = /^[A-Za-z0-9._:@-]{1,200}$/;
 const KEY_RE = /^(?:cron:[A-Za-z0-9_-]{1,64}|rule:\d{1,6})$/;
 export const runKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:run:${runId}`;
 export const triggerKey = (key, prefix = MERGE_GATE_PREFIX) => `${prefix}:trigger:${key}`;
+/**
+ * The stop that reaches every worker (issue #1228): `{ v: 1, by, at }`, no expiry. Set, the gate merges nothing and asks
+ * for no review on any worker, at its next look and right before a merge. Any value at all is a stop, so a value an older
+ * or newer build wrote in another shape still stops: the safe reading.
+ */
+export const stopKey = (prefix = MERGE_GATE_PREFIX) => `${prefix}:stop`;
 /** A run's review verdict (issue #834, the review): `{ v: 1, head, verdict, reason, at }`, `verdict` approve, reject or null. */
 export const reviewKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:review:${runId}`;
 
@@ -60,6 +66,21 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 			let review;
 			try { review = JSON.parse(raw); } catch { return null; }
 			return review !== null && typeof review === "object" && review.v === 1 && /^[0-9a-f]{40}$/.test(review.head ?? "") && [null, "approve", "reject"].includes(review.verdict) ? review : null;
+		},
+		/** The stop, `{ by, at }`, or null. A Valkey error throws, so a reader fails closed by its own rule. */
+		async stopOf() {
+			const raw = await redis.get(stopKey(prefix));
+			if (raw === null) return null;
+			let d = null;
+			try { d = JSON.parse(raw); } catch {}
+			return { by: typeof d?.by === "string" && d.by !== "" ? d.by.slice(0, 128) : "unknown", at: Number.isFinite(d?.at) ? d.at : null };
+		},
+		async setStop({ by, at }) {
+			await redis.set(stopKey(prefix), JSON.stringify({ v: 1, by: String(by ?? "unknown").slice(0, 128), at }));
+			return true;
+		},
+		async clearStop() {
+			return (await redis.del(stopKey(prefix))) === 1;
 		},
 		/** The run's decision as it stands, or null. A Valkey error throws. */
 		async decisionOf(runId) {
