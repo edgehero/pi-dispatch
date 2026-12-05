@@ -52,8 +52,10 @@ After each completed run of the trigger, the worker checks, in this order:
 2. **The issue's author can write.** This applies to a label or issue run only. A cron run's task is the file's.
 3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report.
 4. **The pull request is the run's own.** It is open and not a draft, has the run's branch as its head, was opened by
-   this worker's GitHub identity, and targets the default branch. Its head is pinned at the gate's first look, right after
-   the run: if anything pushes to the branch after that, the run is left as `head-moved`.
+   this worker's GitHub identity, and targets the default branch. Its head is pinned at what the run pushed, read from
+   GitHub the moment the run's record is written: if anything pushes to the branch after that, the run is left as
+   `head-moved`. Where that read fails, the head is pinned at the gate's first look instead, which shadow mode accepts
+   and merge mode never merges on (`unknown`).
 5. **Every change is inside the paths,** off the floor, and within the file and line limits, and there is at least one.
    The worker reads the changes with its own git, from GitHub, never from the job.
 6. **A second agent approved it,** when the grant names `review`. See [below](#a-second-agents-review).
@@ -61,9 +63,10 @@ After each completed run of the trigger, the worker checks, in this order:
    by a later pass. The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`. When no ruleset names
    the required checks, a pass counts only when two looks, 5 minutes apart, see the same checks passed, since a check
    that waits on another may not have shown up yet.
-8. **The switch is off.** `PI_MERGE_GATE=off` in a worker's env stops that worker's gate after its restart. On a fleet,
-   gate steps run on whichever worker takes them, so set it on every worker. To stop one grant at once, everywhere, set
-   it back to `"mode": "shadow"` or remove it: the gate reads the triggers file at every look.
+8. **Merging is not stopped.** **Stop all merging**, on any trigger's Merge grant card (an operator or an agent token
+   may stop; only a person resumes), stops every worker at its next look and right before any merge, and buys no
+   review. A stop that cannot be read is `unknown`, never "running". `PI_MERGE_GATE=off` in one worker's env stops that
+   worker alone, after its restart. To stop one grant everywhere, set it back to `"mode": "shadow"` or remove it.
 
 It also records what the default branch requires: an approving review, stale approvals dismissed, and required
 checks. Shadow mode does not wait on it. Merge mode needs all three, and a merge identity ([below](#merging-for-real)).
@@ -126,8 +129,7 @@ Then the worker, in one file and nothing else:
 3. merges with GitHub told the exact commit, so a push in between makes GitHub refuse it, with the grant's `method`.
 
 GitHub's protection still decides: a refusal is `merge-refused`, a moved head `head-moved`. A merged run is never judged
-again, and has no person's verdict to read back. The switch is read again right before each merge (see step 8 for how
-far it reaches); the grant's mode, read from the file at every look, is the stop that works everywhere at once.
+again, and has no person's verdict to read back. The stop is read again right before each merge (step 8).
 
 - **An approval the merge did not follow is taken back.** If GitHub refuses the merge after the approval (a branch that
   must be up to date, say), the worker dismisses that approval at once, so the pull request never keeps the one
@@ -137,9 +139,9 @@ far it reaches); the grant's mode, read from the file at every look, is the stop
   on the head: a failing scan the branch does not require still stops a merge.
 - **A branch requiring a code owner's review is not ready.** The merge identity is no code owner, so GitHub would refuse
   every merge after its approval.
-- **The head is pinned at the gate's first look,** queued the moment the run ends and taken before any job. A later run
-  of the same trigger that pushed to the branch before that look would be judged under this run's verdict on who
-  started it and how it finished; the files and the checks are always the head's own.
+- **Only a head pinned at the run's own push is merged.** The pin is read from GitHub when the run's record is written;
+  a run whose pin could not be read is left `unknown` in merge mode, so a later run's push is never merged under this
+  run's verdict on who started it and how it finished.
 
 ### Setting up the merge identity
 
@@ -154,8 +156,12 @@ no events. Install it on the repositories whose grants merge. By hand, the setti
 | `MERGE_APP_PRIVATE_KEY_PATH` or `MERGE_APP_PRIVATE_KEY` | Its key, exactly one of the two. The worker alone reads it: it is refused in `PI_FORWARD_ENV`, a trigger's secrets and a resident's environment. |
 
 `pi-dispatch doctor` says whether it is set up as the worker will load it, and fails each grant in merge mode this
-deployment cannot honor (no identity, or jobs not on a GitHub App). Whether the identity is installed on a repository
-and what its default branch requires are read by the gate before every merge, and each run's page shows them.
+deployment cannot honor (no identity, or jobs not on a GitHub App). With an identity set up, it also reads GitHub with
+it: whether it is installed on each repository a merge-mode grant names, whether that default branch is ready, and a
+warning for any repository the triggers file names, where the identity is installed, whose default branch requires no
+approving review at all, grant or not. It reads at most 5 repositories, 10 seconds each. A label or issue grant takes its repository from each event, so
+doctor reads only the repositories the file names; the gate reads the rest before every merge, and each run's page
+shows what it read.
 
 ## Reading it
 

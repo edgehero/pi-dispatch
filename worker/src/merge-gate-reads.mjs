@@ -55,6 +55,21 @@ export async function defaultBranchOf({ request, repo }) {
 	}
 }
 
+/**
+ * The tip of `branch` on the run's repository (issue #1228), or null when the branch is gone or cannot be read. Read when
+ * a run's record is written, after its container exited: what the run pushed, the head the gate then judges.
+ */
+export async function branchTipOf({ request, repo, branch }) {
+	const [owner, name] = split(repo);
+	try {
+		const { data } = await request("GET /repos/{owner}/{repo}/branches/{branch}", { owner, repo: name, branch, ...bounded() });
+		return SHA.test(data?.commit?.sha ?? "") ? data.commit.sha : null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /** The commit GitHub diffs a pull request against, `merge_base_commit` of `base...head`, or null. */
 export async function mergeBaseOf({ request, repo, base, head }) {
 	const [owner, name] = split(repo);

@@ -65,3 +65,57 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	const config = readFileSync(new URL("../src/config.mjs", import.meta.url), "utf8");
 	assert.match(config, /mergeIdentity: loadMergeIdentity\(env, fileExists\),/, "loaded at boot, so a broken identity refuses the worker's start");
 });
+
+test("doctor reads GitHub with the merge identity: installed, the branch ready, a branch with no review warned, bounded and never thrown (issue #1228)", async () => {
+	const { mergeGrantNetworkChecks } = await import("../src/merge-doctor.mjs");
+	const gateReads = await import("../src/merge-gate-reads.mjs");
+	const env = { GITHUB_AUTH_SOURCE: "app", MERGE_APP_ID: "77", MERGE_APP_INSTALLATION_ID: "88", MERGE_APP_PRIVATE_KEY_PATH: "/keys/merge.pem" };
+	const READY = { approvals: 1, dismissStale: true, lastPush: false, codeOwners: false, checks: ["test"] };
+	const NONE = { approvals: 0, dismissStale: false, lastPush: false, codeOwners: false, checks: null };
+	const branches = { "acme/web": READY, "acme/docs": { ...READY, checks: null }, "acme/api": NONE, "acme/slow": READY };
+	const minted = [];
+	const makeAuth = async (identity) => {
+		assert.equal(identity.appId, "77", "the merge identity, never the jobs' App");
+		return { mintToken: async ({ repo, permissions }) => {
+			minted.push([repo, permissions]);
+			if (repo === "acme/nope") throw Object.assign(new Error("not installed"), { piDispatchConfig: true });
+			return `tok:${repo}`;
+		} };
+	};
+	const read = {
+		...gateReads,
+		defaultBranchOf: async ({ request }) => (request.repo === "acme/slow" ? new Promise(() => {}) : "main"),
+		branchRequirementsOf: async ({ request }) => branches[request.repo] ?? null,
+		classicProtectionOf: async () => ({ approvals: 0, dismissStale: false, lastPush: false, codeOwners: false, checks: null }),
+	};
+	const requestFor = (token) => ({ repo: token.slice(4) });
+	const run = (grants, repositories, over = {}) => mergeGrantNetworkChecks({ env, grants, repositories, fileExists: exists, makeAuth, requestFor, read, deadlineMs: 50, ...over });
+	const lines = await run([{ label: "cron \"docs\"", mode: "merge", repo: "acme/web" }, { label: "cron \"b\"", mode: "merge", repo: "acme/docs" }, { label: "cron \"c\"", mode: "merge", repo: "acme/nope" }, { label: "cron \"s\"", mode: "shadow", repo: "acme/shadow" }], ["acme/api", "acme/web", "acme/slow"]);
+	const about = (repo) => lines.find((l) => l.label.includes(repo));
+	assert.equal(about("acme/web").ok, true, "a merge-mode grant's ready branch");
+	assert.match(about("acme/web").label, /installed on acme\/web, and acme\/web's main is ready/);
+	assert.equal(about("acme/docs").ok, false, "a merge-mode grant's branch with no named checks fails");
+	assert.match(about("acme/docs").label, /names no required checks.*branch-not-ready/);
+	assert.equal(about("acme/nope").ok, false);
+	assert.match(about("acme/nope").label, /not installed on acme\/nope.*merge-identity-missing/);
+	assert.equal(about("acme/api").warn, true, "a repository the file names whose main requires no review is warned, grant or not");
+	assert.match(about("acme/api").label, /requires no approving review: a job's token can merge its own green pull request there today/);
+	assert.equal(about("acme/slow").warn, true);
+	assert.match(about("acme/slow").label, /did not answer within/);
+	assert.equal(lines.some((l) => l.label.includes("acme/shadow")), false, "a shadow grant's repository is not read for merging");
+	assert.ok(minted.every(([, p]) => p.contents === "read" && p.administration === "read" && !("pull_requests" in p)), "doctor's token reads, it never writes");
+	const many = await run([], ["a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "a/7"].map((r) => r), { limit: 5 });
+	assert.match(many.at(-1).label, /2 more repositories not checked/);
+	assert.equal(many.length, 6, "five repositories read, and one line for the rest");
+	assert.equal(many.some((l) => /a\/6|a\/7/.test(l.label)), false, "the ones past the bound are not read");
+	assert.deepEqual(await mergeGrantNetworkChecks({ env: {}, grants: [], repositories: ["acme/web"], fileExists: exists, makeAuth, requestFor, read }), [], "no merge identity: no GitHub read at all");
+	// A mint GitHub did not refuse is no verdict on the installation; an App that never answers holds doctor no longer than the deadline.
+	const flaky = await run([{ label: "x", mode: "merge", repo: "acme/web" }], [], { makeAuth: async () => ({ mintToken: async () => { throw Object.assign(new Error("502"), { status: 502 }); } }) });
+	assert.equal(flaky[0].warn, true);
+	assert.match(flaky[0].label, /could not be minted \(GitHub did not answer\)/);
+	const stalled = await run([{ label: "x", mode: "merge", repo: "acme/web" }], [], { makeAuth: () => new Promise(() => {}) });
+	assert.match(stalled[0].label, /its App did not answer within/);
+	const down = await run([{ label: "x", mode: "merge", repo: "acme/web" }], [], { makeAuth: async () => { throw new Error("offline"); } });
+	assert.equal(down.length, 1);
+	assert.match(down[0].label, /could not be reached/);
+});

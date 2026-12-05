@@ -58,7 +58,8 @@ test("start wires one store into the gate and the review, a read-only token for 
 	assert.match(start, /permissions: \{ contents: "read", metadata: "read" \}/, "the review's fetch can read one repository and nothing more");
 	assert.match(start, /enqueueReview: \(reference\) => enqueueMergeReviewJob\(runtimeQueue, reference, \{ jobId: mergeReviewJobId\(reference\.subject\.runId, reference\.head\) \}\)/);
 	assert.match(start, /enqueueStep: \(step, subject\) => enqueueMergeGateJob\(runtimeQueue, step, subject, \{ jobId: mergeGateJobId\(subject\.runId, step\) \}\)/);
-	assert.match(start, /store: mergeGateStore,\n\t\tstopped: \(\) => config\.mergeGate === false,\n\t\tenqueueStep:/, "a switched-off gate's review is not run");
+	assert.match(start, /store: mergeGateStore,\n\t\t\/\/[^\n]*\n\t\tstopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,\n\t\tenqueueStep:/, "a switched-off gate's review is not run, nor one under the stop every worker reads");
+	assert.equal([...start.matchAll(/stopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,/g)].length, 2, "the gate and the review read the same stop (issue #1228)");
 	assert.match(start, /\n\t\t\tmergeReview,\n/, "handed to the pickup");
 	assert.match(start, /\n\t\t\t\tmergeReview,\n/, "handed to the preparer");
 });

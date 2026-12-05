@@ -45,7 +45,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 		triggersPath, now: () => 7,
 		// The first write wins, as the store's SET NX does.
 		store: { setReview: async (r) => (reviews.push(r), reviews.length === 1 && settled === null), reviewOf: async () => settled },
-		stopped: () => stopped,
+		stopped: typeof stopped === "function" ? stopped : () => stopped,
 		enqueueStep: async (step, subject) => steps.push({ step, subject }),
 		mint: async (repo) => (minted.push(repo), "tok"),
 		// A local remote needs the file transport, which the host clone's env turns off; this test's git turns it on.
@@ -181,6 +181,8 @@ test("a review already settled, or asked of a switched-off gate, is not run; onl
 	assert.equal((await late.runtime.resolve({ kind: "merge-review", mergeReview: ref })).result.reason, "merge-review-not-needed");
 	assert.equal(late.reviews.length, 0);
 	assert.equal(late.steps.length, 0, "a review past its deadline queues nothing");
+	const unread = harness({ stopped: async () => { throw new Error("Valkey down"); } });
+	assert.equal((await unread.runtime.resolve({ kind: "merge-review", mergeReview: ref })).result.reason, "merge-review-not-needed", "a stop that cannot be read buys no review");
 	const off = harness({ stopped: true });
 	assert.equal((await off.runtime.resolve({ kind: "merge-review", mergeReview: ref })).result.reason, "merge-review-not-needed");
 	assert.equal(off.reviews[0].review.reason, "stopped");

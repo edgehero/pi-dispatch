@@ -351,8 +351,9 @@ variable, a trigger's secret and a resident's environment. What it does not defe
   before every merge and refuses where they are not there; it cannot see a bypass list it is not allowed to read.
 - **An approval can outlive a refused merge** where GitHub also refuses its dismissal. The run page then says the
   approval is standing, and a person should dismiss it: until then anyone with write access could merge that head.
-- **The switch is per worker and read at boot.** The stop that reaches every worker at once is the grant itself: set
-  it back to shadow, or remove it.
+- **The stop reaches every worker, and fails closed.** Stop all merging (a Valkey key every worker reads at each look
+  and right before a merge) needs no restart; an operator or an agent may stop, and only a person resumes. A stop that
+  cannot be read merges nothing. `PI_MERGE_GATE=off` remains one worker's own switch, read at its boot.
 - **A second agent's review is one condition, never a barrier on its own:** it reads the same text the job did.
 
 ## Subscription authentication (#781)

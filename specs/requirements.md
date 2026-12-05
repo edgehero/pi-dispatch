@@ -1474,7 +1474,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   from the overlay (add / edit-flow / delete, writing `triggers.json`, validated by the shared
   `parseTriggers` and atomic, and reloaded **live** by both services and by the receiver's poller (since issue #947), `OQ-008`; one exception, issue #879: a GitHub rule
   added where the receiver started without a GitHub route takes webhooks from its next start, and the receiver says so). The model-callable tools are
-  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**: `admin/test/wiring.test.mjs` compares it with the registrations both ways.
   No count is maintained separately. All model writes use the console action table and its normalized
   transition policy. Every interactive write asks a human to confirm, including pauses, paid starts and
@@ -4496,6 +4496,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-05 (#1228), the merge stop.** `merge-gate-stop` (policy unattended, tool `dispatch_merge_stop`:
+  stopping only prevents harm) and `merge-gate-resume` (a person's alone), no fields, neither paid nor destructive. A stop
+  stores `merge-gate:stop` (`INT-MERGE-GATE-STATE`); a resume clears that key alone. A preview whose read of the key
+  Valkey did not answer is refused, never shown as not stopped. Each is the other's Undo.
 - **AMENDED 2026-12-05 (#834), a merge grant's mode.** `merge-grant-on` (destructive) and `merge-grant-shadow`, a
   person's alone (policy person: an agent token is refused, and a tool's context does not carry the planner), field
   `index` and `pageDigest` (the entry the page drew), neither paid, neither askable from a kept page. Each changes
@@ -6875,6 +6879,14 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   deployment's switch (`PI_MERGE_GATE=off`) not set. A step that fails on its last attempt
   records `unknown`. No tool may edit a trigger that holds a grant. What the default branch requires is recorded
   beside them. Anything that could not be read is `unknown` and leaves the pull request for a person.
+- **The pin and the stop (AMENDED 2026-12-05, #1228)**: the head is pinned at what the run pushed, the branch's tip read
+  when the run's record is written; a tip that cannot be read pins at the gate's first look, which shadow records
+  (`facts.pin`) and merge mode leaves `unknown`. A stop every worker reads (`merge-gate:stop`), set from the console by
+  an operator or an agent and cleared by a person alone, stops every merge and every review at the next look and right
+  before a merge; a stop that cannot be read is `unknown`, never clear. With a merge identity set up, doctor reads
+  GitHub for each merge-mode grant's repository (installed, branch ready) and warns on any repository the file names,
+  where the identity is installed, whose default branch requires no approving review, at most 5 repositories, 10
+  seconds each. A fork of a granted run is no run of the grant.
 - **Merge mode**: Before any review is bought, the deployment must hold a merge identity installed on the repository
   with the jobs running as their own GitHub App (else `merge-identity-missing`), and the default branch must be ready
   (`REQ-BRANCH-PROTECTION-PRECONDITION`'s #834 clause, else `branch-not-ready`). Every condition held, the worker reads
@@ -11207,6 +11219,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1228) | **`REQ-DELEGATED-MERGE` AMENDED**: the head pinned at the run's push, the stop every worker reads, doctor's GitHub reads. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `merge-gate-stop` (unattended, `dispatch_merge_stop`) and `merge-gate-resume` (person). **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: the tool `dispatch_merge_stop`. |
 | 2026-12-05 (#1226's read) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a resident edit's Undo": `unset`, an Undo that removes what the edit added, `reads` person-only, and the browser sign-in audited before it starts. **UNCHANGED, checked**: `REQ-STARTERS` (its ledger and undo are corrected in `INT-STARTER-LEDGER`, its acceptance unchanged). |
 | 2026-12-05 (#1219, what a real worker found) | **`REQ-DISPATCHERS` CORRECTED**, the shadow mode bullet: every decision failed before its container on a real worker, refused by the secret file placement check; fixed. **UNCHANGED, checked**: `REQ-STARTERS` and `REQ-OPERATOR-CONSOLE-ACTIONS` (a starter's desk and a resident added in the console now find the host's image, and a local model's entry carries no empty egress list: what they said they did). |
 | 2026-12-05 (#1219, a fix the lab found) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "A pause that stops the chat itself": a fleet pause, a pause of the fleet's or the chat's own host's queue, and a pause of its own resident are proposals, never made alone, and the pause tools name their target. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the actions' marks are what they were; only the fleet chat's use of them narrows), `REQ-ADMIN-VIA-PI-EXTENSION` (the pi extension's `dispatch_pause` is unchanged). **Code evidence**: admin/src/chat-service.mjs -> stopsTheChat, CHAT_TOOLS; admin/test/chat-service.test.mjs. |

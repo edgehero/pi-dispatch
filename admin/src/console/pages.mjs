@@ -1322,6 +1322,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const granted = data.snapshot?.triggers?.triggers?.find((t) => t.index === q.index);
       const gateKey = granted?.mergeGrant ? mergeGateKeyOf(granted) : null;
       if (gateKey !== null && deps.mergeGate) data.mergeGateJournal = await askedOr(() => deps.mergeGate.journal(gateKey), { unread: true });
+      // Issue #1228: the stop every worker reads, for the grant's card: unreadable is said, never read as running.
+      if (gateKey !== null && deps.mergeGate?.stopOf) data.mergeGateStop = await askedOr(() => deps.mergeGate.stopOf(), { unreadable: "error" });
       // Issue #962: which bundle a trigger's project binds is the triggers file's and the projects file's to say, so with
       // no snapshot it is read from the file views. No run is asked for: the card names the bundle, not what a run received.
       if (data.snapshot === null && Array.isArray(data.files?.triggers?.triggers)) {

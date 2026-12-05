@@ -89,6 +89,9 @@ answer rules, phase names/notes and raw failure messages stay outside model tool
   residents: `full` means unpin one first, never one a person pinned without asking. `dispatch_artifact_unpin` takes
   the `pin` id, `run|<host>|<run id>|<name>` or `resident|<host>|<resident>|<name>`, the host the one that keeps the
   file; it removes the pin, never the file.
+- `dispatch_merge_stop`: stop all merging under merge grants, on every worker, from the gate's next look; it spends
+  nothing. Reach for it when a merge grant is merging what it should not. Only a person resumes merging, from the
+  console; a grant itself is never a tool's to write.
 - `dispatch_cancel`: cancel an active, queued or held job; `allHeld` requests a bounded cancellation of held jobs.
   `dispatch_wait_cancel` remains the held-job form. Cancellation cannot restore the stopped work.
 - `dispatch_remove_failed`: remove one failed job, or `all` matching a queue/repository. Run history remains.

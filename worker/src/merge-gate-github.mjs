@@ -43,7 +43,9 @@ export async function mergeGrantedPullRequest({ request, repo, number, head, met
 	if (pr?.state !== "open" || pr?.merged === true) return { merged: false, reason: "no-pull-request" };
 	if (pr?.head?.sha !== head) return { merged: false, reason: "head-moved" };
 	if (pr?.draft === true) return { merged: false, reason: "draft" };
-	if (stopped() !== false) return { merged: false, reason: "stop-switch" };
+	let stop;
+	try { stop = await stopped(); } catch { stop = null; }
+	if (stop !== false) return { merged: false, reason: "stop-switch" };
 	let review;
 	try {
 		({ data: review } = await request("POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews", { ...where, commit_id: head, event: "APPROVE", body: MERGE_APPROVAL_BODY, ...bounded() }));
