@@ -64,7 +64,7 @@ STATUS = {
     **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "StarterGallery", "StarterApply"]},
     "DispatcherShadow": (BUILT, "Built by #1097. Watch rules in, a fresh decision per admitted event, a journal with proof; shadow mode, nothing started."),
     "DispatcherWorkflow": (PROPOSED, "#789. Waits for a time or an event between fresh, budgeted step jobs; its checkpoint text is never shown."),
-    **{n: (DECIDE, "#834. Needs its amendment of CONST-MERGE-NEVER-AUTOMATIC and four decisions; drawn in shadow mode, where nothing merges.") for n in ["TriggerMergeGrant", "RunMergeGate"]},
+    **{n: (BUILT, "Built by #834. Shadow mode records what the gate would do; merge mode merges with a host-only merge identity once every condition holds.") for n in ["TriggerMergeGrant", "RunMergeGate"]},
     "ModelsScreen": (BUILT, "#780. Scoped roles, fallbacks, cooldowns and retained canaries (#773)."),
     "ModelPoolChecks": (BUILT, "Built by #1108. A free key read where the provider has one, a paid one-call check behind its preview otherwise."),
     "WatchScreen": (BUILT, "Built by #735: compact retained source, rule and finding view."), "WatchBoard": (BUILT, "Built by #743: retained trace, classifier totals and operator-adopted inert board; live projections remain future work."),

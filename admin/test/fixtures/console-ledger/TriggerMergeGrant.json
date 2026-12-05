@@ -1,7 +1,7 @@
 {
  "card": "TriggerMergeGrant",
  "pr": 834,
- "words": "064650adeb830baa841cbf8e2d141348cb1248d493c7fa3ef7043067046ed448",
+ "words": "c7cc429f5da0d24b1d4fff8d76b0251ec087fe110bc61f92f80f4aae65a327b6",
  "elements": [
   {
    "el": "p-trigger-merge",
@@ -18,6 +18,12 @@
    ]
   },
   {
+   "el": "p-trigger-merge-on",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "Turning shadow off is previewed in the console's one confirm slot, drawn from merge-grant-mode.mjs's summary by the shared confirm view; console-actions.test.mjs holds its words through the real pipeline."
+  },
+  {
    "el": "p-trigger-merge-floor",
    "kind": "panel",
    "status": "new",
@@ -31,22 +37,10 @@
    "reason": "The floor is drawn inside the grant's card, under it, rather than as a card of its own."
   },
   {
-   "el": "p-trigger-merge-edit",
-   "kind": "panel",
-   "status": "illustrative",
-   "reason": "Editing and withdrawing the grant from the page come with merging for real (#834); until then the grant is written by hand in the reviewed triggers file, and no tool can write it."
-  },
-  {
    "el": "p-trigger-merge-branch",
    "kind": "panel",
    "status": "illustrative",
-   "reason": "Doctor's read-back of what the branch requires comes with the merge identity (#834); until then each run's gate records it on the run page."
-  },
-  {
-   "el": "p-trigger-merge-off",
-   "kind": "panel",
-   "status": "illustrative",
-   "reason": "Turning shadow off comes with merging for real (#834); the loader refuses mode merge until then."
+   "reason": "What merging stands on is read by the gate before every merge, rulesets and a classic rule, and each run's page shows it (facts.branch and facts.identity); doctor's read-back of it is #1228."
   }
  ]
 }

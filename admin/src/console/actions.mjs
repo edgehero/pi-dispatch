@@ -2596,6 +2596,22 @@ const WRITE_RULES = {
     confirmLabel: out => out.plan.remove ? "Remove role mapping" : "Save role mapping",
     done: out => `${out.payload.body.remove ? "Removed" : "Changed"} model role ${out.payload.body.scope}/${out.payload.body.role}; no run was started`,
   },
+  // Issue #834: a merge grant's mode, a person's on the trigger's page (merge-grant-mode.mjs). Turning shadow off is the
+  // destructive one: from then on the worker merges, and a merge cannot be taken back.
+  "merge-grant-on": {
+    fields: ["index", "pageDigest"], danger: true,
+    undo: (out) => `Back to shadow for ${out.plan.row}; a pull request already merged stays merged`,
+    inverse: (out) => ({ action: "merge-grant-shadow", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest } }),
+    confirmLabel: (out) => `Turn shadow off for ${out.plan.row}`,
+    done: (out) => `${out.plan.row}'s merge grant now merges; no run was started`,
+  },
+  "merge-grant-shadow": {
+    fields: ["index", "pageDigest"], danger: false,
+    undo: (out) => `Turn shadow off for ${out.plan.row} again`,
+    inverse: (out) => ({ action: "merge-grant-on", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest } }),
+    confirmLabel: (out) => `Back to shadow for ${out.plan.row}`,
+    done: (out) => `${out.plan.row}'s merge grant is back in shadow mode; nothing merges`,
+  },
   "trigger-environment-edit": {
     fields: TRIGGER_ENVIRONMENT_EDIT_FIELDS, danger: false,
     undo: (out) => out.plan.undo,
@@ -2824,6 +2840,21 @@ const triggerEnvironmentActions = [{
     return ctx.a.triggerEnvironment.apply(entry, { surface: "console", role: ctx.session?.role });
   },
 }];
+
+/**
+ * Issue #834: a merge grant's two modes, a person's (merge-grant-mode.mjs). `ctx.a.mergeGrantMode` is wired by the
+ * console's own `cli.mjs` alone, so a tool's context lacks it and `needs` refuses there, behind the policy's refusal.
+ */
+const mergeGrantModeActions = ["merge-grant-on", "merge-grant-shadow"].map((name) => ({
+  name, kind: name, paid: false, bulk: false, needs: ["mergeGrantMode"],
+  async preview(body, ctx) {
+    const out = await ctx.a.mergeGrantMode.preview(name, { index: index(body, "index"), pageDigest: str(body, "pageDigest", { max: 64 }) }, { surface: "console", role: ctx.session?.role });
+    return out.beforeText !== undefined ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) } : out;
+  },
+  apply(entry, ctx) {
+    return ctx.a.mergeGrantMode.apply(name, entry, { surface: "console", role: ctx.session?.role });
+  },
+}));
 
 const sandboxActions = ["prepare", "pin", "end", "host-set"].map((operation) => ({
   name: `sandbox-${operation}`, kind: `sandbox-${operation}`, paid: false, bulk: false, needs: ["sandboxes"],
@@ -3110,14 +3141,15 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
  * preview starts a provider's sign-in. The browser script drops a message naming any other, and the preview refuses
  * one again (`PAGE_ASK_SETUP_REFUSAL`) whatever a script sends.
  */
-export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-")));
+// Issue #834: a merge grant's mode switch is asked from the trigger's own page alone, never from a page a job wrote.
+export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-")));
 
 /** The action named `name`, or null. */
 export function actionNamed(name) {

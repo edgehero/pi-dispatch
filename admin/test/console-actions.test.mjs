@@ -50,6 +50,7 @@ import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
+import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
@@ -345,6 +346,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
     "model-role-edit": "model-role-edit",
     "trigger-environment-edit": "trigger-edit",
+    "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -422,6 +424,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
+    "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -433,7 +436,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 74 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 76 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -445,7 +448,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "trigger-delete"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "trigger-delete"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -504,6 +507,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
+    ["merge-grant-on", { plan: { row: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "trigger row 1's merge grant now merges; no run was started"],
+    ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
     ["run-enqueue", { reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Start run for up to $2.00", "Queued the local run"],
     ["standing-answer-add", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt standing answer", "Adopted the standing answer"],
     ["answer-draft-drop", {}, twice("Write your own answer on the run page. Dropping a draft never changes the parked question."), null, "Drop draft", "Dropped the draft; the question still waits for you"],
@@ -6211,6 +6216,44 @@ for (const [name, body, field] of [
     assert.equal(read(target), before);
   });
 }
+
+test("issue #834: a person turns a merge grant's shadow off and back through the real pipeline, audited, with its Undo; nobody else can", async () => {
+  const { paths } = deployment();
+  const grant = { mode: "shadow", paths: ["docs/**"], maxFiles: 10, maxLines: 300 };
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, triggers: [{ on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "x", mergeGrant: grant } }] }, null, 2)}\n`);
+  const bytes = read(paths.triggersPath);
+  const mergeGrantMode = createMergeGrantModeActions({ paths, now: () => T0 });
+  const c = await start({ paths, a: { mergeGrantMode } });
+  const body = { index: 0, pageDigest: triggerEntryDigest(JSON.parse(bytes).triggers[0]) };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("merge-grant-on", body, await c.cookieFor(token))).status, 403);
+  const readOnly = await start({ paths, readOnly: true, a: { mergeGrantMode } });
+  assert.equal((await readOnly.act("merge-grant-on", body)).status, 403);
+  const p = await c.act("merge-grant-on", body);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.triggersPath), bytes, "the preview writes nothing");
+  const preview = p.json();
+  assert.equal(preview.danger, true, "turning shadow off is the destructive one");
+  assert.equal(preview.confirmLabel, "Turn shadow off for trigger row 1");
+  assert.match(preview.html, /Person only/);
+  assert.match(preview.html, /class="diff/, "the file before and after, in the bar");
+  assert.match(preview.summary[0], /merges it with the merge identity/);
+  assert.doesNotMatch(preview.html, /->|\u2192/);
+  const done = await c.both("merge-grant-on", body);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.equal(lastWrite(c).kind, "merge-grant-on");
+  assert.equal(lastWrite(c).outcome, "ok");
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.mergeGrant.mode, "merge");
+  const change = done.confirm.json().change;
+  assert.equal(change.inverse.action, "merge-grant-shadow");
+  assert.equal(change.inverse.body.pageDigest, triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[0]), "the Undo names the entry as it is now");
+  const back = await c.both(change.inverse.action, change.inverse.body);
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.equal(back.preview.danger, false);
+  assert.equal(lastWrite(c).kind, "merge-grant-shadow");
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.mergeGrant.mode, "shadow");
+  const again = await c.act("merge-grant-shadow", { index: 0, pageDigest: triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[0]) });
+  assert.equal(again.json().unchanged, true, "already in shadow: nothing to confirm");
+});
 
 test("a person's change that changes nothing reads as no change through the real pipeline, with nothing to confirm", async () => {
   const { paths } = deployment();

@@ -403,9 +403,10 @@ ${v.data?.snapshot?.triggerTasks?.[v.query.index] ?? v.data?.fileTexts?.tasks?.[
 const GRANT_MODE_WORDS = Object.freeze({ shadow: "Shadow: the gate records what it would do, and a person still merges", merge: "Merge: the gate merges with the merge identity once every condition holds" });
 
 /**
- * A trigger's merge grant (issue #834, `REQ-DELEGATED-MERGE`), in shadow mode: what it allows, the floor no grant
- * overrides, and the gate's decisions on this trigger's runs with how often a person agreed. Written by hand in the
- * reviewed file; no tool can write it. Nothing at all for a trigger with no grant.
+ * A trigger's merge grant (issue #834, `REQ-DELEGATED-MERGE`): what it allows, the floor no grant overrides, and the gate's
+ * decisions on this trigger's runs with how often a person agreed. Written by hand in the reviewed file; no tool can write
+ * it. An operator switches its mode here (`merge-grant-on`, `merge-grant-shadow`, merge-grant-mode.mjs), a person's
+ * action a viewer never sees. Nothing at all for a trigger with no grant.
  */
 export function triggerMergeGrant(v) {
   const t = trigger(v);
@@ -440,7 +441,11 @@ export function triggerMergeGrant(v) {
             ["A person agreed", String(c.agreed)],
             ["A person disagreed", String(c.disagreed)],
             ["No verdict yet", String(c.pending)],
-          ])}`,
+          ])}${canAct(v) && changesOffered(v) && Number.isSafeInteger(v.query?.index) && typeof v.data?.triggerGets?.pageDigest === "string"
+        ? g.mode === "merge"
+          ? ui.actForm({ action: "merge-grant-shadow", hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Back to shadow", kind: ["sm"] })
+          : ui.actForm({ action: "merge-grant-on", hidden: [["index", v.query.index, "int"], ["pageDigest", v.data.triggerGets.pageDigest]], label: "Turn shadow off", kind: ["sm", "danger"] })
+        : null}`,
   );
 }
 
