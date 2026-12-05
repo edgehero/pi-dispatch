@@ -1,9 +1,9 @@
 The same request on the run page, on Overview's Needs you and in the fleet chat (#1232).
 
-**Proposed by #1232.** Nothing on this card is built yet; the owner questions on #1232 decide what is.
+**Planned:** #1239 builds the run page and Overview. Decided on #1232, 5 Dec.
 
 **How a person uses it.**
-- **The run page** draws the request as the Parked page does, with the preview open under the choices: approving gh-7b21's raise says what it approves, the cap it resumes with, what it reserves, and that the decision is counted in the trigger's shadow record.
+- **The run page** draws the request as the Parked page does, with the preview open under the choices: approving gh-7b21's raise says what it approves, the cap it resumes with, what it reserves, and that the decision counts in web's shadow record.
 - **Overview's Needs you** lists each request with its priority, a short title and either the agent's recommendation or the council's outcome, most urgent first, with one action each.
 - **The fleet chat** reads the request and the council when asked why a run waits. It quotes agent text as text from the run, and says it cannot decide an approval: that needs a person's confirm.
 

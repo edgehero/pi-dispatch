@@ -1,8 +1,8 @@
 One request with every part open and numbered (#1232): who writes each part, its bounds, and who sees it.
 
-**Proposed by #1232.** Nothing on this card is built yet; the owner questions on #1232 decide what is.
+**Planned:** #1239 builds it. Decided on #1232, 5 Dec.
 
-**How a person uses it.** It is the reference for the request card. The numbers on the card match the legend: 1 priority, 2 what it blocks, 3 the council's verdict, 4 the recommendation, 5 the choices, 6 details, 7 links, 8 the council's votes, 9 what pi-dispatch checked.
+**How a person uses it.** It is the reference for the request card. The numbers match the legend: 1 priority, 2 in short, 3 why it came to you, 4 what it blocks, 5 the recommendation, 6 the choices, 7 details, 8 links, 9 the council's votes, 10 what pi-dispatch checked.
 
 **Panels.** `p-anatomy-request`, `p-anatomy-legend`, `p-anatomy-safe`.
 
