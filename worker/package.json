@@ -81,6 +81,7 @@
     "./model-catalog": "./src/model-catalog.mjs",
     "./output-cap": "./src/output-cap.mjs",
     "./model-roles": "./src/model-roles.mjs",
+    "./role-suggestions": "./src/role-suggestions.mjs",
     "./model-status": "./src/model-status.mjs",
     "./model-observation": "./src/model-observation.mjs",
     "./model-cooldowns": "./src/model-cooldowns.mjs",
