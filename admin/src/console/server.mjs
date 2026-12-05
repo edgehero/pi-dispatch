@@ -1,7 +1,5 @@
 import { getTimeline } from "./history-api.mjs";
 import { getLifecycleFeed } from "./lifecycle-api.mjs";
-import { TIMELINE_SCRIPT, TIMELINE_CSS } from "./timeline-assets.generated.mjs";
-import { CHAT_SCRIPT } from "./chat-assets.generated.mjs";
 /**
  * The console's HTTP server: the route table and the one dispatcher every request goes through (issue #640,
  * DES-OPERATOR-CONSOLE, REQ-CONSOLE-SECURITY).
@@ -96,6 +94,7 @@ import { LOOPBACK_HOSTS, contentTypeRefusal, hostnameOf, hostRefusal, makeLoginL
 import { CHAT_ROUTES } from "./chat-api.mjs";
 import { dockModeOf, fleetChatDeclared } from "./chat-dock.mjs";
 import { applySecurityHeaders } from "./headers.mjs";
+import { answerStatic, STATIC_ASSETS } from "./static-assets.mjs";
 import * as ui from "./kit.mjs";
 import { isLocalhostAddress, isLoopbackAddress } from "./listen.mjs";
 import { STATE_VERSION, stateOf as defaultStateOf } from "./live.mjs";
@@ -107,10 +106,8 @@ import { parseRunFilter } from "../run-filter.mjs";
 import { getForkPoints } from "./fork-api.mjs";
 import { getArtifact, getArtifactFrame } from "./artifact-api.mjs";
 import * as realPages from "./pages.mjs";
-import { CONSOLE_SCRIPT } from "./script.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
 import { loginCodePage, loginPage } from "./shell.mjs";
-import { CONSOLE_CSS } from "./style.mjs";
 import { themeOf } from "./theme.mjs";
 import { TRANSCRIPT_FORMATS } from "./transcript.mjs";
 import { gatewayApi, gatewayLanding } from "./gateway.mjs";
@@ -1200,21 +1197,9 @@ export const ROUTES = Object.freeze([
   { method: "GET", path: RUN_PATH_PREFIX, prefix: true, auth: "viewer", write: false, handler: getRunPath },
   ...CHAT_ROUTES,
   { method: "GET", path: "/api/whoami", auth: "viewer", write: false, handler: (ctx) => sendJson(ctx.res, 200, { name: ctx.session.name, role: ctx.session.role, readOnly: Boolean(ctx.deps.config.readOnly) }) },
-  { method: "GET", path: "/static/console.js", auth: "none", write: false, anyHost: true, handler: (ctx) => {
-    ctx.res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
-    ctx.res.end(CONSOLE_SCRIPT);
-  } },
-  { method: "GET", path: "/static/console.css", auth: "none", write: false, anyHost: true, handler: (ctx) => {
-    ctx.res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
-    ctx.res.end(CONSOLE_CSS);
-  } },
-  // Issue #1191: the fleet chat's browser bytes, loaded by the chat page's own script.
-  { method: "GET", path: "/static/chat.js", auth: "none", write: false, anyHost: true, handler: (ctx) => {
-    ctx.res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" }); ctx.res.end(CHAT_SCRIPT);
-  } },
-  ...[["js", TIMELINE_SCRIPT, "text/javascript"], ["css", TIMELINE_CSS, "text/css"]].map(([ext, body, mime]) => ({ method: "GET", path: "/static/timeline." + ext, auth: "none", write: false, anyHost: true, handler: (ctx) => {
-    ctx.res.writeHead(200, { "content-type": mime + "; charset=utf-8" }); ctx.res.end(body);
-  } })),
+  // Issue #1220: the console's static files, each with an ETag of its bytes and `no-cache` in place of `no-store`, so a
+  // page change asks again and a copy that still matches is answered 304 with no body (static-assets.mjs).
+  ...Object.entries(STATIC_ASSETS).map(([path, asset]) => ({ method: "GET", path, auth: "none", write: false, anyHost: true, handler: (ctx) => answerStatic(ctx.req, ctx.res, asset) })),
   // Issue #737: a browser asks for /favicon.ico when a page names no icon (no console page does), and the 404 it got
   // on a first visit was logged as an error in the browser's console. No content and no auth: the answer holds nothing,
   // and like every route it carries the security headers.

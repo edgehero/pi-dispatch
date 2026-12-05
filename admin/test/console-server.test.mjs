@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { LOOPBACK_HOSTS, makeLoginLimiter } from "../src/console/guards.mjs";
 import { SECURITY_HEADERS } from "../src/console/headers.mjs";
+import { STATIC_ASSETS, STATIC_CACHE_CONTROL } from "../src/console/static-assets.mjs";
 import { html, page } from "../src/console/html.mjs";
 import * as realPages from "../src/console/pages.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
@@ -431,10 +432,25 @@ test("OPTIONS is a 405 with no Access-Control-* header, so no preflight ever suc
 /** What a browser's navigation sends as Accept (Firefox's, the longest of the three engines'). */
 const HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
 
-function assertSecurityHeaders(res, label) {
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) assert.equal(res.headers[name], value, `${label}: ${name}`);
+/**
+ * Every security header, as the dispatcher sets it. A static file's own answer (`kind: "static"`, issue #1220) is the one
+ * exception, and only for `cache-control`: `no-cache` with an ETag of its bytes in place of `no-store`; every other
+ * header stays.
+ */
+function assertSecurityHeaders(res, label, kind = "page") {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (kind === "static" && name === "cache-control") continue;
+    assert.equal(res.headers[name], value, `${label}: ${name}`);
+  }
+  if (kind === "static") {
+    assert.equal(res.headers["cache-control"], STATIC_CACHE_CONTROL, `${label}: a static file is kept and asked for again, never no-store`);
+    assert.match(res.headers.etag ?? "", /^"[A-Za-z0-9_-]{43}"$/, `${label}: a strong ETag of its bytes`);
+  } else assert.equal(res.headers.etag, undefined, `${label}: no ETag outside the static files`);
   assert.deepEqual(Object.keys(res.headers).filter((h) => h.startsWith("access-control-")), [], label);
 }
+
+/** Whether a route is one of the console's static files (issue #1220). */
+const staticRoute = (route) => route.method === "GET" && Object.hasOwn(STATIC_ASSETS, route.path);
 
 test("EVERY route in ROUTES answers with every security header, unauthenticated and signed in (derived from the table)", async () => {
   const c = await start();
@@ -444,9 +460,9 @@ test("EVERY route in ROUTES answers with every security header, unauthenticated 
     const label = `${route.method} ${route.path}`;
     const body = route.method === "POST" ? "{}" : null;
     const anon = await c.send({ method: route.method, path: route.path, headers: route.write ? c.writeHeaders() : {}, body });
-    assertSecurityHeaders(anon, `${label} (anonymous, ${anon.status})`);
+    assertSecurityHeaders(anon, `${label} (anonymous, ${anon.status})`, staticRoute(route) ? "static" : "page");
     const signed = await c.send({ method: route.method, path: route.path, headers: { ...(route.write ? c.writeHeaders() : {}), cookie }, body: route.path === "/logout" ? null : body });
-    assertSecurityHeaders(signed, `${label} (signed in, ${signed.status})`);
+    assertSecurityHeaders(signed, `${label} (signed in, ${signed.status})`, staticRoute(route) ? "static" : "page");
   }
 });
 
@@ -768,7 +784,35 @@ test("a signed-in page escapes and shows the name, and serves its script and sty
   assert.equal(css.status, 200);
   assert.match(css.headers["content-type"], /^text\/css/);
   assert.equal(css.text, CONSOLE_CSS);
-  assertSecurityHeaders(css, "the stylesheet");
+  assertSecurityHeaders(css, "the stylesheet", "static");
+});
+
+test("a static file answers 304 with no body to a copy that still matches, and 200 with its bytes otherwise (issue #1220)", async () => {
+  const c = await start();
+  for (const [path, asset] of Object.entries(STATIC_ASSETS)) {
+    const first = await c.send({ path });
+    assert.equal(first.status, 200, path);
+    assert.equal(first.headers.etag, asset.etag, `${path}: the ETag the module computed`);
+    assert.equal(first.headers.etag, `"${createHash("sha256").update(first.text, "utf8").digest("base64url")}"`, `${path}: the ETag is the sha256 of the bytes sent`);
+    assertSecurityHeaders(first, `${path} 200`, "static");
+    for (const inm of [asset.etag, `W/${asset.etag}`, `"other", ${asset.etag}`, "*"]) {
+      const again = await c.send({ path, headers: { "if-none-match": inm } });
+      assert.equal(again.status, 304, `${path} with If-None-Match ${inm}`);
+      assert.equal(again.text, "", `${path}: a 304 has no body`);
+      assertSecurityHeaders(again, `${path} 304`, "static");
+    }
+    for (const inm of ['"other"', asset.etag.slice(0, -2) + '"', "", "garbage"]) {
+      const full = await c.send({ path, headers: { "if-none-match": inm } });
+      assert.equal(full.status, 200, `${path} with a stale or malformed If-None-Match ${JSON.stringify(inm)}`);
+      assert.ok(full.text.length > 100, `${path}: the whole file`);
+    }
+    const head = await c.send({ method: "HEAD", path, headers: { "if-none-match": asset.etag } });
+    assert.equal(head.status, 304, `HEAD ${path}`);
+  }
+  // Pages and the API keep no-store: only the static files changed.
+  const { cookie } = await c.login();
+  assertSecurityHeaders(await c.send({ path: "/", headers: { cookie } }), "a page");
+  assertSecurityHeaders(await c.send({ path: "/api/whoami", headers: { cookie } }), "the API");
 });
 
 // ---- issue #641: the screens, /api/state and the stream's refusals ----
@@ -1905,7 +1949,7 @@ test("the 421 page's own files answer on any Host (issue #737): the script, the 
     const res = await c.send({ method, path, headers: refused });
     assert.equal(res.status, status, `${method} ${path}`);
     if (type) assert.match(res.headers["content-type"], type, path);
-    assertSecurityHeaders(res, `${method} ${path} on a refused Host`);
+    assertSecurityHeaders(res, `${method} ${path} on a refused Host`, path.startsWith("/static/") ? "static" : "page");
   }
   assert.equal((await c.send({ path: "/static/console.css", headers: refused })).text, CONSOLE_CSS);
   // Everything else keeps the check, a path that exists or not, a write to a public path, and the sign-in itself.

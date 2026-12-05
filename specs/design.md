@@ -16446,7 +16446,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
      `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
      `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`,
      `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store` and a `Permissions-Policy` that denies
-     every feature. No response carries an `Access-Control-*` header, so no cross-origin script can read one, and
+     every feature. AMENDED 2026-12-05 (#1220): the five static files (`/static/console.js`, `console.css`, `chat.js`,
+     `timeline.js`, `timeline.css`) are the one exception, and only for `Cache-Control`: `no-cache` with a strong ETag
+     of their bytes, computed once at load, and a 304 with no body to an `If-None-Match` that names it
+     (`static-assets.mjs`, `answerStatic`). They hold no session, person or deployment data and change only with a
+     release, so a browser keeps its copy and asks again on each use; every other header stays. Rejected: an address
+     that names the version, since the script's address is in every page the console draws and every golden that pins
+     one, which would all change with each edit of the script. No response carries an `Access-Control-*` header, so no cross-origin script can read one, and
      a cross-origin JSON write never passes its preflight. Every page is built by one tagged template that escapes
      every interpolated value after the panel's control-byte scrub (`scrubControls`, then `escapeHtml` from
      `graph-html.mjs`); only an already-built fragment can be inserted raw, so raw interpolation of a value is
@@ -17969,7 +17975,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`SPRITE`, `pulse-icons.mjs`: the cards' 57 symbols, the shared stroke attributes lifted onto each stroked one,
     plus `pattern#hatch` and `marker#arrow`), and the kit draws one with `<use href="#i-<name>">`. Inline because a
     `fill="url(#hatch)"` or a `marker-end="url(#arrow)"` resolves in its own document, so the pattern and the marker
-    must be on the page, and because a served sprite would save nothing: every console response is `no-store`.
+    must be on the page, and because a served sprite would save nothing: every console response was `no-store` (the static files revalidate with an ETag since #1220, which leaves this as it was: the pattern and the marker must still be on the page).
     `SPRITE` is a static template with nothing interpolated, so no value can reach it, and `ICON_NAMES` is read back
     out of it rather than written twice. No status is a Unicode symbol or an emoji: a mark is drawn in
     `currentColor` and takes its tone from its class.
@@ -19476,13 +19482,14 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     byte and puts the slot between wrappers.
   - **A served sprite file** (2026-10-23, #737), `/static/icons.svg` referenced as `<use href="/static/icons.svg#i-x">`.
     A pattern or a marker referenced by `url(#...)` resolves in its own document, so the hatch and the arrow would
-    still have to be on the page, and the file would save nothing: every console response is `no-store`, so it would
-    be fetched again with every page. One inline sprite is about 14 KB beside a page that already carries its panels.
+    still have to be on the page, and the file would save nothing: every console response was `no-store`, so it would
+    be fetched again with every page (since #1220 a static file is asked again with its ETag instead, and the pattern and
+    the marker would still have to be on the page). One inline sprite is about 14 KB beside a page that already carries its panels.
   - **The theme in `localStorage` only** (2026-10-23, #737). The server cannot read it, so every page would be drawn
     in the system's theme and repainted when the deferred script ran, a flash on every load. Applying it before the
     first paint is allowed by the CSP (a non-deferred `<script src>` in the head, under `script-src 'self'`, runs
     before the first paint), but that script would block rendering on every page, fetched again each time since every
-    response is `no-store`, and the theme would still need JavaScript to be drawn at all. A cookie arrives with the
+    response was `no-store` (since #1220 asked again with its ETag), and the theme would still need JavaScript to be drawn at all. A cookie arrives with the
     page's own request, so the server draws the first byte in the chosen theme, in a page whose script never runs
     too.
   - **A no-JavaScript theme switch, `GET /theme?set=dark` that sets the cookie and redirects back** (2026-10-23,
@@ -23034,6 +23041,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1220) | **`DES-OPERATOR-CONSOLE` AMENDED**, clause 4: the five static files answer `Cache-Control: no-cache` with a strong ETag of their bytes and a 304 with no body to a matching `If-None-Match`; every other header stays, and pages and the API keep `no-store`. Measured in the chat's browser check: the bundle took 236,004 bytes on the first page and 300 on the next, a 304. Rejected: a versioned address. The three passages that reasoned from "every console response is `no-store`" (the inline sprite, the served sprite, the theme in `localStorage`) say what changed and why their conclusion stands. **`REQ-CONSOLE-SECURITY` AMENDED**, its clause (e). **Code evidence**: admin/src/console/static-assets.mjs -> STATIC_ASSETS, answerStatic, ifNoneMatchHolds; admin/src/console/server.mjs -> the static routes; .github/scripts/console-chat-browser.mjs. |
 | 2026-12-05 (#1193, CI time) | A test-harness change with no product behaviour change. The suite's run on a clock 399 days ahead moves from `contract-tests` to the image job, with the same env, clock preload and Valkey service: main's run on 2026-12-04 took 84 of `contract-tests`' 90 minutes (suite 13, the count check 37, the shifted run 13, the width check 17.5), and the starters and setup work adds about ten more there. The image job gains a 45-minute bound. The width check's own deadline goes from 20 to 24 minutes and its step from 23 to 27, keeping the three minutes for the pinned Chrome. No new job name, since a new name is not required until branch protection is edited. **No `REQ-`, `DES-`, `INT-` or `CONST-` entry changes, checked.** **Code evidence**: .github/workflows/pi-upgrade-check.yml -> the image job's services, timeout and the moved step; .github/scripts/console-width-check.mjs -> RUN_MS; worker/test/release-workflow.test.mjs. |
 | 2026-12-05 (#834, merging for real) | **`DES-DELEGATED-MERGE` AMENDED**: merge mode held by the branch (rulesets and a classic rule), the merge identity as a second App, the one exempt file and its approve-at-head, merge-at-head; App jobs required; rejected: GitHub's deferred merge, merging with the jobs' App. |
 | 2026-12-05 (#834, the review) | **`DES-DELEGATED-MERGE` AMENDED**: the review as a reference job resolved at pickup into a read-only local job with the base's `.pi/` and no forge token, its verdict a file accepted only for the head it was asked about. |
