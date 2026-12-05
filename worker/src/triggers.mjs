@@ -392,8 +392,9 @@ export const TRIGGERS_FILE_VERSION = 17;
  * `zeroTouch` block (`TRIGGERS_BLOCK_VALUE_VERSIONS`). So is version 13 (issue #917): an entry's `run` that arms fresh
  * mode, `run.awaitInput: true` without `run.resume` (`TRIGGER_VALUE_VERSIONS.run`). And version 15 (issue #1163): a
  * resident entry listing more than four models (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`). And version 16 (issue #1191): a
- * resident entry with `console`, the fleet chat (the same rule). And version 17 (issue #834): a cron trigger on a
- * repository (`TRIGGER_VALUE_VERSIONS.run`).
+ * resident entry with `console`, the fleet chat (the same rule). And version 17: a cron trigger on a repository (issue
+ * #834, `TRIGGER_VALUE_VERSIONS.run`), a model role listing `candidates` (issue #1193,
+ * `TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles`), and the other values issue #1193 adds; neither is released apart.
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 
@@ -456,6 +457,9 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	// entry with `pages`, a field that loader refuses by name, the same way. A block with neither keeps the 14 its row
 	// above gives it.
 	residents: (block) => residentsBlockVersion(block),
+	// Issue #1193: a role listing `candidates`, which a loader before it refuses as a role it cannot read, so the whole file
+	// with it; stamped 17, that loader holds and waits for an upgrade instead. A role map without one keeps its version.
+	modelRoles: (roles) => roles !== null && typeof roles === "object" && Object.values(roles).some((scope) => scope !== null && typeof scope === "object" && Object.values(scope).some((entry) => entry !== null && typeof entry === "object" && Object.hasOwn(entry, "candidates"))) ? 17 : 1,
 });
 
 /**

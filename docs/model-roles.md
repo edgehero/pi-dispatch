@@ -67,6 +67,45 @@ cannot widen that selected singleton. A recovery keeps its checkpoint's physical
 revalidates current policy; removing the role or excluding that model can refuse recovery.
 A chained job resolves its inherited authored `role:` reference against the map at its own pickup.
 
+## Candidates: what each host has
+
+A role can list the models that could fill it, in the order you prefer them, and each host takes the first one it has:
+
+```json
+{
+  "version": 17,
+  "modelRoles": {
+    "default": {
+      "strong": { "candidates": ["anthropic/claude-sonnet-4-5", "openrouter/anthropic/claude-sonnet-4.5", "openai/gpt-5.1"] },
+      "cheap": { "candidates": ["anthropic/claude-haiku-4-5", "ollama/qwen3:8b", "openai/gpt-5-mini"] }
+    }
+  },
+  "triggers": []
+}
+```
+
+A trigger still says `"model": "role:strong"`, so changing what fills a role later never touches a trigger. At each
+pickup the worker asks, for each candidate in order, whether this host has it:
+
+- **A subscription.** The provider is bound to a ChatGPT or Claude sign-in on this host ([subscription
+  sign-in](subscription-auth.md)). Such a candidate counts as had whatever its quota or sign-in says. When the
+  subscription has run out, the job waits for it, or is refused with the sign-in's own reason; it never moves on to
+  a paid candidate.
+- **A key**, a keyless local server, or a pi login: the provider's credential on this host, a model the catalog or
+  your overlay knows, and one it can price.
+- Anything else is not had, and the role goes on to its next candidate.
+
+The job's own role takes its first candidate this host has; none is `model-role-unheld`, refused before anything is
+spent. Every other role then takes its first candidate of the same kind of billing as the job's: a subscription job's
+roles stay on subscriptions, a key job's on keys, and a free local model (a declared keyless endpoint that costs
+nothing) can sit beside either. A role with no candidate of that kind is left out of that job, so a subagent asking for
+it is told the role is unknown and the job goes on. One job is therefore never billed to a subscription and a key at
+once. Only the chosen models join the job's allowed list. The worker logs each choice as `model_roles_chosen`.
+
+A role lists at most 8 candidates, never another role and never the same model twice. Candidates take the place of a
+role's `model` and `fallbackModels`, and a trigger whose role lists candidates cannot also declare `fallbackModels`. A
+file with candidates needs version 17.
+
 ## Repository agents
 
 With a role map, the worker stages the repository's `.pi/agents/*.md` from the prepared base commit.

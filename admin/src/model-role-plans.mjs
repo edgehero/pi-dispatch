@@ -20,7 +20,7 @@ import { canaryComparisonLines, collectModelPolicies } from "./models-view.mjs";
 import { providerKeyNames } from "./provider-key-names.mjs";
 import { modelRefusalWhy } from "./words.mjs";
 
-export const MODEL_ROLE_EDIT_FIELDS = Object.freeze(["scope", "role", "model", "fallbackModels", "remove", "canary", "entry", "pruneScope", "pruneMap", "expectedEntry"]);
+export const MODEL_ROLE_EDIT_FIELDS = Object.freeze(["scope", "role", "model", "fallbackModels", "candidates", "remove", "canary", "entry", "pruneScope", "pruneMap", "expectedEntry"]);
 const POLICY_BYTES_MAX = 8 * 1024 * 1024;
 /** The trigger edit preview's bounds for the jobs in line: how long their read may take, and how many one sentence names. */
 const JOBS_READ_MS = 10_000;
@@ -45,13 +45,21 @@ function inputProblem(body) {
   if (typeof body.role !== "string" || !MODEL_ROLE_RE.test(body.role) || ["inherit", "constructor", "prototype"].includes(body.role)) return "A role must be a lowercase identifier of at most 32 characters; inherit is reserved.";
   for (const key of ["remove", "pruneScope", "pruneMap"]) if (body[key] !== undefined && typeof body[key] !== "boolean") return `${key} must be true or false.`;
   if (body.remove === true) {
-    if (["model", "fallbackModels", "entry", "canary"].some(key => body[key] !== undefined)) return "A removal cannot also choose a model, fallbacks or a canary.";
+    if (["model", "fallbackModels", "candidates", "entry", "canary"].some(key => body[key] !== undefined)) return "A removal cannot also choose a model, fallbacks, candidates or a canary.";
   } else {
     if (body.pruneScope !== undefined || body.pruneMap !== undefined) return "Empty policy containers can be removed only while removing a role.";
     if (body.entry !== undefined && (body.model !== undefined || body.fallbackModels !== undefined || body.canary !== undefined)) return "An Undo entry cannot also choose another model, fallbacks or a canary.";
-    const model = body.entry === undefined ? body.model : typeof body.entry === "string" ? body.entry : body.entry?.model;
+    const model = body.entry === undefined ? body.model : typeof body.entry === "string" ? body.entry : body.entry?.model ?? (Array.isArray(body.entry?.candidates) ? body.entry.candidates[0] : undefined);
     if (!splitModelEntry(model)) return "Choose a model written as provider/model.";
     if (body.entry === undefined && body.fallbackModels !== undefined && (!Array.isArray(body.fallbackModels) || body.fallbackModels.length && modelListProblem(body.fallbackModels) !== null)) return "Fallbacks must be an ordered list of at most 16 unique provider/model references.";
+    // Issue #1193: other candidates after the model, which is the first; together at most 8, none twice, never with fallbacks.
+    if (body.candidates !== undefined) {
+      if (body.entry !== undefined || body.canary !== undefined) return "Candidates are chosen on the role's own form.";
+      if (!Array.isArray(body.candidates) || body.candidates.some(ref => typeof ref !== "string" || !splitModelEntry(ref) || splitModelEntry(ref).model.startsWith("role:"))) return "Candidates must be provider/model references.";
+      const all = [body.model, ...body.candidates];
+      if (all.length > 8 || new Set(all.map(ref => String(ref).toLowerCase())).size !== all.length) return "A role lists at most 8 candidates, the model first, none twice.";
+      if (body.candidates.length > 0 && Array.isArray(body.fallbackModels) && body.fallbackModels.length > 0) return "Choose fallbacks or candidates, not both.";
+    }
   }
   if (body.canary !== undefined) {
     const c = body.canary;
@@ -71,7 +79,7 @@ function proposedDocument(raw, body) {
     if (body.pruneMap === true && Object.keys(map).length === 0) delete next.modelRoles;
     else next.modelRoles = map;
   } else {
-    scope[body.role] = body.entry !== undefined ? structuredClone(body.entry) : body.fallbackModels?.length ? { model: body.model, fallbackModels: [...body.fallbackModels] } : body.model;
+    scope[body.role] = body.entry !== undefined ? structuredClone(body.entry) : body.candidates?.length ? { candidates: [body.model, ...body.candidates] } : body.fallbackModels?.length ? { model: body.model, fallbackModels: [...body.fallbackModels] } : body.model;
     next.modelRoles = { ...map, [body.scope]: scope };
   }
   return next;
@@ -123,7 +131,7 @@ function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, c
     } catch { return "The merged role policy exceeds 16 distinct models or cannot resolve; reduce the role models or fallbacks."; }
     for (const entry of Object.values(merged)) {
       const main = typeof entry === "string" ? entry : entry.model;
-      for (const ref of [main, ...(typeof entry === "string" ? [] : entry.fallbackModels ?? [])]) {
+      for (const ref of [...(main ? [main] : []), ...(typeof entry === "string" ? [] : [...(entry.candidates ?? []), ...(entry.fallbackModels ?? [])])]) {
         const split = splitModelEntry(ref);
         const problem = knownProblem([{ provider: split.provider, id: split.model, main: true }], checkKnown, models);
         if (problem) return problem;

@@ -135,6 +135,7 @@ const ROWS = [
 
 	["model-role-unknown", "Refused: the requested model role is not declared in the reviewed role map. Nothing was spent.", "Add or correct the role in triggers.json modelRoles, then run the trigger again."],
 	["model-role-provider-conflict", "Refused: the trigger's provider conflicts with its mapped role provider. Nothing was spent.", "Remove run.provider or make it agree with modelRoles."],
+	["model-role-unheld", "Refused: this host holds none of the requested model role's candidates (no key, sign-in or local server for any of them, or none the catalog prices). Nothing was spent.", "Add a key or a sign-in for one of the role's candidates on this host, or list a model it holds among the role's candidates in triggers.json modelRoles, then run the trigger again."],
 	["model-agents-invalid", MODEL_AGENTS_INVALID_COMMENT, "Correct the base commit's .pi/agents frontmatter and run again."],
 	["model-roles-invalid", TERMINAL_COMMENTS["model-roles-invalid"], "Check the reviewed role map, its effective 16-model ceiling, and the job image inputs."],
 	["model-roles-shadowed", TERMINAL_COMMENTS["model-roles-shadowed"], "Remove the conflicting subagent extension or staged package and run again."],

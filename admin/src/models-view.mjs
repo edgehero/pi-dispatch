@@ -147,7 +147,9 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   if (cooldowns === null) banners.push({ kind: "cooldowns-unavailable", reason: "model-cooldown", label: "Model cooldowns could not be read. Current failover routing is unknown.", fix: "Check Valkey and reload; no model was selected." });
   const scopes = Object.keys(modelRoles).sort((a, b) => a === "default" ? -1 : b === "default" ? 1 : a.localeCompare(b));
   const roles = scopes.flatMap(scope => Object.entries(modelRoles[scope]).map(([role, entry]) => {
-    const model = typeof entry === "string" ? entry : entry.model;
+    // Issue #1193: a role of candidates shows its first as its model, and every candidate in order beside it.
+    const candidates = typeof entry !== "string" && Array.isArray(entry.candidates) ? entry.candidates : [];
+    const model = typeof entry === "string" ? entry : entry.model ?? candidates[0];
     const refs = typeof entry === "string" ? [] : entry.fallbackModels ?? [];
     const triggers = facts.runs.filter(run => run.modelRole === role && run.roleScope === scope).map(run => ({ index: run.sourceIndex, number: run.sourceIndex + 1, flow: typeof run.flow === "string" ? run.flow : null, project: run.project, projectUnknown: run.projectUnknown === true, scope,
       fallbackModels: [...(run.fallbackModels ?? [])], model: `${run.provider}/${run.model}` }));
@@ -155,10 +157,10 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       const group = triggers.filter(trigger => JSON.stringify(trigger.fallbackModels) === key);
       return { triggers: group, fallbackModels: JSON.parse(key), next: nextOf(model, JSON.parse(key), observedCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
     });
-    return { scope, role, model, fallbackGroups, fallbackModels: refs.map(ref => ({ ref, known: status(ref).known, priced: status(ref).priced, skipped: status(ref).priced === false })),
+    return { scope, role, model, fallbackGroups, candidates: candidates.map(ref => ({ ref, known: status(ref).known, priced: status(ref).priced })), fallbackModels: refs.map(ref => ({ ref, known: status(ref).known, priced: status(ref).priced, skipped: status(ref).priced === false })),
       triggers, next: nextOf(model, refs, observedCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
   }));
-  const resolvedRefs = new Set(roles.flatMap(row => [row.model, ...row.fallbackModels.map(item => item.ref)]));
+  const resolvedRefs = new Set(roles.flatMap(row => [row.model, ...row.candidates.map(item => item.ref), ...row.fallbackModels.map(item => item.ref)]));
   for (const run of facts.runs) for (const ref of [`${run.provider}/${run.model}`, ...(run.models ?? []), ...(run.fallbackModels ?? []), ...(run.modelSelection?.candidates ?? [])]) if (splitModelEntry(ref)) resolvedRefs.add(ref);
   const namedRefs = new Set(resolvedRefs);
   for (const entry of entries) for (const ref of authoredRefs(entry, deployment, envList)) namedRefs.add(ref);
@@ -454,6 +456,7 @@ export function modelsForAgent(view) {
     randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
     recentRandom: (view?.recentRandom ?? []).slice(0, 20).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelWhy: ["random", "random-subscription-limit"].includes(row.modelWhy) ? row.modelWhy : null })),
     roles: (view?.roles ?? []).map(row => ({ scope: safeId(row.scope), role: roleValid(row.role) ? row.role : null, model: model(row.model),
+      candidates: (row.candidates ?? []).slice(0, 8).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null })),
       fallbackModels: (row.fallbackModels ?? []).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null, skipped: item.skipped === true })),
       triggers: (row.triggers ?? []).map(trigger),
       fallbackGroups: (row.fallbackGroups ?? []).map(group => ({ triggers: (group.triggers ?? []).map(trigger), fallbackModels: (group.fallbackModels ?? []).map(model).filter(Boolean), next: next(group.next) })),

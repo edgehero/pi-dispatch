@@ -19,10 +19,18 @@ export function isModelRolesField(key) {
 	return cursor === normalized.length;
 }
 
-/** Reviewed policy, never job data. Bounded maps keep the effective allowlist a policy rather than a catalog. */
+/** The most candidates one role may list (issue #1193). */
+export const ROLE_CANDIDATES_MAX = 8;
+
+/**
+ * Reviewed policy, never job data. Bounded maps keep the effective allowlist a policy rather than a catalog. A role is a
+ * `provider/model`, `{ model, fallbackModels }`, or since issue #1193 `{ candidates: [...] }`: up to 8 models in the
+ * order the operator prefers them, of which each host takes the first it holds (`resolveRoleCandidates`), so a role says
+ * what it is for and whatever the person has fills it (a subscription, OpenRouter, another key, a local model).
+ */
 export function validateModelRoles(value) {
 	if (value === undefined) return {};
-	const bad = () => { throw failure("model-roles-invalid", "modelRoles must map default/project ids to at most 16 roles, each a provider/model or {model, fallbackModels}"); };
+	const bad = () => { throw failure("model-roles-invalid", "modelRoles must map default/project ids to at most 16 roles, each a provider/model, {model, fallbackModels} or {candidates}"); };
 	if (!object(value) || Object.keys(value).length > 128) bad();
 	const out = {};
 	for (const [project, roles] of Object.entries(value)) {
@@ -30,6 +38,21 @@ export function validateModelRoles(value) {
 		const row = {};
 		for (const [role, entry] of Object.entries(roles)) {
 			if (!MODEL_ROLE_RE.test(role) || ["inherit", "constructor", "prototype"].includes(role)) bad();
+			if (object(entry) && Object.hasOwn(entry, "candidates")) {
+				// Issue #1193: an ordered list, exclusive with `model` and `fallbackModels`, each a model (never a role), no repeat.
+				if (Object.keys(entry).some((k) => k !== "candidates")) bad();
+				const list = entry.candidates;
+				if (!Array.isArray(list) || list.length === 0 || list.length > ROLE_CANDIDATES_MAX) bad();
+				const seen = new Set();
+				for (const ref of list) {
+					if (typeof ref !== "string" || !splitModelEntry(ref) || splitModelEntry(ref).model.startsWith("role:")) bad();
+					const key = ref.toLowerCase();
+					if (seen.has(key)) bad();
+					seen.add(key);
+				}
+				row[role] = { candidates: [...list] };
+				continue;
+			}
 			const ref = typeof entry === "string" ? entry : entry?.model;
 			if (!splitModelEntry(ref) || splitModelEntry(ref).model.startsWith("role:")) bad();
 			if (typeof entry === "string") row[role] = entry;
@@ -44,19 +67,97 @@ export function validateModelRoles(value) {
 	return out;
 }
 
-export function roleMapFor(roles, project = null) {
-	const entries = { ...scopeOf(roles, "default"), ...(project && project !== "default" ? scopeOf(roles, project) : {}) };
-	return Object.fromEntries(Object.entries(entries).map(([role, entry]) => [role, typeof entry === "string" ? entry : entry.model]));
+/** The models a role entry names, in order: its one model, or its candidates (issue #1193). */
+export function roleRefsOf(entry) {
+	if (typeof entry === "string") return [entry];
+	if (object(entry) && Array.isArray(entry.candidates)) return [...entry.candidates];
+	return object(entry) && typeof entry.model === "string" ? [entry.model] : [];
 }
 
-/** One snapshot is used for admission, endpoint slots and the runner. Failover may narrow it afterwards. */
-export function resolveModelRoles(job, roles, project = null, { authoredProvider = undefined } = {}) {
+/** A scope's role entries, the default's under the project's. */
+export function roleEntriesFor(roles, project = null) {
+	return { ...scopeOf(roles, "default"), ...(project && project !== "default" ? scopeOf(roles, project) : {}) };
+}
+
+/** Whether any role in the scope lists candidates (issue #1193): only then does the pickup ask what the host holds. */
+export function scopeHasCandidates(roles, project = null) {
+	return Object.values(roleEntriesFor(roles, project)).some((entry) => object(entry) && Array.isArray(entry.candidates));
+}
+
+/**
+ * The role map as declared, role to model: a role with candidates names its first, which is what it would take on a host
+ * that holds everything. The pickup replaces it with what this host holds (`resolveRoleCandidates`).
+ */
+export function roleMapFor(roles, project = null) {
+	return Object.fromEntries(Object.entries(roleEntriesFor(roles, project)).map(([role, entry]) => [role, roleRefsOf(entry)[0]]));
+}
+
+/**
+ * Each role's model on THIS host (issue #1193), from what it holds (`holds(ref)` -> `{ held, cls }`, role-holds.mjs):
+ *   1. the job's own role first (`requested`, from `run.model: "role:<name>"`) takes its first held candidate; none held is
+ *      `model-role-unheld`, refused as a missing key is. A job that names a model of its own anchors on that model's class;
+ *   2. every other role takes its first held candidate in the same paid class as the job's (a `free` one, a zero-rated
+ *      local model, sits beside either), the first paid one setting the class when the job's own is free. A role with
+ *      none in that class is left out of this job's map, so a subagent asking for it gets the runner's own unknown-role
+ *      answer and the job goes on. A job's routes are therefore never a subscription and a key at once
+ *      (`auth-mixed-billing`), and nothing here moves to a paid candidate because a subscription ran out: a subscription
+ *      candidate stays held, and its own step then waits.
+ * Answers `{ chosen: { role: ref }, omitted: [role], main, cls }`. A role without candidates is one candidate.
+ */
+export async function resolveRoleCandidates({ entries, requested = null, own = null, holds }) {
+	const chosen = {};
+	const omitted = [];
+	let main = null;
+	let cls = null;
+	if (requested !== null) {
+		for (const ref of roleRefsOf(entries[requested])) {
+			const h = await holds(ref);
+			if (h?.held) {
+				main = ref;
+				cls = h.cls;
+				break;
+			}
+		}
+		if (main === null) throw failure("model-role-unheld", "no candidate of the requested model role is held on this host");
+		chosen[requested] = main;
+	} else if (typeof own === "string") {
+		main = own;
+		const h = await holds(own);
+		cls = h?.held ? h.cls : "api";
+	}
+	let paid = cls === "free" ? null : cls;
+	for (const [role, entry] of Object.entries(entries)) {
+		if (role === requested) continue;
+		let pick = null;
+		for (const ref of roleRefsOf(entry)) {
+			const h = await holds(ref);
+			if (!h?.held) continue;
+			if (h.cls === "free" || paid === null || h.cls === paid) {
+				pick = ref;
+				if (h.cls !== "free" && paid === null) paid = h.cls;
+				break;
+			}
+		}
+		if (pick === null) omitted.push(role);
+		else chosen[role] = pick;
+	}
+	return { chosen, omitted, main, cls };
+}
+
+/**
+ * One snapshot is used for admission, endpoint slots and the runner. Failover may narrow it afterwards. `choice` (issue
+ * #1193) is `resolveRoleCandidates`' answer for this host: each role then names the candidate it took, a role it left out
+ * is absent from the map, and only the chosen models join the allowed list (`roleChoice` on the job says which).
+ */
+export function resolveModelRoles(job, roles, project = null, { authoredProvider = undefined, choice = null } = {}) {
 	// A receiver or an old queued delivery cannot carry authority over the live map.
-	const { modelRoles: _queuedMap, modelRole: _queuedRole, ...authored } = job;
+	const { modelRoles: _queuedMap, modelRole: _queuedRole, roleChoice: _queuedChoice, ...authored } = job;
 	job = authored;
-	const map = roleMapFor(roles, project);
+	const declared = roleMapFor(roles, project);
+	const map = choice === null ? declared : Object.fromEntries(Object.keys(declared).filter((role) => Object.hasOwn(choice.chosen, role)).map((role) => [role, choice.chosen[role]]));
 	const requested = typeof job.model === "string" && job.model.startsWith("role:") ? job.model.slice(5) : null;
-	if (requested !== null && (!MODEL_ROLE_RE.test(requested) || !Object.hasOwn(map, requested))) throw failure("model-role-unknown", "the requested model role is not declared in modelRoles");
+	if (requested !== null && (!MODEL_ROLE_RE.test(requested) || !Object.hasOwn(declared, requested))) throw failure("model-role-unknown", "the requested model role is not declared in modelRoles");
+	if (requested !== null && !Object.hasOwn(map, requested)) throw failure("model-role-unheld", "no candidate of the requested model role is held on this host");
 	if (requested === null && Object.keys(map).length === 0) return job;
 	let resolved = { ...job };
 	if (requested !== null) {
@@ -64,14 +165,17 @@ export function resolveModelRoles(job, roles, project = null, { authoredProvider
 		if (authoredProvider !== undefined && authoredProvider !== null && authoredProvider !== ref.provider) throw failure("model-role-provider-conflict", "run.provider conflicts with its model role provider");
 		const entry = scopeOf(roles, project)[requested] ?? scopeOf(roles, "default")[requested];
 		resolved = { ...resolved, ...ref, modelRole: requested };
+		// Issue #1193: a role of candidates already walks them on each host, and a trigger's own fallback list beside it
+		// would walk a second list after the pick.
+		if (job.fallbackModels !== undefined && object(entry) && Array.isArray(entry.candidates)) throw failure("model-roles-invalid", "declare fallbackModels or candidates, not both");
 		if (job.fallbackModels !== undefined && typeof entry !== "string" && entry.fallbackModels !== undefined) throw failure("model-roles-invalid", "declare fallbackModels on the role or the trigger, not both");
 		if (typeof entry !== "string" && entry.fallbackModels !== undefined) resolved.fallbackModels = [...entry.fallbackModels];
 	}
 	const refs = [...(job.models ?? [`${resolved.provider}/${resolved.model}`]), ...Object.values(map)];
-	for (const entry of Object.values({ ...scopeOf(roles, "default"), ...(project && project !== "default" ? scopeOf(roles, project) : {}) })) if (typeof entry !== "string") refs.push(...(entry.fallbackModels ?? []));
+	for (const entry of Object.values(roleEntriesFor(roles, project))) if (typeof entry !== "string" && Array.isArray(entry.fallbackModels)) refs.push(...entry.fallbackModels);
 	const models = [...new Set(refs)];
 	if (modelListProblem(models) !== null) throw failure("model-roles-invalid", "the role-expanded allowed-model list is invalid or exceeds 16 models");
-	return { ...resolved, models, modelRoles: map };
+	return { ...resolved, models, modelRoles: map, ...(choice !== null ? { roleChoice: { main: choice.main, cls: choice.cls, chosen: { ...choice.chosen }, omitted: [...choice.omitted] } } : {}) };
 }
 
 /**
@@ -113,12 +217,22 @@ export function modelPickedLater(job) {
  * (`model-role-unknown`, `model-role-provider-conflict`, `model-roles-invalid`), a map the reader refuses with a reason
  * included. Any other failure of the reader throws, for the caller to retry as before.
  */
-export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {} } = {}) {
+export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {}, holds = null } = {}) {
 	const base = effectiveJobOf(data, settings, allowedModels, log);
 	try {
 		const roles = data.watch || data.answerDraft ? {} : await readRoles();
 		const aliases = roleMapFor(roles, project);
-		return { pass: true, job: base.modelSelection === undefined ? resolveModelRoles(base, roles, project, { authoredProvider: data.provider }) : { ...base, ...(Object.keys(aliases).length ? { modelRoles: aliases } : {}) } };
+		if (base.modelSelection !== undefined) return { pass: true, job: { ...base, ...(Object.keys(aliases).length ? { modelRoles: aliases } : {}) } };
+		// Issue #1193: a scope with a role of candidates is resolved against what this host holds, before the map is taken.
+		let choice = null;
+		if (typeof holds === "function" && scopeHasCandidates(roles, project)) {
+			const requested = typeof base.model === "string" && base.model.startsWith("role:") ? base.model.slice(5) : null;
+			const entries = roleEntriesFor(roles, project);
+			if (requested !== null && (!MODEL_ROLE_RE.test(requested) || !Object.hasOwn(entries, requested))) throw failure("model-role-unknown", "the requested model role is not declared in modelRoles");
+			const own = requested === null && typeof base.provider === "string" && typeof base.model === "string" ? `${base.provider}/${base.model}` : null;
+			choice = await resolveRoleCandidates({ entries, requested, own, holds });
+		}
+		return { pass: true, job: resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice }) };
 	} catch (error) {
 		if (typeof error?.modelSelectionReason === "string") return { refused: error.modelSelectionReason };
 		throw error;
