@@ -58,6 +58,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "pause-windows": rule("person", "Replacing the whole list can release a person's pauses."),
   "model-role-edit": rule("person", "A person reviews role mappings and fallback changes; tools cannot adopt a model."),
   "trigger-environment-edit": rule("person", "A person writes these fields here; no tool reaches this action."),
+  // Issue #834: whether a merge grant merges is a person's, on the trigger's page; the grant itself is written by hand.
+  "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
+  "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),
   "secret-profile-remove": rule("person", "Resolver declarations belong to the operator."),
   "secret-bundle-add": rule("person", "Bundle declarations grant credentials and host execution."),

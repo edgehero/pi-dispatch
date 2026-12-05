@@ -14912,6 +14912,10 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
+- **Merge grants (AMENDED 2026-12-05, #834, LANDED)**: two action names, `merge-grant-on` and `merge-grant-shadow`,
+  each a person's, each through `auditedWrite`, so a mode switch that cannot be audited does not happen. Each is a
+  `write` row whose `kind` names it and whose `target` is the triggers file; `CONSOLE_AUDIT_ACTIONS` is UNCHANGED,
+  checked.
 - **Dispatchers (AMENDED 2026-12-04, #1097, LANDED)**: two action names, `dispatcher-pause` and `dispatcher-resume`,
   each a person's (`admin/src/action-policy.mjs`), each through `auditedWrite`, so a pause or resume that cannot be
   audited does not happen. Each is a `write` row whose `kind` names it and whose `target` is the dispatcher's id;
@@ -18453,6 +18457,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, the grant's mode on the console) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the `merge-grant-on` and `merge-grant-shadow` write rows. |
 | 2026-12-05 (#834, merging for real) | **`INT-MERGE-GATE-STATE` AMENDED**: the `merged` outcome and `mergeCommit`, `facts.identity` and `facts.merge`, a merged decision read first on every look and given no agreement reads; reasons `merge-identity-missing`, `branch-not-ready` and `merge-refused`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.mode: "merge"` is accepted. |
 | 2026-12-05 (#834, the review) | **`INT-MERGE-GATE-STATE` AMENDED**: the `check-review` step, the `merge-gate:review:<run id>` key, `facts.review`, and the review job's shape and id. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/merge-review.json` and the `merge_verdict` tool's `/outbox/merge-verdict.json`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.review`. The record's reason enum gains `job-image-merge-review-unsupported`, `merge-review-invalid` and `merge-review-grant-changed`. |
 | 2026-12-05 (#834, cron runs on every forge) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron run on a repository on every forge, each repository shape, GitLab's path and Azure's project and repository. |

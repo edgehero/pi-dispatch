@@ -31,8 +31,8 @@ the worker's own code at the pull request's exact head commit. No model decides 
 - **Where it is allowed.** GitHub only. A grant works on a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository),
   a label trigger or an issue trigger. It is refused on a comment or pull request trigger, beside `mayMerge`, beside
   `command` or `replicas`, and on any other forge.
-- **Who can write it.** Only a person, in the reviewed file. No console tool and no `dispatch_*` tool can set it, and
-  nothing in a repository can.
+- **Who can write it.** Only a person, in the reviewed file. No `dispatch_*` tool and nothing in a repository can set
+  it. The console offers a person one switch, its mode ([below](#merging-for-real)); every other field is the file's.
 
 ## The floor: never merged, whatever the paths say
 
@@ -107,7 +107,8 @@ A grant may ask a second agent to read the change before the gate decides:
 
 ## Merging for real
 
-Switch a grant to `"mode": "merge"` once its shadow decisions match yours. The worker then merges a pull request when
+Switch a grant to `"mode": "merge"` once its shadow decisions match yours: by hand in the file, or with **Turn shadow
+off** on its trigger page's Merge grant card (a person's, previewed and audited; **Back to shadow** turns it back). The worker then merges a pull request when
 every condition above holds, plus these, each checked before any review is bought:
 
 - **A merge identity is set up and installed on the repository.** It is a second GitHub App that only the worker holds

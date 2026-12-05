@@ -4490,6 +4490,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-05 (#834), a merge grant's mode.** `merge-grant-on` (destructive) and `merge-grant-shadow`, a
+  person's alone (policy person: an agent token is refused, and a tool's context does not carry the planner), field
+  `index` and `pageDigest` (the entry the page drew), neither paid, neither askable from a kept page. Each changes
+  `run.mergeGrant.mode` of that trigger and nothing else of it, through `writeTriggers` against the bytes the preview
+  read, the Confirm showing the file's diff and the audit row its digests; a trigger with no grant is refused, so a
+  grant is never created here, and one switched since the preview writes nothing. Each is the other's Undo.
 - **AMENDED 2026-12-04 (#1097), a dispatcher's pause and resume.** `dispatcher-pause` and `dispatcher-resume`, a
   person's alone (policy person: an agent token is refused), field `id`, neither paid. A pause stores
   `dispatcher:pause:<id>` (`INT-DISPATCHER-STATE`): a new event its watch rules admit is journaled as paused and a
@@ -4999,7 +5005,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`) and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`) and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -11080,6 +11086,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, the grant's mode on the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `merge-grant-on` and `merge-grant-shadow`, a person's, changing a grant's mode alone; `merge-grant-on` joins the destructive actions. |
 | 2026-12-05 (#834, merging for real) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED**: `merge` mode, its conditions (the merge identity, a ready branch), the approve-and-merge at the exact head, the `merged` outcome. **`REQ-BRANCH-PROTECTION-PRECONDITION` AMENDED**: tightened for a grant in merge mode. |
 | 2026-12-05 (#834, the review) | **`REQ-DELEGATED-MERGE` AMENDED**: a second agent's review as one optional condition per grant, asked once per head after every earlier condition held, read only and with no forge token, its verdict accepted only for that head. |
 | 2026-12-05 (#834, cron runs on every forge) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron run on a repository on GitLab, Forgejo and Azure DevOps too. |

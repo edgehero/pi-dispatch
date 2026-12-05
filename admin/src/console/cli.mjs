@@ -82,7 +82,7 @@ class Refusal extends Error {}
 
 /** Load the real collaborators. Dynamic so `--help` and the tests never need them; static strings so esbuild inlines them. */
 export async function loadModules() {
-  const [updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, triggerEnvironmentPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
+  const [updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
     import("../updates-view.mjs"),
     import("@edgehero/pi-dispatch/updates"),
     import("@edgehero/pi-dispatch/console-tokens"),
@@ -118,12 +118,13 @@ export async function loadModules() {
     import("../models-view.mjs"),
     import("../model-role-plans.mjs"),
     import("../trigger-environment-plans.mjs"),
+    import("../merge-grant-mode.mjs"),
     import("../setup-actions.mjs"),
     import("../setup-host-client.mjs"),
     import("./actions.mjs"),
   ]);
   const deviceTrust = await import("./device-trust.mjs");
-  return { deviceTrust, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, triggerEnvironmentPlans, setupActions, setupHostClient, consoleActions };
+  return { deviceTrust, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -1107,6 +1108,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1008: which providers the live hosts bind to a subscription, so a cap is not judged against their models.
       readSubscriptionStatus: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }),
     });
+    // Issue #834: a merge grant's mode, a person's; built here alone, as the trigger environment's actions are.
+    const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, fs, now });
     actionDeps = {
       // `timeoutMs: null` (issue #843): the client's command bound decides alone, so a write that reached a Valkey which then
       // stopped answering fails with that client's error and its `valkeyMayStillRun`, not with a shorter timer's error that
@@ -1117,6 +1120,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       loginCodes: { clear: () => m.loginCodes.clearLoginCodes({ dir: codesDir, fs }) },
     modelRoles,
     triggerEnvironment,
+    mergeGrantMode,
     watch: fleet.watch,
     // Issue #1097: a dispatcher's pause and resume (dispatcher-actions.mjs).
     dispatchers: fleet.dispatchers,

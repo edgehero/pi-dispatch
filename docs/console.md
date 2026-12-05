@@ -3115,6 +3115,15 @@ cost, and so does an agent; an operator also reads each event's fields and a sho
 and audit-before-write pipeline: a pause journals new events as paused and refuses a queued decision before its hold;
 a resume clears that dispatcher's pause alone. Neither writes the `dispatchers` block, which is edited by hand.
 
+A trigger page's **Merge grant** card (issue #834, [merge grants](merge-grant.md)) offers an operator one button:
+**Turn shadow off** (`merge-grant-on`, destructive) while the grant is in shadow mode, and **Back to shadow**
+(`merge-grant-shadow`) while it merges. Each is a person's, through the usual preview, Confirm and audit-before-write
+pipeline, against the triggers file the preview read and the entry the page drew, and changes the grant's `mode` and
+nothing else of it; a file not in the writer's layout is rewritten whole, as the Confirm's diff shows. The preview of
+turning shadow off says what the worker will then do, and that doctor on each worker says whether it has a merge
+identity. The switch reaches each host whose worker reads this triggers file. A viewer sees no button, and a page a job
+wrote cannot ask for either. Every other field of a grant is edited by hand.
+
 ## Configuration and trigger pages
 
 Configuration uses section pills with counts. Settings and triggers file locations appear below the title;
