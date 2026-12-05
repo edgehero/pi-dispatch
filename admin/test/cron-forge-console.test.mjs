@@ -75,3 +75,10 @@ test("Updates never offers it as a canary: Fire now, which a canary goes through
 	const read = await readUpdates({ redis, staged: { packages: [] }, triggersDocument: { triggers: [ENTRY, local] } });
 	assert.deepEqual(read.triggers.map((t) => t.id), ["tidy"]);
 });
+
+test("a GitLab cron run on a repository says it opens a merge request, in GitLab's words", () => {
+	const gitlab = { index: 0, ...normalizeTriggerForDisplay({ ...ENTRY, run: { ...ENTRY.run, kind: "gitlab", repository: "acme/platform/web" } }) };
+	assert.equal(gitlab.forge, "gitlab");
+	const chips = triggerListOf({ snapshot: { triggers: { triggers: [gitlab], count: 1 }, schedulers: [], pauseWindows: { windows: [] } }, records: [], coverage: { complete: true }, now: NOW }).rows[0].chips.map((c) => c.text);
+	assert.ok(chips.includes("opens a merge request on acme/platform/web"), JSON.stringify(chips));
+});

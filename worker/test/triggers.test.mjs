@@ -105,9 +105,8 @@ test("unknown top-level keys are ignored (deploy/triggers.json carries a _note m
 // --- diagonal: on x run trust boundary ---
 
 test('cron -> a forge with a folder is rejected (a cron has no webhook payload; issue #834 takes a repository, never a folder)', () => {
-	assert.throws(() => parse([{ ...CRON, run: { ...CRON.run, kind: "github" } }]), (e) => isConfigError(e) && /run\.folder is not available on a cron run on a repository/.test(e.message));
-	for (const kind of ["gitlab", "forgejo", "azure"]) {
-		assert.throws(() => parse([{ ...CRON, run: { ...CRON.run, kind } }]), (e) => isConfigError(e) && /local/.test(e.message), kind);
+	for (const kind of ["github", "gitlab", "forgejo", "azure"]) {
+		assert.throws(() => parse([{ ...CRON, run: { ...CRON.run, kind } }]), (e) => isConfigError(e) && /run\.folder is not available on a cron run on a repository/.test(e.message), kind);
 	}
 });
 

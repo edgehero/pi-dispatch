@@ -1675,8 +1675,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   identically wherever it is read.
   The shared module lives in the worker package because `receiver` and `admin` already depend on it (today
   `@edgehero/pi-dispatch`); the dependency is one-way, so no cycle.
-- **Cron on a repository (AMENDED 2026-12-05, #834).** The matrix gains `cron ↔ github` when the entry names
-  `run.repository`. Its trust argument is the cron one, not the webhook one: no delivery, number, title or body
+- **Cron on a repository (AMENDED 2026-12-05, #834).** The matrix gains `cron ↔ <forge>` when the entry names
+  `run.repository` (GitHub first, then every forge the same day). Its trust argument is the cron one, not the webhook one: no delivery, number, title or body
   exists for it, so its prompt is the reviewed file's task and nothing a forge user wrote. Every key that needs an
   issue, a lineage, a folder or a second prompt is refused by name (`run.folder`, `run.github`, `run.command`,
   `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`, `run.recover`, `run.replicas`, `run.waitFor`,
@@ -23001,6 +23001,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, cron runs on every forge) | **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ <forge>` for every forge. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `DES-DELEGATED-MERGE`**: the gate as a step on the shared queue, read from the forge with the worker's own git, shadow not held by the branch, and the field's name. |
 | 2026-12-05 (#834, cron runs on a repository) | **`DES-CRON-VIA-BULLMQ-SCHEDULER` AMENDED**: the GitHub half built, scheduled on its owner's queue, placed by `run.worker` on a fleet. **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ github` with `run.repository`, its trust argument, the keys it refuses, its id rule and the version 17 stamp. |
 | 2026-12-04 (#1191, the dock) | **`DES-FLEET-CHAT` AMENDED**: the dock on every page (drawn only where declared, its mode in a cookie naming the person, the shell's aside). |

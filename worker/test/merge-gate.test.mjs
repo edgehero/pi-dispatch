@@ -40,6 +40,10 @@ test("a grant is refused where no person chose its run type, beside mayMerge, an
 	refuse({ ...LABEL, run: { ...LABEL.run, mergeGrant: { ...GRANT, from: ["label", "cron"] } } }, "names cron, which this label trigger never runs");
 	refuse({ on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix", mergeGrant: { ...GRANT, from: ["label"] } } }, "comment and pull_request runs never qualify");
 	refuse({ on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review", mergeGrant: GRANT } }, "comment and pull_request runs never qualify");
+	// A cron run on another forge's repository loads (issue #834, every forge), and a grant on it is refused.
+	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web", mergeGrant: undefined } }]), "t")[0].run.kind, "gitlab");
+	for (const kind of ["gitlab", "forgejo"]) refuse({ ...CRON, run: { ...CRON.run, kind, repository: "acme/web" } }, "built for GitHub only");
+	refuse({ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web" } }, "built for GitHub only");
 	refuse({ ...LABEL, run: { ...LABEL.run, mayMerge: true } }, "never on one trigger");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge" } } }, "mode merge is not built yet");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "review" } } } }, "review is not built yet");

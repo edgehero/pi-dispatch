@@ -271,6 +271,9 @@ export function matchesBranch(rule, branch) {
  * wrong encoding is a request against a different project.
  */
 function projectId(ref) {
+	// Issue #834: a cron run on a repository names its project by the path its reviewed entry holds, never by an id. GitLab
+	// takes the URL-encoded path wherever it takes an id, so that path, whole and encoded once, is its project reference.
+	if (typeof ref === "object" && ref !== null && ref.cron === true && ref.projectId === undefined && typeof ref.repo === "string" && ref.repo !== "") return encodeURIComponent(ref.repo);
 	const id = typeof ref === "object" && ref !== null ? ref.projectId : ref;
 	if (!Number.isInteger(id)) {
 		throw configError(`gitlab-host: expected a numeric project id, got ${JSON.stringify(ref)}`);
