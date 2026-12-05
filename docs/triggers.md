@@ -185,8 +185,9 @@ repository like any GitHub job, does the task, and opens one pull request for a 
 - **What it needs.** `run.repository` is the repository's `owner/name`. `run.flow` is a skill in that repository's
   `.pi/skills` on its default branch, and `run.task` is the job's whole prompt, written here and nowhere else. No issue
   or pull request starts it, so nothing a forge user wrote reaches the job's prompt.
-- **One branch, one pull request.** Its work goes on `pi/cron-<id>`, so every run of the schedule updates the same
-  pull request. If the task needs no change, the job opens none. The `id` is held to what a branch name can carry: 1
+- **One branch, one pull request.** Its work goes on `pi/issue-cron-<id>`, so every run of the schedule updates the same
+  pull request. The name sits under `pi/issue-*`, the branches every job image's standing rules let a job push to. Two
+  runs of one schedule never overlap: a tick that comes while the last run is still going waits for it. If the task needs no change, the job opens none. The `id` is held to what a branch name can carry: 1
   to 64 letters, digits, `-` and `_`, starting and ending with a letter or digit, and no dot.
 - **The same gates as any GitHub job.** A token for that one repository, the default branch's protection checked
   before any clone or spend (`unprotected-branch`), and the budget caps. It never merges: the job is told so last,

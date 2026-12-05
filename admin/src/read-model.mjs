@@ -9610,7 +9610,10 @@ export function secretBundlesView({ triggers, settings = null, env = {}, project
   const byIndex = {};
   for (const t of entries) {
     if (!Number.isInteger(t?.index)) continue;
-    const project = (t.type === "cron" || t.runKind === "local") && typeof t.folder === "string" && projectList !== null ? projectOf({ kind: "local", folder: t.folder }, projectList) : null;
+    // Issue #834: a cron run on a repository lands in the project its repository is in, as the worker finds it.
+    const project = projectList === null ? null
+      : t.type === "cron" && t.forge && typeof t.repository === "string" ? projectOf({ kind: t.forge, repo: t.repository }, projectList)
+      : (t.type === "cron" || t.runKind === "local") && typeof t.folder === "string" ? projectOf({ kind: "local", folder: t.folder }, projectList) : null;
     const id = project !== null ? (byProject.get(project) ?? null) : null;
     // An opt-out is said only where it decides something (review L5): a cron trigger in a bundled project, or a webhook
     // trigger, whose jobs may land in any bundled project; a cron trigger outside every bundled project opts out of nothing.

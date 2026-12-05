@@ -52,6 +52,7 @@ import { DUPLICATE_REQUEST_REASON, duplicateOfId, duplicateRequestComment, isDup
 import { DEFERRED_START_MAX_DEFAULT_MS, isDeferredStartWake } from "./deferred-start.mjs";
 import { answerDeferredStartWake, deferredStartGate, pendingDatedHolds, promoteHeldDated, queuedBeforeDatedEnd, undatedLabelJob } from "./deferred-gate.mjs";
 import { semanticItemOf } from "./forges.mjs";
+import { cronJobId } from "./trigger-identity.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 
 
@@ -1345,6 +1346,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			if (!inFlight.tryAcquire(localWorkspace.key, 1)) await deferScope("scope-folder", { event: "scope_busy_deferred", on: busyKey("slot", localWorkspace.key) });
 			scopeHolds.push({ key: localWorkspace.key, fleet: null });
+		}
+		// Issue #834: a cron run on a repository works on one branch, so two ticks of its schedule never run at once, as two
+		// runs of a folder never do. The scheduler queues the next tick when one starts, and a slow run would overlap it. One
+		// slot per schedule, in this process: the schedule runs on one host, the only one or the one its run.worker names.
+		const cronForgeId = job.data?.cron === true ? cronJobId(job.data) : null;
+		if (cronForgeId !== null) {
+			const key = `cron-forge:${cronForgeId}`;
+			if (!inFlight.tryAcquire(key, 1)) await deferScope("schedule-busy", { event: "scope_busy_deferred", on: busyKey("slot", key) });
+			scopeHolds.push({ key, fleet: null });
 		}
 		if (scope) {
 			const ceiling = concurrencyFor(job.data, limits);

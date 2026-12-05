@@ -3864,7 +3864,11 @@ function renderTriggerDetail(raw: any, inner: number, styler: any, sched: any = 
   // RUNS — what it produces when it fires. One fact per row.
   blank();
   section("runs");
-  if (t.type === "cron") {
+  if (t.type === "cron" && t.repository) {
+    // Issue #834: a cron run on a repository: its forge and repository, never a folder.
+    out.push(kv("job", `${t.forge}`, "success"));
+    out.push(kv("repository", `${t.repository ?? "-"}`, "success"));
+  } else if (t.type === "cron") {
     out.push(kv("job", "local", "success"));
     out.push(kv("folder", `${t.folder ?? "-"}`, "success"));
   } else {

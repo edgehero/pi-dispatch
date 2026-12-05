@@ -2973,7 +2973,8 @@ export async function collectChecks(shellVars, seams) {
 	}
 
 	// Issue #508: with the egress policy on, a job reaches a forge only over https on port 443.
-	checks.push(...forgeUrlEgressChecks(env, forges));
+	// Issue #834: a cron run on a repository reaches GitHub too, though no GitHub event starts it.
+	checks.push(...forgeUrlEgressChecks(env, repositories.length > 0 && !forges.includes("github") ? [...forges, "github"] : forges));
 
 	// Azure DevOps: the block, which takes AZURE_WEBHOOK_HEADER only under mode=header, exactly as `serve` requires it.
 	const azureArmed = forgeWebhookLines("azure");

@@ -347,7 +347,7 @@ test("BY SHAPE: every reason in the table is written by a site, and every site w
 	assert.match(index, /selectionWait = subscription/);
 	for (const why of subscriptionWhys) literal.add(why);
 	for (const m of index.matchAll(/\bawait deferScope\(("[^"]*"|scopeWhy), /g)) if (m[1] !== "scopeWhy") literal.add(JSON.parse(m[1]));
-	assert.equal([...index.matchAll(/\bawait deferScope\(/g)].length, 5, "five scope deferrals including resolved local workspace identity");
+	assert.equal([...index.matchAll(/\bawait deferScope\(/g)].length, 6, "six scope deferrals including resolved local workspace identity and a repository schedule's own slot (issue #834)");
 	const scopeWhy = /const scopeWhy = ([^;]*);/.exec(index)?.[1];
 	assert.ok(scopeWhy, "the repo or folder slot's reason is one expression");
 	// The ternary's results, not the strings it compares against.

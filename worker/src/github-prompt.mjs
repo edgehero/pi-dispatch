@@ -280,7 +280,7 @@ function buildIssuePrompt(flow, target, comment, replica, replicas, instructions
 /**
  * The envelope for a cron run on a repository (issue #834). No issue or pull request started it, so there is no data
  * region: the task is the operator's, from the reviewed triggers file, and stands where an issue job's standing
- * instruction stands. The branch is `pi/cron-<id>`, from the trigger id alone, so each run converges on one branch and
+ * instruction stands. The branch is `pi/issue-cron-<id>`, from the trigger id alone, so each run converges on one branch and
  * one pull request. The never-merge paragraph is the issue envelope's, and comes last before the skill.
  */
 function buildSchedulePrompt(flow, { id, task }) {

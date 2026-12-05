@@ -14,7 +14,9 @@ import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 export function recordMatchesTrigger(record, trigger) {
   if (trigger.type === "cron") {
     const run = cronRunOf(record?.jobId);
-    return record?.kind === "local" && run !== null && run.id === trigger.id;
+    // Issue #834: a cron run on a repository (a cron trigger naming its repository) is recorded with its forge's kind, a
+    // folder run with "local".
+    return record?.kind === (typeof trigger.repository === "string" && trigger.forge ? trigger.forge : "local") && run !== null && run.id === trigger.id;
   }
   if (trigger.runKind === "local") return record?.kind === "local" && record?.localEvent?.id === trigger.id && record?.localEvent?.forge === trigger.forge && record?.localEvent?.type === trigger.type && record?.localEvent?.digest === trigger.localEventDigest;
   return Number.isSafeInteger(record?.triggerIndex) && record.triggerIndex === trigger.index && recordTypeMatches(record, trigger.type) && record.kind === trigger.forge;
