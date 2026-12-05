@@ -61,7 +61,7 @@ STATUS = {
     "FleetChatConfirm": (BUILT, "Built by #1191: a card opens the action's own preview in your session, named as asked by the fleet chat; the audit row names the person and the conversation."),
     "FleetChatStates": (BUILT, "Built by #1191: the fleet chat's states on its page and its resident panel. A model login's states come with its subscription sign-in."),
     "FleetChatEngine": (BUILT, "Built by #1191: how it is built is docs/fleet-chat.md's; the page draws it in a line."),
-    **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},
+    **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval. Built instead as Setup's Setting up panel and each starter's page.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},
     **{n: (BUILT, "Built by #1193: nine starters, applied in one Confirm and undone in one, from this release, a folder or a pinned repository.") for n in ["StarterGallery", "StarterApply"]},
     "DispatcherShadow": (BUILT, "Built by #1097. Watch rules in, a fresh decision per admitted event, a journal with proof; shadow mode, nothing started."),
     "DispatcherWorkflow": (BUILT, "Built by #789. Waits for a time or an event between fresh, budgeted step jobs; its checkpoint text is never shown."),

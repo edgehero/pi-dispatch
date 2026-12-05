@@ -6,7 +6,9 @@ third-party code it never vetted. This file separates them.
 pi-dispatch is the **trigger and the box**. It decides *when* a job runs, *what image* it runs in, and
 *what it may spend*. What the agent actually does inside is pi's business, and pi's unit of instruction is
 the **skill**. So a workflow here is never a pi-dispatch feature: it is either a skill that calls other
-skills, or a pi extension that orchestrates them.
+skills, or a pi extension that orchestrates them. The one exception is a **dispatcher workflow**, which is not about
+what a job does inside but about how long something is followed: a dispatcher in workflow mode runs a fresh,
+bounded job for each step and waits between steps on the host, with no model ([dispatchers](dispatchers.md#workflow-mode)).
 
 | Term | What it is | Who owns it |
 |---|---|---|
@@ -17,6 +19,7 @@ skills, or a pi extension that orchestrates them.
 | **workflow extension** | a pi extension that chains skills into stages, with its own state and routing | a third party, staged by you |
 | **staged package** | the pinned directory a workflow extension lives in, inside the global overlay | `import-pi --with-packages` |
 | **injected skills** | a directory of skills on the worker host that one trigger's jobs load, via `run.skillsDir` | you, in a reviewed file |
+| **dispatcher workflow** | a dispatcher in `mode: "workflow"`: fresh read-only step jobs, each ending in a wait the host keeps, a finish, or a stop for a person | you, in a reviewed file |
 
 ## How a workflow gets triggered
 

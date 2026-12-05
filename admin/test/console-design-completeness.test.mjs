@@ -29,10 +29,12 @@ const OUTSIDE_LEDGERS = Object.freeze({
   DispatchersScreen: "Proposed by #776; grew from #735, outside #751.",
   DispatcherScreen: "Proposed by #776; grew from #735, outside #751.",
   ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
-  SetupLogin: "Proposed by #1193: setup's model login; its ledger arrives when it is built.",
-  SetupChat: "Proposed by #1193: setup with the fleet chat; its ledger arrives when it is built.",
-  SetupQuestions: "Proposed by #1193: setup without the chat, as forms; its ledger arrives when it is built.",
-  SetupReady: "Proposed by #1193: what is ready after setup; its ledger arrives when it is built.",
+  // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
+  // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
+  SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",
+  SetupChat: "Proposed by #1193: setup with the fleet chat as its own page; built instead as the chat page and dock with Setup's Setting up panel.",
+  SetupQuestions: "Proposed by #1193: setup without the chat, as forms on one page; built instead as each starter's apply form.",
+  SetupReady: "Proposed by #1193: what is ready after setup as its own page; built instead as the last phase of Setup's Setting up panel.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {
