@@ -8525,9 +8525,23 @@ decision model is still refused under a cap as `unboundable`.
   is checked out, so no attribute, filter or hook of the repository runs. The token is minted read only for the run's
   repository; Checks and Commit statuses are asked for where the App grants them, which a new App does
   (`GITHUB_APP_GATE_PERMISSIONS`).
-- **Shadow is not held by the branch.** What the default branch requires (an approving review, stale approvals dismissed,
-  required checks) is read from its active rulesets and recorded. Shadow decides nothing with it; merging for real
-  will require it, read with the merge identity's Administration read where a classic rule holds it.
+- **Shadow is not held by the branch; merge mode is.** What the default branch requires (an approving review, stale
+  approvals dismissed, required checks) is read from its active rulesets and recorded. Shadow decides nothing with it.
+  Merge mode requires all three, and reads a classic protection rule too with the merge identity's Administration
+  read, the stricter of the two holding, before any review is bought.
+- **The merge identity, and one file.** Merging is a second GitHub App's (`MERGE_APP_ID`, `loadMergeIdentity`), never
+  the jobs' App's: the approving review a ready branch requires must come from an identity that did not open the pull
+  request, and GitHub refuses an author's own approval. Its token is minted per look for one repository, and its key
+  is a worker-only secret. The approve and the merge live in `worker/src/merge-gate-github.mjs`, the scan's one
+  exemption, imported by start.mjs alone and handed to the gate as `merge`: it reads the pull request again, approves
+  `commit_id = head`, and merges with `sha = head`, so GitHub itself refuses a head that moved in between. It never
+  retries and never throws; a merged decision is read first on every later look, so a replayed step merges nothing.
+  The attempt is recorded before GitHub is asked, so a look after a crash reads the pull request's state instead of
+  asking again; the store never replaces a merged decision, so a look that raced the merge cannot overwrite it; and
+  an approval the merge did not follow is dismissed, so no pull request keeps the one approving review its branch
+  requires for anyone with write access to use.
+- **Merge mode needs App jobs.** With `gh` or a personal token, the pull request is a person's, and the merge
+  identity's approval would stand in for a second person's approval: the run is left `merge-identity-missing`.
 - **The review is a job, the verdict a file.** When the grant names `review` and every condition before it held, the
   gate queues a reference (`{ kind: "merge-review", mergeReview }`, id from the run and the head, one attempt) and
   waits. At pickup the worker resolves it against the triggers file as it stands into a local job with no folder
@@ -8547,7 +8561,9 @@ decision model is still refused under a cap as `unboundable`.
 - **Rejected**: carrying the grant on the job (the job does nothing differently under it, and the file at gate time is
   the authority); the PR files API for the diff (no modes, so no symlink or submodule); counting a check the ruleset
   does not require against a required one; a model's review as the only condition (`REQ-DELEGATED-MERGE`); the review
-  as a forge approval or a comment (it writes nothing to the forge); the review reading the pull request's `.pi/` (the
+  as a forge approval or a comment (it writes nothing to the forge); arming GitHub's own deferred merge while checks
+  run (the gate already waits for them, and a request GitHub holds would outlive the conditions it was judged on);
+  approving or merging with the jobs' App (it opened the pull request); the review reading the pull request's `.pi/` (the
   change could rewrite the instructions it is judged by); the review carrying the trigger's secrets, MCP servers or
   endpoints (it reads an untrusted change, so it runs on the worker's own provider credential); a review before the files conditions (spending on a change already left).
 - **Traces to**: `REQ-DELEGATED-MERGE`, `CONST-MERGE-NEVER-AUTOMATIC`, `INT-MERGE-GATE-STATE`, `DES-TRIGGER-MERGE-POLICY`
@@ -23018,6 +23034,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, merging for real) | **`DES-DELEGATED-MERGE` AMENDED**: merge mode held by the branch (rulesets and a classic rule), the merge identity as a second App, the one exempt file and its approve-at-head, merge-at-head; App jobs required; rejected: GitHub's deferred merge, merging with the jobs' App. |
 | 2026-12-05 (#834, the review) | **`DES-DELEGATED-MERGE` AMENDED**: the review as a reference job resolved at pickup into a read-only local job with the base's `.pi/` and no forge token, its verdict a file accepted only for the head it was asked about. |
 | 2026-12-05 (#834, cron runs on every forge) | **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ <forge>` for every forge. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `DES-DELEGATED-MERGE`**: the gate as a step on the shared queue, read from the forge with the worker's own git, shadow not held by the branch, and the field's name. |

@@ -21,6 +21,7 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { issueBranch, scheduleBranch } from "./branch.mjs";
+import { strictestRequirements } from "./merge-gate-reads.mjs";
 import { changeFloor, mergeGrantDigest, pathAllowed } from "./merge-grant.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
@@ -29,7 +30,8 @@ import { parseTriggersDocument } from "./triggers.mjs";
 export const MERGE_GATE_REASONS = Object.freeze([
 	"grant-changed", "author-not-writer", "job-not-clean", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
 	"no-change", "floor", "rename", "copy", "symlink", "submodule", "binary", "file-off-paths", "too-many-files",
-	"too-many-lines", "review-rejected", "review-missing", "checks-pending", "checks-failed", "checks-none", "stop-switch", "unknown",
+	"too-many-lines", "review-rejected", "review-missing", "merge-identity-missing", "branch-not-ready", "checks-pending", "checks-failed",
+	"checks-none", "stop-switch", "merge-refused", "unknown",
 ]);
 /** How long after a run the gate looks again for checks still running, at most, between looks. */
 export const MERGE_GATE_RECHECK_MS = 5 * 60_000;
@@ -113,7 +115,7 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, selfId, stopped = () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, stopped = () => false, now = () => Date.now(), log = () => {} }) {
 	const entriesNow = () => parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers;
 
 	/** After a run's record is written: queue its gate when the trigger in the file grants that run. Never throws. */
@@ -133,6 +135,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 
 	/** One check of a run: evaluate, record, and queue a later look or the agreement reads. Throws only to be retried. */
 	async function check(subject, step = 0) {
+		// A merged run is never judged again: a step replayed after the merge would find no open pull request and say so.
+		const current = await store.decisionOf(subject.runId);
+		if (current?.outcome === "merged") return { outcome: "merged", reason: null };
 		let entries;
 		try { entries = entriesNow(); } catch (error) { if (error?.newer === true) throw Object.assign(new Error("the triggers file is newer"), { newer: true }); throw error; }
 		const at = now();
@@ -143,6 +148,13 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		facts.grant = "held";
 		const digest = mergeGrantDigest(entry);
 		const { request, token } = await reads(subject.repo);
+		// A merge asked of GitHub on an earlier look whose answer was never recorded (a crash, a store write that failed):
+		// GitHub's own state of that pull request says what happened, and nothing is asked of it again.
+		if (current?.outcome === "waiting" && current?.facts?.merge === "attempted" && Number.isSafeInteger(current.pullRequest)) {
+			const state = await read.pullRequestStateOf({ request, repo: subject.repo, number: current.pullRequest });
+			const merged = state !== null && state.merged === true && state.head === current.head;
+			return finish(subject, { at, digest, mode: grant.mode, head: current.head ?? null, pullRequest: current.pullRequest, facts: { ...current.facts, merge: merged ? "merged" : "unknown" }, reason: merged ? null : "unknown", merged, mergeCommit: merged ? state.mergeCommit : null });
+		}
 		const reasons = [];
 		const unknown = () => reasons.push("unknown");
 		if (subject.type !== "cron") {
@@ -167,7 +179,22 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		const next = { ...subject, ...(head !== null && { head }) };
 		let requirements = null;
 		if (defaultBranch !== null) requirements = await read.branchRequirementsOf({ request, repo: subject.repo, branch: defaultBranch });
+		// Merging for real (issue #834): the merge identity, and a branch that requires what merging under a grant stands on
+		// (an approving review, which only that identity gives; stale approvals dismissed; checks it names), read with the
+		// identity's Administration read where a classic rule holds it. Before the review, so nothing is spent where the
+		// deployment could not merge. Shadow records the branch and decides nothing with it.
+		let access = null;
+		if (grant.mode === "merge") {
+			access = await mergeAccess(subject.repo);
+			facts.identity = access === null ? "missing" : "held";
+			if (access === null) reasons.push("merge-identity-missing");
+			else if (defaultBranch !== null) requirements = strictestRequirements(requirements, await read.classicProtectionOf({ request: access.request, repo: subject.repo, branch: defaultBranch }));
+		}
 		facts.branch = branchWord(requirements);
+		if (access !== null) {
+			if (facts.branch === "unknown") unknown();
+			else if (facts.branch !== "ready") reasons.push("branch-not-ready");
+		}
 		if (head !== null) {
 			// The files of one head are read once: a look while the checks run reuses the judgement it carries.
 			let judged = subject.judged?.head === head ? subject.judged : null;
@@ -202,6 +229,13 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 			const required = requirements?.checks ?? null;
 			const checks = await read.checksStateOf({ request, repo: subject.repo, sha: head, required });
 			let state = checks.state;
+			// Merge mode counts every check reported on the head, required or not: a failing scan the branch does not
+			// require still stops a merge, and one still running is waited for.
+			if (grant.mode === "merge" && required !== null && state !== "failed" && state !== "unreadable") {
+				const every = await read.checksStateOf({ request, repo: subject.repo, sha: head, required: null });
+				if (every.state === "failed" || every.state === "unreadable") state = every.state;
+				else if (every.state === "pending" && state === "passed") state = "pending";
+			}
 			facts.checks = state;
 			// With no ruleset naming the required checks, "passed" means only that what has reported so far passed: a job
 			// that waits on another may not have registered yet. Such a pass counts only when a second look, one wait later,
@@ -226,15 +260,32 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		}
 		facts.stop = stopped() ? "set" : "clear";
 		if (stopped()) reasons.push("stop-switch");
-		const reason = MERGE_GATE_REASONS.find((word) => reasons.includes(word)) ?? null;
+		// A reason word this list does not know is still a reason: the run is left, never merged.
+		let reason = MERGE_GATE_REASONS.find((word) => reasons.includes(word)) ?? (reasons.length > 0 ? "unknown" : null);
+		// Every condition held, in merge mode: the one file that merges approves and merges this head with the identity.
+		// The attempt is recorded first, so a look after a crash reads GitHub's answer instead of asking again.
+		if (reasons.length === 0 && reason === null && grant.mode === "merge") {
+			await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts: { ...facts, merge: "attempted" } } });
+			const merged = await merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: () => stopped() === true });
+			if (merged?.merged === true) {
+				facts.merge = "merged";
+				return finish(subject, { at, digest, mode: grant.mode, head, pullRequest: pr.number, facts, reason: null, merged: true, mergeCommit: merged.mergeCommit });
+			}
+			reason = MERGE_GATE_REASONS.includes(merged?.reason) ? merged.reason : "unknown";
+			facts.merge = reason;
+			if (merged?.approval !== undefined) facts.approval = merged.approval;
+		}
 		return finish(subject, { at, digest, mode: grant.mode, head, pullRequest: pr?.number ?? null, facts, reason });
 	}
 
-	async function finish(subject, { at, digest = null, mode = null, head = null, pullRequest = null, facts, reason }) {
-		const outcome = reason === null ? "would-merge" : "left";
-		await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts } });
+	async function finish(subject, { at, digest = null, mode = null, head = null, pullRequest = null, facts, reason, merged = false, mergeCommit = null }) {
+		const outcome = merged ? "merged" : reason === null ? "would-merge" : "left";
+		const kept = await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts, ...(merged && typeof mergeCommit === "string" && { mergeCommit }) } });
+		// The store keeps a merged decision over any later one (a second look that raced the merge): this run is merged.
+		if (kept === false) return { outcome: "merged", reason: null };
 		log("merge_gate_decided", { runId: subject.runId, outcome, reason });
-		if (pullRequest !== null) {
+		// A merged pull request has no person's verdict to read back: there is nothing left for a person to merge or close.
+		if (pullRequest !== null && outcome !== "merged") {
 			for (const [i, delayMs] of MERGE_GATE_AGREEMENT_DELAYS_MS.entries()) await enqueue(`agreement-${i}`, { ...subject, pullRequest, ...(head !== null && { head }) }, { delayMs });
 		}
 		return { outcome, reason };
@@ -287,6 +338,8 @@ export function branchWord(requirements) {
 	if (requirements.approvals < 1) return "no-review";
 	if (requirements.dismissStale !== true) return "stale-kept";
 	if (!Array.isArray(requirements.checks) || requirements.checks.length === 0) return "no-checks";
+	// A code owner's review is one the merge identity cannot give: every merge would be refused after its approval.
+	if (requirements.codeOwners === true) return "code-owners";
 	return "ready";
 }
 

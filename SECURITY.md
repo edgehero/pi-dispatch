@@ -256,7 +256,11 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
   composed explicitly, so a repo's own `.pi/APPEND_SYSTEM.md` **cannot shadow the safety floor**. And the
   line that has not moved: **webhook issue, PR and comment text is data** — it goes in the user prompt,
   never the system prompt, whatever a repository's files say.
-- **The harness never merges.** No harness code path calls a merge or approval API; grep is the test.
+- **The harness merges only under a merge grant.** No harness code path calls a merge or approval API except
+  one named file, and grep is the test. The exception (issue #834) is a person's
+  [merge grant](docs/merge-grant.md) in `merge` mode: when every condition of the grant holds for a pull request's
+  exact head commit, the worker approves and merges it with a merge identity, a second GitHub App the worker alone
+  holds. No job holds that identity, the jobs' own App cannot approve, and the branch's protection still decides.
   Jobs are instructed never to merge by default. A reviewed forge-flow trigger can explicitly set
   [`run.mayMerge: true`](docs/triggers.md#allowing-a-job-to-land-its-change) to permit its agent to land its own
   change, or request landing once the forge's requirements pass. The operator then owns the choice of
@@ -325,6 +329,30 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
   a captured delivery replays as new paid work once the job key ages out. HTTPS is mandatory, the author
   gate still runs, and every money gate still applies — but if that trade is not acceptable to you, do not
   enable the Azure arm. `OQ-015` records the full reasoning.
+
+## Merge grants (#834)
+
+A merge grant lets the worker merge a trigger's pull requests under conditions its own code checks at the exact head
+commit (see [merge grants](docs/merge-grant.md)). What it narrows: only work a person granted, started by a schedule
+or by an issue whose author can write, in files a person listed, never in what later jobs load, CI or review rules,
+and never on a branch that does not require an approving review, stale approvals dismissed and its checks. What it
+holds: the merge identity's key, `MERGE_APP_PRIVATE_KEY(_PATH)`, read by the worker alone and refused as a forwarded
+variable, a trigger's secret and a resident's environment. What it does not defend:
+
+- **A job reads more than its task:** repository files, and the addresses you allow. A cron job can still meet injected
+  text. The paths limit where an injected change can land, not whether a job meets injected text.
+- **Dependency bumps are not safe under these conditions,** although they are the obvious first use. A lockfile can
+  point at harmful code, and CI runs it before any merge. Manifests and lockfiles are on the floor unless a grant says
+  `allowManifests: true`, which accepts exactly that.
+- **What it merges can still be wrong or harmful inside its paths,** such as a bad link in the docs.
+- **A merge cannot be taken back,** only reverted, and a job may have started from that commit by then.
+- **The gate trusts forge settings a person made.** It reads the branch's requirements, rulesets and a classic rule,
+  before every merge and refuses where they are not there; it cannot see a bypass list it is not allowed to read.
+- **An approval can outlive a refused merge** where GitHub also refuses its dismissal. The run page then says the
+  approval is standing, and a person should dismiss it: until then anyone with write access could merge that head.
+- **The switch is per worker and read at boot.** The stop that reaches every worker at once is the grant itself: set
+  it back to shadow, or remove it.
+- **A second agent's review is one condition, never a barrier on its own:** it reads the same text the job did.
 
 ## Subscription authentication (#781)
 

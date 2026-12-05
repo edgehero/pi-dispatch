@@ -102,3 +102,26 @@ test("a path in scope that is missing turns the grep red rather than reading as 
 	assert.equal(run.status, 1);
 	assert.match(run.stdout + run.stderr, /a path in scope is missing/);
 });
+
+test("the one exemption is worker/src/merge-gate-github.mjs by its path, and only start.mjs imports it (issue #834)", () => {
+	const dir = cleanTree();
+	const exempt = join(dir, "worker/src/merge-gate-github.mjs");
+	writeFileSync(exempt, `${PLANTED.join("\n")}\n`);
+	const run = runIn(dir);
+	assert.equal(run.status, 0, run.stdout + run.stderr);
+	assert.match(run.stdout, /OK: no merge or approval symbols outside worker\/src\/merge-gate-github\.mjs/);
+	for (const elsewhere of ["image/runner/merge-gate-github.mjs", "worker/src/lib/merge-gate-github.mjs", ".github/scripts/merge-gate-github.mjs", "receiver/src/merge-gate-github.mjs"]) {
+		mkdirSync(dirname(join(dir, elsewhere)), { recursive: true });
+		writeFileSync(join(dir, elsewhere), "// a second file of that name\n");
+		const named = runIn(dir);
+		assert.equal(named.status, 1, `${elsewhere} passed`);
+		assert.match(named.stdout, /only worker\/src\/merge-gate-github\.mjs is exempt/);
+		rmSync(join(dir, elsewhere));
+	}
+	assert.equal(runIn(dir).status, 0);
+	// On the real tree: the file exists, holds the merge, and start.mjs alone imports it, to hand the gate its one way to merge.
+	const gate = readFileSync(join(repo, "worker/src/merge-gate-github.mjs"), "utf8");
+	assert.match(gate, /PUT \/repos\/\{owner\}\/\{repo\}\/pulls\/\{pull_number\}\/merge/);
+	const importers = spawnSync("grep", ["-rlE", "--include=*.mjs", "(from|import\\()[[:space:]]*[\"'][^\"']*merge-gate-github\\.mjs", "worker/src", "image/runner", "receiver/src", "gateway/src", "admin/src"], { cwd: repo, encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
+	assert.deepEqual(importers, ["worker/src/start.mjs"], importers.join(", "));
+});

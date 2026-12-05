@@ -55,7 +55,7 @@ const DROP_MAX_BYTES = 64 * 1024;
  * pi-dispatch's own GitHub credentials beyond the forges' minted names: the App's id, installation, key and key path,
  * and the PAT variable's default name. None of them is ever a resident's, and none reaches a renewable resolver.
  */
-export const OWN_GITHUB_VARS = Object.freeze(["GITHUB_APP_ID", "GITHUB_APP_INSTALLATION_ID", "GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY_PATH", "GITHUB_PAT"]);
+export const OWN_GITHUB_VARS = Object.freeze(["GITHUB_APP_ID", "GITHUB_APP_INSTALLATION_ID", "GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY_PATH", "GITHUB_PAT", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH"]);
 
 const codeOf = (err) => (typeof err?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(err.code) ? err.code : "error");
 

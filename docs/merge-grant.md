@@ -1,9 +1,10 @@
 # Merge grants: letting the worker merge some work
 
 A merge grant (issue #834) is a person's permission, written in the reviewed triggers file, for the worker to merge the
-pull requests one trigger's runs open, under conditions it checks itself. **Only shadow mode is built:** the worker
+pull requests one trigger's runs open, under conditions it checks itself. It starts in **shadow mode**: the worker
 checks every condition and records whether it would merge, and a person still merges. The trigger page shows how often
-a person agreed, so you can judge the gate before anything merges for real.
+a person agreed, so you can judge the gate before anything merges. In **merge mode** the worker merges, with a merge
+identity only it holds, once every condition holds ([below](#merging-for-real)).
 
 The job never merges under a grant. It is told never to merge, exactly as without one. Every condition is checked by
 the worker's own code at the pull request's exact head commit. No model decides anything.
@@ -18,12 +19,12 @@ the worker's own code at the pull request's exact head commit. No model decides 
 
 | Field | Meaning |
 |---|---|
-| `mode` | `shadow` (the default, and the only mode built). `merge` refuses the file until merging is built. |
+| `mode` | `shadow` (the default): record what the gate would do. `merge`: the worker merges ([below](#merging-for-real)). |
 | `from` | Which runs it covers: `cron` when absent. A label or issue trigger must say `["label"]` or `["issue"]`. |
 | `paths` | Required. 1 to 32 paths relative to the repository root. `*` stays inside one folder, `**` crosses folders and stands alone, and `?` is one character. |
 | `maxFiles`, `maxLines` | Required. At most this many changed files (1 to 200) and changed lines (1 to 5,000). |
 | `allowManifests` | `true` takes manifests and lockfiles off the floor (below). False when absent. |
-| `method` | `merge`, `squash` or `rebase`, for when merging is built. The repository's default when absent. |
+| `method` | `merge`, `squash` or `rebase`, in merge mode. The repository's default when absent. |
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
 | `review` | Optional: `{ "flow": "review", "maxCostUsd": "0.30" }` has a second agent review the change ([below](#a-second-agents-review)). None when absent. |
 
@@ -60,15 +61,17 @@ After each completed run of the trigger, the worker checks, in this order:
    by a later pass. The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`. When no ruleset names
    the required checks, a pass counts only when two looks, 5 minutes apart, see the same checks passed, since a check
    that waits on another may not have shown up yet.
-8. **The switch is off.** `PI_MERGE_GATE=off` in the worker's env stops the gate everywhere.
+8. **The switch is off.** `PI_MERGE_GATE=off` in a worker's env stops that worker's gate after its restart. On a fleet,
+   gate steps run on whichever worker takes them, so set it on every worker. To stop one grant at once, everywhere, set
+   it back to `"mode": "shadow"` or remove it: the gate reads the triggers file at every look.
 
 It also records what the default branch requires: an approving review, stale approvals dismissed, and required
-checks. Shadow mode does not wait on it. Merging for real will need all three.
+checks. Shadow mode does not wait on it. Merge mode needs all three, and a merge identity ([below](#merging-for-real)).
 
 If a step keeps failing (GitHub answering errors, a fetch timing out), its last attempt records `unknown`. No tool can
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
-The outcome is **would merge**, or **left** with a reason word: `job-not-clean`, `floor`, `file-off-paths`,
+The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `floor`, `file-off-paths`,
 `review-rejected`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
@@ -102,6 +105,57 @@ A grant may ask a second agent to read the change before the gate decides:
 - **What it needs.** A job image that declares `mergeReview` (this release's). An older image refuses the review before
   spending anything, and the gate leaves the pull request as `review-missing`.
 
+## Merging for real
+
+Switch a grant to `"mode": "merge"` once its shadow decisions match yours. The worker then merges a pull request when
+every condition above holds, plus these, each checked before any review is bought:
+
+- **A merge identity is set up and installed on the repository.** It is a second GitHub App that only the worker holds
+  (below). Without it, the run is left as `merge-identity-missing`. The jobs must run as their own GitHub App
+  (`GITHUB_AUTH_SOURCE=app`): with a personal token or `gh`, the pull request is a person's, and the run is left the same.
+- **The default branch requires what merging stands on:** at least one approving review, stale approvals dismissed on a
+  push, and the checks it names. Rulesets and a classic protection rule both count, the classic rule read with the
+  identity's Administration read. Anything less is `branch-not-ready`, and a branch nothing could read is `unknown`.
+
+Then the worker, in one file and nothing else:
+
+1. reads the pull request again: still open, not a draft, at the head the gate judged, and the switch still off;
+2. approves that commit with the merge identity, which is the one approving review the branch requires (the jobs'
+   App cannot approve: it opened the pull request);
+3. merges with GitHub told the exact commit, so a push in between makes GitHub refuse it, with the grant's `method`.
+
+GitHub's protection still decides: a refusal is `merge-refused`, a moved head `head-moved`. A merged run is never judged
+again, and has no person's verdict to read back. The switch is read again right before each merge (see step 8 for how
+far it reaches); the grant's mode, read from the file at every look, is the stop that works everywhere at once.
+
+- **An approval the merge did not follow is taken back.** If GitHub refuses the merge after the approval (a branch that
+  must be up to date, say), the worker dismisses that approval at once, so the pull request never keeps the one
+  approving review its branch requires. The run page says whether that worked; where GitHub refused the dismissal too,
+  it says the approval is standing, and a person should dismiss it.
+- **Every check counts in merge mode.** The checks the branch requires must pass, and so must every other check reported
+  on the head: a failing scan the branch does not require still stops a merge.
+- **A branch requiring a code owner's review is not ready.** The merge identity is no code owner, so GitHub would refuse
+  every merge after its approval.
+- **The head is pinned at the gate's first look,** queued the moment the run ends and taken before any job. A later run
+  of the same trigger that pushed to the branch before that look would be judged under this run's verdict on who
+  started it and how it finished; the files and the checks are always the head's own.
+
+### Setting up the merge identity
+
+`pi-dispatch setup github --merge-identity` makes the second App in one browser click and writes its settings to your
+`.env`. It asks for exactly Contents and Pull requests write, and Administration and Metadata read, with no webhook and
+no events. Install it on the repositories whose grants merge. By hand, the settings are:
+
+| Setting | Meaning |
+|---|---|
+| `MERGE_APP_ID` | The second App's id. It must not be `GITHUB_APP_ID`. |
+| `MERGE_APP_INSTALLATION_ID` | Its installation id. |
+| `MERGE_APP_PRIVATE_KEY_PATH` or `MERGE_APP_PRIVATE_KEY` | Its key, exactly one of the two. The worker alone reads it: it is refused in `PI_FORWARD_ENV`, a trigger's secrets and a resident's environment. |
+
+`pi-dispatch doctor` says whether it is set up as the worker will load it, and fails each grant in merge mode this
+deployment cannot honor (no identity, or jobs not on a GitHub App). Whether the identity is installed on a repository
+and what its default branch requires are read by the gate before every merge, and each run's page shows them.
+
 ## Reading it
 
 - **The trigger page's Merge grant card:** the grant, the floor, and the gate's counts: would merge, left for a person,
@@ -114,8 +168,8 @@ A grant may ask a second agent to read the change before the gate decides:
 - **The App needs Checks and Commit statuses read** to read the head commit's checks. `pi-dispatch setup github` asks
   for both since issue #834. An App made before needs them added in its settings and accepted on its installation
   ([github.md](github.md)). Until then the gate records the checks as unreadable and leaves every pull request.
-- **Rulesets, for now.** The branch's requirements are read from its active rulesets. A classic protection rule reads
-  as unknown.
+- **Rulesets, and a classic rule in merge mode.** In shadow mode the branch's requirements are read from its active
+  rulesets, and a classic protection rule reads as unknown. In merge mode the merge identity reads the classic rule too.
 
 ## What it does not defend
 

@@ -1428,6 +1428,7 @@ export function runViewer(view) {
 /** What a decision's outcome says, by outcome. */
 const MERGE_GATE_OUTCOME_WORDS = Object.freeze({
   "would-merge": "Would merge. Left for a person: shadow mode",
+  merged: "Merged by the gate, with the merge identity",
   left: "Left for a person",
   waiting: "Waiting for the checks; the gate looks again",
 });
@@ -1450,7 +1451,8 @@ export function runMergeGate(view) {
         ["Head commit", typeof d.head === "string" ? html`<code>${d.head.slice(0, 12)}</code>` : "None"],
         ["Pull request", Number.isSafeInteger(d.pullRequest) ? `#${d.pullRequest}` : "None"],
         ["Checked", Number.isFinite(d.at) ? timeHtml(d.at) : null],
-        ["A person's verdict", d.agreement?.person === "merged" ? "Merged" : d.agreement?.person === "closed" ? "Closed without merging" : d.agreement?.person === "open" ? "Still open" : d.agreement?.person === "moved" ? "Merged at a later head, so no verdict on this one" : "Not known yet"],
+        // A merged run has no person's verdict to read back (issue #834): nothing is left to merge or close.
+        ...(d.outcome === "merged" ? [] : [["A person's verdict", d.agreement?.person === "merged" ? "Merged" : d.agreement?.person === "closed" ? "Closed without merging" : d.agreement?.person === "open" ? "Still open" : d.agreement?.person === "moved" ? "Merged at a later head, so no verdict on this one" : "Not known yet"]]),
       ])}
       <h3>Its conditions</h3>
       ${factsOne([

@@ -52,10 +52,13 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "too-many-lines": "More lines changed than the grant allows",
   "review-rejected": "The second agent's review rejected the change",
   "review-missing": "No verdict came back from the second agent's review",
+  "merge-identity-missing": "No merge identity is set up for this deployment, so it cannot merge",
+  "branch-not-ready": "The default branch does not require what merging stands on: an approving review, stale approvals dismissed, and its checks",
   "checks-pending": "The checks were still running when the grant's wait ended",
   "checks-failed": "A check failed on the head commit",
   "checks-none": "No check ran on the head commit",
   "stop-switch": "The deployment's switch is off (PI_MERGE_GATE=off)",
+  "merge-refused": "GitHub refused the merge: the branch's protection said no",
   unknown: "Something could not be read, so nothing is assumed",
 });
 
@@ -67,8 +70,11 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
   checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
   stop: { clear: "Off", set: "On: the gate is stopped" },
+  identity: { held: "Set up, and installed on this repository", missing: "Not set up, or not installed on this repository" },
+  approval: { dismissed: "Its approval was taken back", standing: "Its approval is still standing: dismiss it by hand", none: "No approval was given" },
+  merge: { merged: "Merged at the judged commit", attempted: "Asked of GitHub; the gate reads its answer", "merge-refused": "Refused by GitHub", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "GitHub's answer could not be read" },
   review: { approve: "Approved", reject: "Rejected", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", none: "None in this grant" },
-  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", unknown: "Not readable from its rulesets" },
+  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", unknown: "Not readable from its rulesets", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
 });
 
 /** The condition rows of a decision, in the gate's order: `[label, word, ok]`, ok true, false or null for not reached. */
@@ -88,6 +94,10 @@ export function mergeGateRows(decision) {
     ["A second agent reviewed it", word("review", f.review), f.review === undefined ? null : f.review === "approve" || f.review === "none"],
     ["The checks passed", word("checks", f.checks), f.checks === undefined ? null : f.checks === "passed"],
     ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
+    // Merge mode only (issue #834): the identity that merges, and what GitHub answered.
+    ...(f.identity === undefined ? [] : [["The merge identity", word("identity", f.identity), f.identity === "held"]]),
+    ...(f.merge === undefined ? [] : [["GitHub merged it", word("merge", f.merge), f.merge === "merged"]]),
+    ...(f.approval === undefined ? [] : [["The merge identity's approval", word("approval", f.approval), f.approval !== "standing"]]),
   ];
 }
 
