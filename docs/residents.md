@@ -36,6 +36,7 @@ root and a memory-backed `/tmp`. Its mounts are its own, none host-wide:
 | `/run/secrets` | read-only | writer side, with `secretFiles` only: its file secrets |
 | `/pages` | read-write | with `pages` only: the files it shows a person ([its pages](#its-pages)), kept across restarts |
 | `/inbox` | read-only | with `pages.questions` only: the answers a person gave its page's questions ([its questions](#its-questions)), kept across restarts |
+| `/starter` | read-only | a starter's desk only: the starter's `desk/` folder, its instructions ([starters](starters.md#its-desk)) |
 
 There is no workspace, no `/job`, no overlay, no run record, no logs folder and no daemon socket. Nothing steers it but
 answers to its own questions, when its entry says so: no published port, no terminal, no exec. Its standard input
@@ -120,6 +121,10 @@ when an entry lists more than four models or has `pages` ([triggers](triggers.md
   `<forge>:<owner>/<name>`, and local folders (a job in that folder or below it). A forge trigger has no id, so follow
   its jobs by their repository. Without `reads` the copy stays empty.
 - `exchange` joins two residents of one worker: each names the other, with `out` and `in` swapped.
+- `starter` names the applied starter a desk belongs to, and goes with a `/desk <skill>` command and models: each needs
+  the other. The worker mounts that starter's `desk/` folder read-only at `/starter`, and refuses the desk as
+  `starter-missing` while the folder is not on its host. An entry with `starter` needs file version 17
+  ([starters](starters.md)).
 - Only a person widens an entry: by editing the file, or since #1193 by a confirmed console action (`resident-add`,
   `resident-edit`, `resident-delete`, and `fleet-chat-declare` on Setup), each with a preview of the `residents` block
   as it will be and an Undo. The console fills the fields a form leaves out: the image by the digest the console host's
@@ -563,6 +568,7 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `credential-expired` | The writer's token could not be renewed in time: run its resolver by hand |
 | `model-endpoint-undeclared` | A listed model's server (its overlay `baseUrl`) is on a port other than 443: declare it in `model-endpoints.json`, then `pi-dispatch egress render` and the reload it prints |
 | `egress-grant-too-long` | Its hosts, private endpoints and model endpoints come to more than 14: list fewer |
+| `starter-missing` | Its starter is not applied on this host: apply it on Starters, or delete the desk |
 | `auth-reauth-required`, `auth-refresh-uncertain`, `auth-snapshot-too-short`, `auth-binding-changed`, `subscription-stale-binding` | Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or `pi-dispatch auth login`) |
 | `auth-owner-host` | Its subscription connection belongs to another host: run it on that host's worker |
 | `auth-adapter-unavailable`, `auth-adapter-conflicting`, `auth-adapter-unapproved`, `auth-adapter-unsupported`, `auth-adapter-disabled` | Its Claude sign-in's reviewed adapter is not staged as its connection names it: run `pi-dispatch import-pi --with-packages` |

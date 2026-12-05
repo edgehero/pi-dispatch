@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "name": "sales",
+  "label": "Sales follow-ups",
+  "summary": "Turns your call notes into follow-up drafts, keeps a file per lead, and summarises the pipeline on Mondays. Nothing is ever sent.",
+  "does": [
+    "Drop call notes in calls/ and it writes a follow-up draft, checked against facts.md, and updates the lead's file.",
+    "Each Monday it summarises the pipeline from leads/ and names the deals that went quiet.",
+    "Optionally, label an issue pi:lead and it writes account notes from what the repository holds, every line sourced."
+  ],
+  "typicalDayUsd": "2",
+  "cap": {
+    "dayUsd": "4"
+  },
+  "roles": [
+    "strong",
+    "cheap",
+    "explorer"
+  ],
+  "where": [
+    "folder",
+    "repo"
+  ],
+  "needs": [
+    "A private folder on this computer that is a git repository, with facts.md and a leads/ folder"
+  ],
+  "inputs": [
+    "folder",
+    "repo"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "follow-up",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "15 9-18 * * 1-5"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "follow-up",
+          "task": "Hourly on weekdays: follow-up drafts for call notes in calls/, or stop at once.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.3"
+        }
+      }
+    },
+    {
+      "key": "pipeline",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 7 * * 1"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "pipeline-summary",
+          "task": "Mondays: the pipeline summary from leads/.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "0.5"
+        }
+      }
+    },
+    {
+      "key": "account-notes",
+      "where": "repo",
+      "optional": true,
+      "trigger": {
+        "on": {
+          "type": "label",
+          "any": [
+            "pi:lead"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "account-notes",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5"
+        }
+      }
+    }
+  ],
+  "residents": {
+    "pipeline": {
+      "where": "folder",
+      "entry": {
+        "purpose": "A page of this week's follow-ups and the last pipeline summary.",
+        "command": "/desk pipeline",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.15",
+        "reads": {
+          "folders": [
+            "{{folder}}"
+          ],
+          "triggers": [
+            "{{starter}}.follow-up",
+            "{{starter}}.pipeline"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}

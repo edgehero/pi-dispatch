@@ -57,6 +57,7 @@ const REFUSAL_FIX = Object.freeze({
 	"credential-expired": "the writer's token could not be renewed before it ran out: run the renewable resolver by hand; the worker starts it again once a start's resolve answers",
 	"model-endpoint-undeclared": "a listed model's server (its overlay baseUrl) is on a port other than 443 and neither model-endpoints.json nor a private endpoint the entry names covers it: declare it in model-endpoints.json, then `pi-dispatch egress render` and the reload it prints",
 	"egress-grant-too-long": "its hosts, private endpoints and the model endpoints its models dial come to more than the 14 lines its egress grant holds: list fewer",
+	"starter-missing": "its starter has no desk/ folder in the deployment's starters/ folder on this host: apply the starter in the console here, or delete the desk's entry",
 	"auth-reauth-required": "its subscription sign-in needs signing in again: sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`)",
 	"auth-refresh-uncertain": "its subscription sign-in needs signing in again: sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`)",
 	"auth-snapshot-too-short": "its subscription sign-in needs signing in again: sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`)",

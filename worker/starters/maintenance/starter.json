@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "name": "maintenance",
+  "label": "Maintenance",
+  "summary": "Keeps dependencies, CI and release notes in order, with one tracking issue each instead of a stream of pull requests.",
+  "does": [
+    "On a dependency bot's pull request it says what the upgrade changes here: safe, check or breaks.",
+    "Label an upgrade pi:fix-upgrade and it makes it pass on the bot's branch.",
+    "Each morning it sorts yesterday's CI failures in one CI health issue, and checks dependencies for known vulnerabilities in one Security issue.",
+    "Each Friday it drafts the release notes as a draft release, never published."
+  ],
+  "typicalDayUsd": "3",
+  "cap": {
+    "dayUsd": "8"
+  },
+  "roles": [
+    "strong",
+    "cheap"
+  ],
+  "where": [
+    "repo",
+    "folder"
+  ],
+  "needs": [
+    "The GitHub App on the repository (pi-dispatch setup github)",
+    "A clone of the repository on this computer, for the morning and Friday parts"
+  ],
+  "inputs": [
+    "repo",
+    "folder"
+  ],
+  "egressNeeds": [
+    "registry.npmjs.org",
+    "pypi.org",
+    "api.osv.dev"
+  ],
+  "parts": [
+    {
+      "key": "upgrade-notes",
+      "where": "repo",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "pull_request",
+          "action": [
+            "opened"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "upgrade-notes",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5"
+        }
+      }
+    },
+    {
+      "key": "upgrade-fix",
+      "where": "repo",
+      "trigger": {
+        "on": {
+          "type": "label",
+          "any": [
+            "pi:fix-upgrade"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "upgrade-fix",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "3"
+        }
+      }
+    },
+    {
+      "key": "ci-triage",
+      "where": "folder",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 7 * * *"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "ci-triage",
+          "task": "Morning CI triage: yesterday's failures on the default branch, in the CI health issue.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5",
+          "github": true
+        }
+      }
+    },
+    {
+      "key": "cve-triage",
+      "where": "folder",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "30 7 * * *"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "cve-triage",
+          "task": "Morning vulnerability check, kept in the Security issue.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5",
+          "github": true
+        }
+      }
+    },
+    {
+      "key": "release-notes",
+      "where": "folder",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 8 * * 5"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "release-notes",
+          "task": "Friday release notes since the last tag, as a draft release.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "1",
+          "github": true
+        }
+      }
+    }
+  ],
+  "residents": {
+    "board": {
+      "where": "repo",
+      "entry": {
+        "purpose": "A board of upgrades, CI health and vulnerabilities.",
+        "command": "/desk maintenance-board",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.20",
+        "reads": {
+          "repos": [
+            "{{forge}}:{{repo}}"
+          ],
+          "triggers": [
+            "{{starter}}.ci-triage",
+            "{{starter}}.cve-triage",
+            "{{starter}}.release-notes"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}

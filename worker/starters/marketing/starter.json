@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "name": "marketing",
+  "label": "Marketing drafts",
+  "summary": "Writes drafts in your voice from what you drop in a folder, and a weekly post and monthly newsletter. Nothing is ever sent.",
+  "does": [
+    "Drop a talk, notes or a post in inbox/ and it writes channel-sized drafts in drafts/.",
+    "Each week it drafts a post about what shipped, and each month the newsletter.",
+    "Every draft is checked against your brand/voice.md and facts.md; anything it cannot back is marked [check].",
+    "Optionally, label an issue pi:draft in a content repository and it opens a draft pull request with the post."
+  ],
+  "typicalDayUsd": "0.5",
+  "cap": {
+    "dayUsd": "3"
+  },
+  "roles": [
+    "strong",
+    "cheap",
+    "explorer"
+  ],
+  "where": [
+    "folder",
+    "repo"
+  ],
+  "needs": [
+    "A folder on this computer that is a git repository, with brand/voice.md, brand/channels.md and facts.md (the first run says which are missing)"
+  ],
+  "inputs": [
+    "folder",
+    "repo"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "repurpose",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 9-18 * * 1-5"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "repurpose",
+          "task": "Hourly on weekdays: turn what arrived in inbox/ into drafts, or stop at once.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:explorer",
+          "maxCostUsd": "0.3"
+        }
+      }
+    },
+    {
+      "key": "release-post",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 10 * * 4"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "release-post",
+          "task": "Thursdays: a post draft about what shipped this week.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "0.5"
+        }
+      }
+    },
+    {
+      "key": "newsletter",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 10 * * 5"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "newsletter",
+          "task": "First Friday of the month: the newsletter draft. Other Fridays stop at once.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "0.8"
+        }
+      }
+    },
+    {
+      "key": "draft-post",
+      "where": "repo",
+      "optional": true,
+      "trigger": {
+        "on": {
+          "type": "label",
+          "any": [
+            "pi:draft"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "draft-post",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "0.5"
+        }
+      }
+    }
+  ],
+  "residents": {
+    "editor": {
+      "where": "folder",
+      "entry": {
+        "purpose": "A page of the drafts waiting for you.",
+        "command": "/desk editor",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.10",
+        "reads": {
+          "folders": [
+            "{{folder}}"
+          ],
+          "triggers": [
+            "{{starter}}.repurpose",
+            "{{starter}}.release-post",
+            "{{starter}}.newsletter"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}

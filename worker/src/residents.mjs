@@ -41,7 +41,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 export { RESIDENT_NAME_RE, residentContainerName, residentNameProblem, residentNetworkName };
 
 /** Every field an entry may carry. Strict: any other key refuses the file, so a misspelt field never reads as set. */
-export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console"]);
+export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console", "starter"]);
 /**
  * `console` (issue #1191): `true` makes the entry the fleet chat, a model-side resident with a console side its worker
  * holds for it (a `fleet-chat` console token, never inside the container). Its command is `/fleet-chat`, built into the
@@ -98,6 +98,10 @@ export const RESTART_WITHIN_MAX = 1440;
 export const RESTART_WITHIN_DEFAULT = 10;
 /** The one forge a writer's renewable token may be for: the runner applies it as `GH_TOKEN`/`GITHUB_TOKEN` only. */
 export const RESIDENT_FORGE_HOST = "github.com";
+
+/** Issue #1193: a starter's name, as `starter-format.mjs` spells it, and a desk's command. */
+export const RESIDENT_STARTER_RE = /^[a-z][a-z0-9-]{1,23}$/;
+export const RESIDENT_DESK_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
 
 /**
  * The closed reasons a resident is `refused` for before a start. This module decides the first group; the supervisor
@@ -168,6 +172,8 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	// more lines than the helper reads.
 	"model-endpoint-undeclared",
 	"egress-grant-too-long",
+	// Issue #1193: a desk's starter has no desk/ folder on this host (not applied here, or undone).
+	"starter-missing",
 	// Issue #1218: a model side on a ChatGPT or Claude subscription is refused by its subscription's own reasons, the job
 	// path's words (a quota or reserve wait is never a refusal: it shows `restarting` until the reset).
 	"auth-reauth-required",
@@ -335,6 +341,14 @@ function normalizeEntry(name, entry, path) {
 	const pages = entry.pages === undefined ? null : pagesOf(entry.pages, refuse);
 	if (entry.console !== undefined && entry.console !== true) throw refuse("console must be true, or left out");
 	const consoleSide = entry.console === true;
+	// Issue #1193: a starter's desk. `starter` names the applied starter whose desk/ folder the worker mounts read-only at
+	// /starter, and only a desk's command reads it, so each needs the other.
+	if (entry.starter !== undefined && (typeof entry.starter !== "string" || !RESIDENT_STARTER_RE.test(entry.starter))) throw refuse("starter must name an applied starter (2 to 24 of a-z, 0-9 and -, starting with a letter)");
+	const starter = entry.starter ?? null;
+	const desk = RESIDENT_DESK_COMMAND_RE.test(command);
+	if (starter !== null && !desk) throw refuse("starter is read by a desk, whose command is /desk <skill>: a starter's desk/ folder means nothing to another command");
+	if (desk && starter === null) throw refuse("a /desk command reads its skill from a starter's desk/ folder: name the starter");
+	if (desk && models === null) throw refuse("a desk answers with a model: list its models and their dayHoldUsd");
 
 	// The sides (`CONST-TOKEN-SCOPED-PER-JOB`): one kind of credential, or none, never both. Judged on the declarations.
 	const keys = entry.secrets !== undefined || entry.secretsProfile !== undefined;
@@ -390,6 +404,8 @@ function normalizeEntry(name, entry, path) {
 		...(pages !== null ? { pages } : {}),
 		// Issue #1191: likewise present only on the fleet chat's entry, so no other entry's digest moves.
 		...(consoleSide ? { console: true } : {}),
+		// Issue #1193: likewise only on a starter's desk.
+		...(starter !== null ? { starter } : {}),
 	});
 }
 
@@ -551,6 +567,8 @@ export function residentsBlockVersion(block) {
 	const entries = Object.values(block).filter(isPlainObject);
 	// Issue #1162: an entry with `pages`, a field a loader of issue #1136 refuses by name, needs 15 for the same reason.
 	// Issue #1191: an entry with `console`, a field a loader of 15 refuses by name, needs 16.
+	// Issue #1193: an entry with `starter`, a field a loader of 16 refuses by name, needs 17.
+	if (entries.some((entry) => Object.hasOwn(entry, "starter"))) return 17;
 	if (entries.some((entry) => Object.hasOwn(entry, "console"))) return 16;
 	return entries.some((entry) => (Array.isArray(entry.models) && entry.models.length > RESIDENT_MODELS_MAX_V14) || Object.hasOwn(entry, "pages")) ? 15 : 1;
 }
@@ -590,8 +608,9 @@ export function residentEntryDigest(entry) {
  *   dayCapMicros      the deployment's day cap (`PI_DAILY_COST_USD`), or null for none
  *   maxMemMiB, maxCpuCenti  `PI_RESIDENT_MAX_MEMORY` and `PI_RESIDENT_MAX_CPUS`, as integers
  *   projects          the project ids the projects file lists, or null when there is none
+ *   starterDesk       `(name) => boolean`, whether that starter's desk/ folder is a folder on this host (issue #1193)
  */
-export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], modelDials = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null } = {}) {
+export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], modelDials = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null, starterDesk = null } = {}) {
 	if (!credentialsBuilt) {
 		const fields = modelSideBuilt === true ? ["forge", "secretFiles"] : ["models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles"];
 		const declared = fields.find((field) => entry[field] !== null && entry[field] !== undefined);
@@ -610,6 +629,7 @@ export function residentStartRefusal(entry, { credentialsBuilt = false, modelSid
 	if (Number.isSafeInteger(maxMemMiB) && entry.memMiB > maxMemMiB) return { reason: "size-above-max", field: "memory" };
 	if (Number.isSafeInteger(maxCpuCenti) && entry.cpuCenti > maxCpuCenti) return { reason: "size-above-max", field: "cpus" };
 	if (entry.project !== null && !(Array.isArray(projects) && projects.includes(entry.project))) return { reason: "project-unknown", field: "project" };
+	if (typeof entry.starter === "string" && !(typeof starterDesk === "function" && starterDesk(entry.starter) === true)) return { reason: "starter-missing", field: "starter" };
 	return null;
 }
 

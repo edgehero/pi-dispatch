@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import { join } from "node:path";
+import { starterDeskPath, starterDeskReady, startersDirOf } from "../src/starter-format.mjs";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -410,4 +411,20 @@ test("a subscription session's env and mounts: each token a bare -e, the closed 
 	assert.ok(!args.some((a) => a.includes("/opt/pi-global:")), "never the whole overlay");
 	assert.ok(args.includes("ANTHROPIC_OAUTH_TOKEN") && !args.some((a) => a.includes("sk-ant-oat")), "the token rides the client env, never the argv");
 	assert.throws(() => buildResidentRunArgs({ bin: "docker", name: "triage", image: `pi-job@sha256:${"b".repeat(64)}`, memMiB: 1024, cpuCenti: 50, mounts: { state: "/srv/triage", heartbeat: "/h", feed: "/f", adapters: [{ host: "/x", container: "/opt/pi-global/../etc" }] }, env }), /adapter mount/);
+});
+
+test("a desk mounts its starter's desk/ folder read-only at /starter, never relabelled, and nothing else of the starter (#1193)", () => {
+	const args = buildResidentRunArgs(spec({ relabel: true, mounts: { state: "/srv/triage", heartbeat: "/var/r/triage/heartbeat", feed: "/var/r/triage/feed", starter: "/srv/deploy/starters/dev-team/desk" } }));
+	assert.ok(args.includes("/srv/deploy/starters/dev-team/desk:/starter:ro"), args.join(" "));
+	assert.equal(args.filter((a) => a.includes("/starters/")).length, 1);
+	assert.equal(buildResidentRunArgs(spec()).some((a) => a.endsWith(":/starter:ro")), false, "an entry that is not a desk mounts none");
+	assert.throws(() => buildResidentRunArgs(spec({ mounts: { state: "/srv/triage", heartbeat: "/h", feed: "/f", starter: "relative/desk" } })));
+	const dir = tempDir("starter-desk-");
+	assert.equal(starterDeskReady(dir, "dev-team"), false);
+	fs.mkdirSync(join(dir, "dev-team", "desk"), { recursive: true });
+	assert.equal(starterDeskReady(dir, "dev-team"), true);
+	fs.symlinkSync(join(dir, "dev-team"), join(dir, "linked"));
+	assert.equal(starterDeskReady(dir, "linked"), false, "a starter folder that is a link is no desk");
+	assert.equal(starterDeskReady(dir, "../dev-team"), false);
+	assert.equal(starterDeskPath(startersDirOf("/srv/deploy/triggers.json"), "dev-team"), "/srv/deploy/starters/dev-team/desk");
 });

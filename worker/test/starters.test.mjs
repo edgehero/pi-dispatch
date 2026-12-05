@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { tempDir } from "./helpers/temp-dir.mjs";
+import { STARTER_LIMITS, STARTER_RESIDENT_FIELDS, STARTER_TRIGGER_RUN_FIELDS, builtinStarters, deskNameOf, fillPlaceholders, readStarterFolder, resolveStarter, starterFromFiles, validateStarter } from "../src/starter-format.mjs";
+import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
+
+const NINE = ["dev-light", "dev-team", "docs", "founder-weekly", "maintenance", "marketing", "research", "sales", "support"];
+const ROLES = { strong: "anthropic/claude-sonnet-5-5", cheap: "openrouter/qwen/qwen3-coder" };
+const MODEL_ROLES = { default: { strong: { model: ROLES.strong }, cheap: { model: ROLES.cheap }, explorer: { model: ROLES.cheap } } };
+const IMAGE = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+const builtins = builtinStarters();
+
+/** The document a starter becomes for these answers, with the fields the console's apply fills in for a desk. */
+function applied(doc, answers) {
+	const r = resolveStarter(doc, { skillsDir: `/srv/deploy/starters/${doc.name}/skills`, project: doc.name, roleModels: ROLES, include: doc.parts.map((p) => p.key), ...answers });
+	const residents = Object.fromEntries(Object.entries(r.residents).map(([name, e]) => [name, { ...e, image: IMAGE, folder: `/srv/deploy.residents/${name}`, worker: "mini1", venue: "local", egress: ["api.anthropic.com", "openrouter.ai"] }]));
+	return { r, doc: { version: 17, modelRoles: MODEL_ROLES, triggers: r.triggers, residents } };
+}
+
+test("the nine built-in starters ship, each valid against the format and holding every flow and desk skill it names (#1193)", () => {
+	assert.deepEqual(builtins.map((s) => s.name), NINE);
+	for (const s of builtins) assert.equal(s.refused, undefined, `${s.name}: ${s.refused}`);
+});
+
+test("each starter resolves, for a repository with a clone and for a folder alone, into a file the loader takes at 17, with ids no other starter uses (#1193)", () => {
+	const ids = new Set();
+	for (const { name, doc } of builtins) {
+		for (const answers of [{ forge: "github", repo: "acme/web", folder: "/srv/web" }, { folder: "/srv/notes" }, { forge: "gitlab", repo: "acme/web" }]) {
+			const { r, doc: file } = applied(doc, answers);
+			const parsed = parseTriggersDocument(JSON.stringify(file), "/t.json");
+			assert.equal(parsed.triggers.length, r.triggers.length, `${name} ${JSON.stringify(answers)}`);
+			assert.ok(triggersFileVersionFor(file) <= 17);
+			for (const t of r.triggers) assert.equal(t.starter, name, "every entry carries its starter, which its Undo finds it by");
+			for (const t of r.triggers.filter((t) => t.on.type === "cron")) {
+				assert.ok(t.on.id.startsWith(`${name}.`), t.on.id);
+				ids.add(t.on.id);
+			}
+			for (const [desk, e] of Object.entries(r.residents)) {
+				assert.ok(desk.startsWith(`${name}-`));
+				assert.equal(e.starter, name);
+				assert.equal(e.project, name);
+			}
+			for (const left of r.leftOut) assert.ok(typeof left.why === "string" && left.why.length > 0);
+		}
+	}
+	assert.ok(ids.size >= 15, "the cron ids of all nine together");
+});
+
+test("each starter's money: a typical day within its cap, each run's cap and each desk's hold within it, and a model always a role (#1193)", () => {
+	for (const { name, doc } of builtins) {
+		const cap = Number(doc.cap.dayUsd);
+		assert.ok(Number(doc.typicalDayUsd) <= cap && cap <= 30, name);
+		for (const part of doc.parts) {
+			assert.ok(Number(part.trigger.run.maxCostUsd) <= Math.min(cap, 3), `${name}.${part.key}`);
+			assert.match(part.trigger.run.model, /^role:(strong|cheap|explorer)$/);
+			for (const key of Object.keys(part.trigger.run)) assert.ok(STARTER_TRIGGER_RUN_FIELDS.includes(key), `${name}.${part.key}: ${key}`);
+		}
+		for (const desk of Object.values(doc.residents ?? {})) {
+			assert.ok(Number(desk.entry.dayHoldUsd) <= 0.5, name);
+			for (const key of Object.keys(desk.entry)) assert.ok(STARTER_RESIDENT_FIELDS.includes(key), `${name}: ${key}`);
+		}
+	}
+});
+
+test("each starter's words: a README with its cost, its parts and a what to connect table, skills named as their folders, no dash, no token shape (#1193)", () => {
+	for (const { name, files } of builtins) {
+		const readme = files.find((f) => f.path === "README.md")?.text ?? "";
+		for (const heading of ["## What it does", "## A typical day", "## What it needs from you", "## What it sets up", "## Its desk", "## What to connect", "## Undoing it"]) assert.ok(readme.includes(heading), `${name}: ${heading}`);
+		assert.match(readme, /## What to connect\n\n[^\n]+\n[^\n]+\n[^\n]+\n\n\| Tool \| What it adds \| How \|/);
+		for (const f of files) {
+			assert.doesNotMatch(f.text, /[\u2013\u2014]/, `${name}/${f.path}`);
+			assert.doesNotMatch(f.text, /pdc_|ghp_|sk-[A-Za-z0-9]{8}/, `${name}/${f.path}`);
+			const skill = /^(skills|desk)\/([^/]+)\/SKILL\.md$/.exec(f.path);
+			if (skill) {
+				assert.match(f.text, new RegExp(`^---\\nname: ${skill[2]}\\ndescription: .{20,300}\\n---\\n`), `${name}/${f.path}`);
+				assert.ok(f.text.length < 6000, `${name}/${f.path} stays short`);
+			}
+		}
+	}
+});
+
+const minimal = (over = {}) => ({
+	version: 1, name: "tiny", label: "Tiny", summary: "One label.", typicalDayUsd: "1", cap: { dayUsd: "2" }, roles: ["cheap"], where: ["repo"],
+	parts: [{ key: "fix", where: "repo", trigger: { on: { type: "label", any: ["pi:fix"] }, run: { kind: "{{forge}}", flow: "fix", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "1" } } }],
+	...over,
+});
+const withRun = (run) => minimal({ parts: [{ ...minimal().parts[0], trigger: { ...minimal().parts[0].trigger, run: { ...minimal().parts[0].trigger.run, ...run } } }] });
+
+test("a starter carries instructions, roles and caps, never authority: a command, a merge, a secret, MCP, an image, a model or another skills folder is refused (#1193)", () => {
+	assert.equal(validateStarter(minimal()).name, "tiny");
+	for (const [run, why] of [[{ command: "rm -rf /" }, /run.command is not a field/], [{ mayMerge: true }, /run.mayMerge is not a field/], [{ secrets: { A: "op://x" } }, /run.secrets is not a field/], [{ mcp: ["x"] }, /run.mcp is not a field/], [{ image: "evil:latest" }, /run.image is not a field/], [{ privateEndpoints: ["nas"] }, /not a field/], [{ model: "anthropic/claude-opus-5-5" }, /a model is a role/], [{ skillsDir: "/etc" }, /run.skillsDir is \{\{skillsDir\}\}/], [{ flow: "../x" }, /run.flow names one of its skills/], [{ maxCostUsd: 5 }, /dollars as a string/]]) {
+		assert.throws(() => validateStarter(withRun(run)), why, JSON.stringify(run));
+	}
+	assert.throws(() => validateStarter(minimal({ extra: 1 })), /unknown field extra/);
+	assert.throws(() => validateStarter(minimal({ typicalDayUsd: "3" })), /costs more than the cap/);
+	assert.throws(() => validateStarter(withRun({ task: "{{secret}}" })), /unknown placeholder/);
+	assert.throws(() => validateStarter(withRun({ task: "a {{ b" })), /stray/);
+	const cronPart = { key: "night", where: "folder", trigger: { on: { type: "cron", pattern: "0 3 * * *" }, run: { kind: "local", folder: "{{folder}}", flow: "fix", task: "A night pass.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "1" } } };
+	assert.equal(validateStarter(minimal({ parts: [cronPart] })).parts[0].key, "night");
+	assert.throws(() => validateStarter(minimal({ parts: [{ ...cronPart, trigger: { ...cronPart.trigger, on: { ...cronPart.trigger.on, id: "mine" } } }] })), /leaves on.id out/);
+	assert.throws(() => validateStarter(minimal({ parts: [{ ...cronPart, trigger: { ...cronPart.trigger, run: { ...cronPart.trigger.run, task: undefined } } }] })), /says its task in run.task/);
+	assert.throws(() => validateStarter(minimal({ parts: [{ ...cronPart, trigger: { ...cronPart.trigger, run: { ...cronPart.trigger.run, folder: "/srv/other" } } }] })), /runs on the folder/);
+	const pr = { ...minimal().parts[0], trigger: { ...minimal().parts[0].trigger, on: { type: "pull_request", action: ["opened"] } } };
+	assert.throws(() => validateStarter(minimal({ parts: [pr] })), /names that forge alone/);
+	assert.equal(validateStarter(minimal({ parts: [{ ...pr, forges: ["github"] }] })).parts[0].forges[0], "github");
+});
+
+test("a starter's desk is a desk: its command is /desk, its models roles, its hold within the cap, and it reads only its own schedules, repository and folder (#1193)", () => {
+	const deskOf = (entry) => minimal({ residents: { board: { where: "repo", entry: { purpose: "p", command: "/desk board", models: ["role:cheap"], dayHoldUsd: "0.2", ...entry } } } });
+	assert.equal(validateStarter(deskOf({ reads: { repos: ["{{forge}}:{{repo}}"] } })).residents.board.where, "repo");
+	assert.throws(() => validateStarter(deskOf({ command: "/fleet-chat" })), /its command is a desk's/);
+	assert.throws(() => validateStarter(deskOf({ models: ["openai/gpt-5.5"] })), /a model is a role/);
+	assert.throws(() => validateStarter(deskOf({ dayHoldUsd: "5" })), /within the cap/);
+	for (const field of ["image", "egress", "secrets", "folder", "worker", "venue", "console", "forge", "exchange", "privateEndpoints", "starter", "project"]) assert.throws(() => validateStarter(deskOf({ [field]: "x" })), /is not a field a starter may set/, field);
+	assert.throws(() => validateStarter(deskOf({ reads: { folders: ["/etc"] } })), /reads.folders is \{\{folder\}\}/);
+	assert.throws(() => validateStarter(deskOf({ reads: { repos: ["github:evil/repo"] } })), /reads.repos is/);
+	assert.throws(() => validateStarter(deskOf({ reads: { triggers: ["someone-else.cron"] } })), /its own schedules/);
+	assert.throws(() => validateStarter(minimal({ name: "a-very-long-starter-name", residents: { board: deskOf({}).residents.board } })), /must be a resident's name/);
+	assert.equal(deskNameOf("dev-team", "triage"), "dev-team-triage");
+});
+
+test("resolving: what is left out says why, an optional part waits to be chosen, explorer takes cheap, a desk's reads follow what is set up (#1193)", () => {
+	const doc = builtins.find((s) => s.name === "dev-team").doc;
+	const answers = { skillsDir: "/s", roleModels: { strong: "a/strong", cheap: "a/cheap" } };
+	const folderOnly = resolveStarter(doc, { ...answers, folder: "/srv/web" });
+	assert.deepEqual(folderOnly.triggers.map((t) => t.on.id), ["dev-team.tidy"], "learn-rules needs GitHub; the forge parts need a forge");
+	assert.match(folderOnly.leftOut.find((l) => l.key === "fix").why, /no forge was chosen/);
+	assert.match(folderOnly.leftOut.find((l) => l.key === "learn-rules").why, /works on github only/);
+	assert.match(folderOnly.leftOut.find((l) => l.key === "triage").why, /follows a repository/);
+	const repoOnly = resolveStarter(doc, { ...answers, forge: "github", repo: "acme/web" });
+	assert.match(repoOnly.leftOut.find((l) => l.key === "tidy").why, /needs a folder on this computer/);
+	assert.deepEqual(repoOnly.residents["dev-team-triage"].reads, { repos: ["github:acme/web"] }, "its schedules were not set up, so it does not read them");
+	assert.deepEqual(repoOnly.residents["dev-team-triage"].models, ["a/cheap"]);
+	const left = resolveStarter(doc, { ...answers, forge: "github", repo: "acme/web", folder: "/srv/web", leaveOut: ["comment", "triage"] });
+	assert.equal(left.triggers.some((t) => t.on.type === "comment"), false);
+	assert.deepEqual(Object.keys(left.residents), []);
+	const docsDoc = builtins.find((s) => s.name === "docs").doc;
+	assert.match(resolveStarter(docsDoc, { ...answers, forge: "github", repo: "a/b", folder: "/f" }).leftOut.find((l) => l.key === "docs-impact").why, /optional/);
+	assert.equal(resolveStarter(docsDoc, { ...answers, forge: "github", repo: "a/b", folder: "/f", include: ["docs-impact"] }).triggers.length, 3);
+	const marketing = builtins.find((s) => s.name === "marketing").doc;
+	assert.equal(resolveStarter(marketing, { ...answers, folder: "/f", roleModels: { strong: "a/strong", cheap: "a/cheap" } }).residents["marketing-editor"].models[0], "a/cheap");
+	assert.match(resolveStarter(marketing, { ...answers, folder: "/f", roleModels: { strong: "a/strong" } }).leftOut.find((l) => l.key === "editor").why, /not mapped/);
+	assert.equal(fillPlaceholders({ a: ["{{repo}}"], b: 1 }, { repo: "x/y" }).a[0], "x/y");
+});
+
+test("an outside starter folder is read with an outside source's guards: regular text files only, in its four places, within its limits (#1193)", () => {
+	const dir = tempDir("starter-folder-");
+	const put = (rel, text) => {
+		fs.mkdirSync(join(dir, rel, ".."), { recursive: true });
+		fs.writeFileSync(join(dir, rel), text);
+	};
+	put("starter.json", JSON.stringify(minimal()));
+	put("README.md", "# Tiny\n");
+	put("skills/fix/SKILL.md", "---\nname: fix\ndescription: fix it well enough for the test to pass\n---\n");
+	const read = readStarterFolder(dir);
+	assert.deepEqual(read.files.map((f) => f.path), ["README.md", "skills/fix/SKILL.md", "starter.json"]);
+	assert.equal(starterFromFiles(read.files).doc.name, "tiny");
+	fs.rmSync(join(dir, "skills"), { recursive: true });
+	assert.match(starterFromFiles(readStarterFolder(dir).files).refused, /names flow fix, which it does not hold/);
+	put("skills/fix/SKILL.md", "ok");
+	put("notes.txt", "x");
+	assert.match(readStarterFolder(dir).refused, /notes.txt is outside/);
+	fs.rmSync(join(dir, "notes.txt"));
+	fs.symlinkSync("/etc/hosts", join(dir, "skills/fix/hosts"));
+	assert.match(readStarterFolder(dir).refused, /is a link/);
+	fs.rmSync(join(dir, "skills/fix/hosts"));
+	put("skills/fix/blob.bin", Buffer.from([0, 1, 2]));
+	assert.match(readStarterFolder(dir).refused, /is not text/);
+	fs.rmSync(join(dir, "skills/fix/blob.bin"));
+	put("skills/fix/big.md", "x".repeat(STARTER_LIMITS.fileBytes + 1));
+	assert.match(readStarterFolder(dir).refused, /larger than/);
+	fs.rmSync(join(dir, "skills/fix/big.md"));
+	fs.writeFileSync(join(dir, "starter.json"), "{");
+	assert.match(starterFromFiles(readStarterFolder(dir).files).refused, /not JSON/);
+	assert.match(readStarterFolder(join(dir, "missing")).refused, /could not be read/);
+});

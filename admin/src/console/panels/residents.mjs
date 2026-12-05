@@ -119,6 +119,7 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "credential-expired": "The writer's token could not be renewed in time: run its resolver by hand",
   "model-endpoint-undeclared": "A listed model's server (its overlay baseUrl) is on a port other than 443: declare it in model-endpoints.json, then pi-dispatch egress render and the reload it prints",
   "egress-grant-too-long": "Its hosts, private endpoints and model endpoints come to more than 14: list fewer",
+  "starter-missing": "Its starter is not applied on this host: apply it on Starters, or delete the desk",
   "auth-reauth-required": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
   "auth-refresh-uncertain": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
   "auth-snapshot-too-short": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",

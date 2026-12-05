@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "name": "dev-team",
+  "label": "Dev team",
+  "summary": "Everything in light dev help, plus a first review of every pull request, answers to requested changes and a weekly look at the house rules.",
+  "does": [
+    "Label an issue pi:fix and it opens a draft pull request, or explains its approach when the change is large.",
+    "Write @pi in a comment and it answers, or makes the one small change asked for.",
+    "Every new pull request gets a first review: serious problems only, at most five comments.",
+    "When a person asks for changes on a pi pull request, it makes them and replies to each remark.",
+    "Once a week it turns remarks people keep repeating into rules in the contributor notes, on its own branch.",
+    "A triage board shows what it did today and what waits for a person."
+  ],
+  "typicalDayUsd": "15",
+  "cap": {
+    "dayUsd": "30"
+  },
+  "roles": [
+    "strong",
+    "cheap",
+    "explorer"
+  ],
+  "where": [
+    "repo",
+    "folder"
+  ],
+  "needs": [
+    "The GitHub App on the repository (pi-dispatch setup github)",
+    "A clone of the repository on this computer, for the nightly and weekly parts"
+  ],
+  "inputs": [
+    "repo",
+    "folder"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "fix",
+      "where": "repo",
+      "trigger": {
+        "on": {
+          "type": "label",
+          "any": [
+            "pi:fix"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "fix",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "3",
+          "progress": true,
+          "statusComment": true
+        }
+      }
+    },
+    {
+      "key": "comment",
+      "where": "repo",
+      "trigger": {
+        "on": {
+          "type": "comment",
+          "phrase": "@pi"
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "answer",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "1"
+        }
+      }
+    },
+    {
+      "key": "review",
+      "where": "repo",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "pull_request",
+          "action": [
+            "opened",
+            "reopened"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "review",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "2"
+        }
+      }
+    },
+    {
+      "key": "address-review",
+      "where": "repo",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "pull_request",
+          "action": [
+            "review_submitted"
+          ],
+          "reviewState": [
+            "changes_requested"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "address-review",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "3"
+        }
+      }
+    },
+    {
+      "key": "tidy",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 3 * * *"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "tidy",
+          "task": "Nightly tidy: the project's own formatter and linter, on its own branch, or nothing.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5"
+        }
+      }
+    },
+    {
+      "key": "learn-rules",
+      "where": "folder",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 6 * * 1"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "learn-rules",
+          "task": "Weekly: rules people keep asking for in reviews, added to the contributor notes on a branch.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "1",
+          "github": true
+        }
+      }
+    }
+  ],
+  "residents": {
+    "triage": {
+      "where": "repo",
+      "entry": {
+        "purpose": "A board of what the dev starter did today and what waits for you.",
+        "command": "/desk triage-board",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.30",
+        "reads": {
+          "repos": [
+            "{{forge}}:{{repo}}"
+          ],
+          "triggers": [
+            "{{starter}}.tidy",
+            "{{starter}}.learn-rules"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}

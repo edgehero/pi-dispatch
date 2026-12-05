@@ -4498,6 +4498,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `run.mergeGrant.mode` of that trigger and nothing else of it, through `writeTriggers` against the bytes the preview
   read, the Confirm showing the file's diff and the audit row its digests; a trigger with no grant is refused, so a
   grant is never created here, and one switched since the preview writes nothing. Each is the other's Undo.
+- **Starters (2026-12-05, #1193)**: `starter-apply` and `starter-undo`, marked confirm with their tools for the fleet
+  chat's card (`REQ-STARTERS`). One diff per file the Confirm writes; Undo's inverse is the apply again with the same
+  answers, for a built-in starter; a kept page asks for neither.
 - **A resident's entry (2026-12-05, #1193)**: four new actions, `resident-add`, `resident-edit`, `resident-delete`
   (marked confirm, each with its tool for the fleet chat's card) and `fleet-chat-declare` (a person's alone, on Setup),
   each a preview of the `residents` block as it will be, a ticket and an Undo (the inverse write). The console fills the
@@ -5016,7 +5019,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `queue-pause`, `resident-pause`, `trigger-delete`, `pause-window-delete`, `limit-delete`, `project-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`) and never beside `paid`, and the bar's ring and its Confirm's
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`) and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
     unknown)", "<verb>, 1 job slot" with no dollar cap, and "Answer (zero-rated)" for an act that cannot spend, since
@@ -11055,6 +11058,29 @@ instead of drifting.
   `REQ-DISPATCHERS`, `DES-RESIDENT-SUPERVISOR`, `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`,
   `INT-JOB-LIFECYCLE-FEED`, `OQ-056`, `OQ-062`.
 
+## REQ-STARTERS
+
+- **What**: a starter sets up one kind of work in a single Confirm: its triggers, the flows they run, a desk resident
+  with a page, a project with a small day cap, on the person's `strong`, `cheap` and `explorer` roles. Nine ship
+  (`dev-light`, `dev-team`, `maintenance`, `docs`, `support`, `marketing`, `sales`, `research`, `founder-weekly`); a
+  person may also apply one from a folder or from a GitHub repository pinned to a commit.
+- **Must**: a starter carries instructions, roles and caps, never authority (`INT-STARTER-FORMAT`'s closed lists); a
+  person confirms every apply and undo in the console, and the fleet chat may only propose a built-in starter; the
+  preview shows every file each write changes and refuses, writing nothing, on an unmapped role, a comment trigger or
+  label already taken, a name taken, a folder that is not a git repository, or an image without a registry digest for a
+  desk; the Confirm re-checks each file it read and takes back the earlier writes when a later one is refused
+  (`INT-STARTER-LEDGER`); Undo removes only what is still as the starter added it.
+- **Never**: merge, close, send or publish anything (every flow says so and runs as any flow does, in a job container);
+  a model that is not a role; a starter's desk reading anything but its own starter's runs; an outside starter from the
+  fleet chat or a kept page; a branch or a tag as a repository's source.
+- **Acceptance**: each of the nine validates and resolves, for a repository with a clone, a folder alone and another
+  forge, into a file the loader takes at version 17 (`worker/test/starters.test.mjs`); an apply, an undo that keeps a
+  changed entry and its folder, the refusals above, a shared project, a stale Confirm taken back, and both outside
+  sources (`admin/test/starter-apply.test.mjs`); the console's ticket, audit and CAS path with Undo and Undo's Undo
+  (`admin/test/console-actions.test.mjs`).
+- **Status**: **LANDED in part** (2026-12-05, #1193): the format, the nine, the apply engine, the outside sources and the
+  console actions. The Starters pages and the setup flow land in the same pull request, amending this entry.
+
 ## REQ-FLEET-CHAT
 
 - **A subscription as its model login (LANDED 2026-12-05, #1218)**, widened by the owner's 5 Dec decisions to every
@@ -11117,6 +11143,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, starters) | **NEW `REQ-STARTERS`**: the nine, the closed lists, a person's Confirm, the fleet chat's card for a built-in one only, the preview's refusals, the take-back and the Undo. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "Starters". **Code evidence**: worker/src/starter-format.mjs -> validateStarter, resolveStarter, readStarterFolder, starterFromFiles, builtinStarters; worker/starters/; admin/src/starter-apply.mjs -> createStarterActions, starterProposalRefusal; admin/src/starter-sources.mjs -> parseStarterSource, fetchGithubStarter, starterFilesFromTar; admin/src/console/actions.mjs -> starterActions. |
 | 2026-12-05 (#1193, resident entries) | **`REQ-FLEET-CHAT` AMENDED**: it may propose adding, changing or deleting a resident's entry, never its own and never a widening field (the owner's 5 Dec decision, reversing 4 Dec's "no entry writes"). **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "A resident's entry": four actions, the defaults, the chat's sweep, kept pages excluded. **Code evidence**: admin/src/resident-plans.mjs -> createResidentEntryActions, residentProposalRefusal, defaultImageOf, providerHostsOf; admin/src/console/actions.mjs -> residentEntryActions, PAGE_ASKABLE_ACTIONS; admin/src/action-policy.mjs; admin/src/tool-actions.mjs. |
 | 2026-12-05 (#1218) | **`REQ-FLEET-CHAT` AMENDED**, its subscription sign-in LANDED and widened to every model-side resident, with three new states. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "Residents": a resident on a subscription admitted, leased and renewed as a job is, waiting rather than refused on a quota, never claiming a trial, its day hold the allowance in no dollar window when notional. **Code evidence**: worker/src/resident-supervisor.mjs -> checkSubscription, leaseSubscription; worker/src/resident-credentials.mjs -> prepareModel, armModel; worker/src/resident-container.mjs -> residentEnv (subscriptions, allowanceMicros); worker/src/resident-segments.mjs -> open (notional); worker/src/subscription-runtime.mjs -> prepare (trial); image/runner/src/resident.mjs; image/runner/src/loader.mjs -> buildResidentResourceLoader (adapterRoots). |
 | 2026-12-05 (#1193, role candidates) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Interchangeable models": role candidates filled per host by what it holds, one paid class per job beside free models, never a paid fallback on an exhausted subscription; `model-role-unheld`; version 17. **Code evidence**: worker/src/model-roles.mjs; worker/src/role-holds.mjs. |

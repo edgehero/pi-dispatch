@@ -50,6 +50,7 @@ import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
 import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, residentEntryDigestOf, residentProposalRefusal } from "../src/resident-plans.mjs";
+import { STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
@@ -347,6 +348,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
     "model-role-edit": "model-role-edit",
     "resident-add": "resident-add", "resident-edit": "resident-edit", "resident-delete": "resident-delete", "fleet-chat-declare": "fleet-chat-declare",
+    "starter-apply": "starter-apply", "starter-undo": "starter-undo",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "cancel-held": "cancel-held",
@@ -413,6 +415,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "runId"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
+    "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"],
@@ -439,7 +442,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 80 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 82 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -451,7 +454,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "trigger-delete"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -468,6 +471,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     deleteSecretsAfter: "Add the removed trigger back by hand, with its secret references, from your own copy of the file: the console kept no copy of it.",
     retried: "A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.",
     rerunBefore: "Cancel the new run before it starts: the banner after it is queued offers it.",
+    starterUndo: "Apply the starter again from Starters, with the answers you gave it: its own source was not a built-in one, or it was one of several undone together.",
     rerunUnnamed: "The console could not name the run it queued, so this banner offers no Undo.",
     cancelled: "A cancelled run stays cancelled; re-run it from its run page (a re-run is paid).",
     held: "The job leaves its queue; a redelivery of the same event queues it again.",
@@ -510,6 +514,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-add", { plan: { name: "desk", inverseBody: { name: "desk" } } }, twice("Delete resident desk again"), { action: "resident-delete", body: { name: "desk" } }, "Add resident", "Added resident desk; its worker starts it on its next tick"],
     ["resident-edit", { plan: { name: "desk", inverseBody: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } } }, twice("Restore desk's previous entry; refused if it changed since"), { action: "resident-edit", body: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } }, "Change resident", "Changed resident desk; its worker restarts it"],
     ["resident-delete", { plan: { name: "desk", inverseBody: { name: "desk", purpose: "p" } } }, twice("Add resident desk back as it was"), { action: "resident-add", body: { name: "desk", purpose: "p" } }, "Delete resident", "Deleted resident desk; its worker stops it on its next tick"],
+    ["starter-apply", { plan: { names: ["dev-light"], inverseBody: { names: ["dev-light"] } } }, twice("Undo dev-light: removes what it added, keeping anything changed since"), { action: "starter-undo", body: { names: ["dev-light"] } }, "Add the starter", "Added dev-light; the worker loads its triggers and starts its desks on its next tick"],
+    ["starter-undo", { plan: { names: ["dev-light"], inverseBody: { starters: [{ name: "dev-light" }], folder: "/srv/web" } } }, twice("Apply dev-light again with the same answers"), { action: "starter-apply", body: { starters: [{ name: "dev-light" }], folder: "/srv/web" } }, "Undo the starter", "Undid dev-light"],
     ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the fleet chat off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the fleet chat", "Switched on the fleet chat; its worker starts it on its next tick"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
@@ -6538,14 +6544,15 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   assert.equal(pins.removed.at(-1)[1], null);
 });
 
-test("a resident's entry and the fleet chat's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async () => {
-  const { paths } = deployment();
+test("a resident's entry and the fleet chat's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
   const original = { version: 16, triggers: [], residents: {} };
   writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
   const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
   const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => [{ name: "mini1", imageRepoDigests: [digest] }], workerName: "mini1" });
   const c = await start({ paths, a: { residentEntries } });
-  const add = { name: "triage-desk", purpose: "sorts new issues", command: "/desk triage-desk", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
+  const add = { name: "triage-desk", purpose: "sorts new issues", command: "/triage --since 1h", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
   const p = await c.act("resident-add", add);
   assert.equal(p.status, 200, p.text);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)), original, "a preview writes nothing");
@@ -6581,6 +6588,42 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   assert.equal(JSON.parse(read(paths.triggersPath)).version, 16);
   assert.match((await c.act("fleet-chat-declare", { models: ["anthropic/claude-sonnet-5-5"] })).text, /declared already/);
   assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the fleet chat on is a person's");
+});
+
+test("a starter through the ticket, audit and CAS pipeline: every file in the preview, one Confirm, Undo by its inverse and back, and a person's alone (issue #1193)", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, modelRoles: { default: { strong: { model: "anthropic/claude-sonnet-5-5" }, cheap: { model: "anthropic/claude-haiku-5-5" } } }, triggers: [] }, null, 2)}\n`);
+  const work = tempDir("console-starter-work-");
+  mkdirSync(join(work, ".git"));
+  const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  const starters = createStarterActions({ paths, now: () => T0, readHosts: async () => [{ name: "mini1", imageRepoDigests: [image] }], workerName: "mini1" });
+  const c = await start({ paths, a: { starters } });
+  const body = { starters: [{ name: "founder-weekly" }], folder: work };
+  assert.equal((await c.act("starter-apply", body, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's in the console alone");
+  const p = await c.act("starter-apply", body);
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers, [], "a preview writes nothing");
+  assert.match(p.json().summary.join(" "), /Add the starter Founder weekly.*in project founder-weekly with a day cap of \$1/);
+  assert.match(p.json().html, /starters\/founder-weekly\/skills\/state-of-things\/SKILL\.md/);
+  const applied = await c.both("starter-apply", body);
+  assert.equal(applied.confirm.status, 200, applied.confirm.text);
+  assert.equal(lastWrite(c).kind, "starter-apply");
+  const doc = JSON.parse(read(paths.triggersPath));
+  assert.equal(doc.triggers[0].on.id, "founder-weekly.weekly");
+  assert.equal(doc.residents["founder-weekly-desk"].starter, "founder-weekly");
+  assert.ok(JSON.parse(read(paths.projectsFile)).projects.some((x) => x.id === "founder-weekly"));
+  assert.equal((await c.act("starter-apply", body)).status, 409, "applied already");
+  const inverse = applied.confirm.json().change.inverse;
+  assert.deepEqual(inverse, { action: "starter-undo", body: { names: ["founder-weekly"] } });
+  const undone = await c.both(inverse.action, inverse.body);
+  assert.equal(undone.confirm.status, 200, undone.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers, []);
+  assert.equal(JSON.parse(read(paths.projectsFile)).projects.some((x) => x.id === "founder-weekly"), false);
+  const back = undone.confirm.json().change.inverse;
+  assert.equal(back.action, "starter-apply");
+  assert.equal((await c.both(back.action, back.body)).confirm.status, 200, "Undo's Undo applies it again");
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers.length, 1);
 });
 
 test("a fleet chat proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {

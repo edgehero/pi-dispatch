@@ -114,7 +114,7 @@ test("worker package.json: scoped name, publishable (no private), files list, un
 	const pkg = JSON.parse(readFileSync(join(WORKER_DIR, "package.json"), "utf8"));
 	assert.equal(pkg.name, "@edgehero/pi-dispatch");
 	assert.ok(!("private" in pkg), "private:true would make npm publish refuse");
-	assert.deepEqual(pkg.files, ["src", ".env.example", "deploy"], "the three things the CLI needs at runtime");
+	assert.deepEqual(pkg.files, ["src", ".env.example", "deploy", "starters"], "the four things the CLI and the console need at runtime: the starters since issue #1193");
 	assert.deepEqual(pkg.bin, { "pi-dispatch": "src/cli.mjs" }, "the bin NAME survives the scope rename");
 	assert.ok(pkg.repository?.directory === "worker" && pkg.license === "MIT" && pkg.description && pkg.keywords?.length, "registry metadata present");
 });

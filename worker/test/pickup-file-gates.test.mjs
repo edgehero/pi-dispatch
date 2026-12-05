@@ -485,6 +485,7 @@ const FILE_READERS = {
 	makeResidentDirectories: { not: "the residents block, never a trigger entry: a local job's folder against the residents' folders, which no trigger edit moves" },
 	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },
 	dirname: { not: "the file's folder, which a resident's folder may not be or hold; the file itself is not read" },
+	startersDirOf: { not: "the starters folder beside the file (issue #1193), whose desk/ folders a desk mounts; the file itself is not read" },
 };
 
 test("every reader of the triggers file the worker wires is a gate of the list, asked after the skew check, or named for why not", () => {
@@ -496,7 +497,7 @@ test("every reader of the triggers file the worker wires is a gate of the list, 
 		const at = line.search(/\bonceTriggersFile\b/);
 		if (at < 0 || /const onceTriggersFile =/.test(line) || /^\s*\/\//.test(line)) return;
 		// The factory nearest before the path on its line, or the line above's where the path stands alone in its options.
-		const name = /\bdirname\(onceTriggersFile\)/.test(line) ? "dirname" : callee(line.slice(0, at)) ?? callee(lines[i - 1] ?? "");
+		const name = /\bdirname\(onceTriggersFile\)/.test(line) ? "dirname" : /\bstartersDirOf\(onceTriggersFile\)/.test(line) ? "startersDirOf" : callee(line.slice(0, at)) ?? callee(lines[i - 1] ?? "");
 		found[name] = (found[name] ?? 0) + 1;
 	});
 	assert.deepEqual(Object.fromEntries(Object.entries(found).sort()), Object.fromEntries(Object.entries(FILE_READERS).map(([name, row]) => [name, row.count ?? 1]).sort()));
