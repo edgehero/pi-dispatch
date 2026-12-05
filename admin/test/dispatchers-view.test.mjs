@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -82,4 +82,53 @@ test("issue #1097: the service reads the block and today's state, projects by ro
   const broken = join(tempDir("pd-1097-broken-"), "triggers.json");
   writeFileSync(broken, "{ not json");
   assert.equal((await makeDispatchersService({ redis, triggersPath: broken, prefix }).list("viewer")).invalid, true);
+});
+
+test("issue #789: a workflow dispatcher's page: its last workflows, one workflow's steps and checkpoint size, by role; its checkpoint's words are never read; a person's controls", { skip: URL ? false : "needs VALKEY_TEST_URL", timeout: 30_000 }, async (t) => {
+  const { makeWorkflowStore, workflowIdOf } = await import("@edgehero/pi-dispatch/dispatcher-workflow-store");
+  const { workflowConfigDigest } = await import("@edgehero/pi-dispatch/dispatcher-workflow-runtime");
+  const { parseTriggersDocument } = await import("@edgehero/pi-dispatch/triggers");
+  const { readFileSync } = await import("node:fs");
+  const raw = makeRedisClient(URL);
+  const prefix = `test789view:${randomBytes(6).toString("hex")}`;
+  const workflowPrefix = `${prefix}:wf`;
+  t.after(async () => {
+    let cursor = "0";
+    do { const [next, keys] = await raw.scan(cursor, "MATCH", `${prefix}:*`, "COUNT", 500); cursor = next; for (const key of keys) await raw.del(key); } while (cursor !== "0");
+    await raw.quit();
+  });
+  const gets = [];
+  const redis = new Proxy(raw, { get(target, name) { const v = Reflect.get(target, name); if (name === "get") return (key, ...rest) => { gets.push(key); return v.call(target, key, ...rest); }; return typeof v === "function" ? v.bind(target) : v; } });
+  const dir = tempDir("pd-789-view-");
+  const triggersPath = join(dir, "triggers.json");
+  const watch = (id) => ({ on: { type: "watch", id, source: "prod", fingerprint: ["service"], minCount: 1, window: "10m", cooldown: "1h", maxPerDay: 10 }, run: { kind: "local", mode: "investigate", folder: dir, flow: "triage", task: "Investigate", maxCostUsd: "0.40" } });
+  writeFileSync(triggersPath, JSON.stringify({ version: 17, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } }, triggers: [watch("deploys"), watch("checkout-errors")], dispatchers: { "release-watch": { purpose: "Follow a deployment until it settles.", mode: "workflow", inputs: [{ watchRule: "deploys" }, { watchRule: "checkout-errors" }], workflow: { step: { task: "Private task words.", model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.10", maxTurns: 6, maxMinutes: 10 }, wake: { minMinutes: 5, maxMinutes: 60, events: ["checkout-errors"] }, checkpoint: { maxBytes: 1024 }, limits: { maxActive: 2, maxSteps: 4, maxAgeHours: 24, maxWakesPerHour: 6, maxUsdPerWorkflow: "0.25" } } } } }));
+  const declaration = parseTriggersDocument(readFileSync(triggersPath, "utf8"), triggersPath).dispatchers["release-watch"];
+  const store = makeWorkflowStore({ redis: raw, now: () => NOW, prefix: workflowPrefix });
+  const wfId = workflowIdOf("release-watch", "f-1");
+  const record = { phase: "waiting", step: 1, startedAt: NOW - 600_000, configDigest: workflowConfigDigest(declaration), pending: [{ ruleId: "checkout-errors", count: 7, at: NOW, findingId: "f-9", state: { service: "checkout" } }], wakeEvents: ["checkout-errors"], wakes: [], spentMicros: 30_000, heldMicros: 0, wakeAt: NOW + 1_800_000, steps: [{ n: 1, endedAt: NOW - 60_000, next: "wait", costMicros: 30_000, minutes: 30 }], checkpointStep: 1 };
+  assert.equal(await store.transition("release-watch", wfId, 0, record, { checkpoint: { notes: "PRIVATE-CHECKPOINT-WORDS" } }), "ok");
+  const service = makeDispatchersService({ redis, triggersPath, now: () => NOW, prefix, workflowPrefix });
+  const list = await service.list("viewer");
+  assert.deepEqual([list.rows[0].mode, list.rows[0].open, list.rows[0].model, list.rows[0].workflow.wake.events], ["workflow", 1, "openrouter/typesafe/jev-1.13", ["checkout-errors"]]);
+  assert.equal(JSON.stringify(list).includes("Private task words"), false, "a step's task words stay in the file");
+  const page = await service.one("release-watch", "viewer");
+  assert.deepEqual(page.row.workflows.map((w) => [w.wfId, w.phase, w.step, w.spentMicros, w.waiting]), [[wfId, "waiting", 1, 30_000, 1]]);
+  assert.equal(page.row.workflows[0].events, undefined, "a viewer is not shown the events that wait");
+  assert.equal(page.row.selected, undefined);
+  const one = await service.one("release-watch", "operator", { wf: wfId });
+  assert.deepEqual([one.row.selected.checkpointStep, one.row.selected.checkpointBytes > 20, one.row.selected.events], [1, true, [{ ruleId: "checkout-errors", count: 7, at: NOW }]]);
+  assert.equal(JSON.stringify(one).includes("PRIVATE-CHECKPOINT-WORDS"), false);
+  assert.equal(gets.some((key) => key.includes(":ckpt:")), false, "the console never reads a checkpoint's words");
+  assert.deepEqual((await service.one("release-watch", "viewer", { wf: "c".repeat(32) })).wfMissing, true);
+  assert.match((await service.one("release-watch", "viewer", { wf: "nope" })).refusal, /32 lowercase hex/);
+  assert.deepEqual(await service.controlWorkflow(declaration, wfId, "pause"), { ok: true, phase: "paused", from: "waiting" });
+  assert.deepEqual(await service.controlWorkflow(declaration, wfId, "cancel"), { ok: true, phase: "cancelled", from: "paused" });
+  assert.equal((await service.one("release-watch", "viewer", { wf: wfId })).row.selected.checkpointBytes, 0, "a cancel deleted it");
+  assert.equal((await service.list("viewer")).rows[0].open, 0);
+});
+
+test("issue #789: the console's view module asks the workflow store for no checkpoint", () => {
+  const source = readFileSync(new globalThis.URL("../src/dispatchers-view.mjs", import.meta.url), "utf8");
+  assert.equal(/readCheckpoint|workflowCheckpointKey|:ckpt:/.test(source), false);
 });

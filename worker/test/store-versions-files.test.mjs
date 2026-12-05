@@ -215,9 +215,13 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	// Issue #1193: a model role listing candidates needs 17, the newest of all.
 	const candidateRoles = TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles({ default: { strong: { candidates: ["anthropic/claude-sonnet-4-5", "openai/gpt-5.1"] }, cheap: "openai/gpt-5-mini" } });
 	assert.equal(candidateRoles, 17);
+	// Issue #789: a workflow dispatcher needs 17 too.
+	const workflowDispatchers = TRIGGERS_BLOCK_VALUE_VERSIONS.dispatchers({ watcher: { mode: "workflow" } });
+	assert.equal(workflowDispatchers, 17);
+	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.dispatchers({ watcher: { mode: "shadow" } }), 1);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles({ default: { strong: "openai/gpt-5.1", cheap: { model: "openai/gpt-5-mini", fallbackModels: ["openai/gpt-5.1"] } } }), 1, "a role map without candidates moves no file");
 	// Issue #1013: and a block value, a declared key on the zeroTouch block, needs the newest reader of all.
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles }), { known: [...runKeys, ...blocks, "on", "run"], version: TRIGGERS_FILE_VERSION }), []);
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers }), { known: [...runKeys, ...blocks, "on", "run"], version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGERS_BLOCK_VALUE_VERSIONS, { known: blocks, version: TRIGGERS_FILE_VERSION }), []);
 	// The value tables: an entry's own fields (every `entry.<key>` the loader reads), and the same `run` keys as above.
 	const entryKeys = [...new Set([...src("triggers.mjs").matchAll(/\bentry\??\.(\w+)/g)].map((m) => m[1]))];
@@ -225,7 +229,7 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.deepEqual(valueTableProblems(TRIGGER_VALUE_VERSIONS, { known: entryKeys, version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGER_RUN_VALUE_VERSIONS, { known: [...runKeys], version: TRIGGERS_FILE_VERSION }), []);
 	// Every value rule is named and probed; the close-actor probe above also participates in the maximum.
-	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["on", "run", "modelSelection", "secretBundles", "answerRules", "zeroTouch", "residents", "modelRoles"]);
+	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["on", "run", "modelSelection", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "modelRoles"]);
 	// Issue #917: a fresh-mode trigger (`run.awaitInput` without `run.resume`) needs 13; resume mode moves no file.
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), 13);
 	assert.equal(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true, resume: true }), 1);

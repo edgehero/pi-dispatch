@@ -33,7 +33,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SetupChat: "Proposed by #1193: setup with the fleet chat; its ledger arrives when it is built.",
   SetupQuestions: "Proposed by #1193: setup without the chat, as forms; its ledger arrives when it is built.",
   SetupReady: "Proposed by #1193: what is ready after setup; its ledger arrives when it is built.",
-  DispatcherWorkflow: "Proposed by #789: a dispatcher workflow between fresh step jobs; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {

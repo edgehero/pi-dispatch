@@ -7,7 +7,7 @@ import { validateZeroTouchConfig } from "./question-groups.mjs";
 // Issue #1136: the residents block's own shape, from its module; the keys it declares are judged here, by `run.secrets`' code.
 import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from "./residents.mjs";
 // Issue #1097: the dispatchers block, its shape in its own module.
-import { isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
+import { dispatchersBlockVersion, isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
 import { validateMergeGrant } from "./merge-grant.mjs";
 // Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
 export { isResidentsNearMiss };
@@ -457,6 +457,8 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	// entry with `pages`, a field that loader refuses by name, the same way. A block with neither keeps the 14 its row
 	// above gives it.
 	residents: (block) => residentsBlockVersion(block),
+	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.
+	dispatchers: (block) => dispatchersBlockVersion(block),
 	// Issue #1193: a role listing `candidates`, which a loader before it refuses as a role it cannot read, so the whole file
 	// with it; stamped 17, that loader holds and waits for an upgrade instead. A role map without one keeps its version.
 	modelRoles: (roles) => roles !== null && typeof roles === "object" && Object.values(roles).some((scope) => scope !== null && typeof scope === "object" && Object.values(scope).some((entry) => entry !== null && typeof entry === "object" && Object.hasOwn(entry, "candidates"))) ? 17 : 1,

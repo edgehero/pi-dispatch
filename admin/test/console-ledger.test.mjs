@@ -67,6 +67,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   TriggerMergeGrant: 834, RunMergeGate: 834,
   FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
   StarterGallery: 1193, StarterApply: 1193,
+  DispatcherWorkflow: 789,
   RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
   Shell: 1,
   Status: 1,

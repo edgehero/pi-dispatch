@@ -1,8 +1,15 @@
 # Dispatchers
 
-A dispatcher reads the events your watch rules admit, decides each one with a decision model, and writes down what it
-would have done. This first build runs in **shadow mode**: it starts no job, files no issue and proposes nothing. Its
-journal shows how often it would act, and on what, before you let it act. Starting jobs and proposing rules come later.
+A dispatcher reads the events your watch rules admit. It runs in one of two modes:
+
+- **Shadow mode** decides each event with a decision model and writes down what it would have done. It starts no job,
+  files no issue and proposes nothing. Its journal shows how often it would act, and on what, before you let it act.
+- **Workflow mode** follows something that takes longer than one job: a deployment until its errors settle, say. Each
+  event starts a workflow, or wakes one waiting for it. Each step is a fresh read-only job of at most 30 minutes that
+  ends by saying when it wants to look again. Between steps nothing runs: the host waits and wakes it
+  ([workflow mode](#workflow-mode)).
+
+Starting other jobs and proposing rules come later.
 
 A watch rule stays the right tool for one source and one investigation ([watch](watch.md),
 [watch decisions](watch-decisions.md)). A dispatcher sits beside your watch rules: the rule decides what is an event
@@ -86,14 +93,82 @@ An operator can pause a dispatcher on its page in the console. While paused, new
 nothing is called, including decisions already queued. A decision already running finishes. Resume clears only that
 dispatcher's pause; a dispatcher you removed from `triggers.json` stays removed.
 
+## Workflow mode
+
+A workflow dispatcher has a `workflow` block instead of `decide`, `would` and `limits`:
+
+```json
+"dispatchers": {
+  "release-watch": {
+    "purpose": "Follow each deployment until its errors settle.",
+    "mode": "workflow",
+    "inputs": [{ "watchRule": "deploys" }, { "watchRule": "checkout-errors" }],
+    "workflow": {
+      "step": { "task": "Look at the deployment's health. Wait if it is too early to tell; finish when it has settled.", "model": "openrouter/deepseek/deepseek-chat", "maxCostUsd": "0.10", "maxTurns": 6, "maxMinutes": 10 },
+      "wake": { "minMinutes": 5, "maxMinutes": 60, "events": ["checkout-errors"] },
+      "checkpoint": { "maxBytes": 4096 },
+      "limits": { "maxActive": 4, "maxSteps": 8, "maxAgeHours": 24, "maxWakesPerHour": 6, "maxUsdPerWorkflow": "0.50" }
+    }
+  }
+}
+```
+
+A file with a workflow dispatcher is triggers file version 17; a worker older than this release holds its jobs until
+it is upgraded.
+
+- **`step`**: what each step does. `task` is your instruction (at most 2,000 bytes). `model` is any model a job may
+  use, admitted at each step as a job's would be. `maxCostUsd` is each step's cap; `maxTurns` (default 20, at most 40)
+  and `maxMinutes` (default and at most 30) bound it as a job.
+- **`wake`**: how long a step may ask to wait (5 to 1,440 minutes), and which of the dispatcher's watch rules wake a
+  waiting workflow at once.
+- **`checkpoint`**: how much a step may hand to the next one (256 to 16,384 bytes).
+- **`limits`**: at most this many workflows open at once (default 4, at most 16), and for each workflow at most this
+  many steps (default 12, at most 24), hours (default 72, at most 168), wakes an hour (at most 12) and dollars (at
+  most $100, and at least one step's cap).
+
+What happens:
+
+1. An event one of its watch rules admits wakes the workflow waiting for that rule, or, if none waits for it, starts a
+   new one (none past `maxActive`). A replayed event finds the workflow it started.
+2. A worker picks the step up and checks it again: the dispatcher still declares the same step, waits and inputs, the
+   workflow is within its age, steps and wakes, and nothing pauses it. Every ordinary check of a job runs after. Just
+   before its container it holds the step's cap against the workflow's dollar bound.
+3. A fresh container gets an empty read-only workspace and a prompt: your task, then the events that woke it and the
+   last checkpoint, each fenced as data, never as instructions. An event reaches it only as the fields a watch decision
+   gets: no sample or message text.
+4. The step ends by calling `dispatcher_wait`: **wait** (a time within your range, or one of your wake rules, whichever
+   comes first), **finish**, or **review** (stop for a person), with a short checkpoint of notes and facts for the next
+   step. The runner holds the call to your waits and signs a digest of what it wrote; the worker trusts the file only
+   if the digest matches, and judges it again.
+5. The worker settles the step at what it cost, or its whole cap when nothing proves less, and the host keeps the wait.
+   A minute's tick wakes each workflow whose time came; no model runs while it waits.
+
+A workflow stops for a person when a step fails, asks for review, leaves a wait it cannot prove or one outside your
+waits, or would pass its steps, wakes or dollars. A step that was running when its worker stopped stops it too, with its
+hold kept: it is never run twice. A change to the step, the waits or the inputs refuses the next step and the workflow
+ends; raising a limit does not, so you can raise one and resume.
+
+On the dispatcher's page an operator can **Pause** a workflow (no wake starts a step), **Resume** it (it wakes at once,
+if its step, waits and inputs are unchanged) or **Cancel** it (its checkpoint is deleted; a cancel cannot be taken
+back). Pausing the dispatcher itself starts no workflow and holds every queued step until you resume it.
+
 ## In the console
 
 **Triggers**, then **Dispatchers**, lists each dispatcher with today's numbers. A dispatcher's page shows its inputs,
 its model, its day counts and its journal, newest first. Viewers see the counts and what each event's outcome was;
 operators also see the event's fields and a shortened response id to find the call in the provider's records.
 
+A workflow dispatcher's page shows how its steps run, its last 50 workflows and, for the one you open, its steps, its
+totals against its limits and its checkpoint's size and the step that wrote it. The checkpoint's words are never shown:
+a model wrote them. Operators also see the events waiting for the next step, and Pause, Resume and Cancel.
+
 ## What it costs and where it is kept
 
 Each decision is one classify call under its cap (a fraction of a cent on most decision models), plus a container
 start. The journal lives in Valkey under `dispatcher:*` for 30 days, the day counts for 8 days
 ([backup](backup.md)). Every reason a decision can end with is in [reasons](reasons.md#dispatcher-unavailable).
+
+A workflow costs what its steps cost, each under its cap and all under the workflow's dollar bound; a wait costs
+nothing. Its record and checkpoint live under `dispatcher:wf:*` for 15 days after their last change. A step needs a job
+image that declares `dispatcherWorkflow` ([job image](job-image.md)); its reasons start at
+[workflow-replay](reasons.md#workflow-replay).

@@ -48,7 +48,7 @@ import { triggersNavigation, triggersViewer, triggersCount, triggersNext, trigge
 import { triggerListOf, TRIGGER_LIST_KINDS } from "../trigger-list.mjs";
 import { loadWatchData, parseWatchQuery, watchPanel, watchBoardPanel } from "./watch.mjs";
 // Issue #1097: the Dispatchers tab of Triggers, one dispatcher's page in shadow mode.
-import { dispatcherAnswered, dispatcherBanner, dispatcherCounts, dispatcherDecisions, dispatcherEvents, dispatcherInputs, dispatcherJournal, dispatcherModel, dispatcherTitleEnd, dispatcherWould } from "./panels/dispatchers.mjs";
+import { dispatcherAnswered, dispatcherBanner, dispatcherCounts, dispatcherDecisions, dispatcherEvents, dispatcherInputs, dispatcherJournal, dispatcherModel, dispatcherTitleEnd, dispatcherWorkflowCheckpoint, dispatcherWorkflowHow, dispatcherWorkflows, dispatcherWorkflowSteps, dispatcherWorkflowTotals, dispatcherWould } from "./panels/dispatchers.mjs";
 import { readForkPoints } from "../run-fork.mjs";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { mergeGateKeyOf } from "../merge-gate-view.mjs";
@@ -250,7 +250,7 @@ const PAGE_PANELS = Object.freeze({
   "trigger-add": [["p-trigger-add", triggerAdd], ["p-kinds", triggerKindHelp], ["p-forge-words", triggerForgeWords], ["p-refusals", triggerRefusals]],
   watch: [["p-watch", watchPanel]],
   "watch-board": [["p-watch-board", watchBoardPanel]],
-  dispatchers: [["p-de-banner", dispatcherBanner], ["p-de-events", dispatcherEvents], ["p-de-decisions", dispatcherDecisions], ["p-de-answered", dispatcherAnswered], ["p-de-would", dispatcherWould], ["p-de-inputs", dispatcherInputs], ["p-de-model", dispatcherModel], ["p-de-counts", dispatcherCounts], ["p-de-journal", dispatcherJournal]],
+  dispatchers: [["p-de-banner", dispatcherBanner], ["p-de-events", dispatcherEvents], ["p-de-decisions", dispatcherDecisions], ["p-de-answered", dispatcherAnswered], ["p-de-would", dispatcherWould], ["p-de-inputs", dispatcherInputs], ["p-de-model", dispatcherModel], ["p-de-counts", dispatcherCounts], ["p-de-journal", dispatcherJournal], ["p-de-wf-how", dispatcherWorkflowHow], ["p-de-totals", dispatcherWorkflowTotals], ["p-de-checkpoint", dispatcherWorkflowCheckpoint], ["p-de-steps", dispatcherWorkflowSteps], ["p-de-workflows", dispatcherWorkflows]],
   chat: CHAT_PANELS,
   starters: STARTERS_PANELS,
   starter: STARTER_PANELS,
@@ -303,7 +303,8 @@ const PAGE_LAYOUT = Object.freeze({
   sandboxes: [{ cls: "cols", items: [{ cls: "stack", items: ["p-sb-run", "p-sb-new"] }, { cls: "stack", items: ["p-sb-open", "p-sb-kept", "p-sb-browser"] }] }],
   // Issue #1097: the DispatcherShadow card's layout: the banner, four numbers in a row, what it reads and how it decides
   // beside its day counts, then the journal.
-  dispatchers: [{ cls: "stack", items: ["p-de-banner"] }, { cls: "cards-4", items: ["p-de-events", "p-de-decisions", "p-de-answered", "p-de-would"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-de-inputs", "p-de-model"] }, { cls: "stack", items: ["p-de-counts"] }] }, { cls: "stack", items: ["p-de-journal"] }],
+  // Issue #789: the workflow panels draw nothing on a shadow page; a workflow dispatcher's page uses DISPATCHER_WORKFLOW_LAYOUT.
+  dispatchers: [{ cls: "stack", items: ["p-de-banner"] }, { cls: "cards-4", items: ["p-de-events", "p-de-decisions", "p-de-answered", "p-de-would"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-de-inputs", "p-de-model", "p-de-wf-how"] }, { cls: "stack", items: ["p-de-counts", "p-de-totals", "p-de-checkpoint"] }] }, { cls: "stack", items: ["p-de-journal", "p-de-steps", "p-de-workflows"] }],
   "zero-touch": [{ cls: "cards-4 zt-kpis", items: ["p-zt-rate", "p-zt-streak", "p-zt-wait", "p-zt-handled"] }, { cls: "cols zt-layout", items: [{ cls: "stack zt-main", items: ["p-zt-projects", "p-zt-questions"] }, { cls: "stack zt-side", items: ["p-zt-causes", "p-zt-fixes"] }] }],
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
   connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
@@ -402,7 +403,7 @@ const PAGE_PARAMS = Object.freeze({
   "trigger-add": ["recipe"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
-  dispatchers: ["id"],
+  dispatchers: ["id", "wf"],
   audit: [...AUDIT_PARAMS],
   // Issue #1191: one of the person's conversations.
   chat: ["conv"],
@@ -547,6 +548,14 @@ export function parsePageQuery(name, searchParams) {
     }
     case "watch":
     case "watch-board": return parseWatchQuery(params, { board: name === "watch-board" });
+    case "dispatchers": {
+      // Issue #1097, read since #789: the dispatcher a link chooses (the first in the file when none is named) and, on a
+      // workflow dispatcher's page, one workflow. The worker's id rules, before any read.
+      const id = one("id"), wf = one("wf");
+      if (id !== null && !/^[a-z][a-z0-9-]{0,47}$/.test(id)) return { refusal: "id must be a dispatcher id" };
+      if (wf !== null && (id === null || !/^[a-f0-9]{32}$/.test(wf))) return { refusal: "wf must be a workflow id, beside its dispatcher's id" };
+      return { query: Object.freeze({ id, wf }) };
+    }
     case "zero-touch": {
       const days = one("days") ?? "30";
       if (!["7", "30", "90"].includes(days)) return { refusal: "days must be one of 7, 30, 90" };
@@ -676,6 +685,10 @@ export function pageQueryString(name, query) {
   } else if ((name === "host" || name === "venue" || name === "resident" || name === "starter") && q.name) p.set("name", q.name);
   else if ((name === "run" || name === "project") && q.id) p.set("id", q.id);
   else if (name === "chat" && q.conv) p.set("conv", q.conv);
+  else if (name === "dispatchers") {
+    if (q.id) p.set("id", q.id);
+    if (q.wf) p.set("wf", q.wf);
+  }
   else if (name === "artifact") {
     // Issue #1192: the subject, the file and the host, in /api/artifact's own order.
     if (q.id) p.set("id", q.id);
@@ -1131,7 +1144,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (!deps.dispatchers) return { unavailable: true };
       const list = await deps.dispatchers.list(role);
       const id = typeof q.id === "string" && q.id !== "" ? q.id : list.rows?.[0]?.id ?? null;
-      return { list, one: id === null ? null : await deps.dispatchers.one(id, role) };
+      const wf = typeof q.wf === "string" && q.wf !== "" ? q.wf : null;
+      return { list, one: id === null ? null : await deps.dispatchers.one(id, role, { wf }) };
     }, { unavailable: true });
   };
   const answererRead = async () => {
@@ -1894,6 +1908,14 @@ function runLayoutOf(data) {
 }
 
 /** A layout's markup (`PAGE_LAYOUT`): its wrappers in order, each panel's section where the layout names it. */
+/**
+ * Issue #789: a workflow dispatcher's page lays out its own panels, its workflows (and the chosen one's steps) beside
+ * its totals and how it runs, so neither column is ever empty; a shadow page keeps `PAGE_LAYOUT.dispatchers`. The shadow
+ * panels, empty there and hidden, are placed last, so every panel the page sends is one of its sections.
+ */
+export const DISPATCHER_WORKFLOW_LAYOUT = Object.freeze([{ cls: "stack", items: ["p-de-banner"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-de-steps", "p-de-workflows"] }, { cls: "stack", items: ["p-de-totals", "p-de-checkpoint", "p-de-inputs", "p-de-wf-how"] }] }, { cls: "stack", items: ["p-de-events", "p-de-decisions", "p-de-answered", "p-de-would", "p-de-model", "p-de-counts", "p-de-journal"] }]);
+const dispatchersLayout = (view) => (view?.data?.dispatchers?.one?.row?.mode === "workflow" ? DISPATCHER_WORKFLOW_LAYOUT : PAGE_LAYOUT.dispatchers);
+
 function layoutHtml(items, sections) {
   return html`${items.map((it) => (typeof it === "string" ? sections.get(it) : html`<div class="${it.cls}"${it.slotAfter ? html` data-slot-after` : null}>${layoutHtml(it.items, sections)}</div>`))}`;
 }
@@ -2038,7 +2060,7 @@ export async function renderPage(name, ctx) {
   const extra = name === "run" && !ctx?.data?.run?.invalid && !fromNewerRelease(ctx?.data?.run?.record) ? html`<div id="transcript" class="run-transcript">${runTranscriptSection(viewOf(name, ctx))}</div>` : null;
   const sections = new Map(panels.map(({ id, fragment }) => [id, html`<section id="${id}" data-panel>${fragment}</section>`]));
   if (name === "run" && extra !== null) sections.set("p-transcript", html`${sections.get("p-transcript")}${extra}`);
-  const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
+  const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
   const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : null;

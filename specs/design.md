@@ -21957,6 +21957,10 @@ read the row as invalid).
   bound itself is unchanged. A resident service (`REQ-RESIDENT-SERVICES`, LANDED in part) is a separate kind for
   operator code; this engine still rejects a model process that lives for days for dispatchers, and a dispatcher never
   becomes a resident.
+- **Pointer (2026-12-05, #789)**: a workflow dispatcher (`DES-DISPATCHER-WORKFLOWS`) is this engine's first build in
+  one respect only: its step is a fresh, bounded job with reviewed evidence fenced as data. It has no flow, no helper
+  jobs and no intents; its one output is a wait, a finish or a stop for a person, and its one memory is a typed
+  checkpoint the host holds. Everything else below stays proposed.
 - **Decision**: The deterministic producer gathers a bounded interval of reviewed events and source facts;
   a fresh flow job may reason across them and return capped inert job intents/proposals. It has the same
   declaration/authority checks as the classifier engine and its own helper-start and dollar caps. Its flow and
@@ -21991,6 +21995,57 @@ read the row as invalid).
   hour-at-a-time holds and refreshable long-lived job credentials without a lifetime decision.
 - **Traces to**: `REQ-DISPATCHERS`, `DES-DISPATCHER-ADMISSION`, `REQ-JOB-ACTIVITY-LIMITS`,
   `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TOKEN-SCOPED-PER-JOB`, `OQ-056`.
+
+## DES-DISPATCHER-WORKFLOWS
+
+- **Status**: **LANDED** (2026-12-05, issue #789). A workflow dispatcher's host side (`REQ-DISPATCHERS` "workflow
+  mode"): a long workflow made of fresh step jobs, the waiting between them done by the host with no model.
+  `worker/src/dispatcher-workflow-store.mjs`, `worker/src/dispatcher-workflow-runtime.mjs`.
+- **A workflow**: one per dispatcher and starting event, its id the first 32 hex of sha256 of the dispatcher id, `wf`
+  and the event's watch id, so a replayed event finds the workflow it started. Its record (`INT-DISPATCHER-STATE`
+  "Workflows") holds its phase, its step, its times, the events waiting for its next step (at most 8), the watch rules
+  it waits for, its wakes in the last hour, its held and spent dollars, its last 24 steps and the digest of what it was
+  started to do (`workflowConfigDigest`: the inputs, the step, the waits and the checkpoint bound, not the limits).
+- **Phases**: open are `starting`, `woken`, `running`, `waiting`, `paused` and `review` (stopped for a person);
+  terminal are `finished`, `expired`, `cancelled` and `refused`. Every transition is one Lua script, a compare-and-set
+  on the record's `gen` that moves the record, the dispatcher's open set, the fleet's due schedule, the recent index and
+  the checkpoint together, so two workers never both wake, hold or settle one workflow.
+- **Start and wake** (the watch runtime's dispatch take, after the shadow dispatchers): an event a workflow waits for
+  joins its waiting events and wakes it at once if it is waiting; otherwise, if no open workflow waits for that rule,
+  the event starts a workflow, refused past `maxActive` open ones. A paused dispatcher starts none. A minute's tick
+  moves each workflow whose wake time came from `waiting` to `woken`; two ticks wake it once. A woken workflow's next
+  step is queued on the shared queue under `dispatcher-step-<wfId>-<step>`, one attempt, so a duplicate wake queues
+  nothing.
+- **A step's pickup** (`resolve`, before any slot): the triggers file read again; a removed dispatcher or a changed
+  digest refuses the workflow (`dispatcher-config-changed`, its checkpoint dropped); past `maxAgeHours` it expires;
+  past `maxSteps` or `maxWakesPerHour` it stops for a person; a pause window or the dispatcher's pause defers the job
+  (the latter re-read every five minutes) without touching the workflow. The job is a local, read-only job of the
+  step's model, cap, turns and minutes; the task, the events, the checkpoint and the workflow's bounds ride it in
+  memory only. Every ordinary gate runs after.
+- **Hold** (the processor, after prepare, before the token-cap read and every reserve, beside a decision's hold): the
+  step's cap joins the workflow's held dollars unless spent, held and the cap would pass `maxUsdPerWorkflow`, which
+  stops it for a person (`workflow-spend-bound`), free.
+- **The job folder** (`prepareWorkflowStep`): an empty read-only workspace, an outbox, `prompt.md` (the task, then
+  the events and the checkpoint each in a fenced `untrusted-workflow-evidence` or `untrusted-workflow-checkpoint`
+  block, backticks and angle brackets escaped), the read-only investigation marker and `/job/workflow.json`, which arms
+  the runner's `dispatcher_wait` (`INT-DISPATCHER-WAIT-FILE`). An event reaches a step only as the bounded projection a
+  watch decision gets: no sample, message or text. No repository, flow or forge credential.
+- **Collect** (whatever the container did): `/outbox/wait.json` is read only behind the signed exit line's `waitDigest`;
+  a file without it, or one outside the reviewed waits, stops the workflow for a person, and a step that did not
+  complete does too. An answered step settles at the meter's cost; any other keeps its whole cap spent; a way out
+  before the container gives the hold back. A wait sets the wake time (and wakes it at once if an event it now waits
+  for came while the step ran); finish ends it; a step that wrote no file finishes it.
+- **Reconcile** (worker boot): a `running` workflow whose step job is gone stops for a person with its hold kept
+  (`workflow-job-lost`): there is no proof the step was not paid for, and it is never replayed.
+- **Why**: a workflow may live for days, but no model container waits for days (`CONST-ISOLATION-CONTAINER-PER-JOB`),
+  and each step is admitted again, so a narrowed configuration stops the next paid step. The checkpoint is the only
+  memory a step hands on, typed and bounded; there is still no transcript between steps (`DES-DISPATCHER-LLM-ENGINE`).
+- **Traces**: `REQ-DISPATCHERS`, `INT-DISPATCHERS-BLOCK`, `INT-DISPATCHER-STATE`, `INT-DISPATCHER-WAIT-FILE`,
+  `DES-DISPATCHER-ADMISSION`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-ISSUE-TEXT-IS-DATA`.
+- **Code evidence**: worker/src/dispatcher-workflow-store.mjs -> makeWorkflowStore, WF_CAS, workflowIdOf,
+  workflowStepJobId; worker/src/dispatcher-workflow-runtime.mjs -> makeWorkflowRuntime, prepareWorkflowStep,
+  judgeWaitFile, controlWorkflow, workflowConfigDigest; worker/src/queue.mjs -> enqueueWorkflowStepJob;
+  worker/src/start.mjs; worker/src/processor.mjs; worker/test/dispatcher-workflow.integration.test.mjs.
 
 ## DES-DISPATCHER-TRIGGER-PROPOSALS
 
@@ -23108,6 +23163,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#789) | **NEW `DES-DISPATCHER-WORKFLOWS`**: a workflow dispatcher's host side, its record and phases, start and wake, a step's pickup, hold, job folder and collect, and the boot's reconcile. **`DES-DISPATCHER-LLM-ENGINE` AMENDED**, a pointer: the step is its first build in one respect only, still with no transcript between steps. **UNCHANGED, checked**: `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE` (the shadow engine takes only shadow dispatchers now), `DES-OPERATOR-CONSOLE` (no new route). |
 | 2026-12-05 (#1193, the desk) | **NEW `DES-DESK-RESIDENT`**: the `/desk` command, its cycle, pi-durable on the metered runtime, the `desk` capability. **Code evidence**: image/runner/src/desk.mjs -> createDeskCommand, openPiDurable, assertMeteredRuntime, pageFromAnswer, fallbackPage; image/runner/run-job.mjs (the desk factory); image/runner/src/resident.mjs -> readResidentMode (questions); worker/src/resident-container.mjs -> residentEnv (questions); worker/src/image-preflight.mjs (desk); image/runner/test/fixtures/desk-smoke.mjs. |
 | 2026-12-05 (#1218) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, NEW bullet "A model side on a subscription": the check before the hold, the wait, the notional hold in no dollar window, the renewable lease without a trial, the drop and the adapter's folder, renewals and expiry, nothing revoked, the image check. Rejected: a key fallback; windows for a notional hold; the whole overlay. Residual: no quota observation mid-segment. **Code evidence**: worker/src/resident-supervisor.mjs; worker/src/start.mjs -> residentBoundProviders, residentImageJob, the supervisor's subscriptions seam; worker/src/image-preflight.mjs -> the resident row's alsoFor. |
 | 2026-12-05 (#1193, role candidates) | **`DES-MODEL-ROLES` AMENDED**, NEW bullet "Candidates: what each host has": a role of up to 8 candidates resolved per host at the pickup (held: a subscription bound here whatever its quota, else known, priced and a credential; classes subscription, api, free); the job's role first, other roles in its paid class beside free ones, a role with none left out; `model-role-unheld`; only chosen models join the list; `roleChoice` and `model_roles_chosen`; version 17. Rejected: falling to the next candidate on an exhausted subscription; candidates as failover; a record field now. **Code evidence**: worker/src/model-roles.mjs -> validateModelRoles, roleRefsOf, roleEntriesFor, scopeHasCandidates, resolveRoleCandidates, resolveModelRoles, pickupModelRoles; worker/src/role-holds.mjs -> makeRoleHolds; worker/src/index.mjs -> the role step's holds; worker/src/triggers.mjs -> TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles. |

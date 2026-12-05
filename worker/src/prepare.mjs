@@ -1,5 +1,6 @@
 import { prepareQuestionGrouping } from "./question-group-runtime.mjs";
 import { prepareDispatcherDecision } from "./dispatcher-runtime.mjs";
+import { prepareWorkflowStep } from "./dispatcher-workflow-runtime.mjs";
 import { prepareModelPoolCheck } from "./model-pool-check-runtime.mjs";
 import { stageAnswerDraft } from "./answerer-runtime.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -136,6 +137,7 @@ export function makePrepareWorkspace({
 		// Issue #1097: a dispatcher decision, an empty workspace and the watch decision gate.
 		if (job.dispatcherDecision) return prepareDispatcherDecision(job, { jobDir });
 		if (job.purpose === "merge-review") return mergeReview ? discardOnPolicy(await mergeReview.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "merge-review-invalid", budgetReserved: false }, jobDir);
+		if (job.workflowStep) return prepareWorkflowStep(job, { jobDir });
 		// The trigger's injected skills (REQ-PER-TRIGGER-SKILLS, issue #60), COPIED here rather than
 		// mounted, and copied ONCE for every job kind because this is where local and forge converge.
 		//

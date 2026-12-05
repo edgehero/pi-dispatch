@@ -94,6 +94,8 @@
     "./merge-gate-store": "./src/merge-gate-store.mjs",
     "./merge-grant": "./src/merge-grant.mjs",
     "./merge-gate": "./src/merge-gate.mjs",
+    "./dispatcher-workflow-store": "./src/dispatcher-workflow-store.mjs",
+    "./dispatcher-workflow-runtime": "./src/dispatcher-workflow-runtime.mjs",
     "./model-ref": "./src/model-ref.mjs",
     "./model-failover-protocol": "./src/model-failover-protocol.mjs",
     "./model-failover": "./src/model-failover.mjs",

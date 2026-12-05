@@ -427,6 +427,8 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_resident_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), \`fleetChat\` for the fleet chat, \`desk\` for a starter's desk, and \`residentSubscription\` with \`subscriptionLease\` and \`credentialRefresh\` for one on a subscription (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #789: a workflow dispatcher's step needs the dispatcher_wait tool and the wait file's digest on the signed line.
+	Object.freeze({ token: "dispatcherWorkflow", needed: (job) => Boolean(job?.workflowStep), result: "dispatcherWorkflowUnsupported", reason: "job-image-dispatcher-workflow-unsupported", event: "refused_image_dispatcher_workflow_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare workflow dispatcher steps (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner cannot say when the workflow waits. Rebuild the image from a version that has this feature. Not run.` }),
 ]);
 
 /**

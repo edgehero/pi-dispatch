@@ -56,7 +56,7 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 		 */
 		async admitEvents({ doc, rule, findingId, finding }) {
 			let dispatchers;
-			try { dispatchers = dispatchersOfRule(doc?.dispatchers, rule?.on?.id); } catch { return; }
+			try { dispatchers = dispatchersOfRule(doc?.dispatchers, rule?.on?.id).filter((d) => d.mode === "shadow"); } catch { return; }
 			for (const dispatcher of dispatchers) {
 				try {
 					const eventId = dispatcherEventId(dispatcher.id, findingId);

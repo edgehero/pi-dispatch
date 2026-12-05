@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { readWatchDecision, executeWatchDecision } from "./src/watch-decision.mjs";
 import { readWatchTools, createWatchTools } from "./src/watch-tools.mjs";
 import { readWatchMode, assertWatchCompatible, watchToolOptions } from "./src/watch.mjs";
+import { createDispatcherWait, readWorkflowFile } from "./src/dispatcher-wait.mjs";
 import {
 	createAgentSession,
 	createCodemodeExtension,
@@ -322,6 +323,11 @@ async function main() {
 	if (modelPoolCheckInput) assertWatchCompatible(cfg);
 	if (watchDecisionInput && (!watchReadOnly || cfg.maxCostMicros === null)) throw configError("watch decisions require a read-only marker and a cost cap", "watch-config-invalid");
 	const watchToolsConfig = watchReadOnly && !watchDecisionInput ? readWatchTools() : null;
+	// Issue #789: a workflow dispatcher's step. The host's reviewed waits beside the read-only investigation marker arm
+	// dispatcher_wait; the file anywhere else, or malformed, refuses before any spend.
+	let workflowInput = null;
+	try { workflowInput = readWorkflowFile(JOB_DIR); } catch { throw configError("invalid workflow file", "watch-config-invalid"); }
+	if (workflowInput && (!watchReadOnly || watchDecisionInput || cfg.maxCostMicros === null)) throw configError("a workflow step requires the read-only marker and a cost cap", "watch-config-invalid");
 	const roleInputs = readRoleInputs();
 	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput) assertWatchCompatible(cfg, { roles: roleInputs });
 	// Issue #704 part 3: a project secret bundle's plain variables on a gateway venue, from the job's own directory into
@@ -706,6 +712,7 @@ async function main() {
 		: null;
 	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
+	const dispatcherWait = workflowInput ? createDispatcherWait({ workflow: workflowInput, outboxDir: LAYOUT.outbox }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
 	if (answerTools && !await answerTools.initialize()) {
 		usageMeter.uninstall(); failureObserver.uninstall(); subscriptionCredentials?.uninstall(); subscriptionRegistration?.uninstall();
@@ -717,7 +724,7 @@ async function main() {
 	const loadTee = createLoadTee(log, { overlayExtensions: `${GLOBAL_PI_DIR}/extensions` });
 	const resourceLoader = await buildLoadedResourceLoader({
 		mayMerge,
-		...(answerTools ? { watchExtensionFactories: answerTools.factories } : watchTools ? { watchExtensionFactories: watchTools.factories } : {}),
+		...(answerTools ? { watchExtensionFactories: answerTools.factories } : watchTools ? { watchExtensionFactories: [...watchTools.factories, ...(dispatcherWait?.factories ?? [])] } : {}),
 		watchReadOnly: watchReadOnly || Boolean(answerDraftInput),
 		settingsManager,
 		allowGlobalExtensions: cfg.allowGlobalExtensions,
@@ -850,7 +857,7 @@ async function main() {
 		// job's options object is byte-identical to today's -- at the pin `excludeTools: []` happens to
 		// behave the same, but it stores an empty Set on the session, and a future pi may distinguish.
 		...(sessionExclusions.length > 0 && { excludeTools: sessionExclusions }),
-		...(watchReadOnly && watchToolOptions(cfg.excludeTools, excludableToolNames(), watchTools?.names)),
+		...(watchReadOnly && watchToolOptions(cfg.excludeTools, excludableToolNames(), [...(watchTools?.names ?? []), ...(dispatcherWait?.names ?? [])])),
 		...(answerTools && { tools: answerTools.names, excludeTools: [...excludableToolNames(), "codemode", "tool_search"] }),
 	}));
 	restoreSessionModelChoice?.();
@@ -1259,7 +1266,7 @@ async function main() {
 	} catch {}
 	// capExitMessage: a provider's error body is unbounded, and the worker reads this line from a bounded
 	// tail, so an uncapped message can push `code` and `reason` out of what the host ever sees.
-	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...activityExitFields(), ...recoveryField(), ...steerField() });
+	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField() });
 	return outcome.code;
 }
 

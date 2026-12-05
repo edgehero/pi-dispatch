@@ -374,6 +374,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "artifact-pin": "artifact-pin", "artifact-unpin": "artifact-unpin",
     "model-pool-check": "model-pool-check",
     "dispatcher-pause": "dispatcher-pause", "dispatcher-resume": "dispatcher-resume",
+    "workflow-pause": "workflow-pause", "workflow-resume": "workflow-resume", "workflow-cancel": "workflow-cancel",
     "resident-resume": "resident-resume",
     "resident-restart": "resident-restart",
     "pause-windows": "pause-windows-set",
@@ -431,6 +432,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
+    "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -442,7 +444,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 82 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 85 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -454,7 +456,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "limit-delete", "merge-grant-on", "pause-window-delete", "project-delete", "queue-pause", "remove-all-failed", "remove-failed", "resident-pause", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^[A-Z][^]*\.$/, `${k}: a sentence`);
 });
@@ -593,6 +595,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
     ["dispatcher-pause", { payload: { id: "infra-dispatch" } }, twice("Resume infra-dispatch"), { action: "dispatcher-resume", body: { id: "infra-dispatch" } }, "Pause infra-dispatch", "Paused dispatcher infra-dispatch"],
     ["dispatcher-resume", { payload: { id: "infra-dispatch" } }, twice("Pause infra-dispatch again"), { action: "dispatcher-pause", body: { id: "infra-dispatch" } }, "Resume infra-dispatch", "Resumed dispatcher infra-dispatch"],
+    ["workflow-pause", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Resume workflow aaaaaaaa"), { action: "workflow-resume", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Pause workflow aaaaaaaa", "Paused workflow aaaaaaaa of release-watch"],
+    ["workflow-resume", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Pause workflow aaaaaaaa again"), { action: "workflow-pause", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Resume workflow aaaaaaaa", "Resumed workflow aaaaaaaa of release-watch"],
+    ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("A cancel cannot be taken back: the checkpoint is gone. The next event its dispatcher's inputs admit starts a new workflow."), null, "Cancel workflow aaaaaaaa", "Cancelled workflow aaaaaaaa of release-watch"],
     ["resident-restart", { payload: { name: "triage" } }, twice("A restart cannot be taken back: the stopped container is gone. Pause it to keep it stopped."), null, "Restart triage", "Asked resident triage to restart"],
     ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
@@ -6497,6 +6502,55 @@ test("dispatcher-pause and dispatcher-resume over their routes: a person's previ
   assert.equal((await c.act("dispatcher-pause", { id: "infra-dispatch" }, agent)).status, 403);
   assert.equal((await c.act("dispatcher-resume", { id: "infra-dispatch" }, agent)).status, 403);
   assert.equal(pause, null);
+});
+
+test("workflow-pause, workflow-resume and workflow-cancel over their routes: a person's, each one compare-and-set; a changed step refuses a resume, a raised bound does not; an agent is refused (#789)", async () => {
+  const { workflowConfigDigest } = await import("@edgehero/pi-dispatch/dispatcher-workflow-runtime");
+  const { paths } = deployment();
+  const wf = "b".repeat(32);
+  const workflow = { step: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.10", capMicros: 100_000, maxTurns: 6, maxMinutes: 10, task: "t" }, wake: { minMinutes: 5, maxMinutes: 60, events: ["checkout-errors"] }, checkpoint: { maxBytes: 1024 }, limits: { maxActive: 2, maxSteps: 4, maxAgeHours: 24, maxWakesPerHour: 6, maxUsdPerWorkflow: "0.25", maxUsdPerWorkflowMicros: 250_000 } };
+  const entries = { "release-watch": { id: "release-watch", mode: "workflow", inputs: [{ watchRule: "deploys" }, { watchRule: "checkout-errors" }], workflow }, "infra-dispatch": { id: "infra-dispatch", mode: "shadow", inputs: [{ watchRule: "checkout-errors" }], limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50" }, decide: { maxCostUsd: "0.001" } } };
+  let record = { wfId: wf, phase: "waiting", step: 1, spentMicros: 30_000, configDigest: workflowConfigDigest(entries["release-watch"]) };
+  const calls = [];
+  const dispatchers = {
+    block: () => ({ entries }),
+    workflowOf: async (_id, w) => ({ row: w === wf ? record : null }),
+    controlWorkflow: async (declaration, w, action) => {
+      calls.push([declaration.id, w, action]);
+      const phase = { pause: "paused", resume: "waiting", cancel: "cancelled" }[action];
+      record = { ...record, phase };
+      return { ok: true, phase };
+    },
+  };
+  const c = await start({ paths, a: { dispatchers } });
+  const paused = await c.both("workflow-pause", { id: "release-watch", wf });
+  assert.equal(paused.preview.agent.mode, "person");
+  assert.equal(paused.preview.summary[0], "Pause workflow bbbbbbbb of dispatcher release-watch, now waiting, after step 1");
+  assert.equal(paused.preview.summary.at(-1), "Audited as workflow-pause");
+  assert.equal(paused.confirm.status, 200, paused.confirm.text);
+  assert.deepEqual(calls.at(-1), ["release-watch", wf, "pause"]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["workflow-pause", "release-watch/bbbbbbbb", "ok"]);
+  assert.match((await c.act("workflow-pause", { id: "release-watch", wf })).json().summary[0], /is already paused/);
+  // A changed step refuses the resume; a raised bound is no change.
+  entries["release-watch"] = { ...entries["release-watch"], workflow: { ...workflow, step: { ...workflow.step, maxCostUsd: "0.20", capMicros: 200_000 } } };
+  const changed = await c.act("workflow-resume", { id: "release-watch", wf });
+  assert.equal(changed.status, 409, changed.text);
+  entries["release-watch"] = { ...entries["release-watch"], workflow: { ...workflow, limits: { ...workflow.limits, maxUsdPerWorkflow: "0.50", maxUsdPerWorkflowMicros: 500_000 } } };
+  const resumed = await c.both("workflow-resume", { id: "release-watch", wf });
+  assert.ok(resumed.preview.summary.includes("It wakes at once and runs step 2, at most $0.10, in a fresh container"), resumed.preview.summary.join("\n"));
+  assert.ok(resumed.preview.summary.some((line) => line.startsWith("Its bounds as the triggers file reads now: $0.03 of $0.50 spent, step 1 of 4")), resumed.preview.summary.join("\n"));
+  assert.equal(resumed.confirm.status, 200, resumed.confirm.text);
+  assert.deepEqual(calls.at(-1), ["release-watch", wf, "resume"]);
+  const cancelled = await c.both("workflow-cancel", { id: "release-watch", wf });
+  assert.ok(cancelled.preview.summary.includes("Its checkpoint is deleted and no later step runs; a cancel cannot be taken back"));
+  assert.equal(cancelled.confirm.status, 200, cancelled.confirm.text);
+  assert.match((await c.act("workflow-cancel", { id: "release-watch", wf })).json().summary[0], /cancelled already/);
+  assert.equal((await c.act("workflow-pause", { id: "release-watch", wf: "c".repeat(32) })).status, 404, "a workflow it does not keep");
+  assert.equal((await c.act("workflow-pause", { id: "release-watch", wf: "NOT-HEX" })).status, 400);
+  assert.equal((await c.act("workflow-pause", { id: "infra-dispatch", wf })).status, 409, "a shadow dispatcher has no workflows");
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const action of ["workflow-pause", "workflow-resume", "workflow-cancel"]) assert.equal((await c.act(action, { id: "release-watch", wf }, agent)).status, 403, action);
+  assert.equal(calls.length, 3);
 });
 
 test("artifact-pin over its route: the file found where its page would find it, the pin written with who pinned it; already pinned is no change; a ninth, a name not kept and a run not known are refused (#1192)", async () => {

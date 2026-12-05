@@ -1046,6 +1046,15 @@ IWHANG
 				[ "$dk_code" = 0 ] && echo "$dk_out" | grep -q '^desk capability holds$' \
 					|| fail "the image declares 'desk' but its offline desk proof failed (exit $dk_code): $dk_out"
 				;;
+			dispatcherWorkflow)
+				# Issue #789. The claim is that a workflow dispatcher's step offers dispatcher_wait, armed only from the host's
+				# reviewed waits on /job beside the read-only marker: it holds a call to those waits, writes the accepted call as
+				# the wait file, ends the run, and its sha256 rides the signed exit line. Proved offline with the baked modules.
+				dw_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/dispatcher-wait-smoke.mjs 2>&1) && dw_code=0 || dw_code=$?
+				[ "$dw_code" = 0 ] && echo "$dw_out" | grep -q '^dispatcher workflow capability holds$' \
+					|| fail "the image declares 'dispatcherWorkflow' but its offline dispatcher_wait proof failed (exit $dw_code): $dw_out"
+				;;
 			subscriptionRoles)
 				# Issue #946. The claim is that a subscription job's role child runs inside the runner, on the runtime the runner
 				# admitted and sealed, so the parent's subagent call is answered and the job goes on. Proved offline, twice. First the
