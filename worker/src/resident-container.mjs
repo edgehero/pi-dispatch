@@ -143,7 +143,7 @@ function checkedHostPath(field, path, { optional = false } = {}) {
  * session (a connection with no paid extra usage), as `PI_SUBSCRIPTION_ALLOWANCE_MICROS`: the runner bounds those calls by
  * it as the cap bounds paid ones.
  */
-export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [], fleetChat = false, subscriptions = [], allowanceMicros = null }) {
+export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, maxCostMicros = 0, egressEnv = {}, user = null, models = null, sessionModel = null, keys = {}, keyless = false, forgeToken = null, secretFileNames = [], fleetChat = false, subscriptions = [], allowanceMicros = null, questions = false }) {
 	if (residentNameProblem(name) !== null) throw new TypeError("residentEnv: not a resident name");
 	if (typeof command !== "string" || !command.startsWith("/") || command.length < 2) throw new TypeError("residentEnv: command is the entry's /name args");
 	if (!Number.isSafeInteger(segmentEndMs) || segmentEndMs <= 0) throw new TypeError("residentEnv: segmentEndMs is an epoch in milliseconds");
@@ -199,6 +199,9 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 		// Issue #1191: the fleet chat keeps its stdin open after the key, as frame 1 of the frame channel its messages follow.
 		PI_EXIT_AUTH: fleetChat ? "stdin-frames" : "stdin",
 		...(fleetChat ? { PI_FLEET_CHAT: "1" } : {}),
+		// Issue #1193: whether its page may ask questions (`pages.questions`), so a starter's desk asks only where the worker
+		// takes a question block; its /inbox is mounted for its pins either way.
+		...(questions ? { PI_RESIDENT_QUESTIONS: "1" } : {}),
 		// The name a runner log line and the exit line carry, as a job's carry its container's.
 		PI_JOB_ID: residentContainerName(name),
 		// The job's narrowing, for the job's reason: nothing in a resident installs a package at run time.
@@ -535,7 +538,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 		// Issue #1218: a subscription session's snapshots, its drop folder (the writer's own folder, mounted the same way) and
 		// its adapter's staged folder, each read-only.
 		const snapshots = Array.isArray(subscription?.snapshots) ? subscription.snapshots : [];
-		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames, fleetChat: entry.console === true, subscriptions: snapshots, allowanceMicros: subscription?.allowanceMicros ?? null });
+		const env = residentEnv({ name: entry.name, command: entry.command, heartbeat: entry.heartbeat, segmentEndMs, maxTurns, maxCostMicros, egressEnv, user, models: entry.models ?? null, sessionModel, keys, keyless, forgeToken, secretFileNames, fleetChat: entry.console === true, subscriptions: snapshots, allowanceMicros: subscription?.allowanceMicros ?? null, questions: entry.pages?.questions === true });
 		const args = buildResidentRunArgs({
 			bin,
 			name: entry.name,

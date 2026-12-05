@@ -22,6 +22,8 @@ import { fileURLToPath } from "node:url";
 const SCOPE = "@earendil-works/";
 /** One documented command per file; the bump uses the same sites and version capture. */
 export const PI_DOC_SITES = Object.freeze(["README.md", "docs/console.md"]);
+/** The scope's packages released at their own versions, which their pi dependent pins exactly (issue #1193). */
+export const PI_OWN_VERSIONED = Object.freeze(["@earendil-works/pi-images"]);
 export const PI_DOC_VERSION_RE = /@earendil-works\/pi-coding-agent@([^\s`]+)/;
 
 /** The problems with these files' pi pins, as sentences; empty when every pin agrees. */
@@ -38,6 +40,10 @@ export function piPinProblems({ root, lock, runner, worker, admin, adminIndex, d
 	// The runner imports runToolCall from pi-agent-core itself (issue #645, src/recover.mjs), because pi-coding-agent does
 	// not re-export it; the runner's copy must be the one pi-coding-agent loads, whose hooks and tools it is handed.
 	want("image/runner/package.json's @earendil-works/pi-agent-core", runner?.dependencies?.[`${SCOPE}pi-agent-core`]);
+	// Issue #1193: a starter's desk runs on pi-durable (src/desk.mjs), whose releases move with pi's and pin pi-ai exactly,
+	// and imports chord's context from it: both at the pin, so the pi-ai pi-durable calls is the runner's own.
+	want("image/runner/package.json's @earendil-works/pi-durable", runner?.dependencies?.[`${SCOPE}pi-durable`]);
+	want("image/runner/package.json's @earendil-works/chord", runner?.dependencies?.[`${SCOPE}chord`]);
 	want("worker/package.json's @earendil-works/pi-ai", worker?.dependencies?.[`${SCOPE}pi-ai`]);
 	// The terminal chat draws with pi-tui (issue #647, chat-view.mjs), the renderer pi itself uses: one copy at the pin,
 	// so the screen it draws and the escapes it can emit are the ones the pinned pi was checked against.
@@ -52,16 +58,19 @@ export function piPinProblems({ root, lock, runner, worker, admin, adminIndex, d
 	}
 	const overrides = root?.overrides ?? {};
 	const locked = new Map();
+	// A package of the scope that a pi package depends on at its own version, pinned exactly by that dependent: not pi's
+	// release, so not held to the pin (issue #1193: pi-durable pins pi-images 0.1.1).
+	const ownVersioned = (name) => PI_OWN_VERSIONED.includes(name);
 	for (const [path, entry] of Object.entries(lock?.packages ?? {})) {
 		const at = path.lastIndexOf(`node_modules/${SCOPE}`);
 		if (at < 0) continue;
 		const name = path.slice(at + "node_modules/".length);
-		if (name.split("/").length !== 2) continue;
+		if (name.split("/").length !== 2 || ownVersioned(name)) continue;
 		locked.set(path, { name, version: entry?.version });
 	}
 	if (locked.size === 0) problems.push("package-lock.json holds no pi package at all");
 	for (const [path, { name, version }] of locked) want(`package-lock.json's ${path}`, version);
-	const named = new Set([...[...locked.values()].map(({ name }) => name), ...Object.keys(overrides).filter((name) => name.startsWith(SCOPE))]);
+	const named = new Set([...[...locked.values()].map(({ name }) => name), ...Object.keys(overrides).filter((name) => name.startsWith(SCOPE) && !ownVersioned(name))]);
 	for (const name of named) want(`package.json's overrides["${name}"]`, overrides[name]);
 	return problems;
 }

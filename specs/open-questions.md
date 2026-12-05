@@ -2905,6 +2905,7 @@ adversarial passes did.
   build (2026-11-30) is LANDED too, so the rows on the key, the forged line, a writer's token and subscriptions are about
   built code, and its own rows below say what it measured and what it did not. Each row is a residual the resident
   design (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`) accepts or leaves open.
+- **A starter's desk (2026-12-05, #1193)**: its pi-durable turn is metered by the runner's own runtime (`DES-DESK-RESIDENT`); the residual is pi-durable itself, experimental and moving with pi, held by the desk smoke and the pinned test, and a provider reached by `getProvider()` outside `Models`, which pi-durable does not do in 1.8.0 (measured: `streamSimple` alone).
 - **Question**: which of these does a later decision close, and which does the deployment accept?
   - **Residue within one population.** A resident keeps state in `/state` across restarts and days, so what one issue
     author's text left there is the next author's starting condition, inside the one population its entry's `reads`
@@ -3036,6 +3037,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, the desk) | **`OQ-062` AMENDED**, NEW bullet "A starter's desk": the residual of pi-durable itself. |
 | 2026-12-05 (#834, merging for real) | **`OQ-057` REWORDED**: "stays unchanged regardless" now says what still holds after #834's exception: dispatchers get no merge power, and no dispatcher can write or widen a merge grant. Its question is otherwise unchanged. |
 | 2026-12-04 (#1097) | `OQ-055`, `OQ-056` and `OQ-057` UNCHANGED, checked against the shadow-mode build: a dispatcher's only input is its file's watch rules (other inputs still wait for `OQ-055`), each decision is a fresh container and nothing is resident (`OQ-056`), and nothing is proposed or applied (`OQ-057`). |
 | 2026-11-25 (#1094, pi 1.6.1) | `OQ-055`, `OQ-056` and `OQ-057` UNCHANGED, checked against pi 1.6.1's decision models (GitHub Copilot's Luna Decisions, Radius's `pi-decision` models, a provider `responseId` on every answer): none adds an input adapter, a reason to keep a decision or LLM container alive, or an authority. A dispatcher, when built, still makes one fresh decision container per admitted event, and the resident Jev container stays rejected until `OQ-056` is decided in its own issue. |

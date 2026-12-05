@@ -41,6 +41,7 @@ import { buildLoadedResourceLoader, buildRoleChildResourceLoader, GLOBAL_PI_DIR,
 import { createSkillsUsed } from "./src/skills-used.mjs";
 import { createResidentPins } from "./src/resident-pins.mjs";
 import { createFleetChatCommand, FLEET_CHAT_COMMAND, FLEET_CHAT_ENV, FLEET_CHAT_STATE_DIR, readFleetChatMode } from "./src/fleet-chat.mjs";
+import { createDeskCommand } from "./src/desk.mjs";
 import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
 import { createMergeVerdict, readMergeReview } from "./src/merge-verdict.mjs";
@@ -691,7 +692,19 @@ async function main() {
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? [])];
+	// Issue #1193: a starter's desk, built in for every other resident: its pi-durable turn on this runtime, which the
+	// command checks the process meter covers before it opens anything, so its calls meet the cap, the guard and the list.
+	const desk = resident !== null && !fleetChatMode
+		? createDeskCommand({
+				modelRuntime,
+				meter: usageMeter,
+				model: cfg.provider !== null ? `${cfg.provider}/${cfg.model}` : undefined,
+				questions: resident.questions === true,
+				beatPath: resident.heartbeat,
+				log,
+			})
+		: null;
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
 	if (answerTools && !await answerTools.initialize()) {

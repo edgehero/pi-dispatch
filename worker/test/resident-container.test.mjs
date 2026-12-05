@@ -350,6 +350,8 @@ test("the fleet chat's container: stdin-frames and PI_FLEET_CHAT in its env, its
 	const chatEnv = env({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], sessionModel: { provider: "anthropic", model: "claude-sonnet-5-5" }, keys: { ANTHROPIC_API_KEY: "sk-test" }, maxCostMicros: 3_000_000, fleetChat: true });
 	assert.deepEqual([chatEnv.PI_EXIT_AUTH, chatEnv.PI_FLEET_CHAT, chatEnv.PI_COMMAND], ["stdin-frames", "1", "fleet-chat"]);
 	assert.equal(env().PI_FLEET_CHAT, undefined, "only the fleet chat's");
+	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, questions: true }).PI_RESIDENT_QUESTIONS, "1", "a page that may ask (#1193)");
+	assert.equal(env().PI_RESIDENT_QUESTIONS, undefined);
 	assert.throws(() => env({ fleetChat: true }), /fleetChat is a model side running \/fleet-chat/);
 	assert.throws(() => env({ command: "/fleet-chat", fleetChat: true }), /fleetChat is a model side/, "no models, no fleet chat");
 	const dir = tempDir("resident-chat-");

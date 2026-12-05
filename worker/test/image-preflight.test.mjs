@@ -621,12 +621,18 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	// A job never carries `resident`, so an image without the token runs every job as before, a command job included.
 	const old = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(base.join(","))) });
 	for (const job of [{ kind: "github" }, { kind: "local", command: "serve" }, { kind: "github", forge: { profile: "p" } }]) assert.equal((await old(job)).ok, true, JSON.stringify(job));
-	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the fleet chat, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
+	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the fleet chat, `desk` for a starter's desk, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
 	// Issue #1218: a model side on a subscription (the worker's own `subscribed`) needs the runner that reads its lease.
 	const subscribed = { image: "lab-resident@sha256:abc", resident: { name: "fleet-chat", side: "model", models: ["anthropic/claude-sonnet-5-5"], subscribed: true } };
 	const noSub = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "credentialRefresh"].join(","))) });
 	assert.deepEqual(await noSub(subscribed), { residentUnsupported: "lab-resident@sha256:abc", declared: [...base, "resident", "exitAuth", "credentialRefresh"] });
 	const withSub = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "credentialRefresh", "subscriptionLease", "residentSubscription"].join(","))) });
 	assert.equal((await withSub(subscribed)).ok, true);
+	// Issue #1193: a starter's desk needs the runner that hosts /desk.
+	const deskJob = { image: "lab-resident@sha256:abc", resident: { name: "dev-team-triage", side: "model", command: "/desk triage-board", models: ["anthropic/claude-haiku-5-5"] } };
+	const noDesk = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth"].join(","))) });
+	assert.deepEqual(await noDesk(deskJob), { residentUnsupported: "lab-resident@sha256:abc", declared: [...base, "resident", "exitAuth"] });
+	const withDesk = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "desk"].join(","))) });
+	assert.equal((await withDesk(deskJob)).ok, true);
 	assert.equal((await noSub({ ...subscribed, resident: { ...subscribed.resident, subscribed: undefined } })).ok, true, "a resident on a key needs none of it");
 });

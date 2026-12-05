@@ -1037,6 +1037,15 @@ IWHANG
 				[ "$rs_code" = 0 ] && echo "$rs_out" | grep -q '^resident subscription capability holds$' \
 					|| fail "the image declares 'residentSubscription' but its resident subscription proof failed (exit $rs_code): $rs_out"
 				;;
+			desk)
+				# Issue #1193. The claim is that the runner hosts a starter's desk, the built-in /desk command: its turn made by
+				# pi-durable over SQLite on the runner's own runtime, so every call is metered and priced, a cap of 0 refuses it
+				# before a request, and a model off the entry's list is refused. Proved offline with a loopback stand-in.
+				dk_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/desk-smoke.mjs 2>&1) && dk_code=0 || dk_code=$?
+				[ "$dk_code" = 0 ] && echo "$dk_out" | grep -q '^desk capability holds$' \
+					|| fail "the image declares 'desk' but its offline desk proof failed (exit $dk_code): $dk_out"
+				;;
 			subscriptionRoles)
 				# Issue #946. The claim is that a subscription job's role child runs inside the runner, on the runtime the runner
 				# admitted and sealed, so the parent's subagent call is answered and the job goes on. Proved offline, twice. First the
