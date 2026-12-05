@@ -1143,7 +1143,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   GitHub repository (`run.kind: "github"`, `run.repository: "owner/name"`, `run.flow`, `run.task`). Each tick then
   emits a forge job marked `cron: true`, with no issue or pull request, through the same processor as every forge job:
   a token scoped to that repository, the default branch's protection checked before any clone or spend, the ordinary
-  budget gates. Its prompt is the file's task, never event text, and its work goes on `pi/cron-<on.id>`, one branch and
+  budget gates. Its prompt is the file's task, never event text, and its work goes on `pi/issue-cron-<on.id>`, one branch and
   one pull request however often it runs. Alone, a host runs it; on a fleet it must name `run.worker`, or every host
   would run each tick. Given such a trigger, when it ticks, then the job is minted for that repository and refused
   `unprotected-branch` before any clone on an unprotected default branch. Given a fleet entry without `run.worker`,
@@ -11014,7 +11014,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
-| 2026-12-05 (#834, cron runs on a repository) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron trigger may name a GitHub repository; its tick emits a forge job marked `cron: true` on `pi/cron-<id>`, its prompt the file's task, placed by `run.worker` on a fleet; the console does not fire or re-run one. LANDED for GitHub. |
+| 2026-12-05 (#834, cron runs on a repository) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron trigger may name a GitHub repository; its tick emits a forge job marked `cron: true` on `pi/issue-cron-<id>`, its prompt the file's task, placed by `run.worker` on a fleet; the console does not fire or re-run one. LANDED for GitHub. |
 | 2026-12-04 (#1191, the dock) | **`REQ-FLEET-CHAT` AMENDED**, its status: the chat docked on every page and over it landed. |
 | 2026-12-04 (#1191, the chat page) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the page landed. |
 | 2026-12-04 (#1191, the console's chat API) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the console's chat API landed (the fleet chat's own sign-in and routes, a person's message and its streamed answer, conversations per person, the marks and the outside-text rule on every tool call). |

@@ -149,7 +149,10 @@ function targetOf(value) {
 		const colon = value.repo.indexOf(":");
 		const forge = colon > 0 ? value.repo.slice(0, colon) : null;
 		const number = Number.isSafeInteger(value.number) && value.number > 0 ? value.number : null;
-		return own(FORGE_KINDS, forge) && REPO_RE.test(value.repo.slice(colon + 1)) && own(TARGET_TYPES, value.type) && number !== null ? { repo: value.repo, type: value.type, number } : null;
+		if (!own(FORGE_KINDS, forge) || !REPO_RE.test(value.repo.slice(colon + 1))) return null;
+		// Issue #834: a cron run on a repository has no item, so its target is the repository alone.
+		if (value.type === undefined && value.number === undefined) return { repo: value.repo };
+		return own(TARGET_TYPES, value.type) && number !== null ? { repo: value.repo, type: value.type, number } : null;
 	}
 	if (typeof value.folder === "string") return value.folder.startsWith("/") && value.folder.length <= 4096 && !/[\x00-\x1f\x7f]/.test(value.folder) ? { folder: value.folder } : null;
 	return null;
@@ -227,7 +230,7 @@ export function lifecycleJobFields(data) {
 		if (Number.isSafeInteger(index) && index >= 0) trigger = index;
 		else if (typeof d.trigger?.id === "string" && TRIGGER_ID_RE.test(d.trigger.id)) trigger = d.trigger.id;
 		else if (typeof d.watch?.ruleId === "string" && TRIGGER_ID_RE.test(d.watch.ruleId)) trigger = d.watch.ruleId;
-		if (isForgeKind(d.kind) && typeof d.repo === "string") target = targetOf({ repo: `${d.kind}:${d.repo}`, type: d.target?.type, number: d.target?.number });
+		if (isForgeKind(d.kind) && typeof d.repo === "string") target = d.cron === true ? targetOf({ repo: `${d.kind}:${d.repo}` }) : d.target ? targetOf({ repo: `${d.kind}:${d.repo}`, type: d.target.type, number: d.target.number }) : null;
 		else if (d.kind === "local" && typeof d.folder === "string") target = targetOf({ folder: d.folder });
 		recoveryOf = FIELD_RULES.recoveryOf(d.recoveryOf);
 	} catch {

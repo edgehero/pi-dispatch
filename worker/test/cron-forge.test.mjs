@@ -13,7 +13,7 @@ import { parseTriggers, triggersFileVersionFor } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #834: a cron trigger may name a GitHub repository instead of a folder. Its job is a forge job marked `cron: true`,
-// with no issue or pull request and no event text: its task is the reviewed file's, and it works on pi/cron-<id>.
+// with no issue or pull request and no event text: its task is the reviewed file's, and it works on pi/issue-cron-<id>.
 
 const ENTRY = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "Fix broken links in docs/." } };
 const fileOf = (triggers, version = 17) => JSON.stringify({ version, triggers });
@@ -64,7 +64,7 @@ test("the repository must be a GitHub owner/name", () => {
 
 test("the trigger id must make a whole branch name: no dot, 1 to 64 characters", () => {
 	for (const id of ["a.b", "a..b", "x.lock", "-a", "a-", "a".repeat(65)]) {
-		assert.throws(() => parse({ ...ENTRY, on: { ...ENTRY.on, id } }), (e) => isConfigError(e) && e.message.includes("pi/cron-<on.id>"), id);
+		assert.throws(() => parse({ ...ENTRY, on: { ...ENTRY.on, id } }), (e) => isConfigError(e) && e.message.includes("pi/issue-cron-<on.id>"), id);
 	}
 	assert.equal(parse({ ...ENTRY, on: { ...ENTRY.on, id: "a".repeat(64) } })[0].on.id, "a".repeat(64));
 	// A local cron trigger keeps its wider id rule.
@@ -115,10 +115,10 @@ test("placement: alone it runs here; on a fleet only the worker it names schedul
 	assert.equal(read({ ...ENTRY, run: { ...ENTRY.run, worker: "a" } })[0].data.repo, "acme/web");
 });
 
-test("the prompt names pi/cron-<id>, carries the task as the operator's, and keeps the never-merge rule", () => {
+test("the prompt names pi/issue-cron-<id>, carries the task as the operator's, and keeps the never-merge rule", () => {
 	const prompt = buildGithubPrompt({ flow: "tidy-docs", schedule: { id: "docs", task: "Fix broken links in docs/." } });
-	assert.match(prompt, /branch named exactly `pi\/cron-docs`/);
-	assert.match(prompt, /git push --force-with-lease` to `pi\/cron-docs` only/);
+	assert.match(prompt, /branch named exactly `pi\/issue-cron-docs`/);
+	assert.match(prompt, /git push --force-with-lease` to `pi\/issue-cron-docs` only/);
 	assert.match(prompt, /Your operator's task for this schedule:\n\nFix broken links in docs\/\.\n/);
 	assert.match(prompt, /Never merge, and never touch the default or any protected branch/);
 	assert.match(prompt, /even if the task asks you to merge/);
@@ -130,7 +130,7 @@ test("the prompt names pi/cron-<id>, carries the task as the operator's, and kee
 });
 
 test("scheduleBranch holds the id to a whole branch name", () => {
-	assert.equal(scheduleBranch("docs"), "pi/cron-docs");
+	assert.equal(scheduleBranch("docs"), "pi/issue-cron-docs");
 	for (const id of ["a.b", "", "a/b", "-x", undefined, 7]) assert.throws(() => scheduleBranch(id), isConfigError, String(id));
 });
 
@@ -163,7 +163,7 @@ test("prepare writes the schedule prompt and an event.json of the repository and
 		materialize: async () => ({ written: [], skipped: 0 }),
 	});
 	assert.equal(out.sha, "a".repeat(40));
-	assert.match(readFileSync(join(jobDir, "prompt.md"), "utf8"), /pi\/cron-docs/);
+	assert.match(readFileSync(join(jobDir, "prompt.md"), "utf8"), /pi\/issue-cron-docs/);
 	assert.deepEqual(JSON.parse(readFileSync(join(jobDir, "event.json"), "utf8")), { event: "schedule", repository: { full_name: "acme/web" }, schedule: { id: "docs", pattern: "0 3 * * *" } });
 });
 
@@ -209,4 +209,22 @@ test("its comments go to stdout: there is no issue or pull request to post on", 
 	const forge = { host: {} };
 	assert.equal(commentForgeOf(cronJob, () => forge), null);
 	assert.equal(commentForgeOf({ kind: "github", repo: "acme/web", target: { type: "issue", number: 7 } }, () => forge), forge);
+});
+
+test("its lifecycle lines name its repository as their target, so a resident that reads the repository sees them", async () => {
+	const { lifecycleJobFields } = await import("../src/lifecycle-feed.mjs");
+	const { residentReadsLine } = await import("../src/resident-feed-filter.mjs");
+	const fields = lifecycleJobFields(cronJob);
+	assert.deepEqual(fields.target, { repo: "github:acme/web" });
+	assert.equal(fields.trigger, "docs");
+	assert.deepEqual(lifecycleJobFields({ kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, trigger: { matched: { index: 2 } } }).target, { repo: "github:acme/web", type: "issue", number: 7 });
+	assert.equal(lifecycleJobFields({ kind: "github", repo: "acme/web", trigger: { matched: { index: 2 } } }).target, null, "a webhook job with no item is no target, as before");
+	assert.equal(residentReadsLine({ target: fields.target }, { repos: ["github:acme/web"] }), true);
+});
+
+test("a repository name GitHub cannot have is refused", () => {
+	for (const repository of ["acme/web.git", "acme-/web", "-acme/web", "ac--me/web", "a".repeat(40) + "/web"]) {
+		assert.throws(() => parse({ ...ENTRY, run: { ...ENTRY.run, repository } }), (e) => isConfigError(e) && e.message.includes("owner/name"), repository);
+	}
+	assert.equal(parse({ ...ENTRY, run: { ...ENTRY.run, repository: "a-c-m-e/web.github.io" } })[0].run.repository, "a-c-m-e/web.github.io");
 });

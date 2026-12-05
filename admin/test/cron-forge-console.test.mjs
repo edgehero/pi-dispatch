@@ -6,6 +6,7 @@ import { normalizeTriggerForDisplay } from "../src/read-model.mjs";
 import { triggerListOf } from "../src/trigger-list.mjs";
 import { planTriggerFire } from "../src/trigger-fire.mjs";
 import { rerunRefusalOf } from "../src/job-actions.mjs";
+import { recordMatchesTrigger } from "../src/trigger-match.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #834: a cron trigger on a GitHub repository, as the console shows it. It names its forge and repository, its
@@ -47,4 +48,30 @@ test("Re-run refuses one of its runs, whether or not its data is still held", ()
 	}
 	// A folder cron run keeps its console re-run.
 	assert.equal(rerunRefusalOf({ jobId: "repeat:tidy:1764900000000", kind: "local", outcome: "completed" }, NOW, { kind: "local", folder: "/p", flow: "f", trigger: { id: "tidy" } }), null);
+});
+
+test("its runs count as its trigger's runs, and a folder run of the same id does not", () => {
+	const shown = { index: 0, ...normalizeTriggerForDisplay(ENTRY) };
+	assert.equal(recordMatchesTrigger({ jobId: "repeat:docs:1764900000000", kind: "github", target: "acme/web" }, shown), true);
+	assert.equal(recordMatchesTrigger({ jobId: "manual:docs:1764900000000", kind: "github", target: "acme/web" }, shown), true);
+	assert.equal(recordMatchesTrigger({ jobId: "repeat:docs:1764900000000", kind: "local", target: "local:site" }, shown), false);
+	const local = { index: 0, ...normalizeTriggerForDisplay({ on: ENTRY.on, run: { kind: "local", folder: "/p", flow: "f", task: "t" } }) };
+	assert.equal(recordMatchesTrigger({ jobId: "repeat:docs:1764900000000", kind: "local", target: "local:p" }, local), true);
+	assert.equal(recordMatchesTrigger({ jobId: "repeat:docs:1764900000000", kind: "github", target: "acme/web" }, local), false);
+});
+
+test("its project's secret bundle is the one its repository is in, as the worker finds it", async () => {
+	const { secretBundlesView, triggerBundleOf } = await import("../src/read-model.mjs");
+	const triggers = { triggers: [{ index: 0, ...normalizeTriggerForDisplay(ENTRY) }], secretBundles: [{ id: "web", project: "web", profile: "op-web", forkReviews: false, endpoints: [] }] };
+	const projects = { projects: [{ id: "web", members: ["github:acme/web"] }] };
+	const v = secretBundlesView({ triggers, settings: { overlay: { secretBundles: { "op-web": { path: "/opt/r/web.sh", format: "dotenv" } } } }, env: {}, projects, runs: [], fs: { realpathSync: (p) => p } });
+	assert.deepEqual(triggerBundleOf({ index: 0 }, v), { id: "web", optedOut: false });
+});
+
+test("Updates never offers it as a canary: Fire now, which a canary goes through, refuses it", async () => {
+	const { readUpdates } = await import("../src/updates-view.mjs");
+	const redis = { get: async () => null, mget: async (...keys) => keys.map(() => null), hgetall: async () => ({}), smembers: async () => [], zrange: async () => [], scan: async () => ["0", []], keys: async () => [] };
+	const local = { on: { type: "cron", id: "tidy", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/p", flow: "f", task: "t" } };
+	const read = await readUpdates({ redis, staged: { packages: [] }, triggersDocument: { triggers: [ENTRY, local] } });
+	assert.deepEqual(read.triggers.map((t) => t.id), ["tidy"]);
 });

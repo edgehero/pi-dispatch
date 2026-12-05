@@ -2077,7 +2077,7 @@ refactor apart.
   one file per concern — trigger context lives here, never merged into the prompt file.
   - AMENDED 2026-12-05 (#834): a **cron run on a repository** gets `{ event: "schedule", repository: { full_name },
     schedule: { id, pattern } }` and nothing else: it has no delivery, issue, sender or match. Its `prompt.md` is the
-    schedule envelope (`buildSchedulePrompt`): the branch `pi/cron-<id>`, the check-first pull request, the file's
+    schedule envelope (`buildSchedulePrompt`): the branch `pi/issue-cron-<id>`, the check-first pull request, the file's
     task as the operator's, the never-merge paragraph last before the skill, and no data region.
   - A **github** job gets the webhook payload subset — an `issue` OR a `pull_request` body per the target
     discriminator (`INT-WEBHOOK-PAYLOAD-SUBSET`) — plus four additions. `comment: { body,
@@ -9752,8 +9752,8 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
   subsets; `target` is `{ repo, type, number }` for a forge item (the
   repository forge-qualified, `github:acme/web`, as `reads.repos` names it, and `type` the job data's `issue` or
   `pull_request`, so a GitLab issue and merge request, or an Azure work item and pull request, of one number never look
-  alike, as the run record's separator keeps them apart), `{ folder }` for a local job, or null when the job has
-  neither. A recovery's lines (`<runId>.r<n>`) carry `recoveryOf`, the run it continues (the job id rule), so a reader
+  alike, as the run record's separator keeps them apart), `{ repo }` alone for a cron run on a repository (issue #834,
+  which has no item), `{ folder }` for a local job, or null when the job has neither. A recovery's lines (`<runId>.r<n>`) carry `recoveryOf`, the run it continues (the job id rule), so a reader
   joins them to that run's; every other job's `recoveryOf` is null. So each line can be judged on its own, with no other
   line and no read of Valkey, which is what lets a resident's copy be filtered line by line. **CORRECTED 2026-11-29
   (#1136)**: a `deduplicated` line's `trigger` and `target` are the folded delivery's own; it said they are "the
@@ -16816,6 +16816,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `canary` | run | the operator model experiment holds the exclusive admission lease |
   | `host-slot` | slot | this host's job slots across its queues, on a host without a host budget |
   | `scope-folder`, `scope-repo` | slot | a folder's or a repository's concurrent limit, in process or the fleet lease |
+  | `schedule-busy` | slot | a cron run on a repository waits for the previous run of its own schedule, in process (issue #834) |
   | `chained` | run | the same slot, for a job with a `parentJobId`; `holder` is that parent |
   | `scope-project` | slot | a project row's concurrent limit |
   | `endpoint` | slot | every slot of a model endpoint; `endpoint` is its id |
@@ -18384,7 +18385,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
-| 2026-12-05 (#834, cron runs on a repository) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron entry on a GitHub repository, its fields, its refusals, its id rule, the version 17 stamp and the job's `cron` field at 16; the matrix line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: its `event.json` and prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: its `target` is the repository. |
+| 2026-12-05 (#834, cron runs on a repository) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron entry on a GitHub repository, its fields, its refusals, its id rule, the version 17 stamp and the job's `cron` field at 16; the matrix line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: its `event.json` and prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: its `target` is the repository. **`INT-DEFER-REASON-KEY` AMENDED**: `schedule-busy`. The lifecycle feed's job lines name a cron run on a repository's target as the repository alone. |
 | 2026-12-04 (#1191, the dock) | **`INT-CONSOLE-CHAT-API` AMENDED**: the dock on every page (the top bar's button and the aside, for an operator where a fleet chat is declared; its three modes; the `pd_chat_dock` cookie naming the person; the page as context), and `GET /api/chat/state`. |
 | 2026-12-04 (#1191, the chat page) | **`INT-CONSOLE-CHAT-API` AMENDED**: the page (`/chat`, its four panels, its reads), the browser bundle (`/static/chat.js`, the AI SDK's chat state, zod jitless), a proposal's card asking the preview as `chat=<conv>`, and `POST /api/chat/note`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `asked` is `fleet-chat:<conv>` on a confirm a card asked for. |
 | 2026-12-04 (#1191, the console's chat API) | **NEW `INT-CONSOLE-CHAT-API`**: the fleet chat's two routes and the person's four, each its own role; the fleet chat's sign-in by its kept entry; a person's message held back when key-shaped, refused with a state while the fleet chat does not run, and answered as the AI SDK UI message stream from `chat:out:<turn>` with a stream slot and the session judged on each look; conversations per person in `chat:convs:`, `chat:meta:`, `chat:msgs:`; a tool call judged by the marks and the outside-text rule. **`INT-FLEET-CHAT-RELAY` AMENDED**: LANDED, the console's side with it. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the `fleet-chat` role signs in. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `for` on a `write` row the fleet chat made alone, after `asked`; an older verifier reads past it. |

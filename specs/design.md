@@ -1681,7 +1681,7 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   issue, a lineage, a folder or a second prompt is refused by name (`run.folder`, `run.github`, `run.command`,
   `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`, `run.recover`, `run.replicas`, `run.waitFor`,
   `run.instructions`, approval gates), and `run.mayMerge` stays refused on every cron entry. Its `on.id` is held to
-  what a branch name carries whole (`CRON_FORGE_ID_RE`), since its work goes on `pi/cron-<id>`. Relaxing the old
+  what a branch name carries whole (`CRON_FORGE_ID_RE`), since its work goes on `pi/issue-cron-<id>`. Relaxing the old
   refusal is the loud direction this entry describes, so a file holding one is stamped 17 and an older loader defers.
 - **There are THREE readers, and the third holds a FROZEN COPY.** This entry said "one validator, run by
   both … the two cannot drift", which was true when there were two. `admin` is the third, and it does not

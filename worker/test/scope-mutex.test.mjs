@@ -2152,3 +2152,28 @@ test("the one bound holds every gate's waits together: an endpoint wait counts t
 	assert.equal(h.lines("endpoint_busy_deferred", "e-0").length, 1, "the endpoint wait, newer, was kept");
 	assert.equal(h.seen.started, 0);
 });
+
+// Issue #834: two ticks of one repository schedule never run at once: they work on one branch. A second schedule on the
+// same repository runs beside it, as two webhook jobs on one repository do.
+test("a cron run on a repository waits for its schedule's previous run, and another schedule does not", { skip }, async () => {
+	const h = harness({ redis: withDeferRecords(fakeRedis()) });
+	const cron = (id, scheduleId) => spyJob(id, { kind: "github", repo: "acme/web", cron: true, flow: "tidy", task: "t", trigger: { id: scheduleId, pattern: "*/15 * * * *" } });
+	const first = h.processor(cron("repeat:docs:1", "docs").job, "tok", new AbortController().signal);
+	await h.untilStarted(1);
+	const second = cron("repeat:docs:2", "docs");
+	// Raced against a short timer, so a second tick that starts instead of waiting fails here rather than holding the test.
+	const started = new Promise((_, reject) => setTimeout(() => reject(new Error("the second tick started")), 2_000).unref());
+	await assert.rejects(() => Promise.race([h.processor(second.job, "tok", new AbortController().signal), started]), (e) => e.name === "DelayedError");
+	assert.deepEqual(reasonOf(h.redis, second.job), busyAt("schedule-busy"));
+	const other = h.processor(cron("repeat:links:1", "links").job, "tok", new AbortController().signal);
+	await h.untilStarted(2);
+	h.releaseNext();
+	h.releaseNext();
+	await first;
+	await other;
+	// The slot is given back with the run: the next tick runs.
+	const third = h.processor(cron("repeat:docs:3", "docs").job, "tok", new AbortController().signal);
+	await h.untilStarted(3);
+	h.releaseNext();
+	await third;
+});

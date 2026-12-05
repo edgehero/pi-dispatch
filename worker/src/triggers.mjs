@@ -692,7 +692,7 @@ function normalizeTrigger(entry, index, path, state) {
 	if (on.type === "watch") return normalizeWatch(entry, index, path, state);
 	if (on.type === "cron") {
 		// Issue #834: a cron trigger may name a repository instead of a folder, GitHub first. It still carries no webhook
-		// delivery, number, title or body: its task is the file's, and its job opens one pull request on pi/cron-<id>.
+		// delivery, number, title or body: its task is the file's, and its job opens one pull request on pi/issue-cron-<id>.
 		if (CRON_FORGE_KINDS.includes(run.kind)) return normalizeCronForge(on, run, index, path, state);
 		if (run.kind !== "local") {
 			throw configError(`${at}: a cron trigger has no webhook delivery, issue/PR number, title, or body; run.kind must be "local", or "github" with run.repository (got ${JSON.stringify(run.kind)}): ${path}`);
@@ -884,14 +884,14 @@ function cronIdentity(on, index, path, state) {
 export const CRON_FORGE_KINDS = Object.freeze(["github"]);
 
 /**
- * A cron run on a repository works on the branch `pi/cron-<on.id>`, so its id is held to what a branch name can carry
+ * A cron run on a repository works on the branch `pi/issue-cron-<on.id>`, so its id is held to what a branch name can carry
  * whole: no dot (`..`, a trailing `.` and `.lock` are refused by git), 1 to 64 characters, letters, digits, dash and
  * underscore, starting and ending with a letter or digit.
  */
 export const CRON_FORGE_ID_RE = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62}[A-Za-z0-9])?$/;
 
-/** A GitHub `owner/name`: the owner's charset and length, and a name that is not `.` or `..`. */
-const GITHUB_REPOSITORY_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/;
+/** A GitHub `owner/name`: an owner of letters, digits and single inner dashes, at most 39, and a name that is not `.`, `..` or one ending `.git`. */
+const GITHUB_REPOSITORY_RE = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}\/(?!\.\.?$)(?![A-Za-z0-9._-]*\.git$)[A-Za-z0-9._-]{1,100}$/;
 
 /**
  * The `run` keys a cron run on a repository refuses by name (issue #834), each with no meaning there: a folder, the local
@@ -911,7 +911,7 @@ function normalizeCronForge(on, run, index, path, state) {
 	const { id, pattern } = cronIdentity(on, index, path, state);
 	const at = `cron trigger "${id}"`;
 	if (!CRON_FORGE_ID_RE.test(id)) {
-		throw configError(`${at}: a cron run on a repository works on the branch pi/cron-<on.id>, so on.id must be 1 to 64 letters, digits, dash or underscore, starting and ending with a letter or digit: ${path}`);
+		throw configError(`${at}: a cron run on a repository works on the branch pi/issue-cron-<on.id>, so on.id must be 1 to 64 letters, digits, dash or underscore, starting and ending with a letter or digit: ${path}`);
 	}
 	for (const key of CRON_FORGE_REFUSED) {
 		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on a cron run on a repository: ${path}`);
