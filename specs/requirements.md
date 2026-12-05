@@ -11089,6 +11089,11 @@ instead of drifting.
 
 ## REQ-FLEET-CHAT
 
+- **Setting up (LANDED 2026-12-05, #1193)**: it leads a setup in three questions and proposes the starters as one card;
+  its tools `dispatch_starters`, `dispatch_models`, `dispatch_starter_apply`, `dispatch_starter_undo` and
+  `dispatch_resident_add`, `_edit` and `_delete` (chat-only: no pi tool) take bounded lists and objects (four levels, 64
+  keys, 16 items, 512 characters), and every write is a proposal the person confirms. A role it needs mapped is the
+  person's, on Models.
 - **A subscription as its model login (LANDED 2026-12-05, #1218)**, widened by the owner's 5 Dec decisions to every
   model-side resident (a starter's desk too), so a person who holds only a ChatGPT or Claude subscription can run the fleet
   chat: a provider its worker binds to a subscription connection runs on that connection's leased snapshot, renewed all
@@ -11149,6 +11154,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, the chat's setup tools) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "Setting up": the three questions, the starters and models reads, the proposals, the bounded inputs. **Code evidence**: admin/src/chat-service.mjs -> CHAT_TOOLS, chatStartersOf, inputRefusal, FLEET_CHAT_INSTRUCTIONS; admin/src/held-models.mjs -> readHeldModels; admin/src/console/cli.mjs (the chat's starters and models). |
 | 2026-12-05 (#1193, setup's way in) | **`REQ-STARTERS` AMENDED**, its status: `/setup`'s Setting up panel, by step. **Code evidence**: admin/src/console/panels/setup.mjs -> setupWay, setupPhase, SETUP_WAY_WORDS; admin/src/console/pages.mjs (setup reads starters and the fleet chat). |
 | 2026-12-05 (#1193, the Starters pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "Starters": `/starters` and `/starters/starter`. **`REQ-STARTERS` AMENDED**, its status. **Code evidence**: admin/src/console/panels/starters.mjs -> STARTERS_PANELS, STARTER_PANELS, readmeHtml; admin/src/console/pages.mjs (the two pages, their read); admin/src/starter-apply.mjs -> starterGalleryView; admin/src/console/script.mjs (the starter form). |
 | 2026-12-05 (#1193, starters) | **NEW `REQ-STARTERS`**: the nine, the closed lists, a person's Confirm, the fleet chat's card for a built-in one only, the preview's refusals, the take-back and the Undo. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "Starters". **Code evidence**: worker/src/starter-format.mjs -> validateStarter, resolveStarter, readStarterFolder, starterFromFiles, builtinStarters; worker/starters/; admin/src/starter-apply.mjs -> createStarterActions, starterProposalRefusal; admin/src/starter-sources.mjs -> parseStarterSource, fetchGithubStarter, starterFilesFromTar; admin/src/console/actions.mjs -> starterActions. |
