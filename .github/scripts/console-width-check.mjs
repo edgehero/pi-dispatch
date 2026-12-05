@@ -284,8 +284,9 @@ export const NAV_MS = 20_000;
 /** The longest any other DevTools call may take. */
 const STEP_MS = 20_000;
 /** The longest the whole run may take; the workflow step's own `timeout-minutes` is the backstop above this. */
-// Five Spend routes and their exceptional states expand both the CSP sweep and the shell matrix.
-export const RUN_MS = 20 * 60_000;
+// Five Spend routes and their exceptional states expand both the CSP sweep and the shell matrix. Twenty-four minutes
+// since issue #1193: main's run on 2026-12-04 took 17.5 of the earlier 20, and the starters pages and setup phases add more.
+export const RUN_MS = 24 * 60_000;
 /**
  * Separate processes and origins let their frame waits overlap without sharing focus, streams or request ownership.
  * Three since issue #966 (two before): the same runs, dealt over one more browser, inside the same deadline. Nothing

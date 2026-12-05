@@ -147,9 +147,9 @@ Two consequences worth internalising before you design anything:
 - **A test that touches retention, a TTL or a window takes an injected clock, always.** A fixed instant
   in the test beside a subject built on the default `Date.now` is a fuse: it passes until the wall clock
   drifts past that subject's own window, then fails in CI on a tree nobody touched (issue #284 blocked
-  every merge that way, from a file that had carried the fuse since the day it was written). Two guards
-  run in `contract-tests`: `.github/scripts/dated-fixture-check.mjs` flags the pairing in a second, and
-  the suite is re-run with `Date` shifted 399 days forward, which is the oracle. They catch different
+  every merge that way, from a file that had carried the fuse since the day it was written). Two guards:
+  `.github/scripts/dated-fixture-check.mjs` flags the pairing in a second in `contract-tests`, and the
+  image job re-runs the suite with `Date` shifted 399 days forward, which is the oracle. They catch different
   things on purpose and neither subsumes the other. Pass `now`; never move the fixture date forward.
 - **A test directory comes from the workspace helper, always** (issue #351):
   `import { tempDir } from "./helpers/temp-dir.mjs"`, which removes every directory the file made in an

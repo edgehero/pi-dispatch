@@ -516,35 +516,6 @@ jobs:
           VALKEY_TEST_URL: "redis://127.0.0.1:6379"
         run: node .github/scripts/test-count-check.mjs
 
-      # Issue #293. A test that judges a fixed fixture against an un-injected clock passes until the wall
-      # clock drifts past that subject's own window, then fails in CI on a tree nobody touched -- issue
-      # #284 was exactly that, and `main` froze until it was fixed. Running the suite 399 days from now
-      # converts that latent fuse into a failure on the commit that introduces it.
-      #
-      # A STEP rather than a job, deliberately: a new job is a new required-check CONTEXT, which only a
-      # branch-protection edit can make blocking, and until someone remembers to make it so the guard is
-      # advisory. Here it blocks on day one at no protection cost.
-      #
-      # Blocking rather than `continue-on-error`, for this workflow's own stated reason two steps up:
-      # "skipped = pass is precisely the reasoning that lets a guardrail-less agent ship green". An
-      # advisory red nobody must fix is that reasoning wearing a different hat.
-      #
-      # Cost, stated: this is the suite's third full run in this job (the count check runs it twice).
-      # Measured green in this posture at +399 days before it was armed.
-      - name: The suite survives a clock 399 days from now (issues #284, #293)
-        env:
-          PI_DISPATCH_REQUIRE_LOADER_TESTS: "1"
-          PI_DISPATCH_REQUIRE_WORKER_TESTS: "1"
-          PI_DISPATCH_REQUIRE_RECEIVER_TESTS: "1"
-          VALKEY_TEST_URL: "redis://127.0.0.1:6379"
-          TZ: "UTC"
-          NODE_OPTIONS: "--import file://${{ github.workspace }}/.github/scripts/shift-clock.mjs"
-        run: |
-          if ! npm test; then
-            echo "::error::A test failed only because the wall clock moved 399 days forward. That is issue #284's class: a fixed instant in the test and a subject built on the DEFAULT Date.now, so the fixture and the clock drift apart until the subject's own window closes over it. Two correct fixes: pass an injected clock to the subject (now: () => AT), or stamp the fixture through the same clock the subject reads. worker/test/run-mirror.test.mjs is the worked example (AT + anchored). Do NOT move the fixture date forward, which re-arms the fuse."
-            exit 1
-          fi
-
       # Issue #737. Every console page, both roles, light and dark, in a real browser at 375 px under the
       # console's own security headers: a CSP violation, a page wider than the phone, an element past its
       # edge outside a scroll box that fits, or the wrong --canvas for the theme fails the step, and so the
@@ -581,15 +552,16 @@ jobs:
       # maintainer's Mac said. worker/test/console-width-check.test.mjs runs this block with its tools
       # stubbed and holds that order.
       #
-      # timeout-minutes: the script has its own deadlines (20 s a navigation, 20 minutes a run).
+      # timeout-minutes: the script has its own deadlines (20 s a navigation, 24 minutes a run).
       # #751 adds full-content exceptional states at nineteen widths in both themes, beside the unchanged shell
-      # sweep. The measured expanded run reached the old 12-minute bound. Twenty-three minutes
+      # sweep. The measured expanded run reached the old 12-minute bound; main's run on 2026-12-04 took 17.5 of the
+      # next 20, and issue #1193 adds the starters pages and the setup phases. Twenty-seven minutes
       # gives its bounded run 3 minutes for the pinned Chrome download, verification and unzip,
       # while a wait nothing ends still frees the job long before its overall deadline.
       # Quoted: unquoted, YAML reads " #737)" as a comment and the step is named "...(issue".
       - name: "The console under its CSP at two phone widths and eighteen desktop widths (issue #737)"
         if: (success() || failure()) && steps.install.outcome == 'success'
-        timeout-minutes: 23
+        timeout-minutes: 27
         run: |
           zip="$RUNNER_TEMP/chrome-linux64.zip"
           url="$(node .github/scripts/console-width-check.mjs --check-pin --platform linux64)"
@@ -651,7 +623,19 @@ jobs:
   image:
     name: the job image holds its contract
     runs-on: ubuntu-latest
+    # The image build, its smokes and the conformance checklist took about 14 minutes on main; the suite's run 399
+    # days ahead (moved here from the contract job, issue #1193) adds about 13. Forty-five minutes bounds a hang
+    # long before Actions' own six-hour cap while leaving that sum room to grow.
+    timeout-minutes: 45
     services:
+      # The contract job's Valkey, for the suite's run 399 days ahead below (the same image, port and health check;
+      # worker/test/release-workflow.test.mjs holds them equal). The gateway's own Valkey stays on 16389.
+      valkey:
+        image: valkey/valkey:8.1
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 10s --health-timeout 3s --health-retries 5
       gateway-valkey:
         image: valkey/valkey:8.1
         ports:
@@ -686,6 +670,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y openssh-server redis-server
           sudo mkdir -p /run/sshd
+
+      # Issue #293. A test that judges a fixed fixture against an un-injected clock passes until the wall
+      # clock drifts past that subject's own window, then fails in CI on a tree nobody touched -- issue
+      # #284 was exactly that, and `main` froze until it was fixed. Running the suite 399 days from now
+      # converts that latent fuse into a failure on the commit that introduces it.
+      #
+      # A STEP rather than a job, deliberately: a new job is a new required-check CONTEXT, which only a
+      # branch-protection edit can make blocking, and until someone remembers to make it so the guard is
+      # advisory. Here it blocks on day one at no protection cost.
+      #
+      # Blocking rather than `continue-on-error`, for this workflow's own stated reason two steps up:
+      # "skipped = pass is precisely the reasoning that lets a guardrail-less agent ship green". An
+      # advisory red nobody must fix is that reasoning wearing a different hat.
+      #
+      # Cost, stated: a full run of the suite. It ran in the contract job as that job's third run until main's
+      # 2026-12-04 run took 84 of the contract job's 90 minutes (suite 13, count check 37, this run 13, width check
+      # 17.5); the starters and setup pull request (issue #1193) adds about ten more there. Here it runs beside the
+      # image build on its own runner, which takes it off the contract job's path, with the same env and Valkey;
+      # worker/test/release-workflow.test.mjs holds the two jobs' suite settings together.
+      # Measured green in this posture at +399 days before it was armed.
+      - name: The suite survives a clock 399 days from now (issues #284, #293)
+        env:
+          PI_DISPATCH_REQUIRE_LOADER_TESTS: "1"
+          PI_DISPATCH_REQUIRE_WORKER_TESTS: "1"
+          PI_DISPATCH_REQUIRE_RECEIVER_TESTS: "1"
+          VALKEY_TEST_URL: "redis://127.0.0.1:6379"
+          TZ: "UTC"
+          NODE_OPTIONS: "--import file://${{ github.workspace }}/.github/scripts/shift-clock.mjs"
+        run: |
+          if ! npm test; then
+            echo "::error::A test failed only because the wall clock moved 399 days forward. That is issue #284's class: a fixed instant in the test and a subject built on the DEFAULT Date.now, so the fixture and the clock drift apart until the subject's own window closes over it. Two correct fixes: pass an injected clock to the subject (now: () => AT), or stamp the fixture through the same clock the subject reads. worker/test/run-mirror.test.mjs is the worked example (AT + anchored). Do NOT move the fixture date forward, which re-arms the fuse."
+            exit 1
+          fi
 
       - name: "Sandbox SSH loads deployment settings and holds detach, attach and End (#771)"
         run: PI_JOB_IMAGE="$IMAGE_REF" PI_EGRESS=0 node .github/scripts/sandbox-ssh-smoke.mjs

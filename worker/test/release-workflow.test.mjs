@@ -37,3 +37,21 @@ test("release.yml's suite runs with the contract job's Valkey, VALKEY_TEST_URL a
 	assert.equal(release["timeout-minutes"], 60, "the release runs one suite and retains its one-hour bound");
 	assert.equal(contract["timeout-minutes"], 90, "repeated suites and browser checks have headroom beyond the measured hour; individual file and step deadlines still hold");
 });
+
+test("the suite's run 399 days ahead is in the image job, with the contract job's Valkey, suite env and clock preload (issue #1193)", () => {
+	const jobs = workflow("pi-upgrade-check.yml").jobs ?? {};
+	const contract = jobs["contract-tests"];
+	const image = jobs.image;
+	assert.ok(contract && image, "both jobs are where this test reads them");
+	assert.ok(!(contract.steps ?? []).some((step) => typeof step?.name === "string" && step.name.startsWith("The suite survives a clock 399 days")), "the contract job no longer runs it: that job's 90 minutes hold the count check and the browsers");
+	const shifted = stepOf(image, "The suite survives a clock 399 days from now");
+	assert.deepEqual(suiteEnv(shifted), suiteEnv(stepOf(contract, "Contract tests")), "the moved step sets what the contract job's suite does");
+	assert.equal(shifted.env.TZ, "UTC", "the clock runs in UTC, as before the move");
+	assert.match(shifted.env.NODE_OPTIONS, /shift-clock\.mjs/, "the clock preload is still the step's");
+	assert.match(shifted.run, /npm test/, "it runs the whole suite");
+	assert.deepEqual(image.services?.valkey, contract.services.valkey, "the image job runs the contract job's Valkey service");
+	assert.ok(image.services.valkey.ports.includes(`${new URL(shifted.env.VALKEY_TEST_URL).port}:6379`), "VALKEY_TEST_URL names the port the service publishes");
+	const install = (image.steps ?? []).findIndex((step) => typeof step?.run === "string" && step.run.includes("npm ci"));
+	assert.ok(install >= 0 && image.steps.indexOf(shifted) > install, "after the image job's own install");
+	assert.equal(image["timeout-minutes"], 45, "the image job is bounded well inside Actions' own cap");
+});
