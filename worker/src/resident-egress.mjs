@@ -37,7 +37,7 @@ import { join } from "node:path";
 import { GRANT_FS, detachStayed, grantOnAttach, grantsHoldAt, readBackArgs, reattachProxy, removeGrantsOf, residentGrantText, runWithInput } from "./endpoint-grants.mjs";
 import { residentNetworkName } from "./container-names.mjs";
 import { PRIVATE_INCLUDE_TARGET, rulesIncludePrivate } from "./egress-proxy-state.mjs";
-import { includeHasResidentRules } from "./private-endpoints.mjs";
+import { includeHasModelEndpoint, includeHasResidentRules } from "./private-endpoints.mjs";
 
 /** The shipped proxy's rules inside it (compose's and `up`'s mount alike). */
 export const PROXY_RULES_TARGET = "/etc/squid/squid.conf";
@@ -67,10 +67,24 @@ export function residentProbeAddress(random = randomBytes) {
  * steps go through (node's own by default; a test passes a fake), its grant folder (`grantsDirOf`), and the runtime the
  * venue's residents were admitted on, for the detach gate (`makeDetachGate`'s `readRuntime`: `undefined` where it has no
  * answer of its own, and the gate then reads the runtime itself). `armed` is `PI_EGRESS`'s answer, `proxy` the proxy's
- * name.
+ * name. `modelEndpointIdsOf(entry)` (issue #1219) is the model endpoints the entry's models dial (resident-models.mjs
+ * `residentModelEndpointIds`): their ids join its grant beside its private endpoints, and its `open` is refused
+ * (`include-predates-model-endpoints`) unless the include the running proxy mounts carries each one's lines.
  */
-export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_FS, now = () => Date.now(), log = () => {}, probeAddress = residentProbeAddress }) {
+export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_FS, now = () => Date.now(), log = () => {}, probeAddress = residentProbeAddress, modelEndpointIdsOf = () => [] }) {
 	const readyAt = new Map();
+	/** venue -> the private include's text the last `ready` read inside the running proxy (issue #1219). */
+	const includeAt = new Map();
+	const modelIdsOf = (entry) => {
+		try {
+			const ids = modelEndpointIdsOf(entry);
+			return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+		} catch {
+			return [];
+		}
+	};
+	/** The endpoint ids a resident's grant lists: those its entry names, then the model endpoints its models dial. */
+	const grantIdsOf = (entry) => [...entry.privateEndpoints, ...modelIdsOf(entry).filter((id) => !entry.privateEndpoints.includes(id))];
 	/** venue -> the `ready` read in flight, which a second caller shares rather than probing beside it. */
 	const readying = new Map();
 	const venueOf = (venue) => {
@@ -117,12 +131,12 @@ export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_
 			}
 		}
 	};
-	const grant = (v, entry, network) => grantOnAttach({ spawnFn: v.spawnFn, bin: v.bin, proxy, network, dir: v.grantsDir, ids: [...entry.privateEndpoints], fs: grantFs, resident: { name: entry.name, hosts: [...entry.egress] } });
+	const grant = (v, entry, network) => grantOnAttach({ spawnFn: v.spawnFn, bin: v.bin, proxy, network, dir: v.grantsDir, ids: grantIdsOf(entry), fs: grantFs, resident: { name: entry.name, hosts: [...entry.egress] } });
 	/** Whether the grant at each of `addresses` is exactly the one `open` writes for `entry` on `network`. */
 	const grantsHold = (v, entry, network, addresses) => {
 		let want;
 		try {
-			want = residentGrantText(network, { name: entry.name, hosts: [...entry.egress], ids: [...entry.privateEndpoints] });
+			want = residentGrantText(network, { name: entry.name, hosts: [...entry.egress], ids: grantIdsOf(entry) });
 		} catch {
 			return false;
 		}
@@ -134,6 +148,7 @@ export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_
 		const rules = await read(PROXY_RULES_TARGET);
 		const include = rules.code === 0 && rulesIncludePrivate(rules.stdout) ? await read(PRIVATE_INCLUDE_TARGET) : null;
 		let why = rules.code !== 0 ? "rules-unread" : include === null ? "rules-predate-include" : include.code !== 0 ? "include-unread" : !includeHasResidentRules(include.stdout) ? "include-predates-residents" : null;
+		if (include !== null && include.code === 0) includeAt.set(venue, String(include.stdout));
 		if (why === null) why = await helperAnswersResidents(v);
 		const answer = why === null ? { ok: true } : { ok: false, reason: "egress-not-ready", why };
 		readyAt.set(venue, { at: now(), answer });
@@ -154,6 +169,13 @@ export function makeResidentEgress({ armed, proxy, venues = {}, grantFs = GRANT_
 		async open(venue, entry) {
 			const v = venueOf(venue);
 			const network = residentNetworkName(entry.name);
+			// Issue #1219: a model endpoint the entry's models dial must be in the include the running proxy mounts, or its
+			// first call would be refused; `ready` read that include moments ago.
+			const missing = modelIdsOf(entry).filter((id) => !includeHasModelEndpoint(includeAt.get(venue), id));
+			if (missing.length > 0) {
+				log("resident_model_endpoint_not_rendered", { name: entry.name, ids: missing });
+				return { ok: false, why: "include-predates-model-endpoints" };
+			}
 			// A network of this name is a crash's leftover (the boot sweep could not remove it, or a self-fence's removal
 			// failed): removed first, with its grant, so the create below is this container's own.
 			await close(venue, entry.name);

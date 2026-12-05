@@ -269,3 +269,24 @@ test("a probe grant a crash left is removed by the boot's grant sweep: its netwo
 	writeFileSync(join(dir, "192.168.150.2"), `network ${NETWORK}\nresident triage\n`);
 	assert.deepEqual(sweepGrants({ dir, live: new Set([NETWORK]) }), ["0.9.8.7"]);
 });
+
+test("open: the model endpoints the entry's models dial join its grant, and an include without their lines refuses the open (#1219)", async () => {
+	const dir = tempDir("resident-grants-");
+	const ollama = { id: "ollama", host: "host.docker.internal", port: 11434 };
+	const rt = runtime({ dir, include: renderPrivateInclude([], { modelEndpoints: [ollama] }) });
+	const egress = makeResidentEgress({ armed: true, proxy: "p", venues: { local: { bin: "docker", spawnFn: rt.spawnFn, grantsDir: dir } }, modelEndpointIdsOf: () => ["ollama"] });
+	assert.deepEqual(await egress.ready("local"), { ok: true });
+	assert.deepEqual(await egress.open("local", entry()), { ok: true });
+	assert.equal(readFileSync(join(dir, "192.168.150.2"), "utf8"), `network ${NETWORK}\nresident triage\nhost api.github.com\nhost hooks.example.com\nbench-device\nollama\n`, "after the entry's own private endpoints");
+	assert.deepEqual(await egress.reattach("local", entry()), { reattached: false, ok: true }, "the grant read back is the one open wrote");
+	// The running proxy's include predates the endpoint: refused before anything is made.
+	const stale = tempDir("resident-grants-");
+	const rt2 = runtime({ dir: stale });
+	const logged = [];
+	const e2 = makeResidentEgress({ armed: true, proxy: "p", venues: { local: { bin: "docker", spawnFn: rt2.spawnFn, grantsDir: stale } }, modelEndpointIdsOf: () => ["ollama"], log: (event, f) => logged.push([event, f]) });
+	assert.deepEqual(await e2.ready("local"), { ok: true });
+	const before = rt2.steps.length;
+	assert.deepEqual(await e2.open("local", entry()), { ok: false, why: "include-predates-model-endpoints" });
+	assert.equal(rt2.steps.length, before, "no network or grant made");
+	assert.deepEqual(logged, [["resident_model_endpoint_not_rendered", { name: "triage", ids: ["ollama"] }]]);
+});

@@ -319,7 +319,8 @@ export async function runEgress(argv = [], deps = {}) {
 		const overlap = endpointsOverlap(endpoints, declared);
 		if (overlap.length > 0) throw new Error(`model-endpoints and private-endpoints disagree: ${overlap[0]}`);
 		text = renderEndpointsInclude(endpoints);
-		privateText = renderPrivateInclude(declared);
+		// Issue #1219: the model endpoints too, so a resident whose models dial one is admitted before the residents' denies.
+		privateText = renderPrivateInclude(declared, { modelEndpoints: endpoints });
 	} catch (e) {
 		err(`✗ ${e?.message ?? e}\n${exists(path) ? `${MODEL_ENDPOINTS_INCLUDE_NAME} was not changed, nor was ${PRIVATE_DIR_NAME}/${PRIVATE_INCLUDE_NAME}.` : "Nothing was written."}\n`);
 		return 1;

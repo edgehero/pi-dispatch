@@ -15,6 +15,7 @@ import {
 	RESIDENT_ACL_TYPE,
 	RESIDENT_INCLUDE_LINES,
 	endpointsOverlap,
+	includeHasModelEndpoint,
 	includeHasResidentRules,
 	loadPrivateEndpoints,
 	parsePrivateEndpoints,
@@ -269,4 +270,33 @@ test("doctor's private endpoints line refuses what the boot refuses: an id in bo
 	assert.throws(() => row.load(join(dir, "private-endpoints.json"), io, {}), /model-endpoints and private-endpoints disagree: id "bench-device" is declared both/);
 	writeFileSync(join(dir, ".env"), "\n");
 	assert.equal(row.load(join(dir, "private-endpoints.json"), io, {}).length, 1, "the default model file is absent: nothing to disagree with");
+});
+
+test("renderPrivateInclude with model endpoints: a granted CONNECT allow per model endpoint, before the residents' unchanged tail; no trailing deny, so a job falls through to the model include (#1219)", () => {
+	const ollama = { id: "ollama", host: "host.docker.internal", port: 11434 };
+	const vllm = { id: "a-vllm", host: "10.0.5.30", port: 8000 };
+	const text = renderPrivateInclude([], { modelEndpoints: [ollama, vllm] });
+	const lines = text.split("\n");
+	assert.equal(lines.filter((l) => l === GRANT_ACL_TYPE).length, 1, "the grant type is defined once even with no private endpoint");
+	assert.ok(text.indexOf(GRANT_ACL_TYPE) < text.indexOf(" external pi_grant "), "defined before any use");
+	assert.ok(text.indexOf("rme_a-vllm_") < text.indexOf("rme_ollama_"), "sorted by id");
+	assert.ok(lines.includes("acl rme_ollama_host dstdomain -n host.docker.internal"));
+	assert.ok(lines.includes("acl rme_ollama_port port 11434"));
+	assert.ok(lines.includes("acl rme_ollama_grant external pi_grant ollama"));
+	assert.ok(lines.includes("http_access deny CONNECT rme_ollama_host rme_ollama_port rme_ollama_local"), "a name that resolves to this host's loopback is still refused");
+	assert.ok(lines.includes("http_access allow CONNECT rme_ollama_host rme_ollama_port rme_ollama_grant"));
+	assert.ok(!lines.some((l) => l === "http_access deny rme_ollama_host rme_ollama_port"), "no trailing deny: a job's CONNECT goes on to the model include's own allow");
+	assert.ok(!/pde_/.test(text), "never the model include's own ACL names");
+	assert.ok(text.lastIndexOf("rme_") < text.indexOf(RESIDENT_INCLUDE_LINES[0]), "before the residents' denies");
+	assert.equal(includeHasResidentRules(text), true, "the residents' lines still close the include, byte for byte");
+	assert.equal(includeHasModelEndpoint(text, "ollama"), true);
+	assert.equal(includeHasModelEndpoint(text, "a-vllm"), true);
+	assert.equal(includeHasModelEndpoint(text, "other"), false);
+	assert.equal(includeHasModelEndpoint(renderPrivateInclude([]), "ollama"), false, "an include rendered without it");
+	assert.equal(includeHasModelEndpoint(null, "ollama"), false);
+	// Both files together: the private endpoints first, then the model endpoints, then the tail.
+	const both = renderPrivateInclude(parse(DECLARED), { modelEndpoints: [ollama] });
+	assert.ok(both.indexOf("ppe_zz-last") < both.indexOf("rme_ollama") && both.indexOf("rme_ollama") < both.indexOf(RESIDENT_INCLUDE_LINES[0]));
+	assert.equal(renderPrivateInclude(parse(DECLARED), { modelEndpoints: [] }), GOLDEN, "no model endpoint: byte for byte the include it was");
+	for (const bad of [{ ...ollama, id: "Bad" }, { ...ollama, host: "a b" }, { ...ollama, port: 0 }]) assert.throws(() => renderPrivateInclude([], { modelEndpoints: [bad] }), /renderPrivateInclude: bad model endpoint/);
 });

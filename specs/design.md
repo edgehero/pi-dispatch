@@ -22298,6 +22298,25 @@ read the row as invalid).
     read per venue at a time (a second caller shares it); a probe left by a crash names no live network and the boot's
     grant sweep removes it. The check reads the include file the proxy mounts, not what squid loaded: between a render
     and squid's reload a resident may start with a job's reach (`OQ-062`);
+  - AMENDED 2026-12-05 (#1219): a resident may also CONNECT to a declared MODEL endpoint (model-endpoints.json) that
+    one of its listed models dials through the overlay (its own `baseUrl`, else its provider's), the way a job reaches
+    a local model server. The model include is read after the private include, so a resident's CONNECT to
+    `host.docker.internal:11434` reached the residents' port-443 deny first and was refused, the stop the 4 Dec run of
+    the fleet chat recorded. `renderPrivateInclude` now writes, per model endpoint and before the residents' unchanged
+    tail, `acl rme_<id>_{host,port,local,grant}`, a deny of a name that resolves to loopback, and
+    `http_access allow CONNECT rme_<id>_host rme_<id>_port rme_<id>_grant`, with no trailing deny: only a resident's
+    grant lists a model endpoint's id (resident-models.mjs `residentModelEndpointIds`, from `residentModelDials`), so a
+    job's CONNECT asks the helper once there, is not matched, and goes on to the model include's own allow as before.
+    The grant ACL rather than `pi_resident_net`, since squid refuses an ACL named before its definition, and `rme_` so
+    the names never meet the model include's `pde_`. A start is refused `model-endpoint-undeclared` when a listed model
+    dials a port other than 443 that neither a model endpoint nor a private endpoint the entry names covers, and
+    `egress-grant-too-long` past the helper's 14 host and endpoint lines; its `open` is refused
+    (`include-predates-model-endpoints`, logged `resident_model_endpoint_not_rendered`) unless the include the running
+    proxy mounts carries each id's lines (`includeHasModelEndpoint`). Doctor's include check compares against both
+    files. A residual stated: a resident takes no model endpoint `slots` lease, since its turns run one at a time and a
+    lease held for a container's whole life would starve jobs at `slots: 1`; a job's lease does not count the resident.
+    Rejected: emitting the model include before the private one, which would re-order every job's rules, and naming the
+    server only in `private-endpoints.json`, which `endpointsOverlap` refuses beside a keyless model endpoint;
   - a 30-second tick re-attaches the proxy if it was recreated, writes the grant again and audits
     `egress-reattached` (AMENDED 2026-11-30, #1147: the check is `reattachProxy`, which a running job's network gets
     too; the resident's grant, hold, line and detach are passed in, and what it does is unchanged: its detach is still
@@ -23041,6 +23060,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1219) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Egress": a resident reaches a declared model endpoint its listed models dial (the private include's `rme_<id>` lines before the residents' unchanged tail, granted by the resident's grant alone; no trailing deny, so a job falls through to the model include as before); new start refusals `model-endpoint-undeclared` and `egress-grant-too-long`; the open refused when the running include lacks the lines; doctor's include check compares both files; residents take no `slots` lease, a residual. Rejected: the model include first; the server in private-endpoints.json only. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: the grant file's form and the helper are the same; a resident's grant lists more ids. **Code evidence**: worker/src/private-endpoints.mjs -> renderPrivateInclude, includeHasModelEndpoint; worker/src/resident-models.mjs -> residentModelDials, residentModelEndpointIds; worker/src/residents.mjs -> residentStartRefusal, RESIDENT_GRANT_ENTRIES_MAX; worker/src/resident-egress.mjs -> makeResidentEgress (modelEndpointIdsOf); worker/src/egress-cli.mjs; worker/src/doctor.mjs -> privateIncludeCheck; worker/src/start.mjs -> residentDialsOf. |
 | 2026-12-05 (#1220) | **`DES-OPERATOR-CONSOLE` AMENDED**, clause 4: the five static files answer `Cache-Control: no-cache` with a strong ETag of their bytes and a 304 with no body to a matching `If-None-Match`; every other header stays, and pages and the API keep `no-store`. Measured in the chat's browser check: the bundle took 236,004 bytes on the first page and 300 on the next, a 304. Rejected: a versioned address. The three passages that reasoned from "every console response is `no-store`" (the inline sprite, the served sprite, the theme in `localStorage`) say what changed and why their conclusion stands. **`REQ-CONSOLE-SECURITY` AMENDED**, its clause (e). **Code evidence**: admin/src/console/static-assets.mjs -> STATIC_ASSETS, answerStatic, ifNoneMatchHolds; admin/src/console/server.mjs -> the static routes; .github/scripts/console-chat-browser.mjs. |
 | 2026-12-05 (#1193, CI time) | A test-harness change with no product behaviour change. The suite's run on a clock 399 days ahead moves from `contract-tests` to the image job, with the same env, clock preload and Valkey service: main's run on 2026-12-04 took 84 of `contract-tests`' 90 minutes (suite 13, the count check 37, the shifted run 13, the width check 17.5), and the starters and setup work adds about ten more there. The image job gains a 45-minute bound. The width check's own deadline goes from 20 to 24 minutes and its step from 23 to 27, keeping the three minutes for the pinned Chrome. No new job name, since a new name is not required until branch protection is edited. **No `REQ-`, `DES-`, `INT-` or `CONST-` entry changes, checked.** **Code evidence**: .github/workflows/pi-upgrade-check.yml -> the image job's services, timeout and the moved step; .github/scripts/console-width-check.mjs -> RUN_MS; worker/test/release-workflow.test.mjs. |
 | 2026-12-05 (#834, merging for real) | **`DES-DELEGATED-MERGE` AMENDED**: merge mode held by the branch (rulesets and a classic rule), the merge identity as a second App, the one exempt file and its approve-at-head, merge-at-head; App jobs required; rejected: GitHub's deferred merge, merging with the jobs' App. |

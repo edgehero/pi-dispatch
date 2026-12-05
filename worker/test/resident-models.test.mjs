@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { configError } from "../src/config.mjs";
-import { RESIDENT_MODELS_CONTAINER_PATH, makeResidentModelStart, residentModelAdmission, residentModelsJson, residentModelsPath, resolveResidentModelKeys, writeResidentModelsFile } from "../src/resident-models.mjs";
+import { RESIDENT_MODELS_CONTAINER_PATH, makeResidentModelStart, residentModelAdmission, residentModelDials, residentModelEndpointIds, residentModelsJson, residentModelsPath, resolveResidentModelKeys, writeResidentModelsFile } from "../src/resident-models.mjs";
 import { RESIDENT_MOUNTS } from "../src/resident-container.mjs";
 import { RESIDENT_REFUSAL_REASONS } from "../src/residents.mjs";
 
@@ -165,4 +165,19 @@ test("the supervisor's model seam: admission, keys and the copy at each start; a
 	assert.deepEqual([keyless.keys, keyless.names], [{}, []]);
 	assert.equal(asked.length, 1, "no resolver call for a keyless start");
 	assert.deepEqual(await makeResidentModelStart({ residentsDir: dir, readOverlay: () => null, resolveSecrets: resolve, hostEnv: {} }).prepare(entry(["radius/pi-decision"])), { refused: "model-unknown" });
+});
+
+test("residentModelDials: each listed model's overlay baseUrl, its own before its provider's, with the model endpoint and the named private endpoint there (#1219)", () => {
+	const overlay = { providers: { ollama: { baseUrl: "http://host.docker.internal:11434/v1", api: "openai-completions", apiKey: "$PI_DISPATCH_KEYLESS", models: [{ id: "qwen3:8b" }, { id: "big", baseUrl: "http://10.0.5.30:8000/v1" }] } } };
+	const modelEndpoints = [{ id: "ollama", host: "host.docker.internal", port: 11434 }];
+	const privateEndpoints = [{ id: "gpu", host: "10.0.5.30", port: 8000 }, { id: "other", host: "host.docker.internal", port: 11434 }];
+	const entry = { models: ["ollama/qwen3:8b", "ollama/big", "anthropic/claude-sonnet-4-5"], privateEndpoints: ["gpu"] };
+	const dials = residentModelDials(entry, { overlay, modelEndpoints, privateEndpoints });
+	assert.deepEqual(dials, [
+		{ ref: "ollama/qwen3:8b", host: "host.docker.internal", port: 11434, modelEndpoint: "ollama", privateEndpoint: null },
+		{ ref: "ollama/big", host: "10.0.5.30", port: 8000, modelEndpoint: null, privateEndpoint: "gpu" },
+	], "a built-in provider's model dials its own host on 443 and is left out; a private endpoint counts only when the entry names it");
+	assert.deepEqual(residentModelEndpointIds(dials), ["ollama"]);
+	assert.deepEqual(residentModelDials(entry, { overlay: null, modelEndpoints, privateEndpoints }), [], "no overlay, nothing dialled through it");
+	assert.deepEqual(residentModelEndpointIds([{ modelEndpoint: "b" }, { modelEndpoint: "a" }, { modelEndpoint: "b" }, { modelEndpoint: null }]), ["a", "b"]);
 });

@@ -272,6 +272,16 @@ export function includeHasResidentRules(text) {
 }
 
 /**
+ * Whether an include's text carries a model endpoint's lines for residents (issue #1219), as `renderPrivateInclude`
+ * writes them for `id`: what a resident whose models dial that endpoint asks of the running proxy's include before its
+ * grant is written, so an include rendered before #1219, or before the endpoint was declared, is never read as admitting it.
+ */
+export function includeHasModelEndpoint(text, id) {
+	if (typeof text !== "string" || typeof id !== "string" || !MODEL_ENDPOINT_ID_RE.test(id)) return false;
+	return text.includes(`\nacl rme_${id}_grant external pi_grant ${id}\n`) && text.includes(`\nhttp_access allow CONNECT rme_${id}_host rme_${id}_port rme_${id}_grant\n`);
+}
+
+/**
  * The squid include for these endpoints: deterministic, sorted by id, header first, and the external ACL's type only
  * when there is something to ask it about. Per endpoint:
  *
@@ -280,12 +290,23 @@ export function includeHasResidentRules(text) {
  *   3. a deny of the pair for everything else, with no method, so a plain forward request and an ungranted CONNECT
  *      are refused here, before the allowlist's own allows further down could read them.
  *
+ * Then, since issue #1219, per MODEL endpoint (model-endpoints.json, given as `modelEndpoints`): a CONNECT allow for a
+ * request whose grant lists that endpoint's id, which only a resident's does (`residentGrantText`, the ids its listed
+ * models dial). The model include itself is read after this one (deploy/egress-proxy.conf), so without these lines a
+ * resident's CONNECT to a local model server on a port other than 443 reached the residents' denies first and was
+ * refused. A job's grant never lists a model endpoint's id (the two files' ids are disjoint, `endpointsOverlap`), so a
+ * job's CONNECT to a model endpoint asks the grant helper once here, is not matched, and goes on to the model include's
+ * own allow as before. No trailing deny, for that reason. The grant ACL rather than `pi_resident_net`: that one is
+ * defined only by the residents' lines at the end, and squid refuses an ACL named before its definition. Their names
+ * are `rme_<id>`, so they never meet the model include's own `pde_<id>`.
+ *
  * The host ACL is `dstdomain -n` for a name and an IP literal alike, for model-endpoints.mjs's measured reason.
  */
-export function renderPrivateInclude(endpoints) {
+export function renderPrivateInclude(endpoints, { modelEndpoints = [] } = {}) {
 	const sorted = [...(endpoints ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+	const models = [...(modelEndpoints ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 	const lines = [PRIVATE_INCLUDE_HEADER];
-	if (sorted.length > 0) lines.push("", GRANT_ACL_TYPE);
+	if (sorted.length > 0 || models.length > 0) lines.push("", GRANT_ACL_TYPE);
 	for (const e of sorted) {
 		// Parser output only. Checked again because these lines are proxy rules: a newline in any would be a rule nobody
 		// declared, and a refused port here would be a binding the allowlist undoes.
@@ -303,6 +324,22 @@ export function renderPrivateInclude(endpoints) {
 			`http_access deny ${n}_host ${n}_port ${n}_local`,
 			`http_access allow CONNECT ${n}_host ${n}_port ${n}_grant`,
 			`http_access deny ${n}_host ${n}_port`,
+		);
+	}
+	for (const e of models) {
+		if (typeof e.id !== "string" || !MODEL_ENDPOINT_ID_RE.test(e.id)) throw new Error(`renderPrivateInclude: bad model endpoint id ${JSON.stringify(e.id)}`);
+		if (typeof e.host !== "string" || !/^[a-z0-9_.:[\]-]+$/.test(e.host)) throw new Error(`renderPrivateInclude: bad model endpoint host ${JSON.stringify(e.host)}`);
+		if (!Number.isInteger(e.port) || e.port < 1 || e.port > 65535) throw new Error(`renderPrivateInclude: bad model endpoint port ${JSON.stringify(e.port)}`);
+		const n = `rme_${e.id}`;
+		lines.push(
+			"",
+			`# model endpoint ${e.id}, for a resident whose grant lists it (issue #1219)`,
+			`acl ${n}_host dstdomain -n ${e.host}`,
+			`acl ${n}_port port ${e.port}`,
+			`acl ${n}_local dst ${LOCAL_ADDRESSES}`,
+			`acl ${n}_grant external pi_grant ${e.id}`,
+			`http_access deny CONNECT ${n}_host ${n}_port ${n}_local`,
+			`http_access allow CONNECT ${n}_host ${n}_port ${n}_grant`,
 		);
 	}
 	// The residents' static lines, last (see `RESIDENT_INCLUDE_LINES`): after every endpoint's own lines.

@@ -9146,7 +9146,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 	const privateDeclared = (seams.declaredPrivate ?? (({ env: e, cwd, platform }) => declaredPrivateEndpointsIn({ env: e, cwd, fs: { readFileSync, existsSync }, platform })))({ env, cwd: seams.cwd, platform: seams.platform ?? process.platform });
 	if (privateDeclared.length > 0 && needs.rulesIncludePrivate === true && !(!custom && judged.drift.length > 0)) {
 		const inside = await runCmdCapture(spawn, "docker", ["exec", proxy, "cat", PRIVATE_INCLUDE_TARGET], { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS });
-		checks.push(privateIncludeCheck({ answer: inside, endpoints: privateDeclared, bin: "docker", proxy }));
+		checks.push(privateIncludeCheck({ answer: inside, endpoints: privateDeclared, modelEndpoints: declared, bin: "docker", proxy }));
 		const helper = await runCmdCapture(spawn, "docker", ["exec", "-i", "--user", "proxy", proxy, GRANT_HELPER_TARGET], { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS, input: "0.0.0.0 pi-dispatch-doctor-check\n" });
 		checks.push(grantHelperCheck({ answer: helper, bin: "docker", proxy }));
 	}
@@ -9914,13 +9914,14 @@ function endpointsIncludeCheck({ answer, endpoints, bin, proxy, prefix, recreate
  * the declaration. A difference is a render not run since the file changed, or not reloaded since: the proxy enforces
  * other private endpoints than the file declares.
  */
-function privateIncludeCheck({ answer, endpoints, bin, proxy }) {
+function privateIncludeCheck({ answer, endpoints, modelEndpoints = [], bin, proxy }) {
 	const read = `${bin} exec ${proxy} cat ${PRIVATE_INCLUDE_TARGET}`;
 	const ids = endpointsById(endpoints).map((e) => e.id).join(", ");
 	if (answer?.code !== 0) {
 		return { ok: false, warn: true, label: `Private endpoints: the include inside the running proxy could not be read (\`${read}\` ${answer?.code === null || answer?.code === undefined ? "did not finish" : `exited ${answer.code}`})`, fix: `the proxy must mount this deployment's egress-private/ at ${PRIVATE_DIR_TARGET}, as the shipped proxy does; run the command yourself to see why it fails` };
 	}
-	if (String(answer.output) === renderPrivateInclude(endpoints)) return { ok: true, label: `Private endpoints: the include the running proxy mounts matches private-endpoints.json (${ids}); squid reads it at its last start or reload, which the canary's probes prove` };
+	// Issue #1219: the include also carries the model endpoints' lines for residents, so it is compared with both files.
+	if (String(answer.output) === renderPrivateInclude(endpoints, { modelEndpoints })) return { ok: true, label: `Private endpoints: the include the running proxy mounts matches private-endpoints.json (${ids}); squid reads it at its last start or reload, which the canary's probes prove` };
 	return { ok: false, label: `Private endpoints: the include the running proxy mounts (${PRIVATE_INCLUDE_TARGET} in ${proxy}) does not match private-endpoints.json (${ids}), so a reload would load other endpoints than the file declares`, fix: `\`pi-dispatch egress render\` in the deployment folder, then \`${reloadCommand(bin, proxy)}\`` };
 }
 

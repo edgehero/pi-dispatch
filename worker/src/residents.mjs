@@ -164,7 +164,17 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"forge-resolver-unreachable",
 	"forge-token-refused",
 	"credential-expired",
+	// Issue #1219: a listed model dials a port other than 443 that no declared endpoint covers, or the grant would need
+	// more lines than the helper reads.
+	"model-endpoint-undeclared",
+	"egress-grant-too-long",
 ]);
+
+/**
+ * The host and endpoint lines a resident's grant may carry (issue #1219): the helper reads 16 lines, two of them the
+ * network and the resident marker (`residentGrantText`).
+ */
+export const RESIDENT_GRANT_ENTRIES_MAX = 14;
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 /** The runner's command class (`parseCommand`, image/runner/src/config.mjs): every C0 control and DEL. */
@@ -556,7 +566,7 @@ export function residentEntryDigest(entry) {
  *   maxMemMiB, maxCpuCenti  `PI_RESIDENT_MAX_MEMORY` and `PI_RESIDENT_MAX_CPUS`, as integers
  *   projects          the project ids the projects file lists, or null when there is none
  */
-export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null } = {}) {
+export function residentStartRefusal(entry, { credentialsBuilt = false, modelSideBuilt = false, allowlist = [], providerHosts = [], privateEndpoints = [], modelDials = [], dayCapMicros = null, maxMemMiB, maxCpuCenti, projects = null } = {}) {
 	if (!credentialsBuilt) {
 		const fields = modelSideBuilt === true ? ["forge", "secretFiles"] : ["models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles"];
 		const declared = fields.find((field) => entry[field] !== null && entry[field] !== undefined);
@@ -565,6 +575,12 @@ export function residentStartRefusal(entry, { credentialsBuilt = false, modelSid
 	if (entry.egress.some((host) => allowlistEntryFor(allowlist, host) === null)) return { reason: "egress-host-not-allowed", field: "egress" };
 	if (entry.side === "writer" && entry.egress.some((host) => providerHosts.map((h) => String(h).toLowerCase()).includes(host))) return { reason: "egress-provider-host", field: "egress" };
 	if (entry.privateEndpoints.some((id) => !privateEndpoints.includes(id))) return { reason: "private-endpoint-unknown", field: "privateEndpoints" };
+	// Issue #1219: a listed model whose overlay baseUrl dials a port other than 443 reaches the proxy only through a model
+	// endpoint (model-endpoints.json) or a private endpoint the entry names, either at that host and port. Anything else
+	// would start and then be refused on its first call.
+	if ((modelDials ?? []).some((d) => d.port !== 443 && d.modelEndpoint === null && d.privateEndpoint === null)) return { reason: "model-endpoint-undeclared", field: "models" };
+	const modelIds = new Set((modelDials ?? []).map((d) => d.modelEndpoint).filter((id) => typeof id === "string"));
+	if (entry.egress.length + entry.privateEndpoints.length + modelIds.size > RESIDENT_GRANT_ENTRIES_MAX) return { reason: "egress-grant-too-long", field: "models" };
 	if (entry.dayHoldMicros !== null && Number.isSafeInteger(dayCapMicros) && entry.dayHoldMicros > dayCapMicros) return { reason: "day-hold-above-cap", field: "dayHoldUsd" };
 	if (Number.isSafeInteger(maxMemMiB) && entry.memMiB > maxMemMiB) return { reason: "size-above-max", field: "memory" };
 	if (Number.isSafeInteger(maxCpuCenti) && entry.cpuCenti > maxCpuCenti) return { reason: "size-above-max", field: "cpus" };

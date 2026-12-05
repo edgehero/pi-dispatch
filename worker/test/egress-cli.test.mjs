@@ -3,12 +3,16 @@ import { closeSync, fstatSync, fsyncSync, ftruncateSync, linkSync, mkdirSync, op
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { endpointsFileSetting, privateProxyReadiness, reloadCommand, runEgress, writeInPlace } from "../src/egress-cli.mjs";
-import { renderEndpointsInclude } from "../src/model-endpoints.mjs";
+import { parseModelEndpoints, renderEndpointsInclude } from "../src/model-endpoints.mjs";
 import { parsePrivateEndpoints, renderPrivateInclude } from "../src/private-endpoints.mjs";
 import { main } from "../src/cli.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const ONE = { version: 1, endpoints: [{ id: "mac-ollama", host: "host.docker.internal", port: 11434, slots: 2, keyless: true }] };
+/** The model endpoints of ONE as the render reads them: issue #1219 renders their residents' lines into the private include. */
+const ONE_PARSED = parseModelEndpoints(JSON.stringify(ONE), "model-endpoints.json");
+/** The private include a render writes beside ONE with no private endpoint declared (issue #1219). */
+const PRIVATE_FOR_ONE = renderPrivateInclude([], { modelEndpoints: ONE_PARSED });
 
 // The golden for ONE, as the shipped proxy reads it (the render itself is pinned in model-endpoints.test.mjs).
 const GOLDEN_ONE = [
@@ -29,7 +33,7 @@ const GOLDEN_ONE = [
  * A deployment folder: the endpoints file, the scaffolded empty include, and an optional .env. Issue #918: and the
  * private endpoints' folder with its scaffolded include (`privateInclude`, null for no folder), and their file when given.
  */
-function deployment({ endpoints = ONE, envText = null, include = renderEndpointsInclude([]), privateInclude = renderPrivateInclude([]), privateEndpoints = null } = {}) {
+function deployment({ endpoints = ONE, envText = null, include = renderEndpointsInclude([]), privateInclude = endpoints === ONE ? PRIVATE_FOR_ONE : renderPrivateInclude([]), privateEndpoints = null } = {}) {
 	const dir = tempDir("pd-egress-cli-");
 	if (endpoints !== null) writeFileSync(join(dir, "model-endpoints.json"), JSON.stringify(endpoints));
 	if (include !== null) writeFileSync(join(dir, "model-endpoints.conf"), include);
@@ -244,7 +248,7 @@ test("egress render writes the private include BY RENAME into its folder, mode 0
 	const asked = [];
 	const r = await render(dir, { readiness: (venue, opts) => (asked.push([venue, opts.proxy]), {}) });
 	assert.equal(r.code, 0, r.err);
-	assert.equal(readFileSync(path, "utf8"), renderPrivateInclude(parsePrivateEndpoints(JSON.stringify(BENCH), "pe.json")));
+	assert.equal(readFileSync(path, "utf8"), renderPrivateInclude(parsePrivateEndpoints(JSON.stringify(BENCH), "pe.json"), { modelEndpoints: ONE_PARSED }));
 	assert.notEqual(statSync(path).ino, before, "a new file renamed over the old one: the proxy mounts the FOLDER, which sees the rename");
 	assert.equal(statSync(path).mode & 0o777, 0o644, "squid's own user reads it, under a umask of 077 too");
 	assert.deepEqual(asked, [["docker", "pi-dispatch-egress-proxy"]], "asked once per runtime in use, before anything is written");
@@ -262,7 +266,7 @@ test("egress render refuses, writing NEITHER include, when the proxy cannot run 
 	assert.equal(r.code, 1);
 	assert.match(r.err, /^✗ the grant helper does not answer\nNothing was written\.\n$/);
 	assert.equal(readFileSync(model, "utf8"), renderEndpointsInclude([]), "the model include too: the render is one step");
-	assert.equal(readFileSync(priv, "utf8"), renderPrivateInclude([]));
+	assert.equal(readFileSync(priv, "utf8"), PRIVATE_FOR_ONE);
 	const noted = await render(dir, { readiness: () => ({ note: "pi-dispatch-egress-proxy is not running under docker" }) });
 	assert.equal(noted.code, 0, noted.err);
 	assert.match(noted.out, /^⚠ pi-dispatch-egress-proxy is not running under docker$/m, "what could not be checked is said");
@@ -279,7 +283,7 @@ test("egress render refuses, writing NEITHER include, when the proxy cannot run 
 	const notedNone = await render(none, { readiness: () => ({ kind: "rules", refusal: "the proxy's rules (deploy/egress-proxy.conf) predate #918" }) });
 	assert.equal(notedNone.code, 0, notedNone.err);
 	assert.match(notedNone.out, /^⚠ the proxy's rules \(deploy\/egress-proxy\.conf\) predate #918$/m);
-	assert.equal(readFileSync(join(none, "egress-private", "private-endpoints.conf"), "utf8"), renderPrivateInclude([]), "written: nothing loads it yet");
+	assert.equal(readFileSync(join(none, "egress-private", "private-endpoints.conf"), "utf8"), PRIVATE_FOR_ONE, "written: nothing loads it yet");
 	// Egress off: no proxy reads it now, so nothing is asked either.
 	const off = deployment({ privateEndpoints: BENCH, envText: "PI_EGRESS=0\n" });
 	assert.equal((await render(off, { readiness: () => assert.fail("egress off, no question") })).code, 0);
@@ -343,4 +347,14 @@ test("privateProxyReadiness: the rules, the running proxy's mounts, then the hel
 	assert.equal(privateProxyReadiness("docker", { ...base, readRules: () => "http_port 3128\n", run: () => assert.fail("not asked") }).kind, "rules");
 	assert.equal(privateProxyReadiness("docker", { ...base, readRules: () => rulesWith, run: run({ inspect: state(["/etc/pi-dispatch/private"]) }) }).kind, "mounts");
 	assert.equal(privateProxyReadiness("docker", { ...base, readRules: () => rulesWith, run: run({ inspect: state(both), exec: { code: 126, stdout: "" } }) }).kind, "helper");
+});
+
+test("egress render writes the model endpoints' residents' lines into the private include, so a resident whose models dial one is admitted before the residents' denies (#1219)", async () => {
+	const dir = deployment({ privateInclude: renderPrivateInclude([]) });
+	const r = await render(dir, { readiness: () => ({}) });
+	assert.equal(r.code, 0, r.err);
+	const text = readFileSync(join(dir, "egress-private", "private-endpoints.conf"), "utf8");
+	assert.equal(text, PRIVATE_FOR_ONE);
+	assert.match(text, /^http_access allow CONNECT rme_mac-ollama_host rme_mac-ollama_port rme_mac-ollama_grant$/m);
+	assert.match(r.out, /wrote .*egress-private\/private-endpoints\.conf\n/);
 });
