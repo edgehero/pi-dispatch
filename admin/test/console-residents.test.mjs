@@ -1006,6 +1006,39 @@ test("issue #1166: a page that asks 30 questions, far past the three it once hel
   }
 });
 
+test("issue #1166: Its page draws questions' words whole within its budget and cut past it, the question its query names (?question=) whole; at a full page of escaping words, other blocks at their 64 KiB, it stays under a quarter of the live stream's buffer", async () => {
+  const { residentPageQuestions } = await import("@edgehero/pi-dispatch/resident-view");
+  const { residentQuestionId } = await import("@edgehero/pi-dispatch/question-record");
+  const { RESIDENT_PAGE_QUESTIONS_MAX } = await import("../../worker/src/resident-page.mjs");
+  const { LIVE_DEFAULTS } = await import("../src/console/live.mjs");
+  const { RESIDENT_WORDS_SHOWN, RESIDENT_WORDS_WHOLE } = await import("../src/console/panels/common.mjs");
+  const lists = Array.from({ length: 20 }, () => ({ type: "list", title: '"'.repeat(80), items: ['"'.repeat(700), '"'.repeat(700)] }));
+  const blocks = Array.from({ length: RESIDENT_PAGE_QUESTIONS_MAX }, (_, i) => ({ type: "question", key: `q-${i}`, cue: "owner-decision", options: "approve-decline", question: '"'.repeat(4000) }));
+  const judged = judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-10-08T15:38:40Z", tone: "attention", summary: '"'.repeat(200), blocks: [...lists, ...blocks] })), { questions: true });
+  assert.ok(judged.page, JSON.stringify(judged));
+  const asked = residentPageQuestions(judged.page);
+  const records = new Map(asked.map((q) => [q.key, { id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, generation: 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 60_000, expiresAt: NOW + 1, text: q.question, runs: [] }]));
+  const questions = residentPageQuestionsView(judged.page, records, { role: "operator", name: "triage" });
+  const read = { head: judged.head, readAt: READ_AT, refusal: null, page: judged.page };
+  const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: { questions: true }, restart: {} }, status: { state: "running", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page: { head: judged.head, readAt: READ_AT, refusal: null } }] };
+  const living = { unreadable: false, unknown: false, questionsUnread: false, view: residentPageView(read, { role: "operator", reads: null, runExists: () => false }), questions };
+  const named = questions[RESIDENT_PAGE_QUESTIONS_MAX - 1].id;
+  const view = (query) => ({ ...livingView("operator", { living, residents }), query });
+  const op = String(residentLivingPage(view({ name: "triage", question: named })));
+  const whole = '"'.repeat(4000).replace(/"/g, "&quot;");
+  const shown = [...op.matchAll(/<div class="lp-q" id="lp-q-([0-9a-f]{12})">[^]*?<\/form><\/div>/g)];
+  assert.equal(shown.length, RESIDENT_PAGE_QUESTIONS_MAX);
+  const namedOne = shown.find((m) => m[1] === named.slice(0, 12))[0];
+  assert.ok(namedOne.includes(whole) && !namedOne.includes(RESIDENT_WORDS_WHOLE), "the question the query names, whole");
+  const cut = shown.filter((m) => m[0].includes(RESIDENT_WORDS_WHOLE));
+  assert.ok(cut.length > 0 && cut.every((m) => m[0].includes(`${"&quot;".repeat(RESIDENT_WORDS_SHOWN)}…`)), "past the budget, cut with the link");
+  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-lp-page", html: op })}\n\n`);
+  assert.ok(event < LIVE_DEFAULTS.maxBufferBytes / 4, `one live event of ${event} bytes, under a quarter of ${LIVE_DEFAULTS.maxBufferBytes}`);
+  // The query names a question by its record's id alone: anything else is refused before any read.
+  assert.deepEqual(parsePageQuery("resident", `name=triage&question=${named}`).query, { name: "triage", question: named });
+  assert.match(parsePageQuery("resident", "name=triage&question=route").refusal, /question must be a question's id/);
+});
+
 test("issue #1167: an answered question says who answered what and when for an operator, and its state for anyone: in its /inbox, or waiting for its resident", () => {
   const q = (over) => ({ id: "a".repeat(64), state: "claimed", generation: 2, cue: "decision", cueWords: "Awaiting decision", options: "choice", stateText: "answered, and in triage's /inbox", askedAt: NOW, answeredAt: NOW - 60_000, deliveredAt: NOW, key: "route", question: "Which <queue>?", item: null, choices: ROUTE_BLOCK.choices, answer: { by: "rob", at: NOW - 60_000, decision: null, choice: "fix", text: "" }, ...over });
   const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: { questions: true }, restart: {} }, status: { state: "running", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page: { head: { tone: "ok", summary: "s", updatedAt: "2026-10-08T15:38:40Z", counts: {} }, readAt: READ_AT, refusal: null } }] };

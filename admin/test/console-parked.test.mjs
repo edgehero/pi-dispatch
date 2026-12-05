@@ -10,7 +10,9 @@ import {
   PARKED_CHOICE_HINT, QUESTION_CHOICE_HINT, QUESTION_CHOICES_UNREAD, parkedChoiceIds,
   RESIDENT_ANSWER_HINT, RESIDENT_QUESTION_UNREAD, RESIDENT_QUESTION_WHERE, RESIDENT_QUESTION_WORDS, parkedResidentIds,
 } from "../src/console/panels/parked.mjs";
-import { OPEN_QUESTIONS_MAX } from "../src/read-model.mjs";
+import { OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../src/read-model.mjs";
+import { LIVE_DEFAULTS } from "../src/console/live.mjs";
+import { RESIDENT_WORDS_BUDGET, RESIDENT_WORDS_SHOWN, RESIDENT_WORDS_WHOLE } from "../src/console/panels/common.mjs";
 import { RESIDENT_PAGE_QUESTIONS_MAX } from "../../worker/src/resident-page.mjs";
 
 /**
@@ -348,8 +350,8 @@ test("issue #1166: a resident's question is a card of its own: the resident asks
   assert.match(choice, /name="choice" value="fix"><button class="btn btn--answer" type="submit">Queue a &lt;fix&gt;<\/button>/);
 });
 
-test("issue #1166: a resident that asks 40 questions, far past the three its page once held, gets 40 cards, each with its own words and its own answer forms, past the planner checks' bound; the page's cap is never more than Parked reads", () => {
-  assert.equal(RESIDENT_PAGE_QUESTIONS_MAX, OPEN_QUESTIONS_MAX, "one resident may ask what one read of Parked shows, and no more");
+test("issue #1166: a resident that asks 40 questions, far past the three its page once held, gets 40 cards, each with its own words and its own answer forms, past the planner checks' bound; one resident at its cap always fits the residents' read", () => {
+  assert.ok(RESIDENT_PAGE_QUESTIONS_MAX <= OPEN_RESIDENT_QUESTIONS_MAX, "one resident at its cap always fits the residents' own bound");
   const id = (i) => i.toString(16).padStart(64, "0");
   const rows = Array.from({ length: 40 }, (_, i) => residentRow({ id: id(i + 1), generation: 1, askedAt: T0 - (i + 1) * MIN }));
   const words = Object.fromEntries(rows.map((p, i) => [p.question.id, { text: `Item ${i} waits: <ship it>?`, item: null }]));
@@ -366,6 +368,33 @@ test("issue #1166: a resident that asks 40 questions, far past the three its pag
   }
   assert.ok(!out.includes(esc(RESIDENT_QUESTION_UNREAD)), "no card says its words could not be read");
   assert.match(out, /Questions[^<]*<[^>]*>40</, "the tab counts all 40");
+});
+
+test("issue #1166: a resident's words are drawn whole while Parked's budget lasts, the rest cut with a link to read them whole on its page; at both read bounds, 4,000 escaping characters each, the panel stays under half the live stream's buffer", () => {
+  const id = (i) => i.toString(16).padStart(64, "0");
+  const rows = (n, text) => {
+    const list = Array.from({ length: n }, (_, i) => residentRow({ id: id(i + 1), generation: 1 }));
+    return { list, words: Object.fromEntries(list.map((p) => [p.question.id, { text, item: null }])) };
+  };
+  // About 30 owner questions of 1,200 characters: every one whole, nothing to click.
+  const typical = rows(30, "Ship the change? ".repeat(70).slice(0, 1200));
+  const t = draw("operator", { parked: typical.list }, { questionChoices: { choices: {}, words: typical.words } });
+  assert.equal(t.split(RESIDENT_WORDS_WHOLE).length - 1, 0, "no question cut");
+  // Past the budget: the first ones whole, the rest cut at RESIDENT_WORDS_SHOWN with a link to that question on its page.
+  const long = rows(OPEN_RESIDENT_QUESTIONS_MAX, '"'.repeat(4000));
+  const out = draw("operator", { parked: long.list }, { questionChoices: { choices: {}, words: long.words } });
+  const whole = cards(out).filter((c) => c.includes("&quot;".repeat(4000)));
+  const cut = cards(out).filter((c) => c.includes(RESIDENT_WORDS_WHOLE));
+  assert.equal(whole.length + cut.length, OPEN_RESIDENT_QUESTIONS_MAX);
+  assert.ok(whole.length >= 1 && whole.length * 6 * 4000 <= RESIDENT_WORDS_BUDGET, `${whole.length} whole within the budget`);
+  assert.ok(cut.every((c) => c.includes(`${"&quot;".repeat(RESIDENT_WORDS_SHOWN)}…`) && !c.includes("&quot;".repeat(RESIDENT_WORDS_SHOWN + 1))), "cut at RESIDENT_WORDS_SHOWN");
+  const href = cut[0].match(/href="(\/fleet\/resident\?[^"]*question=[^"]+)"/)?.[1] ?? "";
+  assert.match(href.replace(/&amp;/g, "&"), /^\/fleet\/resident\?name=triage&question=[0-9a-f]{64}#lp-q-[0-9a-f]{12}$/);
+  // The worst case at both bounds: 200 skills' questions and the residents' full bound, every word escaping six-fold.
+  const skills = Array.from({ length: OPEN_QUESTIONS_MAX }, (_, i) => freshRow({ id: id(100_000 + i), generation: 1 }));
+  const worst = draw("operator", { parked: [...skills, ...long.list] }, { questionChoices: { choices: {}, words: long.words } });
+  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-questions", html: worst })}\n\n`);
+  assert.ok(event < LIVE_DEFAULTS.maxBufferBytes / 2, `one live event of ${event} bytes, under half of ${LIVE_DEFAULTS.maxBufferBytes}`);
 });
 
 test("issue #1166: a resident's question asks no planner check, and an operator's load reads its words with the choices' labels", () => {

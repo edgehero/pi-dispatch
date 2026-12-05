@@ -5,7 +5,8 @@ import { PAGES } from "../src/console/pages.mjs";
 import { overviewNeeds } from "../src/console/panels/overview.mjs";
 import { QUESTION_STATE_WORDS, runQuestion } from "../src/console/panels/run.mjs";
 import { collect, TIMELINE_WORDS } from "../src/console/timeline.mjs";
-import { DOLLAR_RECORDS_TTL_MS, QUESTION_READ_AFTER_WRITE_MS, createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
+import { DOLLAR_RECORDS_TTL_MS, OPEN_RESIDENT_QUESTIONS_MAX, QUESTION_READ_AFTER_WRITE_MS, createFleetReader, questionViewOf, readOpenQuestions, readParkedRuns } from "../src/read-model.mjs";
+import { RESIDENT_PAGE_QUESTIONS_MAX } from "../../worker/src/resident-page.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { parkedQuestions } from "../src/console/panels/parked.mjs";
 import { chatFactsOf } from "../src/console/run-api.mjs";
@@ -179,7 +180,9 @@ test("the run page asks the store for the question's private copy on an operator
 test("open questions past the console's read bound are counted and said on Parked and Needs you, never cut silently", async () => {
   const raw = (id, over = {}) => JSON.stringify({ version: 1, id, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], ...over });
   const ids = ["a", "b", "c", "d"].map((c) => c.repeat(64));
-  const redis = { async get() { return null; }, async zrevrange(_k, start, stop) { return ids.slice(start, stop + 1); }, async zcard() { return ids.length; }, async mget(...keys) { return keys.map((k) => raw(k.slice(-64))); } };
+  // The skills' index holds the four; the residents' own index (issue #1166) none.
+  const skillsOnly = (k) => !k.endsWith("open:resident");
+  const redis = { async get() { return null; }, async zrevrange(k, start, stop) { return skillsOnly(k) ? ids.slice(start, stop + 1) : []; }, async zcard(k) { return skillsOnly(k) ? ids.length : 0; }, async mget(...keys) { return keys.map((k) => raw(k.slice(-64))); } };
   const got = await readOpenQuestions({ redis, limit: 2 });
   assert.equal(got.open.length, 2);
   assert.equal(got.more, 2, "the two the bound left out");
@@ -188,7 +191,7 @@ test("open questions past the console's read bound are counted and said on Parke
   const snapshot = { parked: [], parkedUnreachable: null, parkedQuestionsMore: 3, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
   const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } };
   const parked = String(parkedQuestions(view));
-  assert.match(parked, /3 more open questions are not shown: the console reads the newest 200/);
+  assert.match(parked, /3 more open questions are not shown: the console reads the newest 200 open questions skills asked and the newest 100 residents asked\. Answer some, or withdraw a skill&#39;s, and the rest appear; a resident&#39;s question goes when the resident takes it off its page\./);
   assert.ok(!parked.includes("Nothing is parked."), "not the empty state");
   const needs = String(overviewNeeds({ ...view, page: "overview" }));
   assert.match(needs, /3 more open questions are not shown/);
@@ -420,4 +423,20 @@ test("issue #1175: after forgetQuestions a question read is kept a second for 15
   } finally {
     await fleet.dispose();
   }
+});
+
+test("issue #1166: the console reads the skills' open questions and the residents' each to their own bound, so a full page of a resident's never hides a skill's, nor the other way, and the rest are counted", async () => {
+  const raw = (id, over = {}) => JSON.stringify({ version: 1, id, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], ...over });
+  const page = (id) => JSON.stringify({ version: 2, id, state: "open", mode: "page", resident: "pm-brain", key: "k", cue: "input", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: T0 + 1, expiresAt: T0 + 2, runs: [], text: "?" });
+  const id = (c, i) => `${c}${i.toString(16).padStart(63, "0")}`;
+  // 60 residents' questions, newer than the 3 skills': in one shared read of 50 they would hide every skill's.
+  const residents = Array.from({ length: 60 }, (_, i) => id("e", i));
+  const skills = Array.from({ length: 3 }, (_, i) => id("a", i));
+  const all = [...residents, ...skills];
+  const redis = { async get() { return null; }, async zrevrange(k, start, stop) { return (k.endsWith("open:resident") ? residents : all).slice(start, stop + 1); }, async zcard(k) { return (k.endsWith("open:resident") ? residents : all).length; }, async mget(...keys) { return keys.map((k) => (residents.includes(k.slice(-64)) ? page(k.slice(-64)) : raw(k.slice(-64)))); } };
+  const got = await readOpenQuestions({ redis, limit: 50, residentLimit: 50 });
+  assert.equal(got.open.filter((q) => q.mode !== "page").length, 3, "every skill's question is read");
+  assert.equal(got.open.filter((q) => q.mode === "page").length, 50, "the residents' to their own bound");
+  assert.equal(got.more, 10, "the residents' the bound left out, counted");
+  assert.ok(RESIDENT_PAGE_QUESTIONS_MAX <= OPEN_RESIDENT_QUESTIONS_MAX, "one resident at its cap always fits the residents' bound");
 });

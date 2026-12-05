@@ -110,8 +110,9 @@ A console answer is also posted on the item, quoted under the operator's token n
 and as a resume-mode console answer already is: the item's thread holds every answer, whoever gave it. The preview says
 so before Confirm. Leave anything private out of a console answer, as you would on the forge.
 
-The console reads the newest 200 open questions. Past that, the Parked page and Needs you say how many more are open and
-not shown, and count them.
+The console reads the newest 200 open questions skills asked, and beside them the newest 100 that residents asked
+([below](#questions-a-resident-asks)), so neither kind takes the other's room. Past either, the Parked page and Needs you
+say how many more are open and not shown, and count them.
 
 `pi-dispatch chat <run-id>` on the run that asked opens the reply view for an open fresh question; type the answer,
 `/approve` or `/decline [reason]`, or `/choose <key>` for a choice question, and Enter previews it ([chat.md](chat.md)).
@@ -143,7 +144,8 @@ Needs you, and in the Residents tab's Needs a look. What differs:
 - **It goes when it leaves the page.** An operator cannot withdraw it: it goes when the resident takes the block off its
   page, or when its entry no longer asks (or goes), which withdraws it as `policy`. Pausing the resident leaves it open,
   and an answer given meanwhile waits for the resident's next start.
-- **Up to 200** at a time, one per block on the page: as many as the Parked page reads at once.
+- **Up to 50** at a time, one per block on the page, and at most 100 opened an hour. Its words show on its Parked card,
+  cut at 300 characters once the page holds more than its share, with a link to read them whole on its page.
 
 A resident's question in the lifecycle below: `answered` waits for its resident's worker to deliver it (a stopped
 resident's waits for its next start); `claimed` is delivered to its `/inbox`; `withdrawn` by the page, or because its

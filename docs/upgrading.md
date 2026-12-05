@@ -525,18 +525,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Unreleased: a resident's page asks up to 200 questions (#1166)
+### Unreleased: a resident's page asks up to 50 questions (#1166)
 
-A resident whose entry says `"pages": {"questions": true}` may put up to 200 `question` blocks on its `page.json`, where
+A resident whose entry says `"pages": {"questions": true}` may put up to 50 `question` blocks on its `page.json`, where
 it could put three, so everything that waits for a person is on its page and on the Parked page
 ([residents](residents.md#its-questions)). Its question blocks no longer count toward the page's 20 other blocks, and the
-page may be 8 KiB larger for each one it holds, 1,664 KiB at most. The entry stays as it is: there is no new setting.
-Release the worker and the console together. The receiver and the job image have no change.
+page may be 8 KiB larger for each one it holds, 464 KiB at most; its other blocks keep their 64 KiB. A resident opens at
+most 100 questions an hour. The entry stays as it is: there is no new setting. Release the worker and the console
+together. The receiver and the job image have no change.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Valkey keys | `resident:page:<name>` may hold a page of up to 1,664 KiB with up to 200 question blocks, and one resident up to 200 open question records (`run:question:q:<id>`, in its subject set), where three were the most. The shapes and the record's version (2) are as they were. Nothing to move. |
-| Mixed versions | A worker of an earlier release refuses a page with a fourth question block (`page-questions-too-many`) and keeps its last good page, so a resident it holds asks no more than three: upgrade the worker that holds a resident before its page asks more. A console of an earlier release still lists each question on Parked and takes its answer, but says of such a page on the resident's own page that its stored page is one it cannot read, and leaves its blocks out. |
+| Valkey keys | `resident:page:<name>` may hold a page of up to 464 KiB with up to 50 question blocks, and one resident up to 50 open question records (`run:question:q:<id>`), where three were the most. Two new key families: `run:question:open:resident`, the residents' open ids beside every open id, which a console reads to its own bound; and `run:question:resident:<sha>`, one hash per resident (a counter its records' writes raise, and the questions it opened this hour), kept 62 days from its last write. A resident's question that ended unanswered because its block left its page, or that the cap set aside, is kept a day, not 32. A resident's record is judged against its entry every two hours, not every 30 minutes. The records' shape and version (2) are as they were. Nothing to move. |
+| Mixed versions | A worker of an earlier release refuses a page with a fourth question block, as `page-questions-too-many`, or as `page-invalid` where the page holds more than 20 blocks in all; it keeps its last good page, so a resident it holds asks no more than three. It also reads only 32 of a resident's records, so **before you roll a worker back, or move a resident to a worker of an earlier release**, take the resident's page down to three questions and let the answers already given reach its `/inbox` first: an answer past those 32 records would wait undelivered until it expires (`unclaimed`), 30 days after it was given. A question a worker of an earlier release opened is not in the residents' index, so a console of this release reads it with the skills' questions; an answer a console of an earlier release gave does not raise the resident's counter, so its worker delivers it at its next full read, within 5 minutes, rather than within seconds. A console of an earlier release still lists each question on Parked (in its one read of 200) and takes its answer, but says of a page with more than three questions, on the resident's own page, that its stored page is one it cannot read, and leaves its blocks out. |
 | Triggers file, files, run records | Nothing changes. Nothing to move. |
 
 ### Unreleased: a resident's restart, and the fleet chat's runner, worker, console API and page (#1191)

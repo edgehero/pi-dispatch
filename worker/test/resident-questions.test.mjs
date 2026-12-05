@@ -7,11 +7,11 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { INBOX_FILE_MAX_BYTES, INBOX_FILE_PATTERN } from "../../image/runner/src/inbox.mjs";
 import { ANSWER_TEXT_MAX_BYTES } from "../src/console-answer.mjs";
-import { makeQuestionStore, QUESTION_CAP_PER_RESIDENT, QUESTION_FINISHED_TTL_MS, QUESTION_RESIDENT_READ_MAX, questionSubjectKey, residentQuestionId } from "../src/question-record.mjs";
+import { makeQuestionStore, QUESTION_CAP_PER_RESIDENT, QUESTION_FINISHED_TTL_MS, QUESTION_RESIDENT_DROPPED_TTL_MS, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_OPENS_WINDOW_MS, QUESTION_RESIDENT_READ_MAX, questionKeys, questionSubjectKey, residentQuestionId } from "../src/question-record.mjs";
 import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
 import { makeCheckResidentQuestionPolicy } from "../src/question-runtime.mjs";
 import { judgeResidentPage, residentPageQuestions } from "../src/resident-page.mjs";
-import { makeResidentQuestions, RESIDENT_ANSWER_FILE_RE, residentAnswerFile, residentAnswerFileName, residentAnswerId, residentAnswerOf } from "../src/resident-questions.mjs";
+import { makeResidentQuestions, RESIDENT_ANSWER_FILE_RE, RESIDENT_ANSWERS_FULL_PASS_MS, residentAnswerFile, residentAnswerFileName, residentAnswerId, residentAnswerOf } from "../src/resident-questions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -258,10 +258,11 @@ test("a pass that could not read every id of the resident's set removes no file:
 	const filler = Array.from({ length: QUESTION_RESIDENT_READ_MAX + 8 }, (_, i) => `0${String(i).padStart(63, "0")}`);
 	await redis.sadd(set, ...filler);
 	assert.equal((await w.store.onResident(w.name)).complete, false);
-	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 0 });
+	// Read whole (`force`): the filler moved no record, so the resident's `v` alone would let the pass rest.
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease, force: true }), { delivered: 0, removed: 0, failed: 0 });
 	assert.equal(w.files().length, 1, "kept: this pass did not see its record");
 	await redis.srem(set, ...filler);
-	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease }), { delivered: 0, removed: 0, failed: 0 });
+	assert.deepEqual(await w.questions.deliver({ name: w.name, lease: w.lease, force: true }), { delivered: 0, removed: 0, failed: 0 });
 	assert.equal(w.files().length, 1);
 });
 
@@ -356,6 +357,8 @@ test("the store holds at most QUESTION_CAP_PER_RESIDENT open questions of one re
 	assert.equal(out.superseded.length, 1, "the oldest open one is set aside, and only it");
 	const aside = (await w.store.read(out.superseded[0])).record;
 	assert.deepEqual([aside.state, aside.closed.cause], ["superseded", "cap"]);
+	const asideTtl = await redis.pttl(`${PREFIX}q:${aside.id}`);
+	assert.ok(asideTtl > 0 && asideTtl <= QUESTION_RESIDENT_DROPPED_TTL_MS, "set aside unanswered: kept a day, not 32");
 	const listed = await w.store.onResident(w.name);
 	assert.equal(listed.records.length, QUESTION_CAP_PER_RESIDENT, "never more open than the cap");
 	assert.equal(listed.complete, true);
@@ -366,4 +369,87 @@ test("the store holds at most QUESTION_CAP_PER_RESIDENT open questions of one re
 	assert.deepEqual([back.state, back.generation], ["open", 2]);
 	const after = await w.store.onResident(w.name);
 	assert.deepEqual([after.records.length, after.records.every((r) => r.state === "open" && r.key !== "left-the-page")], [QUESTION_CAP_PER_RESIDENT, true]);
+});
+
+test("a resident opens at most QUESTION_RESIDENT_OPENS_MAX questions an hour: a page that names new keys on every read is held to it, says so, and asks the rest once the window lets it; a block that left unanswered is kept a day (#1166)", { skip }, async () => {
+	const w = await world();
+	const n = QUESTION_CAP_PER_RESIDENT;
+	assert.equal(QUESTION_RESIDENT_OPENS_MAX, 2 * n);
+	const sync = (from) => w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...many(n, from)) });
+	assert.deepEqual(await sync(0), { opened: n, asked: 0, withdrawn: 0, closed: 0, failed: 0 });
+	w.clock.set(AT + 60_000);
+	assert.deepEqual(await sync(1000), { opened: n, asked: 0, withdrawn: n, closed: 0, failed: 0 });
+	const left = await redis.pttl(`${PREFIX}q:${residentQuestionId(w.name, "q-0")}`);
+	assert.ok(left > 0 && left <= QUESTION_RESIDENT_DROPPED_TTL_MS, `a block that left unanswered is kept a day, not 32: ${left}`);
+	// The hour's opens are spent: the next page's blocks wait, and the pass says how many.
+	w.clock.set(AT + 120_000);
+	assert.deepEqual(await sync(2000), { opened: 0, asked: 0, withdrawn: n, closed: 0, failed: 0, limited: n });
+	assert.deepEqual(w.logs.filter(([event]) => event === "resident_questions_limited"), [["resident_questions_limited", { name: w.name, waiting: n }]]);
+	assert.equal((await w.store.onResident(w.name)).records.length, 0, "nothing open, nothing made");
+	// A page that keeps its keys asks nothing new and meets no bound: its records are written once.
+	w.clock.set(AT + QUESTION_RESIDENT_OPENS_WINDOW_MS);
+	assert.deepEqual(await sync(2000), { opened: n, asked: 0, withdrawn: 0, closed: 0, failed: 0 }, "the window passed: asked");
+	w.clock.set(AT + QUESTION_RESIDENT_OPENS_WINDOW_MS + 60_000);
+	assert.deepEqual(await sync(2000), { opened: 0, asked: 0, withdrawn: 0, closed: 0, failed: 0 });
+	// An entry that stops asking: its open ones withdrawn by policy keep the 32 days, as before.
+	await w.questions.withdrawAll({ name: w.name, lease: w.lease });
+	const policy = await redis.pttl(`${PREFIX}q:${residentQuestionId(w.name, "q-2000")}`);
+	assert.ok(policy > QUESTION_RESIDENT_DROPPED_TTL_MS && policy <= QUESTION_FINISHED_TTL_MS, `withdrawn by its policy: kept 32 days (${policy})`);
+});
+
+test("the holder's delivery pass reads the resident's records only when one moved (its `v`), at least every RESIDENT_ANSWERS_FULL_PASS_MS, and whole before a start (#1166)", { skip }, async () => {
+	const w = await world();
+	let reads = 0;
+	const counted = { ...w.store, onResident: (...a) => (reads++, w.store.onResident(...a)) };
+	const holder = makeResidentQuestions({ store: counted, residentsDir: w.residentsDir, now: w.clock.now });
+	await holder.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...many(30)) });
+	const pass = () => holder.deliver({ name: w.name, lease: w.lease });
+	reads = 0;
+	await pass();
+	await pass();
+	assert.equal(reads, 1, "the first pass reads; the next, with nothing moved, reads only `v`");
+	assert.equal((await w.store.residentVersion(w.name)).ok, true);
+	await w.answer("q-7", { text: "Ship it." });
+	reads = 0;
+	assert.deepEqual(await pass(), { delivered: 1, removed: 0, failed: 0 });
+	assert.deepEqual(await pass(), { delivered: 0, removed: 0, failed: 0 }, "its own delivery moved `v`: one more read");
+	assert.deepEqual(await pass(), { delivered: 0, removed: 0, failed: 0 });
+	assert.equal(reads, 2);
+	assert.equal(w.files().length, 1);
+	reads = 0;
+	w.clock.set(AT + RESIDENT_ANSWERS_FULL_PASS_MS);
+	await pass();
+	assert.equal(reads, 1, "read again once the last full pass is that old, for an answer bound without moving `v`");
+	await holder.deliver({ name: w.name, lease: w.lease, force: true });
+	assert.equal(reads, 2, "whole before a start");
+	// A page change moves `v` too: the block that left goes, and its file with it at the next pass.
+	await holder.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...many(7)) });
+	assert.deepEqual(await pass(), { delivered: 0, removed: 1, failed: 0 });
+});
+
+test("the residents' open questions have their own index, and the console's read takes them and the skills' each to its own bound (#1166)", { skip }, async () => {
+	const w = await world();
+	const keys = questionKeys(PREFIX);
+	const residentOpen = () => redis.zrange(keys.residentOpen, 0, -1);
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...many(12)) });
+	const ids = (n) => Array.from({ length: n }, (_, i) => residentQuestionId(w.name, `q-${i}`));
+	assert.deepEqual((await residentOpen()).filter((id) => ids(12).includes(id)).sort(), ids(12).sort());
+	await w.answer("q-0", { text: "Done." });
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...many(11)) });
+	const after = new Set(await residentOpen());
+	assert.ok(!after.has(ids(1)[0]), "answered: not open");
+	assert.ok(!after.has(residentQuestionId(w.name, "q-11")), "withdrawn: not open");
+	// A skill's question in the shared index beside them: each side read to its own bound, its total its own.
+	const skill = "f".repeat(64);
+	await redis.zadd(keys.open, AT + 1, skill);
+	try {
+		const split = await w.store.openIdsByKind({ skills: 5, residents: 3 });
+		assert.ok(split.ok);
+		assert.ok(split.skills.ids.includes(skill) && !split.skills.ids.some((id) => after.has(id)), "the skills' read holds no resident's question");
+		assert.equal(split.residents.ids.length, 3);
+		assert.ok(split.residents.ids.every((id) => after.has(id)));
+		assert.ok(split.residents.total >= 10);
+	} finally {
+		await redis.zrem(keys.open, skill);
+	}
 });

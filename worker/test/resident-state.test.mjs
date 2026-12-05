@@ -404,6 +404,31 @@ test("live Valkey: the duplicate-name note is set-only and short, written outsid
 const PAGE_TEXT = JSON.stringify({ version: 1, updatedAt: "2026-11-30T09:00:00Z", tone: "attention", summary: "Two wait on you.", blocks: [{ type: "numbers", items: [{ label: "Sorted", value: 18 }] }] });
 const pageSha = (page) => createHash("sha256").update(JSON.stringify(page)).digest("hex");
 
+test("live Valkey: a full read handed the digest and page it read before reads only the small fields while the stored digest is the same, and the page with its own digest once it moved (#1166)", { skip }, async () => {
+	const name = await live();
+	const lease = makeResidentLease({ redis, name, host: "mini2", ttlMs: 300, now: () => T0 });
+	await lease.acquire();
+	const judged = judgeResidentPage(Buffer.from(PAGE_TEXT));
+	const sha = pageSha(judged.page);
+	await writeResidentPage(lease, name, { ...judged, sha, at: iso(T0) });
+	const asked = [];
+	const counting = new Proxy(redis, { get: (target, prop) => (prop === "hmget" ? (...a) => (asked.push(a.slice(1)), target.hmget(...a)) : typeof target[prop] === "function" ? target[prop].bind(target) : target[prop]) });
+	const first = await readResidentPage(counting, name, { full: true });
+	assert.deepEqual([first.sha, first.page], [sha, judged.page]);
+	assert.deepEqual(asked, [["head", "readAt", "refusal", "sha"], ["page", "sha"]]);
+	asked.length = 0;
+	const kept = { sha: first.sha, page: first.page };
+	const again = await readResidentPage(counting, name, { full: true, known: kept });
+	assert.deepEqual([again.sha, again.page], [sha, judged.page]);
+	assert.deepEqual(asked, [["head", "readAt", "refusal", "sha"]], "the same digest: the page is neither read nor judged");
+	const changed = judgeResidentPage(Buffer.from(JSON.stringify({ ...JSON.parse(PAGE_TEXT), summary: "One waits." })));
+	await writeResidentPage(lease, name, { ...changed, sha: pageSha(changed.page), at: iso(T0 + 60_000) });
+	asked.length = 0;
+	const moved = await readResidentPage(counting, name, { full: true, known: kept });
+	assert.deepEqual([moved.sha, moved.page.summary, asked.length], [pageSha(changed.page), "One waits.", 2]);
+	await lease.release();
+});
+
 test("live Valkey: the living page is written behind the fence, 35 days on each write; the same page keeps its time, a refusal keeps the last good page, and the key is deleted behind the fence (#1164)", { skip }, async () => {
 	const name = await live();
 	assert.equal(RESIDENT_PAGE_PREFIX, "resident:page:");

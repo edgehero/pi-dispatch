@@ -382,12 +382,12 @@ same page. Replace it whole: write a temporary name, then rename it to `page.jso
 
 | Field | Rule |
 |---|---|
-| the file | at most 64 KiB of UTF-8 JSON, and 8 KiB more for each `question` block it holds, one object of exactly these five fields |
+| the file | at most 64 KiB of UTF-8 JSON, and 8 KiB more for each `question` block it holds (its other blocks, written compactly, keep their own 64 KiB), one object of exactly these five fields |
 | `version` | 1 |
 | `updatedAt` | a UTC time to the second, `2026-11-30T15:38:40Z` |
 | `tone` | `ok`, `attention`, `failed` or `idle` |
 | `summary` | one line, at most 200 characters |
-| `blocks` | at most 20 of the four below, and beside them up to 200 `question` blocks where the entry asks questions |
+| `blocks` | at most 20 of the four below, and beside them up to 50 `question` blocks where the entry asks questions |
 
 | Block | What it holds |
 |---|---|
@@ -399,9 +399,9 @@ same page. Replace it whole: write a temporary name, then rename it to `page.jso
 
 No field may hold a control character but a text block's or a question's line breaks. A page outside these rules is
 refused whole, with its reason, and the last good page stays: `page-too-big` past 64 KiB and 8 KiB more for each
-question block it holds (past 64 KiB it is not read, or past 1,664 KiB where the entry asks questions),
-`page-question-unsupported` for a `question` block where the entry does not ask questions, `page-questions-too-many` for
-more than 200, and `page-invalid` for every other rule. Every string is cleaned of
+question block it holds, or where its other blocks pass their 64 KiB (past 64 KiB it is not read, or past 464 KiB where
+the entry asks questions), `page-question-unsupported` for a `question` block where the entry does not ask questions,
+`page-questions-too-many` for more than 50, and `page-invalid` for every other rule. Every string is cleaned of
 the secret values the container holds before the page is checked, so a key's value never reaches a console; a run id or
 an item a value landed in no longer fits its rule, and the page is refused. HTML in a field is text: the page is data,
 never served as a file, so none of the resident's markup, styles or scripts is ever rendered.
@@ -445,11 +445,17 @@ Each `question` block on `page.json` asks one question, as a skill's question do
 | `question` | the question, 1 to 4,000 characters |
 | `item` | optional: the item it is about, as a table cell names one |
 
-Up to 200 question blocks, as many as the Parked page reads at once, so everything that waits for a person can be on
-the page. They do not count toward the page's 20 other blocks, and each brings 8 KiB more room to the page beside its
-64 KiB: 30 questions of 1.5 KB each fit beside a page that is otherwise full. A 201st refuses the page
-(`page-questions-too-many`), and so does a page past its room (`page-too-big`); either way the last good page stays.
-The bound is fixed, not a setting: `"pages": { "questions": true }` is all an entry says.
+Up to 50 question blocks, so everything that waits for a person can be on the page (the resident that needed more than
+three waits on about 30). They do not count toward the page's 20 other blocks, and each brings 8 KiB more room to the
+page, beside the 64 KiB its other blocks keep for themselves: 30 questions of 1.5 KB each fit beside a page that is
+otherwise full. A 51st refuses the page (`page-questions-too-many`), and so does a page past its room (`page-too-big`);
+either way the last good page stays. The bound is fixed, not a setting: `"pages": { "questions": true }` is all an
+entry says.
+
+A resident opens at most 100 questions an hour: a block with a new key, or one back after it left the page. A page that
+keeps its keys asks nothing new, however often it is read. Past the bound the worker logs `resident_questions_limited`
+with how many blocks wait, and asks them at a later read once the hour lets it. A question that ends unanswered because
+its block left the page is kept a day, not 32, so a page that changes its keys often leaves little behind.
 
 **What the worker does with it.** Each time the page changes, and once an hour while it stays the same, the resident's
 worker writes each question block to a question record, behind the resident's lease. A page read again changes nothing.
@@ -463,12 +469,16 @@ asks again as a new question within the hour, while the resident runs.
 **Answered in the console.** The question shows on the Parked page, counts in Overview's Needs you, and the Residents
 tab's Needs a look names the resident. An operator answers it with the same action as a skill's question,
 `question-answer`: a person only, never a tool, audited. It starts no run and spends nothing, so its confirm is not a
-paid one. The question cannot be withdrawn from the console: it goes when the resident takes it off its page, or when
+paid one. On the Parked page and on its page, an operator reads each question's words whole while they fit the panel's
+share (about 30 questions of 1,200 characters each); past it they are cut at 300 characters with **Read all of it on its
+page**, which opens its page with that question drawn whole. The question cannot be withdrawn from the console: it goes
+when the resident takes it off its page, or when
 its entry stops asking or goes. Pausing the resident does not end it: the question stays open, and an answer given
 meanwhile waits for its next start. A viewer sees each question's state, time and cue words, never the resident's words;
 an agent token reads its ids, states and counts.
 
-**Delivered by its own worker.** Every few seconds while the resident runs, and right before each start, its worker
+**Delivered by its own worker.** Every few seconds while the resident runs (it reads the resident's questions again only
+when one of them changed, and at least every 5 minutes), and right before each start, its worker
 writes each answer into its `/inbox` as `<seq:06d>-<id>.json`, under a temporary name with a leading dot, then renamed,
 read-only to everyone. Then, and only then, the question is marked delivered. A stopped resident's answer waits for its
 next start, its question `answered` until then; the Parked page lists open questions only, so an answered one leaves it

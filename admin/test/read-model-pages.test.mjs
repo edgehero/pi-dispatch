@@ -2962,7 +2962,7 @@ test("createFleetReader: a trigger's skew read asks the question check over the 
   const record = (over = {}) => ({ version: 1, id, state: "answered", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: AT, openedAt: AT, expiresAt: AT + 1, runs: [], text: "Q?", triggerIndex: 0, configDigest: entryQuestionDigest(asker), answer: { decisionId: "gh-c-answer", continuation, at: AT, text: "/approve", actor: { kind: "forge", id: "x" } }, continueJobJson: "{}", ...over });
   const writes = [];
   const keys = questionKeys();
-  const redis = { ...readyRedis(), get: async (key) => (key === keys.record(id) ? JSON.stringify(record()) : null), zrevrange: async () => [id], zcard: async () => 1, mget: async () => [JSON.stringify(record({ state: "open", answer: undefined }))], eval: async () => { writes.push("eval"); throw new Error("no write"); } };
+  const redis = { ...readyRedis(), get: async (key) => (key === keys.record(id) ? JSON.stringify(record()) : null), zrevrange: async (key) => (key === keys.residentOpen ? [] : [id]), zcard: async (key) => (key === keys.residentOpen ? 0 : 1), mget: async () => [JSON.stringify(record({ state: "open", answer: undefined }))], eval: async () => { writes.push("eval"); throw new Error("no write"); } };
   const data = { kind: "github", repo: "acme/web", target: { type: "pull_request", number: 7 }, flow: "review", awaitInput: true, trigger: { deliveryId: "question-cccccccccccc-1", matched: { index: 0, type: "pull_request" } }, questionContinuation: { id, generation: 1 } };
   const { mk } = endingQueues();
   const reader = createFleetReader(
@@ -4189,4 +4189,52 @@ test("a switch preview's snapshot starts the run records' read before it waits f
   } finally {
     await reader.dispose();
   }
+});
+
+test("createFleetReader: a resident page's living read takes its page again only when its digest moved, and its records only when the resident's `v` moved, its page changed, or RESIDENT_RECORDS_KEEP_MS passed (issue #1166)", async () => {
+  const { questionKeys, residentQuestionId } = await import("@edgehero/pi-dispatch/question-record");
+  const { judgeResidentPage } = await import("../../worker/src/resident-page.mjs");
+  const { RESIDENT_RECORDS_KEEP_MS } = await import("../src/read-model.mjs");
+  const AT = 1_800_000_000_000;
+  let at = AT;
+  const logsDir = tempDir("pd-1166-living-");
+  const page = (summary) => judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-12-05T09:00:00Z", tone: "attention", summary, blocks: [{ type: "question", key: "ship", cue: "owner-decision", options: "approve-decline", question: "Ship it?" }] })), { questions: true }).page;
+  const stored = { page: page("One waits."), sha: "a".repeat(64), v: "3" };
+  const keys = questionKeys();
+  const calls = { page: 0, records: 0 };
+  const record = { version: 2, id: residentQuestionId("triage", "ship"), state: "open", mode: "page", resident: "triage", key: "ship", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: AT, expiresAt: AT + 1, runs: [], text: "Ship it?" };
+  const redis = {
+    ...readyRedis(),
+    hmget: async (key, ...fields) => {
+      if (fields.includes("page")) calls.page++;
+      const head = JSON.stringify({ tone: "attention", summary: stored.page.summary, updatedAt: "2026-12-05T09:00:00Z", counts: { blocks: 1, numbers: 0, tables: 0, rows: 0, lists: 0, texts: 0, questions: 1 } });
+      return fields.map((f) => ({ head, readAt: "2026-12-05T09:00:00.000Z", refusal: null, sha: stored.sha, page: JSON.stringify(stored.page) })[f] ?? null);
+    },
+    hget: async (key, field) => (key === keys.resident("triage") && field === "v" ? stored.v : null),
+    mget: async (...ks) => (calls.records++, ks.map(() => JSON.stringify(record))),
+  };
+  const { mk } = endingQueues();
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "triggers.json") }, { makeQueueFn: mk, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => at, readOnly: true, allowedModelsFn: () => null });
+  const read = () => reader.residentLivingPage("triage");
+  const first = await read();
+  assert.equal(first.read.page.summary, "One waits.");
+  assert.ok(first.questions.records.get("ship"));
+  assert.deepEqual(calls, { page: 1, records: 1 });
+  at += 2000;
+  const again = await read();
+  assert.deepEqual([again.read.page.summary, again.questions.records.get("ship")?.state], ["One waits.", "open"]);
+  assert.deepEqual(calls, { page: 1, records: 1 }, "two seconds on, nothing moved: neither the page nor its records read again");
+  stored.v = "4";
+  at += 2000;
+  await read();
+  assert.deepEqual(calls, { page: 1, records: 2 }, "a record moved: its records again, the page not");
+  stored.page = page("Two wait.");
+  stored.sha = "b".repeat(64);
+  at += 2000;
+  assert.equal((await read()).read.page.summary, "Two wait.");
+  assert.deepEqual(calls, { page: 2, records: 3 }, "the page changed: it and its records again");
+  at += RESIDENT_RECORDS_KEEP_MS;
+  await read();
+  assert.deepEqual(calls, { page: 2, records: 4 }, "and the records at least every RESIDENT_RECORDS_KEEP_MS");
+  await reader.dispose?.();
 });

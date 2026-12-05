@@ -152,8 +152,8 @@ const questions = (n, { bytes = 200, from = 0 } = {}) => Array.from({ length: n 
 	return { ...block, question: `Question ${from + i}: ${"x".repeat(Math.max(1, bytes - JSON.stringify(block).length - 14))}` };
 });
 
-test("a page asks up to RESIDENT_PAGE_QUESTIONS_MAX (200) questions, one more refusing it by its own word before any one block is judged; the store's per-resident cap is the page's (#1166)", () => {
-	assert.equal(RESIDENT_PAGE_QUESTIONS_MAX, 200);
+test("a page asks up to RESIDENT_PAGE_QUESTIONS_MAX (50) questions, one more refusing it by its own word before any one block is judged; the store's per-resident cap is the page's (#1166)", () => {
+	assert.equal(RESIDENT_PAGE_QUESTIONS_MAX, 50, "the resident that needed more waits on about 30");
 	assert.equal(QUESTION_CAP_PER_RESIDENT, RESIDENT_PAGE_QUESTIONS_MAX, "a page's questions never supersede one another in the store, and the store keeps no more open than a page asks");
 	assert.ok(QUESTION_RESIDENT_READ_MAX >= 2 * RESIDENT_PAGE_QUESTIONS_MAX, "the holder's read finds every record of a page's blocks and of the blocks that just left it");
 	assert.equal(QUESTION_CAP_PER_FLOW, 3, "a skill's questions keep their caps");
@@ -181,7 +181,7 @@ test("a page that asks has 64 KiB and 8 KiB more for each question block it hold
 	assert.equal(RESIDENT_PAGE_QUESTION_BYTES, 8192);
 	assert.equal(residentPageMaxBytes(), RESIDENT_PAGE_MAX_BYTES, "an entry that asks no questions reads 64 KiB, as before");
 	assert.equal(residentPageMaxBytes({ questions: true }), RESIDENT_PAGE_MAX_BYTES + RESIDENT_PAGE_QUESTIONS_MAX * RESIDENT_PAGE_QUESTION_BYTES);
-	assert.equal(residentPageMaxBytes({ questions: true }), 1_703_936, "the hard bound: 1,664 KiB");
+	assert.equal(residentPageMaxBytes({ questions: true }), 475_136, "the hard bound: 464 KiB");
 	assert.deepEqual(judgeResidentPage(Buffer.alloc(residentPageMaxBytes({ questions: true }) + 1, 0x20), { questions: true }), { refused: "page-too-big" }, "past the bound, unread");
 	// A page of 20 other blocks that fills most of its own 64 KiB, and 30 questions of about 1.5 KB each.
 	const filler = "y".repeat(1500);
@@ -199,6 +199,26 @@ test("a page that asks has 64 KiB and 8 KiB more for each question block it hold
 	const plain = JSON.stringify({ ...PAGE, blocks: full });
 	assert.ok(judge(plain, { questions: true }).page);
 	assert.deepEqual(judgeResidentPage(padded(plain, RESIDENT_PAGE_MAX_BYTES + 1), { questions: true }), { refused: "page-too-big" }, "a page that asks no question keeps 64 KiB where its entry asks");
+	// Its other blocks keep their own 64 KiB, written compactly: the room its questions bring is never theirs, since a
+	// console draws them whole. Exactly at it they are taken, one byte past it refused, the file well inside its room.
+	const othersAt = (n) => {
+		const lists = Array.from({ length: RESIDENT_PAGE_CAPS.blocks }, () => ({ type: "list", title: "t", items: ["v".repeat(1600), "v".repeat(1600)] }));
+		// The bytes left, spread over the lists' second items, none past a list item's own 2,000 characters.
+		let left = n - Buffer.byteLength(JSON.stringify({ ...PAGE, blocks: lists }));
+		for (const list of lists) {
+			const add = Math.min(left, 400);
+			list.items[1] = "v".repeat(1600 + add);
+			left -= add;
+		}
+		return { ...PAGE, blocks: [...lists, ...questions(2, { bytes: 150 })] };
+	};
+	for (const [n, taken] of [[RESIDENT_PAGE_MAX_BYTES, true], [RESIDENT_PAGE_MAX_BYTES + 1, false]]) {
+		const page = othersAt(n);
+		assert.equal(Buffer.byteLength(JSON.stringify({ ...page, blocks: page.blocks.filter((b) => b.type !== "question") })), n, "the premise: the other blocks' own size");
+		assert.ok(Buffer.byteLength(JSON.stringify(page)) <= RESIDENT_PAGE_MAX_BYTES + 2 * RESIDENT_PAGE_QUESTION_BYTES, "the premise: the file inside its two questions' room");
+		if (taken) assert.ok(judge(page, { questions: true }).page, "the other blocks at their 64 KiB");
+		else assert.deepEqual(judge(page, { questions: true }), { refused: "page-too-big" }, "the other blocks one byte past their 64 KiB");
+	}
 	// The longest plain-text question, with four choices and an item, at the most a page asks.
 	const longest = Array.from({ length: RESIDENT_PAGE_QUESTIONS_MAX }, (_, i) => ({ type: "question", key: `k${String(i).padStart(47, "0")}`, cue: "owner-decision", options: "choice", choices: ["a", "b", "c", "d"].map((c) => ({ key: `${c}${"0".repeat(23)}`, label: "L".repeat(40) })), item: `github:acme/api#${1_000_000_000 + i}`, question: `"${"q".repeat(3998)}"` }));
 	const most = { ...PAGE, blocks: [...PAGE.blocks, ...longest] };

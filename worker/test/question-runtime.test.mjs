@@ -4,7 +4,7 @@ import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
-import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, QUESTION_EXPIRY_MS, questionId } from "../src/question-record.mjs";
+import { makeQuestionStore, QUESTION_CHECK_INTERVAL_MS, QUESTION_EXPIRY_MS, QUESTION_RESIDENT_CHECK_INTERVAL_MS, questionId } from "../src/question-record.mjs";
 import {
 	continuationFields,
 	decideQuestionPickup,
@@ -107,7 +107,8 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 	const clock = { now: () => at, set: (v) => { at = v; } };
 	const repo = `org/question-runtime-${randomBytes(8).toString("hex")}`;
 	// One prefix per world: each test's sweep sees its own questions only (the cleanup takes them all by PREFIX).
-	const store = makeQuestionStore({ redis, now: clock.now, prefix: `${PREFIX}${randomBytes(4).toString("hex")}:` });
+	const prefix = `${PREFIX}${randomBytes(4).toString("hex")}:`;
+	const store = makeQuestionStore({ redis, now: clock.now, prefix });
 	const enqueued = [];
 	const comments = [];
 	const checked = [];
@@ -119,7 +120,7 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 		readItem,
 		comment: async (job, text) => comments.push([job, text]),
 	});
-	return { store, runtime, clock, repo, enqueued, comments, checked };
+	return { store, runtime, clock, repo, enqueued, comments, checked, prefix };
 }
 test.after(async () => {
 	if (!redis) return;
@@ -410,13 +411,18 @@ test("issue #1166: the sweep never queues a continuation or reads a forge for a 
 	const open = (await ask("open")).record.id;
 	const answered = (await ask("answered")).record.id;
 	assert.equal((await w.store.answer({ id: answered, generation: 1, decisionId: "console-1", decision: "approved", actor: { kind: "operator", id: "h" }, by: "rob" })).ok, true);
-	w.clock.set(AT + QUESTION_CHECK_INTERVAL_MS);
+	// On their own schedule: not at an item check's 30 minutes, which a full page of them would crowd, but two hours on,
+	// the first spread over the two after that by each record's id, so a page published at once never comes due at once.
+	const I = QUESTION_RESIDENT_CHECK_INTERVAL_MS;
+	for (const score of await redis.zmscore(`${w.prefix}check`, open, answered)) assert.ok(Number(score) >= AT + I && Number(score) < AT + 2 * I, String(score));
+	w.clock.set(AT + 2 * I);
 	const tick = await w.runtime.sweep();
 	assert.deepEqual([reads, w.enqueued, w.comments, tick.requeued, tick.checked], [[], [], [], 0, 0]);
 	assert.equal((await w.store.read(open)).record.state, "open");
 	assert.equal((await w.store.read(answered)).record.state, "answered", "waiting for its holder, never a continuation");
+	assert.equal(await redis.zscore(`${w.prefix}check`, open), String(AT + 3 * I), "a check that found it as it was puts the next two hours on");
 	residentPolicy = { refused: "question-policy-changed" };
-	w.clock.set(AT + 2 * QUESTION_CHECK_INTERVAL_MS);
+	w.clock.set(AT + 3 * I);
 	const changed = await w.runtime.sweep();
 	assert.equal(changed.withdrawn, 2, JSON.stringify(changed));
 	for (const id of [open, answered]) assert.deepEqual((await w.store.read(id)).record.closed.cause, "policy");
