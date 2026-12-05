@@ -2360,15 +2360,18 @@ refactor apart.
   | `/opt/pi-global/models.json` | read-only | model side only, when there is one: `<residentsDir>/<name>/models.json`, the worker's copy of the overlay's `models.json` with the listed models' providers, definitions and overrides and no `apiKey`, rebuilt at each start (a job reads its custom models at this path from the overlay folder the worker mounts) |
 - **Its living page (AMENDED 2026-12-01, #1164)**: `page.json` in `/pages` (`RESIDENT_PAGE_FILE`) is never kept as a file;
   the worker reads it beside the other pages, whatever the file limits say, by the same rules (a plain file, never
-  through a link, the open file the checked one, a file changed while read read again later; past 64 KiB not read), and
+  through a link, the open file the checked one, a file changed while read read again later; past 64 KiB not read, or
+  for an entry with `pages.questions` past 464 KiB, `residentPageMaxBytes`, AMENDED 2026-12-05), and
   judges it (`judgeResidentPage`, `worker/src/resident-page.mjs`): version 1, one object of exactly `version`, `updatedAt`
   (a UTC time to the second), `tone` (`ok`, `attention`, `failed`, `idle`), `summary` (one line, at most 200 characters)
   and `blocks` (at most 20 of `numbers`, `table`, `list` and `text`, each strict, the caps in `RESIDENT_PAGE_CAPS`; a cell
-  a text of at most 80, an integer, `{ item }` on one of `FORGE_KINDS`, `{ job }`, `{ time }` or `{ status, text? }`).
+  a text of at most 80, an integer, `{ item }` on one of `FORGE_KINDS`, `{ job }`, `{ time }` or `{ status, text? }`; a
+  `question` block counts toward its own cap and never toward the 20, AMENDED 2026-12-05).
   Every string is cleaned of the container's secret values before the rules, so a structured field a value landed in
-  refuses. A refusal is the whole page's, with its reason (`page-too-big`, `page-invalid`, `page-question-unsupported` for
-  a `question` block where the entry does not ask questions, `page-questions-too-many` for more than three), the last
-  good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
+  refuses. A refusal is the whole page's, with its reason (`page-too-big` past 64 KiB and `RESIDENT_PAGE_QUESTION_BYTES`,
+  8 KiB, more for each `question` block the page holds, or where its other blocks, written compactly, pass 64 KiB,
+  `page-invalid`, `page-question-unsupported` for a `question` block where the entry does not ask questions,
+  `page-questions-too-many` for more than 50, three until 2026-12-05), the last good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
   the console's own components (#1167).
 - **Its pins (AMENDED 2026-12-03, #1192)**: `pins.json` in `/pages` (`RESIDENT_PINS_FILE`), never kept as a page,
   lists the resident's own pages it asks Overview to show: `{ "version": 1, "pins": [<page name>, ...] }`, at most 8
@@ -2383,8 +2386,10 @@ refactor apart.
   resident's own pins are removed. An image of an earlier release has no tools, and a worker of an earlier release
   keeps `pins.json` as a page and pins nothing. Tests: `worker/test/resident-pins.test.mjs`,
   `image/runner/test/resident-pins.test.mjs`.
-- **Its questions (AMENDED 2026-12-01, #1166)**: with `pages.questions`, a page may hold up to three `question` blocks
-  (`RESIDENT_PAGE_QUESTIONS_MAX`), each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
+- **Its questions (AMENDED 2026-12-01, #1166)**: with `pages.questions`, a page may hold up to 50 `question` blocks
+  (`RESIDENT_PAGE_QUESTIONS_MAX`; three until AMENDED 2026-12-05, since then a bound one resident at which always fits
+  the console's residents' read, `OPEN_RESIDENT_QUESTIONS_MAX`, a test holding the pair), beside its 20 other blocks and
+  each bringing 8 KiB to the page's bytes, each exactly `type`, `key` (`QUESTION_KEY_RE`, one block per key), `cue`
   (`QUESTION_CUES`), `options` (`QUESTION_OPTIONS`, `choices` with `choice` and only with it, `normalizeChoices`),
   `question` (1 to 4,000 characters, no control character but a line break) and an optional `item` (an item cell's
   shape); `head.counts` gains `questions`. Each is a question record (`INT-QUESTION-STATE-CONTRACT`, "A resident's
@@ -17191,7 +17196,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   this, so a run waits only while its own ask is the open one.
 - **Transitions**, each one Lua script on the record: `publish` (open a record, re-ask an open one: generation and ask
   count plus one, no comment; keep an `answered` one until its `claimBy`, reopen it after; reopen a terminal one; the
-  caps supersede the oldest, three per item and flow and eight per item), `answer` (fresh, open, the generation named,
+  caps supersede the oldest, three per item and flow and eight per item; a resident's records one cap,
+  `QUESTION_CAP_PER_RESIDENT`, 50, AMENDED 2026-12-05), `answer` (fresh, open, the generation named,
   first decision id wins, the same decision id again is the same answer; a `choice` record takes `choice`, a key it lists
   at that generation, and no other record takes one, else `question-choice-invalid`, issue #1165), `claim` (the named continuation, idempotent),
   `resumed` (resume mode, the asking run id named), `withdraw` (`flow` an open record; `operator` and `policy` an open
@@ -17221,7 +17227,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   optional `item` (the page's item, the resident's words) and `worker` (the worker whose holder last published it), and
   no `kind`, `repo`, `target`, `flow`, continuation data or run ids (`runs: []`, `askedRunId` the block's digest). Its
   moves: `publish` (with the holder's fence, `KEYS[6]` the lease and `lease` its value, `question-fenced` otherwise):
-  the same digest changes nothing in any state but `withdrawn` and `closed`, which open it again, apart from `worker`,
+  the same digest changes nothing in any state but `withdrawn` and `closed` (and, AMENDED 2026-12-05, `superseded`: a
+  block the cap set aside while it stayed on the page), which open it again, apart from `worker`,
   set to the holder's when it differs (`KEEPTTL`, so a resident moved to another worker is judged by that worker's
   sweep and never withdrawn by the one that first asked), and a changed digest re-asks an open record and opens any
   other again (its answer cleared); `answer` by an `operator` actor with `by` (a console token's
@@ -17230,7 +17237,27 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `ok`; `withdraw` by `page` (fenced, an open record) or `policy` (open or answered), every other cause refused as
   `question-resident`; `close` by `page` (fenced, new, an answered or claimed record: the claimed-to-closed move); and
   `expire` as any record's (an answer past `claimBy`, 30 days, `unclaimed`). Its subject set keeps its open, answered and
-  claimed ids (`onResident` reads them); a terminal move removes it. The public shape (`publicQuestion`) carries
+  claimed ids (`onResident` reads them); a terminal move removes it. AMENDED 2026-12-05: a resident's record comes to
+  the script with eight keys, `KEYS[6]` its holder's lease (or its own key where none is handed), `KEYS[7]` its
+  resident's hash (`QUESTION_RESIDENT_PREFIX`, `run:question:resident:` and sha256 of `["resident", name]`) and
+  `KEYS[8]` the residents' open index (`QUESTION_RESIDENT_OPEN_KEY`, `run:question:open:resident`, beside `open`, which
+  still holds them for every reader), and `ARGV[11]` to `ARGV[15]` its bounds. Its `publish` meets one cap,
+  `QUESTION_CAP_PER_RESIDENT` (50), in place of the per-flow and per-item caps a record with no flow would meet at its
+  fourth question, the oldest open record past it `superseded` (`cap`); the cap is the page's `RESIDENT_PAGE_QUESTIONS_MAX`
+  (a test pins the pair), the holder withdraws a block that left the page before it publishes the rest, and the scan
+  that finds the oldest runs only where the resident's set holds the cap, so it takes one only after a withdraw that
+  failed, and that block, still on the page, opens again at the next sync. It opens at most
+  `QUESTION_RESIDENT_OPENS_MAX` (100) questions in `QUESTION_RESIDENT_OPENS_WINDOW_MS` (an hour, the hash's `opened`
+  since `since`), counted before anything is written, else `question-rate`. A record withdrawn by `page` or set aside
+  by the cap, unanswered, is kept `QUESTION_RESIDENT_DROPPED_TTL_MS` (a day). Every write to one raises the hash's `v`
+  (kept `QUESTION_EXPIRY_MS` plus `QUESTION_FINISHED_TTL_MS` from its last write), which `residentVersion` reads. Its
+  check comes every `QUESTION_RESIDENT_CHECK_INTERVAL_MS` (two hours), the first spread over the two after that by its
+  id, and `checked` puts the next two hours on. `onResident` reads at most `QUESTION_RESIDENT_READ_MAX` (100, twice the
+  cap) ids by default, their records in one `MGET`; `residentOpenIds` reads the residents' index, and `openIdsByKind`
+  the skills' and the residents' open ids each to its own bound, a resident's question an earlier release opened (not
+  in the residents' index) read with the skills', and an index entry no longer in `open` (one an earlier release ended)
+  skipped, never counted; the sweep removes such entries each tick (`pruneResidentOpen`). A holder's sync that meets
+  the hourly bound goes on past each refused block, so a later block that rewords an open question is asked at once. The public shape (`publicQuestion`) carries
   `resident` and, once delivered, `answer.deliveredAt`, and never its text, item, choices' labels or who answered; an
   operator's read (`residentQuestionWordsOf`) adds those. Every reader of the open, due and check indexes branches on
   it: `openForItemName` skips it, the sweep judges it by `checkResidentPolicy` only (no continuation, no item read, no
@@ -18453,6 +18480,7 @@ is said before a run draws it.
 | 2026-12-05 (#834, cron runs on every forge) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron run on a repository on every forge, each repository shape, GitLab's path and Azure's project and repository. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `INT-MERGE-GATE-STATE`**: the step job, its keys and its writes. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant`, its fields, refusals and why it needs no version row. |
 | 2026-12-05 (#834, cron runs on a repository) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron entry on a GitHub repository, its fields, its refusals, its id rule, the version 17 stamp and the job's `cron` field at 16; the matrix line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: its `event.json` and prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: its `target` is the repository. **`INT-DEFER-REASON-KEY` AMENDED**: `schedule-busy`. The lifecycle feed's job lines name a cron run on a repository's target as the repository alone. |
+| 2026-12-05 (#1166, the question cap) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its living page" and "Its questions": a page whose entry asks questions may hold up to 50 `question` blocks (`RESIDENT_PAGE_QUESTIONS_MAX`, three before), which no longer count toward its 20 other blocks; its bytes are 64 KiB and 8 KiB more for each question block (`RESIDENT_PAGE_QUESTION_BYTES`), its other blocks, written compactly, still at most 64 KiB, `page-too-big` past either; its file read to 464 KiB for an entry that asks (`residentPageMaxBytes`) and to 64 KiB, as before, for one that does not. Why: the owner asked that nothing waiting on him be left off, and three made a resident with more (about 30) leave the rest off its page and so off Parked. 200 (the console's whole read) was tried first and refused in review: one resident filled the read every skill shares, a page of its longest questions drew a Parked panel and an Its page of over 5 MB, past the live stream's 2 MiB buffer, and a page churning its keys made about 149 MB of records an hour. Rejected: a per-entry `pages.questions_max`, a triggers file field an earlier loader refuses by name, for a number every bound below would have to follow; and one larger byte cap for every page that asks, which let a page that asks few questions grow to the bound and its other blocks take its questions' room. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, the transitions and "A resident's question": a resident's record comes with eight keys (its holder's lease or its own key, `run:question:resident:<sha>`, `run:question:open:resident`) and `ARGV[11]` to `ARGV[15]`; `publish` meets one cap, `QUESTION_CAP_PER_RESIDENT` (50), in place of the per-flow (3) and per-item (8) caps a record with no flow met at its fourth question, and scans the resident's records only where its set holds the cap; a block the cap set aside while it stayed on the page opens again; at most `QUESTION_RESIDENT_OPENS_MAX` (100) opened an hour, else `question-rate`; a record withdrawn by `page` or set aside, unanswered, kept a day; every write raises the hash's `v` (`residentVersion`); a resident's check every two hours, the first spread by its id; `onResident` reads up to 100 ids in one `MGET` (it read 32, a `GET` each); `residentOpenIds` and `openIdsByKind` read the residents' and the skills' open ids each to its own bound, skipping an index entry no longer in `open` (one an earlier release ended), which the sweep removes (`pruneResidentOpen`); a sync at the hourly bound goes on past each refused block, so a reworded question is never held back behind one. **`INT-CONSOLE-STATE-API` AMENDED** in effect only: `parkedQuestionsMore` counts both bounds' questions left out, and its sentence names both. UNCHANGED, checked: `INT-RESIDENTS-BLOCK` and `INT-TRIGGERS-FILE-CONTRACT` (no new field or version), the record's shape and version (2), `INT-STEER-INBOX-CONTRACT` (one answer file per answer), `resident:page:<name>`'s shape (the page it holds now up to 464 KiB, which a console reads again only when its `sha` moved). **Code evidence**: worker/src/resident-page.mjs -> RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_QUESTION_BYTES, residentPageMaxBytes, judgeResidentPage; worker/src/resident-pages.mjs -> readResidentPageFile; worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_DROPPED_TTL_MS, QUESTION_RESIDENT_CHECK_INTERVAL_MS, QUESTION_RESIDENT_OPEN_KEY, QUESTION_RESIDENT_PREFIX, makeQuestionStore (publish, onResident, residentVersion, residentOpenIds, openIdsByKind); worker/src/resident-questions.mjs -> RESIDENT_ANSWERS_FULL_PASS_MS; worker/src/resident-state.mjs -> readResidentPage. |
 | 2026-12-04 (#1191, the dock) | **`INT-CONSOLE-CHAT-API` AMENDED**: the dock on every page (the top bar's button and the aside, for an operator where a fleet chat is declared; its three modes; the `pd_chat_dock` cookie naming the person; the page as context), and `GET /api/chat/state`. |
 | 2026-12-04 (#1191, the chat page) | **`INT-CONSOLE-CHAT-API` AMENDED**: the page (`/chat`, its four panels, its reads), the browser bundle (`/static/chat.js`, the AI SDK's chat state, zod jitless), a proposal's card asking the preview as `chat=<conv>`, and `POST /api/chat/note`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `asked` is `fleet-chat:<conv>` on a confirm a card asked for. |
 | 2026-12-04 (#1191, the console's chat API) | **NEW `INT-CONSOLE-CHAT-API`**: the fleet chat's two routes and the person's four, each its own role; the fleet chat's sign-in by its kept entry; a person's message held back when key-shaped, refused with a state while the fleet chat does not run, and answered as the AI SDK UI message stream from `chat:out:<turn>` with a stream slot and the session judged on each look; conversations per person in `chat:convs:`, `chat:meta:`, `chat:msgs:`; a tool call judged by the marks and the outside-text rule. **`INT-FLEET-CHAT-RELAY` AMENDED**: LANDED, the console's side with it. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the `fleet-chat` role signs in. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `for` on a `write` row the fleet chat made alone, after `asked`; an older verifier reads past it. |

@@ -5943,6 +5943,9 @@ export function createFleetReader(
   // Issue #917: the last read of the question store (`readOpenQuestions`), `{ at, key, got, until }`, at the same rhythm:
   // reused for DOLLAR_RECORDS_TTL_MS for the same questions, and a store that did not answer for FAILED_READ_KEEP_MS.
   let questionsCache = null;
+  // Issue #1166: each resident page's last full read, `name -> { sha, page, unknown, version, questions, at }`
+  // (`residentLivingPage`).
+  const livingKept = new Map();
   // Issue #1175: moved on by `forgetQuestions`, an answer or a withdrawal this console wrote. A read begun before it is
   // handed to its caller and never kept, so no count read before the write outlives it.
   let questionsEpoch = 0;
@@ -7271,10 +7274,33 @@ export function createFleetReader(
     // (`readResidentQuestions`). `{ read, questions }`, `questions` null where the page holds none or was not read, else
     // `{ records }` or `{ unreadable }`. Each read is bounded by `boundMs`, which a page hands from its deadline. Never
     // throws.
+    //
+    // Issue #1166: its page is read again only where its digest moved (`known`), and its records only where one of them
+    // moved (the resident's `v`), its page changed, or the last read is RESIDENT_RECORDS_KEEP_MS old: a resident page's
+    // live view asks every two seconds, and a full page with its records is up to a megabyte. Kept per name, at most
+    // RESIDENT_LIVING_KEPT names, the oldest dropped first.
     async residentLivingPage(name, { boundMs = FLEET_READ_TIMEOUT_MS } = {}) {
-      const read = await readResidentLivingPage(redis, name, { boundMs });
+      const kept = livingKept.get(name) ?? null;
+      const read = await readResidentLivingPage(redis, name, { boundMs, known: kept !== null && typeof kept.sha === "string" ? { sha: kept.sha, page: kept.page, unknown: kept.unknown } : null });
       const asks = Array.isArray(read?.page?.blocks) && read.page.blocks.some((b) => b?.type === "question");
-      return { read, questions: asks ? await readResidentQuestions(redis, name, read.page, { boundMs }) : null };
+      const at = nowFn();
+      const sha = typeof read?.sha === "string" ? read.sha : null;
+      let questions = null;
+      let version = null;
+      if (asks) {
+        const v = await withTimeout(makeQuestionStore({ redis }).residentVersion(name), boundMs, { error: "timeout" });
+        version = v?.ok ? v.version : null;
+        const fresh = kept !== null && kept.questions !== null && version !== null && kept.version === version && kept.sha === sha && at >= kept.at && at - kept.at < RESIDENT_RECORDS_KEEP_MS;
+        questions = fresh ? kept.questions : await readResidentQuestions(redis, name, read.page, { boundMs });
+        if (fresh) version = kept.version;
+      }
+      livingKept.delete(name);
+      if (sha !== null) {
+        const fresh = asks && questions === kept?.questions;
+        livingKept.set(name, { sha, page: read.page ?? null, unknown: read.unknown === true, version, questions: questions?.records instanceof Map ? questions : null, at: fresh ? kept.at : at });
+        while (livingKept.size > RESIDENT_LIVING_KEPT) livingKept.delete(livingKept.keys().next().value);
+      }
+      return { read, questions };
     },
     // The kill switch (issue #642): ONE funnel with the tools' `killSwitchSet`, so a resume across two disagreeing
     // Valkeys is refused here too. Returns `killSwitchSet`'s shape: `{ refused }`, or `{ results: [{ url, shown, res }],
@@ -9113,8 +9139,18 @@ function readChainCount(sessionsDir, key, fs) {
   return Number.isInteger(n) && n >= 0 && String(n) === raw ? n : null;
 }
 
-/** The most open questions the console reads off the question store's index in one read (issue #917). */
+/** Issue #1166: how long a resident page's records are kept while nothing says one moved, and for how many residents. */
+export const RESIDENT_RECORDS_KEEP_MS = 30_000;
+export const RESIDENT_LIVING_KEPT = 32;
+/** The most open questions skills asked that the console reads off the question store's index in one read (issue #917). */
 export const OPEN_QUESTIONS_MAX = 200;
+/**
+ * The most open questions residents asked that the console reads beside them (issue #1166), off the residents' own
+ * index, so a resident's full page never takes a skill's place on Parked, nor the other way: two residents at their cap
+ * (`RESIDENT_PAGE_QUESTIONS_MAX`, 50; a test pins that one always fits). Their words are drawn within Parked's own
+ * budget (`RESIDENT_WORDS_BUDGET`), so both bounds full stay under half the live stream's buffer.
+ */
+export const OPEN_RESIDENT_QUESTIONS_MAX = 100;
 
 /**
  * The questions skills asked (issue #917, DES-QUESTION-RECORD-IS-THE-TRUTH), read off the question store with no text:
@@ -9127,19 +9163,21 @@ export const OPEN_QUESTIONS_MAX = 200;
  * shown rather than cut them silently. A store that does not answer is `unreachable` with empty lists, and every
  * surface says so: never read as "nobody is asked anything".
  */
-export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTIONS_MAX, prefix } = {}) {
+export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTIONS_MAX, residentLimit = OPEN_RESIDENT_QUESTIONS_MAX, prefix } = {}) {
   const none = (why) => ({ unreachable: why, records: new Map(), open: [], more: 0 });
   try {
     const store = makeQuestionStore({ redis, ...(typeof prefix === "string" ? { prefix } : {}) });
-    const index = await store.openIds(limit);
+    // Issue #1166: the skills' questions and the residents' each to their own bound, so neither hides the other's.
+    const index = await store.openIdsByKind({ skills: limit, residents: residentLimit });
     if (!index.ok) return none("the question store could not be read");
-    const got = await store.readMany([...index.ids, ...(Array.isArray(ids) ? ids : [])]);
+    const listed = [...index.skills.ids, ...index.residents.ids];
+    const got = await store.readMany([...listed, ...(Array.isArray(ids) ? ids : [])]);
     if (!got.ok) return none("the question store could not be read");
     const records = new Map();
     for (const [id, record] of got.records) records.set(id, record === null ? null : record.newer ? { newer: true, id } : publicQuestion(record));
     const open = [...records.values()].filter((r) => r && r.newer !== true && r.state === "open").sort((a, b) => b.askedAt - a.askedAt);
-    const seen = new Set([...index.ids, ...open.map((r) => r.id)]);
-    return { unreachable: null, records, open, more: Math.max(0, (index.total ?? 0) - seen.size) };
+    const seen = new Set([...listed, ...open.map((r) => r.id)]);
+    return { unreachable: null, records, open, more: Math.max(0, (index.skills.total ?? 0) + (index.residents.total ?? 0) - seen.size) };
   } catch {
     return none("the question store could not be read");
   }
@@ -9157,8 +9195,10 @@ export async function countOpenQuestions({ redis, index, configDigest, limit = O
   if (!Number.isSafeInteger(index) || typeof configDigest !== "string") return { unreachable: true };
   try {
     const store = makeQuestionStore({ redis, ...(typeof prefix === "string" ? { prefix } : {}) });
-    const listed = await store.openIds(limit);
-    if (!listed.ok) return { unreachable: true };
+    // Issue #1166: a trigger asks skills' questions only, so the read takes the skills' bound, never a resident's page.
+    const byKind = await store.openIdsByKind({ skills: limit, residents: 1 });
+    if (!byKind.ok) return { unreachable: true };
+    const listed = byKind.skills;
     const got = await store.readMany(listed.ids);
     if (!got.ok) return { unreachable: true };
     let count = 0;

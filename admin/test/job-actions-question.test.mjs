@@ -143,9 +143,12 @@ test("a resident's answer is written to its record by the console token's name, 
   const got = await enqueueQuestionAnswer(p, { url: "redis://unused", redisFn: client(["ok", JSON.stringify(answered)]), queueFn: () => { queued.push("queue"); throw new Error("no queue for a resident's answer"); }, now: () => T0 });
   assert.deepEqual(got, { ok: true, jobIds: [] });
   assert.deepEqual(queued, [], "no queue is even opened");
-  // The store's script call: the script, five keys, then the operation, the time and the payload.
-  const payload = JSON.parse(sent[0][9]);
-  assert.equal(sent[0][7], "answer");
+  // The store's script call: the script, a resident's eight keys (issue #1166: its record, its subject set, the open, due
+  // and check indexes, its own key where no lease is handed, its resident's hash and the residents' open index), then
+  // the operation, the time and the payload.
+  assert.equal(sent[0][1], 8);
+  const payload = JSON.parse(sent[0][12]);
+  assert.equal(sent[0][10], "answer");
   assert.deepEqual([payload.generation, payload.decisionId, payload.actor.kind, payload.by, payload.choice, payload.decision, payload.continuation], [3, p.decisionId, "operator", "ops", "fix", "", undefined]);
   assert.match(payload.actor.id, /^[a-f0-9]{64}$/, "the actor is the name's digest, the name itself kept for an operator's read");
   assert.match((await answerResidentQuestion(p, { url: "redis://unused", redisFn: client(["refused", "question-already-answered"]), now: () => T0 })).invalid, /answered already/);

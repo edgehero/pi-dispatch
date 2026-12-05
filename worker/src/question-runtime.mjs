@@ -473,6 +473,8 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 					} else if (done.error) counts.failures++;
 				}
 			} else counts.failures++;
+			// Issue #1166: the residents' open index loses what an earlier release ended there, so no dead entry holds a place.
+			if (typeof store.pruneResidentOpen === "function") await store.pruneResidentOpen();
 			const claimed = await store.claimChecks(QUESTION_CHECKS_PER_TICK);
 			if (!claimed.ok) return { ...counts, failures: counts.failures + 1 };
 			for (const id of claimed.ids) {

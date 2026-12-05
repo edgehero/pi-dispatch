@@ -378,7 +378,7 @@ const PAGE_PARAMS = Object.freeze({
   "insights-flows": ["range", "project", "view", "paths", "select"],
   fleet: [],
   residents: [],
-  resident: ["name"],
+  resident: ["name", "question"],
   host: ["name"],
   venue: ["name"],
   config: [],
@@ -525,7 +525,10 @@ export function parsePageQuery(name, searchParams) {
       if (value === null) return { refusal: "the resident page needs ?name=" };
       const why = residentNameRefusal(value);
       if (why !== null) return { refusal: why };
-      return { query: Object.freeze({ name: value }) };
+      // Issue #1166: one of its questions to draw whole (its record's id), where every other is cut.
+      const question = one("question");
+      if (question !== null && !/^[a-f0-9]{64}$/.test(question)) return { refusal: "question must be a question's id" };
+      return { query: Object.freeze({ name: value, ...(question !== null ? { question } : {}) }) };
     }
     case "watch":
     case "watch-board": return parseWatchQuery(params, { board: name === "watch-board" });

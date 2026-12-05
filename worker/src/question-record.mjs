@@ -16,7 +16,7 @@
  *   5. the sweep: expiry (`expire`: an open question past its 30 days, or an answered one whose continuation never
  *      claimed it, `unclaimed`), the item closing, merging or going away (`close`), a trigger change (`withdraw`, by
  *      `policy`);
- *   6. the cap (`publish` supersedes the oldest).
+ *   6. the cap (`publish` supersedes the oldest; a resident's one cap is `QUESTION_CAP_PER_RESIDENT`).
  * Asking again (`publish`) updates the same record: a new generation, one more ask, the newest run and text. Nothing
  * piles up, and the fixed "how to answer" comment is the caller's to post only when a record OPENS.
  *
@@ -79,6 +79,17 @@ export const QUESTION_ITEM_PREFIX = `${QUESTION_PREFIX}item:`;
 export const QUESTION_OPEN_KEY = `${QUESTION_PREFIX}open`;
 export const QUESTION_DUE_KEY = `${QUESTION_PREFIX}due`;
 export const QUESTION_CHECK_KEY = `${QUESTION_PREFIX}check`;
+/**
+ * Issue #1166: the residents' open questions, an index beside `QUESTION_OPEN_KEY` (which still holds them, for every
+ * reader), so a console reads the residents' and the skills' questions each to its own bound.
+ */
+export const QUESTION_RESIDENT_OPEN_KEY = `${QUESTION_PREFIX}open:resident`;
+/**
+ * Issue #1166: one hash per resident, `<prefix>resident:<sha256 of ["resident", name]>`: `v`, raised by every write to one
+ * of its records, which its holder's delivery pass and a console's read of its page compare before they read the records
+ * again; and `opened` since `since`, the questions it opened in the window (`QUESTION_RESIDENT_OPENS_MAX`).
+ */
+export const QUESTION_RESIDENT_PREFIX = `${QUESTION_PREFIX}resident:`;
 
 /** The states. `open` needs a person; `answered` waits for its continuation; the rest are terminal. */
 export const QUESTION_STATES = Object.freeze(["open", "answered", "claimed", "withdrawn", "closed", "expired", "superseded"]);
@@ -103,6 +114,43 @@ export const QUESTION_FINISHED_TTL_MS = FORGE_JOB_RETENTION_MS + 86_400_000;
 /** The caps: open questions per item and flow (a fourth key supersedes the oldest), and per item. */
 export const QUESTION_CAP_PER_FLOW = 3;
 export const QUESTION_CAP_PER_ITEM = 8;
+/**
+ * The open questions one resident holds (issue #1166), in place of both caps above, which a resident's record (no item,
+ * no flow) would otherwise meet at its fourth question: the most question blocks its page holds
+ * (`RESIDENT_PAGE_QUESTIONS_MAX`, resident-page.mjs; a test pins the pair, since importing it here would carry the page's
+ * redactor into every reader of this store). Its holder withdraws a block that left the page before it publishes the
+ * rest, so the cap takes a question only after a withdraw that failed: a hard bound on what one resident keeps open.
+ */
+export const QUESTION_CAP_PER_RESIDENT = 50;
+/**
+ * The most ids of a resident's subject set its holder reads in one pass (`onResident`): twice its cap, since the set
+ * keeps its answered and delivered records beside its open ones, and a pass after a page change still finds the records
+ * of the blocks that left it. A pass that could not read them all says so (`complete: false`).
+ */
+export const QUESTION_RESIDENT_READ_MAX = 2 * QUESTION_CAP_PER_RESIDENT;
+/**
+ * The questions one resident may open or open again in `QUESTION_RESIDENT_OPENS_WINDOW_MS` (issue #1166): twice its cap
+ * an hour, so a page that names new keys on every read (its own code chooses them, often a model) makes at most this many
+ * records an hour, and pays a scan at most this often. Past it `publish` is refused `question-rate` before it writes
+ * anything, and its holder asks the rest again at the next read after the window. A page that keeps its keys asks nothing
+ * new and meets no rate at all.
+ */
+export const QUESTION_RESIDENT_OPENS_MAX = 2 * QUESTION_CAP_PER_RESIDENT;
+export const QUESTION_RESIDENT_OPENS_WINDOW_MS = 3_600_000;
+/**
+ * How long a resident's question is kept once it ended unanswered because its block left the page (`withdrawn`, cause
+ * `page`) or the cap set it aside (`superseded`): a day, not `QUESTION_FINISHED_TTL_MS`'s 32. Long enough that a block
+ * back within the day opens the same record at a new generation (an answer drawn on the older one refused); short enough
+ * that a page churning its keys at the rate's bound keeps at most a day of such records. An answered or delivered
+ * record, and one its entry's policy withdrew, keep the 32 days.
+ */
+export const QUESTION_RESIDENT_DROPPED_TTL_MS = 86_400_000;
+/**
+ * How often the sweep judges one resident's record against its entry (issue #1166): two hours, not the item checks' 30
+ * minutes, since its holder withdraws its questions at once when its entry stops asking or goes, and the sweep is the
+ * backstop for a resident no holder keeps. A full page of them would otherwise crowd the item checks every worker shares.
+ */
+export const QUESTION_RESIDENT_CHECK_INTERVAL_MS = 2 * 3_600_000;
 /** How often the sweep reads one open question's item state, and the most reads one tick makes. */
 export const QUESTION_CHECK_INTERVAL_MS = 30 * 60_000;
 export const QUESTION_CHECKS_PER_TICK = 20;
@@ -173,7 +221,7 @@ export function questionSubjectKey(source, prefix = QUESTION_PREFIX) {
  * records and its sweep's fleet-wide indexes are its own, never another suite's (the indexes are global by design).
  */
 export function questionKeys(prefix = QUESTION_PREFIX) {
-	return { prefix, recordPrefix: `${prefix}q:`, record: (id) => `${prefix}q:${id}`, item: (source) => questionSubjectKey(source, prefix), open: `${prefix}open`, due: `${prefix}due`, check: `${prefix}check`, decision: (decisionId) => `${prefix}decision:${hash(String(decisionId))}` };
+	return { prefix, recordPrefix: `${prefix}q:`, record: (id) => `${prefix}q:${id}`, item: (source) => questionSubjectKey(source, prefix), open: `${prefix}open`, due: `${prefix}due`, check: `${prefix}check`, decision: (decisionId) => `${prefix}decision:${hash(String(decisionId))}`, residentOpen: `${prefix}open:resident`, resident: (name) => `${prefix}resident:${hash(JSON.stringify(["resident", name]))}` };
 }
 
 /**
@@ -258,6 +306,11 @@ function normalizedAsk(ask) {
 const SCRIPT = `local op = ARGV[1]; local at = tonumber(ARGV[2]); local p = cjson.decode(ARGV[3])
 local prefix = ARGV[4]; local ttl = tonumber(ARGV[5]); local interval = tonumber(ARGV[6])
 local perFlow = tonumber(ARGV[7]); local perItem = tonumber(ARGV[8]); local expiry = tonumber(ARGV[9]); local keep = tonumber(ARGV[10])
+local perResident = tonumber(ARGV[11]); local droppedTtl = tonumber(ARGV[12]); local opensMax = tonumber(ARGV[13])
+local opensWindow = tonumber(ARGV[14]); local residentInterval = tonumber(ARGV[15])
+-- Issue #1166: a resident's record comes with eight keys, KEYS[7] its resident's hash (\`v\` and the opens window) and
+-- KEYS[8] the residents' open index; KEYS[6] its holder's lease, or its own key where no lease is handed.
+local resident = #KEYS >= 8
 local function decode(raw)
  if not raw then return nil, nil end
  local valid, v = pcall(cjson.decode, raw)
@@ -268,6 +321,17 @@ local function decode(raw)
 end
 local function unindex(id)
  redis.call('SREM', KEYS[2], id); redis.call('ZREM', KEYS[3], id); redis.call('ZREM', KEYS[4], id); redis.call('ZREM', KEYS[5], id)
+ if resident then redis.call('ZREM', KEYS[8], id) end
+end
+-- A resident's record's next check: two hours on, and a first one spread over the two after that by its id, so a full
+-- page published at once never comes due at once, ahead of every item check the fleet shares.
+local function residentCheckAt(id, first)
+ if not first then return at + residentInterval end
+ return at + residentInterval + (tonumber(string.sub(id, 1, 8), 16) or 0) % residentInterval
+end
+-- Every write to a resident's record raises its \`v\`, which its holder and a console compare before reading again.
+local function touch()
+ if resident then redis.call('HINCRBY', KEYS[7], 'v', 1); redis.call('PEXPIRE', KEYS[7], expiry + ttl) end
 end
 local function terminal(rec, state, cause, by)
  rec.state = state; rec.closed = {cause = cause, at = at}
@@ -289,33 +353,43 @@ if bad then return {'refused', bad} end
 if p.lease ~= nil and redis.call('GET', KEYS[6]) ~= p.lease then return {'refused', 'question-fenced'} end
 if op == 'publish' then
  local role
- local page = p.mode == 'page'
+ local page = p.mode == 'page' and resident
  if page and r then
   -- Issue #1166: the same block in any state changes nothing, so the page read every minute writes nothing; only a
   -- block that left the page (or whose entry stopped asking) and came back opens it again. A changed block asks again.
   -- The holder's worker is kept on every publish, the record's time to live untouched, since the question sweep's
   -- policy check is the worker that the record names: a resident moved to another worker is judged there, not by the
   -- sweep of the worker that first asked.
-  if r.askedRunId == p.runId and r.state ~= 'withdrawn' and r.state ~= 'closed' then
+  -- A block the cap set aside while it stayed on the page (after a withdraw that failed) opens again too, at once,
+  -- rather than leaving the person's list until its record lapses.
+  if r.askedRunId == p.runId and r.state ~= 'withdrawn' and r.state ~= 'closed' and r.state ~= 'superseded' then
    if r.worker ~= p.worker then r.worker = p.worker; redis.call('SET', KEYS[1], cjson.encode(r), 'KEEPTTL') end
    return {'ok', cjson.encode(r), 'unchanged', '[]'}
   end
-  if r.state == 'open' then
-   r.generation = r.generation + 1; r.askCount = r.askCount + 1; role = 're-asked'
-  else
-   r.generation = r.generation + 1; r.askCount = 1; r.answer = nil; r.closed = nil; r.state = 'open'; r.openedAt = at; role = 'reopened'
-   redis.call('PERSIST', KEYS[1])
-  end
+  role = r.state == 'open' and 're-asked' or 'reopened'
  elseif r and r.state == 'open' then
   if r.askedRunId == p.runId then return {'ok', cjson.encode(r), 'unchanged', '[]'} end
-  r.generation = r.generation + 1; r.askCount = r.askCount + 1; role = 're-asked'
+  role = 're-asked'
  elseif r and r.state == 'answered' and at < claimBy(r) then
   return {'ok', cjson.encode(r), 'kept', '[]'}
- elseif r then
-  r.generation = r.generation + 1; r.askCount = 1; r.answer = nil; r.closed = nil; r.state = 'open'; r.openedAt = at; role = 'reopened'
+ elseif r then role = 'reopened'
+ else role = 'opened' end
+ -- Issue #1166: a resident opens at most opensMax questions a window, counted before anything is written, so a page that
+ -- names new keys on every read makes a bounded number of records; one it keeps asks nothing new and is never counted.
+ if page and role ~= 're-asked' then
+  local since = tonumber(redis.call('HGET', KEYS[7], 'since')) or 0
+  local opened = tonumber(redis.call('HGET', KEYS[7], 'opened')) or 0
+  if at - since >= opensWindow or at < since then since = at; opened = 0 end
+  if opened >= opensMax then return {'refused', 'question-rate'} end
+  redis.call('HSET', KEYS[7], 'since', since, 'opened', opened + 1)
+ end
+ if role == 're-asked' then
+  r.generation = r.generation + 1; r.askCount = r.askCount + 1
+ elseif role == 'reopened' then
+  r.generation = r.generation + 1; r.askCount = 1; r.answer = nil; r.closed = nil; r.state = 'open'; r.openedAt = at
   redis.call('PERSIST', KEYS[1])
  else
-  r = {version = 1, id = p.id, state = 'open', generation = 1, askCount = 1, runs = {}, firstAskedAt = at, openedAt = at}; role = 'opened'
+  r = {version = 1, id = p.id, state = 'open', generation = 1, askCount = 1, runs = {}, firstAskedAt = at, openedAt = at}
  end
  -- The version the ask needs (issue #1165), never lowered: a record a choice made 2 stays 2 when it is asked again
  -- without one, so a release reads the same record the same way whatever its latest ask was.
@@ -332,9 +406,15 @@ if op == 'publish' then
  r.runs = runs
  local superseded = {}
  if role == 'opened' or role == 'reopened' then
-  -- The caps, oldest first: a fourth key of this flow, then a ninth on the item, supersedes the oldest open record.
+  -- The caps, oldest first: a fourth key of this flow, then a ninth on the item, supersedes the oldest open record. A
+  -- resident's records have no flow, so they would all be one flow's: their one cap is the resident's (issue #1166).
+  local capMine, capAll = perFlow, perItem
+  if page then capMine, capAll = perResident, perResident end
+  -- A resident's set holds the records of its page's blocks and of blocks that just left it: below its cap none can be
+  -- over it, so the scan (a decode of every other record) runs only at a full set, never on an ordinary page change.
+  local scan = not page or redis.call('SCARD', KEYS[2]) >= perResident
   local mine, all = {}, {}
-  for _, id in ipairs(redis.call('SMEMBERS', KEYS[2])) do
+  for _, id in ipairs(scan and redis.call('SMEMBERS', KEYS[2]) or {}) do
    if id ~= r.id then
     local other = decode(redis.call('GET', prefix .. id))
     if other and other.state == 'open' then
@@ -346,20 +426,24 @@ if op == 'publish' then
   local function oldest(list) table.sort(list, function(a, b) if a.askedAt == b.askedAt then return a.id < b.id end return a.askedAt < b.askedAt end) end
   oldest(mine); oldest(all)
   local gone = {}
-  while #mine >= perFlow do
+  while #mine >= capMine do
    local o = table.remove(mine, 1); gone[o.id] = true
    terminal(o, 'superseded', 'cap'); save(prefix .. o.id, o, true); table.insert(superseded, o.id)
+   if page then redis.call('PEXPIRE', prefix .. o.id, droppedTtl) end
   end
   local left = {}
   for _, o in ipairs(all) do if not gone[o.id] then table.insert(left, o) end end
-  while #left >= perItem do
+  while #left >= capAll do
    local o = table.remove(left, 1)
    terminal(o, 'superseded', 'cap'); save(prefix .. o.id, o, true); table.insert(superseded, o.id)
+   if page then redis.call('PEXPIRE', prefix .. o.id, droppedTtl) end
   end
  end
  redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], at, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id)
- if role ~= 're-asked' then redis.call('ZADD', KEYS[5], at + interval, r.id) end
+ if page then redis.call('ZADD', KEYS[8], at, r.id) end
+ if role ~= 're-asked' then redis.call('ZADD', KEYS[5], page and residentCheckAt(r.id, true) or at + interval, r.id) end
  save(KEYS[1], r, false)
+ touch()
  return {'ok', cjson.encode(r), role, cjson.encode(superseded)}
 end
 if not r then return {'refused', 'question-missing'} end
@@ -394,7 +478,7 @@ if op == 'answer' then
  -- Waiting for its continuation: due at claimBy (then 'unclaimed'), and on the check schedule, where the sweep queues
  -- the continuation again under its own id. The decision key finds the record from the answering job's id on a retry.
  -- A resident's answer waits for its holder's delivery instead, and stays in the resident's set (issue #1166).
- unindex(r.id); redis.call('ZADD', KEYS[4], r.answer.claimBy, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
+ unindex(r.id); redis.call('ZADD', KEYS[4], r.answer.claimBy, r.id); redis.call('ZADD', KEYS[5], r.mode == 'page' and residentCheckAt(r.id, true) or at + interval, r.id)
  if r.mode == 'page' then redis.call('SADD', KEYS[2], r.id) end
  if type(p.decisionKey) == 'string' and p.decisionKey ~= '' then redis.call('SET', p.decisionKey, r.id, 'PX', expiry + ttl) end
  save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
@@ -435,6 +519,7 @@ elseif op == 'withdraw' then
  if p.cause == 'flow' and (r.flow ~= p.flow or not (p.startedAt > r.askedAt)) then return {'refused', 'question-withdraw-stale'} end
  if p.generation and p.generation ~= r.generation then return {'refused', 'question-stale'} end
  terminal(r, 'withdrawn', p.cause, p.by); save(KEYS[1], r, true)
+ if r.mode == 'page' and p.cause == 'page' then redis.call('PEXPIRE', KEYS[1], droppedTtl) end
 elseif op == 'close' then
  if r.state == 'closed' and r.closed and r.closed.cause == p.cause then return {'ok', cjson.encode(r)} end
  if p.cause == 'page' then
@@ -455,8 +540,18 @@ elseif op == 'expire' then
 elseif op == 'checked' then
  if r.state ~= 'open' then redis.call('ZREM', KEYS[5], r.id); return {'refused', 'question-closed'} end
  r.checkedAt = at; save(KEYS[1], r, false)
+ if r.mode == 'page' then redis.call('ZADD', KEYS[5], residentCheckAt(r.id, false), r.id) end
 else return {'refused', 'operation-invalid'} end
+if op ~= 'checked' then touch() end
 return {'ok', cjson.encode(r)}`;
+
+// Issue #1166: the residents' open index's entries whose id is no longer open (oldest first, at most ARGV[1] looked at),
+// removed: a resident's question an earlier release ended, whose scripts keep \`open\` but not this index.
+const PRUNE_RESIDENT_OPEN = `local n = 0
+for _, id in ipairs(redis.call('ZRANGE', KEYS[1], 0, tonumber(ARGV[1]) - 1)) do
+ if not redis.call('ZSCORE', KEYS[2], id) then redis.call('ZREM', KEYS[1], id); n = n + 1 end
+end
+return n`;
 
 const CLAIM_CHECKS = `local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
 for _, id in ipairs(due) do redis.call('ZADD', KEYS[1], tonumber(ARGV[1]) + tonumber(ARGV[3]), id) end
@@ -577,8 +672,16 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		const at = now();
 		return instant(at) ? at : null;
 	};
-	// Issue #1166: a resident's holder hands its lease's fence (`fenceOf`), checked in the same script as the move.
-	const run = (op, id, item, payload, fence = null) => redis.eval(SCRIPT, fence ? 6 : 5, recordKey(id), keys.item(item), keys.open, keys.due, keys.check, ...(fence ? [fence.key] : []), op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT));
+	// Issue #1166: a resident's holder hands its lease's fence (`fenceOf`), checked in the same script as the move. A
+	// resident's record (`item` a resident's ask or record) comes with eight keys: the lease's, or its own key where none is
+	// handed, then its resident's hash and the residents' open index.
+	const run = (op, id, item, payload, fence = null) => {
+		const subject = questionResidentOf(item);
+		const list = [recordKey(id), keys.item(item), keys.open, keys.due, keys.check];
+		if (fence || subject) list.push(fence ? fence.key : recordKey(id));
+		if (subject) list.push(keys.resident(subject.resident), keys.residentOpen);
+		return redis.eval(SCRIPT, list.length, ...list, op, String(clock()), JSON.stringify({ ...(payload ?? {}), ...(fence ? { lease: fence.value } : {}) }), keys.recordPrefix, String(QUESTION_FINISHED_TTL_MS), String(QUESTION_CHECK_INTERVAL_MS), String(QUESTION_CAP_PER_FLOW), String(QUESTION_CAP_PER_ITEM), String(QUESTION_EXPIRY_MS), String(QUESTION_RUNS_KEPT), String(QUESTION_CAP_PER_RESIDENT), String(QUESTION_RESIDENT_DROPPED_TTL_MS), String(QUESTION_RESIDENT_OPENS_MAX), String(QUESTION_RESIDENT_OPENS_WINDOW_MS), String(QUESTION_RESIDENT_CHECK_INTERVAL_MS));
+	};
 	const decode = (result) => {
 		if (!Array.isArray(result) || result[0] !== "ok") return { refused: typeof result?.[1] === "string" ? result[1] : "state-invalid" };
 		const record = exposedQuestion(result[1]);
@@ -688,22 +791,25 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			return { ok: true, records, unreadable };
 		}),
 		/**
-		 * Issue #1166: a resident's open, answered and delivered questions, read off its subject set (at most `limit` ids):
+		 * Issue #1166: a resident's open, answered and delivered questions, read off its subject set (at most `limit` ids,
+		 * `QUESTION_RESIDENT_READ_MAX` by default, in one read: its holder asks every tick, and a page may ask 200):
 		 * `{ ok, records, unreadable, complete }`, `unreadable` counting the records this build could not read (a newer one
 		 * among them), never counted as none, and `complete` false where the set held more ids than were read. A record gone
 		 * or in another state is left out.
 		 */
-		onResident: (name, { limit = 32 } = {}) => safe(async () => {
+		onResident: (name, { limit = QUESTION_RESIDENT_READ_MAX } = {}) => safe(async () => {
 			const key = residentNameProblem(name) === null ? keys.item({ mode: QUESTION_PAGE_MODE, resident: name }) : null;
 			if (!key || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "resident-invalid" };
 			const all = (await redis.smembers(key)).filter((id) => ID.test(id)).sort();
 			const ids = all.slice(0, limit);
 			const records = [];
 			let unreadable = 0;
-			for (const id of ids) {
-				const got = await read(id);
-				if (got.ok && got.record && got.record.mode === QUESTION_PAGE_MODE && got.record.resident === name && ["open", "answered", "claimed"].includes(got.record.state)) records.push(got.record);
-				else if (!got.ok || got.newer) unreadable++;
+			const raws = ids.length === 0 ? [] : await redis.mget(...ids.map(recordKey));
+			for (const raw of raws) {
+				if (raw === null || raw === undefined) continue;
+				const record = exposedQuestion(raw);
+				if (record === null || record.newer === true) unreadable++;
+				else if (record.mode === QUESTION_PAGE_MODE && record.resident === name && ["open", "answered", "claimed"].includes(record.state)) records.push(record);
 			}
 			records.sort((a, b) => a.askedAt - b.askedAt || (a.id < b.id ? -1 : 1));
 			return { ok: true, records, unreadable, complete: all.length <= limit };
@@ -724,6 +830,53 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 				records.set(id, record.newer ? { newer: true, id } : record);
 			}
 			return { ok: true, records };
+		}),
+		/**
+		 * Issue #1166: a resident's `v`, raised by every write to one of its records: `{ ok, version }`, 0 where none was
+		 * written yet. Its holder's delivery pass and a console's read of its page read the records again only when it moved.
+		 */
+		residentVersion: (name) => safe(async () => {
+			if (residentNameProblem(name) !== null) return { refused: "resident-invalid" };
+			const raw = await redis.hget(keys.resident(name), "v");
+			const version = raw === null || raw === undefined ? 0 : Number(raw);
+			return Number.isSafeInteger(version) && version >= 0 ? { ok: true, version } : { refused: "state-invalid" };
+		}),
+		/**
+		 * Issue #1166: the residents' open ids, newest first (at most `limit`), with their total: the console reads them to
+		 * their own bound beside the skills' (`openIds`), so neither side's questions hide the other's.
+		 */
+		residentOpenIds: (limit = 1000) => safe(async () => {
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "limit-invalid" };
+			const ids = await redis.zrevrange(keys.residentOpen, 0, limit - 1);
+			return { ok: true, ids: ids.filter((id) => ID.test(id)), total: await redis.zcard(keys.residentOpen) };
+		}),
+		/**
+		 * Issue #1166: the console's read of the open index in two bounds, `{ ok, skills: { ids, total }, residents: { ids,
+		 * total } }`, each newest first: up to `skills` questions skills asked and up to `residents` questions residents
+		 * asked, so a full page of a resident's never takes the room of a skill's, nor the other way. The residents' ids
+		 * come from their own index (at most 1000 of them are told apart); a resident's question an earlier release opened,
+		 * which that index does not hold, is read with the skills'.
+		 */
+		openIdsByKind: ({ skills = 200, residents = 100 } = {}) => safe(async () => {
+			if (![skills, residents].every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 1000)) return { refused: "limit-invalid" };
+			const indexed = (await redis.zrevrange(keys.residentOpen, 0, 999)).filter((id) => ID.test(id));
+			// An entry no longer in `open` is a question an earlier release ended (its scripts keep `open`, not this index):
+			// never read or counted, so it takes no resident's place. The sweep removes it (`pruneResidentOpen`).
+			const scores = indexed.length > 0 ? await redis.zmscore(keys.open, ...indexed) : [];
+			const known = indexed.filter((_, i) => scores[i] !== null && scores[i] !== undefined);
+			const residentTotal = Math.max(0, (await redis.zcard(keys.residentOpen)) - (indexed.length - known.length));
+			const mine = new Set(known);
+			const window = await redis.zrevrange(keys.open, 0, skills + mine.size - 1);
+			const total = await redis.zcard(keys.open);
+			return { ok: true, skills: { ids: window.filter((id) => ID.test(id) && !mine.has(id)).slice(0, skills), total: Math.max(0, total - residentTotal) }, residents: { ids: known.slice(0, residents), total: residentTotal } };
+		}),
+		/**
+		 * Issue #1166: remove from the residents' open index every entry, of the oldest `limit`, that is no longer open: a
+		 * question an earlier release ended there. The sweep asks each tick: `{ ok, removed }`.
+		 */
+		pruneResidentOpen: (limit = 1000) => safe(async () => {
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "limit-invalid" };
+			return { ok: true, removed: Number(await redis.eval(PRUNE_RESIDENT_OPEN, 2, keys.residentOpen, keys.open, String(limit))) || 0 };
 		}),
 		/** The console's index: up to `limit` open ids, newest first, with the total. */
 		openIds: (limit = 200) => safe(async () => {

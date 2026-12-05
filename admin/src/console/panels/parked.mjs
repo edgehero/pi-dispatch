@@ -43,7 +43,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RUN_ID_RE, ageText, canAct, count, snapshotMissingText } from "./common.mjs";
+import { RESIDENT_WORDS_WHOLE, RUN_ID_RE, ageText, canAct, count, residentQuestionHref, residentWordsOf, residentWordsWhole, snapshotMissingText } from "./common.mjs";
 import { OVERVIEW_LINKS, questionsNotShown, questionsNotShownText } from "./overview.mjs";
 import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
 
@@ -230,16 +230,25 @@ function questionAnswerOf(p, i, view) {
   return html`${ui.questionAnswerForms({ questionId: q.id, generation: q.generation, options: q.options, id: `question-${i + 1}`, hint: QUESTION_ANSWER_HINT })}${withdraw}`;
 }
 
+/** Issue #1166: the words this load read of a resident's question, an operator's, or null. */
+function wordsOf(p, view) {
+  const id = p?.question?.id ?? "";
+  const read = view.data?.questionChoices?.words;
+  return typeof p?.resident === "string" && canAct(view) && read !== null && typeof read === "object" && Object.hasOwn(read, id) ? read[id] : null;
+}
+
 /**
  * Issue #1166: a resident's question's card body: its cue's words, where it is from, and for an operator its own words,
- * escaped, where this load read them.
+ * escaped, where this load read them: whole while the panel's budget lasts (`wholeWords`, the ids `parkedQuestions`
+ * drew whole), else cut at `RESIDENT_WORDS_SHOWN` with a link to read them whole on its page.
  */
 function residentBodyOf(p, view) {
   const q = p.question;
-  const read = view.data?.questionChoices?.words;
-  const words = canAct(view) && read !== null && typeof read === "object" && Object.hasOwn(read, q?.id ?? "") ? read[q.id] : null;
+  const words = wordsOf(p, view);
+  const shown = residentWordsOf(words?.text, { whole: view.wholeWords?.has(q?.id) === true });
+  const whole = shown.cut ? html` <a class="link" href="${residentQuestionHref(p.resident, q.id)}">${RESIDENT_WORDS_WHOLE}</a>` : null;
   // Quoted inside the card's own tinted body, which already sets it apart: no style of its own.
-  const text = typeof words?.text === "string" ? html`<p class="card__sub">${RESIDENT_QUESTION_WORDS}</p><blockquote><p>${words.text}</p></blockquote>` : canAct(view) && q?.state === "open" ? html`<p class="muted">${RESIDENT_QUESTION_UNREAD}</p>` : null;
+  const text = typeof words?.text === "string" ? html`<p class="card__sub">${RESIDENT_QUESTION_WORDS}</p><blockquote><p>${shown.text}${whole}</p></blockquote>` : canAct(view) && q?.state === "open" ? html`<p class="muted">${RESIDENT_QUESTION_UNREAD}</p>` : null;
   return html`${questionLineOf(p)}${text}<p>${RESIDENT_QUESTION_WHERE}</p>`;
 }
 
@@ -334,6 +343,9 @@ export function parkedQuestions(view) {
   const approvals = rows.filter((p) => p.reason === "awaiting-approval").length;
   // Issue #917: the open questions the read did not reach are counted aloud, never cut silently.
   const more = unread === null ? questionsNotShown(s) : 0;
+  // Issue #1166: which residents' questions' words this panel draws whole, in its own order, within its budget.
+  const picked = residentWordsWhole(rows.map((p) => wordsOf(p, view)?.text ?? null));
+  view = { ...view, wholeWords: new Set(rows.filter((_, i) => picked.has(i)).map((p) => p.question?.id)) };
   const tabs = ui.tabs([{ label: approvals > 0 ? "Questions and approvals" : "Questions", count: unread === null ? rows.length + more : null, href: hrefTo(view, "parked"), current: true }], { label: "Parked" });
   const main = unread !== null
     ? ui.banner({ status: "attention", title: unread })

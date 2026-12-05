@@ -37,7 +37,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGE_FILE, RESIDENT_PAGES_MANIFEST_VERSION, RESIDENT_PAGES_STORE, residentPagesDirOf, residentPagesManifestOf } from "./artifacts-record.mjs";
 import { artifactTypeOf } from "./artifacts.mjs";
-import { RESIDENT_PAGE_MAX_BYTES } from "./resident-page.mjs";
+import { RESIDENT_PAGE_MAX_BYTES, residentPageMaxBytes } from "./resident-page.mjs";
 import { RESIDENT_PINS_FILE, readResidentPinsFile } from "./resident-pins.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { residentPaths } from "./residents.mjs";
@@ -105,10 +105,11 @@ export function readResidentPagesManifest(artifactsDir, name, { fs = nodeFs } = 
 /**
  * The living page's bytes (issue #1164): `page.json` at the top of `dir`, read by the same rules as every other file (a
  * plain file, never through a link, the open file the checked one), whatever the file limits say, since the page is
- * not a kept file. `{ bytes }`, `{ tooBig: true }` past `RESIDENT_PAGE_MAX_BYTES` (not read), `{ absent: true }`,
- * `{ changing: true }` when it changed while it was read (the next pass reads it again), or `{ unreadable: code }`.
+ * not a kept file. `{ bytes }`, `{ tooBig: true }` past `maxBytes` (not read: `RESIDENT_PAGE_MAX_BYTES`, or for an entry
+ * that asks questions `residentPageMaxBytes`'s larger bound, issue #1166), `{ absent: true }`, `{ changing: true }` when it
+ * changed while it was read (the next pass reads it again), or `{ unreadable: code }`.
  */
-export function readResidentPageFile(dir, { fs = nodeFs } = {}) {
+export function readResidentPageFile(dir, { fs = nodeFs, maxBytes = RESIDENT_PAGE_MAX_BYTES } = {}) {
 	const path = join(dir, RESIDENT_PAGE_FILE);
 	let st;
 	try {
@@ -117,7 +118,7 @@ export function readResidentPageFile(dir, { fs = nodeFs } = {}) {
 		return error?.code === "ENOENT" ? { absent: true } : { unreadable: codeOf(error) };
 	}
 	if (!st.isFile() || st.isSymbolicLink()) return { unreadable: "not-a-file" };
-	if (st.size > RESIDENT_PAGE_MAX_BYTES) return { tooBig: true };
+	if (st.size > maxBytes) return { tooBig: true };
 	let fd = null;
 	try {
 		fd = fs.openSync(path, nodeFs.constants.O_RDONLY | nodeFs.constants.O_NOFOLLOW | (nodeFs.constants.O_NONBLOCK ?? 0));
@@ -347,7 +348,7 @@ export function makeResidentPagesRuntime({ residentsDir, storeDir, limits = {}, 
 			// Issue #1192: its pins file, and the pages its store holds in its folder now, which a pin may name.
 			const manifest = readResidentPagesManifest(storeDir, entry.name, { fs }).manifest;
 			const held = manifest ? manifest.files.filter((f) => f.leftAt === null).map((f) => ({ name: f.name, type: f.type })) : [];
-			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs }), pinsFile: readResidentPinsFile(dir, { fs }), kept: held };
+			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs, maxBytes: residentPageMaxBytes({ questions: entry.pages?.questions === true }) }), pinsFile: readResidentPinsFile(dir, { fs }), kept: held };
 		},
 		forget(name) {
 			seenOf.delete(name);

@@ -490,23 +490,30 @@ function pageRefusalOf(text) {
 }
 
 /**
- * `name`'s page from Valkey: `{ head, readAt, refusal, page? }` (`page` only with `full`, the resident page's own read,
- * judged again by this release's rules, so a page a newer release wrote in a shape this one cannot take is `page: null`
- * with `unknown: true`), `{ absent: true }` when there is none, or `{ unreadable: code }`. Bounded; never throws.
+ * `name`'s page from Valkey: `{ head, readAt, refusal, page?, sha? }` (`page` and `sha` only with `full`, the resident
+ * page's own read, judged again by this release's rules, so a page a newer release wrote in a shape this one cannot take
+ * is `page: null` with `unknown: true`), `{ absent: true }` when there is none, or `{ unreadable: code }`. `known` (issue
+ * #1166), a full read's `{ sha, page, unknown }` the caller kept: where the stored digest is still its `sha`, its page is
+ * handed back and the page itself (up to 464 KiB, which a resident page's live view asks for every two seconds) is
+ * neither read nor judged again. Bounded; never throws.
  */
-export async function readResidentPage(redis, name, { full = false, boundMs = RESIDENT_STATE_BOUND_MS } = {}) {
+export async function readResidentPage(redis, name, { full = false, boundMs = RESIDENT_STATE_BOUND_MS, known = null } = {}) {
 	try {
-		const fields = full ? ["head", "readAt", "refusal", "page"] : ["head", "readAt", "refusal"];
+		const fields = full ? ["head", "readAt", "refusal", "sha"] : ["head", "readAt", "refusal"];
 		const got = await bounded(redis.hmget(residentPageKey(name), ...fields), boundMs);
 		if (!Array.isArray(got) || got.every((v) => v === null)) return { absent: true };
-		const [headText, readAt, refusalText, pageText] = got;
+		const [headText, readAt, refusalText, shaText] = got;
 		const head = headText === null ? null : pageHeadOf(headText);
 		const refusal = refusalText === null ? null : pageRefusalOf(refusalText);
 		const out = { head, readAt: typeof readAt === "string" && ISO.test(readAt) ? readAt : null, refusal };
 		if (full) {
+			if (typeof shaText === "string" && known !== null && known.sha === shaText) return { ...out, sha: shaText, page: known.page ?? null, ...(known.unknown === true ? { unknown: true } : {}) };
+			// The page and its digest in one read, so the digest kept is the page's own.
+			const [pageText, sha] = await bounded(redis.hmget(residentPageKey(name), "page", "sha"), boundMs);
 			// The writer judged it by its entry's `questions` already (issue #1166), so a stored question block is read as one.
 			const judged = typeof pageText === "string" ? judgeResidentPage(Buffer.from(pageText, "utf8"), { questions: true }) : null;
 			out.page = judged?.page ?? null;
+			if (typeof sha === "string") out.sha = sha;
 			if (typeof pageText === "string" && !judged?.page) out.unknown = true;
 		}
 		return out;
