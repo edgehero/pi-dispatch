@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "name": "docs",
+  "label": "Docs that stay true",
+  "summary": "Each night it fixes what yesterday's changes made wrong in the docs, and once a week it audits them.",
+  "does": [
+    "Each night it reads yesterday's commits and fixes what they made wrong in the docs, in one commit on its own branch, or nothing.",
+    "Once a week it checks links, examples and stale pages, and keeps a report.",
+    "Optionally, on each new pull request, it names the doc pages the change makes wrong."
+  ],
+  "typicalDayUsd": "2.5",
+  "cap": {
+    "dayUsd": "6"
+  },
+  "roles": [
+    "strong",
+    "cheap"
+  ],
+  "where": [
+    "folder",
+    "repo"
+  ],
+  "needs": [
+    "A clone of the repository on this computer"
+  ],
+  "inputs": [
+    "folder",
+    "repo"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "docs-sweep",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 4 * * *"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "docs-sweep",
+          "task": "Nightly docs sweep: make the docs true again after yesterday's commits, on its own branch, or nothing.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "1"
+        }
+      }
+    },
+    {
+      "key": "docs-impact",
+      "where": "repo",
+      "optional": true,
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "pull_request",
+          "action": [
+            "opened"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "docs-impact",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5"
+        }
+      }
+    },
+    {
+      "key": "docs-audit",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 5 * * 1"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "docs-audit",
+          "task": "Weekly docs audit: broken links, failing examples, stale pages, as a report.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "1"
+        }
+      }
+    }
+  ],
+  "residents": {
+    "steward": {
+      "where": "folder",
+      "entry": {
+        "purpose": "A page of the docs sweeps and audits, and what waits for a look.",
+        "command": "/desk docs-steward",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.20",
+        "reads": {
+          "folders": [
+            "{{folder}}"
+          ],
+          "triggers": [
+            "{{starter}}.docs-sweep",
+            "{{starter}}.docs-audit"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}

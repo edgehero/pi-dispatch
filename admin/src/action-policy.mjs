@@ -63,6 +63,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "resident-add": rule("confirm", "A new resident starts on its worker's next tick and may spend from its day hold.", "dispatch_resident_add"),
   "resident-edit": rule("confirm", "A changed entry restarts the resident in a new segment that may spend.", "dispatch_resident_edit"),
   "resident-delete": rule("confirm", "Deleting stops the resident on its worker's next tick.", "dispatch_resident_delete"),
+  "starter-apply": rule("confirm", "A starter adds triggers that run and spend, desks that start, and a project with its day cap.", "dispatch_starter_apply"),
+  "starter-undo": rule("confirm", "Undoing a starter removes its triggers, desks, project and day cap.", "dispatch_starter_undo"),
   "fleet-chat-declare": rule("person", "Switching the fleet chat on is a person's choice, on Setup."),
   "trigger-environment-edit": rule("person", "A person writes these fields here; no tool reaches this action."),
   // Issue #834: whether a merge grant merges is a person's, on the trigger's page; the grant itself is written by hand.

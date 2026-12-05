@@ -466,3 +466,24 @@ test("residentStartRefusal: a model whose overlay baseUrl dials a port other tha
 	assert.deepEqual(residentStartRefusal(wide, { ...facts, modelDials: [...many, local({ modelEndpoint: "m6", host: "m6.lan" })] }), { reason: "egress-grant-too-long", field: "models" });
 	for (const reason of ["model-endpoint-undeclared", "egress-grant-too-long"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
 });
+
+test("starter makes the entry a starter's desk: only with a /desk command and models, kept only when set, refused to start without its desk/ folder, and the file needs 17 (#1193)", () => {
+	const desk = (over = {}) => base({ command: "/desk triage-board", models: ["anthropic/claude-haiku-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, dayHoldUsd: "0.30", starter: "dev-team", ...over });
+	const e = block({ desk: desk() }).desk;
+	assert.deepEqual([e.starter, e.side], ["dev-team", "model"]);
+	assert.equal(Object.hasOwn(one({}), "starter"), false, "an entry without it carries no member, so its digest does not move");
+	refuses({ desk: desk({ starter: "Dev_Team" }) }, /starter must name an applied starter/);
+	refuses({ desk: desk({ command: "/triage" }) }, /starter is read by a desk, whose command is \/desk <skill>/);
+	refuses({ desk: desk({ starter: undefined }) }, /a \/desk command reads its skill from a starter's desk\/ folder: name the starter/);
+	refuses({ desk: desk({ models: undefined, secrets: undefined, dayHoldUsd: undefined }) }, /a desk answers with a model/);
+	refuses({ desk: desk({ command: "/desk ../etc" }) }, /starter is read by a desk|name the starter/);
+	assert.equal(block({ desk: desk({ command: "/desk triage-board every=30" }) }).desk.command, "/desk triage-board every=30");
+	assert.equal(residentsBlockVersion({ desk: desk() }), 17);
+	assert.equal(triggersFileVersionFor({ triggers: [], residents: { desk: desk() } }), 17);
+	assert.throws(() => parseTriggersDocument(doc({ desk: desk() }, 16), "/t.json"), /17|newer/, "a file stamped 16 holding it is refused");
+	const facts = { credentialsBuilt: true, allowlist: ["api.anthropic.com"], privateEndpoints: [], dayCapMicros: 10_000_000, maxMemMiB: 4096, maxCpuCenti: 200, projects: [] };
+	assert.deepEqual(residentStartRefusal(e, facts), { reason: "starter-missing", field: "starter" }, "no answer about its folder is no folder");
+	assert.deepEqual(residentStartRefusal(e, { ...facts, starterDesk: (name) => name !== "dev-team" }), { reason: "starter-missing", field: "starter" });
+	assert.equal(residentStartRefusal(e, { ...facts, starterDesk: (name) => name === "dev-team" }), null);
+	assert.ok(RESIDENT_REFUSAL_REASONS.includes("starter-missing"));
+});

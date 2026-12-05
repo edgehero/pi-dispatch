@@ -24,6 +24,7 @@ Both exist because getting them wrong is silent.
 | Subscription credentials | `subscription-auth/` beside the settings file | `PI_AUTH_STORE_DIR` | The subscription logins this host holds. Secret: back it up encrypted, like `.env` |
 | Auth connections | (none: set it) | `PI_AUTH_CONNECTIONS_FILE` | Which subscription connections exist |
 | Triggers | `./triggers.json` | `PI_TRIGGERS_FILE` | The trigger set, **and the one-shot disarm marks** (`on.disarmed`), and the file's other blocks: `secretBundles`, `modelRoles`, `answerRules`, `standingAnswers`, `zeroTouch`, `watchSources` and `residents`. Two kinds of process write this file: the panel or the console, and the worker |
+| Starters | `./starters/` beside `triggers.json` | (fixed: beside `PI_TRIGGERS_FILE`) | One folder per applied [starter](starters.md): its flows, which its triggers' `skillsDir` names, its desks' instructions and its ledger `applied.json`, which its Undo reads. **Losing it refuses the worker's start** while a trigger names one of its folders; restore it with `triggers.json` |
 | Pause windows | `./pause-windows.json` | `PI_PAUSE_WINDOWS_FILE` | Quiet hours |
 | Scoped limits | `./scoped-limits.json` | `PI_SCOPED_LIMITS_FILE` | Per repo and per folder caps, and per scope concurrency |
 | Projects | `./projects.json` | `PI_PROJECTS_FILE` | Which repos and folders form a project. Run records keep the project id either way |

@@ -82,7 +82,7 @@ class Refusal extends Error {}
 
 /** Load the real collaborators. Dynamic so `--help` and the tests never need them; static strings so esbuild inlines them. */
 export async function loadModules() {
-  const [updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
+  const [updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
     import("../updates-view.mjs"),
     import("@edgehero/pi-dispatch/updates"),
     import("@edgehero/pi-dispatch/console-tokens"),
@@ -118,6 +118,7 @@ export async function loadModules() {
     import("../models-view.mjs"),
     import("../model-role-plans.mjs"),
     import("../resident-plans.mjs"),
+    import("../starter-apply.mjs"),
     import("../trigger-environment-plans.mjs"),
     import("../merge-grant-mode.mjs"),
     import("../setup-actions.mjs"),
@@ -125,7 +126,7 @@ export async function loadModules() {
     import("./actions.mjs"),
   ]);
   const deviceTrust = await import("./device-trust.mjs");
-  return { deviceTrust, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
+  return { deviceTrust, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, setupActions, setupHostClient, consoleActions };
 }
 
 /** How long one insights assembly is reused per window: it walks every run record, far too much for each request. */
@@ -1122,6 +1123,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     modelRoles,
     // Issue #1193: a resident's entry and the fleet chat's switch, a person's Confirm, the chat's card at most.
     residentEntries: m.residentPlans?.createResidentEntryActions({ paths: side.paths, fs, now, readHosts: () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), workerName: side.env?.PI_WORKER_NAME ?? null }) ?? null,
+    // Issue #1193: starters, applied and undone by a person's Confirm; the fleet chat's card at most.
+    starters: m.starterPlans?.createStarterActions({ paths: side.paths, env: side.env ?? {}, fs, now, readHosts: () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), workerName: side.env?.PI_WORKER_NAME ?? null }) ?? null,
     triggerEnvironment,
     mergeGrantMode,
     watch: fleet.watch,

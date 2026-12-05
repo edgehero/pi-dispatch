@@ -18,6 +18,7 @@
  * Every runtime call goes through an injected spawn or step, so a test never reaches a real docker or podman.
  */
 
+import { starterDeskPath } from "./starter-format.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
@@ -58,6 +59,8 @@ export const RESIDENT_MOUNTS = Object.freeze({
 	pages: "/pages",
 	// Issue #1166: the answers to its page's questions, read-only, for an entry with `pages.questions`. Only the worker writes it.
 	inbox: "/inbox",
+	// Issue #1193: a desk's starter, its desk/ folder only, read-only. The console wrote it at the starter's Confirm.
+	starter: "/starter",
 });
 
 /**
@@ -217,7 +220,7 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
  *   relabel        true where the runtime confines containers with SELinux: the worker's own per-resident folders
  *                  (heartbeat, feed, credentials, file secrets, pages, inbox) carry `:Z`; the operator's `/state` and exchange
  *                  directories never do, as a local job's workspace never does
- *   mounts         `{ state, heartbeat, feed, exchangeOut?, exchangeIn?, credentials?, secretFiles?, models?, pages?, inbox? }`
+ *   mounts         `{ state, heartbeat, feed, exchangeOut?, exchangeIn?, credentials?, secretFiles?, models?, pages?, inbox?, starter?, adapters? }`
  *                  host paths; `models` is the per-resident models.json copy, mounted read-only as a file at
  *                  `RESIDENT_MOUNTS.models`, `pages` the pages outlet (issue #1162), read-write at `RESIDENT_MOUNTS.pages`,
  *                  and `inbox` the answers to its questions (issue #1166) and to its pins (issue #1192), read-only at
@@ -272,6 +275,9 @@ export function buildResidentRunArgs(spec) {
 	if (pages !== null) mount(pages, RESIDENT_MOUNTS.pages, false, own);
 	const inbox = checkedHostPath("inbox", mounts.inbox, { optional: true });
 	if (inbox !== null) mount(inbox, RESIDENT_MOUNTS.inbox, true, own);
+	// No `:Z`: the folder is the deployment's, which two desks of one starter share, as `/state` is never relabelled.
+	const starter = checkedHostPath("starter", mounts.starter, { optional: true });
+	if (starter !== null) mount(starter, RESIDENT_MOUNTS.starter, true, []);
 	// Issue #1218: a Claude subscription's reviewed adapter package, only its own staged folder, read-only at the path the
 	// snapshot names under /opt/pi-global/packages (never the whole overlay). No `:Z`: the jobs' overlay shares the label.
 	for (const adapter of Array.isArray(mounts.adapters) ? mounts.adapters : []) {
@@ -504,6 +510,7 @@ export const RESIDENT_SEGMENT_BACKSTOP_REASON = "resident-segment-backstop";
  *   spawnFn, step    the spawn the run goes through and the bounded step the listings and stops go through
  *   logsDir          the run history, where `residentLogPath` puts each segment's log
  *   residentsDir     `PI_RESIDENTS_DIR`, the per-resident folders mounted into the container (`residentPaths`)
+ *   startersDir      the deployment's starters folder (`startersDirOf`), whose `<starter>/desk` a desk mounts (issue #1193)
  *   egressEnv        the proxy variables a container on an egress network gets
  *   options(entry)   `async`: `{ user, relabel, cgroupParent }` from this venue's own job-user and cgroup decisions, the
  *                    ones its jobs are run under, or `{ refused: reason }` when the venue cannot run it now
@@ -512,7 +519,7 @@ export const RESIDENT_SEGMENT_BACKSTOP_REASON = "resident-segment-backstop";
  * build and runs nothing: the supervisor asks it before anything is made, so an entry this venue cannot run (a Podman
  * resident with no job user to map, a path the builder refuses) is a refused start, never a container that failed.
  */
-export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = residentStep(spawnFn), logsDir, residentsDir, egressEnv = {}, options, fs = nodeFs, hostEnv = process.env, mintExitKey }) {
+export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = residentStep(spawnFn), logsDir, residentsDir, startersDir = null, egressEnv = {}, options, fs = nodeFs, hostEnv = process.env, mintExitKey }) {
 	if ((venue === "local" && bin !== "docker") || (venue === "podman" && bin !== "podman") || (venue !== "local" && venue !== "podman")) throw new Error("makeResidentRunner: local runs docker, podman runs podman");
 	if (typeof options !== "function") throw new TypeError("makeResidentRunner: options is required");
 	/** The env and the argv of one segment's container, built from the entry and the venue's decisions; throws on a refusal. */
@@ -538,7 +545,7 @@ export function makeResidentRunner({ venue, bin, spawnFn = nodeSpawn, step = res
 			cgroupParent: chosen?.cgroupParent === null ? null : RESIDENT_CGROUP_PARENT,
 			user,
 			relabel: chosen?.relabel === true,
-			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer || snapshots.length > 0 ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null, inbox: entry.pages ? paths.inbox : null, adapters: Array.isArray(subscription?.adapters) ? subscription.adapters : [] },
+			mounts: { state: entry.folder, heartbeat: paths.heartbeat, feed: paths.feed, exchangeOut: entry.exchange?.out ?? null, exchangeIn: entry.exchange?.in ?? null, models: modelsFile, credentials: writer || snapshots.length > 0 ? paths.credentials : null, secretFiles: secretFileNames.length > 0 ? paths.secretFiles : null, pages: entry.pages ? paths.pages : null, inbox: entry.pages ? paths.inbox : null, starter: typeof entry.starter === "string" && typeof startersDir === "string" ? starterDeskPath(startersDir, entry.starter) : null, adapters: Array.isArray(subscription?.adapters) ? subscription.adapters : [] },
 			env,
 		});
 		return { env, args };

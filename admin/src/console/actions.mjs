@@ -104,6 +104,7 @@ import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 import { MODEL_ROLE_EDIT_FIELDS } from "../model-role-plans.mjs";
 import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans.mjs";
+import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS } from "../starter-apply.mjs";
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
 import { TRIGGER_ENVIRONMENT_EDIT_FIELDS } from "../trigger-edit-core.mjs";
@@ -2298,6 +2299,7 @@ export const UNDO_SENTENCES = Object.freeze({
   deleteSecretsAfter: "Add the removed trigger back by hand, with its secret references, from your own copy of the file: the console kept no copy of it.",
   retried: "A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.",
   rerunBefore: "Cancel the new run before it starts: the banner after it is queued offers it.",
+  starterUndo: "Apply the starter again from Starters, with the answers you gave it: its own source was not a built-in one, or it was one of several undone together.",
   rerunUnnamed: "The console could not name the run it queued, so this banner offers no Undo.",
   cancelled: "A cancelled run stays cancelled; re-run it from its run page (a re-run is paid).",
   held: "The job leaves its queue; a redelivery of the same event queues it again.",
@@ -2619,6 +2621,20 @@ const WRITE_RULES = {
     confirmLabel: () => "Switch on the fleet chat",
     done: () => "Switched on the fleet chat; its worker starts it on its next tick",
   },
+  "starter-apply": {
+    fields: STARTER_APPLY_FIELDS, danger: false,
+    undo: out => `Undo ${out.plan.names.join(", ")}: removes what it added, keeping anything changed since`,
+    inverse: out => ({ action: "starter-undo", body: out.plan.inverseBody }),
+    confirmLabel: out => (out.plan.names.length === 1 ? "Add the starter" : `Add ${out.plan.names.length} starters`),
+    done: out => `Added ${out.plan.names.join(", ")}; the worker loads its triggers and starts its desks on its next tick`,
+  },
+  "starter-undo": {
+    fields: STARTER_UNDO_FIELDS, danger: true,
+    undo: out => (out.plan.inverseBody ? `Apply ${out.plan.names[0]} again with the same answers` : UNDO_SENTENCES.starterUndo),
+    inverse: out => (out.plan.inverseBody ? { action: "starter-apply", body: out.plan.inverseBody } : null),
+    confirmLabel: () => "Undo the starter",
+    done: out => `Undid ${out.plan.names.join(", ")}`,
+  },
   "model-role-edit": {
     fields: MODEL_ROLE_EDIT_FIELDS, danger: false,
     undo: out => `Restore the previous mapping for ${out.plan.scope}/${out.plan.role}; another role edit is refused if this mapping has changed`,
@@ -2849,6 +2865,24 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
   },
   apply(entry, ctx) {
     return ctx.a.residentEntries.apply(entry, { surface: "console", role: ctx.session?.role });
+  },
+}));
+
+/**
+ * Starters (issue #1193), one diff per file the Confirm writes. A person's Confirm; the fleet chat proposes built-in ones.
+ */
+const starterActions = STARTER_ACTIONS.map((name) => ({
+  name, kind: name, paid: false, bulk: false, needs: ["starters"],
+  async preview(body, ctx) {
+    const fields = name === "starter-apply" ? STARTER_APPLY_FIELDS : STARTER_UNDO_FIELDS;
+    const params = Object.fromEntries(fields.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
+    const out = await ctx.a.starters.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null });
+    if (!out.plan) return out;
+    const { diffs, ...rest } = out;
+    return { ...rest, diff: diffs.map((d) => diffHtmlOf(d.before, d.after, { file: d.file })).join("") };
+  },
+  apply(entry, ctx) {
+    return ctx.a.starters.apply(entry, { surface: "console", role: ctx.session?.role });
   },
 }));
 
@@ -3184,7 +3218,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -3193,8 +3227,8 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
  */
 // Issue #834: a merge grant's mode switch is asked from the trigger's own page alone, never from a page a job wrote.
 // Issue #1193: nor a resident's add, change or delete, or switching the fleet chat on, so a resident's own page can never
-// widen itself; those come from a person's form or a fleet chat card.
-export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name)));
+// widen itself; those come from a person's form or a fleet chat card. Nor a starter's apply or undo.
+export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name)));
 
 /** The action named `name`, or null. */
 export function actionNamed(name) {
@@ -3342,6 +3376,7 @@ export async function previewAction(ctx, action) {
   }
   // Issue #1193: a kept page never asks for a resident's entry, and an action that reads who asked gets it.
   if (asked !== null && typeof asked.chat !== "string" && RESIDENT_ENTRY_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask to change a resident's entry");
+  if (asked !== null && typeof asked.chat !== "string" && STARTER_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask to add or undo a starter");
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
   actx.asked = asked;

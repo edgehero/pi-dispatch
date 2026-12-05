@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "name": "founder-weekly",
+  "label": "Founder weekly",
+  "summary": "Every Monday, one page: what moved, what is stuck, and the three decisions only you can make.",
+  "does": [
+    "Every Monday it reads the week's work in your folder and writes one page: what moved, what is stuck, and three decisions.",
+    "Its desk tells you when the page is ready, and reminds you until you mark the week's decisions made."
+  ],
+  "typicalDayUsd": "0.2",
+  "cap": {
+    "dayUsd": "1"
+  },
+  "roles": [
+    "strong",
+    "cheap",
+    "explorer"
+  ],
+  "where": [
+    "folder"
+  ],
+  "needs": [
+    "A folder on this computer that is a git repository where your notes, drafts and the other starters' output live"
+  ],
+  "inputs": [
+    "folder"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "weekly",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 7 * * 1"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "state-of-things",
+          "task": "Mondays: the state of things, and the three decisions needed this week.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "0.8"
+        }
+      }
+    }
+  ],
+  "residents": {
+    "desk": {
+      "where": "folder",
+      "entry": {
+        "purpose": "Says when this week's page is ready and reminds you of its decisions.",
+        "command": "/desk decisions",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.10",
+        "reads": {
+          "folders": [
+            "{{folder}}"
+          ],
+          "triggers": [
+            "{{starter}}.weekly"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}

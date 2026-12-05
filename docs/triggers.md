@@ -541,7 +541,9 @@ or `secretsProfile` on an answer rule or on the `zeroTouch` section, need versio
 `"resume": true` (a fresh-mode question) needs version 13; a `residents` block, even an empty one, needs version 14;
 a resident entry that lists more than four models, or has `pages`, needs version 15; a resident entry with
 `console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
-or a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), needs version 17.
+a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
+with `starter` ([starters](starters.md)), needs version 17. A trigger's own `"starter"` tag, which a starter's Confirm
+writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.

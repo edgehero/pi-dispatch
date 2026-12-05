@@ -2281,6 +2281,9 @@ refactor apart.
 
 ## INT-RESIDENT-RUNTIME-CONTRACT
 
+- **`/starter` (AMENDED 2026-12-05, #1193)**: a desk's starter folder, read-only, among `RESIDENT_MOUNT_ROOTS`, so nothing
+  under it is read as configuration.
+
 - **A subscription session (AMENDED 2026-12-05, #1218)**: the env map gains, for a model side on a subscription, the
   snapshot's token variables (bare `-e`), `PI_SUBSCRIPTION_AUTH` (the job path's closed metadata, `subscriptionAuthValue`),
   `PI_CREDENTIAL_REFRESH=1` and, for a notional session, `PI_SUBSCRIPTION_ALLOWANCE_MICROS` (the hold's rest at list
@@ -5882,6 +5885,8 @@ alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines`
 refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
 `run.command` or `run.replicas`, and on another forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
+- **Starters (AMENDED 2026-12-05, #1193)**: version 17 also for a resident entry with `starter`. A trigger's own
+  `starter` tag needs no version: every loader ignores a trigger's keys but `on` and `run`, so it changes nothing that runs.
 
 **Cron on a repository (AMENDED 2026-12-05, #834, LANDED on every forge).** A `cron` entry may take a forge `run.kind`
 with `run.repository` (a GitHub or Forgejo `owner/name`, a GitLab project's whole path, an Azure DevOps
@@ -7736,8 +7741,46 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `pull_request` or `issue` entry on any forge, or `run.portfolio: true` beside `run.command`, when the config
   loads, then every loader throws, naming the field.
 
+## INT-STARTER-FORMAT
+
+- **Status**: **LANDED** (2026-12-05, #1193). A starter is a folder: `starter.json`, `README.md`, `skills/<flow>/SKILL.md`
+  and `desk/<skill>/SKILL.md`, regular text files only, at most 200 files, 256 KiB each and 1 MiB in all
+  (`readStarterFolder`, `STARTER_LIMITS`).
+- **`starter.json` version 1**: `name` (2 to 24 of a-z, 0-9 and -), `label`, `summary`, `does`, `typicalDayUsd` (within
+  the cap), `cap.dayUsd`, `roles` (strong, cheap, explorer), `where` (repo, folder), `needs`, `inputs`, `egressNeeds`,
+  `parts` (1 to 16) and `residents` (at most 4). An unknown key refuses it.
+- **A part**: `key`, `where` (a schedule's is `folder`, a forge event's `repo`), `optional` (applied only when chosen),
+  `forges` (required, with one forge, when its trigger names action words) and `trigger`. `run` holds only `kind`
+  (`{{forge}}`, or `local` for a schedule), `flow` (one of its skills), `task` (required on a schedule), `skillsDir`
+  (`{{skillsDir}}`), `model` (`role:strong`, `role:cheap` or `role:explorer`), `maxTurns`, `maxCostUsd`, `folder`
+  (`{{folder}}`), `github`, `progress`, `statusComment` and `awaitInput`. A schedule leaves out `on.id`: the apply makes
+  it `<starter>.<key>`.
+- **A desk**: `{ where, entry }`, the entry holding only `purpose`, `command` (`/desk <skill>[ every=<minutes>]`, its skill
+  in `desk/`), `models` (roles), `dayHoldUsd` (within the cap), `reads` (only `{{starter}}.<a schedule's key>`,
+  `{{forge}}:{{repo}}` and `{{folder}}`), `pages`, `heartbeat`, `restart`, `memory` and `cpus`. Its resident name is
+  `<starter>-<desk>`, held to a resident's name.
+- **Placeholders**: `{{forge}}`, `{{repo}}`, `{{folder}}`, `{{skillsDir}}`, `{{starter}}`, `{{project}}`, in strings only.
+- **Resolved** (`resolveStarter`): each entry tagged `starter: <name>`; a part or desk left out says why (left out by the
+  person, optional and not chosen, no folder, no forge, another forge, a role not mapped, nothing it reads set up); a
+  desk's roles become the models the person mapped, `explorer` falling back to `cheap`.
+
+## INT-STARTER-LEDGER
+
+- **Status**: **LANDED** (2026-12-05, #1193). `<deployment>/starters/<name>/applied.json`, mode 0600, written by the
+  console alone: `{ version: 1, name, state, at, source, body, triggers, residents, project?, limit? }`. `state` is
+  `applying` from the folder's exclusive creation until the triggers are written, then `applied`; `partial` when a write
+  after the first was refused and taking the earlier ones back was refused too. `triggers` holds the sha256 of each
+  added entry over its keys sorted, `residents` each desk's, `project` and `limit` the digest of each as written.
+  Undo removes an entry only while its digest still matches, the limit row by its scope with the row as the file holds
+  it, the project only while no kept desk or limit uses it, and the folder only while no kept entry names it.
+- **Read by the worker**: never the ledger; `starters/<name>/skills` through a trigger's `skillsDir`, and
+  `starters/<name>/desk` mounted at `/starter` for a desk (`INT-RESIDENTS-BLOCK`).
+
 ## INT-RESIDENTS-BLOCK
 
+- **`starter` (AMENDED 2026-12-05, #1193)**: a starter's name, with a `/desk <skill>` command and models (each needs the
+  other); the worker mounts `<deployment>/starters/<starter>/desk` read-only at `/starter` and refuses the start as
+  `starter-missing` while that is not a real folder on its host. An entry with it needs file version 17.
 - **Written by the console too (AMENDED 2026-12-05, #1193)**: a person's confirmed `resident-add`, `resident-edit`,
   `resident-delete` or `fleet-chat-declare` writes the block through the triggers file's own writer and lock, validated
   by this loader before the write; every other writer still carries it through by value.
@@ -18483,6 +18526,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, starters) | **NEW `INT-STARTER-FORMAT`** and **NEW `INT-STARTER-LEDGER`**. **`INT-RESIDENTS-BLOCK` AMENDED**: `starter`, its mount and `starter-missing`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `/starter`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 17 for `starter`, the trigger tag ignored. **Code evidence**: worker/src/starter-format.mjs; worker/src/residents.mjs -> RESIDENT_STARTER_RE, residentStartRefusal (starterDesk), residentsBlockVersion; worker/src/resident-container.mjs -> RESIDENT_MOUNTS.starter; image/runner/src/resident.mjs -> RESIDENT_MOUNT_ROOTS; admin/src/starter-apply.mjs. |
 | 2026-12-05 (#1193, resident entries) | **`INT-RESIDENTS-BLOCK` AMENDED**: the console's four actions write the block, validated before the write. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the row's `imageRepoDigests`. **Code evidence**: worker/src/image-preflight.mjs -> repoDigestsOf; worker/src/host-registry.mjs -> parseRepoDigests; worker/src/start.mjs -> the beat's imageRepoDigests; admin/src/read-model.mjs. |
 | 2026-12-05 (#1218) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a subscription session's env (tokens, `PI_SUBSCRIPTION_AUTH`, renewal, the allowance) and mounts (its drop, the adapter's own folder), the runner reading both variables in resident mode, the allowance ending the segment as its hold spent, the capability `residentSubscription`. **Code evidence**: worker/src/resident-container.mjs; worker/src/env-allowlist.mjs -> subscriptionAuthValue; image/runner/src/resident.mjs; image/runner/test/fixtures/resident-subscription-smoke.mjs; image/verify-image.sh. |
 | 2026-12-05 (#1193, role candidates) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 17, a model role listing `candidates`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the record's `reason` enum gains `model-role-unheld`. **Code evidence**: worker/src/triggers.mjs; worker/src/reason-catalog.mjs. |

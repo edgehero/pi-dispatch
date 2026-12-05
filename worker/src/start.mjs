@@ -96,6 +96,7 @@ import { createSandboxPreparer } from "./sandbox-prepare.mjs";
 import { checkSandboxWorkspace } from "./sandbox-workspace-guard.mjs";
 import { checkResidentFolders, makeResidentDirectories } from "./resident-folder-guard.mjs";
 import { RESIDENT_CGROUP_PARENT, makeResidentRunner } from "./resident-container.mjs";
+import { starterDeskReady, startersDirOf } from "./starter-format.mjs";
 import { makeResidentModelStart, residentModelAdmission, residentModelDials, residentModelEndpointIds } from "./resident-models.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
@@ -1902,6 +1903,8 @@ export async function startWorker(
 	// that: under that knob the DEFAULT single-host deployment would have a firing receiver and a worker
 	// that can neither disarm nor pre-spend-check.
 	const onceTriggersFile = env.PI_TRIGGERS_FILE ?? join(process.cwd(), "triggers.json");
+	// Issue #1193: the deployment's starters folder, beside the file; a desk mounts its starter's desk/ folder from it.
+	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
 	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted: makeCheckQuotaReserve({ triggersPath: onceTriggersFile }) });
 	// Its errors as one message-only line (PR #475's review, round 2), like every Queue and Worker's: without a listener
@@ -3591,6 +3594,7 @@ export async function startWorker(
 			bin: "docker",
 			logsDir: residentLogsDir,
 			residentsDir: config.residentsDir,
+			startersDir,
 			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
 			options: async (entry) => {
 				const pre = await preflight(await residentImageJob(entry));
@@ -3608,6 +3612,7 @@ export async function startWorker(
 			bin: "podman",
 			logsDir: residentLogsDir,
 			residentsDir: config.residentsDir,
+			startersDir,
 			egressEnv: egressEnv({ proxy: config.egressProxy, armed: config.egress }),
 			options: async (entry) => {
 				const pre = await preflight(await residentImageJob(entry));
@@ -3680,6 +3685,7 @@ export async function startWorker(
 			maxMemMiB: config.residentMax.memMiB,
 			maxCpuCenti: config.residentMax.cpuCenti,
 			projects: projectIds,
+			starterDesk: (name) => starterDeskReady(startersDir, name),
 		});
 		if (refusal) return refusal;
 		// Issue #1191: the fleet chat's worker makes its console token in the console's own tokens file and talks to the

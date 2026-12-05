@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "name": "support",
+  "label": "Support answers",
+  "summary": "Answers the questions you label, citing the docs or the code for every claim, and finds the questions the docs miss.",
+  "does": [
+    "Label a question pi:answer and it answers it, citing a doc, a file or an issue for every claim, or hands it back to you.",
+    "Once a week it lists the questions people keep asking that the docs do not answer.",
+    "A support desk shows what was answered, what was handed back, and what waits."
+  ],
+  "typicalDayUsd": "5.5",
+  "cap": {
+    "dayUsd": "10"
+  },
+  "roles": [
+    "strong",
+    "cheap"
+  ],
+  "where": [
+    "repo",
+    "folder"
+  ],
+  "needs": [
+    "The GitHub App on the repository (pi-dispatch setup github)",
+    "A clone of the repository on this computer, for the weekly gaps"
+  ],
+  "inputs": [
+    "repo",
+    "folder"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "answer",
+      "where": "repo",
+      "trigger": {
+        "on": {
+          "type": "label",
+          "any": [
+            "pi:answer"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "support-answer",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "1"
+        }
+      }
+    },
+    {
+      "key": "faq-gaps",
+      "where": "folder",
+      "forges": [
+        "github"
+      ],
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 9 * * 1"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "faq-gaps",
+          "task": "Weekly: the questions people keep asking that the docs do not answer.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "1",
+          "github": true
+        }
+      }
+    }
+  ],
+  "residents": {
+    "desk": {
+      "where": "repo",
+      "entry": {
+        "purpose": "A page of today's support questions: answered, handed back, waiting.",
+        "command": "/desk support-desk",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.30",
+        "reads": {
+          "repos": [
+            "{{forge}}:{{repo}}"
+          ],
+          "triggers": [
+            "{{starter}}.faq-gaps"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}

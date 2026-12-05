@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "name": "research",
+  "label": "Research digest",
+  "summary": "Each morning, the ten things worth your time from the sources you list, and deep dives on the questions you label.",
+  "does": [
+    "Each morning it reads the sources in sources.md, ranks what is new against interests.md, and writes the top ten to digests/.",
+    "Optionally, label an issue pi:research and it researches the question, asking before it goes further than its cap."
+  ],
+  "typicalDayUsd": "0.5",
+  "cap": {
+    "dayUsd": "2"
+  },
+  "roles": [
+    "strong",
+    "cheap",
+    "explorer"
+  ],
+  "where": [
+    "folder",
+    "repo"
+  ],
+  "needs": [
+    "A folder on this computer that is a git repository, with sources.md and interests.md",
+    "The hosts of your sources in the egress allowlist: a source it cannot reach is named in the digest"
+  ],
+  "inputs": [
+    "folder",
+    "repo"
+  ],
+  "egressNeeds": [],
+  "parts": [
+    {
+      "key": "digest",
+      "where": "folder",
+      "trigger": {
+        "on": {
+          "type": "cron",
+          "pattern": "0 5 * * *"
+        },
+        "run": {
+          "kind": "local",
+          "folder": "{{folder}}",
+          "flow": "digest",
+          "task": "Morning digest: new items from sources.md, ranked against interests.md, top ten.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.3"
+        }
+      }
+    },
+    {
+      "key": "deep-dive",
+      "where": "repo",
+      "optional": true,
+      "trigger": {
+        "on": {
+          "type": "label",
+          "any": [
+            "pi:research"
+          ]
+        },
+        "run": {
+          "kind": "{{forge}}",
+          "flow": "deep-dive",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "1",
+          "awaitInput": true
+        }
+      }
+    }
+  ],
+  "residents": {
+    "morning": {
+      "where": "folder",
+      "entry": {
+        "purpose": "A page that points at today's digest.",
+        "command": "/desk morning",
+        "models": [
+          "role:cheap"
+        ],
+        "dayHoldUsd": "0.10",
+        "reads": {
+          "folders": [
+            "{{folder}}"
+          ],
+          "triggers": [
+            "{{starter}}.digest"
+          ]
+        },
+        "pages": {
+          "questions": true
+        }
+      }
+    }
+  }
+}
