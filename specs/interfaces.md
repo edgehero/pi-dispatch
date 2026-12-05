@@ -2281,6 +2281,14 @@ refactor apart.
 
 ## INT-RESIDENT-RUNTIME-CONTRACT
 
+- **A subscription session (AMENDED 2026-12-05, #1218)**: the env map gains, for a model side on a subscription, the
+  snapshot's token variables (bare `-e`), `PI_SUBSCRIPTION_AUTH` (the job path's closed metadata, `subscriptionAuthValue`),
+  `PI_CREDENTIAL_REFRESH=1` and, for a notional session, `PI_SUBSCRIPTION_ALLOWANCE_MICROS` (the hold's rest at list
+  price); never beside a forge token or on a keyless container. The mounts gain the credential drop for such a session
+  and each Claude adapter's own folder, read-only, at the container path its snapshot names under
+  `/opt/pi-global/packages`. The runner reads both variables in resident mode (no longer in `RESIDENT_REFUSED_ENV`),
+  still refuses `PI_PACKAGES`, loads the adapter from its verified root alone, and ends the segment `resident-hold-spent`
+  on `subscription-allowance`. New image capability `residentSubscription`.
 - **Status**: **LANDED** (2026-11-29, issue #1136, and 2026-11-30 for the spend and credentials build). The contract
   between the worker and a resident's container (`REQ-RESIDENT-SERVICES`, `DES-RESIDENT-SUPERVISOR`), and the Valkey
   keys the worker keeps for it. LANDED 2026-11-29: the image capability and its preflight row, resident mode in the
@@ -18468,6 +18476,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1218) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a subscription session's env (tokens, `PI_SUBSCRIPTION_AUTH`, renewal, the allowance) and mounts (its drop, the adapter's own folder), the runner reading both variables in resident mode, the allowance ending the segment as its hold spent, the capability `residentSubscription`. **Code evidence**: worker/src/resident-container.mjs; worker/src/env-allowlist.mjs -> subscriptionAuthValue; image/runner/src/resident.mjs; image/runner/test/fixtures/resident-subscription-smoke.mjs; image/verify-image.sh. |
 | 2026-12-05 (#1193, role candidates) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 17, a model role listing `candidates`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the record's `reason` enum gains `model-role-unheld`. **Code evidence**: worker/src/triggers.mjs; worker/src/reason-catalog.mjs. |
 | 2026-12-05 (#1221) | **`INT-CONSOLE-CHAT-API` AMENDED**: `GET /api/chat/state` answers `{ state, waiting }` and `POST /api/chat/note` `{ ok: true, waiting }`; the new key `chat:waiting:<person>`; the dock's rail draws the count (its element, words and `aria-describedby`), nothing at zero, for an unread count or on a read-only console, and the bundle keeps it current. **Code evidence**: admin/src/console/chat-api.mjs; admin/src/chat-service.mjs; admin/src/console/chat-dock.mjs; admin/src/console/chat-client.mjs; .github/scripts/console-chat-browser.mjs. |
 | 2026-12-05 (#834, the grant's mode on the console) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the `merge-grant-on` and `merge-grant-shadow` write rows. |

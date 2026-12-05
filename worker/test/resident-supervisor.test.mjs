@@ -38,7 +38,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, chat = false } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, chat = false, subscriptions = null } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [], restarts: {}, restartsUnreadable: false, takeFenced: false };
 	const lease = {
@@ -125,9 +125,9 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		check() {
 			if (h.checkThrows) throw new Error("resident run: a podman resident runs keep-id, which needs a user");
 		},
-		run({ entry, segment, segmentEndMs, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null }) {
+		run({ entry, segment, segmentEndMs, sessionModel = null, maxCostMicros = 0, keys = {}, keyless = false, modelsFile = null, forgeToken = null, subscription = null }) {
 			calls.push(["run", entry.name, segment, segmentEndMs]);
-			h.runArgs.push({ sessionModel, maxCostMicros, keys, modelsFile, ...(keyless ? { keyless } : {}), ...(forgeToken !== null ? { forgeToken } : {}) });
+			h.runArgs.push({ sessionModel, maxCostMicros, keys, modelsFile, ...(keyless ? { keyless } : {}), ...(forgeToken !== null ? { forgeToken } : {}), ...(subscription !== null ? { subscription } : {}) });
 			const handle = fakeHandle();
 			// Issue #1191: the fleet chat's container has its channel, as runResidentContainer gives it.
 			if (entry.console === true) handle.chat = { send: () => true, listen() {}, close() {} };
@@ -190,8 +190,8 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 	// The spend seams (issue #1136): a reservation of `h.remaining` per segment, its keys rotated at every start.
 	const moneySeams = {
 		spend: {
-			async open(entry, t) {
-				calls.push(["spend-open", new Date(t).toISOString().slice(0, 10)]);
+			async open(entry, t, opts = {}) {
+				calls.push(["spend-open", new Date(t).toISOString().slice(0, 10), ...(opts.notional ? ["notional"] : [])]);
 				if (h.openAnswer) return h.openAnswer(entry, t);
 				h.seq += 1;
 				return { hold: { day: new Date(t).toISOString().slice(0, 10), seq: h.seq, reservedMicros: h.remaining, dollarHold: { amountMicros: h.remaining, keys: [], ledgers: [] }, jobCost: [], models: [] }, cap: h.remaining, todayMicros: h.remaining };
@@ -219,6 +219,8 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 	};
 	const sup = makeResidentSupervisor({
 		...(money ? moneySeams : {}),
+		// Issue #1218: a subscription runtime's seam, as the test hands it.
+		...(subscriptions ? { subscriptions: subscriptions(h) } : {}),
 		// Issue #1191: the fleet chat's relay, logging what the supervisor asks of it.
 		...(chat ? { chat: { attach: ({ name, chat: c, segment }) => calls.push(["chat-attach", name, segment, typeof c?.send === "function"]), withdraw: async (name) => calls.push(["chat-withdraw", name]) } } : {}),
 		entries: () => h.entries,
@@ -2309,4 +2311,73 @@ test("an edit that takes console off the running fleet chat still withdraws what
 	const names = h.names(from);
 	assert.ok(names.includes("chat-withdraw"), names.join(","));
 	assert.ok(names.indexOf("chat-withdraw") < names.indexOf("stop"), "first, as every stop of the fleet chat");
+});
+
+// ── Issue #1218: a model side on a ChatGPT or Claude subscription ────────────────────────────────────────────────────────
+
+const SNAPSHOT = { provider: "anthropic", connectionId: "claude-main", adapter: "pi-anthropic-oauth@0.3.11", generation: 3, expiresAt: T0 + 3_600_000, deadlineAt: T0 + 1_800_000, root: "/opt/pi-global/packages/pi-anthropic-oauth-0.3.11", digest: "a".repeat(64), env: { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat-lease-1" }, notional: true };
+const subscriptionSeam = ({ check = null, prepare = null } = {}) => (h) => ({
+	async check(job) {
+		h.calls.push(["sub-check", job.kind, job.provider, job.model]);
+		return check ? check(job) : { ok: true, managed: [{ provider: "anthropic", extraUsageCreditMicros: 0 }] };
+	},
+	async prepare(job, opts) {
+		h.calls.push(["sub-prepare", opts.renewable, opts.trial, opts.deadlineAt - h.t, job.maxCostMicros]);
+		return prepare ? prepare(job, opts) : { ok: true, snapshots: [SNAPSHOT] };
+	},
+	async extend() {
+		return null;
+	},
+	adapterHostRoot: (root) => `/srv/pi-global/${root.slice("/opt/pi-global/".length)}`,
+});
+const modelCredentials = (h) => ({
+	prepareModel: (entry, { snapshots }) => (h.calls.push(["cred-prepare-model", entry.name, snapshots.length]), { dir: "/tmp/creds" }),
+	armModel: (name, opts) => (h.calls.push(["cred-arm-model", name, typeof opts.extend]), true),
+	remove: (name) => h.calls.push(["cred-remove", name]),
+	withdraw: async () => h.calls.push(["cred-withdraw"]),
+});
+
+test("a subscription session: judged before the hold, a notional one reserves no dollar window, a renewable lease without a trial, its drop, its adapter's folder, and renewals armed (#1218)", async () => {
+	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam() });
+	await h.sup.boot();
+	const names = h.calls.map((c) => c[0]);
+	assert.ok(names.indexOf("sub-check") < names.indexOf("spend-open"), "judged before anything is reserved");
+	assert.deepEqual(h.calls.find((c) => c[0] === "sub-check"), ["sub-check", "resident", "anthropic", "claude-sonnet-5-5"]);
+	assert.deepEqual(h.calls.find((c) => c[0] === "spend-open").slice(2), ["notional"], "a notional session's allowance is held in no dollar window");
+	assert.deepEqual(h.calls.find((c) => c[0] === "sub-prepare"), ["sub-prepare", true, false, 30 * 60_000, 1_500_000], "renewable, never a retest trial, 30 minutes, its cap the allowance");
+	assert.ok(names.indexOf("spend-open") < names.indexOf("sub-prepare"), "leased behind the hold");
+	assert.deepEqual(h.calls.find((c) => c[0] === "cred-prepare-model"), ["cred-prepare-model", "triage", 1]);
+	const run = h.runArgs.at(-1);
+	assert.deepEqual(run.subscription, { snapshots: [SNAPSHOT], adapters: [{ host: "/srv/pi-global/packages/pi-anthropic-oauth-0.3.11", container: SNAPSHOT.root }], allowanceMicros: 1_500_000 });
+	assert.deepEqual(h.calls.find((c) => c[0] === "cred-arm-model"), ["cred-arm-model", "triage", "function"]);
+	assert.equal(h.sup.snapshot()[0].state, "running");
+});
+
+test("a subscription session waits for a quota or reserve reset with nothing reserved, refuses by the subscription's own reason, and gives its hold back when the lease is refused (#1218)", async () => {
+	const waiting = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ check: () => ({ ok: false, managed: true, wait: "subscription-quota", until: T0 + 3_600_000 }) }) });
+	await waiting.sup.boot();
+	assert.deepEqual([waiting.sup.snapshot()[0].state, waiting.sup.snapshot()[0].reason], ["restarting", "subscription-quota"], "a wait, never a refusal");
+	assert.ok(!waiting.calls.some((c) => c[0] === "spend-open"), "nothing reserved while it waits");
+	assert.ok(waiting.logs.some(([event, f]) => event === "resident_subscription_wait" && f.until === T0 + 3_600_000));
+	const refused = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ check: () => ({ ok: false, managed: true, reason: "auth-reauth-required" }) }) });
+	await refused.sup.boot();
+	assert.deepEqual([refused.sup.snapshot()[0].state, refused.sup.snapshot()[0].reason], ["refused", "auth-reauth-required"]);
+	const owner = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ check: () => ({ ok: false, managed: true, wait: "subscription-owner", until: T0 + 60_000 }) }) });
+	await owner.sup.boot();
+	assert.equal(owner.sup.snapshot()[0].reason, "auth-owner-host", "a connection another host owns is a refusal for a resident pinned to its worker");
+	const lease = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ prepare: () => ({ ok: false, managed: true, reason: "auth-binding-changed" }) }) });
+	await lease.sup.boot();
+	assert.deepEqual([lease.sup.snapshot()[0].state, lease.sup.snapshot()[0].reason], ["refused", "auth-binding-changed"]);
+	assert.ok(lease.calls.some((c) => c[0] === "spend-release"), "the hold given back");
+	assert.ok(!lease.calls.some((c) => c[0] === "run"));
+	// A paid connection (extra usage on): its hold goes through the dollar windows as a key's does.
+	const paid = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ check: () => ({ ok: true, managed: [{ provider: "anthropic", extraUsageCreditMicros: 5_000_000 }] }), prepare: () => ({ ok: true, snapshots: [{ ...SNAPSHOT, notional: undefined }] }) }) });
+	await paid.sup.boot();
+	assert.deepEqual(paid.calls.find((c) => c[0] === "spend-open").slice(2), []);
+	assert.equal(paid.runArgs.at(-1).subscription.allowanceMicros, null, "no allowance: its calls count against the cap");
+	// Nothing bound: the key path, as before.
+	const keys = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ check: () => ({ ok: true, managed: [] }) }) });
+	await keys.sup.boot();
+	assert.equal(keys.runArgs.at(-1).subscription, undefined);
+	assert.ok(!keys.calls.some((c) => c[0] === "sub-prepare"));
 });

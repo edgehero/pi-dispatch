@@ -168,6 +168,31 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	// more lines than the helper reads.
 	"model-endpoint-undeclared",
 	"egress-grant-too-long",
+	// Issue #1218: a model side on a ChatGPT or Claude subscription is refused by its subscription's own reasons, the job
+	// path's words (a quota or reserve wait is never a refusal: it shows `restarting` until the reset).
+	"auth-reauth-required",
+	"auth-refresh-uncertain",
+	"auth-snapshot-too-short",
+	"auth-binding-changed",
+	"subscription-stale-binding",
+	"auth-owner-host",
+	"auth-adapter-unavailable",
+	"auth-adapter-conflicting",
+	"auth-adapter-unapproved",
+	"auth-adapter-unsupported",
+	"auth-adapter-disabled",
+	"auth-store-unavailable",
+	"auth-usage-unavailable",
+	"subscription-observation-required",
+	"auth-policy-invalid",
+	"auth-model-unverified",
+	"auth-capability-unsupported",
+	"auth-endpoint-unsupported",
+	"auth-venue-unsupported",
+	"auth-route-unbounded",
+	"auth-mixed-billing",
+	"auth-credit-cap-required",
+	"subscription-extra-usage",
 ]);
 
 /**

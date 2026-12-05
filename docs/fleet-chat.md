@@ -6,8 +6,10 @@ fleet chat, which reads what an operator reads and makes the changes the console
 confirms and audit rows.
 
 It is being built in parts (#1191). This page grows with each. What is in place now is the part that runs in the job
-image, the resident entry that starts it, the console's side it talks to, its page, `/chat`, and the chat docked on
-every page; its subscription sign-in follows.
+image, the resident entry that starts it, the console's side it talks to, its page, `/chat`, the chat docked on every
+page, and since #1218 a ChatGPT or Claude subscription as its model login ([on a subscription](residents.md#on-a-subscription)).
+Its states then include *No model login yet*, *Login expired* and *Waiting for the subscription's limit to reset*, each
+saying what to do.
 
 ## How it is built
 

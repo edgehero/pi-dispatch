@@ -22050,6 +22050,21 @@ read the row as invalid).
 
 ## DES-RESIDENT-SUPERVISOR
 
+- **A model side on a subscription (2026-12-05, #1218)**: after the keys (which skip a provider bound to a subscription,
+  holding back a key the entry declares for it) and before the hold, `checkSubscription` judges the session model by the
+  subscription runtime's `check` with a job-like request (`kind: "resident"`, its day hold as the credit bound); a wait
+  sets `restarting` with the wait's word until its reset or midnight, nothing reserved and no backoff grown; the owner
+  host's wait refuses `auth-owner-host`, since a resident is pinned to its worker. A notional connection opens the hold
+  with no dollar window (`resident-segments.mjs` `open({ notional })`). Behind the hold, `leaseSubscription` leases a
+  renewable snapshot of at most 30 minutes with `trial: false`, writes the drop folder (`credentials.prepareModel`) and
+  maps each Claude adapter's container root to its host folder; a refused lease gives the hold back. The container gets
+  the tokens as bare `-e`, `PI_SUBSCRIPTION_AUTH`, `PI_CREDENTIAL_REFRESH`, the allowance for a notional session, the drop
+  mount and the adapter's folder read-only; renewals are armed after the run (`credentials.armModel`, the job path's
+  refresher with `current` and `watch`), and an expiry stops it `credential-expired` as a writer's. A model session's
+  withdrawal revokes nothing. The image check adds `residentSubscription`, `subscriptionLease` and `credentialRefresh`
+  for an entry the worker judges subscribed. Rejected: a key fallback when the subscription waits (the owner's decision);
+  holding the hold in the dollar windows for a notional session; mounting the whole overlay. Residual: a mid-segment 429
+  records no quota observation (the segment's turns fail with the model's words until its next start reads the window).
 - **Status**: **LANDED in part** (2026-11-29, issue #1136), the architecture for `REQ-RESIDENT-SERVICES`. LANDED
   2026-11-29: the supervisor for residents that hold no credential (its states, lease, self-fence, heartbeat, backoff
   and crash loop, exit codes, kill switch, planned midnight end, entry changes, stop order, boot sweep, status and
@@ -23073,6 +23088,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1218) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, NEW bullet "A model side on a subscription": the check before the hold, the wait, the notional hold in no dollar window, the renewable lease without a trial, the drop and the adapter's folder, renewals and expiry, nothing revoked, the image check. Rejected: a key fallback; windows for a notional hold; the whole overlay. Residual: no quota observation mid-segment. **Code evidence**: worker/src/resident-supervisor.mjs; worker/src/start.mjs -> residentBoundProviders, residentImageJob, the supervisor's subscriptions seam; worker/src/image-preflight.mjs -> the resident row's alsoFor. |
 | 2026-12-05 (#1193, role candidates) | **`DES-MODEL-ROLES` AMENDED**, NEW bullet "Candidates: what each host has": a role of up to 8 candidates resolved per host at the pickup (held: a subscription bound here whatever its quota, else known, priced and a credential; classes subscription, api, free); the job's role first, other roles in its paid class beside free ones, a role with none left out; `model-role-unheld`; only chosen models join the list; `roleChoice` and `model_roles_chosen`; version 17. Rejected: falling to the next candidate on an exhausted subscription; candidates as failover; a record field now. **Code evidence**: worker/src/model-roles.mjs -> validateModelRoles, roleRefsOf, roleEntriesFor, scopeHasCandidates, resolveRoleCandidates, resolveModelRoles, pickupModelRoles; worker/src/role-holds.mjs -> makeRoleHolds; worker/src/index.mjs -> the role step's holds; worker/src/triggers.mjs -> TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles. |
 | 2026-12-05 (#1221) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "The rail's count": the person's cards still waiting, kept per conversation in `chat:waiting:<person>` and recounted from the kept messages, read as a page is drawn within 250 ms, carried by the dock's state and a note's answer, drawn again by the bundle; why this read is taken where the dock's mode rejected one; a read-only console counts none. Rejected: a count in the browser; increments. **Code evidence**: admin/src/console/chat-parts.mjs -> waitingKeys, waitingWords; admin/src/chat-service.mjs -> recount, waitingOf; admin/src/console/chat-api.mjs -> chatWaitingOf, getChatState, postChatNote; admin/src/console/chat-dock.mjs -> dockWaitingHtml; admin/src/console/chat-client.mjs -> setDockWaiting. |
 | 2026-12-05 (#1219) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, "Egress": a resident reaches a declared model endpoint its listed models dial (the private include's `rme_<id>` lines before the residents' unchanged tail, granted by the resident's grant alone; no trailing deny, so a job falls through to the model include as before); new start refusals `model-endpoint-undeclared` and `egress-grant-too-long`; the open refused when the running include lacks the lines; doctor's include check compares both files; residents take no `slots` lease, a residual. Rejected: the model include first; the server in private-endpoints.json only. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: the grant file's form and the helper are the same; a resident's grant lists more ids. **Code evidence**: worker/src/private-endpoints.mjs -> renderPrivateInclude, includeHasModelEndpoint; worker/src/resident-models.mjs -> residentModelDials, residentModelEndpointIds; worker/src/residents.mjs -> residentStartRefusal, RESIDENT_GRANT_ENTRIES_MAX; worker/src/resident-egress.mjs -> makeResidentEgress (modelEndpointIdsOf); worker/src/egress-cli.mjs; worker/src/doctor.mjs -> privateIncludeCheck; worker/src/start.mjs -> residentDialsOf. |

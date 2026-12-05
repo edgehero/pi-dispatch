@@ -10535,6 +10535,16 @@ instead of drifting.
 
 ## REQ-SUBSCRIPTION-AUTHENTICATION
 
+- **Residents (2026-12-05, #1218)**: a model-side resident whose session model's provider its worker binds to a
+  subscription connection runs on that connection as a job does: admission by the same check (binding, quota windows,
+  reserve, adapter), a renewable lease of at most 30 minutes renewed all day and kept in step with sibling jobs, and the
+  binding authoritative over a key the entry declares. Differences, each for a resident's all-day life: a quota or
+  reserve limit is a wait shown on the resident (`restarting`), never a refusal; it never claims a blocked connection's
+  retest trial (`prepare`'s new `trial: false`); its day hold is the allowance, reserved in its own day ledger and in no
+  dollar window when the connection is notional (#1008); reaching it ends the segment as its hold spent. A Claude adapter
+  reaches the container as its own staged folder alone, never the overlay or a package list. Acceptance: a fleet chat on
+  a ChatGPT and on a Claude subscription starts with a lease, renews it, stops `credential-expired` when it cannot, waits
+  on a quota, and leaves the dollar windows free on a notional connection.
 - **Quota reserve (2026-11-22, #1008)**: one runaway job must not use the rest of an account's window and stop every
   job until it resets. An operator may set `PI_QUOTA_RESERVE_PERCENT` (an integer 1 to 99, env only, unset is off) on
   a host that owns a Claude connection. When a window admission counts for a job's Claude route stands at or above
@@ -11038,6 +11048,13 @@ instead of drifting.
 
 ## REQ-FLEET-CHAT
 
+- **A subscription as its model login (LANDED 2026-12-05, #1218)**, widened by the owner's 5 Dec decisions to every
+  model-side resident (a starter's desk too), so a person who holds only a ChatGPT or Claude subscription can run the fleet
+  chat: a provider its worker binds to a subscription connection runs on that connection's leased snapshot, renewed all
+  day, its calls notional unless the connection has paid extra usage, its day hold the day's allowance at list price
+  (`REQ-SUBSCRIPTION-AUTHENTICATION` "Residents"). Its states add *No model login yet*, *Login expired* and *Waiting for
+  the subscription's limit to reset*. Not built: signing in from the fleet chat itself (never: a sign-in is a person's,
+  on Setup).
 - **Status**: **LANDED in part** (2026-12-04, issue #1191). LANDED: the runner's side (`DES-FLEET-CHAT`,
   `INT-FLEET-CHAT-CHANNEL`): the job image's built-in `/fleet-chat` command, the AI SDK harness with pi under it in the
   runner's own process, its signed channel, its conversations' store, and the image capability `fleetChat`. LANDED
@@ -11089,6 +11106,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1218) | **`REQ-FLEET-CHAT` AMENDED**, its subscription sign-in LANDED and widened to every model-side resident, with three new states. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "Residents": a resident on a subscription admitted, leased and renewed as a job is, waiting rather than refused on a quota, never claiming a trial, its day hold the allowance in no dollar window when notional. **Code evidence**: worker/src/resident-supervisor.mjs -> checkSubscription, leaseSubscription; worker/src/resident-credentials.mjs -> prepareModel, armModel; worker/src/resident-container.mjs -> residentEnv (subscriptions, allowanceMicros); worker/src/resident-segments.mjs -> open (notional); worker/src/subscription-runtime.mjs -> prepare (trial); image/runner/src/resident.mjs; image/runner/src/loader.mjs -> buildResidentResourceLoader (adapterRoots). |
 | 2026-12-05 (#1193, role candidates) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Interchangeable models": role candidates filled per host by what it holds, one paid class per job beside free models, never a paid fallback on an exhausted subscription; `model-role-unheld`; version 17. **Code evidence**: worker/src/model-roles.mjs; worker/src/role-holds.mjs. |
 | 2026-12-05 (#1220) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (e): the console's static files are kept by the browser and asked for again with their ETag (`no-cache`, a 304 to a copy that matches) in place of `no-store`; every other header and every other route is unchanged. **Code evidence**: admin/src/console/static-assets.mjs; admin/test/console-server.test.mjs. |
 | 2026-12-05 (#834, the grant's mode on the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `merge-grant-on` and `merge-grant-shadow`, a person's, changing a grant's mode alone; `merge-grant-on` joins the destructive actions. |

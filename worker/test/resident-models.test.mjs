@@ -181,3 +181,13 @@ test("residentModelDials: each listed model's overlay baseUrl, its own before it
 	assert.deepEqual(residentModelDials(entry, { overlay: null, modelEndpoints, privateEndpoints }), [], "no overlay, nothing dialled through it");
 	assert.deepEqual(residentModelEndpointIds([{ modelEndpoint: "b" }, { modelEndpoint: "a" }, { modelEndpoint: "b" }, { modelEndpoint: null }]), ["a", "b"]);
 });
+
+test("resolveResidentModelKeys: a provider bound to a subscription resolves no key, and a key the entry declares for it is held back (#1218)", async () => {
+	const logged = [];
+	const entry = { name: "chat", models: ["anthropic/claude-sonnet-5-5", "openrouter/x/y"], secrets: { ANTHROPIC_API_KEY: "op://v/a" } };
+	const resolveSecrets = async () => ({ ok: true, secrets: { ANTHROPIC_API_KEY: "sk-ant-api-declared" } });
+	const got = await resolveResidentModelKeys({ entry, resolveSecrets, hostEnv: { OPENROUTER_API_KEY: "sk-or-host" }, bound: ["anthropic"], log: (event, f) => logged.push([event, f]) });
+	assert.deepEqual(got, { ok: true, keys: { OPENROUTER_API_KEY: "sk-or-host" }, names: ["OPENROUTER_API_KEY"] });
+	assert.ok(logged.some(([event, f]) => event === "declared_key_withheld" && f.why === "subscription-bound" && f.names.includes("ANTHROPIC_API_KEY")));
+	assert.deepEqual(await resolveResidentModelKeys({ entry: { name: "chat", models: ["anthropic/claude-sonnet-5-5"] }, resolveSecrets, hostEnv: {}, bound: ["anthropic"] }), { ok: true, keys: {}, names: [] }, "a subscription-only session needs no key at all");
+});

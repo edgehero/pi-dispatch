@@ -222,3 +222,9 @@ test("nothing under a resident's own mounts is read as configuration: the agent 
 	assert.throws(() => assertOutsideResidentMounts(["/state/.pi/agent"], { realpath: missing }), policy);
 	assert.doesNotThrow(() => assertOutsideResidentMounts(["/home/nobody/.pi/agent"], { realpath: missing }));
 });
+
+test("a resident may run on a subscription (issue #1218): PI_SUBSCRIPTION_AUTH and its allowance are read as a job reads them, and staged packages stay refused", () => {
+	assert.ok(!RESIDENT_REFUSED_ENV.includes("PI_SUBSCRIPTION_AUTH"));
+	assert.ok(!RESIDENT_REFUSED_ENV.includes("PI_SUBSCRIPTION_ALLOWANCE_MICROS"));
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_PACKAGES"), "an adapter loads from its own verified root, never a package list");
+});

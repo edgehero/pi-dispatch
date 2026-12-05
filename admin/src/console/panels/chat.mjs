@@ -17,7 +17,7 @@ import { scrubDeep } from "../../chat-scrub.mjs";
 import { timeHtml, usdText } from "./common.mjs";
 
 /** The states the page draws for the fleet chat (docs/fleet-chat.md's table), `fleetChatState`'s words. */
-export const CHAT_PAGE_STATES = Object.freeze(["running", "none", "unknown", "paused", "stopped", "fleet-paused", "spent", "refused", "no-valkey"]);
+export const CHAT_PAGE_STATES = Object.freeze(["running", "none", "unknown", "paused", "stopped", "fleet-paused", "spent", "refused", "no-valkey", "no-login", "login-expired", "waiting"]);
 export const CHAT_NO_VALKEY_WORDS = "This console has no Valkey client, so the fleet chat cannot be reached.";
 export const CHAT_EMPTY_WORDS = "No conversations yet. Ask the fleet chat anything about the fleet: why a run parked, what spent the most today, or to pause a resident.";
 export const CHAT_CLEAN_WORDS = "No text from outside has entered this conversation, so the fleet chat may make a change an agent may make alone, and says so when it does.";
@@ -73,9 +73,11 @@ export function chatList(view) {
 export function chatStateBanner(state) {
   if (state === null) return ui.banner({ status: "attention", icon: "info", title: "The fleet chat cannot be reached", body: CHAT_NO_VALKEY_WORDS });
   if (state.running) return null;
-  const title = { none: "No fleet chat is declared", unknown: "Whether a fleet chat runs is not known", paused: "The fleet chat is paused", "fleet-paused": "The fleet is paused", spent: "The fleet chat's day hold is spent", refused: "The fleet chat's start was refused", stopped: "The fleet chat is not running" }[state.state] ?? "The fleet chat is not running";
+  const title = { none: "No fleet chat is declared", unknown: "Whether a fleet chat runs is not known", paused: "The fleet chat is paused", "fleet-paused": "The fleet is paused", spent: "The fleet chat's day hold is spent", refused: "The fleet chat's start was refused", stopped: "The fleet chat is not running", "no-login": "No model login yet", "login-expired": "Login expired", waiting: "Waiting for the subscription's limit to reset" }[state.state] ?? "The fleet chat is not running";
   const sentence = typeof state.sentence === "string" ? `${state.sentence.charAt(0).toUpperCase()}${state.sentence.slice(1)}.` : null;
-  return ui.banner({ status: state.state === "fleet-paused" || state.state === "spent" ? "attention" : "idle", icon: state.state === "fleet-paused" ? "pause" : "info", title, body: sentence });
+  // Issue #1218: a login to add or renew links to Setup, where a key or a subscription sign-in is made.
+  const login = state.state === "no-login" || state.state === "login-expired";
+  return ui.banner({ status: ["fleet-paused", "spent", "login-expired", "no-login"].includes(state.state) ? "attention" : "idle", icon: state.state === "fleet-paused" ? "pause" : "info", title, body: login ? html`${sentence} <a class="link" href="/setup">Open Setup</a>` : sentence });
 }
 
 export function chatConversation(view) {

@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { LAYOUTS } from "./layout.mjs";
-import { configError, COST_CAP, EXIT_INFRA, EXIT_POLICY, MODEL_NOT_ALLOWED, OVER_CAP_CAUSE } from "./outcome.mjs";
+import { configError, COST_CAP, EXIT_INFRA, EXIT_POLICY, MODEL_NOT_ALLOWED, OVER_CAP_CAUSE, SUBSCRIPTION_ALLOWANCE } from "./outcome.mjs";
 
 /**
  * Resident mode (issue #1136, INT-RESIDENT-RUNTIME-CONTRACT): the runner hosting one long-running pi extension command
@@ -89,8 +89,10 @@ export const RESIDENT_MOUNT_ROOTS = Object.freeze(["/state", "/feed", "/exchange
  * The job inputs a resident never carries. The worker writes a resident's environment from scratch, so any of these is
  * a defect, refused before anything loads rather than read: a session file or a staged package would load what a
  * resident must not, the activity and time limits would stop it as idle, and the rest name a feature a resident does
- * not have (a flow, a question, an approval, progress, recovery, steering, a fork, a subscription, a role map, the job's
- * MCP servers, a copying venue's channels).
+ * not have (a flow, a question, an approval, progress, recovery, steering, a fork, a role map, the job's MCP servers, a
+ * copying venue's channels). Since issue #1218 a model side may run on a ChatGPT or Claude subscription, so
+ * `PI_SUBSCRIPTION_AUTH` and `PI_SUBSCRIPTION_ALLOWANCE_MICROS` are read as a job reads them; `PI_PACKAGES` stays refused,
+ * and a Claude adapter loads from its own verified root alone (loader.mjs `buildResidentResourceLoader`, `adapterRoots`).
  */
 export const RESIDENT_REFUSED_ENV = Object.freeze([
 	"PI_FLOW",
@@ -108,8 +110,6 @@ export const RESIDENT_REFUSED_ENV = Object.freeze([
 	"PI_FORK_ENTRY",
 	"PI_FORK_POSITION",
 	"PI_THINKING_LEVEL",
-	"PI_SUBSCRIPTION_AUTH",
-	"PI_SUBSCRIPTION_ALLOWANCE_MICROS",
 	"PI_JOB_IDLE_MS",
 	"PI_JOB_STALL_MS",
 	"PI_JOB_MAX_MS",
@@ -244,6 +244,9 @@ export function assertOutsideResidentMounts(paths, { realpath = realpathSync } =
 export function residentExitFields(fields, { stopCause = null } = {}) {
 	const reason = fields?.reason;
 	if (reason === COST_CAP && (RESIDENT_HOLD_SPENT_WHYS.includes(fields.why) || (fields.why === undefined && stopCause === OVER_CAP_CAUSE))) return { ...fields, code: EXIT_POLICY, reason: RESIDENT_HOLD_SPENT };
+	// Issue #1218: a subscription session's list-price allowance is its day hold's rest, so reaching it is the hold spent:
+	// the segment ends, and the rest of the day is keyless, as a paid one's is.
+	if (reason === SUBSCRIPTION_ALLOWANCE) return { ...fields, code: EXIT_POLICY, reason: RESIDENT_HOLD_SPENT };
 	if (reason === MODEL_NOT_ALLOWED) return { ...fields, code: EXIT_POLICY, reason: RESIDENT_MODEL_UNLISTED };
 	if (reason === "turn_budget") return { ...fields, code: EXIT_INFRA, reason: RESIDENT_TURNS_SPENT };
 	return fields;

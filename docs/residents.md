@@ -192,7 +192,9 @@ one key and one egress host:
 `secrets` is resolved through `secretsProfile` (`default` when it names none), as a trigger's `run.secrets` is, and is
 that provider's key alone. A listed provider the entry declares no key for takes the worker's own API key for it, as a
 job does, and that key then sits in the resident's container for the day, where its code can read it. Declare `secrets`
-for every listed provider to keep the worker's own keys out. A subscription login is never a resident's key: a provider whose only credential on the host is one is refused
+for every listed provider to keep the worker's own keys out. A subscription login is never a resident's key, but since
+#1218 a provider the worker binds to a subscription connection runs on that connection ([on a
+subscription](#on-a-subscription)); any other provider whose only credential on the host is a login is refused
 (`provider-unconfigured`). Each key reaches the container as a bare `-e NAME`, its value only in the runtime client's
 environment, and leaves with the container. Code in the container can read the key and call the provider outside the
 meter; the provider account's own limits are the bound outside it ([security](../SECURITY.md)).
@@ -229,6 +231,33 @@ reserves the new day's hold with its keys.
 **Custom models.** A model your overlay's `models.json` defines reaches the resident as it reaches a job: the worker
 writes `<PI_RESIDENTS_DIR>/<name>/models.json` with the listed models' providers only, their definitions and no
 `apiKey`, at each start, and mounts that one file read-only where a job reads it.
+
+## On a subscription
+
+A model-side resident (the fleet chat, or a starter's desk) whose session model's provider its worker binds to a
+ChatGPT or Claude subscription connection ([subscription sign-in](subscription-auth.md)) runs on that connection, as a
+job does (#1218):
+
+- **At each start** the worker judges the session model as a job's route: the binding, the quota windows, the reserve
+  and, for Claude, the reviewed adapter. A quota or reserve limit is a wait, shown as `restarting` with
+  `subscription-quota` or `subscription-reserve` until the reset (or 00:00 UTC), with nothing reserved; it is never a
+  refusal. A sign-in that needs signing in again refuses the start (`auth-reauth-required` and the other
+  [reasons](#before-a-start)).
+- **Its lease.** It starts with a leased snapshot of at most 30 minutes, which its worker renews all day, kept in step
+  with jobs on the same connection. A lease that cannot be renewed in time stops it as `credential-expired`. It never
+  claims a blocked connection's retest trial, which its segment would hold all day.
+- **What reaches the container.** The snapshot's token as a bare `-e NAME`, its closed metadata as
+  `PI_SUBSCRIPTION_AUTH`, renewals through the credential drop, and for Claude only the adapter's own staged folder,
+  read-only at the path the snapshot names. A key the entry declares for that provider is held back
+  (`declared_key_withheld`): the binding decides, and the worker's API key never stands in for it.
+- **Its day hold is its allowance.** On a connection with no paid extra usage the calls cost nothing on the books: the
+  day hold is reserved in the resident's own day ledger and in no dollar window, so the deployment's, project's and
+  model caps stay free for paid work, and its calls are bounded by the hold at list price
+  (`PI_SUBSCRIPTION_ALLOWANCE_MICROS`). Reaching it ends the segment as its hold spent, and the rest of the day is
+  keyless. On a connection with paid extra usage the hold counts against the dollar windows as a key's does, and must
+  fit the connection's credit (`auth-credit-cap-required`).
+- **Its image** declares `residentSubscription` with `subscriptionLease` and `credentialRefresh`, or the start is
+  refused (`image-capability`).
 
 ## The writer side: a renewable forge token
 
@@ -527,6 +556,12 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `credential-expired` | The writer's token could not be renewed in time: run its resolver by hand |
 | `model-endpoint-undeclared` | A listed model's server (its overlay `baseUrl`) is on a port other than 443: declare it in `model-endpoints.json`, then `pi-dispatch egress render` and the reload it prints |
 | `egress-grant-too-long` | Its hosts, private endpoints and model endpoints come to more than 14: list fewer |
+| `auth-reauth-required`, `auth-refresh-uncertain`, `auth-snapshot-too-short`, `auth-binding-changed`, `subscription-stale-binding` | Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or `pi-dispatch auth login`) |
+| `auth-owner-host` | Its subscription connection belongs to another host: run it on that host's worker |
+| `auth-adapter-unavailable`, `auth-adapter-conflicting`, `auth-adapter-unapproved`, `auth-adapter-unsupported`, `auth-adapter-disabled` | Its Claude sign-in's reviewed adapter is not staged as its connection names it: run `pi-dispatch import-pi --with-packages` |
+| `auth-store-unavailable`, `auth-usage-unavailable`, `subscription-observation-required` | The subscription's store or usage could not be read; it tries again |
+| `auth-policy-invalid`, `auth-model-unverified`, `auth-capability-unsupported`, `auth-endpoint-unsupported`, `auth-venue-unsupported`, `auth-route-unbounded`, `auth-mixed-billing` | Its models and its subscription connection do not fit together: check the connection policy and the entry's models |
+| `auth-credit-cap-required`, `subscription-extra-usage` | Its connection has paid extra usage: lower `dayHoldUsd` to its credit, or turn extra usage off |
 
 A job whose folder is, holds or lies inside a resident's folder or exchange directory is refused before anything is
 spent (`resident-folder`). Residents never take the folder lock.

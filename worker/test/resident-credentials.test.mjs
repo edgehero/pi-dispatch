@@ -380,3 +380,24 @@ test("a later start's prepare withdraws a session an earlier one left, before it
 	assert.deepEqual(h.revoked, [tokens[0]]);
 	assert.equal(h.c.held("labeler"), true);
 });
+
+test("a model session (#1218): a fresh drop folder for its leased snapshots, its tokens among the values cleaned from its pages, renewals through extend, and nothing revoked at its withdrawal", async () => {
+	const residentsDir = tempDir("resident-cred-model-");
+	const revoked = [];
+	const credentials = makeResidentCredentials({ residentsDir, host: "mini2", revoke: async (token) => (revoked.push(token), { ok: true }), timers: { setInterval: () => null, clearInterval: () => {} } });
+	const entry = { name: "triage", side: "model", models: ["anthropic/claude-sonnet-5-5"] };
+	assert.deepEqual(credentials.prepareModel({ ...entry, side: "writer" }, { snapshots: [{}] }), { refused: "credentials-not-built" });
+	assert.deepEqual(credentials.prepareModel(entry, { snapshots: [] }), { refused: "credentials-not-built" });
+	const snapshot = { provider: "anthropic", connectionId: "claude-main", generation: 1, expiresAt: Date.now() + 3_600_000, deadlineAt: Date.now() + 1_800_000, env: { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat-lease-1" } };
+	const made = credentials.prepareModel(entry, { snapshots: [snapshot] });
+	assert.equal(made.dir, join(residentsDir, "triage", "credentials"));
+	assert.equal(fs.statSync(made.dir).mode & 0o777, 0o700);
+	assert.deepEqual(credentials.secretValues("triage"), ["sk-ant-oat-lease-1"]);
+	let extended = 0;
+	assert.equal(credentials.armModel("triage", { extend: async () => (extended++, null) }), true);
+	assert.equal(credentials.armModel("triage", { extend: async () => null }), false, "armed once");
+	assert.deepEqual(await credentials.withdraw("triage"), { withdrawn: true, revoked: null });
+	assert.deepEqual(revoked, [], "a subscription lease is never sent to the forge's revoke");
+	credentials.remove("triage");
+	assert.equal(fs.existsSync(made.dir), false);
+});
