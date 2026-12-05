@@ -34,7 +34,7 @@ test("each starter resolves, for a repository with a clone and for a folder alon
 			assert.ok(triggersFileVersionFor(file) <= 17);
 			for (const t of r.triggers) assert.equal(t.starter, name, "every entry carries its starter, which its Undo finds it by");
 			for (const t of r.triggers.filter((t) => t.on.type === "cron")) {
-				assert.ok(t.on.id.startsWith(`${name}.`), t.on.id);
+				assert.ok(t.on.id.startsWith(`${name}_`), t.on.id);
 				ids.add(t.on.id);
 			}
 			for (const [desk, e] of Object.entries(r.residents)) {
@@ -102,6 +102,10 @@ test("a starter carries instructions, roles and caps, never authority: a command
 	assert.throws(() => validateStarter(minimal({ parts: [{ ...cronPart, trigger: { ...cronPart.trigger, on: { ...cronPart.trigger.on, id: "mine" } } }] })), /leaves on.id out/);
 	assert.throws(() => validateStarter(minimal({ parts: [{ ...cronPart, trigger: { ...cronPart.trigger, run: { ...cronPart.trigger.run, task: undefined } } }] })), /says its task in run.task/);
 	assert.throws(() => validateStarter(minimal({ parts: [{ ...cronPart, trigger: { ...cronPart.trigger, run: { ...cronPart.trigger.run, folder: "/srv/other" } } }] })), /runs on the folder/);
+	const repoCron = { key: "weekly", where: "repo", forges: ["github"], trigger: { on: { type: "cron", pattern: "0 6 * * 1" }, run: { kind: "{{forge}}", repository: "{{repo}}", flow: "fix", task: "Weekly.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "1" } } };
+	assert.equal(validateStarter(minimal({ parts: [repoCron] })).parts[0].key, "weekly");
+	for (const bad of [{ ...repoCron, forges: ["gitlab"] }, { ...repoCron, forges: undefined }, { ...repoCron, trigger: { ...repoCron.trigger, run: { ...repoCron.trigger.run, repository: "evil/repo" } } }, { ...repoCron, trigger: { ...repoCron.trigger, run: { ...repoCron.trigger.run, github: true } } }]) assert.throws(() => validateStarter(minimal({ parts: [bad] })), /a schedule runs on the folder|forges|names that forge/, JSON.stringify(bad.forges));
+	assert.throws(() => validateStarter(withRun({ repository: "{{repo}}" })), /run.repository is a schedule's/);
 	const pr = { ...minimal().parts[0], trigger: { ...minimal().parts[0].trigger, on: { type: "pull_request", action: ["opened"] } } };
 	assert.throws(() => validateStarter(minimal({ parts: [pr] })), /names that forge alone/);
 	assert.equal(validateStarter(minimal({ parts: [{ ...pr, forges: ["github"] }] })).parts[0].forges[0], "github");
@@ -125,13 +129,16 @@ test("resolving: what is left out says why, an optional part waits to be chosen,
 	const doc = builtins.find((s) => s.name === "dev-team").doc;
 	const answers = { skillsDir: "/s", roleModels: { strong: "a/strong", cheap: "a/cheap" } };
 	const folderOnly = resolveStarter(doc, { ...answers, folder: "/srv/web" });
-	assert.deepEqual(folderOnly.triggers.map((t) => t.on.id), ["dev-team.tidy"], "learn-rules needs GitHub; the forge parts need a forge");
+	assert.deepEqual(folderOnly.triggers.map((t) => t.on.id), ["dev-team_tidy"], "learn-rules runs on the repository; the forge parts need a forge");
 	assert.match(folderOnly.leftOut.find((l) => l.key === "fix").why, /no forge was chosen/);
-	assert.match(folderOnly.leftOut.find((l) => l.key === "learn-rules").why, /works on github only/);
+	assert.match(folderOnly.leftOut.find((l) => l.key === "learn-rules").why, /runs on a repository, and none was named/);
+	const onRepo = resolveStarter(doc, { ...answers, forge: "github", repo: "acme/web" }).triggers.find((t) => t.on.id === "dev-team_learn-rules");
+	assert.deepEqual([onRepo.run.kind, onRepo.run.repository, onRepo.run.folder], ["github", "acme/web", undefined], "a schedule on the GitHub repository needs no clone (#834)");
+	assert.match(resolveStarter(doc, { ...answers, forge: "gitlab", repo: "acme/web" }).leftOut.find((l) => l.key === "learn-rules").why, /works on github only/);
 	assert.match(folderOnly.leftOut.find((l) => l.key === "triage").why, /follows a repository/);
 	const repoOnly = resolveStarter(doc, { ...answers, forge: "github", repo: "acme/web" });
 	assert.match(repoOnly.leftOut.find((l) => l.key === "tidy").why, /needs a folder on this computer/);
-	assert.deepEqual(repoOnly.residents["dev-team-triage"].reads, { repos: ["github:acme/web"] }, "its schedules were not set up, so it does not read them");
+	assert.deepEqual(repoOnly.residents["dev-team-triage"].reads, { repos: ["github:acme/web"], triggers: ["dev-team_learn-rules"] }, "it reads the schedules that were set up, by their ids");
 	assert.deepEqual(repoOnly.residents["dev-team-triage"].models, ["a/cheap"]);
 	const left = resolveStarter(doc, { ...answers, forge: "github", repo: "acme/web", folder: "/srv/web", leaveOut: ["comment", "triage"] });
 	assert.equal(left.triggers.some((t) => t.on.type === "comment"), false);

@@ -17,7 +17,6 @@ for the allowance rather than moving to a paid key.
 ## What it needs from you
 
 - The GitHub App on the repository (pi-dispatch setup github)
-- A clone of the repository on this computer, for the weekly gaps
 - Docs in the repository: the answers cite them, and a question they do not cover is handed back to you
 
 ## What it sets up

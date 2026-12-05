@@ -18,16 +18,13 @@
     "cheap"
   ],
   "where": [
-    "repo",
-    "folder"
+    "repo"
   ],
   "needs": [
-    "The GitHub App on the repository (pi-dispatch setup github)",
-    "A clone of the repository on this computer, for the morning and Friday parts"
+    "The GitHub App on the repository (pi-dispatch setup github)"
   ],
   "inputs": [
-    "repo",
-    "folder"
+    "repo"
   ],
   "egressNeeds": [
     "registry.npmjs.org",
@@ -78,7 +75,7 @@
     },
     {
       "key": "ci-triage",
-      "where": "folder",
+      "where": "repo",
       "forges": [
         "github"
       ],
@@ -88,20 +85,19 @@
           "pattern": "0 7 * * *"
         },
         "run": {
-          "kind": "local",
-          "folder": "{{folder}}",
+          "kind": "{{forge}}",
+          "repository": "{{repo}}",
           "flow": "ci-triage",
           "task": "Morning CI triage: yesterday's failures on the default branch, in the CI health issue.",
           "skillsDir": "{{skillsDir}}",
           "model": "role:cheap",
-          "maxCostUsd": "0.5",
-          "github": true
+          "maxCostUsd": "0.5"
         }
       }
     },
     {
       "key": "cve-triage",
-      "where": "folder",
+      "where": "repo",
       "forges": [
         "github"
       ],
@@ -111,20 +107,19 @@
           "pattern": "30 7 * * *"
         },
         "run": {
-          "kind": "local",
-          "folder": "{{folder}}",
+          "kind": "{{forge}}",
+          "repository": "{{repo}}",
           "flow": "cve-triage",
           "task": "Morning vulnerability check, kept in the Security issue.",
           "skillsDir": "{{skillsDir}}",
           "model": "role:cheap",
-          "maxCostUsd": "0.5",
-          "github": true
+          "maxCostUsd": "0.5"
         }
       }
     },
     {
       "key": "release-notes",
-      "where": "folder",
+      "where": "repo",
       "forges": [
         "github"
       ],
@@ -134,14 +129,13 @@
           "pattern": "0 8 * * 5"
         },
         "run": {
-          "kind": "local",
-          "folder": "{{folder}}",
+          "kind": "{{forge}}",
+          "repository": "{{repo}}",
           "flow": "release-notes",
           "task": "Friday release notes since the last tag, as a draft release.",
           "skillsDir": "{{skillsDir}}",
           "model": "role:cheap",
-          "maxCostUsd": "1",
-          "github": true
+          "maxCostUsd": "1"
         }
       }
     }

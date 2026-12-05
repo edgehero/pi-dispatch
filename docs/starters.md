@@ -42,9 +42,11 @@ then proposes the starters as one card you confirm.
 
 The form asks for:
 
-- **Where the work lives**: a repository on a forge (`owner/name`), a folder on this computer, or both. A schedule runs on
-  a folder, so a starter's nightly and weekly parts need one: a clone of the repository will do. The folder must be a git
-  repository with a commit.
+- **Where the work lives**: a repository on a forge (`owner/name`), a folder on this computer, or both. A schedule that
+  only reads and writes through GitHub (CI triage, release notes, the house rules, the weekly doc gaps) runs on the GitHub
+  repository itself and needs no clone. One that changes files (the nightly tidy, the docs sweep, the business
+  starters' drafts) runs on a folder: a clone of the repository will do. The folder must be a git repository with a
+  commit.
 - **The parts to leave out**, and the optional parts to add.
 - **A lower day cap**, if you want one.
 
@@ -66,7 +68,7 @@ repository or folder already in a project shares that project and its cap.
    `starter.json`, and a ledger, `applied.json` (mode 0600), of what it added.
 2. A project of its repository and folder, named after the starter, with its day cap.
 3. Its triggers, each with `run.skillsDir` pointing at its `skills/` and a `"starter": "<name>"` tag, and its desks, each
-   a resident with `"starter": "<name>"`. A schedule's id is `<starter>.<part>`, so two starters never collide.
+   a resident with `"starter": "<name>"`. A schedule's id is `<starter>_<part>`, so two starters never collide.
 
 Each write checks the file is as the preview read it. If a later write is refused, the earlier ones are taken back. If
 taking one back is refused too, the ledger says `partial`, and Undo finishes the job.
@@ -134,8 +136,10 @@ else refuses the starter:
 
 - **A part's trigger**: its `on`, and `run.kind`, `flow`, `task`, `skillsDir` (always `{{skillsDir}}`), `model` (always a
   role: `role:strong`, `role:cheap` or `role:explorer`), `maxTurns`, `maxCostUsd`, `folder` (always `{{folder}}`),
-  `github`, `progress`, `statusComment` and `awaitInput`. Never a command, secrets, MCP servers, an image, private
-  endpoints or permission to merge. A schedule leaves out its id; a part that names a forge's action words lists that
+  `repository` (always `{{repo}}`, a schedule on a GitHub repository), `github`, `progress`, `statusComment` and
+  `awaitInput`. Never a command, secrets, MCP servers, an image, private endpoints or permission to merge. A schedule
+  leaves out its id, and runs on the folder (`kind: "local"`, where `folder`) or on the GitHub repository (`kind:
+  "{{forge}}"`, `repository`, where `repo`, `forges: ["github"]`); a part that names a forge's action words lists that
   forge in `forges`.
 - **A desk's entry**: `purpose`, `command` (always `/desk <skill>`), `models` (roles), `dayHoldUsd` (within the cap),
   `reads` (only `{{starter}}.<part>`, `{{forge}}:{{repo}}` and `{{folder}}`), `pages`, `heartbeat`, `restart`, `memory`

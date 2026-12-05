@@ -7757,8 +7757,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `forges` (required, with one forge, when its trigger names action words) and `trigger`. `run` holds only `kind`
   (`{{forge}}`, or `local` for a schedule), `flow` (one of its skills), `task` (required on a schedule), `skillsDir`
   (`{{skillsDir}}`), `model` (`role:strong`, `role:cheap` or `role:explorer`), `maxTurns`, `maxCostUsd`, `folder`
-  (`{{folder}}`), `github`, `progress`, `statusComment` and `awaitInput`. A schedule leaves out `on.id`: the apply makes
-  it `<starter>.<key>`.
+  (`{{folder}}`), `repository` (`{{repo}}`), `github`, `progress`, `statusComment` and `awaitInput`. A schedule runs on
+  the folder (kind local, where folder) or, since #834, on the GitHub repository (kind `{{forge}}`, `repository`, where
+  repo, `forges: ["github"]`, with no folder, `github`, `awaitInput` or `statusComment`). It leaves out `on.id`: the
+  apply makes it `<starter>_<key>` (`cronIdOf`), which both a folder schedule's and a repository schedule's id rule take.
 - **A desk**: `{ where, entry }`, the entry holding only `purpose`, `command` (`/desk <skill>[ every=<minutes>]`, its skill
   in `desk/`), `models` (roles), `dayHoldUsd` (within the cap), `reads` (only `{{starter}}.<a schedule's key>`,
   `{{forge}}:{{repo}}` and `{{folder}}`), `pages`, `heartbeat`, `restart`, `memory` and `cpus`. Its resident name is
@@ -18530,6 +18532,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, starters on a repository) | **`INT-STARTER-FORMAT` AMENDED**: a schedule may run on the GitHub repository itself (#834's cron on a repository), and a schedule's id is `<starter>_<key>`. **Code evidence**: worker/src/starter-format.mjs -> validateStarter, resolveStarter, cronIdOf; worker/starters/maintenance, dev-team, support. |
 | 2026-12-05 (#1193, the desk) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `PI_RESIDENT_QUESTIONS`, and `/desk` registered for residents. **Code evidence**: worker/src/resident-container.mjs -> residentEnv; image/runner/src/resident.mjs -> readResidentMode; image/runner/run-job.mjs. |
 | 2026-12-05 (#1193, starters) | **NEW `INT-STARTER-FORMAT`** and **NEW `INT-STARTER-LEDGER`**. **`INT-RESIDENTS-BLOCK` AMENDED**: `starter`, its mount and `starter-missing`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `/starter`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 17 for `starter`, the trigger tag ignored. **Code evidence**: worker/src/starter-format.mjs; worker/src/residents.mjs -> RESIDENT_STARTER_RE, residentStartRefusal (starterDesk), residentsBlockVersion; worker/src/resident-container.mjs -> RESIDENT_MOUNTS.starter; image/runner/src/resident.mjs -> RESIDENT_MOUNT_ROOTS; admin/src/starter-apply.mjs. |
 | 2026-12-05 (#1193, resident entries) | **`INT-RESIDENTS-BLOCK` AMENDED**: the console's four actions write the block, validated before the write. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the row's `imageRepoDigests`. **Code evidence**: worker/src/image-preflight.mjs -> repoDigestsOf; worker/src/host-registry.mjs -> parseRepoDigests; worker/src/start.mjs -> the beat's imageRepoDigests; admin/src/read-model.mjs. |
