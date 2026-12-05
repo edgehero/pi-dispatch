@@ -100,7 +100,7 @@ async function triggerNoSnapshot(name = "trigger") {
   return (await renderPage(name, { query, session: { name: "ops", role: "operator" }, data })).html;
 }
 /** Issue #834: a cron run on a repository holding a merge grant, as the display carries it. */
-const GRANTED = { type: "cron", index: 0, id: "docs", flow: "tidy", pattern: "0 3 * * *", task: true, forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120 } };
+const GRANTED = { type: "cron", index: 0, id: "docs", flow: "tidy", pattern: "0 3 * * *", task: true, forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120, review: { flow: "review", maxCostUsd: "0.30" } } };
 export const TRIGGER_DRAW = {
   "trigger-no-snapshot.operator": () => triggerNoSnapshot(),
   // Issue #988: the page that adds one, over the same deployment that could not be read: it offers no change.

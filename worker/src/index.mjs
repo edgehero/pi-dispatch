@@ -53,6 +53,8 @@ import { DEFERRED_START_MAX_DEFAULT_MS, isDeferredStartWake } from "./deferred-s
 import { answerDeferredStartWake, deferredStartGate, pendingDatedHolds, promoteHeldDated, queuedBeforeDatedEnd, undatedLabelJob } from "./deferred-gate.mjs";
 import { semanticItemOf } from "./forges.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
+import { isMergeReview } from "./merge-review.mjs";
+import { reviewStepOf } from "./merge-gate.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 
 
@@ -2837,7 +2839,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (!deps.mergeGate) return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 			const { step, subject } = job.data.mergeGate ?? {};
 			try {
-				const answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject) : await deps.mergeGate.check(subject, Number(String(step).slice("check-".length)) || 0);
+				// Issue #834: a review's verdict and its deadline look again from the look that asked for the review.
+				const answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject)
+					: step === "check-deadline" ? await deps.mergeGate.reviewDeadline(subject)
+					: await deps.mergeGate.check(subject, step === "check-review" ? reviewStepOf(subject) : Number(String(step).slice("check-".length)) || 0);
 				return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
 			} catch (error) {
 				if (error?.newer === true) {
@@ -2922,6 +2927,18 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			job.data = resolved.data;
 		}
+		// Issue #834: a merge grant's review, a reference resolved against the triggers file as it stands now into a local job
+		// of its own (merge-review.mjs). A grant that changed ends it with no verdict, which the gate reads as missing.
+		if (isMergeReview(job.data)) {
+			if (!deps.mergeReview) return { outcome: "policy", reason: "merge-review-invalid", exitCode: null, turns: null, tokens: null, budgetReserved: false };
+			const resolved = await deps.mergeReview.resolve(job.data, job.id);
+			if (typeof resolved.newer === "string") {
+				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
+				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+			}
+			if (resolved.result) return recordBeforePickup(job, resolved.result);
+			job.data = resolved.data;
+		}
 		if (job.data?.kind === "watch" || job.data?.watch) {
 			if (!deps.watchRuntime) return { outcome: "policy", reason: "watch-unavailable" };
 			// Issue #761: the watch runtime judges its own pause window below (`pauseUntil`, from the last good windows), and
@@ -2964,6 +2981,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (job.data?.answerDraft && result?.outcome !== "completed") await deps.answerDraftRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #1097: a decision refused before any container gives its day hold back; one collect settled is left alone.
 			if (job.data?.dispatcherDecision && result?.outcome !== "completed") await deps.dispatcherRuntime?.refused(job.data, result).catch(() => {});
+			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
+			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			return result;
 		}
 		// The pickup's TICKET: the ledger entry this pickup takes carries it, and only this pickup's release or
@@ -2975,6 +2994,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (job.data?.answerDraft && result?.outcome !== "completed") await deps.answerDraftRuntime?.refused(job.data, result).catch(() => {});
 			// Issue #1097: a decision refused before any container gives its day hold back; one collect settled is left alone.
 			if (job.data?.dispatcherDecision && result?.outcome !== "completed") await deps.dispatcherRuntime?.refused(job.data, result).catch(() => {});
+			// Issue #834: a review that did not complete stores no verdict, so the gate's next look leaves the pull request.
+			if (isMergeReview(job.data) && result?.outcome !== "completed") await deps.mergeReview?.refused(job.data, result).catch(() => {});
 			hostBudget.forget(job.id);
 			return result;
 		} catch (error) {
@@ -3027,6 +3048,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			return result;
 		} catch (error) {
 			deferred = error instanceof DelayedError;
+			// Issue #834: a review has one attempt, so a throw that is no deferral ends it: no verdict, and the gate looks again.
+			if (!deferred && isMergeReview(job.data)) await deps.mergeReview?.refused(job.data, null).catch(() => {});
 			throw error;
 		} finally {
 			if (!deferred) for (const gate of WAIT_EPISODE_GATES) forgetWait(waitKey(gate, job));

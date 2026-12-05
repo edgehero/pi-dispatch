@@ -142,7 +142,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { Octokit } from "@octokit/rest";
@@ -150,6 +150,7 @@ import { octokitLogOptions } from "./octokit-log.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
 import * as mergeGateReads from "./merge-gate-reads.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
+import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
@@ -2273,8 +2274,9 @@ export async function startWorker(
 			// The comment decides nothing: a failure here costs a stale comment, never the record path.
 		}
 	};
-	// Issue #834: the merge gate, made once the shared queue is (below); a run that ends before then queues no gate.
+	// Issue #834: the merge gate and its review, made once the shared queue is (below); a run that ends before then queues no gate.
 	let mergeGate = null;
+	let mergeReview = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2451,6 +2453,21 @@ export async function startWorker(
 	const dispatcherStore = makeDispatcherStore(redis, { now });
 	// Issue #834: the merge gate in shadow mode. Its reads mint a read-only token for the run's repository: Checks and
 	// Commit statuses read as well where the App grants them, else without, and the gate records the checks unreadable.
+	const mergeGateStore = makeMergeGateStore({ redis });
+	// Issue #834: a grant's review by a second agent. Its fetch mints a token read only for the run's one repository, on
+	// the host: the review's container gets none.
+	mergeReview = makeMergeReview({
+		triggersPath: onceTriggersFile,
+		store: mergeGateStore,
+		stopped: () => config.mergeGate === false,
+		enqueueStep: (step, subject) => enqueueMergeGateJob(runtimeQueue, step, subject, { jobId: mergeGateJobId(subject.runId, step) }),
+		mint: async (repo) => {
+			const auth = await ensureAuth("github");
+			if (!auth) throw new InfraRetry("github auth is unavailable for the merge review", { reason: "container-never-started" });
+			return auth.mintToken({ kind: "github", repo, permissions: { contents: "read", metadata: "read" } });
+		},
+		now, log,
+	});
 	mergeGate = makeMergeGate({
 		triggersPath: onceTriggersFile,
 		reads: async (repo) => {
@@ -2463,8 +2480,9 @@ export async function startWorker(
 			return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request, token };
 		},
 		read: mergeGateReads,
-		store: makeMergeGateStore({ redis }),
+		store: mergeGateStore,
 		enqueue: (step, subject, { delayMs }) => enqueueMergeGateJob(runtimeQueue, step, subject, { delayMs, jobId: mergeGateJobId(subject.runId, step) }),
+		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: mergeReviewJobId(reference.subject.runId, reference.head) }),
 		selfId: () => forges.github?.auth?.selfId ?? null,
 		stopped: () => config.mergeGate === false,
 		now, log,
@@ -3934,8 +3952,9 @@ export async function startWorker(
 			modelPoolCheckRuntime,
 			// Issue #1097: a dispatcher decision, resolved at pickup, collected after its container.
 			dispatcherRuntime,
-			// Issue #834: a merge gate step, answered before any slot (index.mjs).
+			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
+			mergeReview,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
 			defaultVenue: config.defaultBackend,
@@ -4178,6 +4197,8 @@ export async function startWorker(
 			prepareWorkspace: makePrepareWorkspaceFn({
 				jobsDir: config.jobsDir,
 				globalPiDir: config.globalPiDir,
+				// Issue #834: a merge grant's review prepares its own folder (merge-review.mjs).
+				mergeReview,
 				// Issue #643: with PI_LIVE_TRANSCRIPTS=0 no live file is staged either, so a job without a resume transcript
 				// runs exactly as it did before the feature (its session in memory, no /session mount). Since issue #644 the
 				// progress reader needs the same file, so it is left out only when both switches are off.

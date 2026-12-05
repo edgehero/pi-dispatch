@@ -251,6 +251,26 @@ test("issue #1097: a dispatcher decision is collected after its container, with 
 	assert.equal(lackingCapability(job, ["watch", "costCap", "modelPolicy", "exitAuth"]), null);
 });
 
+test("issue #834: a merge review is collected after its container, skips the folder project check, and needs mergeReview", async () => {
+	const mergeReview = { subject: { runId: "repeat:docs:1", repo: "acme/web" }, head: "a".repeat(40), base: "b".repeat(40), pullRequest: 5 };
+	const job = { kind: "local", purpose: "merge-review", flow: "review", provider: "anthropic", model: "m", maxTurns: 5, maxCostUsd: "0.30", packages: false, github: false, mergeReview };
+	const collected = [];
+	const folders = [];
+	const caps = ["mergeReview", "costCap", "modelPolicy", "exitAuth"];
+	const { deps: d, calls } = deps({ redis: fakeRedis(), imagePreflight: async () => ({ ok: true, piVersion: "1.4.0", capabilities: caps }), prepareWorkspace: async () => ({ workspace: "/j/workspace", jobDir: "/j", outboxDir: "/j/outbox", sha: mergeReview.head, workspaceReadOnly: true }), mergeReview: { collect: async (args) => collected.push(args) }, folderProject: (folder) => (folders.push(folder), null) });
+	await runJob(job, d);
+	assert.ok(calls.includes("run-container"));
+	assert.equal(collected.length, 1, "collected once, after the container");
+	assert.equal(collected[0].job.mergeReview, mergeReview);
+	assert.equal(collected[0].prepared.outboxDir, "/j/outbox");
+	assert.deepEqual(folders, [], "a review has no folder project");
+	assert.equal(calls.some((c) => c.startsWith("comment:")), false, "a review never comments");
+	const { lackingCapability } = await import("../src/image-preflight.mjs");
+	assert.equal(lackingCapability(job, ["costCap", "modelPolicy", "exitAuth"])?.reason, "job-image-merge-review-unsupported");
+	assert.equal(lackingCapability(job, caps), null);
+	assert.equal(lackingCapability({ ...job, purpose: undefined, mergeReview: undefined, folder: "/srv/x" }, ["costCap", "modelPolicy", "exitAuth"]), null, "an ordinary local job needs no such capability");
+});
+
 test("soft-hold refuses AFTER prepare but BEFORE the container, with a distinct soft-hold reason", async () => {
 	// day cap 5, 80% band -> threshold floor(4)=4; counter at 4 makes the reservation land at 5 (in-band).
 	const { deps: d, calls } = deps({ redis: fakeRedis(4), caps: { day: 5, week: null, month: null }, softHoldPct: 80 });

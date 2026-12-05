@@ -3,7 +3,7 @@ import { makeTouchStore, touchScopeOf } from "./touch-state.mjs";
 import { trackTouchAction } from "./touch-outbox.mjs";
 import { isProjectId } from "./project-id.mjs";
 
-const isWorkload = (job) => !["question-grouping", "model-pool-check", "dispatcher-decision"].includes(job.data?.kind) && !["zero-touch-grouping", "answer-draft", "model-pool-check", "dispatcher-decision"].includes(job.data?.purpose);
+const isWorkload = (job) => !["question-grouping", "model-pool-check", "dispatcher-decision", "merge-review"].includes(job.data?.kind) && !["zero-touch-grouping", "answer-draft", "model-pool-check", "dispatcher-decision", "merge-review"].includes(job.data?.purpose);
 
 function stopTouch(job, queue, jobId, now) {
 	const data = job.data ?? {};

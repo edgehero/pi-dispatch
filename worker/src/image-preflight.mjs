@@ -403,6 +403,16 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	// key. `alsoFor`: a writer's `credentialRefresh`, since its token is renewed through the credential drop that only such
 	// a runner reads, and its `secretFiles` when it is granted file secrets, since only such a runner verifies them before
 	// anything loads (#919). The reason is the resident's own status code (`refused`, `image-capability`), not a job record's.
+	// Issue #834: a merge grant's review needs a runner that arms merge_verdict from its /job input. An older one would run
+	// the review with no way to record a verdict: a paid run whose only result is review-missing.
+	Object.freeze({
+		token: "mergeReview",
+		needed: (job) => job?.purpose === "merge-review",
+		result: "mergeReviewUnsupported",
+		reason: "job-image-merge-review-unsupported",
+		event: "refused_image_merge_review_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare merge review support (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner cannot record a review's verdict. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 	Object.freeze({
 		token: "resident",
 		also: Object.freeze(["exitAuth"]),

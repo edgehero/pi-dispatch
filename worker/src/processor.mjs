@@ -2535,7 +2535,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Refused here, after prepare and before the token-cap read and every reserve: free, determinate, never retried. A
 		// resolved folder in no project is not refused, because the named spelling is the operator's own membership
 		// (a symlinked member is listed by the path the triggers use, docs/projects.md).
-		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.dispatcherDecision && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
+		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.dispatcherDecision && job.purpose !== "merge-review" && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
 			const resolvedProject = folderProject(prepared.workspace);
 			if (resolvedProject !== null && resolvedProject !== pickupProject) {
 				await comment(job, REFUSAL_COMMENTS["local-folder-project-changed"]);
@@ -3322,11 +3322,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// finishes before control leaves to cleanup. NOT reached on any other branch (policy, abort,
 				// over-budget, infra): an InfraRetry job is retried, so chaining there would double-enqueue.
 				// collectChain never throws; chainEnqueued/chainRefused are additive telemetry only.
-				const chain = job.answerDraft ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared });
+				// Issue #834: a merge review writes only its verdict; a request it left in the outbox queues nothing.
+				const chain = job.answerDraft || job.purpose === "merge-review" ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.
-				const plan = job.answerDraft ? null : await collectPlan({ job, prepared, portfolio });
+				const plan = job.answerDraft || job.purpose === "merge-review" ? null : await collectPlan({ job, prepared, portfolio });
 				// COMPLETED-ONLY PROMOTION, and the exclusivity is the point rather than an optimisation.
 				// A policy or infra exit leaves the canonical transcript byte-identical to what it was
 				// before this run, so a retry starts from exactly what the first attempt did -- promote on
@@ -3659,6 +3660,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1097: a dispatcher decision settles its day hold and writes its journal entry, whatever the container did.
 		if (prepared && job.dispatcherDecision) await deps.dispatcherRuntime?.collect({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage, containerRan }).catch(() => {});
 		if (prepared && job.answerDraft) await deps.answerDraftRuntime?.collect({ job, prepared, completed: watchCompleted, result: answerUsage }).catch(() => {});
+		// Issue #834: a merge review's verdict, read from its outbox for the head it was asked about, and the gate's next look.
+		if (prepared && job.purpose === "merge-review" && prepared.outboxDir) await deps.mergeReview?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
 		// The job goes with it (issue #1023): the cleanup asks whether this job's own trigger keeps a sandbox for its runs.
 		if (prepared) await cleanup(prepared, { job }).catch(() => {});
 	}

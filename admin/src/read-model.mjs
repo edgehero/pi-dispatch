@@ -4111,6 +4111,7 @@ function mergeGrantShown(grant) {
     paths, maxFiles: grant.maxFiles, maxLines: grant.maxLines, allowManifests: grant.allowManifests === true,
     ...(["merge", "squash", "rebase"].includes(grant.method) && { method: grant.method }),
     checksWaitMinutes: Number.isSafeInteger(grant.checksWaitMinutes) ? grant.checksWaitMinutes : 120,
+    ...(grant.review && typeof grant.review.flow === "string" && { review: { flow: grant.review.flow, ...(typeof grant.review.maxCostUsd === "string" && { maxCostUsd: grant.review.maxCostUsd }) } }),
   };
 }
 

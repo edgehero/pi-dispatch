@@ -6805,9 +6805,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-DELEGATED-MERGE
 
-- **Status**: **AMENDED, LANDED in part** (2026-12-05, issue #834): the grant and its gate in shadow mode. Merging for real
-  (the merge identity, the constitution's second exception, doctor's branch checks) and a second agent's review are
-  not built; the loader refuses `mode: "merge"` and `review` until they are.
+- **Status**: **AMENDED, LANDED in part** (2026-12-05, issue #834): the grant and its gate in shadow mode, and a second
+  agent's review as one optional condition. Merging for real (the merge identity, the constitution's second exception,
+  doctor's branch checks) is not built; the loader refuses `mode: "merge"` until it is.
 - **Statement**: A person may grant one GitHub trigger a merge grant, `run.mergeGrant`. After each completed run of that
   trigger, deterministic worker code checks the pull request the run opened, at its exact head commit, and records
   "would merge" or why it leaves the pull request for a person. No model decides, the job is told never to merge as
@@ -6825,9 +6825,16 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   its head pinned at the first look (a later push is `head-moved`); at least one change, every change inside the paths,
   off the floor, not binary and within the limits, read by the worker's own git from the forge; the head's checks
   passed within the grant's wait, each name by its worst state, and where no ruleset names the required checks the same
-  passed set on two looks; the deployment's switch (`PI_MERGE_GATE=off`) not set. A step that fails on its last attempt
+  passed set on two looks; where the grant names `review`, a second agent's verdict of approve for that head; the
+  deployment's switch (`PI_MERGE_GATE=off`) not set. A step that fails on its last attempt
   records `unknown`. No tool may edit a trigger that holds a grant. What the default branch requires is recorded
   beside them. Anything that could not be read is `unknown` and leaves the pull request for a person.
+- **Review**: Optional per grant (`review: { flow, maxCostUsd? }`). It runs once per head, only after every condition
+  before it held, so nothing is spent on a change the floor already leaves. It is a job of its own with the head
+  checked out read only, the default branch's `.pi/`, and no forge token, and its one output is `approve` or `reject`
+  for the head it was asked about. A verdict for another head, none at all, or a review that was refused or failed
+  leaves the pull request (`review-missing`); `reject` leaves it as `review-rejected`. A verdict is never a forge
+  approval and never the only condition. Its cap is the review's own or the trigger's, never above the trigger's.
 - **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
   would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
   them.
@@ -6836,8 +6843,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `REQ-CRON-SCHEDULED-JOBS`, `REQ-TRIGGER-MERGE-POLICY`
 - **Acceptance**: Given a granted cron run whose pull request changes only granted files and whose checks passed, the
   gate records `would-merge` with its head commit and facts. Given one change on the floor, off the paths or past a
-  limit, a run that did not finish clean, a pull request another author opened, a failed or missing check, or an
-  unreadable answer, it records `left` with that reason word. A decision holds reason words, counts, ids and times,
+  limit, a run that did not finish clean, a pull request another author opened, a failed or missing check, a review
+  that rejected or gave no verdict for that head, or an unreadable answer, it records `left` with that reason word.
+  Given a grant with a review and a change the floor leaves, no review job is queued. A decision holds reason words, counts, ids and times,
   never a title, a body, a branch or a path. The `no automatic merge` scan passes on the whole tree.
 
 ## REQ-PER-TRIGGER-SKILLS
@@ -11060,10 +11068,11 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
-| 2026-12-05 (#1166, the question cap) | **`REQ-RESIDENT-SERVICES` AMENDED**, "A living page" and "Its questions": a page may hold up to 50 question blocks (three before), beside its 20 other blocks, which they no longer count toward, and 8 KiB more for each of them beside its 64 KiB, which its other blocks keep; one past 50 is `page-questions-too-many`; a console reads the residents' open questions to their own bound beside the skills', and draws a question's words whole only within each panel's share, cut past it with a link to read it whole. 200 was tried first and refused in review (one resident filled the console's shared read, and its panels outgrew the live stream). **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A resident's question": a resident holds at most 50 open and opens at most 100 an hour, one cap in place of the per-flow and per-item caps, a question that ends unanswered as its block leaves kept a day, and a block the cap set aside while it stayed on the page opens again. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no new card: Parked and the resident page draw every question as before, their words cut past a share; the resident page takes `?question=`), `REQ-CONSOLE-SECURITY` (the resident's words reach an operator alone, escaped), the caps of a skill's questions. Acceptance: `worker/test/resident-page.test.mjs`, `worker/test/resident-pages.test.mjs`, `worker/test/resident-questions.test.mjs` (30 questions end to end, the cap and its set-aside block, the hourly bound and the day's keep, the delivery pass read only when a record moved, the residents' index), `worker/test/question-runtime.test.mjs` (the two-hour check), `worker/test/resident-state.test.mjs` (the page read again only when its digest moved), `admin/test/console-parked.test.mjs` and `admin/test/console-residents.test.mjs` (each panel's worst case under the live stream's buffer), `admin/test/console-questions.test.mjs` (the two bounds), `admin/test/read-model-pages.test.mjs` (the living read kept). **Code evidence**: worker/src/resident-page.mjs -> RESIDENT_PAGE_QUESTIONS_MAX, residentPageMaxBytes; worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX; admin/src/read-model.mjs -> OPEN_RESIDENT_QUESTIONS_MAX; admin/src/console/panels/common.mjs -> RESIDENT_WORDS_BUDGET, RESIDENT_WORDS_SHOWN. |
+| 2026-12-05 (#834, the review) | **`REQ-DELEGATED-MERGE` AMENDED**: a second agent's review as one optional condition per grant, asked once per head after every earlier condition held, read only and with no forge token, its verdict accepted only for that head. |
 | 2026-12-05 (#834, cron runs on every forge) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron run on a repository on GitLab, Forgejo and Azure DevOps too. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `REQ-DELEGATED-MERGE`**, LANDED in part: `run.mergeGrant`, its scope, authority and floor, the gate's conditions in shadow mode, and the agreement reads. Merging for real and the review are not built. |
 | 2026-12-05 (#834, cron runs on a repository) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron trigger may name a GitHub repository; its tick emits a forge job marked `cron: true` on `pi/issue-cron-<id>`, its prompt the file's task, placed by `run.worker` on a fleet; the console does not fire or re-run one. LANDED for GitHub. |
+| 2026-12-05 (#1166, the question cap) | **`REQ-RESIDENT-SERVICES` AMENDED**, "A living page" and "Its questions": a page may hold up to 50 question blocks (three before), beside its 20 other blocks, which they no longer count toward, and 8 KiB more for each of them beside its 64 KiB, which its other blocks keep; one past 50 is `page-questions-too-many`; a console reads the residents' open questions to their own bound beside the skills', and draws a question's words whole only within each panel's share, cut past it with a link to read it whole. 200 was tried first and refused in review (one resident filled the console's shared read, and its panels outgrew the live stream). **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A resident's question": a resident holds at most 50 open and opens at most 100 an hour, one cap in place of the per-flow and per-item caps, a question that ends unanswered as its block leaves kept a day, and a block the cap set aside while it stayed on the page opens again. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no new card: Parked and the resident page draw every question as before, their words cut past a share; the resident page takes `?question=`), `REQ-CONSOLE-SECURITY` (the resident's words reach an operator alone, escaped), the caps of a skill's questions. Acceptance: `worker/test/resident-page.test.mjs`, `worker/test/resident-pages.test.mjs`, `worker/test/resident-questions.test.mjs` (30 questions end to end, the cap and its set-aside block, the hourly bound and the day's keep, the delivery pass read only when a record moved, the residents' index), `worker/test/question-runtime.test.mjs` (the two-hour check), `worker/test/resident-state.test.mjs` (the page read again only when its digest moved), `admin/test/console-parked.test.mjs` and `admin/test/console-residents.test.mjs` (each panel's worst case under the live stream's buffer), `admin/test/console-questions.test.mjs` (the two bounds), `admin/test/read-model-pages.test.mjs` (the living read kept). **Code evidence**: worker/src/resident-page.mjs -> RESIDENT_PAGE_QUESTIONS_MAX, residentPageMaxBytes; worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX; admin/src/read-model.mjs -> OPEN_RESIDENT_QUESTIONS_MAX; admin/src/console/panels/common.mjs -> RESIDENT_WORDS_BUDGET, RESIDENT_WORDS_SHOWN. |
 | 2026-12-04 (#1191, the dock) | **`REQ-FLEET-CHAT` AMENDED**, its status: the chat docked on every page and over it landed. |
 | 2026-12-04 (#1191, the chat page) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the page landed. |
 | 2026-12-04 (#1191, the console's chat API) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the console's chat API landed (the fleet chat's own sign-in and routes, a person's message and its streamed answer, conversations per person, the marks and the outside-text rule on every tool call). |
