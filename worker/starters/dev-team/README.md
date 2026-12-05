@@ -8,7 +8,7 @@ For a team that reviews every change. It takes the first look at each pull reque
 - Write @pi in a comment and it answers, or makes the one small change asked for.
 - Every new pull request gets a first review: serious problems only, at most five comments.
 - When a person asks for changes on a pi pull request, it makes them and replies to each remark.
-- Once a week it turns remarks people keep repeating into rules in the contributor notes, on its own branch.
+- Once a week it turns remarks people keep repeating into rules in the contributor notes, as a draft pull request.
 - A triage board shows what it did today and what waits for a person.
 
 ## A typical day
@@ -20,7 +20,7 @@ for the allowance rather than moving to a paid key.
 ## What it needs from you
 
 - The GitHub App on the repository (pi-dispatch setup github)
-- A clone of the repository on this computer, for the nightly and weekly parts
+- A clone of the repository on this computer, for the nightly tidy
 - Two model roles mapped: strong for fixes and reviews, cheap for the rest
 
 ## What it sets up

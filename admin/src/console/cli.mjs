@@ -1164,6 +1164,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
     const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly) }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
+    // Issue #1193: the Starters pages read the starters the console's own starter actions know.
+    pageDeps.starters = () => actionDeps.starters?.galleryView?.() ?? null;
     server = m.server.createConsoleServer({
       writes,
       config,

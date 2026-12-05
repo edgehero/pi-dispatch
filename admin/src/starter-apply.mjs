@@ -624,5 +624,45 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     return { invalid: "The starter change is not one this console planned; preview it again." };
   }
 
-  return { preview, apply, listApplied };
+  /** The Starters pages' data: the release's starters and what is applied here (`starterGalleryView`). */
+  const galleryView = () => starterGalleryView({ builtins: builtins(), applied: listApplied() });
+
+  return { preview, apply, listApplied, galleryView };
+}
+
+/** When a part runs, in a few words, from its trigger's `on`. */
+export function starterPartWhen(on) {
+  switch (on?.type) {
+    case "label": return `an item gets ${[...(on.any ?? []), ...(on.all ?? [])].map((l) => `\`${l}\``).join(" or ")}`;
+    case "comment": return `a comment says \`${on.phrase}\``;
+    case "pull_request": return `a pull request is ${(on.action ?? []).join(" or ").replace(/_/g, " ")}${on.reviewState ? ` (${on.reviewState.join(", ").replace(/_/g, " ")})` : ""}`;
+    case "cron": return `on the schedule \`${on.pattern}\``;
+    default: return on?.type ?? "unknown";
+  }
+}
+
+/**
+ * The Starters pages' data (`/starters`, `/starters/starter`): each built-in starter as the panels draw it, and what is
+ * applied on this computer. No ledger's answers (folders, repositories) leave this host's console: the applied list says
+ * name, state, when and from where only.
+ */
+export function starterGalleryView({ builtins = [], applied = [] } = {}) {
+  return {
+    builtins: builtins.filter((s) => s.doc).map(({ name, doc, files }) => ({
+      name,
+      label: doc.label,
+      summary: doc.summary,
+      does: [...(doc.does ?? [])],
+      typicalDayUsd: doc.typicalDayUsd,
+      cap: { dayUsd: doc.cap.dayUsd },
+      roles: [...doc.roles],
+      where: [...doc.where],
+      needs: [...(doc.needs ?? [])],
+      readme: files.find((f) => f.path === "README.md")?.text ?? "",
+      files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.text) })),
+      parts: doc.parts.map((p) => ({ key: p.key, where: p.where, optional: p.optional === true, forges: p.forges ?? null, when: starterPartWhen(p.trigger.on), flow: p.trigger.run.flow, role: p.trigger.run.model.slice(5), maxCostUsd: p.trigger.run.maxCostUsd })),
+      residents: Object.entries(doc.residents ?? {}).map(([key, d]) => ({ key, where: d.where, skill: d.entry.command.split(" ")[1], role: d.entry.models[0].slice(5), dayHoldUsd: d.entry.dayHoldUsd })),
+    })),
+    applied: applied.map((a) => ({ name: a.name, state: a.state, at: a.at ?? null, source: a.source === "builtin" ? "builtin" : typeof a.source === "string" ? a.source.split(":")[0] : null })),
+  };
 }

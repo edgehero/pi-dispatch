@@ -699,7 +699,7 @@ function goldenForms() {
   for (const f of files) {
     const text = readFileSync(join(root, String(f)), "utf8");
     for (const m of text.matchAll(/<form\b[^>]*\sdata-action="([^"]+)"[^>]*>([^]*?)<\/form>/g)) {
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"/g)].map((n) => n[1]) });
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"/g)].map((n) => n[1]) });
     }
   }
   return forms;
@@ -711,8 +711,15 @@ test("every form a golden draws names a known action and sends only fields that 
   for (const { file, action, names, structured } of forms) {
     const a = ACTIONS.find((x) => x.name === action);
     assert.ok(a, `${file}: form[data-action="${action}"] is an action`);
-    const sent = structured === "trigger" ? ["trigger"] : structured === "priorities" ? ["projects", "validDays"] : structured === "envelope" ? ["envelope"] : structured === "resolver" ? names.filter((n) => n !== "kind" && (action === "secret-bundle-add" || n !== "format")) : names;
+    const sent = structured === "starter" ? ["starters", ...names.filter((n) => ["source", "forge", "repo", "folder"].includes(n))] : structured === "trigger" ? ["trigger"] : structured === "priorities" ? ["projects", "validDays"] : structured === "envelope" ? ["envelope"] : structured === "resolver" ? names.filter((n) => n !== "kind" && (action === "secret-bundle-add" || n !== "format")) : names;
     if (structured) {
+      // Issue #1193: a starter's form packs its name, its parts left out and added, and its cap into one starter.
+      if (structured === "starter") {
+        assert.equal(action, "starter-apply");
+        for (const name of names) assert.ok(["name", "source", "forge", "repo", "folder", "capUsd"].includes(name) || /^(?:leave|include):[a-z0-9-]+$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
       else assert.equal(action, structured === "trigger" ? "trigger-add" : structured === "priorities" ? "priorities-set" : "envelope-set");
       for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);

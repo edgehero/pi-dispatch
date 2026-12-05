@@ -58,6 +58,7 @@ import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactDescription, artifactPanel, artifactTitleEnd } from "./panels/artifact.mjs";
 import { CHAT_PANELS } from "./panels/chat.mjs";
+import { STARTERS_PANELS, STARTER_PANELS } from "./panels/starters.mjs";
 import { overviewPins } from "./panels/pins.mjs";
 import { BACKEND_NAMES, BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
@@ -206,6 +207,9 @@ export const PAGES = Object.freeze({
   audit: Object.freeze({ path: "/audit", auth: "operator", live: false, title: "Audit log", nav: "Audit", icon: "audit" }),
   // Issue #1191: the fleet chat, operators only; the answer streams from its own route, so the page is drawn once.
   chat: Object.freeze({ path: "/chat", auth: "operator", live: false, title: "Fleet chat", nav: null, icon: "comment" }),
+  // Issue #1193: the starters, and one starter's README, parts, files and apply form.
+  starters: Object.freeze({ path: "/starters", auth: "viewer", live: false, title: "Starters", nav: null, icon: "flows" }),
+  starter: Object.freeze({ path: "/starters/starter", auth: "viewer", live: false, title: "Starter", nav: null, icon: "flows" }),
 });
 
 /** Each screen's panels, in page order: `[id, renderer]`. An id is `p-<panel>`, unique within its screen. */
@@ -248,6 +252,8 @@ const PAGE_PANELS = Object.freeze({
   "watch-board": [["p-watch-board", watchBoardPanel]],
   dispatchers: [["p-de-banner", dispatcherBanner], ["p-de-events", dispatcherEvents], ["p-de-decisions", dispatcherDecisions], ["p-de-answered", dispatcherAnswered], ["p-de-would", dispatcherWould], ["p-de-inputs", dispatcherInputs], ["p-de-model", dispatcherModel], ["p-de-counts", dispatcherCounts], ["p-de-journal", dispatcherJournal]],
   chat: CHAT_PANELS,
+  starters: STARTERS_PANELS,
+  starter: STARTER_PANELS,
   audit: [["p-audit-chain", auditChain], ["p-audit-filter", auditFilter], ["p-audit", auditLog], ["p-audit-about", auditAbout]],
 });
 
@@ -308,6 +314,9 @@ const PAGE_LAYOUT = Object.freeze({
   trigger: [{ cls: "cols config-layout", items: [{ cls: "stack", items: ["p-trigger-on", "p-trigger-runs", "p-trigger-gets", "p-trigger-run", "p-trigger-edit"] }, { cls: "stack", items: ["p-trigger-gets-how", "p-trigger-trust", "p-trigger-merge", "p-trigger-kinds", "p-trigger-change"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
+  // Issue #1193: the StarterGallery card, applied first; the StarterApply card, the README beside its parts and form.
+  starters: [{ cls: "stack", items: ["p-starters-applied", "p-starters-gallery", "p-starters-outside"] }],
+  starter: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-starter-readme"] }, { cls: "stack", items: ["p-starter-parts", "p-starter-apply", "p-starter-files"] }] }],
   "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
@@ -397,6 +406,8 @@ const PAGE_PARAMS = Object.freeze({
   audit: [...AUDIT_PARAMS],
   // Issue #1191: one of the person's conversations.
   chat: ["conv"],
+  starters: [],
+  starter: ["name"],
 });
 
 /** The most parameters, and the longest value, a query may carry before anything looks at what they say. */
@@ -517,6 +528,13 @@ export function parsePageQuery(name, searchParams) {
       if (file === null || !ARTIFACT_NAME_RE.test(file)) return { refusal: "name must be a kept file's name" };
       if (host !== null && !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name" };
       return { query: Object.freeze({ ...(id !== null ? { id } : { resident }), name: file, host }) };
+    }
+    case "starter": {
+      // Issue #1193: a built-in starter's name, the format's own rule; one that names no starter is the page's own empty card.
+      const value = one("name");
+      if (value === null) return { refusal: "the starter page needs ?name=" };
+      if (!/^[a-z][a-z0-9-]{1,23}$/.test(value)) return { refusal: "name must be a starter's name" };
+      return { query: Object.freeze({ name: value }) };
     }
     case "resident": {
       // Issue #1136: the worker's name rule, before any read: a name that is no resident's name is refused here, and one
@@ -655,7 +673,7 @@ export function pageQueryString(name, query) {
   } else if (name === "runs") {
     for (const k of [...RUN_FILTER_FIELDS, "touched", "days", "scope"]) if (q.filter?.[k] !== undefined) p.set(k, q.filter[k]);
     if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
-  } else if ((name === "host" || name === "venue" || name === "resident") && q.name) p.set("name", q.name);
+  } else if ((name === "host" || name === "venue" || name === "resident" || name === "starter") && q.name) p.set("name", q.name);
   else if ((name === "run" || name === "project") && q.id) p.set("id", q.id);
   else if (name === "chat" && q.conv) p.set("conv", q.conv);
   else if (name === "artifact") {
@@ -767,6 +785,9 @@ export const PAGE_READS = Object.freeze({
   audit: ["audit", "parkedCount"],
   // Issue #1191: the fleet chat's state and the person's conversations, from the console's chat service.
   chat: ["fleetChat", "parkedCount"],
+  // Issue #1193: the built-in starters and what is applied on this computer.
+  starters: ["starters", "parkedCount"],
+  starter: ["starters", "parkedCount"],
 });
 
 /**
@@ -1657,6 +1678,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), []), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), { unread: true }) : null]);
     data.fleetChat = { state, conversations: Array.isArray(conversations) ? conversations : [], conversation, ...(typeof q.conv === "string" && conversation === null ? { missing: q.conv } : {}) };
   };
+  // Issue #1193: the starters (`starterGalleryView`): the release's own and the ledgers on this computer, no network.
+  const startersRead = async () => {
+    if (!reads.includes("starters")) return;
+    try { data.starters = typeof deps.starters === "function" ? await drawn(() => deps.starters()) : null; }
+    catch { data.starters = null; }
+  };
   // Issue #1192: the pins (`INT-ARTIFACT-PINS-KEY`), one HGETALL, for Overview's Pinned row and a file's Pin or Pinned.
   // An agent's load reads them too: its page names each pin and where it points (`agentReadProjection`), never a file.
   const pinsRead = async () => {
@@ -1786,7 +1813,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, snapshotReads,
     updatesRead, fireCheckRead, editorRead, hostHistoryRead, hostCapacityRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, fleetChatRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, fleetChatRead, startersRead,
   ]);
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the

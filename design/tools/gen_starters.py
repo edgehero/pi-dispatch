@@ -206,9 +206,9 @@ def gallery():
     later = "".join(starter_card(*s) for s in STARTERS if s[3] == "later")
     body = (f'<p class="st-lead">A starter adds triggers, flows, a resident, a project and its day cap at once, using the models you choose for its two roles. It ships with no outside tool wired in: it drafts, and a person sends.</p>'
             f'<h3 class="st-h">First</h3><ul class="st-cards">{first}</ul><h3 class="st-h">Later</h3><ul class="st-cards">{later}</ul>')
-    cli = card("Elsewhere", '<p class="st-small">The same apply, with the same preview:</p>' + cmd("pi-dispatch starter apply marketing")
-               + '<p class="st-small">And as a tool, so the fleet chat can propose one for you to confirm.</p>', id_="p-starters-cli")
-    inner = card("Starters", body, sub="1 applied", id_="p-starters") + cli
+    applied = card("Applied here", '<ul class="rows">' + f'<li class="rowpill">{sm("done")}<b>Development, light</b><span>applied 2 Dec, from this release</span><span class="rowpill__act">{btn("Undo", "ghost")}</span></li>' + '</ul>', sub="1 starter", id_="p-starters-applied")
+    outside = card("From a folder or GitHub", '<p class="st-small">A starter from outside this release: a folder on this computer, or a GitHub repository at one full commit. Its preview shows every file it would write.</p>' + cmd("github:acme/starters@4f21a9e0d3b7c6e5a10b2c8d9e7f6a5b4c3d2e1f"), id_="p-starters-outside")
+    inner = applied + card("Starters", body, sub="each sets up one kind of work in one Confirm", id_="p-starters-gallery") + outside
     return shell("Configuration", inner, "Starters", sub="Ready-made setups for what you do, applied with your own models.", back="Configuration")
 
 
@@ -232,31 +232,25 @@ def apply_page():
     files = (diff("triggers.json: 2 triggers, 1 resident, 2 roles", DIFF_TRIG)
              + '<div class="st-gap"></div>' + diff("projects.json: 1 project", DIFF_PROJ)
              + '<div class="st-gap"></div>' + diff("scoped-limits.json: its day cap", DIFF_LIM)
-             + '<ul class="rows st-flows">' + "".join(f'<li class="rowpill">{sm("skill")}<span class="code">pi-global/skills/{n}/SKILL.md</span><span>new, {l} lines</span><a class="rowpill__act" href="#">Read</a></li>' for n, l in FLOWS) + "</ul>")
+             + '<ul class="rows st-flows">' + "".join(f'<li class="rowpill">{sm("skill")}<span class="code">starters/marketing/skills/{n}/SKILL.md</span><span>new, {l} lines</span></li>' for n, l in FLOWS) + "</ul>")
     form = f"""<div class="st-form">
   <div class="field"><label for="st-cap">Day cap for marketing</label><input id="st-cap" class="input input--code" value="{CAP}"></div>
   <div class="field st-grow"><label for="st-repo">Its repository</label><input id="st-repo" class="input input--code" value="github:acme/site"></div>
 </div>"""
     pv = confirm("paid", "Apply Marketing", [
         f"<b>Writes 3 files and adds 3 flows</b>, all shown here: 2 triggers, the <b>drafts</b> resident, the project <b>marketing</b> with a day cap of <b>${CAP}</b>, and its two roles: strong is {code(STRONG)}, cheap is {code(CHEAP)}.",
-        "The flows go into the global overlay, so no repository changes. Every job of this deployment can read them.",
+        "The flows go into starters/marketing/skills on this computer, named by each trigger's skillsDir, so no repository changes.",
         "Nothing of the same name exists, so nothing is overwritten.",
         f"It can spend from its first trigger: a label pi:draft on acme/site, or Monday 06:00 UTC. At most ${CAP} a day.",
         "Nothing is sent or posted anywhere: it drafts, and a person answers before anything is final.",
         "Audited as <b>starter-apply</b>.",
     ], "Undo Marketing: removes what it added, and nothing else", "Apply Marketing")
-    left = card("What it writes", files, sub="every file and entry, one diff", id_="p-starter-diff")
-    right = card("Apply", form + f'<div class="st-pv">{pv}</div>', sub="preview open", id_="p-starter-apply")
-    clash = card("When a name is taken", banner("refused", "refused", "Development, team cannot be applied here",
-                 f"The flow {code('fix')} is already in {code('pi-global/skills/fix')}, added by Development, light. A starter never overwrites a trigger, flow or resident of the same name. The team set includes the light one: undo Development, light first."),
-                 sub="refused, nothing written", id_="p-starter-clash")
-    undo = card("Undo", confirm("safe", "Undo Marketing", [
-        "Removes the 2 triggers, the drafts resident, the project marketing, its day cap, its two roles and the 3 flows it added.",
-        "Leaves everything else as it is, including a trigger you added to marketing since.",
-        "The drafts resident stops first. Runs already done keep their records.",
-        "Audited as <b>starter-undo</b>.",
-    ], "Apply Marketing again", "Undo Marketing"), sub="what it added, and nothing else", id_="p-starter-undo")
-    inner = f'<div class="cols st-two"><div class="stack">{left}</div><div class="stack">{right}{clash}{undo}</div></div>'
+    readme = card("Marketing drafts", '<p>For a founder or a small team who knows what to say and has no time to write it five ways. It drafts; you read, change and send.</p><h4 class="st-h">A typical day</h4><p>About $0.50 a day on API keys at list price. An empty inbox costs one short look at the folder.</p><h4 class="st-h">What to connect</h4><p>Buffer, LinkedIn or X: not part of this release, nothing is posted for you.</p>', sub="its README", id_="p-starter-readme")
+    parts = card("What it sets up", '<ul class="rows">' + "".join(f'<li class="rowpill"><span class="code">{k}</span><span>{w}</span><span>{r}</span></li>' for k, w, r in [("repurpose", "hourly on weekdays", "explorer"), ("release-post", "Thursdays", "strong"), ("newsletter", "first Friday", "strong"), ("editor", "a desk, all day", "cheap")]) + '</ul>', id_="p-starter-parts")
+    apply = card("Apply it", form + f'<div class="st-pv">{files}{pv}</div>', sub="preview open", id_="p-starter-apply")
+    flist = card("Its files", '<ul class="rows st-flows">' + "".join(f'<li class="rowpill">{sm("skill")}<span class="code">starters/marketing/skills/{n}/SKILL.md</span><span>{l} lines</span></li>' for n, l in FLOWS) + '</ul>', id_="p-starter-files")
+    left, right = readme, parts + apply + flist
+    inner = f'<div class="cols st-two"><div class="stack">{left}</div><div class="stack">{right}</div></div>'
     return shell("Configuration", inner, "Apply Marketing", sub="One preview of everything it writes, then one Confirm.", back="Starters")
 
 
@@ -463,45 +457,42 @@ README = {
 "StarterGallery": f"""The starters: ready-made setups for what a person does, each with what it does, what a typical day costs, what it needs, and the roles it uses.
 
 **How a person uses it.**
-- **First**: Development, light (applied here, with Undo), Marketing and Sales. **Later**: Development, team, Support, Documentation and Research.
-- Each card: what it does, one line each; a typical day's cost on the models you choose; what it needs from you; its two roles. Preview opens StarterApply. Its README says more.
-- **Elsewhere**: the same apply as `pi-dispatch starter apply <name>`, and as a tool the fleet chat can propose for a person to confirm.
+- **Applied here**, first: each starter applied on this computer, its state, when and from where, with Undo.
+- **Nine starters**, each a card: what it does in a sentence, its day cap and a typical day's cost, its roles, and whether it works on a repository, a folder or both. Its name opens StarterApply, with its README.
+- **From a folder or GitHub**: a starter from outside this release, a folder on this computer or a GitHub repository at one full commit. Its preview shows every file.
+- **Elsewhere**: the fleet chat proposes a built-in starter as a card a person confirms.
 
-**Panels.** `p-starters`, `p-starters-cli`.
+**Panels.** `p-starters-applied`, `p-starters-gallery`, `p-starters-outside`.
 
-**The server provides.** The starters shipped with this version (`starters/<name>/starter.json`, its flows and README), and which are applied here.
+**The server provides.** The starters shipped with this version (`worker/starters/<name>/`: `starter.json`, its flows, its desks and its README), and the ledgers of what is applied here (`starters/<name>/applied.json`).
 
-**Who sees what.** Operators see Preview and Undo. Viewers see the cards and what is applied.
+**Who sees what.** Operators see Undo and the outside form. Viewers see the cards and what is applied.
 
-**Why it works this way.** The pieces a starter needs already exist (model roles, the global overlay, residents with pages and questions, projects and limits). A starter only puts them together, so a person gets useful work without writing a trigger, a flow or a triggers file first.
+**Why it works this way.** The pieces a starter needs already exist (model roles, residents with pages and questions, projects and limits). A starter only puts them together, so a person gets useful work without writing a trigger, a flow or a triggers file first.
 
-{DECIDED}
+**Decided** (Rob, 5 Dec): all nine starters ship; a starter comes from this release, a folder or a GitHub repository pinned to a commit, the last two a person's alone; the fleet chat proposes and a person confirms.
 
-{ASSUMED}
-
-**Fixture note.** The daily costs, needs and which starter is applied are sample data.
+**Fixture note.** Which starter is applied is sample data.
 """,
-"StarterApply": f"""Applying a starter: one preview of every file and entry it writes, one Confirm, a clash refused, and Undo.
+"StarterApply": f"""One starter's page: its README, what it sets up, its files, and the form whose preview shows every file the Confirm writes.
 
 **How a person uses it.**
-- **What it writes.** Each file as a diff: `triggers.json` (its two roles under the project's name, 2 triggers naming `role:cheap` and `role:strong`, the drafts resident), `projects.json` (the project), `scoped-limits.json` (its day cap), and each new flow in the global overlay with Read.
-- **Apply.** The day cap and its repository are set here. The preview says what it writes, that flows go into the overlay, that nothing is overwritten, when it can first spend and its cap, and that nothing is sent anywhere. Confirm writes it all; audited as `starter-apply`.
-- **When a name is taken.** Refused before anything is written, naming the clash and what to do.
-- **Undo.** Removes what it added and nothing else, including leaving a trigger a person added since; the resident stops first. Audited as `starter-undo`.
+- **Its README**: what it does, a typical day, what it needs, what it sets up, its desk, what to connect, and undoing it.
+- **What it sets up**: each part, when it runs, its flow, its role and its cap per run, and its desk with its day hold.
+- **Apply it**: where the work lives (a forge and a repository, a folder on this computer, or both), the parts to leave out and the optional ones to add, and a lower day cap. The preview shows a diff of each file: the triggers and desks, the project, its cap and the starter's files; a clash is refused before anything is written.
+- **Its files**: what the Confirm writes to `starters/<name>/`, by path and size.
 
-**Panels.** `p-starter-diff`, `p-starter-apply`, `p-starter-clash`, `p-starter-undo`.
+**Panels.** `p-starter-readme`, `p-starter-parts`, `p-starter-apply`, `p-starter-files`.
 
-**The server provides.** The starter's entries filled with the person's models, cap and repository, as diffs of the current files; the clash check; a record of what each applied starter added, so Undo is exact; the 5-minute ticket.
+**The server provides.** The starter's own files, and the preview and Confirm of `starter-apply`: each write re-checked against the preview, a later refused write taking the earlier ones back, a ledger so Undo is exact.
 
-**Who sees what.** Operators apply and undo. A tool may propose an apply; a person confirms it.
+**Who sees what.** Operators apply. Viewers read the README, the parts and the files.
 
-**Why it works this way.** One preview for everything keeps a starter from landing half applied. Never overwriting by name means applying one cannot change what a person already runs, and two starters can sit side by side.
+**Why it works this way.** One preview for everything keeps a starter from landing half applied. Never overwriting by name means applying one cannot change what a person already runs, and two starters can sit side by side, sharing a project when they share a repository or folder.
 
-{DECIDED}
+**Decided** (Rob, 5 Dec): flows go into the deployment's `starters/` folder through each trigger's `skillsDir`; roles are `strong` and `cheap`, `explorer` taking cheap; each starter sets a small project day cap; no starter wires in an MCP server.
 
-{ASSUMED}
-
-**Fixture note.** acme/site, the flows' line counts, the resident's fields and the cron time are sample data. The clash is Development, team beside Development, light, which the team set includes.
+**Fixture note.** The page shows Dev team over this release's own starter.
 """,
 "SetupReady": f"""What is ready after setup, the one step left that needs a terminal and why, and the fleet chat docked beside it, carrying on the setup conversation.
 

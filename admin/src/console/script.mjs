@@ -2268,6 +2268,23 @@ ${FIT_JS}
       if (!Array.isArray(out.writers)) out.writers = [];
       return { envelope: out };
     }
+    if (structured === "starter") {
+      // Issue #1193: one starter's apply, its parts left out (leave:<key>) and its optional parts added (include:<key>).
+      var one = { name: out.name };
+      var leave = [];
+      var include = [];
+      for (var k in out) {
+        if (!Object.prototype.hasOwnProperty.call(out, k)) continue;
+        if (k.indexOf("leave:") === 0) leave.push(k.slice(6));
+        else if (k.indexOf("include:") === 0) include.push(k.slice(8));
+      }
+      if (leave.length > 0) one.leaveOut = leave;
+      if (include.length > 0) one.include = include;
+      if (out.capUsd !== undefined) one.capUsd = out.capUsd;
+      var body = { starters: [one] };
+      for (var f of ["source", "forge", "repo", "folder"]) if (out[f] !== undefined) body[f] = out[f];
+      return body;
+    }
     if (structured === "resolver") { delete out.kind; if (form.getAttribute("data-action") === "secret-profile-add") delete out.format; return out; }
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
     return out;

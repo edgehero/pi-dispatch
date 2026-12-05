@@ -2433,6 +2433,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **Starters (2026-12-05, #1193)**: `/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
+  folder or GitHub at one commit) and `/starters/starter?name=` (the StarterApply card: its README drawn as text with no
+  link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
+  operator's. Their data is the release's own starters and the ledgers on this computer, never a ledger's answers.
 - **AMENDED 2026-12-01 (#1168), residents on Overview** (`REQ-RESIDENT-SERVICES`): Overview (clause (a)) shall draw,
   under its four numbers, a Residents card (`p-ov-residents`) with one chip per resident the triggers file declares,
   each a link to its page (`/fleet/resident?name=`) that shows its state as a dot and a word, how many open questions
@@ -11078,8 +11082,9 @@ instead of drifting.
   changed entry and its folder, the refusals above, a shared project, a stale Confirm taken back, and both outside
   sources (`admin/test/starter-apply.test.mjs`); the console's ticket, audit and CAS path with Undo and Undo's Undo
   (`admin/test/console-actions.test.mjs`).
-- **Status**: **LANDED in part** (2026-12-05, #1193): the format, the nine, the apply engine, the outside sources and the
-  console actions. The Starters pages and the setup flow land in the same pull request, amending this entry.
+- **Status**: **LANDED in part** (2026-12-05, #1193): the format, the nine, the apply engine, the outside sources, the
+  console actions and the Starters pages (`REQ-OPERATOR-CONSOLE-SCREENS` "Starters"). The setup flow lands in the same
+  pull request, amending this entry.
 
 ## REQ-FLEET-CHAT
 
@@ -11143,6 +11148,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, the Starters pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "Starters": `/starters` and `/starters/starter`. **`REQ-STARTERS` AMENDED**, its status. **Code evidence**: admin/src/console/panels/starters.mjs -> STARTERS_PANELS, STARTER_PANELS, readmeHtml; admin/src/console/pages.mjs (the two pages, their read); admin/src/starter-apply.mjs -> starterGalleryView; admin/src/console/script.mjs (the starter form). |
 | 2026-12-05 (#1193, starters) | **NEW `REQ-STARTERS`**: the nine, the closed lists, a person's Confirm, the fleet chat's card for a built-in one only, the preview's refusals, the take-back and the Undo. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "Starters". **Code evidence**: worker/src/starter-format.mjs -> validateStarter, resolveStarter, readStarterFolder, starterFromFiles, builtinStarters; worker/starters/; admin/src/starter-apply.mjs -> createStarterActions, starterProposalRefusal; admin/src/starter-sources.mjs -> parseStarterSource, fetchGithubStarter, starterFilesFromTar; admin/src/console/actions.mjs -> starterActions. |
 | 2026-12-05 (#1193, resident entries) | **`REQ-FLEET-CHAT` AMENDED**: it may propose adding, changing or deleting a resident's entry, never its own and never a widening field (the owner's 5 Dec decision, reversing 4 Dec's "no entry writes"). **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "A resident's entry": four actions, the defaults, the chat's sweep, kept pages excluded. **Code evidence**: admin/src/resident-plans.mjs -> createResidentEntryActions, residentProposalRefusal, defaultImageOf, providerHostsOf; admin/src/console/actions.mjs -> residentEntryActions, PAGE_ASKABLE_ACTIONS; admin/src/action-policy.mjs; admin/src/tool-actions.mjs. |
 | 2026-12-05 (#1218) | **`REQ-FLEET-CHAT` AMENDED**, its subscription sign-in LANDED and widened to every model-side resident, with three new states. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "Residents": a resident on a subscription admitted, leased and renewed as a job is, waiting rather than refused on a quota, never claiming a trial, its day hold the allowance in no dollar window when notional. **Code evidence**: worker/src/resident-supervisor.mjs -> checkSubscription, leaseSubscription; worker/src/resident-credentials.mjs -> prepareModel, armModel; worker/src/resident-container.mjs -> residentEnv (subscriptions, allowanceMicros); worker/src/resident-segments.mjs -> open (notional); worker/src/subscription-runtime.mjs -> prepare (trial); image/runner/src/resident.mjs; image/runner/src/loader.mjs -> buildResidentResourceLoader (adapterRoots). |
