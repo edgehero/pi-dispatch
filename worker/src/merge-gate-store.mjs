@@ -38,7 +38,7 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 			await redis.eval(RECORD, 2, runKey(runId, prefix), triggerKey(key, prefix), JSON.stringify(decision), decision.at, runId, MERGE_GATE_KEPT_MS, MERGE_GATE_JOURNAL_MAX);
 		},
 		async agreement({ runId, person, at }) {
-			if (!RUN_ID_RE.test(runId) || !["merged", "closed", "open"].includes(person)) throw new TypeError("merge gate agreement out of range");
+			if (!RUN_ID_RE.test(runId) || !["merged", "closed", "open", "moved"].includes(person)) throw new TypeError("merge gate agreement out of range");
 			return (await redis.eval(AGREE, 1, runKey(runId, prefix), person, at)) === 1;
 		},
 	};
@@ -52,7 +52,10 @@ export function decisionOf(raw) {
 	return d;
 }
 
-/** How a person's verdict reads against the gate's: `agreed`, `disagreed`, or `pending` while the pull request is open. */
+/**
+ * How a person's verdict reads against the gate's: `agreed`, `disagreed`, or `pending` while the pull request is open, or
+ * when it was merged at another head than the one judged (`moved`), which is no verdict on this decision.
+ */
 export function agreementWord(decision) {
 	const person = decision?.agreement?.person;
 	if (person !== "merged" && person !== "closed") return "pending";

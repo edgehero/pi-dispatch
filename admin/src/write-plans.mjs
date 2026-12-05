@@ -528,6 +528,12 @@ export function planTriggerAdd({ params, paths, env, tool = "dispatch_trigger_ad
 export function planTriggerEdit({ params, paths, env, tool = "dispatch_trigger_edit", surface = "tool", fs = nodeFs }) {
   const widening = wideningFieldRefusal(params, tool);
   if (widening !== null) return { refusal: widening };
+  // Issue #834: a tool never changes a trigger that holds a merge grant, whatever field it sends. The grant was written
+  // for the trigger as it stands, and a new flow, model or venue under it is a person's to choose, in the file.
+  if (surface === "tool") {
+    const { cur } = triggerAt(paths, params?.index, surface, fs);
+    if (cur?.mergeGrant) return { refusal: `${tool} cannot change trigger ${params.index}: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool` };
+  }
   return planTriggerEditCore({ params, paths, env, surface, fs });
 }
 

@@ -1450,7 +1450,7 @@ export function runMergeGate(view) {
         ["Head commit", typeof d.head === "string" ? html`<code>${d.head.slice(0, 12)}</code>` : "None"],
         ["Pull request", Number.isSafeInteger(d.pullRequest) ? `#${d.pullRequest}` : "None"],
         ["Checked", Number.isFinite(d.at) ? timeHtml(d.at) : null],
-        ["A person's verdict", d.agreement?.person === "merged" ? "Merged" : d.agreement?.person === "closed" ? "Closed without merging" : d.agreement?.person === "open" ? "Still open" : "Not known yet"],
+        ["A person's verdict", d.agreement?.person === "merged" ? "Merged" : d.agreement?.person === "closed" ? "Closed without merging" : d.agreement?.person === "open" ? "Still open" : d.agreement?.person === "moved" ? "Merged at a later head, so no verdict on this one" : "Not known yet"],
       ])}
       <h3>Its conditions</h3>
       ${factsOne([

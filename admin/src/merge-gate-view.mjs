@@ -4,7 +4,7 @@
  * writes them; nothing here writes. Every role reads the same: a decision holds no text a viewer may not see.
  */
 import { MERGE_GATE_JOURNAL_MAX, readMergeGateDecision, readMergeGateJournal } from "@edgehero/pi-dispatch/merge-gate-store";
-import { CI_FILES, CI_PREFIXES } from "@edgehero/pi-dispatch/merge-grant";
+import { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES } from "@edgehero/pi-dispatch/merge-grant";
 
 /** How many of a trigger's decisions its page lists, newest first. */
 export const MERGE_GATE_ROWS = 20;
@@ -38,11 +38,15 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "job-not-clean": "The run did not finish clean: without its flow, or with a failed extension",
   "no-pull-request": "No open pull request has the run's branch",
   "not-job-pull-request": "The pull request is not this run's: another author or another base",
+  "head-moved": "The branch moved on after the run: another push is never judged as this run's work",
+  draft: "The pull request is a draft",
+  "no-change": "The pull request changes no file",
   floor: "A change is on the floor: what later jobs load, CI or review rules, or a manifest",
   rename: "A change renames a file",
   copy: "A change copies a file",
   symlink: "A change touches a symlink",
   submodule: "A change touches a submodule",
+  binary: "A change is a binary file, whose lines cannot be counted",
   "file-off-paths": "A change is outside the grant's paths",
   "too-many-files": "More files changed than the grant allows",
   "too-many-lines": "More lines changed than the grant allows",
@@ -58,8 +62,8 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   grant: { held: "Held by the trigger now", changed: "Changed since the run" },
   author: { file: "A schedule: its task is the file's", writer: "Written by someone with write access", "not-writer": "Written by someone without write access", unknown: "The gate could not check it" },
   clean: { clean: "Completed, with its flow", "not-clean": "Not clean", unknown: "The runner did not say" },
-  pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", unknown: "The gate could not check it" },
-  checks: { passed: "Passed", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions" },
+  pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
+  checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
   stop: { clear: "Off", set: "On: the gate is stopped" },
   branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", unknown: "Not readable from its rulesets" },
 });
@@ -86,6 +90,6 @@ export function mergeGateRows(decision) {
 /** The floor as the trigger page lists it. */
 export const MERGE_FLOOR_LINES = Object.freeze([
   "What every later job loads: .pi/ and .agents/ anywhere, and AGENTS.md and CLAUDE.md at the root",
-  `CI and review rules: ${CI_PREFIXES.join(", ")} and ${CI_FILES.join(", ")}`,
-  "Renames, copies, symlinks and submodules",
+  `CI and review rules: ${CI_PREFIXES.join(", ")}, ${CI_FILES.join(", ")}, and ${CI_NAMES_ANYWHERE.join(", ")} at any depth`,
+  "Renames, copies, symlinks, submodules and binary files",
 ]);

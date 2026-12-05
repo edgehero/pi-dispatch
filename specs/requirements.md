@@ -6818,10 +6818,13 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
   identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
 - **Conditions**, recorded each with what it found, the first that fails named: the grant; a label or issue run's issue
-  written by someone with write access; a clean finish by the runner's own report; one open pull request with the
-  run's branch as its head, opened by this worker's identity, on the default branch; every change inside the paths, off
-  the floor and within the limits, read by the worker's own git from the forge; the head's checks passed within the
-  grant's wait; the deployment's switch (`PI_MERGE_GATE=off`) not set. What the default branch requires is recorded
+  written by someone with write access; a clean finish by the runner's own report, from its loader stage on; one open,
+  non-draft pull request with the run's branch as its head, opened by this worker's identity, on the default branch,
+  its head pinned at the first look (a later push is `head-moved`); at least one change, every change inside the paths,
+  off the floor, not binary and within the limits, read by the worker's own git from the forge; the head's checks
+  passed within the grant's wait, each name by its worst state, and where no ruleset names the required checks the same
+  passed set on two looks; the deployment's switch (`PI_MERGE_GATE=off`) not set. A step that fails on its last attempt
+  records `unknown`. No tool may edit a trigger that holds a grant. What the default branch requires is recorded
   beside them. Anything that could not be read is `unknown` and leaves the pull request for a person.
 - **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
   would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
