@@ -2351,6 +2351,8 @@ test("a subscription session: judged before the hold, a notional one reserves no
 	assert.deepEqual(run.subscription, { snapshots: [SNAPSHOT], adapters: [{ host: "/srv/pi-global/packages/pi-anthropic-oauth-0.3.11", container: SNAPSHOT.root }], allowanceMicros: 1_500_000 });
 	assert.deepEqual(h.calls.find((c) => c[0] === "cred-arm-model"), ["cred-arm-model", "triage", "function"]);
 	assert.equal(h.sup.snapshot()[0].state, "running");
+	// Its status says what it signs in with, for doctor and the console's Model login row.
+	assert.deepEqual(h.statusWrites.at(-1).login, { providers: ["anthropic"], notional: true });
 });
 
 test("a subscription session waits for a quota or reserve reset with nothing reserved, refuses by the subscription's own reason, and gives its hold back when the lease is refused (#1218)", async () => {
@@ -2375,6 +2377,7 @@ test("a subscription session waits for a quota or reserve reset with nothing res
 	await paid.sup.boot();
 	assert.deepEqual(paid.calls.find((c) => c[0] === "spend-open").slice(2), []);
 	assert.equal(paid.runArgs.at(-1).subscription.allowanceMicros, null, "no allowance: its calls count against the cap");
+	assert.deepEqual(paid.statusWrites.at(-1).login, { providers: ["anthropic"], notional: false });
 	// Nothing bound: the key path, as before.
 	const keys = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ check: () => ({ ok: true, managed: [] }) }) });
 	await keys.sup.boot();

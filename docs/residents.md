@@ -270,6 +270,9 @@ job does (#1218):
   fit the connection's credit (`auth-credit-cap-required`).
 - **Its image** declares `residentSubscription` with `subscriptionLease` and `credentialRefresh`, or the start is
   refused (`image-capability`).
+- **Where to see it.** Its page in the console has a **Model login** row under What it gets, and doctor a line: the
+  running segment's subscription and whether its calls are included in the subscription or billed past it, or that it signs
+  in with no subscription (an API key or a local model).
 
 ## The writer side: a renewable forge token
 

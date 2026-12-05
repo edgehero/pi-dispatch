@@ -349,7 +349,7 @@ export async function takeResidentRestart(lease, name, raw) {
  *                   dropped, never refused, so a later release that adds one leaves this reader the time and the rest
  *                   of the row, not a row it reads as no status.
  */
-export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null, egressUnread = null }) {
+export function residentStatusRow({ state, reason = null, host, at, segment = null, heartbeatAgeMs = null, restarts = 0, spend = null, credentials = [], exchange = null, egress = null, egressUnread = null, login = null }) {
 	if (!RESIDENT_STATES.includes(state)) throw new TypeError("state must be one of RESIDENT_STATES");
 	// Issue #1153: the supervisor's own word for a slot whose lease another holds, which writes no status.
 	if (state === "elsewhere") throw new TypeError("a status row never says elsewhere: a worker without the lease writes none");
@@ -366,7 +366,12 @@ export function residentStatusRow({ state, reason = null, host, at, segment = nu
 		throw new TypeError("egress must be { lost: { at, why, detach? } } or null");
 	}
 	if (egressUnread !== null && (!isPlainObject(egressUnread) || typeof egressUnread.since !== "string" || !ISO.test(egressUnread.since))) throw new TypeError("egressUnread must be { since } or null");
-	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } }, egressUnread: egressUnread === null ? null : { since: egressUnread.since } };
+	// Issue #1218: the running segment's model login, where it runs on a subscription: its providers and whether every
+	// call is notional (no paid extra usage). Null for a key, a local model, or no segment. An older reader drops it.
+	if (login !== null && (!isPlainObject(login) || Object.keys(login).some((k) => k !== "providers" && k !== "notional") || !Array.isArray(login.providers) || login.providers.length < 1 || login.providers.length > 4 || login.providers.some((p) => typeof p !== "string" || !WORD.test(p)) || typeof login.notional !== "boolean")) {
+		throw new TypeError("login must be { providers, notional } or null");
+	}
+	return { v: 1, state, reason, host, at, segment: segment === null ? null : { number: segment.number, startedAt: segment.startedAt }, heartbeatAgeMs, restarts, spend: spend === null ? null : { todayMicros: spend.todayMicros, holdMicros: spend.holdMicros }, credentials: [...credentials], exchange, egress: egress === null ? null : { lost: { at: lost.at, why: lost.why, ...(lost.detach !== undefined ? { detach: lost.detach } : {}) } }, egressUnread: egressUnread === null ? null : { since: egressUnread.since } , ...(login !== null ? { login: { providers: [...login.providers], notional: login.notional } } : {}) };
 }
 
 /**

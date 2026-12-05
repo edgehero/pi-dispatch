@@ -103,6 +103,10 @@ test("a pause row, a status row and a segment summary are held to their shapes, 
 test("a status row's egress fact: lost since its first instant, why, and the detach that left the proxy on the network, or none; a row an older worker wrote reads as none (#1152)", () => {
 	const lost = { at: "2026-11-29T12:00:30.000Z", why: "grant-unreadable", detach: "blocked" };
 	assert.deepEqual(residentStatusRow(status({ egress: { lost } })).egress, { lost });
+	// Issue #1218: a segment's model login, kept only when present, and judged.
+	assert.deepEqual(residentStatusRow(status({ login: { providers: ["anthropic"], notional: true } })).login, { providers: ["anthropic"], notional: true });
+	assert.equal("login" in residentStatusRow(status()), false, "a row without one keeps the shape an older reader wrote");
+	for (const login of [{ providers: [], notional: true }, { providers: ["Anthropic"], notional: true }, { providers: ["a"], notional: "yes" }, { providers: ["a"], notional: true, connection: "x" }]) assert.throws(() => residentStatusRow(status({ login })), /login must be/, JSON.stringify(login));
 	assert.deepEqual(residentStatusRow(status({ egress: { lost: { at: lost.at, why: "connect" } } })).egress, { lost: { at: lost.at, why: "connect" } }, "taken off, or never put back: no detach to say");
 	assert.equal(residentStatusRow(status()).egress, null);
 	assert.deepEqual(parseResidentStatus(JSON.stringify(residentStatusRow(status({ egress: { lost } })))), residentStatusRow(status({ egress: { lost } })));

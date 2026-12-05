@@ -387,6 +387,13 @@ export function residentsSummary(view) {
 }
 
 /** What a viewer is not shown, said once: the operator's facts, and that a feed line's job folder is named by its last part. */
+/** Issue #1218: the Model login row's words. */
+export const RESIDENT_LOGIN_WORDS = Object.freeze({
+  notional: "included in the subscription: each call counted at list price against its day hold, never billed; past the hold it waits for midnight",
+  paid: "with paid extra usage on its connection: calls past what the subscription includes are billed, within its day hold",
+  none: "no subscription sign-in in this segment",
+});
+
 export const RESIDENTS_VIEWER_TEXT = "You see each resident's state, host, segments, heartbeat, restarts and spend, of its living page its state, its time and its questions' fixed words, and on its page the job lines its feed copy holds, a job's folder by its last part. Its entry and its own folders, the credentials it holds by name, its egress hosts, the reason codes behind its state and behind each segment's end, the words its living page holds, its audit rows, Pause, Resume and the answers to its questions are for operators.";
 
 export function residentsViewer(view) {
@@ -743,6 +750,8 @@ export function residentGets(view) {
     const m = modelsLine(r.models);
     const keys = operator ? html`keys by name: ${list(r.credentials).map((c, i) => html`${i ? ", " : null}<span class="code">${c}</span>`)}` : null;
     rows.push(getsRow("bolt", "Models", m.value, m.more === null && keys === null ? null : html`${m.more}${m.more !== null && keys !== null ? "; " : null}${keys}`));
+    // Issue #1218: what its running segment signs in with: a subscription (and whether its calls are billed) or not.
+    if (r.segment) rows.push(getsRow("key", "Model login", r.login ? html`${r.login.providers.map((p, i) => html`${i ? ", " : null}<span class="code">${p}</span>`)} subscription` : "an API key or a local model", r.login ? (r.login.notional ? RESIDENT_LOGIN_WORDS.notional : RESIDENT_LOGIN_WORDS.paid) : RESIDENT_LOGIN_WORDS.none));
   } else if (r.side === "writer") {
     rows.push(getsRow("key", "Forge", operator && r.forge?.profile ? html`<span class="code">${r.forge.profile}</span> on ${r.forge.host}` : `a write token on ${r.forge?.host ?? "its forge"}`, operator && r.forge?.profile ? "a renewable operator profile, by name" : "no model key"));
   }
