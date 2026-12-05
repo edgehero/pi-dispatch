@@ -44,7 +44,7 @@ const person = () => {
 };
 const RUNNING = async () => ({ running: true, state: "running", name: "fleet-chat" });
 
-async function service({ fleetChat = RUNNING, reads = {}, execute = async () => ({ applied: true }), readOnly = false, lifecycleFeed = null } = {}) {
+async function service({ fleetChat = RUNNING, reads = {}, execute = async () => ({ applied: true }), readOnly = false, lifecycleFeed = null, extra = {} } = {}) {
   const r = await client();
   const executed = [];
   const deps = {
@@ -56,6 +56,7 @@ async function service({ fleetChat = RUNNING, reads = {}, execute = async () => 
     fleet: { snapshot: async () => ({ active: [], held: { rows: [] } }) },
     readOnly: () => readOnly,
     ...(lifecycleFeed ? { lifecycleFeed } : {}),
+    ...extra,
   };
   const chat = makeChatService({ redis: r, fleetChat, deps, skill: () => "# operate", execute: async (...args) => (executed.push(args), execute(...args)) });
   return { chat, executed, r };
@@ -296,4 +297,41 @@ test("the rail's count: a kept answer's proposal raises the person's waiting car
   await r.zadd(`chat:convs:${who}`, String(Date.now() - CHAT_KEEP_MS - 1000), "cgone00000000000");
   assert.equal(await chat.waiting(who), 0, "one past the keeping time counts nothing");
   assert.equal(await chat.waiting("Not A Name"), null);
+});
+
+test("setting up from the chat: the starters and the models read, a starter's apply and a resident's add proposed and never done alone, an outside source or a person's field refused at the input (#1193)", { skip }, async () => {
+  const gallery = { builtins: [{ name: "dev-light", label: "Light dev help", summary: "Fixes what you label.", cap: { dayUsd: "10" }, typicalDayUsd: "4", roles: ["strong", "cheap"], where: ["repo", "folder"], readme: "# long", files: [], parts: [{ key: "fix", where: "repo", when: "an item gets `pi:fix`", flow: "fix", role: "strong", optional: false, forges: null, maxCostUsd: "3" }], residents: [] }], applied: [{ name: "docs", state: "applied" }] };
+  const { chat, executed } = await service({ extra: { starters: { galleryView: () => gallery }, heldModels: async () => ({ held: [{ provider: "openrouter", kind: "key" }], local: ["ollama/qwen3:8b"], suggested: { strong: ["openrouter/anthropic/claude-sonnet-5-5"], cheap: ["ollama/qwen3:8b"] }, mapped: { strong: null, cheap: null } }) } });
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "set me up for a small dev team" });
+  turns.push(t.turn);
+  await chat.watch?.(t.turn);
+  const starters = await chat.tool({ turn: t.turn, call: "s1", tool: "dispatch_starters", input: {} });
+  assert.equal(starters.ok, true);
+  assert.deepEqual(starters.value.starters[0].parts, [{ key: "fix", when: "an item gets `pi:fix`", flow: "fix", role: "strong", optional: false, forges: null }]);
+  assert.equal(starters.value.starters[0].readme, undefined, "no README in the chat's read");
+  assert.deepEqual(starters.value.applied, [{ name: "docs", state: "applied" }]);
+  const models = await chat.tool({ turn: t.turn, call: "s2", tool: "dispatch_models", input: {} });
+  assert.deepEqual(models.value.suggested.cheap, ["ollama/qwen3:8b"]);
+  const apply = await chat.tool({ turn: t.turn, call: "s3", tool: "dispatch_starter_apply", input: { starters: [{ name: "dev-light", leaveOut: ["comment"] }], forge: "github", repo: "acme/web" } });
+  assert.deepEqual(apply, { ok: true, value: { kind: "proposal", action: "starter-apply", body: { starters: [{ name: "dev-light", leaveOut: ["comment"] }], forge: "github", repo: "acme/web" }, why: "this action needs the person's confirm" } });
+  const add = await chat.tool({ turn: t.turn, call: "s4", tool: "dispatch_resident_add", input: { name: "dev-light-board", purpose: "a board", command: "/desk board", starter: "dev-light", models: ["ollama/qwen3:8b"], dayHoldUsd: "0.10" } });
+  assert.equal(add.value.kind, "proposal");
+  assert.equal(add.value.action, "resident-add");
+  assert.match((await chat.tool({ turn: t.turn, call: "s5", tool: "dispatch_starter_apply", input: { starters: [{ name: "x" }], source: "folder:/etc" } })).error, /source is not one of this tool's inputs/);
+  assert.match((await chat.tool({ turn: t.turn, call: "s6", tool: "dispatch_resident_add", input: { name: "x1", purpose: "p", command: "/desk b", models: ["a/b"], dayHoldUsd: "1", image: "evil@sha256:0" } })).error, /image is not one of this tool's inputs/);
+  assert.match((await chat.tool({ turn: t.turn, call: "s7", tool: "dispatch_starter_apply", input: { starters: [{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }, { name: "e" }] } })).error, /starters is a list of at most 4/);
+  assert.equal(executed.length, 0, "nothing done alone");
+});
+
+test("a setup tool's input: lists and objects within their bounds, each item held to its own schema (#1193)", () => {
+  const apply = CHAT_TOOLS.find((t) => t.name === "dispatch_starter_apply").input;
+  assert.equal(inputRefusal(apply, { starters: [{ name: "dev-light", include: ["docs-impact"], capUsd: "5" }], folder: "/srv/web" }), null);
+  assert.match(inputRefusal(apply, { starters: "dev-light" }), /starters is a list/);
+  assert.match(inputRefusal(apply, { starters: [{ name: "a", extra: 1 }] }), /extra is not one of this tool's inputs/);
+  assert.match(inputRefusal(apply, { starters: [{}] }), /name is required/);
+  assert.match(inputRefusal(apply, { starters: [{ name: "a", leaveOut: Array.from({ length: 17 }, (_, i) => `p${i}`) }] }), /leaveOut is a list of at most 16/);
+  assert.match(inputRefusal(apply, { starters: [{ name: "a".repeat(513) }] }), /name is text of at most 512 characters/);
+  const deep = { type: "object", properties: { a: { type: "object", properties: { b: { type: "object", properties: { c: { type: "object", properties: { d: { type: "object", properties: {} } } } } } } } } };
+  assert.match(inputRefusal(deep, { a: { b: { c: { d: {} } } } }), /four levels deep/);
 });

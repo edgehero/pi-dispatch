@@ -133,6 +133,28 @@ it. On a window narrower than 1200 px the dock waits as the small button until y
 | A conversation not read | *This conversation could not be read*, and the box waits. | Reload. |
 | Not your conversation | *Not a conversation of yours*; the box starts a new one. | Pick one of yours on the left. |
 
+## Setting up with it
+
+Switch it on from Setup (the model you choose, at most $2 a day), then ask it to set you up. It asks three things, one
+at a time: what the deployment is for, where the work lives (a repository on a forge, a folder on this computer, or
+both), and which of your models should do the strong work and which the cheap work. Then it proposes the
+[starters](starters.md) that fit as one card, which opens the console's own preview of `starter-apply` in your session.
+
+Its setup tools:
+
+| Tool | What it does |
+|---|---|
+| `dispatch_starters` | Reads the starters this release ships (what each does, its cap, its roles, where it works, its parts and desk) and those applied here. |
+| `dispatch_models` | Reads the models you hold on the console's host (keys, ChatGPT or Claude sign-ins, local models), each role's suggested models in order, and the roles mapped now. |
+| `dispatch_starter_apply` | Proposes one to four built-in starters for a repository, a folder or both, each with parts left out or added and a lower cap. |
+| `dispatch_starter_undo` | Proposes undoing applied starters. |
+| `dispatch_resident_add`, `_edit`, `_delete` | Propose a resident's entry, a change to its purpose, models or day hold, or its removal. |
+
+Every one of these waits for your confirm. A role a starter runs on must be mapped first: the chat tells you which and
+links the Models page, where you map it yourself. It never proposes a starter from a folder or a repository, a
+resident's image, egress, secrets, forge, folder, worker or venue, or a change to its own entry: those are yours, on
+their own pages.
+
 ## The job image
 
 The fleet chat needs a job image that declares the capability `fleetChat` ([job image](job-image.md)). The image's
