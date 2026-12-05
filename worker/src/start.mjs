@@ -2470,7 +2470,8 @@ export async function startWorker(
 	mergeReview = makeMergeReview({
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
-		stopped: () => config.mergeGate === false,
+		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
+		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		enqueueStep: (step, subject) => enqueueMergeGateJob(runtimeQueue, step, subject, { jobId: mergeGateJobId(subject.runId, step) }),
 		mint: async (repo) => {
 			const auth = await ensureAuth("github");
@@ -2495,7 +2496,8 @@ export async function startWorker(
 		enqueue: (step, subject, { delayMs }) => enqueueMergeGateJob(runtimeQueue, step, subject, { delayMs, jobId: mergeGateJobId(subject.runId, step) }),
 		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: mergeReviewJobId(reference.subject.runId, reference.head) }),
 		selfId: () => forges.github?.auth?.selfId ?? null,
-		stopped: () => config.mergeGate === false,
+		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
+		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		// The merge identity's request for one repository, or null where it cannot merge: no identity set up, or jobs that do
 		// not run as a GitHub App (a person's token opened the pull request, so an approval would be one person's on their
 		// own work). A mint the App refused (not installed there) is null too; any other failure retries the step.

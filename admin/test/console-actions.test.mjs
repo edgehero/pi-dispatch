@@ -351,6 +351,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "starter-apply": "starter-apply", "starter-undo": "starter-undo",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
+    "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -433,6 +434,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
+    "merge-gate-stop": [], "merge-gate-resume": [],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -444,7 +446,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 85 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 87 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -524,6 +526,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
     ["merge-grant-on", { plan: { row: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "trigger row 1's merge grant now merges; no run was started"],
     ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
+    ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
+    ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     ["run-enqueue", { reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Start run for up to $2.00", "Queued the local run"],
     ["standing-answer-add", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt standing answer", "Adopted the standing answer"],
     ["answer-draft-drop", {}, twice("Write your own answer on the run page. Dropping a draft never changes the parked question."), null, "Drop draft", "Dropped the draft; the question still waits for you"],
@@ -6242,6 +6246,46 @@ for (const [name, body, field] of [
   });
 }
 
+test("issue #1228: anyone stops all merging through the real pipeline, a person alone resumes it, each audited, and a Valkey that does not answer changes nothing", async () => {
+  const { paths } = deployment();
+  let stop = null;
+  let down = false;
+  const mergeGate = {
+    stopOf: async () => (down ? { unreadable: "error" } : { row: stop }),
+    setStop: async (by, at) => (down ? { unreadable: "error" } : ((stop = { by, at }), { ok: true })),
+    clearStop: async () => (down ? { unreadable: "error" } : ((stop = null), { ok: true })),
+  };
+  const c = await start({ paths, a: { mergeGate } });
+  assert.equal((await c.act("merge-gate-stop", {}, await c.cookieFor(VIEW_TOKEN))).status, 403, "a viewer cannot stop");
+  const agentStop = await c.act("merge-gate-stop", {}, await c.cookieFor(AGENT_TOKEN));
+  assert.equal(agentStop.status, 200, `an agent may stop: ${agentStop.text}`);
+  const p = await c.act("merge-gate-stop", {});
+  assert.equal(p.status, 200, p.text);
+  assert.equal(stop, null, "the preview writes nothing");
+  assert.match(p.json().summary[0], /on every worker, the merge gate merges nothing/);
+  assert.doesNotMatch(p.json().html, /->|\u2192/);
+  const done = await c.both("merge-gate-stop", {});
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.equal(lastWrite(c).kind, "merge-gate-stop");
+  assert.equal(stop.by, "alice", "who stopped it, as the session names them");
+  assert.equal((await c.act("merge-gate-stop", {})).json().unchanged, true, "already stopped: nothing to confirm");
+  assert.equal((await c.act("merge-gate-resume", {}, await c.cookieFor(AGENT_TOKEN))).status, 403, "only a person resumes");
+  const back = await c.both("merge-gate-resume", {});
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.equal(lastWrite(c).kind, "merge-gate-resume");
+  assert.equal(stop, null);
+  // A resume previewed before someone stops again clears nothing: it names the stop it read.
+  await c.both("merge-gate-stop", {});
+  const stale = await c.act("merge-gate-resume", {});
+  stop = { by: "someone-else", at: Date.now() + 1000 };
+  const late = await c.confirm("merge-gate-resume", stale.json().ticket);
+  assert.notEqual(late.status, 200, late.text);
+  assert.equal(stop.by, "someone-else", "the newer stop holds");
+  down = true;
+  const unread = await c.act("merge-gate-stop", {});
+  assert.equal(unread.status, 503, "a stop that cannot be read is not previewed as not stopped");
+});
+
 test("issue #834: a person turns a merge grant's shadow off and back through the real pipeline, audited, with its Undo; nobody else can", async () => {
   const { paths } = deployment();
   const grant = { mode: "shadow", paths: ["docs/**"], maxFiles: 10, maxLines: 300 };
@@ -7477,6 +7521,13 @@ test("a kept page's ask: the preview names the page first and keeps it on the ti
   assert.equal(setup.status, 403, setup.text);
   assert.equal(setup.json().error, PAGE_ASK_SETUP_REFUSAL);
   assert.ok(PAGE_ASKABLE_ACTIONS.length > 40 && PAGE_ASKABLE_ACTIONS.every((n) => !n.startsWith("setup-")) && PAGE_ASKABLE_ACTIONS.includes("rerun") && PAGE_ASKABLE_ACTIONS.includes("question-answer"));
+  // Issues #834 and #1228: a merge grant's mode and resuming merging are asked from the console's own pages alone,
+  // refused here on the server whatever the browser list says.
+  for (const [name, body] of [["merge-gate-resume", {}], ["merge-grant-on", { index: 0, pageDigest: "a".repeat(64) }], ["merge-grant-shadow", { index: 0, pageDigest: "a".repeat(64) }]]) {
+    const r = await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: asked });
+    assert.equal(r.status, 403, `${name}: ${r.text}`);
+    assert.match(r.json().error, /a kept page cannot ask for this action/);
+  }
   // An agent token opens no kept page, so no page of its can ask; refused before the action's own preview.
   const agent = await c.cookieFor(AGENT_TOKEN);
   const byAgent = await c.post("/api/act/setting-set/preview", { key: "maxTurns", value: "43" }, { cookie: agent, [ASKED_BY_HEADER]: asked });

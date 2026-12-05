@@ -4822,7 +4822,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   three wires through the forge title, the five badges on their loops and the mention pair; with the title
   rule removed it reports the long name on the climbing mention wire; with the reading rule removed it
   reports labels beside other edges on five of its pages; after the fix, nothing. The
-  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
+  LLM-callable tools are the **reads** `dispatch_status`, `dispatch_runs`, `dispatch_costs`, `dispatch_triggers`, `dispatch_pauses`, `dispatch_limits`, `dispatch_waits`, `dispatch_projects`, `dispatch_secrets`, `dispatch_connections`, `dispatch_allocations`, `dispatch_capacity`, `dispatch_failed`, `dispatch_waiting`, `dispatch_hosts`, `dispatch_setup`, `dispatch_models`; and the **writes** `dispatch_pause`, `dispatch_resume`, `dispatch_resident_pause`, `dispatch_resident_resume` (issue #1136), `dispatch_resident_restart` (issue #1191), `dispatch_artifact_pin`, `dispatch_artifact_unpin` (issue #1192), `dispatch_merge_stop` (issue #1228), `dispatch_run`, `dispatch_set`, `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_fire`, `dispatch_trigger_delete`, `dispatch_pause_add`, `dispatch_pause_edit`, `dispatch_pause_delete`, `dispatch_limit_add`, `dispatch_limit_edit`, `dispatch_limit_delete`, `dispatch_wait_cancel`, `dispatch_project_add`, `dispatch_project_edit`, `dispatch_project_delete`, `dispatch_envelope_set`, `dispatch_priorities_set`, `dispatch_cancel`, `dispatch_retry_failed`, `dispatch_remove_failed`, `dispatch_rerun`, `dispatch_allocation_revert`.
   **This list is the pin**, compared both ways with registrations in `admin/test/wiring.test.mjs`.
   The shared `ACTIONS` table declares unattended, confirm or person for every action, with a reason and tool
   mapping. `action-policy.mjs` judges the normalized transition; HTTP and pi adapters use the same judgment.
@@ -8540,6 +8540,13 @@ decision model is still refused under a cap as `unboundable`.
   asking again; the store never replaces a merged decision, so a look that raced the merge cannot overwrite it; and
   an approval the merge did not follow is dismissed, so no pull request keeps the one approving review its branch
   requires for anyone with write access to use.
+- **The pin, the stop, doctor (#1228).** The pin is the branch's tip read when the run's record is written, after its
+  container exited: what the run pushed, read from GitHub, never from the job's workspace (gone by then, and the
+  agent's). The stop is a Valkey key every worker reads, so it needs no restart and no file edit; it fails closed, since
+  a stop that cannot be read merges nothing. Stopping is unattended because it only prevents harm; resuming is a
+  person's. Doctor's reads are bounded and read only, so a doctor run never waits long on GitHub or writes there.
+  Rejected: the job reporting what it pushed (the agent's word); a stop inside the triggers file (a file edit and a
+  reload to stop an emergency).
 - **Merge mode needs App jobs.** With `gh` or a personal token, the pull request is a person's, and the merge
   identity's approval would stand in for a second person's approval: the run is left `merge-identity-missing`.
 - **The review is a job, the verdict a file.** When the grant names `review` and every condition before it held, the
@@ -23172,6 +23179,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1228) | **`DES-DELEGATED-MERGE` AMENDED**: the pin at the run's push, the stop every worker reads, doctor's bounded reads; rejected: the job's own report of its push, a stop in the triggers file. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_merge_stop`. |
 | 2026-12-05 (#1226's read) | **`DES-DISPATCHER-WORKFLOWS` AMENDED**: a step job's id carries its attempt, which a resume raises; a hold is given back only on proof that no container ran, a decision's too. |
 | 2026-12-05 (#1219, what a real worker found) | **`DES-DISPATCHER-WORKFLOWS` AMENDED**: the reconcile also runs every five minutes, stops a workflow whose step job failed or finished for a person and queues one whose job is missing; a step takes no role map. |
 | 2026-12-05 (#789) | **NEW `DES-DISPATCHER-WORKFLOWS`**: a workflow dispatcher's host side, its record and phases, start and wake, a step's pickup, hold, job folder and collect, and the boot's reconcile. **`DES-DISPATCHER-LLM-ENGINE` AMENDED**, a pointer: the step is its first build in one respect only, still with no transcript between steps. **UNCHANGED, checked**: `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE` (the shadow engine takes only shadow dispatchers now), `DES-OPERATOR-CONSOLE` (no new route). |

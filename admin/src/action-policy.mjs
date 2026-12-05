@@ -72,6 +72,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "fleet-chat-declare": rule("person", "Switching the fleet chat on is a person's choice, on Setup."),
   "trigger-environment-edit": rule("person", "A person writes these fields here; no tool reaches this action."),
   // Issue #834: whether a merge grant merges is a person's, on the trigger's page; the grant itself is written by hand.
+  // Issue #1228: the stop every worker reads. Stopping only prevents harm, so it is unattended, as the fleet pause is;
+  // resuming lets every merge-mode grant merge again, a person's alone.
+  "merge-gate-stop": rule("unattended", "A stop prevents every merge and spends nothing.", "dispatch_merge_stop"),
+  "merge-gate-resume": rule("person", "Resuming lets every merge-mode grant merge again; only a person resumes."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),

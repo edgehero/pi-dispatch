@@ -808,6 +808,17 @@ function registerTools(pi: ExtensionAPI): void {
     parameters: Type.Object({ pin: Type.String() }),
   });
 
+  // Issue #1228: the stop every worker reads, through the console's `merge-gate-stop`: the same preview, policy and
+  // audited write as the console's. Stopping only prevents harm, so it is unattended; resuming is a person's alone.
+  registerTool({
+    name: "dispatch_merge_stop",
+    label: "pi-dispatch merge stop",
+    description:
+      "Stops all merging under merge grants, on every worker: from its next look the merge gate merges nothing and asks for no review, and a look under way reads the stop again right before its merge. Spends nothing. Only a person resumes merging, from the console.",
+    executionMode: "sequential",
+    parameters: Type.Object({}),
+  });
+
   registerTool({
     name: "dispatch_run",
     label: "pi-dispatch run",

@@ -95,6 +95,7 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 | `slot:*` | Fleet-wide slots: a scoped-limits row's `concurrent`, and a model endpoint's slots |
 | `watch:*` | Watch rules' findings, boards, fingerprints and daily counts |
 | `dispatcher:*` | Each dispatcher's journal of decisions (30 days), its UTC-day counts and holds (8 days), its open events and its pause; a workflow dispatcher's workflows, their checkpoints, open sets, recent index and the fleet's wake schedule under `dispatcher:wf:*` (kept while a workflow is open, 15 days after it ends) |
+| `merge-gate:*` | The merge gate's decisions per run and per trigger and each review's verdict (35 days), and the stop every worker reads (no expiry: lose it and merging resumes) |
 | `answerer:*` | Answer drafts for parked questions |
 | `touch:*`, `zero-touch:*` | Interventions for the zero-touch report, the grouped questions and the fixes |
 | `alloc:*` | The priorities plan in force, its lock, its log and the envelope it expects |

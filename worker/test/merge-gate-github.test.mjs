@@ -46,6 +46,8 @@ test("it approves nothing where the pull request moved, closed, became a draft, 
 		[{}, { state: "open", merged: false, draft: true, head: { sha: HEAD } }, "draft"],
 		[{ stopped: () => true }, undefined, "stop-switch"],
 		[{ stopped: () => undefined }, undefined, "stop-switch"],
+		[{ stopped: async () => { throw new Error("Valkey down"); } }, undefined, "stop-switch"],
+		[{ stopped: async () => true }, undefined, "stop-switch"],
 	]) {
 		const gh = github(pr ? { pr } : {});
 		assert.deepEqual(await ask(gh, over), { merged: false, reason }, reason);

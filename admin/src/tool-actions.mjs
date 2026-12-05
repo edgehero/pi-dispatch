@@ -33,6 +33,7 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_resident_add: "resident-add", dispatch_resident_edit: "resident-edit", dispatch_resident_delete: "resident-delete",
   dispatch_starter_apply: "starter-apply", dispatch_starter_undo: "starter-undo",
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
+  dispatch_merge_stop: "merge-gate-stop",
 });
 
 /**

@@ -80,7 +80,9 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		if (ref === null) return { result: policy("merge-review-invalid") };
 		// Already settled (its deadline passed while it waited for a slot, or a resolved job picked up again): nothing to buy.
 		if (await store.reviewOf(ref.subject.runId) !== null) return { result: policy("merge-review-not-needed") };
-		if (stopped()) {
+		let stop;
+		try { stop = await stopped(); } catch { stop = true; }
+		if (stop !== false) {
 			await missing(ref, "stopped");
 			return { result: policy("merge-review-not-needed") };
 		}

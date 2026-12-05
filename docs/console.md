@@ -3136,6 +3136,11 @@ turning shadow off says what the worker will then do, and that doctor on each wo
 identity. The switch reaches each host whose worker reads this triggers file. A viewer sees no button, and a page a job
 wrote cannot ask for either. Every other field of a grant is edited by hand.
 
+The same card shows the stop that reaches every worker (issue #1228): **Stop all merging** (`merge-gate-stop`, which an
+operator or an agent token may take: it only prevents harm and spends nothing) and, while merging is stopped, a banner
+naming who stopped it and when, with **Resume merging** (`merge-gate-resume`, a person's alone). A stop Valkey did not
+answer is said as not known. Both go through the usual preview, Confirm and audit-before-write pipeline.
+
 A workflow dispatcher's page (#789) draws how its steps run (its model, cap, waits and limits), its last 50
 workflows, each with its phase, step, next wake and spend, and, with `?wf=`, that workflow's steps (when each ended,
 what it said, why it stopped, what it cost), its totals against its limits and its checkpoint's size and the step that
