@@ -29,6 +29,8 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_wait_cancel: "cancel-held", dispatch_cancel: "cancel-active", dispatch_retry_failed: "retry-failed", dispatch_remove_failed: "remove-failed",
   dispatch_rerun: "rerun", dispatch_pause: "fleet-pause", dispatch_resume: "fleet-resume", dispatch_run: "run-enqueue",
   dispatch_resident_pause: "resident-pause", dispatch_resident_resume: "resident-resume", dispatch_resident_restart: "resident-restart",
+  // Issue #1193: the fleet chat's proposals of a resident's entry (CHAT_ONLY_TOOLS, chat-service.mjs): never a pi tool.
+  dispatch_resident_add: "resident-add", dispatch_resident_edit: "resident-edit", dispatch_resident_delete: "resident-delete",
   dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
 });
 

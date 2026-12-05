@@ -4498,6 +4498,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `run.mergeGrant.mode` of that trigger and nothing else of it, through `writeTriggers` against the bytes the preview
   read, the Confirm showing the file's diff and the audit row its digests; a trigger with no grant is refused, so a
   grant is never created here, and one switched since the preview writes nothing. Each is the other's Undo.
+- **A resident's entry (2026-12-05, #1193)**: four new actions, `resident-add`, `resident-edit`, `resident-delete`
+  (marked confirm, each with its tool for the fleet chat's card) and `fleet-chat-declare` (a person's alone, on Setup),
+  each a preview of the `residents` block as it will be, a ticket and an Undo (the inverse write). The console fills the
+  fields a form leaves out (the image by the digest the console host's worker published, `imageRepoDigests`; that
+  worker; venue `local`; a folder beside the deployment folder, made 0700 at the confirm; the models' provider hosts as
+  egress). A preview the fleet chat asked for may set no person-only field at any depth or spelling and only a desk's
+  command, and none touches the fleet chat's own entry; a kept page asks for none of the four (`PAGE_ASKABLE_ACTIONS`).
+  Acceptance: an add, an edit guarded by the entry's digest, a delete and the switch each confirm and undo; a name taken,
+  an entry changed since, and an agent's switch are refused.
 - **AMENDED 2026-12-04 (#1097), a dispatcher's pause and resume.** `dispatcher-pause` and `dispatcher-resume`, a
   person's alone (policy person: an agent token is refused), field `id`, neither paid. A pause stores
   `dispatcher:pause:<id>` (`INT-DISPATCHER-STATE`): a new event its watch rules admit is journaled as paused and a
@@ -11079,7 +11088,9 @@ instead of drifting.
   person confirms, the console's own preview waits for the signed-in person's Confirm in their own session; a
   person-only action it describes and links to; its model login is API keys or a ChatGPT or Claude subscription
   sign-in; operators only; it acts only while a person is in the chat; one per deployment, on the console's host;
-  residents pause, resume and restart only; the fleet switch stops it.
+  residents pause, resume and restart only (AMENDED 2026-12-05, #1193, the owner's 5 Dec decision: it may also PROPOSE
+  adding, changing or deleting a resident's entry, as a card the person confirms, never its own entry and never a field
+  that widens what a resident reaches or runs); the fleet switch stops it.
 - **What it never does**: confirm a write that needs a person's confirm; read or write a secret's value or a resolver,
   or read a provider key; answer a parked question or a resident's question in a person's name; raise a cap or the
   envelope; comment, push or merge on a forge (`CONST-MERGE-NEVER-AUTOMATIC`); hold a console token, a forge token or a
@@ -11106,6 +11117,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, resident entries) | **`REQ-FLEET-CHAT` AMENDED**: it may propose adding, changing or deleting a resident's entry, never its own and never a widening field (the owner's 5 Dec decision, reversing 4 Dec's "no entry writes"). **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "A resident's entry": four actions, the defaults, the chat's sweep, kept pages excluded. **Code evidence**: admin/src/resident-plans.mjs -> createResidentEntryActions, residentProposalRefusal, defaultImageOf, providerHostsOf; admin/src/console/actions.mjs -> residentEntryActions, PAGE_ASKABLE_ACTIONS; admin/src/action-policy.mjs; admin/src/tool-actions.mjs. |
 | 2026-12-05 (#1218) | **`REQ-FLEET-CHAT` AMENDED**, its subscription sign-in LANDED and widened to every model-side resident, with three new states. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "Residents": a resident on a subscription admitted, leased and renewed as a job is, waiting rather than refused on a quota, never claiming a trial, its day hold the allowance in no dollar window when notional. **Code evidence**: worker/src/resident-supervisor.mjs -> checkSubscription, leaseSubscription; worker/src/resident-credentials.mjs -> prepareModel, armModel; worker/src/resident-container.mjs -> residentEnv (subscriptions, allowanceMicros); worker/src/resident-segments.mjs -> open (notional); worker/src/subscription-runtime.mjs -> prepare (trial); image/runner/src/resident.mjs; image/runner/src/loader.mjs -> buildResidentResourceLoader (adapterRoots). |
 | 2026-12-05 (#1193, role candidates) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Interchangeable models": role candidates filled per host by what it holds, one paid class per job beside free models, never a paid fallback on an exhausted subscription; `model-role-unheld`; version 17. **Code evidence**: worker/src/model-roles.mjs; worker/src/role-holds.mjs. |
 | 2026-12-05 (#1220) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (e): the console's static files are kept by the browser and asked for again with their ETag (`no-cache`, a 304 to a copy that matches) in place of `no-store`; every other header and every other route is unchanged. **Code evidence**: admin/src/console/static-assets.mjs; admin/test/console-server.test.mjs. |

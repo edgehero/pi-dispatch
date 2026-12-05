@@ -348,8 +348,9 @@ export function wideningFieldRefusal(params, tool) {
   const privateAt = privatePath(params);
   if (privateAt !== null) return `${tool} cannot set run.privateEndpoints (sent as ${privateAt}): which private endpoints a trigger's jobs may reach is set by hand in the reviewed triggers file, never by a tool`;
   // Issue #1136: the residents block, its own spelling or a near miss the loader refuses (`isResidentsNearMiss`), at any
-  // depth. No console form, tool or worker path writes it; every writer carries it through by value, so the one way a
-  // resident is created or widened is a person's edit of the reviewed file.
+  // depth, in a trigger tool's input. Every writer here carries it through by value. Since issue #1193 a resident's entry
+  // is written by its own actions alone (resident-plans.mjs: a person's Confirm, the fleet chat's card at most), never
+  // through a trigger's or a setting's tool.
   const residentSeen = new Set();
   const residentPath = (value, path = "") => {
     if (!value || typeof value !== "object" || residentSeen.has(value)) return null;

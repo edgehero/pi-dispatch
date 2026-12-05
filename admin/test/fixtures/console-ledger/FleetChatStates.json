@@ -1,7 +1,7 @@
 {
   "card": "FleetChatStates",
   "pr": 1191,
-  "words": "32ac9dad5f02c75bbe045bd4b1d41e19492263730d78035398034a37919cae73",
+  "words": "1f8adc9a0c1878af9efe6db12d243fcbda65e722db9ef6198effb52e98b2fa5e",
   "elements": [
     {"el":"The fleet chat as a resident with the console side, its states, what it never does, and who may chat.","kind":"readme","status":"new","panel":"p-chat-resident","source":"admin/src/console/panels/chat.mjs#chatResident","holds":"run as the resident","golden":["panels/chat.operator"],"shows":"An AI SDK HarnessAgent with pi under it, run as the resident"},
     {"el":"**As a resident.** Its chip as on Overview's Residents card and the Residents tab, then one line each: what it runs on, the console side, what it never holds, its models and day hold, what it reaches, who holds it, and where conversations are kept.","kind":"readme","status":"new","panel":"p-chat-resident","source":"admin/src/console/panels/chat.mjs#chatResident","holds":"ui.chip","golden":["panels/chat.operator"],"shows":"Running","reason":"Its state, resident, host, model and day hold; what it never holds and reaches are docs/fleet-chat.md's."},

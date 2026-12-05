@@ -2904,6 +2904,8 @@ export async function startWorker(
 		consumers: (facts) => worker?.consumerSupervisor?.snapshot(facts.startedAt) ?? "",
 		image: config.jobImage,
 		imageDigest: bootImage.imageDigest ?? "",
+		// Issue #1193: what a resident's entry can pin this host's job image by, for the console to fill in.
+		imageRepoDigests: Array.isArray(bootImage.repoDigests) && bootImage.repoDigests.length > 0 ? JSON.stringify(bootImage.repoDigests) : "",
 		piVersion: bootImage.piVersion ?? "",
 		// A thunk, because the spec says this row carries the LIVE slot count and the overlay can lower it
 		// mid-run through `dispatch_set`. A literal here would publish the boot value forever.

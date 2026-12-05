@@ -1,7 +1,7 @@
 {
   "card": "FleetChatConfirm",
   "pr": 1191,
-  "words": "b4295ba5a47c5c35cc7bee9e9e0fc207514362aa2e89b154f6b25715f97cae9f",
+  "words": "f20c0d1e3931b68ba53a0ef987b1b0e19eee441655225fc01179ffc79644a3d1",
   "elements": [
     {"el":"What the fleet chat may do alone, what waits for a person, and what only a person may do: the console's marks (#766), unchanged.","kind":"readme","status":"new","source":"admin/src/chat-service.mjs#makeChatService","holds":"ACTION_AGENT_POLICIES"},
     {"el":"**The approval, in the chat.** The same paid preview as Resume on labeler's own page, inline in the conversation, with one line on top: asked by the fleet chat, for your message at 15:35. Confirm resumes labeler; Cancel sends nothing. The ticket is the person's, in their session; the fleet chat never holds it.","kind":"readme","status":"new","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"window.piDispatchAsk","golden":["panels/chat-ask-preview.operator"],"shows":"Resume resident labeler","reason":"The preview opens after the card, at Review and confirm; its first line names the conversation, not the message's time."},

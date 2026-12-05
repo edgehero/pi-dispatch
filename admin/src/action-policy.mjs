@@ -57,6 +57,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "run-enqueue": rule("unattended", "Every local start passes the current process's six admission limits.", "dispatch_run"),
   "pause-windows": rule("person", "Replacing the whole list can release a person's pauses."),
   "model-role-edit": rule("person", "A person reviews role mappings and fallback changes; tools cannot adopt a model."),
+  // Issue #1193 (the owner's 5 Dec decision): a resident's entry is written by a person's Confirm. The fleet chat may
+  // propose an add, an edit or a delete as a card (never its own entry, never a person-only field); switching the fleet
+  // chat on is setup's, a person's alone.
+  "resident-add": rule("confirm", "A new resident starts on its worker's next tick and may spend from its day hold.", "dispatch_resident_add"),
+  "resident-edit": rule("confirm", "A changed entry restarts the resident in a new segment that may spend.", "dispatch_resident_edit"),
+  "resident-delete": rule("confirm", "Deleting stops the resident on its worker's next tick.", "dispatch_resident_delete"),
+  "fleet-chat-declare": rule("person", "Switching the fleet chat on is a person's choice, on Setup."),
   "trigger-environment-edit": rule("person", "A person writes these fields here; no tool reaches this action."),
   // Issue #834: whether a merge grant merges is a person's, on the trigger's page; the grant itself is written by hand.
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),

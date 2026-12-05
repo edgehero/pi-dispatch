@@ -7738,6 +7738,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 
 ## INT-RESIDENTS-BLOCK
 
+- **Written by the console too (AMENDED 2026-12-05, #1193)**: a person's confirmed `resident-add`, `resident-edit`,
+  `resident-delete` or `fleet-chat-declare` writes the block through the triggers file's own writer and lock, validated
+  by this loader before the write; every other writer still carries it through by value.
 - **Status**: **LANDED** (2026-11-29, issue #1136, and 2026-11-30 for the spend and credentials build). The
   `residents` block of `triggers.json` (`REQ-RESIDENT-SERVICES`). LANDED 2026-11-29: the loader validates the WHOLE
   schema below, credentials included, so the spend build needed no further file version, and every refusal before a
@@ -13133,6 +13136,10 @@ workers as unknown. No run-record or job-data version changes.
 
 ## INT-HOST-REGISTRY-CONTRACT
 
+- **`imageRepoDigests` (AMENDED 2026-12-05, #1193)**: the boot image's registry digests as JSON (at most 4
+  `repo@sha256:<64 hex>`, read off the same `docker image inspect` the preflight runs, its fifth field
+  `{{json .RepoDigests}}`), "" for none; read back as `[]` for anything else. The console fills a resident's `image`
+  with the console host's first, the project's release first.
 **AMENDED 2026-12-01 (#1155, the image's tokens and the credentialed providers).** Two optional fields, each JSON of a
 sorted list of names, each once, at most `HOST_NAMES_MAX` (256): `imageCaps`, the capability tokens of the default
 venue's job image as its preflight last read them, each of the token grammar `[A-Za-z][A-Za-z0-9]{0,63}` (a label entry
@@ -18476,6 +18483,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, resident entries) | **`INT-RESIDENTS-BLOCK` AMENDED**: the console's four actions write the block, validated before the write. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the row's `imageRepoDigests`. **Code evidence**: worker/src/image-preflight.mjs -> repoDigestsOf; worker/src/host-registry.mjs -> parseRepoDigests; worker/src/start.mjs -> the beat's imageRepoDigests; admin/src/read-model.mjs. |
 | 2026-12-05 (#1218) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a subscription session's env (tokens, `PI_SUBSCRIPTION_AUTH`, renewal, the allowance) and mounts (its drop, the adapter's own folder), the runner reading both variables in resident mode, the allowance ending the segment as its hold spent, the capability `residentSubscription`. **Code evidence**: worker/src/resident-container.mjs; worker/src/env-allowlist.mjs -> subscriptionAuthValue; image/runner/src/resident.mjs; image/runner/test/fixtures/resident-subscription-smoke.mjs; image/verify-image.sh. |
 | 2026-12-05 (#1193, role candidates) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 17, a model role listing `candidates`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the record's `reason` enum gains `model-role-unheld`. **Code evidence**: worker/src/triggers.mjs; worker/src/reason-catalog.mjs. |
 | 2026-12-05 (#1221) | **`INT-CONSOLE-CHAT-API` AMENDED**: `GET /api/chat/state` answers `{ state, waiting }` and `POST /api/chat/note` `{ ok: true, waiting }`; the new key `chat:waiting:<person>`; the dock's rail draws the count (its element, words and `aria-describedby`), nothing at zero, for an unread count or on a read-only console, and the bundle keeps it current. **Code evidence**: admin/src/console/chat-api.mjs; admin/src/chat-service.mjs; admin/src/console/chat-dock.mjs; admin/src/console/chat-client.mjs; .github/scripts/console-chat-browser.mjs. |

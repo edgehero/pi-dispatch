@@ -90,6 +90,18 @@ export async function heldProviders(providers, check) {
 }
 
 /** A peer's name list read back: an array, or null for unknown (no field, "", not JSON, too long, or any name off the grammar). */
+/** A row's `imageRepoDigests` read back (issue #1193): at most 4 `repo@sha256:<64 hex>`, [] for anything else. */
+export function parseRepoDigests(raw) {
+	if (typeof raw !== "string" || raw === "" || raw.length > 4 * 330) return [];
+	let list;
+	try {
+		list = JSON.parse(raw);
+	} catch {
+		return [];
+	}
+	return Array.isArray(list) ? [...new Set(list.filter((d) => typeof d === "string" && /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}$/.test(d)))].slice(0, 4) : [];
+}
+
 export function parseHostNames(raw, kind) {
 	if (typeof raw !== "string" || raw === "" || raw.length > HOST_NAMES_MAX * 66 + 2) return null;
 	let list;
@@ -454,6 +466,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// Issue #1155: through the allowlist, null where the row says nothing (a worker from before the fields included).
 				imageCaps: parseHostNames(row.imageCaps, "capability"),
 				credProviders: parseHostNames(row.credProviders, "provider"),
+				// Issue #1193: what a resident's entry can pin this host's job image by, [] for none or a worker before it.
+				imageRepoDigests: parseRepoDigests(row.imageRepoDigests),
 				// Derived rather than stored, so the panel can say "stale 2m" about a row that still lives.
 				// A row whose clock is AHEAD of ours reads as 0 rather than negative: the difference is the
 				// skew between two machines, which is its own signal and not this field's to report (`skewMs` is).

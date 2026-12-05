@@ -120,8 +120,15 @@ when an entry lists more than four models or has `pages` ([triggers](triggers.md
   `<forge>:<owner>/<name>`, and local folders (a job in that folder or below it). A forge trigger has no id, so follow
   its jobs by their repository. Without `reads` the copy stays empty.
 - `exchange` joins two residents of one worker: each names the other, with `out` and `in` swapped.
-- Only a person widens an entry, by editing the file. No console form, tool or worker writes the block, and every
-  writer of the file keeps it as it is. A changed entry restarts the resident from the new entry at once.
+- Only a person widens an entry: by editing the file, or since #1193 by a confirmed console action (`resident-add`,
+  `resident-edit`, `resident-delete`, and `fleet-chat-declare` on Setup), each with a preview of the `residents` block
+  as it will be and an Undo. The console fills the fields a form leaves out: the image by the digest the console host's
+  worker published for its job image, that worker, venue `local`, a folder beside the deployment folder (never inside
+  it), and the listed models' provider hosts as `egress`. The fleet chat may only propose an add, an edit or a delete,
+  as a card you confirm in your own session; it sets no image, egress, secrets, forge credential, folder, worker,
+  venue, console flag, exchange, private endpoints or file secrets, gives only a starter's `/desk <skill>` command, and
+  never changes its own entry. A kept page never asks for any of these. No tool or worker writes the block otherwise,
+  and every other writer of the file keeps it as it is. A changed entry restarts the resident from the new entry at once.
 
 ## The model side: keys and a day hold
 

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { request } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -49,6 +49,7 @@ import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
 import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
+import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, residentEntryDigestOf, residentProposalRefusal } from "../src/resident-plans.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
@@ -345,6 +346,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
     "model-role-edit": "model-role-edit",
+    "resident-add": "resident-add", "resident-edit": "resident-edit", "resident-delete": "resident-delete", "fleet-chat-declare": "fleet-chat-declare",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "cancel-held": "cancel-held",
@@ -410,6 +412,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   const FIELDS = {
     "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "runId"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
+    "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"],
@@ -436,7 +439,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 76 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 80 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -504,6 +507,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ...["setup-provider-key", "setup-provider-key-replace"].map(name => [name, {}, twice("No previous credential is retained. Restore a key through a separately confirmed Add or Replace if needed; provider-side revocation is separate. Restarting a worker is a separate confirmed action."), null, name.endsWith("replace") ? "Replace key" : "Add key", "Saved the selected provider key; a running worker needs a separate restart"]),
     ["setup-viewer-add", {}, twice("Revoke the exact viewer entry through a fresh confirmation, or use pi-dispatch-console token revoke on the host."), null, "Create viewer invitation", "Created a viewer invitation"],
     ["setup-viewer-revoke", {}, twice("Create a new viewer invitation to restore access. The old entry and its sessions cannot be restored."), null, "Revoke viewer", "Revoked the created viewer entry"],
+    ["resident-add", { plan: { name: "desk", inverseBody: { name: "desk" } } }, twice("Delete resident desk again"), { action: "resident-delete", body: { name: "desk" } }, "Add resident", "Added resident desk; its worker starts it on its next tick"],
+    ["resident-edit", { plan: { name: "desk", inverseBody: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } } }, twice("Restore desk's previous entry; refused if it changed since"), { action: "resident-edit", body: { name: "desk", dayHoldUsd: "1", expectedDigest: "a".repeat(64) } }, "Change resident", "Changed resident desk; its worker restarts it"],
+    ["resident-delete", { plan: { name: "desk", inverseBody: { name: "desk", purpose: "p" } } }, twice("Add resident desk back as it was"), { action: "resident-add", body: { name: "desk", purpose: "p" } }, "Delete resident", "Deleted resident desk; its worker stops it on its next tick"],
+    ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the fleet chat off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the fleet chat", "Switched on the fleet chat; its worker starts it on its next tick"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
@@ -6529,6 +6536,57 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   const byAgent = await c.act("artifact-unpin", { pin: id }, agent);
   assert.equal((await c.confirm("artifact-unpin", byAgent.json().ticket, agent)).status, 200);
   assert.equal(pins.removed.at(-1)[1], null);
+});
+
+test("a resident's entry and the fleet chat's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async () => {
+  const { paths } = deployment();
+  const original = { version: 16, triggers: [], residents: {} };
+  writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
+  const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => [{ name: "mini1", imageRepoDigests: [digest] }], workerName: "mini1" });
+  const c = await start({ paths, a: { residentEntries } });
+  const add = { name: "triage-desk", purpose: "sorts new issues", command: "/desk triage-desk", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
+  const p = await c.act("resident-add", add);
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), original, "a preview writes nothing");
+  assert.match(p.json().summary.join(" "), /Add resident triage-desk.*mini1, starts it on its next tick, holding up to \$0\.30/);
+  const added = await c.both("resident-add", add);
+  assert.equal(added.confirm.status, 200, added.confirm.text);
+  const entry = JSON.parse(read(paths.triggersPath)).residents["triage-desk"];
+  assert.equal(entry.image, digest, "the console host's published job image by digest");
+  assert.equal(entry.worker, "mini1");
+  assert.equal(entry.venue, "local");
+  assert.deepEqual(entry.egress, ["api.anthropic.com"], "the model's provider host");
+  assert.ok(entry.folder.endsWith(".residents/triage-desk") && !entry.folder.startsWith(dirname(paths.triggersPath) + "/"), "beside the deployment folder, never inside it");
+  assert.equal(nodeFs.statSync(entry.folder).mode & 0o777, 0o700, "made at the confirm");
+  assert.equal((await c.act("resident-add", add)).status, 409, "a name taken is refused");
+  const edit = await c.both("resident-edit", { name: "triage-desk", dayHoldUsd: "0.50", expectedDigest: residentEntryDigestOf(entry) });
+  assert.equal(edit.confirm.status, 200, edit.confirm.text);
+  assert.equal(JSON.parse(read(paths.triggersPath)).residents["triage-desk"].dayHoldUsd, "0.50");
+  assert.equal((await c.act("resident-edit", { name: "triage-desk", dayHoldUsd: "0.60", expectedDigest: "0".repeat(64) })).status, 409, "an entry changed since is refused");
+  const undo = edit.confirm.json().change.inverse;
+  assert.equal((await c.both(undo.action, undo.body)).confirm.status, 200);
+  assert.equal(JSON.parse(read(paths.triggersPath)).residents["triage-desk"].dayHoldUsd, "0.30");
+  const removed = await c.both("resident-delete", { name: "triage-desk" });
+  assert.equal(removed.confirm.status, 200, removed.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents, {});
+  const back = removed.confirm.json().change.inverse;
+  assert.equal(back.action, "resident-add");
+  assert.equal((await c.both(back.action, back.body)).confirm.status, 200);
+  assert.equal(JSON.parse(read(paths.triggersPath)).residents["triage-desk"].image, digest);
+  const declared = await c.both("fleet-chat-declare", { models: ["anthropic/claude-sonnet-5-5"] });
+  assert.equal(declared.confirm.status, 200, declared.confirm.text);
+  const chat = JSON.parse(read(paths.triggersPath)).residents["fleet-chat"];
+  assert.deepEqual([chat.console, chat.command, chat.dayHoldUsd], [true, "/fleet-chat", "2"]);
+  assert.equal(JSON.parse(read(paths.triggersPath)).version, 16);
+  assert.match((await c.act("fleet-chat-declare", { models: ["anthropic/claude-sonnet-5-5"] })).text, /declared already/);
+  assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the fleet chat on is a person's");
+});
+
+test("a fleet chat proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {
+  assert.equal(residentProposalRefusal({ name: "d", command: "/desk triage", models: ["a/b"], dayHoldUsd: "1" }), null);
+  for (const body of [{ image: "x@sha256:" }, { reads: { egress: ["evil.example"] } }, { Secrets: {} }, { secrets_profile: "p" }, { folder: "/" }, { console: true }, { forge: {} }, { privateEndpoints: ["nas"] }]) assert.match(residentProposalRefusal(body) ?? "", /cannot set/, JSON.stringify(body));
+  for (const command of ["/fleet-chat", "/desk ../etc", "/desk x; rm -rf /", "desk x"]) assert.match(residentProposalRefusal({ command }) ?? "", /desk's command/, command);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

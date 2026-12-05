@@ -25,7 +25,7 @@ The fleet chat over the page: larger, the page dimmed beneath it, for a longer c
 3. Operators only. A viewer gets no chat.
 4. It acts only while a person is in the chat; nothing on a schedule.
 5. One per deployment, on the console's host, held by its worker under a lease, as a resident is.
-6. Residents: pause, resume and restart only. No resident entry is added or changed.
+6. Residents: pause, resume and restart; since #1193 it may also propose adding, changing or deleting a resident's entry for you to confirm, never its own entry and never a field that widens what a resident reaches or runs.
 7. The fleet switch stops it like every resident; a person resumes the fleet from the console.
 8. Its model login: API keys, or a ChatGPT or Claude subscription sign-in.
 

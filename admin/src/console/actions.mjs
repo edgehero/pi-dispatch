@@ -103,6 +103,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 import { MODEL_ROLE_EDIT_FIELDS } from "../model-role-plans.mjs";
+import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans.mjs";
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
 import { TRIGGER_ENVIRONMENT_EDIT_FIELDS } from "../trigger-edit-core.mjs";
@@ -2589,6 +2590,35 @@ const WRITE_RULES = {
     confirmLabel: () => "Undo",
     done: (out) => `Asked every host to go back to ${out.target}`,
   },
+  // Issue #1193: a resident's entry, a person's Confirm (resident-plans.mjs). Each Undo is the inverse write.
+  "resident-add": {
+    fields: RESIDENT_ENTRY_FIELDS, danger: false,
+    undo: out => `Delete resident ${out.plan.name} again`,
+    inverse: out => ({ action: "resident-delete", body: { name: out.plan.name } }),
+    confirmLabel: () => "Add resident",
+    done: out => `Added resident ${out.plan.name}; its worker starts it on its next tick`,
+  },
+  "resident-edit": {
+    fields: RESIDENT_ENTRY_FIELDS, danger: false,
+    undo: out => `Restore ${out.plan.name}'s previous entry; refused if it changed since`,
+    inverse: out => ({ action: "resident-edit", body: out.plan.inverseBody }),
+    confirmLabel: () => "Change resident",
+    done: out => `Changed resident ${out.plan.name}; its worker restarts it`,
+  },
+  "resident-delete": {
+    fields: RESIDENT_ENTRY_FIELDS, danger: false,
+    undo: out => `Add resident ${out.plan.name} back as it was`,
+    inverse: out => ({ action: "resident-add", body: out.plan.inverseBody }),
+    confirmLabel: () => "Delete resident",
+    done: out => `Deleted resident ${out.plan.name}; its worker stops it on its next tick`,
+  },
+  "fleet-chat-declare": {
+    fields: RESIDENT_ENTRY_FIELDS, danger: false,
+    undo: () => "Switch the fleet chat off again (delete its entry)",
+    inverse: out => ({ action: "resident-delete", body: { name: out.plan.name } }),
+    confirmLabel: () => "Switch on the fleet chat",
+    done: () => "Switched on the fleet chat; its worker starts it on its next tick",
+  },
   "model-role-edit": {
     fields: MODEL_ROLE_EDIT_FIELDS, danger: false,
     undo: out => `Restore the previous mapping for ${out.plan.scope}/${out.plan.role}; another role edit is refused if this mapping has changed`,
@@ -2807,6 +2837,19 @@ const zeroTouchActions = ["group", "name", "instruction", "undo", "settle"].map(
       ...(operation === "group" ? { reserve: { dollarsMicros: Math.round(Number(p.maxCostUsd) * 1e6) } } : {}) };
   },
   apply(entry, ctx) { return ctx.a.zeroTouch.apply(this.name, entry); },
+}));
+
+/** Issue #1193: a resident's entry and the fleet chat's switch, through one service (resident-plans.mjs). */
+const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
+  name, kind: name, paid: false, bulk: false, needs: ["residentEntries"],
+  async preview(body, ctx) {
+    const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
+    const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null });
+    return out.plan ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: "triggers.json (residents)" }) } : out;
+  },
+  apply(entry, ctx) {
+    return ctx.a.residentEntries.apply(entry, { surface: "console", role: ctx.session?.role });
+  },
 }));
 
 /** The map is reviewed policy. Its only write surface is a person's confirmed console action. */
@@ -3141,7 +3184,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -3149,7 +3192,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
  * one again (`PAGE_ASK_SETUP_REFUSAL`) whatever a script sends.
  */
 // Issue #834: a merge grant's mode switch is asked from the trigger's own page alone, never from a page a job wrote.
-export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-")));
+// Issue #1193: nor a resident's add, change or delete, or switching the fleet chat on, so a resident's own page can never
+// widen itself; those come from a person's form or a fleet chat card.
+export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name)));
 
 /** The action named `name`, or null. */
 export function actionNamed(name) {
@@ -3295,8 +3340,11 @@ export async function previewAction(ctx, action) {
     const owned = await Promise.resolve().then(() => deps.chat?.conversation?.(session.name, asked.chat) ?? null).catch(() => null);
     if (owned === null) return refuse(ctx, "preview", 404, PAGE_ASK_CHAT_NOT_YOURS);
   }
+  // Issue #1193: a kept page never asks for a resident's entry, and an action that reads who asked gets it.
+  if (asked !== null && typeof asked.chat !== "string" && RESIDENT_ENTRY_ACTIONS.includes(action.name)) return refuse(ctx, "preview", 403, "a kept page cannot ask to change a resident's entry");
   const body = ctx.body ?? {};
   const actx = actionCtx(ctx);
+  actx.asked = asked;
   if (action.name.startsWith("setup-") && typeof ctx.res?.once === "function") {
     const controller = new AbortController();
     const disconnected = () => { if (!ctx.res.writableFinished) controller.abort(); };
