@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHAT_DOCK_COOKIE, chatButtonHtml, chatDockHtml, dockModeOf, fleetChatDeclared } from "../src/console/chat-dock.mjs";
+import { CHAT_DOCK_COOKIE, CHAT_WAITING_ID, chatButtonHtml, chatDockHtml, dockModeOf, dockWaitingHtml, fleetChatDeclared } from "../src/console/chat-dock.mjs";
+import { waitingKeys, waitingWords } from "../src/console/chat-parts.mjs";
+import { chatWaitingOf } from "../src/console/chat-api.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 
 // The fleet chat on every page (issue #1191, FleetChatSidebar and FleetChatOverlay): the person's dock mode from a
@@ -56,4 +58,46 @@ test("the shell draws the button and the dock for an operator where a fleet chat
   const chatPage = await draw("chat");
   assert.match(chatPage, /top__chat" href="\/chat" data-chat-dock-toggle aria-label="Fleet chat" title="Fleet chat" aria-current="page"/);
   assert.doesNotMatch(chatPage, /fc-dock/, "the chat page is the chat; no dock beside it");
+});
+
+test("the rail's count: the person's cards waiting, with words for a screen reader the button names, nothing at zero, for an unread count or on a console that takes no changes (#1221)", () => {
+  const two = String(chatDockHtml({ mode: "closed", waiting: 2 }));
+  assert.match(two, new RegExp(`<button type="button" class="roundbtn" data-chat-mode="open" aria-label="Open the fleet chat" title="Open the fleet chat" aria-describedby="${CHAT_WAITING_ID}">`));
+  assert.match(two, /<span id="fc-dock-waiting" class="fc-dockbar__waiting" data-chat-waiting><span class="count tone-attention"><span aria-hidden="true">2<\/span><span class="sr">2 approvals waiting<\/span><\/span><\/span><\/div>/);
+  assert.match(String(dockWaitingHtml(1)), /<span class="sr">1 approval waiting<\/span>/);
+  for (const none of [0, null, undefined, -1, 1.5, Number.NaN]) {
+    const drawn = String(chatDockHtml({ mode: "closed", waiting: none }));
+    assert.doesNotMatch(drawn, /data-chat-waiting|aria-describedby/, `nothing for ${none}`);
+    assert.equal(drawn, String(chatDockHtml({ mode: "closed" })), "byte for byte the rail it was");
+  }
+  assert.doesNotMatch(String(chatDockHtml({ mode: "closed", waiting: 3, canConfirm: false })), /data-chat-waiting/, "a read-only console's cards cannot be confirmed, so it counts none");
+  assert.equal(waitingWords(1), "1 approval waiting");
+  assert.equal(waitingWords(12), "12 approvals waiting");
+});
+
+test("waitingKeys: the proposals the console's own tools answered with, by card, minus those a keyed note settles; never a pi tool's or a person's message (#1221)", () => {
+  const card = (id, call, tool = "dispatch_resident_resume") => ({ id, role: "assistant", parts: [{ type: `tool-${tool}`, toolCallId: call, state: "output-available", output: { kind: "proposal", action: "resident-resume", body: { name: "labeler" } } }] });
+  const messages = [
+    { id: "u1", role: "user", parts: [{ type: "text", text: "resume it" }] },
+    card("m1", "c1"),
+    card("m2", "c2"),
+    card("m3", "c3", "read"),
+    { id: "m4", role: "assistant", parts: [{ type: "tool-dispatch_pause", toolCallId: "c4", state: "output-available", output: { kind: "done", action: "fleet-pause" } }] },
+    { id: "n1", role: "assistant", parts: [{ type: "data-console-note", data: { text: "You confirmed it.", key: "m1:c1" } }] },
+    { id: "n2", role: "assistant", parts: [{ type: "data-console-note", data: { text: "A line with no card." } }] },
+  ];
+  assert.deepEqual(waitingKeys(messages), ["m2:c2"]);
+  assert.deepEqual(waitingKeys([]), []);
+  assert.deepEqual(waitingKeys(null), []);
+  assert.deepEqual(waitingKeys([card("m1", "c1"), card("m1", "c1")]), ["m1:c1"], "a card counts once");
+});
+
+test("chatWaitingOf: the count within its bound, else null; a slow or failing read never holds a page (#1221)", async () => {
+  assert.equal(await chatWaitingOf({ waiting: async () => 3 }, "ops"), 3);
+  assert.equal(await chatWaitingOf({ waiting: async () => { throw new Error("down"); } }, "ops"), null);
+  assert.equal(await chatWaitingOf({ waiting: async () => -1 }, "ops"), null);
+  assert.equal(await chatWaitingOf(null, "ops"), null);
+  const started = Date.now();
+  assert.equal(await chatWaitingOf({ waiting: () => new Promise(() => {}) }, "ops", { ms: 30 }), null, "a read that never answers");
+  assert.ok(Date.now() - started < 1000);
 });

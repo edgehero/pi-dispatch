@@ -21,7 +21,9 @@
  *   - the refused message leaves the log, and the page says why;
  *   - the chat's bundle, served by the console's own `answerStatic` (issue #1220), is asked again on the next page
  *     with its ETag and answered 304 with no body, or kept, never sent whole twice. The result names the bytes the
- *     browser took for it on the first page and on the next.
+ *     browser took for it on the first page and on the next;
+ *   - the dock rail's count of cards waiting (issue #1221) follows the dock's state: drawn when the dock opens, gone
+ *     after an answer that leaves none, back after one that brings two, and shown on the closed rail with its words.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -83,6 +85,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		// The fleet chat docked beside an ordinary page (Check an event), open, as the shell draws it.
 		const docked = String(await CHAT_DRAW["dock-open.operator"]());
 		let sent = 0;
+		// Issue #1221: the person's cards waiting, as the dock's state answers it; the steps below change it.
+		let waitingNow = 1;
 		server = await listen((req, res, body) => {
 			const url = new URL(req.url, "http://127.0.0.1");
 			applySecurityHeaders(res);
@@ -98,7 +102,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(docked);
 			}
-			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" } });
+			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" }, waiting: waitingNow });
 			// A long conversation, thirty exchanges, the newest last: the dock must scroll its log, not the page.
 			if (url.pathname === "/api/chat/conversation") return json(200, { conversation: { id: CONV, title: "how many park?", outsideSince: null, messages: [...Array.from({ length: 30 }, (_, i) => [{ id: `uq${i}`, role: "user", parts: [{ type: "text", text: `question ${i}` }] }, { id: `ma${i}`, role: "assistant", parts: [{ type: "text", text: `answer ${i}, with enough words to wrap across a line or two in the dock's column.` }] }]).flat(), { id: "u1", role: "user", parts: [{ type: "text", text: "how many park?" }] }, { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two runs park." }] }] } });
 			// The console's own static answer (issue #1220): an ETag of the bytes, no-cache, 304 to a copy that matches.
@@ -114,7 +118,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 					return;
 				}
 				if (sent === 4) {
-					// The dock's message: answered at once.
+					// The dock's message: answered at once, and with it no card is left waiting.
+					waitingNow = 0;
 					res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
 					for (const part of [{ type: "data-turn", data: { turn: "t2c3d4e5f6a7b8c9d0e1", conv: CONV }, transient: true }, { type: "start", messageId: "m9" }, { type: "text-start", id: "y" }, { type: "text-delta", id: "y", delta: "triage runs." }, { type: "text-end", id: "y" }, { type: "finish" }]) res.write(`data: ${JSON.stringify(part)}\n\n`);
 					return res.end("data: [DONE]\n\n");
@@ -226,6 +231,9 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		// Issue #1220: the next page did not take the bundle whole again. Chrome either asked with the ETag and got a
 		// 304 with no body, or used its copy without asking; the bytes it took for the bundle say which, and both pass.
 		const againBundleBytes = await bundleBytes();
+		// Issue #1221: the dock's state brought the rail's count, with its words, before anything was asked.
+		await until(`(document.querySelector("#fc-dock [data-chat-waiting] .sr") || {}).textContent === "1 approval waiting"`, "the rail's count from the dock's state");
+		assert.equal(await evaluate(`document.querySelector(".fc-dockbar__rail button").getAttribute("aria-describedby")`), "fc-dock-waiting", "the rail's button names its count");
 		const bundleAsks = server.requests.filter((r) => r.path === "/static/chat.js");
 		assert.equal(bundleAsks[0]?.status, 200, "the first page takes the bundle whole");
 		for (const ask of bundleAsks.slice(1)) {
@@ -244,6 +252,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.ok(await evaluate(`document.querySelector("#fc-dock .fc-ctx").textContent.startsWith("About: Check an event")`), "the page is its context");
 		await evaluate(`(() => { const box = document.querySelector("#fc-dock textarea"); box.value = "what runs?"; box.closest("form").requestSubmit(); })()`);
 		await until(`document.querySelector("#fc-dock [data-chat-log]").innerText.includes("triage runs.")`, "the dock's answer");
+		await until(`!document.querySelector("#fc-dock [data-chat-waiting]") && !document.querySelector(".fc-dockbar__rail button").hasAttribute("aria-describedby")`, "the count gone once an answer left none, with no reload");
 		const fromDock = server.requests.filter((r) => r.path === "/api/chat").at(-1);
 		assert.deepEqual(JSON.parse(fromDock.body), { text: "what runs?", conv: CONV, about: { title: "Check an event", path: "/triggers/check" } }, "the page goes as its own field, in the latest conversation; the text is what was typed");
 		assert.equal(await evaluate("location.pathname"), "/triggers/check", "the page's address never changes for the dock");
@@ -251,8 +260,10 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await evaluate(`(() => { const box = document.querySelector("#fc-dock textarea"); box.value = "keep going"; box.closest("form").requestSubmit(); })()`);
 		await until(`!document.querySelector("#fc-dock [data-chat-stop]").hidden`, "the dock's answer streaming");
 		const stopsBefore = server.requests.filter((r) => r.path === "/api/chat/stop").length;
+		waitingNow = 2;
 		await evaluate(`[...document.querySelectorAll("#fc-dock button")].find((b) => b.textContent === "New conversation").click()`);
 		await until(`(document.querySelector("#fc-dock .fc-drawer__h .fc-note") || {}).textContent === "A new conversation"`, "a new conversation in the dock");
+		await until(`(document.querySelector("#fc-dock [data-chat-waiting] .sr") || {}).textContent === "2 approvals waiting"`, "the count back with the next state read");
 		const stopsAfter = server.requests.filter((r) => r.path === "/api/chat/stop");
 		assert.equal(stopsAfter.length, stopsBefore + 1, "the streaming turn was stopped");
 		assert.deepEqual(JSON.parse(stopsAfter.at(-1).body), { turn: "t3d4e5f6a7b8c9d0e1f2" });
@@ -264,6 +275,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`document.querySelector(".page").classList.contains("page--chat-open")`, "Escape back to the sidebar");
 		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="closed"]').click()`);
 		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-closed") && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "closed to its rail");
+		const railCount = await evaluate(`(() => { const c = document.querySelector(".fc-dockbar__rail [data-chat-waiting] .count"); if (!c) return null; const r = c.getBoundingClientRect(); return { shown: c.querySelector("[aria-hidden]").textContent, said: c.querySelector(".sr").textContent, w: r.width, h: r.height }; })()`);
+		assert.ok(railCount && railCount.shown === "2" && railCount.said === "2 approvals waiting" && railCount.w > 0 && railCount.h > 0, `the closed rail shows its count: ${JSON.stringify(railCount)}`);
 		assert.equal(await evaluate(`document.querySelector("[data-chat-dock-toggle]").getAttribute("aria-expanded")`), "false");
 		await evaluate(`document.querySelector("[data-chat-dock-toggle]").click()`);
 		assert.ok(await evaluate(`document.querySelector(".page").classList.contains("page--chat-open")`), "the top bar's button opens it again");

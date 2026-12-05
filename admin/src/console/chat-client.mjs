@@ -12,7 +12,7 @@
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ASKED_LINE, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, cardKey, confirmedKeys, messageView, proposalLine } from "./chat-parts.mjs";
+import { CHAT_ASKED_LINE, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, cardKey, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
 class PageState {
@@ -118,6 +118,41 @@ export function messageNode(message, { conv, confirmed = new Set(), canConfirm =
 }
 
 /**
+ * The dock rail's count of cards still waiting (issue #1221), drawn again from an answer that says it: the same markup
+ * the shell draws (`chat-dock.mjs` `dockWaitingHtml`), removed at zero, left as it is for an answer that says nothing.
+ * On a page with no dock, or a console that takes no changes, there is no rail count to keep.
+ */
+export function setDockWaiting(n, doc = typeof document === "undefined" ? null : document) {
+  if (!doc || !Number.isSafeInteger(n) || n < 0) return;
+  const dock = doc.querySelector("[data-chat-dock]");
+  if (!dock || dock.getAttribute("data-can-confirm") === "false") return;
+  const rail = dock.querySelector(".fc-dockbar__rail");
+  const button = rail?.querySelector("button");
+  if (!rail || !button) return;
+  rail.querySelector("[data-chat-waiting]")?.remove();
+  if (n === 0) {
+    button.removeAttribute("aria-describedby");
+    return;
+  }
+  const wrap = doc.createElement("span");
+  wrap.id = "fc-dock-waiting";
+  wrap.className = "fc-dockbar__waiting";
+  wrap.setAttribute("data-chat-waiting", "");
+  const count = doc.createElement("span");
+  count.className = "count tone-attention";
+  const shown = doc.createElement("span");
+  shown.setAttribute("aria-hidden", "true");
+  shown.textContent = n.toLocaleString("en-US");
+  const words = doc.createElement("span");
+  words.className = "sr";
+  words.textContent = waitingWords(n);
+  count.append(shown, words);
+  wrap.append(count);
+  rail.append(wrap);
+  button.setAttribute("aria-describedby", "fc-dock-waiting");
+}
+
+/**
  * A proposal's card: the action, why it waits, and the button that opens the console's own preview. Confirmed (by a
  * note in the conversation, or here), it says so and has no button; on a console that takes no changes, it says why.
  */
@@ -157,7 +192,7 @@ function cardNode(proposal, { conv, key, confirmed, canConfirm, onConfirmed, pos
     actions.hidden = true;
     said.hidden = false;
     said.textContent = CHAT_CONFIRMED_WORDS;
-    if (conv) void post("/api/chat/note", { conv, key, text: `You confirmed ${proposal.action} ${proposalLine(proposal.body)}.` });
+    if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: `You confirmed ${proposal.action} ${proposalLine(proposal.body)}.` })).then((got) => setDockWaiting(got?.body?.waiting));
     onConfirmed(key);
   });
   return card;
@@ -313,6 +348,8 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         say(null);
       }
       if (list) void refreshList(list, () => conv, request);
+      // Issue #1221: an answer may have brought a card, so the rail's count is read again.
+      void request("/api/chat/state").then((got) => setDockWaiting(got?.body?.waiting));
     },
     // The SDK calls this before it sets its own error, so the error is this argument's, never `chat.error`.
     onError: (error) => {
@@ -482,6 +519,7 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
       await was.dispose();
     }
     const [stateGot, listGot] = await Promise.all([read("/api/chat/state"), startNew ? null : read("/api/chat/conversations")]);
+    setDockWaiting(stateGot?.waiting);
     const state = stateGot?.state ?? { running: false, state: "unknown", sentence: "the fleet chat could not be reached" };
     const latest = !startNew && Array.isArray(listGot?.conversations) && listGot.conversations.length > 0 ? listGot.conversations[0] : null;
     const convGot = latest ? await read(`/api/chat/conversation?id=${encodeURIComponent(latest.id)}`) : null;

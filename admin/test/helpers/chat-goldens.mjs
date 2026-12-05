@@ -82,10 +82,10 @@ async function draw(query, { role = "operator", chat = chatService(), readOnly =
  * An ordinary page (Check an event, drawn by the page table: a page drawn once, so no live pill to agree with) with the
  * fleet chat docked in `mode` (FleetChatSidebar, FleetChatOverlay).
  */
-async function dock(mode, { readOnly = false } = {}) {
+async function dock(mode, { readOnly = false, waiting = null } = {}) {
   const parsed = parsePageQuery("trigger-check", new URLSearchParams(""));
   const data = await loadPageData("trigger-check", parsed.query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 1 } }, { role: "operator", readOnly });
-  return String((await renderPage("trigger-check", { session: OPERATOR, query: parsed.query, data, readOnly, fleetChat: { declared: true, dock: mode } })).html);
+  return String((await renderPage("trigger-check", { session: OPERATOR, query: parsed.query, data, readOnly, fleetChat: { declared: true, dock: mode, waiting } })).html);
 }
 
 export const CHAT_DRAW = Object.freeze({
@@ -112,6 +112,8 @@ export const CHAT_DRAW = Object.freeze({
   "dock-open.operator": () => dock("open"),
   "dock-overlay.operator": () => dock("overlay"),
   "dock-closed.operator": () => dock("closed"),
+  // Issue #1221: closed to its rail with two of the person's cards waiting, the count on the rail.
+  "dock-closed-waiting.operator": () => dock("closed", { waiting: 2 }),
   "dock-read-only.operator": () => dock("open", { readOnly: true }),
 });
 

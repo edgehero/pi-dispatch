@@ -89,6 +89,30 @@ export function confirmedKeys(messages) {
 /** A card's key: its message's id and its tool call's. */
 export const cardKey = (messageId, part) => `${messageId}:${part.id ?? part.name}`;
 
+/**
+ * The cards in a conversation still waiting for the person (issue #1221): every proposal the fleet chat's tools
+ * answered with, by its key, that no note of the conversation settles (`confirmedKeys`). The same reading the page draws
+ * a card's button by, so the rail's count and the cards on the page cannot disagree.
+ */
+export function waitingKeys(messages) {
+  const settled = confirmedKeys(messages);
+  const keys = [];
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!isObject(m) || m.role === "user") continue;
+    const id = text(m.id);
+    for (const p of Array.isArray(m.parts) ? m.parts : []) {
+      const view = partView(p);
+      if (view?.kind !== "tool" || view.proposal === null) continue;
+      const key = cardKey(id, view);
+      if (!settled.has(key) && !keys.includes(key)) keys.push(key);
+    }
+  }
+  return keys;
+}
+
+/** What a screen reader says for the rail's count: "1 approval waiting", "3 approvals waiting". */
+export const waitingWords = (n) => `${n} ${n === 1 ? "approval" : "approvals"} waiting`;
+
 /** A proposal's body in a line: `labeler`, or the fields as `key value`, at most 160 characters. */
 export function proposalLine(body) {
   const entries = isObject(body) ? Object.entries(body) : [];
