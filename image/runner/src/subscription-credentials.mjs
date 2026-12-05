@@ -8,6 +8,41 @@ export function subscriptionRequestOverrides(options, access) {
 	if (Object.keys(options?.headers ?? {}).some((name) => AUTH_HEADERS.has(name.toLowerCase()))) return true;
 	return Object.entries(options?.env ?? {}).some(([name, value]) => ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN"].includes(name) && value !== access);
 }
+/**
+ * Issue #1245: the variables that carry a subscribed provider's credential, or would point its calls elsewhere. A second
+ * pi runtime in this process (the fleet chat's harness builds one per conversation) is built without them, so it never
+ * registers a provider of its own from the subscription's token, which the registration guard refuses; the token still
+ * reaches every call through `getAuth` and `prepareRequest` below.
+ */
+export const SUBSCRIPTION_ENV_NAMES = Object.freeze({
+	openai: Object.freeze(["OPENAI_API_KEY", "OPENAI_BASE_URL"]),
+	anthropic: Object.freeze(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"]),
+});
+
+/** What a subscribed provider's entry in `subscriptionAuthStore` holds: a stand-in, never a credential. */
+export const SUBSCRIPTION_STORE_KEY = "pi-dispatch-subscription";
+
+/**
+ * Issue #1245: a pi credential store for that second runtime. pi checks a provider has SOME key before a prompt (its
+ * session's `_validateModelAndAuth`), which the variables kept out above would have answered; this store answers it
+ * for the subscribed `providers` alone, with `SUBSCRIPTION_STORE_KEY`. The key of every call still comes from
+ * `getAuth`/`prepareRequest` below, which put the current token over anything stored; nothing is ever written here.
+ */
+export function subscriptionAuthStore(providers) {
+	const held = new Set(providers);
+	return {
+		async read(providerId) { return held.has(providerId) ? { type: "api_key", key: SUBSCRIPTION_STORE_KEY } : undefined; },
+		async list() { return []; },
+		async modify() {},
+		async delete() {},
+	};
+}
+
+/** `env`'s string values less the subscribed `providers`' variables, as a new object. */
+export function withoutSubscriptionEnv(env, providers) {
+	const drop = new Set(providers.flatMap((provider) => SUBSCRIPTION_ENV_NAMES[provider] ?? []));
+	return Object.fromEntries(Object.entries(env).filter(([name, value]) => typeof value === "string" && !drop.has(name)));
+}
 const withoutAuthHeaders = (headers) => Object.fromEntries(Object.entries(headers ?? {}).filter(([name]) => !AUTH_HEADERS.has(name.toLowerCase())));
 
 const tokenShaped = (provider, token) => typeof token === "string" && token !== "" && !/\s/.test(token) && (provider === "openai" ? !token.startsWith("sk-") : token.startsWith("sk-ant-oat"));

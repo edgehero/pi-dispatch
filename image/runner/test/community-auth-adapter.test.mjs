@@ -128,3 +128,32 @@ test("actual pinned ModelRuntime composes the marked transport and catches direc
 		assert.equal(guard.admitted("anthropic"), false);
 	} finally { guard.uninstall(); await runtime.refresh({ allowNetwork: false }); }
 });
+
+test("the guard's copy for a second runtime: refused before the seal, the approved transport alone while asked, and gone after its undo or the guard's uninstall (#1245)", async () => {
+	const { ModelRuntime } = await import("@earendil-works/pi-coding-agent");
+	const empty = { async read() {}, async list() { return []; }, async modify() {}, async delete() {} };
+	const create = ModelRuntime.create;
+	const runtime = await ModelRuntime.create({ modelsPath: null, allowModelNetwork: false, credentials: empty });
+	const guard = installSubscriptionRegistrationGuard({ ModelRuntime, entries: [anthropic()] });
+	try {
+		assert.throws(() => guard.mirrorCreated(), /auth-adapter-conflicting/, "nothing to copy before the seal");
+		const streamSimple = marked(anthropic().adapter);
+		runtime.registerProvider("anthropic", { api: "anthropic-messages", streamSimple });
+		guard.seal(runtime);
+		const undo = guard.mirrorCreated();
+		const copied = await ModelRuntime.create({ modelsPath: null, allowModelNetwork: false, credentials: empty });
+		assert.equal(copied.getRegisteredProviderConfig("anthropic").streamSimple, streamSimple, "the very transport the sealed runtime composed");
+		assert.deepEqual(Object.keys(copied.getRegisteredProviderConfig("anthropic")).sort(), ["api", "streamSimple"]);
+		assert.equal(guard.admitted("anthropic"), true);
+		undo();
+		assert.equal(ModelRuntime.create, create);
+		const after = await ModelRuntime.create({ modelsPath: null, allowModelNetwork: false, credentials: empty });
+		assert.equal(after.getRegisteredProviderConfig("anthropic"), undefined);
+		guard.mirrorCreated();
+		const again = await ModelRuntime.create({ modelsPath: null, allowModelNetwork: false, credentials: empty });
+		assert.throws(() => again.registerProvider("anthropic", { api: "anthropic-messages", streamSimple }), /auth-adapter-conflicting/, "a registration there is refused as anywhere");
+		assert.throws(() => guard.mirrorCreated(), /auth-adapter-conflicting/, "and no copy after a conflict");
+		guard.uninstall();
+		assert.equal(ModelRuntime.create, create, "the guard's uninstall ends a copy left asked for");
+	} finally { guard.uninstall(); }
+});

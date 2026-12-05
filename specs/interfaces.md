@@ -2497,7 +2497,14 @@ refactor apart.
   error before pi loads: the variable on a job, a value other than `1`, no frame channel or no key
   (`fleet-chat-channel-missing`), or another command. The variable leaves the runner's environment once read. The
   harness model is `<PI_PROVIDER>/<PI_MODEL>`; its keys come from the runner's environment and its models from the same
-  `models.json` the runner reads.
+  `models.json` the runner reads. **AMENDED 2026-12-05 (#1245)**: in a resident that holds a ChatGPT or Claude
+  subscription, the harness's auth environment is the runner's less the subscribed providers' variables
+  (`OPENAI_API_KEY`, `OPENAI_BASE_URL`; `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_OAUTH_TOKEN`,
+  `ANTHROPIC_BASE_URL`), the `models.json` providers go in as registrations except the subscribed ones and without
+  their override layer, and a credential store answers pi's key check for the subscribed providers with a stand-in
+  that is never a credential. Every call's key is the subscription's current token, put in by the runner as for its
+  own calls, and a Claude adapter's approved transport is copied into each runtime the harness makes while the command
+  runs. Before, the harness registered its own `openai` from the token and every turn failed `auth-adapter-conflicting`.
 - **Inbound frames**, on fd 3 after the key frame: a 4-byte big-endian length, then UTF-8 JSON
   `{"seq":N,"body":"<JSON text>","mac":"<64 hex>"}`, `mac = hex(HMAC-SHA256(key, "pi-dispatch-fleet-chat-in\0" + seq +
   "\0" + body))` over the body's exact text, `seq` above the last. A frame is at most 2 MiB and a segment's inbound
@@ -18627,6 +18634,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1245) | **`INT-FLEET-CHAT-CHANNEL` AMENDED**, "The runner's inputs": in a resident on a ChatGPT or Claude subscription the harness's auth environment leaves out the subscribed providers' variables, its `models.json` providers come as registrations, a store answers pi's key check with a stand-in, and a Claude adapter's approved transport is copied into its runtimes. Found on a real worker, where every turn failed `auth-adapter-conflicting`. |
 | 2026-12-05 (#1228) | **`INT-MERGE-GATE-STATE` AMENDED**: `merge-gate:stop`, the subject's `pin`, `facts.pin`, `facts.stop` `unknown`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the merge stop's two write rows. |
 | 2026-12-05 (#1226's read) | **`INT-STARTER-LEDGER` AMENDED**: the whole record while applying, `body` its own slice, `projectId`, and a shared project and its cap kept while another starter uses them. **`INT-STARTER-FORMAT` AMENDED**: no `run.github`. **`INT-DISPATCHER-STATE` AMENDED**: an open workflow's record is kept until it ends, its `attempt`, and an open set pruned of records that are gone. |
 | 2026-12-05 (#1218, the Model login line) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": `resident:status:<name>` gains an optional `login`, `{ providers, notional }`, for a segment on a subscription, read by doctor's model login line and the resident page's Model login row; an older reader drops it. |

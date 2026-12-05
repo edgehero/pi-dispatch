@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { installSubscriptionCredentials, subscriptionRequestOverrides } from "../src/subscription-credentials.mjs";
+import { SUBSCRIPTION_STORE_KEY, installSubscriptionCredentials, subscriptionAuthStore, subscriptionRequestOverrides, withoutSubscriptionEnv } from "../src/subscription-credentials.mjs";
 import { verifySubscriptionLease } from "./fixtures/subscription-lease-smoke.mjs";
 
 const instant = 1_800_000_000_000;
@@ -73,4 +73,17 @@ test("Anthropic selected access outranks API key configuration and its auth head
 test("credential override predicate checks case-insensitive auth headers and preserves unrelated request settings", () => {
 	assert.equal(subscriptionRequestOverrides({ apiKey: "selected", headers: { "X-Trace": "fixture" }, env: { PI_CACHE_RETENTION: "short" } }, "selected"), false);
 	for (const name of ["Authorization", "X-API-KEY", "OpenAI-Organization", "Anthropic-Organization-Id"]) assert.equal(subscriptionRequestOverrides({ headers: { [name]: "other" } }, "selected"), true);
+});
+
+test("a second runtime's environment leaves out exactly the subscribed providers' variables, and its store holds a stand-in for them alone (#1245)", async () => {
+	const env = { OPENAI_API_KEY: "tok", OPENAI_BASE_URL: "https://elsewhere", ANTHROPIC_API_KEY: "a", ANTHROPIC_AUTH_TOKEN: "b", ANTHROPIC_OAUTH_TOKEN: "c", ANTHROPIC_BASE_URL: "d", OPENROUTER_API_KEY: "k", PI_DISPATCH_KEYLESS: "x", NOT_A_STRING: undefined };
+	assert.deepEqual(withoutSubscriptionEnv(env, ["openai"]), { ANTHROPIC_API_KEY: "a", ANTHROPIC_AUTH_TOKEN: "b", ANTHROPIC_OAUTH_TOKEN: "c", ANTHROPIC_BASE_URL: "d", OPENROUTER_API_KEY: "k", PI_DISPATCH_KEYLESS: "x" });
+	assert.deepEqual(withoutSubscriptionEnv(env, ["anthropic"]), { OPENAI_API_KEY: "tok", OPENAI_BASE_URL: "https://elsewhere", OPENROUTER_API_KEY: "k", PI_DISPATCH_KEYLESS: "x" });
+	assert.deepEqual(withoutSubscriptionEnv(env, ["openai", "anthropic"]), { OPENROUTER_API_KEY: "k", PI_DISPATCH_KEYLESS: "x" });
+	assert.equal(env.OPENAI_API_KEY, "tok", "the environment itself is left as it was");
+	const store = subscriptionAuthStore(["openai"]);
+	assert.deepEqual(await store.read("openai"), { type: "api_key", key: SUBSCRIPTION_STORE_KEY });
+	assert.equal(await store.read("anthropic"), undefined);
+	assert.equal(await store.read("openrouter"), undefined);
+	assert.deepEqual(await store.list(), []);
 });

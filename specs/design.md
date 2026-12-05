@@ -22858,7 +22858,14 @@ read the row as invalid).
   the host's log files.
 - **The harness's own pi runtime.** The harness builds its runtime from an agent dir and pi writes its models cache
   beside `models.json`, which in a resident is read-only; so the harness gets a folder of its own in `/tmp` with a copy
-  of the runner's `models.json` and nothing else (a resident's keys come by environment). The setup's docs are put in
+  of the runner's `models.json` and nothing else (a resident's keys come by environment). **AMENDED 2026-12-05
+  (#1245)**: on a ChatGPT or Claude subscription the harness must not see the subscription's variables at all, since it
+  builds a provider of its own from any `OPENAI_API_KEY` it sees and the registration guard refuses that (on a real
+  worker every turn failed, whatever model the chat used). It is then handed an auth environment without them, which
+  in that mode means no `models.json` of its own, so the copy's custom providers go in as registrations; a store says
+  the subscribed providers have a key (pi asks before a prompt), the runner puts the current token on each call, and
+  the guard copies the approved Claude transport, that very object, into the harness's runtimes while the command
+  lives and into nothing else. The setup's docs are put in
   the sandbox's `/docs`, which the harness is told is readable (`fileToolPathPolicy.readableRoots`): each session's own
   folder is the only other place pi's read tools reach.
 - **The console's side** (LANDED 2026-12-04, `INT-CONSOLE-CHAT-API`). The fleet chat's session is a role of its own
@@ -23184,6 +23191,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1245) | **`DES-FLEET-CHAT` AMENDED**, "The harness's own pi runtime": why the harness on a subscription never sees the subscription's variables, and how its models, its key check, each call's token and a Claude transport reach it instead. |
 | 2026-12-05 (#1231, forge adapters) | **`DES-DELEGATED-MERGE` AMENDED**: one adapter per forge for the gate's reads, readiness, merge identity and merging function, GitHub's moved unchanged; the scan's exemption a list of one file per forge. Behavior UNCHANGED, checked: every gate test passes as it was. |
 | 2026-12-05 (#1228) | **`DES-DELEGATED-MERGE` AMENDED**: the pin at the run's push, the stop every worker reads, doctor's bounded reads; rejected: the job's own report of its push, a stop in the triggers file. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_merge_stop`. |
 | 2026-12-05 (#1226's read) | **`DES-DISPATCHER-WORKFLOWS` AMENDED**: a step job's id carries its attempt, which a resume raises; a hold is given back only on proof that no container ran, a decision's too. |
