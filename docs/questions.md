@@ -143,7 +143,7 @@ Needs you, and in the Residents tab's Needs a look. What differs:
 - **It goes when it leaves the page.** An operator cannot withdraw it: it goes when the resident takes the block off its
   page, or when its entry no longer asks (or goes), which withdraws it as `policy`. Pausing the resident leaves it open,
   and an answer given meanwhile waits for the resident's next start.
-- **At most three** at a time, one per block on the page.
+- **Up to 200** at a time, one per block on the page: as many as the Parked page reads at once.
 
 A resident's question in the lifecycle below: `answered` waits for its resident's worker to deliver it (a stopped
 resident's waits for its next start); `claimed` is delivered to its `/inbox`; `withdrawn` by the page, or because its

@@ -19,7 +19,7 @@ How a resident's living page fits pi-dispatch: from the file the resident writes
 **Panels.** `p-fl-steps`, `p-fl-same`, `p-fl-file`.
 
 
-**The file, version 1** (`page.json`, at most 64 KiB):
+**The file, version 1** (`page.json`, at most 64 KiB, and 8 KiB more for each question it asks):
 
 | Field | What it holds |
 |---|---|
@@ -27,7 +27,7 @@ How a resident's living page fits pi-dispatch: from the file the resident writes
 | `updatedAt` | when the resident wrote it, UTC |
 | `tone` | `ok`, `attention`, `failed` or `idle`: the page's own state, drawn as a glyph and a colour |
 | `summary` | one line, up to 200 characters |
-| `blocks` | up to 20, drawn in this order: numbers, then questions, then the rest as written |
+| `blocks` | up to 20, and up to 200 questions beside them, drawn in this order: numbers, then questions, then the rest as written |
 
 | Block | What it holds |
 |---|---|
@@ -35,7 +35,7 @@ How a resident's living page fits pi-dispatch: from the file the resident writes
 | `table` | a `title`, up to 6 `columns` and 50 `rows`; a cell is text, an integer, `{"item": "github:owner/repo#n"}`, `{"job": "gh-03a9"}`, `{"time": "…Z"}` or `{"status": tone, "text": …}` |
 | `list` | a `title` and up to 20 items, folded |
 | `text` | up to 2,000 characters |
-| `question` | `key`, `cue` and `options` as a skill's question uses them, the `question` (4,000 characters), an optional `item`; with `options: "choice"`, 2 to 4 `choices` of a `key` and a `label`. At most 3 open |
+| `question` | `key`, `cue` and `options` as a skill's question uses them, the `question` (4,000 characters), an optional `item`; with `options: "choice"`, 2 to 4 `choices` of a `key` and a `label`. Up to 200 open, as many as Parked shows |
 
 An item links only when its repository is in the resident's `reads`, and a run id only when the run exists. Anything else in the file refuses the whole page with its reason (`page-too-big`, `page-invalid`, `page-question-unsupported` where its entry asks no questions, `page-questions-too-many`), and the last good page stays shown beside it.
 

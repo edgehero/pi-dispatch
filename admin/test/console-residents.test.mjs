@@ -984,6 +984,28 @@ test("issue #1167: Its page draws the living page with the console's own compone
   assert.match(textOf(residentLivingPage(livingView("viewer", { residents: { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", restart: {} }, status: null, paused: null, lease: null, segments: [] }] } }))), /Not switched on: its entry has no pages/);
 });
 
+test("issue #1166: a page that asks 30 questions, far past the three it once held: Its page lists all 30 under Waiting on you, each with its own answer forms at its own generation", async () => {
+  const { residentPageQuestions } = await import("@edgehero/pi-dispatch/resident-view");
+  const { residentQuestionId } = await import("@edgehero/pi-dispatch/question-record");
+  const blocks = Array.from({ length: 30 }, (_, i) => ({ type: "question", key: `q-${i}`, cue: "owner-decision", options: "approve-decline", question: `Item ${i} waits for the owner: ship it?` }));
+  const page = PAGE_Q([{ type: "numbers", items: [{ label: "Waiting", value: 30 }] }, ...blocks]);
+  const asked = residentPageQuestions(page);
+  assert.equal(asked.length, 30);
+  const records = new Map(asked.map((q, i) => [q.key, { id: residentQuestionId("triage", q.key), state: "open", mode: "page", resident: "triage", key: q.key, cue: q.cue, options: q.options, generation: i + 1, askCount: 1, askedRunId: q.digest, askedAt: NOW - 60_000, expiresAt: NOW + 1, text: q.question, runs: [] }]));
+  const questions = residentPageQuestionsView(page, records, { role: "operator", name: "triage" });
+  assert.equal(new Set(questions.map((q) => q.id)).size, 30, "each block its own record");
+  assert.deepEqual([...new Set(questions.map((q) => q.state))], ["open"]);
+  const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: { questions: true }, restart: {} }, status: { state: "running", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page: { head: { tone: "attention", summary: "s", updatedAt: "2026-10-08T15:38:40Z", counts: {} }, readAt: READ_AT, refusal: null } }] };
+  const op = String(residentLivingPage(livingView("operator", { living: { view: { tone: "attention", summary: "s", blocks: [] }, questions }, residents })));
+  assert.match(op, /Waiting on you <span class="lp-count">30<\/span>/);
+  for (const [i, q] of questions.entries()) {
+    const own = op.match(new RegExp(`<form[^>]*data-action="question-answer"[^]*?name="questionId" value="${q.id}"[^]*?</form>`, "g")) ?? [];
+    assert.equal(own.length, 2, `question ${i}: approve and decline`);
+    for (const f of own) assert.ok(f.includes(`name="generation" value="${i + 1}"`), `question ${i} answers its own generation`);
+    assert.ok(op.includes(`Item ${i} waits for the owner: ship it?`), `question ${i}'s words`);
+  }
+});
+
 test("issue #1167: an answered question says who answered what and when for an operator, and its state for anyone: in its /inbox, or waiting for its resident", () => {
   const q = (over) => ({ id: "a".repeat(64), state: "claimed", generation: 2, cue: "decision", cueWords: "Awaiting decision", options: "choice", stateText: "answered, and in triage's /inbox", askedAt: NOW, answeredAt: NOW - 60_000, deliveredAt: NOW, key: "route", question: "Which <queue>?", item: null, choices: ROUTE_BLOCK.choices, answer: { by: "rob", at: NOW - 60_000, decision: null, choice: "fix", text: "" }, ...over });
   const residents = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "none", pages: { questions: true }, restart: {} }, status: { state: "running", at: new Date(NOW).toISOString(), restarts: 0 }, paused: null, lease: { host: "build3", generation: 1 }, segments: [], page: { head: { tone: "ok", summary: "s", updatedAt: "2026-10-08T15:38:40Z", counts: {} }, readAt: READ_AT, refusal: null } }] };

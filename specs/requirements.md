@@ -7998,7 +7998,9 @@ whose record names a question; a legacy park (no question id) keeps the later-ru
   the runner's copy stay as they are. Its writers: the resident's lease holder publishes each block behind the lease,
   the block's normalized digest its `askedRunId` (the same block in any state changes nothing, a changed one asks again
   with a new generation and an answer to the older one is refused, and only a block back after it left the page, or after
-  its entry stopped asking, opens it again); a block that leaves the page withdraws it while open and closes it once
+  its entry stopped asking, or one the cap set aside while it stayed, opens it again); a resident holds at most 200 open
+  (AMENDED 2026-12-05: its page's own bound, one cap in place of the per-flow and per-item caps a record with no flow met
+  at its fourth question); a block that leaves the page withdraws it while open and closes it once
   answered or delivered (cause `page`); an operator's console answer binds it and queues nothing, the console token's
   name kept for an operator's read; the holder moves it to claimed once the answer's file is in `/inbox`; the policy
   (the entry gone or no longer asking) withdraws it, by the holder or the sweep of the worker the record names (the one
@@ -10910,9 +10912,10 @@ instead of drifting.
   `worker/test/residents.test.mjs` ("pages: ..."), `worker/test/resident-container.test.mjs` ("the pages outlet: ..."),
   `admin/test/console-artifacts.test.mjs`, `admin/test/console-residents.test.mjs` (issue #1162's tests).
 - **A living page (AMENDED 2026-12-01, #1164)**: a resident with `pages` may keep `page.json` in `/pages`, which the
-  worker shall read on the same cadence, refuse whole by a closed reason where it breaks the format (at most 64 KiB,
-  version 1, a UTC time, one of four tones, a one-line summary of at most 200 characters, at most 20 blocks of numbers,
-  tables, lists and texts, each strict; a question block refused by its own word, `page-question-unsupported`), keeping
+  worker shall read on the same cadence, refuse whole by a closed reason where it breaks the format (at most 64 KiB, and
+  8 KiB more for each question block where its entry asks questions, AMENDED 2026-12-05, version 1, a UTC time, one of
+  four tones, a one-line summary of at most 200 characters, at most 20 blocks of numbers, tables, lists and texts besides
+  its question blocks, each strict; a question block refused by its own word, `page-question-unsupported`), keeping
   the last good page, clean of the resident's secrets, and publish for every console behind the resident's lease, kept
   35 days from each write and deleted when the entry or its `pages` goes. The console's state (`/api/state`) shall carry
   each resident row's page head, only for a name in its block and never blank (none published, or not known where
@@ -10925,9 +10928,10 @@ instead of drifting.
   page: ..."), `worker/test/resident-pages.test.mjs`, `admin/test/console-residents.test.mjs` (issue #1164's tests).
 - **Its questions (AMENDED 2026-12-01, #1166)**: an entry whose `pages` says `questions: true` shall get its own
   worker-owned folder mounted read-only at `/inbox` (never under `/state`, overlapping no other mount, kept across
-  restarts), and its page may hold up to three `question` blocks (a key, a skill's cue and options with `choice` and its
-  choices, up to 4,000 characters, an optional item); without `questions` such a block refuses the page as
-  `page-question-unsupported`, and a fourth as `page-questions-too-many`. Each block shall be a question record of the
+  restarts), and its page may hold up to 200 `question` blocks (three until AMENDED 2026-12-05: as many as the console's
+  Parked page reads at once, so a resident shows everything that waits on its owner; a key, a skill's cue and options
+  with `choice` and its choices, up to 4,000 characters, an optional item); without `questions` such a block refuses the
+  page as `page-question-unsupported`, and one past 200 as `page-questions-too-many`. Each block shall be a question record of the
   one question store (`REQ-QUESTION-LIFECYCLE`), written behind the resident's lease: a page read again changes nothing, a
   changed block asks again with a new generation, a block that leaves the page ends its question, and a block whose
   record's life ended while it stayed on the page asks again within the hour. A person shall
@@ -11003,6 +11007,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1166, the question cap) | **`REQ-RESIDENT-SERVICES` AMENDED**, "A living page" and "Its questions": a page may hold up to 200 question blocks (three before), as many as the console's Parked page reads at once, beside its 20 other blocks, which they no longer count toward, and 8 KiB more for each of them beside its 64 KiB; one past 200 is `page-questions-too-many`. **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A resident's question": a resident holds at most 200 open, one cap in place of the per-flow and per-item caps, and a block the cap set aside while it stayed on the page opens again. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no new card or screen: Parked, Needs you and the resident page draw every question as before), `REQ-CONSOLE-SECURITY` (the resident's words reach an operator alone, escaped), the caps of a skill's questions. Acceptance: `worker/test/resident-page.test.mjs`, `worker/test/resident-pages.test.mjs`, `worker/test/resident-questions.test.mjs` (30 questions end to end, the cap at 200 and its set-aside block asked again), `admin/test/console-parked.test.mjs` (40 cards), `admin/test/console-residents.test.mjs` (30 under Waiting on you). **Code evidence**: worker/src/resident-page.mjs -> RESIDENT_PAGE_QUESTIONS_MAX, residentPageMaxBytes; worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT. |
 | 2026-12-04 (#1191, the dock) | **`REQ-FLEET-CHAT` AMENDED**, its status: the chat docked on every page and over it landed. |
 | 2026-12-04 (#1191, the chat page) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the page landed. |
 | 2026-12-04 (#1191, the console's chat API) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the console's chat API landed (the fleet chat's own sign-in and routes, a person's message and its streamed answer, conversations per person, the marks and the outside-text rule on every tool call). |

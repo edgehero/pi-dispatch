@@ -10,6 +10,8 @@ import {
   PARKED_CHOICE_HINT, QUESTION_CHOICE_HINT, QUESTION_CHOICES_UNREAD, parkedChoiceIds,
   RESIDENT_ANSWER_HINT, RESIDENT_QUESTION_UNREAD, RESIDENT_QUESTION_WHERE, RESIDENT_QUESTION_WORDS, parkedResidentIds,
 } from "../src/console/panels/parked.mjs";
+import { OPEN_QUESTIONS_MAX } from "../src/read-model.mjs";
+import { RESIDENT_PAGE_QUESTIONS_MAX } from "../../worker/src/resident-page.mjs";
 
 /**
  * The Parked page's panel (issue #737, the ParkedPhone card; REQ-CONSOLE-SECURITY clause l): a card per parked run that
@@ -344,6 +346,26 @@ test("issue #1166: a resident's question is a card of its own: the resident asks
   assert.ok(!readOnly.includes('data-action="question-answer"') && !readOnly.includes("needs-repro"), "a read-only console draws no form and reads no words");
   const choice = draw("operator", { parked: [residentRow({ options: "choice", choiceKeys: ["fix", "skip"] })] }, { questionChoices: { choices: { [RID]: [{ key: "fix", label: "Queue a <fix>" }, { key: "skip", label: "Leave it" }] }, words: WORDS } });
   assert.match(choice, /name="choice" value="fix"><button class="btn btn--answer" type="submit">Queue a &lt;fix&gt;<\/button>/);
+});
+
+test("issue #1166: a resident that asks 40 questions, far past the three its page once held, gets 40 cards, each with its own words and its own answer forms, past the planner checks' bound; the page's cap is never more than Parked reads", () => {
+  assert.equal(RESIDENT_PAGE_QUESTIONS_MAX, OPEN_QUESTIONS_MAX, "one resident may ask what one read of Parked shows, and no more");
+  const id = (i) => i.toString(16).padStart(64, "0");
+  const rows = Array.from({ length: 40 }, (_, i) => residentRow({ id: id(i + 1), generation: 1, askedAt: T0 - (i + 1) * MIN }));
+  const words = Object.fromEntries(rows.map((p, i) => [p.question.id, { text: `Item ${i} waits: <ship it>?`, item: null }]));
+  assert.deepEqual(parkedResidentIds({ parked: rows }), rows.map((p) => p.question.id), "every one's words are read, in the one read");
+  assert.ok(rows.length > PARKED_CHECKS_MAX, "the premise: more than the planner checks' bound, which no resident's question takes");
+  const out = draw("operator", { parked: rows }, { questionChoices: { choices: {}, words } });
+  const all = cards(out);
+  assert.equal(all.length, 40);
+  for (const [i, card] of all.entries()) {
+    assert.ok(card.includes(`Item ${i} waits: &lt;ship it&gt;?`), `card ${i} holds its own words`);
+    const answerForms = card.match(/<form class="act qform" data-action="question-answer"[^]*?<\/form>/g) ?? [];
+    assert.equal(answerForms.length, 2, `card ${i}: approve and decline`);
+    for (const f of answerForms) assert.ok(f.includes(`name="questionId" value="${id(i + 1)}"`), `card ${i} answers its own question`);
+  }
+  assert.ok(!out.includes(esc(RESIDENT_QUESTION_UNREAD)), "no card says its words could not be read");
+  assert.match(out, /Questions[^<]*<[^>]*>40</, "the tab counts all 40");
 });
 
 test("issue #1166: a resident's question asks no planner check, and an operator's load reads its words with the choices' labels", () => {

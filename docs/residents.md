@@ -382,12 +382,12 @@ same page. Replace it whole: write a temporary name, then rename it to `page.jso
 
 | Field | Rule |
 |---|---|
-| the file | at most 64 KiB of UTF-8 JSON, one object of exactly these five fields |
+| the file | at most 64 KiB of UTF-8 JSON, and 8 KiB more for each `question` block it holds, one object of exactly these five fields |
 | `version` | 1 |
 | `updatedAt` | a UTC time to the second, `2026-11-30T15:38:40Z` |
 | `tone` | `ok`, `attention`, `failed` or `idle` |
 | `summary` | one line, at most 200 characters |
-| `blocks` | at most 20, each one of the four below |
+| `blocks` | at most 20 of the four below, and beside them up to 200 `question` blocks where the entry asks questions |
 
 | Block | What it holds |
 |---|---|
@@ -398,9 +398,10 @@ same page. Replace it whole: write a temporary name, then rename it to `page.jso
 | `question` | with `pages.questions` only: a question a person answers ([its questions](#its-questions)) |
 
 No field may hold a control character but a text block's or a question's line breaks. A page outside these rules is
-refused whole, with its reason, and the last good page stays: `page-too-big` past 64 KiB (it is not read),
+refused whole, with its reason, and the last good page stays: `page-too-big` past 64 KiB and 8 KiB more for each
+question block it holds (past 64 KiB it is not read, or past 1,664 KiB where the entry asks questions),
 `page-question-unsupported` for a `question` block where the entry does not ask questions, `page-questions-too-many` for
-more than three, and `page-invalid` for every other rule. Every string is cleaned of
+more than 200, and `page-invalid` for every other rule. Every string is cleaned of
 the secret values the container holds before the page is checked, so a key's value never reaches a console; a run id or
 an item a value landed in no longer fits its rule, and the page is refused. HTML in a field is text: the page is data,
 never served as a file, so none of the resident's markup, styles or scripts is ever rendered.
@@ -444,7 +445,11 @@ Each `question` block on `page.json` asks one question, as a skill's question do
 | `question` | the question, 1 to 4,000 characters |
 | `item` | optional: the item it is about, as a table cell names one |
 
-At most three question blocks: a fourth refuses the page (`page-questions-too-many`), and the last good page stays.
+Up to 200 question blocks, as many as the Parked page reads at once, so everything that waits for a person can be on
+the page. They do not count toward the page's 20 other blocks, and each brings 8 KiB more room to the page beside its
+64 KiB: 30 questions of 1.5 KB each fit beside a page that is otherwise full. A 201st refuses the page
+(`page-questions-too-many`), and so does a page past its room (`page-too-big`); either way the last good page stays.
+The bound is fixed, not a setting: `"pages": { "questions": true }` is all an entry says.
 
 **What the worker does with it.** Each time the page changes, and once an hour while it stays the same, the resident's
 worker writes each question block to a question record, behind the resident's lease. A page read again changes nothing.

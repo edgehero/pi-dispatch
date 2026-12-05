@@ -32,7 +32,9 @@ def readme(name, text):
 
 # ======================================================================== the format, v1
 PAGE_MAX_BYTES = 65536
-CAPS = dict(summary=200, blocks=20, numbers=6, columns=6, rows=50, list=20, text=2000, label=40, question=4000, choices=4, questions=3)
+# Each question block brings 8 KiB to the page beside its 64 KiB, and counts toward its own cap, never toward the 20 blocks.
+QUESTION_BYTES = 8192
+CAPS = dict(summary=200, blocks=20, numbers=6, columns=6, rows=50, list=20, text=2000, label=40, question=4000, choices=4, questions=200)
 TONES = ("ok", "attention", "failed", "idle")
 CUES = {"input": "Awaiting input", "decision": "Awaiting decision", "owner-decision": "Awaiting owner decision", "information": "Awaiting information"}
 OPTIONS = ("free-text", "approve-decline", "choice")
@@ -59,13 +61,13 @@ def check_cell(c):
 
 def check_page(page, raw):
     """The worker's reader in miniature: every rule a page must meet, or the build stops."""
-    assert len(raw.encode()) <= PAGE_MAX_BYTES
     assert set(page) <= {"version", "updatedAt", "tone", "summary", "blocks"} and page["version"] == 1
     assert TIME_RE.match(page["updatedAt"]) and page["tone"] in TONES and len(page["summary"]) <= CAPS["summary"]
     blocks = page["blocks"]
-    assert len(blocks) <= CAPS["blocks"]
     asks = [b for b in blocks if b["type"] == "question"]
+    assert len(blocks) - len(asks) <= CAPS["blocks"]
     assert len(asks) <= CAPS["questions"] and len({b["key"] for b in asks}) == len(asks)
+    assert len(raw.encode()) <= PAGE_MAX_BYTES + len(asks) * QUESTION_BYTES
     for b in blocks:
         t = b["type"]
         if t == "numbers":
@@ -471,9 +473,9 @@ def flow_page():
   <li>{ic('failed')}<span><b>Fail loudly:</b> a page that breaks the format is refused with its reason, never drawn half or blank.</span></li>
 </ul>""", id_="p-fl-same")
     fmt = card("The file", f"""<ul class="c2-list">
-  <li>{ic('folder')}<span><b>One JSON file,</b> version 1, at most 64 KiB: <span class="code">updatedAt</span>, <span class="code">tone</span>, a <span class="code">summary</span> of up to 200 characters, and up to 20 blocks.</span></li>
+  <li>{ic('folder')}<span><b>One JSON file,</b> version 1, at most 64 KiB and 8 KiB more per question: <span class="code">updatedAt</span>, <span class="code">tone</span>, a <span class="code">summary</span> of up to 200 characters, up to 20 blocks, and up to 200 questions beside them.</span></li>
   <li>{ic('layers')}<span><b>Five block types:</b> numbers (up to 6), a table (6 columns, 50 rows), a list, text, and a question.</span></li>
-  <li>{ic('parked')}<span><b>A question</b> uses the skills’ question words (key, cue, options), plus a third option, <span class="code">choice</span>, with 2 to 4 named choices. At most 3 open.</span></li>
+  <li>{ic('parked')}<span><b>A question</b> uses the skills’ question words (key, cue, options), plus a third option, <span class="code">choice</span>, with 2 to 4 named choices. Up to 200 open, as many as Parked shows.</span></li>
   <li>{ic('chain')}<span><b>A cell</b> is text, a number, an item (<span class="code">github:acme/api#140</span>), a run id, a time, or a status with a tone.</span></li>
 </ul><p class="lp-foot">{ic('info', 'ic ic--sm')}<span>The example every card here draws: <span class="code">design/examples/resident-page.triage.json</span>.</span></p>""", id_="p-fl-file")
     inner = f'<div class="cols"><div class="stack">{flow}</div><div class="stack">{same}{fmt}</div></div>'
@@ -707,7 +709,7 @@ CSS = COMMON_CSS + RS_CSS + DETAIL_CSS + """
 
 
 FMT = """
-**The file, version 1** (`page.json`, at most 64 KiB):
+**The file, version 1** (`page.json`, at most 64 KiB, and 8 KiB more for each question it asks):
 
 | Field | What it holds |
 |---|---|
@@ -715,7 +717,7 @@ FMT = """
 | `updatedAt` | when the resident wrote it, UTC |
 | `tone` | `ok`, `attention`, `failed` or `idle`: the page's own state, drawn as a glyph and a colour |
 | `summary` | one line, up to 200 characters |
-| `blocks` | up to 20, drawn in this order: numbers, then questions, then the rest as written |
+| `blocks` | up to 20, and up to 200 questions beside them, drawn in this order: numbers, then questions, then the rest as written |
 
 | Block | What it holds |
 |---|---|
@@ -723,7 +725,7 @@ FMT = """
 | `table` | a `title`, up to 6 `columns` and 50 `rows`; a cell is text, an integer, `{"item": "github:owner/repo#n"}`, `{"job": "gh-03a9"}`, `{"time": "…Z"}` or `{"status": tone, "text": …}` |
 | `list` | a `title` and up to 20 items, folded |
 | `text` | up to 2,000 characters |
-| `question` | `key`, `cue` and `options` as a skill's question uses them, the `question` (4,000 characters), an optional `item`; with `options: "choice"`, 2 to 4 `choices` of a `key` and a `label`. At most 3 open |
+| `question` | `key`, `cue` and `options` as a skill's question uses them, the `question` (4,000 characters), an optional `item`; with `options: "choice"`, 2 to 4 `choices` of a `key` and a `label`. Up to 200 open, as many as Parked shows |
 
 An item links only when its repository is in the resident's `reads`, and a run id only when the run exists. Anything else in the file refuses the whole page with its reason (`page-too-big`, `page-invalid`, `page-question-unsupported` where its entry asks no questions, `page-questions-too-many`), and the last good page stays shown beside it.
 """

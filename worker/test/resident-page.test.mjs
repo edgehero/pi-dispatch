@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FORGE_KINDS } from "../src/forges.mjs";
-import { QUESTION_CAP_PER_FLOW } from "../src/question-record.mjs";
-import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, judgeResidentPage, residentPageCounts, residentPageItemOf, residentPageQuestions } from "../src/resident-page.mjs";
+import { QUESTION_CAP_PER_FLOW, QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_READ_MAX } from "../src/question-record.mjs";
+import { RESIDENT_PAGE_BLOCKS, RESIDENT_PAGE_CAPS, RESIDENT_PAGE_FORGES, RESIDENT_PAGE_MAX_BYTES, RESIDENT_PAGE_QUESTION_BYTES, RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_REFUSALS, RESIDENT_PAGE_TONES, judgeResidentPage, residentPageCounts, residentPageItemOf, residentPageMaxBytes, residentPageQuestions } from "../src/resident-page.mjs";
 
 // A resident's living page (issue #1164): page.json judged against the format, version 1, every rule refusing the whole
 // page, a question block named apart, the strings cleaned of the resident's secrets, and the design's example taken.
@@ -145,13 +145,65 @@ test("a question block holds a key, a skill's cue and options (choice with its c
 	assert.deepEqual(asking(ASK, { ...ASK, question: "Again?" }), { refused: "page-invalid" }, "two blocks of one key would ask one record twice");
 });
 
-test("more than three question blocks refuses the page by its own word, the last good page kept by the caller; the store's open cap is at least three (#1166)", () => {
-	const four = ["a", "b", "c", "d"].map((key) => ({ type: "question", key, cue: "input", options: "free-text", question: `Question ${key}?` }));
-	assert.ok(asking(...four.slice(0, 3)).page, "three are taken");
-	assert.deepEqual(asking(...four), { refused: "page-questions-too-many" });
-	assert.deepEqual(asking(...four.slice(0, 3), { ...four[3], cue: "nope" }), { refused: "page-questions-too-many" }, "named before any one block is judged");
-	assert.equal(RESIDENT_PAGE_QUESTIONS_MAX, 3);
-	assert.ok(QUESTION_CAP_PER_FLOW >= RESIDENT_PAGE_QUESTIONS_MAX, "a page's questions never supersede one another in the store");
+/** `n` distinct question blocks, each `bytes` long or about it: a key of its index, its text padded to the size. */
+const questions = (n, { bytes = 200, from = 0 } = {}) => Array.from({ length: n }, (_, i) => {
+	const key = `q-${from + i}`;
+	const block = { type: "question", key, cue: "owner-decision", options: "approve-decline", question: "" };
+	return { ...block, question: `Question ${from + i}: ${"x".repeat(Math.max(1, bytes - JSON.stringify(block).length - 14))}` };
+});
+
+test("a page asks up to RESIDENT_PAGE_QUESTIONS_MAX (200) questions, one more refusing it by its own word before any one block is judged; the store's per-resident cap is the page's (#1166)", () => {
+	assert.equal(RESIDENT_PAGE_QUESTIONS_MAX, 200);
+	assert.equal(QUESTION_CAP_PER_RESIDENT, RESIDENT_PAGE_QUESTIONS_MAX, "a page's questions never supersede one another in the store, and the store keeps no more open than a page asks");
+	assert.ok(QUESTION_RESIDENT_READ_MAX >= 2 * RESIDENT_PAGE_QUESTIONS_MAX, "the holder's read finds every record of a page's blocks and of the blocks that just left it");
+	assert.equal(QUESTION_CAP_PER_FLOW, 3, "a skill's questions keep their caps");
+	const four = asking(...questions(4));
+	assert.ok(four.page, "four are taken, where three were the most");
+	assert.equal(four.head.counts.questions, 4);
+	const most = asking(...questions(RESIDENT_PAGE_QUESTIONS_MAX));
+	assert.ok(most.page, JSON.stringify(most).slice(0, 200));
+	assert.equal(residentPageQuestions(most.page).length, RESIDENT_PAGE_QUESTIONS_MAX);
+	assert.deepEqual(asking(...questions(RESIDENT_PAGE_QUESTIONS_MAX + 1)), { refused: "page-questions-too-many" });
+	assert.deepEqual(asking(...questions(RESIDENT_PAGE_QUESTIONS_MAX), { ...questions(1, { from: 999 })[0], cue: "nope" }), { refused: "page-questions-too-many" }, "named before any one block is judged");
+	assert.deepEqual(judge({ ...PAGE, blocks: [...PAGE.blocks, ...questions(4)] }), { refused: "page-question-unsupported" }, "an entry that asks no questions still takes none");
+});
+
+test("question blocks count toward their own cap, never toward the other blocks' 20: 30 questions beside 20 other blocks are taken, a 21st other block is not (#1166)", () => {
+	const others = Array.from({ length: RESIDENT_PAGE_CAPS.blocks }, (_, i) => ({ type: "text", text: `Block ${i}.` }));
+	const got = judge({ ...PAGE, blocks: [...others, ...questions(30)] }, { questions: true });
+	assert.ok(got.page, JSON.stringify(got));
+	assert.deepEqual(got.head.counts, { blocks: 50, numbers: 0, tables: 0, rows: 0, lists: 0, texts: 20, questions: 30 });
+	assert.deepEqual(judge({ ...PAGE, blocks: [...others, { type: "text", text: "One too many." }, ...questions(30)] }, { questions: true }), { refused: "page-invalid" });
+	assert.deepEqual(judge({ ...PAGE, blocks: [...others, { type: "question", key: "q" }] }), { refused: "page-question-unsupported" }, "named by its own word where the entry asks none, no longer a 21st block");
+});
+
+test("a page that asks has 64 KiB and 8 KiB more for each question block it holds: 30 questions of about 1.5 KB beside a full page fit, the longest questions fit at the most, and a page past its own count's room is page-too-big (#1166)", () => {
+	assert.equal(RESIDENT_PAGE_QUESTION_BYTES, 8192);
+	assert.equal(residentPageMaxBytes(), RESIDENT_PAGE_MAX_BYTES, "an entry that asks no questions reads 64 KiB, as before");
+	assert.equal(residentPageMaxBytes({ questions: true }), RESIDENT_PAGE_MAX_BYTES + RESIDENT_PAGE_QUESTIONS_MAX * RESIDENT_PAGE_QUESTION_BYTES);
+	assert.equal(residentPageMaxBytes({ questions: true }), 1_703_936, "the hard bound: 1,664 KiB");
+	assert.deepEqual(judgeResidentPage(Buffer.alloc(residentPageMaxBytes({ questions: true }) + 1, 0x20), { questions: true }), { refused: "page-too-big" }, "past the bound, unread");
+	// A page of 20 other blocks that fills most of its own 64 KiB, and 30 questions of about 1.5 KB each.
+	const filler = "y".repeat(1500);
+	const full = Array.from({ length: RESIDENT_PAGE_CAPS.blocks }, () => ({ type: "list", title: "t", items: [filler, filler] }));
+	const text = JSON.stringify({ ...PAGE, blocks: [...full, ...questions(30, { bytes: 1500 })] });
+	const bytes = Buffer.byteLength(text);
+	assert.ok(bytes > RESIDENT_PAGE_MAX_BYTES && JSON.stringify(full).length > 60_000, `the premise: ${bytes} bytes, its other blocks near 64 KiB`);
+	assert.ok(judge(text, { questions: true }).page, "taken: 30 questions are never starved by the other blocks");
+	assert.deepEqual(judge(text), { refused: "page-too-big" }, "an entry that asks none reads 64 KiB");
+	// The room is exact: 64 KiB and 8 KiB for each of the page's own 30 question blocks, not for the most a page may ask.
+	const padded = (body, n) => Buffer.from(body + " ".repeat(n - Buffer.byteLength(body)));
+	const room = RESIDENT_PAGE_MAX_BYTES + 30 * RESIDENT_PAGE_QUESTION_BYTES;
+	assert.ok(judgeResidentPage(padded(text, room), { questions: true }).page);
+	assert.deepEqual(judgeResidentPage(padded(text, room + 1), { questions: true }), { refused: "page-too-big" });
+	const plain = JSON.stringify({ ...PAGE, blocks: full });
+	assert.ok(judge(plain, { questions: true }).page);
+	assert.deepEqual(judgeResidentPage(padded(plain, RESIDENT_PAGE_MAX_BYTES + 1), { questions: true }), { refused: "page-too-big" }, "a page that asks no question keeps 64 KiB where its entry asks");
+	// The longest plain-text question, with four choices and an item, at the most a page asks.
+	const longest = Array.from({ length: RESIDENT_PAGE_QUESTIONS_MAX }, (_, i) => ({ type: "question", key: `k${String(i).padStart(47, "0")}`, cue: "owner-decision", options: "choice", choices: ["a", "b", "c", "d"].map((c) => ({ key: `${c}${"0".repeat(23)}`, label: "L".repeat(40) })), item: `github:acme/api#${1_000_000_000 + i}`, question: `"${"q".repeat(3998)}"` }));
+	const most = { ...PAGE, blocks: [...PAGE.blocks, ...longest] };
+	assert.ok(Buffer.byteLength(JSON.stringify(most)) <= residentPageMaxBytes({ questions: true }), "the premise");
+	assert.ok(judge(most, { questions: true }).page);
 });
 
 test("each question's digest is the same for the same block and changes with any field it asks by; the text is cleaned of the resident's secrets before it is digested (#1166)", () => {

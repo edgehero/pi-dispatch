@@ -4,9 +4,10 @@
  * published for every console (`resident:page:<name>`, resident-state.mjs).
  *
  * THE FORMAT, version 1, and every rule is a refusal of the WHOLE page (`page-invalid`), the last good page staying:
- *   - the file at most `RESIDENT_PAGE_MAX_BYTES` (64 KiB, else `page-too-big`), valid UTF-8 JSON, one object of exactly
- *     `version` (1), `updatedAt` (a UTC time to the second, `...Z`), `tone` (one of `RESIDENT_PAGE_TONES`), `summary` (one
- *     line of at most 200 characters) and `blocks` (at most 20);
+ *   - the file at most `RESIDENT_PAGE_MAX_BYTES` (64 KiB) and `RESIDENT_PAGE_QUESTION_BYTES` (8 KiB) more for each
+ *     `question` block it holds (else `page-too-big`), valid UTF-8 JSON, one object of exactly `version` (1), `updatedAt`
+ *     (a UTC time to the second, `...Z`), `tone` (one of `RESIDENT_PAGE_TONES`), `summary` (one line of at most 200
+ *     characters) and `blocks` (at most 20 besides its question blocks, which have their own cap);
  *   - a block is `numbers` (1 to 6 items of `label` at most 40 characters, an integer `value` and an optional `tone`),
  *     `table` (a `title`, 1 to 6 `columns` and at most 50 `rows`, each as long as the columns, a cell a text of at most
  *     80 characters, an integer, `{ item }` (`<forge>:<owner>/<name>#<n>` on one of the four forges), `{ job }` (a run id),
@@ -15,7 +16,7 @@
  *   - a `question` block (issue #1166) is taken only where the entry asks questions (`pages.questions`, the reader's
  *     `questions`), else the page is refused as `page-question-unsupported`: `key` (a question key, distinct on the
  *     page), `cue` and `options` as a skill's question uses them (`choice` with its `choices`), `question` (the text, 1
- *     to 4,000 characters) and an optional `item` (an item cell's shape). More than `RESIDENT_PAGE_QUESTIONS_MAX` (3)
+ *     to 4,000 characters) and an optional `item` (an item cell's shape). More than `RESIDENT_PAGE_QUESTIONS_MAX` (200)
  *     refuses the page as `page-questions-too-many`;
  *   - every key strict (a field no block holds refuses it), no control character but a text block's line breaks.
  * Where issue #1164 leaves a rule open, the design's example checker fills it (no fractional seconds, a text cell of at
@@ -36,8 +37,18 @@ import { FORGE_KINDS } from "./forges.mjs";
 import { normalizeChoices, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 
-/** The largest `page.json` read, in bytes: past it the page is refused unread (`page-too-big`). */
+/**
+ * The largest `page.json` of an entry that asks no questions, in bytes, past which it is refused unread
+ * (`page-too-big`); and the room of a page that asks before each of its question blocks adds its own.
+ */
 export const RESIDENT_PAGE_MAX_BYTES = 65536;
+/**
+ * The bytes each `question` block brings to its page beside `RESIDENT_PAGE_MAX_BYTES` (issue #1166, the cap raised from
+ * three): twice a question's 4,000 characters, so a page of the longest plain-text questions, each with four choices and
+ * an item, fits at any count, while the room is still a fixed bound of the questions it asks. Rejected: one larger cap
+ * for every page that asks, which let a page that asks few questions, or none, grow to the most a page may hold.
+ */
+export const RESIDENT_PAGE_QUESTION_BYTES = 8192;
 export const RESIDENT_PAGE_VERSION = 1;
 /** A page's tones, and a number's or a status cell's. */
 export const RESIDENT_PAGE_TONES = Object.freeze(["ok", "attention", "failed", "idle"]);
@@ -49,15 +60,31 @@ export const RESIDENT_PAGE_BLOCKS = Object.freeze(["numbers", "table", "list", "
 /** Why a page was refused, each keeping the last good page. */
 export const RESIDENT_PAGE_REFUSALS = Object.freeze(["page-too-big", "page-invalid", "page-question-unsupported", "page-questions-too-many"]);
 /**
- * The most `question` blocks one page holds (issue #1166), so a resident asks at most three questions at a time. The
- * question store's per-subject open cap (`QUESTION_CAP_PER_FLOW`) is at least this, so a page's questions never supersede
- * one another (a test pins the pair).
+ * The most `question` blocks one page holds (issue #1166). It was three, which made a resident that has more waiting on
+ * its owner leave the rest off its page, so the owner never saw them. It is now the console's own read of open questions
+ * (`OPEN_QUESTIONS_MAX`, admin; a test pins the pair): one resident may ask everything that waits on a person, and never
+ * more than one console read of Parked shows. A bound still, so a resident that runs away cannot flood the question store
+ * or a console. Rejected: a per-entry setting under `pages`, a triggers file field an earlier loader refuses by name, for
+ * a number whose one sane value is "what the console shows". The question store's per-resident open cap
+ * (`QUESTION_CAP_PER_RESIDENT`) is this, so a page's questions never supersede one another (a test pins the pair).
  */
-export const RESIDENT_PAGE_QUESTIONS_MAX = 3;
-/** The refusal of a page past `RESIDENT_PAGE_MAX_BYTES`, which the reader says without reading it. */
+export const RESIDENT_PAGE_QUESTIONS_MAX = 200;
+/** The refusal of a page past its bytes (`residentPageMaxBytes`, then its questions' own), which the reader says without reading it. */
 export const RESIDENT_PAGE_TOO_BIG = "page-too-big";
-/** The caps, in characters (code points) or entries. */
+/**
+ * The caps, in characters (code points) or entries. `blocks` counts the page's blocks besides its `question` blocks
+ * (issue #1166), which `RESIDENT_PAGE_QUESTIONS_MAX` bounds: a page asks everything that waits without giving up a block.
+ */
 export const RESIDENT_PAGE_CAPS = Object.freeze({ summary: 200, blocks: 20, numbers: 6, label: 40, columns: 6, rows: 50, cell: 80, title: 80, list: 20, text: 2000 });
+
+/**
+ * The most bytes a `page.json` is read to: `RESIDENT_PAGE_MAX_BYTES`, or where the entry asks questions (`questions`),
+ * that and `RESIDENT_PAGE_QUESTION_BYTES` for each of the most question blocks a page holds (1,664 KiB in all). The
+ * judge then holds a page to its own count of question blocks.
+ */
+export function residentPageMaxBytes({ questions = false } = {}) {
+	return RESIDENT_PAGE_MAX_BYTES + (questions === true ? RESIDENT_PAGE_QUESTIONS_MAX * RESIDENT_PAGE_QUESTION_BYTES : 0);
+}
 /** The forges an item may name: the four the worker runs jobs on (`FORGE_KINDS`), the name a `reads` repository starts with. */
 export const RESIDENT_PAGE_FORGES = FORGE_KINDS;
 
@@ -168,13 +195,14 @@ export function residentPageQuestions(page) {
 /**
  * Judge `bytes` (the whole `page.json`, a Buffer) against the format: `{ page, head }`, the page cleaned of
  * `secretValues` and frozen, `head` `{ tone, summary, updatedAt, counts }`; or `{ refused: reason }`, `reason` one of
- * `RESIDENT_PAGE_REFUSALS`. A larger file than `RESIDENT_PAGE_MAX_BYTES` is `page-too-big` (a caller that read no more
- * than one byte past the limit hands that in). `questions` (issue #1166): whether the entry asks questions
- * (`pages.questions`), without which a `question` block refuses the page. PURE, never throws.
+ * `RESIDENT_PAGE_REFUSALS`. A larger file than `residentPageMaxBytes` is `page-too-big` (a caller that read no more
+ * than one byte past the limit hands that in), and so is one past `RESIDENT_PAGE_MAX_BYTES` and
+ * `RESIDENT_PAGE_QUESTION_BYTES` for each question block it holds. `questions` (issue #1166): whether the entry asks
+ * questions (`pages.questions`), without which a `question` block refuses the page. PURE, never throws.
  */
 export function judgeResidentPage(bytes, { secretValues = [], questions = false } = {}) {
 	if (!Buffer.isBuffer(bytes)) return { refused: "page-invalid" };
-	if (bytes.length > RESIDENT_PAGE_MAX_BYTES) return { refused: RESIDENT_PAGE_TOO_BIG };
+	if (bytes.length > residentPageMaxBytes({ questions })) return { refused: RESIDENT_PAGE_TOO_BIG };
 	let raw;
 	try {
 		raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
@@ -184,13 +212,17 @@ export function judgeResidentPage(bytes, { secretValues = [], questions = false 
 	const page = cleaned(raw, makeRedactor({ values: secretValues }));
 	if (!isPlainObject(page) || !keysOk(page, ["version", "updatedAt", "tone", "summary", "blocks"])) return { refused: "page-invalid" };
 	if (page.version !== RESIDENT_PAGE_VERSION || !timeOk(page.updatedAt) || !RESIDENT_PAGE_TONES.includes(page.tone) || !lineOk(page.summary, RESIDENT_PAGE_CAPS.summary)) return { refused: "page-invalid" };
-	if (!Array.isArray(page.blocks) || page.blocks.length > RESIDENT_PAGE_CAPS.blocks) return { refused: "page-invalid" };
+	if (!Array.isArray(page.blocks)) return { refused: "page-invalid" };
+	// Issue #1166: a question block counts toward its own cap, never toward the other blocks' 20.
+	const asked = page.blocks.filter((b) => isPlainObject(b) && b.type === "question");
+	if (page.blocks.length - asked.length > RESIDENT_PAGE_CAPS.blocks) return { refused: "page-invalid" };
 	// A question anywhere names its own reason, whatever else the page holds; any other problem is `page-invalid`.
 	const problems = page.blocks.map((b) => blockProblem(b, { questions }));
 	if (problems.includes("page-question-unsupported")) return { refused: "page-question-unsupported" };
-	// Issue #1166: more than three questions names its own reason too, before any one of them is judged.
-	const asked = page.blocks.filter((b) => isPlainObject(b) && b.type === "question");
+	// Issue #1166: too many questions names its own reason too, before any one of them is judged; and so do the page's
+	// bytes past the room its questions bring, so a page of fewer questions stays as small as its count says.
 	if (asked.length > RESIDENT_PAGE_QUESTIONS_MAX) return { refused: "page-questions-too-many" };
+	if (bytes.length > RESIDENT_PAGE_MAX_BYTES + asked.length * RESIDENT_PAGE_QUESTION_BYTES) return { refused: RESIDENT_PAGE_TOO_BIG };
 	if (problems.some((p) => p !== null)) return { refused: "page-invalid" };
 	// One record per key: two blocks of one key would ask two questions of one record.
 	if (new Set(asked.map((b) => b.key)).size !== asked.length) return { refused: "page-invalid" };

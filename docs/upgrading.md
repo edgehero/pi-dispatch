@@ -525,6 +525,20 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a resident's page asks up to 200 questions (#1166)
+
+A resident whose entry says `"pages": {"questions": true}` may put up to 200 `question` blocks on its `page.json`, where
+it could put three, so everything that waits for a person is on its page and on the Parked page
+([residents](residents.md#its-questions)). Its question blocks no longer count toward the page's 20 other blocks, and the
+page may be 8 KiB larger for each one it holds, 1,664 KiB at most. The entry stays as it is: there is no new setting.
+Release the worker and the console together. The receiver and the job image have no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | `resident:page:<name>` may hold a page of up to 1,664 KiB with up to 200 question blocks, and one resident up to 200 open question records (`run:question:q:<id>`, in its subject set), where three were the most. The shapes and the record's version (2) are as they were. Nothing to move. |
+| Mixed versions | A worker of an earlier release refuses a page with a fourth question block (`page-questions-too-many`) and keeps its last good page, so a resident it holds asks no more than three: upgrade the worker that holds a resident before its page asks more. A console of an earlier release still lists each question on Parked and takes its answer, but says of such a page on the resident's own page that its stored page is one it cannot read, and leaves its blocks out. |
+| Triggers file, files, run records | Nothing changes. Nothing to move. |
+
 ### Unreleased: a resident's restart, and the fleet chat's runner, worker, console API and page (#1191)
 
 A person can restart a resident: `pi-dispatch resident restart <name>`, Restart on its console page, or the

@@ -1,7 +1,7 @@
 {
   "card": "ResidentPage",
   "pr": 1167,
-  "words": "b491df8034fc4c4e52296fc9698004f676315d94aa526301ccaab8885ae3bdcc",
+  "words": "ab8d2e920b36e088bcdbb9d652a6a930c46271a010e8f3fb3caf89a57b1fcd56",
   "elements": [
     {"el":"p-rd-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentTabs","golden":["panels/resident-page.operator"],"shows":["Fleet views"]},
     {"el":"p-lp-status","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentStatus","golden":["panels/resident-page.operator"],"shows":["in segment 42","settled today: spent, it runs without its model key until 00:00 UTC"]},
@@ -39,7 +39,7 @@
     {"el":"**Each fact once.** The spent hold is said once on the page, in its status line.","kind":"readme","status":"new","panel":"p-lp-status","source":"admin/src/console/panels/residents.mjs#HOLD_SPENT_TEXT","golden":["panels/resident-page.operator"],"shows":"lp-strip__att"},
     {"el":"**Fixed blocks, not HTML.** The resident reads issues, so its words can carry anyone's text. The console draws them with its own components, escaped, under its own CSP.","kind":"readme","status":"new","source":"worker/src/resident-page.mjs#judgeResidentPage","holds":"page-invalid"},
     {"el":"**Questions are the skills' questions.** Same words, same Parked list, same person-only answer.","kind":"readme","status":"new","source":"admin/src/console/kit.mjs#questionAnswerForms","holds":"question-answer"},
-    {"el":"**The file, version 1** (`page.json`, at most 64 KiB):","kind":"readme","status":"new","source":"worker/src/resident-page.mjs#RESIDENT_PAGE_MAX_BYTES","reason":"the format table below is the worker's reader's (`judgeResidentPage`), checked by the generator's `check_page` on the example"},
+    {"el":"**The file, version 1** (`page.json`, at most 64 KiB, and 8 KiB more for each question it asks):","kind":"readme","status":"new","source":"worker/src/resident-page.mjs#residentPageMaxBytes","holds":"RESIDENT_PAGE_QUESTION_BYTES","reason":"the format table below is the worker's reader's (`judgeResidentPage`), checked by the generator's `check_page` on the example"},
     {"el":"An item links only when its repository is in the resident's `reads`, and a run id only when the run exists. Anything else in the file refuses the whole page with its reason (`page-too-big`, `page-invalid`, `page-question-unsupported` where its entry asks no questions, `page-questions-too-many`), and the last good page stays shown beside it.","kind":"readme","status":"new","panel":"p-lp-page","source":"worker/src/resident-page.mjs#RESIDENT_PAGE_REFUSALS","holds":"page-questions-too-many","golden":["panels/resident-page-refused.operator"],"shows":["A newer page was refused","page-too-big","Shown: its last good page"]},
     {"el":"**Fixture note.** triage, its host, entry, segments, feed and audit are the fixture, as on ResidentDetail. Its page is `design/examples/resident-page.triage.json`, sample; its two pages' names and sizes are sample.","kind":"sample","status":"illustrative","reason":"Sample values; the goldens draw the example page through the worker's own reader."}
   ]
