@@ -35,9 +35,10 @@ the worker's own code at the pull request's exact head commit. No model decides 
 ## The floor: never merged, whatever the paths say
 
 - **What every later job loads:** `.pi/` and `.agents/` anywhere, and the root `AGENTS.md` and `CLAUDE.md` files.
-- **CI and review rules:** `.github/` (which holds CODEOWNERS), `.gitlab/`, `.forgejo/`, the other CI folders and files,
-  `.gitmodules` and `.gitattributes`.
-- **Renames, copies, symlinks and submodules.**
+- **CI and review rules:** `.github/`, `CODEOWNERS` at the root and in `docs/`, `.gitlab/`, `.forgejo/`, the other CI
+  folders and files, `.gitmodules`, and `.gitattributes` at any depth.
+- **Renames, copies, symlinks, submodules and binary files.** Git counts no lines for a binary file, so one is always left
+  for a person.
 - **Manifests and lockfiles:** `package.json`, `package-lock.json`, `go.sum`, `Cargo.lock` and their kind, unless the
   grant says `allowManifests: true`. A lockfile can point at harmful code, and CI runs it before any merge.
 
@@ -48,15 +49,22 @@ After each completed run of the trigger, the worker checks, in this order:
 1. **The trigger still grants this run.** If the trigger changed, the run is left as `grant-changed`.
 2. **The issue's author can write.** This applies to a label or issue run only. A cron run's task is the file's.
 3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report.
-4. **The pull request is the run's own.** It is open, has the run's branch as its head, was opened by this worker's
-   GitHub identity, and targets the default branch.
-5. **Every change is inside the paths,** off the floor, and within the file and line limits. The worker reads the
-   changes with its own git, from GitHub, never from the job.
-6. **The head commit's checks passed.** The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`.
+4. **The pull request is the run's own.** It is open and not a draft, has the run's branch as its head, was opened by
+   this worker's GitHub identity, and targets the default branch. Its head is pinned at the gate's first look, right after
+   the run: if anything pushes to the branch after that, the run is left as `head-moved`.
+5. **Every change is inside the paths,** off the floor, and within the file and line limits, and there is at least one.
+   The worker reads the changes with its own git, from GitHub, never from the job.
+6. **The head commit's checks passed.** Each check counts by its worst result, so a failed run of a name is never hidden
+   by a later pass. The gate looks again every 5 minutes while they run, up to `checksWaitMinutes`. When no ruleset names
+   the required checks, a pass counts only when two looks, 5 minutes apart, see the same checks passed, since a check
+   that waits on another may not have shown up yet.
 7. **The switch is off.** `PI_MERGE_GATE=off` in the worker's env stops the gate everywhere.
 
 It also records what the default branch requires: an approving review, stale approvals dismissed, and required
 checks. Shadow mode does not wait on it. Merging for real will need all three.
+
+If a step keeps failing (GitHub answering errors, a fetch timing out), its last attempt records `unknown`. No tool can
+edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
 The outcome is **would merge**, or **left** with a reason word: `job-not-clean`, `floor`, `file-off-paths`,
 `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a

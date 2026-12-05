@@ -594,6 +594,9 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
     const alloc = { ...paths, projectsFile, envelopeFile, settingsFile, scopedLimitsPath: join(dir, "none.json") };
     const badProjects = join(dir, "bad-projects.json");
     writeFileSync(badProjects, "{ not json");
+    // Issue #834: a triggers file whose one trigger holds a merge grant.
+    const grantedTriggers = join(dir, "granted-triggers.json");
+    writeFileSync(grantedTriggers, JSON.stringify({ version: 17, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", mergeGrant: { from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 50 } } }] }));
     const keys = KNOWN_KEYS.join(", ");
     const thrown = (fn) => {
       try {
@@ -608,6 +611,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
     const rows = [
       ["operator answer fields", plans.wideningFieldRefusal({ answerRules: [] }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set answerRules: answer rules are hand-written and standing answers are adopted only by a person in the console"],
       ["reviewed merge permission", plans.wideningFieldRefusal({ mayMerge: true }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.mayMerge or its policy reference: merge permission is set by hand in the reviewed triggers file, never by a tool"],
+      ["a granted trigger's edit", plans.planTriggerEdit({ params: { index: 0, flow: "other" }, paths: { ...paths, triggersPath: grantedTriggers }, env }).refusal, "dispatch_trigger_edit cannot change trigger 0: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool"],
       ["merge grant", plans.wideningFieldRefusal({ run: { mergeGrant: {} } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.mergeGrant: a merge grant is written by hand in the reviewed triggers file, never by a tool"],
       ["private endpoint grant", plans.wideningFieldRefusal({ run: { privateEndpoints: ["bench-device"] } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.privateEndpoints (sent as run.privateEndpoints): which private endpoints a trigger's jobs may reach is set by hand in the reviewed triggers file, never by a tool"],
       ["residents block", plans.wideningFieldRefusal({ run: { residents: { triage: {} } } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set residents (sent as run.residents): a resident is created or widened by hand in the reviewed triggers file, never by a tool"],

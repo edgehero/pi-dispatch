@@ -30,7 +30,8 @@ test("every reason the gate records has words on the page, and every condition w
 	assert.ok(rows.every(([, , ok]) => ok === true), JSON.stringify(rows));
 	const stopped = mergeGateRows({ facts: { grant: "changed" } });
 	assert.deepEqual(stopped.map(([, , ok]) => ok), [false, null, null, null, null, null, null], "conditions not reached say so");
-	assert.equal(MERGE_GATE_FACT_WORDS.checks.unreadable, "Not readable with this App's permissions");
+	assert.equal(MERGE_GATE_FACT_WORDS.checks.unreadable, "Not readable with this App's permissions, or more than one page of them");
+	assert.match(MERGE_GATE_FACT_WORDS.checks["passed-once"], /looks again/);
 });
 
 test("the journal key: a cron trigger by its id, an event rule by its row", () => {
@@ -55,4 +56,18 @@ test("the service reads a decision and a trigger's journal, and says unread when
 	const down = makeMergeGateService({ redis: { get: async () => { throw new Error("down"); }, zrevrange: async () => { throw new Error("down"); } } });
 	assert.deepEqual(await down.decision("repeat:docs:1"), { unread: true });
 	assert.deepEqual(await down.journal("cron:docs"), { unread: true });
+});
+
+test("a tool never changes a trigger that holds a merge grant, whatever field it sends; a person on the console may", async () => {
+	const { writeFileSync } = await import("node:fs");
+	const { join } = await import("node:path");
+	const { tempDir } = await import("./helpers/temp-dir.mjs");
+	const { planTriggerEdit } = await import("../src/write-plans.mjs");
+	const label = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", mergeGrant: { from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 50 } } };
+	const triggersPath = join(tempDir("merge-grant-edit-"), "triggers.json");
+	writeFileSync(triggersPath, JSON.stringify({ version: 17, triggers: [label] }));
+	const got = planTriggerEdit({ params: { index: 0, flow: "other" }, paths: { triggersPath }, env: {} });
+	assert.equal(got.refusal, "dispatch_trigger_edit cannot change trigger 0: it holds a merge grant, so it is changed by hand in the reviewed triggers file, never by a tool");
+	const person = planTriggerEdit({ params: { index: 0, flow: "other" }, paths: { triggersPath }, env: {}, surface: "console" });
+	assert.equal(person.refusal?.includes("merge grant") ?? false, false, "the console's person is not refused for the grant");
 });

@@ -27,9 +27,9 @@ import { parseTriggersDocument } from "./triggers.mjs";
 
 /** Every reason word the gate records, in the order it checks. `would-merge` is the outcome when none applies. */
 export const MERGE_GATE_REASONS = Object.freeze([
-	"grant-changed", "author-not-writer", "job-not-clean", "no-pull-request", "not-job-pull-request", "floor", "rename",
-	"copy", "symlink", "submodule", "file-off-paths", "too-many-files", "too-many-lines", "checks-pending", "checks-failed",
-	"checks-none", "stop-switch", "unknown",
+	"grant-changed", "author-not-writer", "job-not-clean", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
+	"no-change", "floor", "rename", "copy", "symlink", "submodule", "binary", "file-off-paths", "too-many-files",
+	"too-many-lines", "checks-pending", "checks-failed", "checks-none", "stop-switch", "unknown",
 ]);
 /** How long after a run the gate looks again for checks still running, at most, between looks. */
 export const MERGE_GATE_RECHECK_MS = 5 * 60_000;
@@ -44,7 +44,10 @@ export function cleanRun(record) {
 	if (record?.outcome !== "completed") return false;
 	const loaded = record.loaded;
 	if (loaded === null || typeof loaded !== "object" || loaded.runner !== "reported") return null;
-	if (loaded.flow?.tier === "none") return false;
+	// A report that stopped before the loader said what loaded (its `start` or `none` stage, or a flow it never named)
+	// cannot say the run was clean.
+	if (!["loader", "session", "ready"].includes(loaded.at) || loaded.flow === null || typeof loaded.flow !== "object") return null;
+	if (loaded.flow.tier === "none") return false;
 	const failed = Number.isSafeInteger(loaded.problems?.failed) ? loaded.problems.failed
 		: (Array.isArray(loaded.sources) ? loaded.sources : []).reduce((n, s) => n + (Number.isSafeInteger(s?.failed) ? s.failed : 0), 0);
 	return failed === 0;
@@ -151,26 +154,43 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		else if (pr.ambiguous || defaultBranch === null) { facts.pullRequest = "unknown"; unknown(); }
 		else if (pr.authorId !== selfId() || pr.base !== defaultBranch) { facts.pullRequest = "not-job"; reasons.push("not-job-pull-request"); }
 		else { facts.pullRequest = "job"; head = pr.head; }
+		// The head is pinned at the first look, queued as the run ended: a later push (another run on the branch, a person)
+		// is never judged as this run's work, and leaves it `head-moved`.
+		if (head !== null && typeof subject.head === "string" && subject.head !== head) { facts.pullRequest = "moved"; reasons.push("head-moved"); head = null; }
+		if (head !== null && pr.draft === true) reasons.push("draft");
+		const next = { ...subject, ...(head !== null && { head }) };
 		let requirements = null;
 		if (defaultBranch !== null) requirements = await read.branchRequirementsOf({ request, repo: subject.repo, branch: defaultBranch });
 		facts.branch = branchWord(requirements);
 		if (head !== null) {
-			const base = await read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head });
-			if (base === null) { facts.files = { state: "unknown" }; unknown(); }
-			else {
-				const set = await read.readChangeSet({ repo: subject.repo, base, head, token });
-				const judged = judgeFiles(set, grant);
-				facts.files = judged.facts;
-				if (judged.reason !== null) reasons.push(judged.reason);
+			// The files of one head are read once: a look while the checks run reuses the judgement it carries.
+			let judged = subject.judged?.head === head ? subject.judged : null;
+			if (judged === null) {
+				const base = await read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head });
+				if (base === null) judged = { head, facts: { state: "unknown" }, reason: "unknown" };
+				else judged = { head, ...judgeFiles(await read.readChangeSet({ repo: subject.repo, base, head, token }), grant) };
 			}
-			const state = await read.checksStateOf({ request, repo: subject.repo, sha: head, required: requirements?.checks ?? null });
+			next.judged = judged;
+			facts.files = judged.facts;
+			if (judged.reason !== null) reasons.push(judged.reason);
+			const required = requirements?.checks ?? null;
+			const checks = await read.checksStateOf({ request, repo: subject.repo, sha: head, required });
+			let state = checks.state;
 			facts.checks = state;
+			// With no ruleset naming the required checks, "passed" means only that what has reported so far passed: a job
+			// that waits on another may not have registered yet. Such a pass counts only when a second look, one wait later,
+			// sees the same checks passed.
+			if (state === "passed" && required === null) {
+				const seen = checks.names.join("\n");
+				next.checksSeen = seen;
+				if (subject.checksSeen !== seen) { state = "pending"; facts.checks = "passed-once"; }
+			}
 			if (state === "pending") {
 				const until = (subject.endedAt ?? at) + grant.checksWaitMinutes * 60_000;
 				if (at + MERGE_GATE_RECHECK_MS <= until && reasons.length === 0) {
 					// Recorded as waiting, so the run's page says the gate looks again, then the next look is queued.
 					await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts } });
-					await enqueue(`check-${step + 1}`, subject, { delayMs: MERGE_GATE_RECHECK_MS });
+					await enqueue(`check-${step + 1}`, next, { delayMs: MERGE_GATE_RECHECK_MS });
 					return { outcome: "waiting", step };
 				}
 				reasons.push("checks-pending");
@@ -189,9 +209,19 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		await store.record({ key: gateTriggerKey(subject), runId: subject.runId, decision: { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest, outcome, reason, facts } });
 		log("merge_gate_decided", { runId: subject.runId, outcome, reason });
 		if (pullRequest !== null) {
-			for (const [i, delayMs] of MERGE_GATE_AGREEMENT_DELAYS_MS.entries()) await enqueue(`agreement-${i}`, { ...subject, pullRequest }, { delayMs });
+			for (const [i, delayMs] of MERGE_GATE_AGREEMENT_DELAYS_MS.entries()) await enqueue(`agreement-${i}`, { ...subject, pullRequest, ...(head !== null && { head }) }, { delayMs });
 		}
 		return { outcome, reason };
+	}
+
+	/**
+	 * A check step that failed on its last attempt (a forge that kept answering 5xx, a fetch that timed out): recorded
+	 * `left`, `unknown`, so the run's page and the trigger's counts never keep a `waiting` nothing will finish. An
+	 * agreement step that fails records nothing: its decision stands.
+	 */
+	async function giveUp(subject, step) {
+		if (typeof step !== "string" || !step.startsWith("check-")) return { outcome: null };
+		return finish(subject, { at: now(), head: subject.head ?? null, facts: { grant: "held", stage: "unavailable" }, reason: "unknown" });
 	}
 
 	/** A person's verdict on a decided run, read back from the forge. Never throws for a read the forge refused. */
@@ -199,12 +229,13 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		const { request } = await reads(subject.repo);
 		const state = await read.pullRequestStateOf({ request, repo: subject.repo, number: subject.pullRequest });
 		if (state === null) return { read: false };
-		const person = state.merged ? "merged" : state.closed ? "closed" : "open";
+		// A pull request merged at another head than the one judged (a later run pushed on) is no verdict on this decision.
+		const person = state.merged && typeof subject.head === "string" && state.head !== null && state.head !== subject.head ? "moved" : state.merged ? "merged" : state.closed ? "closed" : "open";
 		await store.agreement({ runId: subject.runId, person, at: now() });
 		return { read: true, person };
 	}
 
-	return { afterRun, check, agreement };
+	return { afterRun, check, agreement, giveUp };
 }
 
 /** What the default branch requires, as one word: `ready`, `no-review`, `stale-kept`, `no-checks` or `unknown`. */
@@ -217,13 +248,15 @@ export function branchWord(requirements) {
 }
 
 /** The files condition: the first floor word, then a path off the grant's paths, then the limits. Counts only, never a path. */
-export function judgeFiles({ changes, lines }, grant) {
+export function judgeFiles({ changes, lines, binary = 0 }, grant) {
 	const files = changes.length;
 	const facts = { state: "read", files, lines };
+	if (files === 0) return { facts: { ...facts, state: "no-change" }, reason: "no-change" };
 	for (const change of changes) {
 		const word = changeFloor(change, { allowManifests: grant.allowManifests });
 		if (word !== null) return { facts: { ...facts, state: word === "rename" || word === "copy" || word === "symlink" || word === "submodule" ? word : "floor", floor: word }, reason: ["rename", "copy", "symlink", "submodule"].includes(word) ? word : "floor" };
 	}
+	if (binary > 0) return { facts: { ...facts, state: "binary", binary }, reason: "binary" };
 	const off = changes.filter((change) => !pathAllowed(change.path, grant.paths)).length;
 	if (off > 0) return { facts: { ...facts, state: "off-paths", off }, reason: "file-off-paths" };
 	if (files > grant.maxFiles) return { facts: { ...facts, state: "too-many-files" }, reason: "too-many-files" };

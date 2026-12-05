@@ -16,6 +16,10 @@ import { join } from "node:path";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 
 const split = (repo) => String(repo).split("/");
+/** Each forge read's bound, and git's: a stalled answer must not hold the step, and the worker slot it runs in, for ever. */
+export const MERGE_GATE_READ_MS = 30_000;
+export const MERGE_GATE_GIT_MS = 120_000;
+const bounded = () => ({ request: { signal: AbortSignal.timeout(MERGE_GATE_READ_MS) } });
 const unreadable = (error) => error?.status === 403 || error?.status === 404;
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -27,7 +31,7 @@ export async function findJobPullRequest({ request, repo, branch }) {
 	const [owner, name] = split(repo);
 	let data;
 	try {
-		({ data } = await request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, head: `${owner}:${branch}`, state: "open", per_page: 10 }));
+		({ data } = await request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, head: `${owner}:${branch}`, state: "open", per_page: 10, ...bounded() }));
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;
@@ -43,7 +47,7 @@ export async function findJobPullRequest({ request, repo, branch }) {
 export async function defaultBranchOf({ request, repo }) {
 	const [owner, name] = split(repo);
 	try {
-		const { data } = await request("GET /repos/{owner}/{repo}", { owner, repo: name });
+		const { data } = await request("GET /repos/{owner}/{repo}", { owner, repo: name, ...bounded() });
 		return typeof data?.default_branch === "string" && data.default_branch !== "" ? data.default_branch : null;
 	} catch (error) {
 		if (unreadable(error)) return null;
@@ -55,7 +59,7 @@ export async function defaultBranchOf({ request, repo }) {
 export async function mergeBaseOf({ request, repo, base, head }) {
 	const [owner, name] = split(repo);
 	try {
-		const { data } = await request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo: name, basehead: `${base}...${head}`, per_page: 1 });
+		const { data } = await request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo: name, basehead: `${base}...${head}`, per_page: 1, ...bounded() });
 		const sha = data?.merge_base_commit?.sha;
 		return SHA.test(sha ?? "") ? sha : null;
 	} catch (error) {
@@ -74,7 +78,7 @@ export async function branchRequirementsOf({ request, repo, branch }) {
 	const [owner, name] = split(repo);
 	let data;
 	try {
-		({ data } = await request("GET /repos/{owner}/{repo}/rules/branches/{branch}", { owner, repo: name, branch, per_page: 100 }));
+		({ data } = await request("GET /repos/{owner}/{repo}/rules/branches/{branch}", { owner, repo: name, branch, per_page: 100, ...bounded() }));
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;
@@ -94,45 +98,53 @@ export async function branchRequirementsOf({ request, repo, branch }) {
 const PASSED = new Set(["success", "neutral", "skipped"]);
 
 /**
- * The head commit's checks, as one word: `passed`, `pending`, `failed`, `none` (nothing reported) or `unreadable`. With
- * `required` (the contexts a ruleset names) only those count, and one not reported yet is pending. Without, every check
- * run and status reported on the commit counts. Check runs need Checks: read and statuses Commit statuses: read.
+ * The head commit's checks: `{ state, names }`, `state` one of `passed`, `pending`, `failed`, `none` (nothing reported)
+ * or `unreadable`, and `names` the checks it counted. With `required` (the contexts a ruleset names) only those count,
+ * and one not reported yet is pending. Without, every check run and status reported on the commit counts, each by its
+ * worst state, and a page short of every check run is unreadable. Check runs need Checks: read and statuses Commit
+ * statuses: read.
  */
 export async function checksStateOf({ request, repo, sha, required = null }) {
 	const [owner, name] = split(repo);
 	let runs;
 	let statuses;
 	try {
-		({ data: runs } = await request("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", { owner, repo: name, ref: sha, per_page: 100 }));
-		({ data: statuses } = await request("GET /repos/{owner}/{repo}/commits/{ref}/status", { owner, repo: name, ref: sha, per_page: 100 }));
+		({ data: runs } = await request("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", { owner, repo: name, ref: sha, per_page: 100, ...bounded() }));
+		({ data: statuses } = await request("GET /repos/{owner}/{repo}/commits/{ref}/status", { owner, repo: name, ref: sha, per_page: 100, ...bounded() }));
 	} catch (error) {
-		if (unreadable(error)) return "unreadable";
+		if (unreadable(error)) return { state: "unreadable", names: [] };
 		throw error;
 	}
+	const list = Array.isArray(runs?.check_runs) ? runs.check_runs : [];
+	// A page that does not hold every check run is not every check: the rest are unknown, never passed.
+	if (Number.isSafeInteger(runs?.total_count) && runs.total_count > list.length) return { state: "unreadable", names: [] };
+	// The WORST state of each name: two workflows may each have a job named `test`, and a later success must not hide a
+	// failure, nor a finished run one still going.
 	const seen = new Map();
-	for (const run of Array.isArray(runs?.check_runs) ? runs.check_runs : []) {
+	const worse = (a, b) => (a === "failed" || b === "failed" ? "failed" : a === "pending" || b === "pending" ? "pending" : "passed");
+	const note = (name, state) => seen.set(name, seen.has(name) ? worse(seen.get(name), state) : state);
+	for (const run of list) {
 		if (typeof run?.name !== "string") continue;
-		seen.set(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed");
+		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed");
 	}
 	for (const status of Array.isArray(statuses?.statuses) ? statuses.statuses : []) {
-		if (typeof status?.context !== "string" || seen.has(status.context)) continue;
-		seen.set(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed");
+		if (typeof status?.context !== "string") continue;
+		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed");
 	}
-	const counted = Array.isArray(required) ? required.map((context) => seen.get(context) ?? "pending") : [...seen.values()];
-	if (counted.length === 0) return "none";
-	if (counted.includes("failed")) return "failed";
-	if (counted.includes("pending")) return "pending";
-	return "passed";
+	const names = Array.isArray(required) ? [...required] : [...seen.keys()].sort();
+	const counted = names.map((context) => seen.get(context) ?? "pending");
+	const state = counted.length === 0 ? "none" : counted.includes("failed") ? "failed" : counted.includes("pending") ? "pending" : "passed";
+	return { state, names };
 }
 
 /** Whether issue `number`'s author may write to the repository (admin, maintain or write), or null when unread. */
 export async function issueAuthorCanWrite({ request, repo, number }) {
 	const [owner, name] = split(repo);
 	try {
-		const { data: issue } = await request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: number });
+		const { data: issue } = await request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: number, ...bounded() });
 		const login = issue?.user?.login;
 		if (typeof login !== "string" || login === "") return null;
-		const { data } = await request("GET /repos/{owner}/{repo}/collaborators/{username}/permission", { owner, repo: name, username: login });
+		const { data } = await request("GET /repos/{owner}/{repo}/collaborators/{username}/permission", { owner, repo: name, username: login, ...bounded() });
 		return ["admin", "maintain", "write"].includes(data?.permission);
 	} catch (error) {
 		if (unreadable(error)) return null;
@@ -140,12 +152,12 @@ export async function issueAuthorCanWrite({ request, repo, number }) {
 	}
 }
 
-/** A pull request's state for the agreement reads: `{ merged, closed }`, or null. */
+/** A pull request's state for the agreement reads: `{ merged, closed, head }`, or null. */
 export async function pullRequestStateOf({ request, repo, number }) {
 	const [owner, name] = split(repo);
 	try {
-		const { data } = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: number });
-		return { merged: data?.merged === true, closed: data?.state === "closed" };
+		const { data } = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: number, ...bounded() });
+		return { merged: data?.merged === true, closed: data?.state === "closed", head: SHA.test(data?.head?.sha ?? "") ? data.head.sha : null };
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;
@@ -173,19 +185,25 @@ export function parseRawDiff(text) {
 	return out;
 }
 
-/** One `git diff --numstat -z` stream as the total lines added and deleted; a binary file (`-`) counts none. */
-export function parseNumstatLines(text) {
+/**
+ * One `git diff --numstat -z` stream as `{ lines, binary }`: the lines added and deleted, and how many files git counted
+ * as binary (`-`), whose lines it does not count. A text file with one NUL byte is one of those, so the gate leaves any
+ * binary change for a person rather than counting it as none.
+ */
+export function parseNumstat(text) {
 	const parts = String(text).split("\0");
 	let lines = 0;
+	let binary = 0;
 	for (let i = 0; i < parts.length; i++) {
 		const rec = parts[i];
 		if (rec === "") continue;
 		const m = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(rec);
 		if (!m) throw Object.assign(new Error("git diff --numstat output did not parse"), { code: "DIFF_PARSE" });
 		if (m[3] === "") i += 2;
+		if (m[1] === "-" || m[2] === "-") binary += 1;
 		lines += (m[1] === "-" ? 0 : Number(m[1])) + (m[2] === "-" ? 0 : Number(m[2]));
 	}
-	return lines;
+	return { lines, binary };
 }
 
 /**
@@ -197,20 +215,21 @@ export function parseNumstatLines(text) {
 export async function readChangeSet({ repo, base, head, token, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrl = `https://github.com/${repo}.git`, tmp = tmpdir() }) {
 	if (!SHA.test(base) || !SHA.test(head)) throw new Error("readChangeSet takes two full commit ids");
 	const dir = mkdtempSync(join(tmp, "pi-merge-gate-"));
-	const helper = askpass();
+	let helper = null;
 	try {
+		helper = askpass();
 		const home = join(dir, "home");
 		// env-internal PATH: the worker's own search path, so the scratch git finds its helpers (`git-upload-pack`).
 		const clean = hostCloneEnvironment({ home, path: env.PATH });
-		await git(dir, hardenedCloneArgs(["init", "--bare", "-q", "repo.git"]), { env: clean });
+		await git(dir, hardenedCloneArgs(["init", "--bare", "-q", "repo.git"]), { env: clean, timeout: MERGE_GATE_GIT_MS });
 		const gitDir = join(dir, "repo.git");
 		const netEnv = { ...clean, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token };
-		await git(gitDir, hardenedCloneArgs(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", remoteUrl, base, head]), { env: netEnv });
-		const raw = await git(gitDir, hardenedCloneArgs(["diff", "--raw", "-z", "-M", "--no-ext-diff", "--no-textconv", base, head]), { env: clean });
-		const numstat = await git(gitDir, hardenedCloneArgs(["diff", "--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv", base, head]), { env: clean });
-		return { changes: parseRawDiff(raw), lines: parseNumstatLines(numstat) };
+		await git(gitDir, hardenedCloneArgs(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", remoteUrl, base, head]), { env: netEnv, timeout: MERGE_GATE_GIT_MS });
+		const raw = await git(gitDir, hardenedCloneArgs(["diff", "--raw", "-z", "-M", "--no-ext-diff", "--no-textconv", base, head]), { env: clean, timeout: MERGE_GATE_GIT_MS });
+		const numstat = await git(gitDir, hardenedCloneArgs(["diff", "--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv", base, head]), { env: clean, timeout: MERGE_GATE_GIT_MS });
+		return { changes: parseRawDiff(raw), ...parseNumstat(numstat) };
 	} finally {
-		rmSync(helper.dir, { recursive: true, force: true });
+		if (helper !== null) rmSync(helper.dir, { recursive: true, force: true });
 		rmSync(dir, { recursive: true, force: true });
 	}
 }

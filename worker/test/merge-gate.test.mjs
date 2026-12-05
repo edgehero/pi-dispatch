@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { changeFloor, floorWord, globProblem, mergeGrantDigest, pathAllowed, validateMergeGrant } from "../src/merge-grant.mjs";
 import { branchWord, cleanRun, gateSubjectOf, grantEntryOf, judgeFiles, makeMergeGate, MERGE_GATE_AGREEMENT_DELAYS_MS, MERGE_GATE_REASONS, MERGE_GATE_RECHECK_MS, mergeGateJobId } from "../src/merge-gate.mjs";
-import { branchRequirementsOf, checksStateOf, findJobPullRequest, parseNumstatLines, parseRawDiff, readChangeSet } from "../src/merge-gate-reads.mjs";
+import { branchRequirementsOf, checksStateOf, findJobPullRequest, parseNumstat, parseRawDiff, readChangeSet } from "../src/merge-gate-reads.mjs";
 import { agreementWord, countsOf, makeMergeGateStore, readMergeGateDecision, readMergeGateJournal } from "../src/merge-gate-store.mjs";
 import { mergeGateSwitch } from "../src/config.mjs";
 import { jobDataVersionFor } from "../src/job-data-version.mjs";
@@ -72,7 +72,7 @@ test("grant paths: relative globs, no dot segment, ** alone in its segment", () 
 test("the floor: trust roots, CI and review rules, manifests unless lifted; never lifted for trust roots or CI", () => {
 	for (const p of [".pi/skills/x/SKILL.md", ".agents/skills/x.md", "AGENTS.md", "agents.md", "CLAUDE.md", "AGENTS.override.md", "src/.pi/settings.json", "deep/.agents/a"]) assert.equal(floorWord(p), "trust-root", p);
 	assert.equal(floorWord("docs/AGENTS.md"), null, "a nested context file is ordinary work, as the trust reset holds");
-	for (const p of [".github/workflows/ci.yml", ".github/CODEOWNERS", ".gitlab-ci.yml", ".forgejo/workflows/x.yml", "azure-pipelines.yml", ".gitmodules", ".gitattributes", ".husky/pre-commit"]) {
+	for (const p of [".github/workflows/ci.yml", ".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS", ".gitlab-ci.yml", ".forgejo/workflows/x.yml", "azure-pipelines.yml", ".gitmodules", ".gitattributes", "docs/.gitattributes", ".husky/pre-commit"]) {
 		assert.equal(floorWord(p), "ci", p);
 		assert.equal(floorWord(p, { allowManifests: true }), "ci", `${p} with allowManifests`);
 	}
@@ -100,7 +100,7 @@ test("the diff parsers read git's -z streams: renames with both paths, binary li
 		{ status: "R", srcMode: "100644", dstMode: "100644", from: "docs/old.md", path: "docs/new.md" },
 		{ status: "A", srcMode: "000000", dstMode: "120000", path: "docs/link" },
 	]);
-	assert.equal(parseNumstatLines("3\t1\tdocs/a.md\0" + "2\t2\t\0docs/old.md\0docs/new.md\0" + "-\t-\tdocs/logo.png\0"), 8);
+	assert.deepEqual(parseNumstat("3\t1\tdocs/a.md\0" + "2\t2\t\0docs/old.md\0docs/new.md\0" + "-\t-\tdocs/logo.png\0"), { lines: 8, binary: 1 });
 	assert.throws(() => parseRawDiff("garbage\0"), (e) => e.code === "DIFF_PARSE");
 });
 
@@ -153,14 +153,20 @@ test("checks: required contexts only when a ruleset names them, one not reported
 	const answer = (runs, statuses) => ({ request: async (route) => ({ data: route.includes("check-runs") ? { check_runs: runs } : { statuses } }) });
 	const sha = "b".repeat(40);
 	const ok = { name: "test", status: "completed", conclusion: "success" };
-	assert.equal(await checksStateOf({ ...answer([ok], []), repo: "a/b", sha }), "passed");
-	assert.equal(await checksStateOf({ ...answer([ok, { name: "lint", status: "in_progress" }], []), repo: "a/b", sha }), "pending");
-	assert.equal(await checksStateOf({ ...answer([ok, { name: "lint", status: "completed", conclusion: "failure" }], []), repo: "a/b", sha }), "failed");
-	assert.equal(await checksStateOf({ ...answer([], []), repo: "a/b", sha }), "none");
-	assert.equal(await checksStateOf({ ...answer([ok], []), repo: "a/b", sha, required: ["test", "build"] }), "pending", "build was never reported");
-	assert.equal(await checksStateOf({ ...answer([ok, { name: "lint", status: "completed", conclusion: "failure" }], []), repo: "a/b", sha, required: ["test"] }), "passed", "a check the ruleset does not require does not count");
-	assert.equal(await checksStateOf({ ...answer([], [{ context: "ci/legacy", state: "pending" }]), repo: "a/b", sha }), "pending");
-	assert.equal(await checksStateOf({ request: async () => { throw Object.assign(new Error("no"), { status: 403 }); }, repo: "a/b", sha }), "unreadable");
+	const state = async (args) => (await checksStateOf(args)).state;
+	assert.deepEqual(await checksStateOf({ ...answer([ok], []), repo: "a/b", sha }), { state: "passed", names: ["test"] });
+	assert.equal(await state({ ...answer([ok, { name: "lint", status: "in_progress" }], []), repo: "a/b", sha }), "pending");
+	assert.equal(await state({ ...answer([ok, { name: "lint", status: "completed", conclusion: "failure" }], []), repo: "a/b", sha }), "failed");
+	assert.equal(await state({ ...answer([], []), repo: "a/b", sha }), "none");
+	assert.equal(await state({ ...answer([ok], []), repo: "a/b", sha, required: ["test", "build"] }), "pending", "build was never reported");
+	assert.equal(await state({ ...answer([ok, { name: "lint", status: "completed", conclusion: "failure" }], []), repo: "a/b", sha, required: ["test"] }), "passed", "a check the ruleset does not require does not count");
+	assert.equal(await state({ ...answer([], [{ context: "ci/legacy", state: "pending" }]), repo: "a/b", sha }), "pending");
+	assert.equal(await state({ request: async () => { throw Object.assign(new Error("no"), { status: 403 }); }, repo: "a/b", sha }), "unreadable");
+	// Two runs of one name: the worst of them, whichever came last.
+	assert.equal(await state({ ...answer([{ name: "test", status: "completed", conclusion: "failure" }, ok], []), repo: "a/b", sha }), "failed");
+	assert.equal(await state({ ...answer([ok, { name: "test", status: "queued" }], []), repo: "a/b", sha }), "pending");
+	// A page short of every check run is unreadable, never passed.
+	assert.equal(await state({ request: async (route) => ({ data: route.includes("check-runs") ? { total_count: 101, check_runs: [ok] } : { statuses: [] } }), repo: "a/b", sha }), "unreadable");
 });
 
 test("branch requirements come from active rulesets; a classic rule reads as unknown", async () => {
@@ -178,7 +184,8 @@ test("branch requirements come from active rulesets; a classic rule reads as unk
 
 const SHA = "c".repeat(40);
 const BASE = "d".repeat(40);
-const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: { runner: "reported", flow: { tier: "repo" }, problems: { failed: 0 } }, ...over });
+const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "repo" }, problems: { failed: 0 } });
+const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const cronJob = { id: "repeat:docs:1764900000000", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
 
 function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z") } = {}) {
@@ -195,7 +202,7 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 		branchRequirementsOf: async () => ({ approvals: 1, dismissStale: true, lastPush: false, checks: ["test"] }),
 		mergeBaseOf: async () => BASE,
 		readChangeSet: async () => ({ changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 }),
-		checksStateOf: async () => "passed",
+		checksStateOf: async () => ({ state: "passed", names: ["test"] }),
 		pullRequestStateOf: async () => ({ merged: true, closed: true }),
 		...reads,
 	};
@@ -246,7 +253,7 @@ test("each condition that fails leaves the pull request for a person, naming it"
 		return h.recorded.at(-1).decision;
 	};
 	await leaves({}, "grant-changed", { entries: [{ ...CRON, run: { ...CRON.run, mergeGrant: undefined } }] });
-	await leaves({}, "job-not-clean", { subject: gateSubjectOf(cronJob, record({ loaded: { runner: "reported", flow: { tier: "none" } } })) });
+	await leaves({}, "job-not-clean", { subject: gateSubjectOf(cronJob, record({ loaded: { ...LOADED, flow: { tier: "none" } } })) });
 	await leaves({}, "unknown", { subject: gateSubjectOf(cronJob, record({ loaded: null })) });
 	await leaves({ findJobPullRequest: async () => null }, "no-pull-request");
 	await leaves({ findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: 7 }) }, "not-job-pull-request");
@@ -257,29 +264,30 @@ test("each condition that fails leaves the pull request for a person, naming it"
 	await leaves({ readChangeSet: async () => ({ changes: Array.from({ length: 11 }, (_, i) => ({ status: "M", srcMode: "100644", dstMode: "100644", path: `docs/${i}.md` })), lines: 11 }) }, "too-many-files");
 	await leaves({ readChangeSet: async () => ({ changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 301 }) }, "too-many-lines");
 	await leaves({ mergeBaseOf: async () => null }, "unknown");
-	await leaves({ checksStateOf: async () => "failed" }, "checks-failed");
-	await leaves({ checksStateOf: async () => "none" }, "checks-none");
-	await leaves({ checksStateOf: async () => "unreadable" }, "unknown");
+	await leaves({ checksStateOf: async () => ({ state: "failed", names: ["test"] }) }, "checks-failed");
+	await leaves({ checksStateOf: async () => ({ state: "none", names: [] }) }, "checks-none");
+	await leaves({ checksStateOf: async () => ({ state: "unreadable", names: [] }) }, "unknown");
 	await leaves({}, "stop-switch", { stopped: true });
 	// A failing earlier condition names itself even when a later one fails too.
-	const both = await leaves({ findJobPullRequest: async () => null }, "job-not-clean", { subject: gateSubjectOf(cronJob, record({ loaded: { runner: "reported", flow: { tier: "none" } } })) });
+	const both = await leaves({ findJobPullRequest: async () => null }, "job-not-clean", { subject: gateSubjectOf(cronJob, record({ loaded: { ...LOADED, flow: { tier: "none" } } })) });
 	assert.equal(both.facts.pullRequest, "none");
 	assert.deepEqual(MERGE_GATE_REASONS.slice(0, 3), ["grant-changed", "author-not-writer", "job-not-clean"]);
 });
 
 test("shadow mode records what the default branch requires and is not held by it", async () => {
 	const h = harness({ reads: { branchRequirementsOf: async () => null } });
-	assert.equal((await h.gate.check(gateSubjectOf(cronJob, record()))).outcome, "would-merge");
+	// No ruleset names the checks, so this is the second look at the same passed checks.
+	assert.equal((await h.gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" })).outcome, "would-merge");
 	assert.equal(h.recorded[0].decision.facts.branch, "unknown");
 });
 
 test("checks still running: recorded as waiting and looked at again, until the grant's wait ends", async () => {
 	const subject = gateSubjectOf(cronJob, record());
-	const early = harness({ reads: { checksStateOf: async () => "pending" } });
+	const early = harness({ reads: { checksStateOf: async () => ({ state: "pending", names: ["test"] }) } });
 	assert.deepEqual(await early.gate.check(subject, 0), { outcome: "waiting", step: 0 });
 	assert.equal(early.recorded[0].decision.outcome, "waiting");
 	assert.deepEqual(early.queued.map((q) => [q.step, q.delayMs]), [["check-1", MERGE_GATE_RECHECK_MS]]);
-	const late = harness({ reads: { checksStateOf: async () => "pending" }, now: Date.parse("2026-12-05T05:10:00Z") });
+	const late = harness({ reads: { checksStateOf: async () => ({ state: "pending", names: ["test"] }) }, now: Date.parse("2026-12-05T05:10:00Z") });
 	assert.deepEqual(await late.gate.check(subject, 24), { outcome: "left", reason: "checks-pending" });
 });
 
@@ -319,11 +327,14 @@ test("a person's verdict is read back and weighed against the gate's", async () 
 test("cleanRun reads the runner's own report, and says unknown without one", () => {
 	assert.equal(cleanRun(record()), true);
 	assert.equal(cleanRun(record({ outcome: "failed" })), false);
-	assert.equal(cleanRun(record({ loaded: { runner: "reported", flow: { tier: "none" } } })), false);
-	assert.equal(cleanRun(record({ loaded: { runner: "reported", flow: { tier: "repo" }, problems: { failed: 1 } } })), false);
-	assert.equal(cleanRun(record({ loaded: { runner: "reported", flow: { tier: "repo" }, sources: [{ failed: 2 }] } })), false);
+	assert.equal(cleanRun(record({ loaded: { ...LOADED, flow: { tier: "none" } } })), false);
+	assert.equal(cleanRun(record({ loaded: { ...LOADED, problems: { failed: 1 } } })), false);
+	assert.equal(cleanRun(record({ loaded: { ...LOADED, problems: null, sources: [{ failed: 2 }] } })), false);
 	assert.equal(cleanRun(record({ loaded: null })), null);
 	assert.equal(cleanRun(record({ loaded: { runner: "unreported" } })), null);
+	// A report that stopped before the loader said what loaded is never clean.
+	for (const at of ["start", "none"]) assert.equal(cleanRun(record({ loaded: { runner: "reported", at, flow: null, problems: null, sources: [] } })), null, at);
+	assert.equal(cleanRun(record({ loaded: { ...LOADED, flow: null } })), null);
 });
 
 test("the gate's job ids are the run's and the step's; its jobs are stamped for a worker that runs them", () => {
@@ -376,4 +387,56 @@ test("the store keeps one decision per run, the trigger's newest 200, and adds a
 	assert.equal(await store.agreement({ runId: "repeat:docs:1", person: "merged", at: 5 }), false, "a decision that expired takes no verdict");
 	assert.ok(await redis.pttl(`${prefix}:run:repeat:docs:1202`) > 30 * 24 * 3_600_000, "the verdict keeps the decision's expiry");
 	await assert.rejects(store.record({ key: "../x", runId: "r", decision: { at: 1 } }), TypeError);
+});
+
+test("the head is pinned at the first look: a later push leaves the run, and a draft or an empty pull request is left", async () => {
+	const subject = gateSubjectOf(cronJob, record());
+	const waits = harness({ reads: { checksStateOf: async () => ({ state: "pending", names: ["test"] }) } });
+	await waits.gate.check(subject, 0);
+	const pinned = waits.queued[0].subject;
+	assert.equal(pinned.head, SHA, "the next look carries the head it judged");
+	assert.equal(pinned.judged.head, SHA, "and its files' judgement, read once");
+	const OTHER = "f".repeat(40);
+	const moved = harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: OTHER, base: "main", authorId: 42, draft: false }), readChangeSet: async () => { throw new Error("a moved head is never read"); } } });
+	assert.deepEqual(await moved.gate.check(pinned, 1), { outcome: "left", reason: "head-moved" });
+	assert.equal(moved.recorded[0].decision.facts.pullRequest, "moved");
+	let reads = 0;
+	const reuse = harness({ reads: { readChangeSet: async () => { reads += 1; return { changes: [], lines: 0, binary: 0 }; } } });
+	assert.deepEqual(await reuse.gate.check(pinned, 1), { outcome: "would-merge", reason: null });
+	assert.equal(reads, 0, "a look at the same head reuses the files it judged");
+	assert.deepEqual(await harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: 42, draft: true }) } }).gate.check(subject), { outcome: "left", reason: "draft" });
+	assert.deepEqual(await harness({ reads: { readChangeSet: async () => ({ changes: [], lines: 0, binary: 0 }) } }).gate.check(subject), { outcome: "left", reason: "no-change" });
+	assert.deepEqual(await harness({ reads: { readChangeSet: async () => ({ changes: [{ status: "A", srcMode: "000000", dstMode: "100644", path: "docs/logo.png" }], lines: 0, binary: 1 }) } }).gate.check(subject), { outcome: "left", reason: "binary" });
+});
+
+test("with no ruleset naming the required checks, a pass counts only when a second look sees the same checks passed", async () => {
+	const subject = gateSubjectOf(cronJob, record());
+	const unruled = { branchRequirementsOf: async () => null, checksStateOf: async () => ({ state: "passed", names: ["test"] }) };
+	const first = harness({ reads: unruled });
+	assert.deepEqual(await first.gate.check(subject, 0), { outcome: "waiting", step: 0 });
+	assert.equal(first.recorded[0].decision.facts.checks, "passed-once");
+	const again = first.queued[0].subject;
+	assert.equal(again.checksSeen, "test");
+	assert.deepEqual(await harness({ reads: unruled }).gate.check(again, 1), { outcome: "would-merge", reason: null });
+	// A check that registered between the looks is not the same set: it looks again.
+	const grew = harness({ reads: { ...unruled, checksStateOf: async () => ({ state: "passed", names: ["deploy", "test"] }) } });
+	assert.deepEqual(await grew.gate.check(again, 1), { outcome: "waiting", step: 1 });
+});
+
+test("a check step that fails on its last attempt is recorded unknown; an agreement step records nothing", async () => {
+	const h = harness();
+	const subject = { ...gateSubjectOf(cronJob, record()), head: SHA };
+	assert.deepEqual(await h.gate.giveUp(subject, "check-3"), { outcome: "left", reason: "unknown" });
+	assert.equal(h.recorded[0].decision.facts.stage, "unavailable");
+	assert.deepEqual(await h.gate.giveUp(subject, "agreement-0"), { outcome: null });
+	assert.equal(h.recorded.length, 1);
+});
+
+test("a pull request merged at another head than the one judged is no verdict on that decision", async () => {
+	const later = harness({ reads: { pullRequestStateOf: async () => ({ merged: true, closed: true, head: "f".repeat(40) }) } });
+	const subject = { ...gateSubjectOf(cronJob, record()), pullRequest: 5, head: SHA };
+	assert.deepEqual(await later.gate.agreement(subject), { read: true, person: "moved" });
+	assert.equal(agreementWord({ outcome: "would-merge", agreement: { person: "moved" } }), "pending");
+	const same = harness({ reads: { pullRequestStateOf: async () => ({ merged: true, closed: true, head: SHA }) } });
+	assert.deepEqual(await same.gate.agreement(subject), { read: true, person: "merged" });
 });

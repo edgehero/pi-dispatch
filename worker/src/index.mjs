@@ -2844,6 +2844,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
 					await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
 				}
+				// The last attempt records `unknown` rather than leaving a `waiting` nothing will finish; an earlier one retries.
+				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
+				if ((Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts) {
+					const answer = await deps.mergeGate.giveUp(subject, step).catch(() => null);
+					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
+				}
 				throw error;
 			}
 		}

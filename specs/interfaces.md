@@ -7879,12 +7879,15 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `merge-gate-<32 hex of sha256(run id)>-<step>`, `step` `check-<n>` or `agreement-0`/`agreement-1`, two attempts. The
   subject holds the run's id, type (`cron`, `label` or `issue`), forge, repository, flow, a cron run's task and id or a
   label or issue run's issue number and matched trigger, whether it finished clean, and when it ended; never an issue's
-  title or body.
+  title or body. A later look's subject also carries the `head` pinned at the first, the files' judgement of that head
+  (`judged`, counts and words) and, where no ruleset names the required checks, the names the last look saw passed
+  (`checksSeen`).
 - **Keys** (prefix `merge-gate:`):
   - `merge-gate:run:<run id>`: one decision, JSON, 35 days: `v` 1, `runId`, `at`, `digest` (sha256 of the trigger entry
     it was judged against), `mode`, `head`, `pullRequest`, `outcome` (`would-merge`, `left` or `waiting`), `reason`
     (one of `MERGE_GATE_REASONS`, null for would-merge and waiting), `facts` (each condition's word, the files' counts
-    and floor word, the branch's word), and later `agreement: { person, at }`, `person` `merged`, `closed` or `open`.
+    and floor word, the branch's word), and later `agreement: { person, at }`, `person` `merged`, `closed`, `open` or
+    `moved` (merged at another head than the one judged, no verdict on this decision).
   - `merge-gate:trigger:<key>`: a sorted set of run ids by decision time, the newest 200, 35 days; `<key>` is
     `cron:<id>` or `rule:<row>`.
 - **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
