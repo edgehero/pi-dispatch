@@ -178,14 +178,14 @@ test("a lane's clock tells each part's runs and time, the runs that never settle
 });
 
 test("a finished run tells its time against the deadline once, and warns only above the share that leaves no room", () => {
-	assert.deepEqual(budgetLines(612_340), ["::notice::the console width check took 612.3 s of its 1200 s (51 %)"]);
-	assert.equal(RUN_MS, 1_200_000);
+	assert.deepEqual(budgetLines(612_340), ["::notice::the console width check took 612.3 s of its 1440 s (43 %)"]);
+	assert.equal(RUN_MS, 1_440_000, "24 minutes since issue #1193");
 	assert.equal(BUDGET_WARN, 0.7);
 	assert.equal(budgetLines(RUN_MS * BUDGET_WARN).length, 1, "at the share itself there is no warning");
 	const over = budgetLines(RUN_MS * BUDGET_WARN + 1_000);
 	assert.deepEqual(over, [
-		"::notice::the console width check took 841.0 s of its 1200 s (70 %)",
-		"::warning::the console width check took 841.0 s of its 1200 s (70 %): above 70 %, so a slower runner would not finish; the lane timing lines above say where the time goes",
+		"::notice::the console width check took 1009.0 s of its 1440 s (70 %)",
+		"::warning::the console width check took 1009.0 s of its 1440 s (70 %): above 70 %, so a slower runner would not finish; the lane timing lines above say where the time goes",
 	]);
 	assert.deepEqual(budgetLines(30_000, 60_000), ["::notice::the console width check took 30.0 s of its 60 s (50 %)"]);
 });

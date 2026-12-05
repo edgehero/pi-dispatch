@@ -1760,8 +1760,8 @@ test("the workflow: the width step is in the required contract-tests job, after 
 	const width = step(job, (line) => line === `      - name: ${STEP_NAME}`);
 	assert.ok(width.index > install.index, "after the install");
 	assert.equal(width.key("if"), "(success() || failure()) && steps.install.outcome == 'success'", "runs after a red suite, never without node_modules");
-	assert.equal(width.key("timeout-minutes"), "23", "full-content exceptional states at nineteen widths retain prior shell coverage; the step allows bounded browser time plus Chrome setup");
-	assert.equal(RUN_MS, 20 * 60_000, "the expanded full-content matrix remains bounded after exceeding the measured old twelve-minute deadline");
+	assert.equal(width.key("timeout-minutes"), "27", "full-content exceptional states at nineteen widths retain prior shell coverage, with the starters pages and setup phases (issue #1193); the step allows bounded browser time plus Chrome setup");
+	assert.equal(RUN_MS, 24 * 60_000, "the expanded full-content matrix remains bounded: main took 17.5 of the earlier 20 minutes before issue #1193 added pages");
 	assert.equal(NAV_MS, 20_000, "each navigation keeps its existing deadline");
 	assert.equal(Number(width.key("timeout-minutes")) * 60_000 - RUN_MS, 3 * 60_000, "the workflow reserves exactly three further minutes for download, verification and unzip");
 	assert.ok(job.some(line => line.includes(`${RUN_MS / 60_000} minutes a run`)), "workflow comment matches the script deadline");
