@@ -282,6 +282,9 @@ Run id, target, project, parked time, declared gate action and whether the exist
 
 ## Fixture note
 The budget-raise request is illustrative. The production inbox uses the existing question-card and answer-form kit, and shows both request kinds together rather than hiding either behind a tab.
+
+## Proposed successor
+#1232 proposes a richer request: its priority, what it blocks, named choices with the agent's recommendation, details and links in accordions, and a council of agents that votes before a person sees it. See ParkedRequests, RequestAnatomy and TriggerCouncil.
 """)
 
 # ======================================================================
