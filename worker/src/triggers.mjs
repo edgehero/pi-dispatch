@@ -8,6 +8,7 @@ import { validateZeroTouchConfig } from "./question-groups.mjs";
 import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from "./residents.mjs";
 // Issue #1097: the dispatchers block, its shape in its own module.
 import { isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
+import { validateMergeGrant } from "./merge-grant.mjs";
 // Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
 export { isResidentsNearMiss };
 /**
@@ -677,6 +678,9 @@ function normalizeTrigger(entry, index, path, state) {
 	}
 
 	validateMayMerge(run, on.type, at, path);
+	// Issue #834: the merge grant, judged here once for every type, so a type it refuses hears why. Each normalizer that
+	// accepts it (a cron run on a repository, label, issue) carries it in its run literal.
+	try { validateMergeGrant(run, on.type); } catch (error) { throw configError(`${at}: ${error.message}: ${path}`); }
 	validateQuotaReserve(run, on.type, at, path);
 	validateRetainSandbox(run, on.type, at, path);
 	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
@@ -943,9 +947,10 @@ function normalizeCronForge(on, run, index, path, state) {
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
+	const mergeGrant = validateMergeGrant(run, "cron");
 	return {
 		on: { type: "cron", id, pattern },
-		run: { kind: run.kind, repository: raw, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(steer !== undefined && { steer }) },
+		run: { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(steer !== undefined && { steer }) },
 	};
 }
 
@@ -3040,9 +3045,10 @@ function normalizeLabel(on, run, index, path) {
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
+	const mergeGrant = validateMergeGrant(run, "label");
 	return {
 		on: { type: "label", any: predicate.any, all: predicate.all, none: predicate.none },
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
 	};
 }
 
@@ -3171,6 +3177,7 @@ function normalizeIssue(on, run, index, path) {
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
+	const mergeGrant = validateMergeGrant(run, "issue");
 	return {
 		on: {
 			type: "issue",
@@ -3180,7 +3187,7 @@ function normalizeIssue(on, run, index, path) {
 			...(number !== undefined && { number }),
 			...(once !== undefined && { once }),
 		},
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
 	};
 }
 

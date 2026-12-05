@@ -25,6 +25,7 @@ export async function triggerGolden({
   githubRestart = false,
   localEventStatus,
   skew = null,
+  mergeGate = null,
 } = {}) {
   const snapshot = {
     readAt: NOW,
@@ -47,6 +48,8 @@ export async function triggerGolden({
       now: () => NOW,
       // `skew`: what the fleet reader's trigger skew read answers (`readTriggerSkew`), for a page that names jobs in line.
       fleet: { snapshot: async () => snapshot, ...(skew ? { triggerSkew: async () => skew } : {}) },
+      // Issue #834: what the merge gate's journal read answers for a trigger that holds a grant.
+      ...(mergeGate ? { mergeGate } : {}),
       triggerEditor: () => ({
         backends: [
           {
@@ -96,6 +99,8 @@ async function triggerNoSnapshot(name = "trigger") {
   }, { role: "operator" });
   return (await renderPage(name, { query, session: { name: "ops", role: "operator" }, data })).html;
 }
+/** Issue #834: a cron run on a repository holding a merge grant, as the display carries it. */
+const GRANTED = { type: "cron", index: 0, id: "docs", flow: "tidy", pattern: "0 3 * * *", task: true, forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120 } };
 export const TRIGGER_DRAW = {
   "trigger-no-snapshot.operator": () => triggerNoSnapshot(),
   // Issue #988: the page that adds one, over the same deployment that could not be read: it offers no change.
@@ -109,6 +114,10 @@ export const TRIGGER_DRAW = {
     localEventStatus: { current: { jobId: "event-current", phase: "running", count: 3, dueAt: NOW - 60000 }, next: { jobId: "event-followup", phase: "pending", count: 2, dueAt: NOW + 10000 } },
   }),
   "trigger-may-merge.operator": () => triggerGolden({ trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], instructions: true, mayMerge: true } }),
+  // Issue #834: a cron run on a repository with a merge grant in shadow mode, and the gate's decisions on its runs.
+  "trigger-merge-grant.operator": () => triggerGolden({ trigger: GRANTED, mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }) } }),
+  "trigger-merge-grant.viewer": () => triggerGolden({ trigger: GRANTED, role: "viewer", mergeGate: { journal: async () => ({ decisions: [], counts: { wouldMerge: 6, left: 2, waiting: 1, agreed: 5, disagreed: 1, pending: 2 }, total: 9 }) } }),
+  "trigger-merge-grant-unread.operator": () => triggerGolden({ trigger: { ...GRANTED, mergeGrant: { ...GRANTED.mergeGrant, allowManifests: true, method: "squash" } }, mergeGate: { journal: async () => ({ unread: true }) } }),
   // Issue #1078: jobs in line the file refuses now, one by its random pool and one by a field it lacks.
   "trigger-pool-refused.operator": () => triggerGolden({
     trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], models: ["google/gemini-2.5-flash"], modelSelection: { strategy: "random", candidates: ["google/gemini-2.5-flash"] } },

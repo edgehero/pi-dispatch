@@ -672,6 +672,11 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   keeps the original rule that a human lands the change. This setting belongs in the reviewed file, on a forge
   flow trigger; it is refused on local, cron, Watch and command jobs. See [the policy and prerequisites](#allowing-a-job-to-land-its-change).
 
+- `"mergeGrant": { ... }` grants this trigger's runs a merge gate (issue #834): after each run, the worker checks the
+  pull request it opened and records whether it would merge it, or why it leaves it for a person. Shadow mode only for
+  now: nothing merges. GitHub only, on a cron trigger on a repository, a label trigger or an issue trigger, and never
+  beside `mayMerge`. See [merge-grant.md](merge-grant.md).
+
 - `"secrets": { "STRIPE_KEY": "op://ci-vault/stripe/api-key" }` names vault references this trigger's
   jobs receive as environment variables. Use `"secretsProfile"` to choose which of your declared
   resolvers reads them. The worker runs your one line script (`exec op read --no-newline "$1"`) on the

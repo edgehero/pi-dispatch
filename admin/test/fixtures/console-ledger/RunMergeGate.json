@@ -1,0 +1,45 @@
+{
+ "card": "RunMergeGate",
+ "pr": 834,
+ "words": "c22f00ad022d6045ab13529b84053f84ba90fccd21cfd23bc6e7a53ae03f29fc",
+ "elements": [
+  {
+   "el": "p-run-merge",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/run.mjs#runMergeGate",
+   "golden": [
+    "panels/run-merge-gate-would.operator",
+    "panels/run-merge-gate-left.viewer"
+   ],
+   "shows": "Merge gate"
+  },
+  {
+   "el": "p-run-merge-left",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-run-merge",
+   "source": "admin/src/console/panels/run.mjs#runMergeGate",
+   "golden": [
+    "panels/run-merge-gate-left.viewer"
+   ],
+   "shows": "Left for a person",
+   "reason": "A run left for a person is the same card with its reason word, never a second card beside it."
+  },
+  {
+   "el": "p-run",
+   "kind": "panel",
+   "status": "real",
+   "source": "admin/src/console/panels/run.mjs#runSummary",
+   "golden": [
+    "panels/run-merge-gate-would.operator"
+   ]
+  },
+  {
+   "el": "p-run-merge-outcomes",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "The run page names this run's own outcome and reason word; docs/merge-grant.md lists every outcome the gate can record."
+  }
+ ]
+}

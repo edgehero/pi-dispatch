@@ -2829,6 +2829,24 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const woken = await answerDeferredStartWake(job, { waitState, deps, item });
 			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, woken: woken.promoted };
 		}
+		// Issue #834: a merge gate step, deterministic worker code with no container and no spend. Answered here, before every
+		// gate that holds a job: it reads the forge and records a decision, and holds nothing a pickup would give back. A
+		// triggers file written by a newer pi-dispatch waits for this host's upgrade, as every job does; any other throw is
+		// the queue's to retry.
+		if (job.data?.kind === "merge-gate") {
+			if (!deps.mergeGate) return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
+			const { step, subject } = job.data.mergeGate ?? {};
+			try {
+				const answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject) : await deps.mergeGate.check(subject, Number(String(step).slice("check-".length)) || 0);
+				return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
+			} catch (error) {
+				if (error?.newer === true) {
+					deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
+					await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				}
+				throw error;
+			}
+		}
 		const sourceRefusal = await checkDraftAnswerSource(job.data, deps);
 		if (sourceRefusal) {
 			return recordBeforePickup(job, sourceRefusal);

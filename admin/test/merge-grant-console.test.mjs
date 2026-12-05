@@ -1,0 +1,58 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeTriggerForDisplay } from "../src/read-model.mjs";
+import { wideningFieldRefusal } from "../src/write-plans.mjs";
+import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, makeMergeGateService, mergeGateKeyOf, mergeGateRows } from "../src/merge-gate-view.mjs";
+import { MERGE_GATE_REASONS } from "@edgehero/pi-dispatch/merge-gate";
+
+// Issue #834: what the console shows of a merge grant and the gate's decisions, and that no tool can write a grant.
+
+const ENTRY = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "t", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120 } } };
+
+test("the display carries the grant as written, and nothing for a trigger without one", () => {
+	assert.deepEqual(normalizeTriggerForDisplay(ENTRY).mergeGrant, { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120 });
+	const { mergeGrant: _g, ...run } = ENTRY.run;
+	assert.equal("mergeGrant" in normalizeTriggerForDisplay({ ...ENTRY, run }), false);
+	assert.equal("mergeGrant" in normalizeTriggerForDisplay({ ...ENTRY, run: { ...run, mergeGrant: { paths: [] } } }), false, "a shape the loader refuses is not drawn");
+});
+
+test("no tool writes a grant, by its name or a near miss of it", () => {
+	for (const params of [{ run: { mergeGrant: { paths: ["**"], maxFiles: 1, maxLines: 1 } } }, { run: { merge_grant: {} } }, { fields: { "merge-gate": true } }]) {
+		assert.match(wideningFieldRefusal(params, "dispatch_trigger_edit") ?? "", /cannot set run\.mergeGrant: a merge grant is written by hand in the reviewed triggers file, never by a tool/, JSON.stringify(params));
+	}
+	assert.equal(wideningFieldRefusal({ run: { flow: "x" } }, "dispatch_trigger_edit"), null);
+});
+
+test("every reason the gate records has words on the page, and every condition word too", () => {
+	assert.deepEqual(Object.keys(MERGE_GATE_REASON_WORDS).sort(), [...MERGE_GATE_REASONS].sort());
+	const rows = mergeGateRows({ facts: { grant: "held", author: "file", clean: "clean", pullRequest: "job", files: { state: "read", files: 2, lines: 9 }, checks: "passed", stop: "clear" } });
+	assert.equal(rows.length, 7);
+	assert.ok(rows.every(([, , ok]) => ok === true), JSON.stringify(rows));
+	const stopped = mergeGateRows({ facts: { grant: "changed" } });
+	assert.deepEqual(stopped.map(([, , ok]) => ok), [false, null, null, null, null, null, null], "conditions not reached say so");
+	assert.equal(MERGE_GATE_FACT_WORDS.checks.unreadable, "Not readable with this App's permissions");
+});
+
+test("the journal key: a cron trigger by its id, an event rule by its row", () => {
+	assert.equal(mergeGateKeyOf({ type: "cron", id: "docs", index: 4 }), "cron:docs");
+	assert.equal(mergeGateKeyOf({ type: "label", index: 4 }), "rule:4");
+	assert.equal(mergeGateKeyOf({ type: "label" }), null);
+});
+
+test("the service reads a decision and a trigger's journal, and says unread when Valkey does not answer", async () => {
+	const decision = { v: 1, runId: "repeat:docs:1", at: 5, outcome: "would-merge", reason: null, facts: {}, agreement: { person: "merged", at: 6 } };
+	const redis = {
+		get: async (key) => (key === "merge-gate:run:repeat:docs:1" ? JSON.stringify(decision) : null),
+		zrevrange: async () => ["repeat:docs:1"],
+		mget: async (...keys) => keys.map((k) => (k === "merge-gate:run:repeat:docs:1" ? JSON.stringify(decision) : null)),
+	};
+	const service = makeMergeGateService({ redis });
+	assert.deepEqual(await service.decision("repeat:docs:1"), decision);
+	assert.equal(await service.decision("not there"), null);
+	const journal = await service.journal("cron:docs");
+	assert.equal(journal.total, 1);
+	assert.deepEqual(journal.counts, { wouldMerge: 1, left: 0, waiting: 0, agreed: 1, disagreed: 0, pending: 0 });
+	const down = makeMergeGateService({ redis: { get: async () => { throw new Error("down"); }, zrevrange: async () => { throw new Error("down"); } } });
+	assert.deepEqual(await down.decision("repeat:docs:1"), { unread: true });
+	assert.deepEqual(await down.journal("cron:docs"), { unread: true });
+});

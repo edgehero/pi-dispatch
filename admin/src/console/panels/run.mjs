@@ -37,6 +37,7 @@ import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
 import { ARTIFACT_DROP_REASONS, ARTIFACT_DROP_TEXT, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, mergeGateRows } from "../../merge-gate-view.mjs";
 import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
@@ -1420,6 +1421,43 @@ export function runHost(view) {
 
 export function runViewer(view) {
   return view.role !== "operator" ? ui.banner({ status: "idle", sm: true, icon: "shield", title: "Signed in as a viewer", body: "Transcripts, chat, phase names, the run's note, failure reasons and every action are shown to operators only. The files a run kept are shown to you too." }) : html``;
+}
+
+// ---- merge gate (issue #834) -----------------------------------------------------------------------------------------
+
+/** What a decision's outcome says, by outcome. */
+const MERGE_GATE_OUTCOME_WORDS = Object.freeze({
+  "would-merge": "Would merge. Left for a person: shadow mode",
+  left: "Left for a person",
+  waiting: "Waiting for the checks; the gate looks again",
+});
+
+/**
+ * The merge gate's decision on this run's pull request (issue #834, `REQ-DELEGATED-MERGE`): the outcome, its reason
+ * word, and each condition with what it found, at the head commit it read. Shown to viewers too: a decision holds reason
+ * words, counts and a commit id, never a title, a path or a body. Nothing at all for a run its trigger granted nothing.
+ */
+export function runMergeGate(view) {
+  const d = view.data?.mergeGate;
+  if (d === null || d === undefined) return html``;
+  if (d.unread) return titled("Merge gate", html`<p>Valkey could not be read, so the gate's decision is not known. Reload to try again.</p>`);
+  const rows = mergeGateRows(d);
+  const mark = (ok) => (ok === true ? "Held" : ok === false ? "Not held" : "Not reached");
+  return titled(
+    "Merge gate",
+    html`<p><b>${MERGE_GATE_OUTCOME_WORDS[d.outcome] ?? d.outcome}</b>${d.reason ? html`: ${MERGE_GATE_REASON_WORDS[d.reason] ?? d.reason}` : null}.</p>
+      ${factsOne([
+        ["Head commit", typeof d.head === "string" ? html`<code>${d.head.slice(0, 12)}</code>` : "None"],
+        ["Pull request", Number.isSafeInteger(d.pullRequest) ? `#${d.pullRequest}` : "None"],
+        ["Checked", Number.isFinite(d.at) ? timeHtml(d.at) : null],
+        ["A person's verdict", d.agreement?.person === "merged" ? "Merged" : d.agreement?.person === "closed" ? "Closed without merging" : d.agreement?.person === "open" ? "Still open" : "Not known yet"],
+      ])}
+      <h3>Its conditions</h3>
+      ${factsOne([
+        ...rows.map(([label, word, ok]) => [label, html`<b>${mark(ok)}</b>: ${word}`]),
+        ["What the default branch requires", MERGE_GATE_FACT_WORDS.branch[d.facts?.branch] ?? "Not known"],
+      ])}`,
+  );
 }
 
 // ---- artifacts (issue #920) ------------------------------------------------------------------------------------------

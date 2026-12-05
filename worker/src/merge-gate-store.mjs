@@ -1,0 +1,89 @@
+/**
+ * The merge gate's decisions in Valkey (issue #834, `INT-MERGE-GATE-STATE`). Reason words, counts, ids and times only:
+ * no pull request title, body, branch or path is ever written here.
+ *
+ *   merge-gate:run:<run id>        one JSON decision per run, its person's verdict added later (`agreement`);
+ *   merge-gate:trigger:<key>       the trigger's runs, a sorted set by decision time, the newest `MERGE_GATE_JOURNAL_MAX`;
+ * `<key>` is `cron:<id>` or `rule:<row>`. Both expire `MERGE_GATE_KEPT_MS` after their last write, so a trigger that
+ * stops running leaves nothing behind.
+ */
+export const MERGE_GATE_JOURNAL_MAX = 200;
+export const MERGE_GATE_KEPT_MS = 35 * 24 * 3_600_000;
+export const MERGE_GATE_PREFIX = "merge-gate";
+const RUN_ID_RE = /^[A-Za-z0-9._:@-]{1,200}$/;
+const KEY_RE = /^(?:cron:[A-Za-z0-9_-]{1,64}|rule:\d{1,6})$/;
+export const runKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:run:${runId}`;
+export const triggerKey = (key, prefix = MERGE_GATE_PREFIX) => `${prefix}:trigger:${key}`;
+
+const RECORD = `-- merge-gate-record
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[4])
+redis.call('ZADD', KEYS[2], ARGV[2], ARGV[3])
+local n = redis.call('ZCARD', KEYS[2])
+if n > tonumber(ARGV[5]) then redis.call('ZREMRANGEBYRANK', KEYS[2], 0, n - tonumber(ARGV[5]) - 1) end
+redis.call('PEXPIRE', KEYS[2], ARGV[4])
+return 1`;
+
+const AGREE = `-- merge-gate-agreement
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local d = cjson.decode(raw)
+d.agreement = { person = ARGV[1], at = tonumber(ARGV[2]) }
+redis.call('SET', KEYS[1], cjson.encode(d), 'KEEPTTL')
+return 1`;
+
+export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
+	return {
+		async record({ key, runId, decision }) {
+			if (!KEY_RE.test(key) || !RUN_ID_RE.test(runId)) throw new TypeError("merge gate key or run id out of range");
+			await redis.eval(RECORD, 2, runKey(runId, prefix), triggerKey(key, prefix), JSON.stringify(decision), decision.at, runId, MERGE_GATE_KEPT_MS, MERGE_GATE_JOURNAL_MAX);
+		},
+		async agreement({ runId, person, at }) {
+			if (!RUN_ID_RE.test(runId) || !["merged", "closed", "open"].includes(person)) throw new TypeError("merge gate agreement out of range");
+			return (await redis.eval(AGREE, 1, runKey(runId, prefix), person, at)) === 1;
+		},
+	};
+}
+
+/** A decision read back, or null: held to the shape the gate writes, so a page draws only words it knows. */
+export function decisionOf(raw) {
+	let d;
+	try { d = JSON.parse(raw); } catch { return null; }
+	if (d === null || typeof d !== "object" || d.v !== 1 || !["would-merge", "left", "waiting"].includes(d.outcome)) return null;
+	return d;
+}
+
+/** How a person's verdict reads against the gate's: `agreed`, `disagreed`, or `pending` while the pull request is open. */
+export function agreementWord(decision) {
+	const person = decision?.agreement?.person;
+	if (person !== "merged" && person !== "closed") return "pending";
+	if (decision.outcome === "would-merge") return person === "merged" ? "agreed" : "disagreed";
+	if (decision.outcome === "left") return person === "closed" ? "agreed" : "disagreed";
+	return "pending";
+}
+
+/** The trigger's decisions, newest first, and their counts: read by the console, never written. */
+export async function readMergeGateJournal(redis, key, { limit = MERGE_GATE_JOURNAL_MAX, prefix = MERGE_GATE_PREFIX } = {}) {
+	if (!KEY_RE.test(key)) return { decisions: [], counts: countsOf([]) };
+	const ids = await redis.zrevrange(triggerKey(key, prefix), 0, Math.max(0, Math.min(limit, MERGE_GATE_JOURNAL_MAX) - 1));
+	const raws = ids.length === 0 ? [] : await redis.mget(...ids.map((id) => runKey(id, prefix)));
+	const decisions = raws.map(decisionOf).filter((d) => d !== null);
+	return { decisions, counts: countsOf(decisions) };
+}
+
+/** One run's decision, or null. */
+export async function readMergeGateDecision(redis, runId, { prefix = MERGE_GATE_PREFIX } = {}) {
+	if (!RUN_ID_RE.test(runId ?? "")) return null;
+	const raw = await redis.get(runKey(runId, prefix));
+	return raw === null ? null : decisionOf(raw);
+}
+
+export function countsOf(decisions) {
+	const counts = { wouldMerge: 0, left: 0, waiting: 0, agreed: 0, disagreed: 0, pending: 0 };
+	for (const d of decisions) {
+		if (d.outcome === "would-merge") counts.wouldMerge++;
+		else if (d.outcome === "left") counts.left++;
+		else counts.waiting++;
+		if (d.outcome !== "waiting") counts[agreementWord(d)]++;
+	}
+	return counts;
+}

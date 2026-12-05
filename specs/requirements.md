@@ -6801,6 +6801,40 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   trigger reordering/replacement, untrusted attempts to supply the flag, old services, old images and unrelated
   configuration edits. The harness's direct merge-call scan, MCP withholding and branch-protection gates remain.
 
+## REQ-DELEGATED-MERGE
+
+- **Status**: **AMENDED, LANDED in part** (2026-12-05, issue #834): the grant and its gate in shadow mode. Merging for real
+  (the merge identity, the constitution's second exception, doctor's branch checks) and a second agent's review are
+  not built; the loader refuses `mode: "merge"` and `review` until they are.
+- **Statement**: A person may grant one GitHub trigger a merge grant, `run.mergeGrant`. After each completed run of that
+  trigger, deterministic worker code checks the pull request the run opened, at its exact head commit, and records
+  "would merge" or why it leaves the pull request for a person. No model decides, the job is told never to merge as
+  without a grant, and in shadow mode nothing is merged, approved or written to the forge.
+- **Scope**: A cron run on a repository (the default, `from: ["cron"]`), and a label or issue run when the grant names
+  that type; never a comment or pull_request run, never beside `run.mayMerge`, `run.command` or `run.replicas`. The
+  grant's paths are an allowlist under a fixed floor no grant overrides: pi's trust roots, CI and review rules, renames,
+  copies, symlinks and submodules, and manifests and lockfiles unless `allowManifests: true`.
+- **Authority**: Only the reviewed triggers file holds a grant: no model-callable tool can write it, and nothing in a
+  repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
+  identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
+- **Conditions**, recorded each with what it found, the first that fails named: the grant; a label or issue run's issue
+  written by someone with write access; a clean finish by the runner's own report; one open pull request with the
+  run's branch as its head, opened by this worker's identity, on the default branch; every change inside the paths, off
+  the floor and within the limits, read by the worker's own git from the forge; the head's checks passed within the
+  grant's wait; the deployment's switch (`PI_MERGE_GATE=off`) not set. What the default branch requires is recorded
+  beside them. Anything that could not be read is `unknown` and leaves the pull request for a person.
+- **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
+  would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
+  them.
+- **Traces to**: `CONST-MERGE-NEVER-AUTOMATIC` (UNCHANGED, checked: the gate calls no merge or approval API),
+  `CONST-ISSUE-TEXT-IS-DATA`, `DES-DELEGATED-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`,
+  `REQ-CRON-SCHEDULED-JOBS`, `REQ-TRIGGER-MERGE-POLICY`
+- **Acceptance**: Given a granted cron run whose pull request changes only granted files and whose checks passed, the
+  gate records `would-merge` with its head commit and facts. Given one change on the floor, off the paths or past a
+  limit, a run that did not finish clean, a pull request another author opened, a failed or missing check, or an
+  unreadable answer, it records `left` with that reason word. A decision holds reason words, counts, ids and times,
+  never a title, a body, a branch or a path. The `no automatic merge` scan passes on the whole tree.
+
 ## REQ-PER-TRIGGER-SKILLS
 
 - **Statement**: A trigger may name a directory of operator-authored skills on the worker host
@@ -11014,6 +11048,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, the grant and the shadow gate) | **NEW `REQ-DELEGATED-MERGE`**, LANDED in part: `run.mergeGrant`, its scope, authority and floor, the gate's conditions in shadow mode, and the agreement reads. Merging for real and the review are not built. |
 | 2026-12-05 (#834, cron runs on a repository) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron trigger may name a GitHub repository; its tick emits a forge job marked `cron: true` on `pi/issue-cron-<id>`, its prompt the file's task, placed by `run.worker` on a fleet; the console does not fire or re-run one. LANDED for GitHub. |
 | 2026-12-04 (#1191, the dock) | **`REQ-FLEET-CHAT` AMENDED**, its status: the chat docked on every page and over it landed. |
 | 2026-12-04 (#1191, the chat page) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the page landed. |
