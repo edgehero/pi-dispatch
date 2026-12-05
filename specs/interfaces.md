@@ -2551,10 +2551,10 @@ refactor apart.
   | `POST /api/chat/tool` | `fleet-chat` | `{ turn, call, tool, input }` | `{ ok: true, value }` or `{ ok: false, error }` |
   | `POST /api/chat` | `operator` | `{ text, conv?, about? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }` |
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
-  | `GET /api/chat/state` | `operator` | none | `{ state }`, the fleet chat's state as the chat page reads it (the dock's) |
+  | `GET /api/chat/state` | `operator` | none | `{ state, waiting }`, the fleet chat's state as the chat page reads it (the dock's), and since #1221 the person's cards still waiting (a whole number, or null when it could not be read) |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
   | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
-  | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true }`, or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`) |
+  | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true, waiting }` (since #1221 the person's cards still waiting, or null), or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`) |
 
   A route of role `fleet-chat` takes that session and no other (an operator, a viewer and an agent get 403); a session
   of that role ranks as none everywhere else, so it reaches the sign-in and sign-out and nothing more. None is a write
@@ -2597,6 +2597,7 @@ refactor apart.
   | `chat:convs:<person>` | a sorted set of conversation ids by last use | the newest 50; 90 days after the last use |
   | `chat:meta:<person>:<conv>` | a hash: `title` (the first message's first 80 characters), `createdAt`, `outsideSince` (ms, once outside text entered) | 90 days after the last use |
   | `chat:msgs:<person>:<conv>` | a list of UI messages as JSON | the newest 200; 90 days after the last use |
+  | `chat:waiting:<person>` | a hash: one field per conversation holding its cards still waiting (a field only above zero), recounted from the conversation's messages whenever an answer or a note is kept (ADDED 2026-12-05, #1221) | its fields go with the conversations trimmed past the newest 50; 90 days after the last use |
 
   Only their person reads them. A conversation past the newest 50 leaves with its two keys. Backing them up keeps past
   conversations; losing them loses those and nothing else.
@@ -2662,6 +2663,11 @@ refactor apart.
   the message as a `data-about` part, never in the text or the conversation's title. New conversation ends the chat
   it replaces first (a turn still answering is stopped, the confirm slot closed and kept on the page) and starts an
   empty one; Page opens the conversation the dock shows; the page's address never changes. A console with no fleet chat declared, a viewer and an agent are drawn none of it.
+  ADDED 2026-12-05 (#1221): the rail carries the person's cards still waiting as a count in the attention tone
+  (`<span id="fc-dock-waiting" data-chat-waiting>`, its words "N approvals waiting" for a screen reader, named by the
+  rail's button with `aria-describedby`), drawn as the page is drawn from `chat:waiting:<person>` within 250 ms, and
+  nothing at zero, for a count that could not be read, or on a console that takes no changes. The bundle draws it again
+  from the dock's state when the dock opens, from a note's answer after a confirm, and from the state after each answer.
 - **A proposal's card.** Review and confirm opens the action's own preview in the person's session, right after the card,
   with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
   `PAGE_ASK_CHAT_MALFORMED`); the preview refuses a conversation that is not the signed-in person's own (404,
@@ -18457,6 +18463,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1221) | **`INT-CONSOLE-CHAT-API` AMENDED**: `GET /api/chat/state` answers `{ state, waiting }` and `POST /api/chat/note` `{ ok: true, waiting }`; the new key `chat:waiting:<person>`; the dock's rail draws the count (its element, words and `aria-describedby`), nothing at zero, for an unread count or on a read-only console, and the bundle keeps it current. **Code evidence**: admin/src/console/chat-api.mjs; admin/src/chat-service.mjs; admin/src/console/chat-dock.mjs; admin/src/console/chat-client.mjs; .github/scripts/console-chat-browser.mjs. |
 | 2026-12-05 (#834, the grant's mode on the console) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the `merge-grant-on` and `merge-grant-shadow` write rows. |
 | 2026-12-05 (#834, merging for real) | **`INT-MERGE-GATE-STATE` AMENDED**: the `merged` outcome and `mergeCommit`, `facts.identity` and `facts.merge`, a merged decision read first on every look and given no agreement reads; reasons `merge-identity-missing`, `branch-not-ready` and `merge-refused`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.mode: "merge"` is accepted. |
 | 2026-12-05 (#834, the review) | **`INT-MERGE-GATE-STATE` AMENDED**: the `check-review` step, the `merge-gate:review:<run id>` key, `facts.review`, and the review job's shape and id. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/merge-review.json` and the `merge_verdict` tool's `/outbox/merge-verdict.json`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.review`. The record's reason enum gains `job-image-merge-review-unsupported`, `merge-review-invalid` and `merge-review-grant-changed`. |

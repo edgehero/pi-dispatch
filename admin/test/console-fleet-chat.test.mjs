@@ -298,8 +298,21 @@ test("the dock's state route answers an operator the fleet chat's state; a viewe
   const c = await start();
   const op = await c.login(OP);
   const r = await c.send("GET", "/api/chat/state", { cookie: op });
-  assert.deepEqual([r.status, JSON.parse(r.text)], [200, { state: { running: true, state: "running" } }]);
+  assert.deepEqual([r.status, JSON.parse(r.text)], [200, { state: { running: true, state: "running" }, waiting: null }], "a service that cannot count says null");
   assert.equal((await c.send("GET", "/api/chat/state", { cookie: await c.login(VIEW) })).status, 403);
+});
+
+test("the rail's count rides the dock's state and a note's answer, and a page drawn with the dock closed carries it (#1221)", async () => {
+  const residents = { block: () => ({ entries: { "fleet-chat": { console: true, side: "model" } } }), read: async () => ({ residents: [] }) };
+  const chat = { ...fakeChat(), waiting: async () => 2, note: async () => ({ ok: true, waiting: 1 }) };
+  const c = await start({ chat, residents });
+  const op = await c.login(OP);
+  assert.deepEqual(JSON.parse((await c.send("GET", "/api/chat/state", { cookie: op })).text).waiting, 2);
+  const noted = await c.send("POST", "/api/chat/note", { cookie: op, body: { conv: "c0000000001", text: "You confirmed it.", key: "m1:c1" } });
+  assert.deepEqual([noted.status, JSON.parse(noted.text)], [200, { ok: true, waiting: 1 }]);
+  const closed = await c.send("GET", "/triggers/check", { cookie: op, extraCookie: `; pd_chat_dock=${encodeURIComponent("alice:closed")}` });
+  assert.equal(closed.status, 200, closed.text.slice(0, 200));
+  assert.match(closed.text, /data-chat-waiting><span class="count tone-attention"><span aria-hidden="true">2<\/span><span class="sr">2 approvals waiting<\/span>/);
 });
 
 test("a page drawn by the server carries the fleet chat for an operator where one is declared, in the mode this person's cookie keeps (#1191)", async () => {

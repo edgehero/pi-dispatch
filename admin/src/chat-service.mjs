@@ -29,6 +29,7 @@ import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
 import { ACTION_AGENT_POLICIES } from "./action-policy.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
 import { AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
+import { waitingKeys } from "./console/chat-parts.mjs";
 import { executeToolAction, toolActionRequest, TOOL_ACTIONS } from "./tool-actions.mjs";
 
 export const CHAT_TEXT_MAX = 16 * 1024;
@@ -42,6 +43,11 @@ export const CHAT_ID_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 export const CHAT_CONVS_PREFIX = "chat:convs:";
 export const CHAT_META_PREFIX = "chat:meta:";
 export const CHAT_MSGS_PREFIX = "chat:msgs:";
+/**
+ * Issue #1221: a person's cards still waiting, one field per conversation holding its count, recounted from the
+ * conversation's own messages (`waitingKeys`) whenever an answer or a note is kept, so the rail reads one hash.
+ */
+export const CHAT_WAITING_PREFIX = "chat:waiting:";
 /** A conversation is kept under its person's token name, which holds no `:`. */
 const PERSON_RE = TOKEN_NAME_RE;
 /** The sentence a held-back message gets (FleetChatStates): the console never sends a key to a model. */
@@ -149,6 +155,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
   const convsKey = (person) => `${CHAT_CONVS_PREFIX}${person}`;
   const metaKey = (person, conv) => `${CHAT_META_PREFIX}${person}:${conv}`;
   const msgsKey = (person, conv) => `${CHAT_MSGS_PREFIX}${person}:${conv}`;
+  const waitingKey = (person) => `${CHAT_WAITING_PREFIX}${person}`;
   const touch = async (person, conv) => {
     const t = now();
     await redis.zadd(convsKey(person), String(t), conv);
@@ -157,12 +164,33 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
     if (over.length > 0) {
       await redis.zrem(convsKey(person), ...over);
       await redis.del(...over.flatMap((c) => [metaKey(person, c), msgsKey(person, c)]));
+      await redis.hdel(waitingKey(person), ...over);
     }
-    for (const key of [convsKey(person), metaKey(person, conv), msgsKey(person, conv)]) await redis.pexpire(key, CHAT_KEEP_MS);
+    for (const key of [convsKey(person), metaKey(person, conv), msgsKey(person, conv), waitingKey(person)]) await redis.pexpire(key, CHAT_KEEP_MS);
+  };
+  // Issue #1221: one conversation's waiting cards, counted again from its kept messages (at most `CHAT_MSGS_MAX`).
+  const recount = async (person, conv) => {
+    const rows = (await redis.lrange(msgsKey(person, conv), 0, -1)) ?? [];
+    const n = waitingKeys(rows.map((r) => readJson(r)).filter(Boolean)).length;
+    if (n > 0) await redis.hset(waitingKey(person), conv, String(n));
+    else await redis.hdel(waitingKey(person), conv);
   };
   const push = async (person, conv, message) => {
     await redis.rpush(msgsKey(person, conv), JSON.stringify(message));
     await redis.ltrim(msgsKey(person, conv), -CHAT_MSGS_MAX, -1);
+  };
+  const waitingOf = async (person) => {
+    if (!PERSON_RE.test(person ?? "")) return null;
+    const counts = (await redis.hgetall(waitingKey(person))) ?? {};
+    const fields = Object.keys(counts);
+    if (fields.length === 0) return 0;
+    const kept = new Set((await redis.zrangebyscore(convsKey(person), String(now() - CHAT_KEEP_MS), "+inf")) ?? []);
+    let n = 0;
+    for (const conv of fields) {
+      const c = Number(counts[conv]);
+      if (kept.has(conv) && Number.isSafeInteger(c) && c > 0) n += c;
+    }
+    return n;
   };
   const turnOf = async (turn) => {
     if (typeof turn !== "string" || !CHAT_ID_RE.test(turn)) return null;
@@ -239,20 +267,27 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
     /** Keep a finished answer in the person's conversation. */
     async finish({ person, conv, message }) {
       if (message && typeof message === "object") await push(person, conv, scrubDeep(message));
+      await recount(person, conv);
       await touch(person, conv);
     },
     /**
      * The console's own line in a person's conversation (a proposal the person confirmed on its card), drawn as a note
-     * and never sent to a model: `{ ok }` or `{ refusal, status }`.
+     * and never sent to a model: `{ ok, waiting }` (the person's cards still waiting, issue #1221) or `{ refusal, status }`.
      */
     async note({ person, conv, text, key = null }) {
       if (!PERSON_RE.test(person ?? "") || !CHAT_ID_RE.test(conv ?? "") || (await redis.zscore(convsKey(person), conv)) === null) return { refusal: "no conversation of yours has that id", status: 404 };
       if (typeof text !== "string" || text.trim() === "" || text.length > CHAT_NOTE_MAX || holdsTokenShape(text)) return { refusal: `a note is one line of at most ${CHAT_NOTE_MAX} characters`, status: 400 };
       if (key !== null && !(typeof key === "string" && NOTE_KEY_RE.test(key))) return { refusal: "a note's card key is the card's own", status: 400 };
       await push(person, conv, { id: newId("n"), role: "assistant", parts: [{ type: "data-console-note", data: { text: text.trim(), ...(key ? { key } : {}) } }] });
+      await recount(person, conv);
       await touch(person, conv);
-      return { ok: true };
+      return { ok: true, waiting: await waitingOf(person) };
     },
+    /**
+     * Issue #1221: the person's cards still waiting, across the conversations still kept (a field of one whose keys have
+     * expired is not counted): a whole number, or null for a name no conversation is kept under.
+     */
+    waiting: waitingOf,
     /** The person's conversations, newest first: `[{ id, title, at, outsideSince }]`. */
     async conversations(person) {
       if (!PERSON_RE.test(person ?? "")) return [];

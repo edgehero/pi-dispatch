@@ -203,6 +203,7 @@ const KEY_FAMILIES = new Map([
 	["chat:convs:*", [["admin/src/chat-service.mjs", 'CHAT_CONVS_PREFIX = "chat:convs:"']]],
 	["chat:meta:*", [["admin/src/chat-service.mjs", 'CHAT_META_PREFIX = "chat:meta:"']]],
 	["chat:msgs:*", [["admin/src/chat-service.mjs", 'CHAT_MSGS_PREFIX = "chat:msgs:"']]],
+	["chat:waiting:*", [["admin/src/chat-service.mjs", 'CHAT_WAITING_PREFIX = "chat:waiting:"']]],
 	// Issue #1164: a resident's living page, read again from its /pages folder once a minute.
 	["resident:page:*", [["worker/src/resident-state.mjs", 'RESIDENT_PAGE_PREFIX = "resident:page:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],

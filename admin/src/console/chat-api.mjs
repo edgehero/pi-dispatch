@@ -209,14 +209,39 @@ export async function postChatStop(ctx) {
 export async function postChatNote(ctx) {
   if (noChat(ctx)) return;
   const out = await ctx.deps.chat.note({ person: ctx.session.name, conv: ctx.body?.conv, text: ctx.body?.text, key: ctx.body?.key ?? null });
-  return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true });
+  // Issue #1221: with the person's cards still waiting, so the rail's count follows a confirm with no reload.
+  return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true, waiting: Number.isSafeInteger(out.waiting) ? out.waiting : null });
 }
 
-/** The fleet chat's state, for the dock on every page (`chat-dock.mjs`): `{ state }`, as the chat page reads it. */
+/**
+ * The fleet chat's state, for the dock on every page (`chat-dock.mjs`): `{ state, waiting }`, as the chat page reads it.
+ * `waiting` (issue #1221) is the person's cards still waiting, or null when it could not be read.
+ */
 export async function getChatState(ctx) {
   if (noChat(ctx)) return;
   const state = await Promise.resolve().then(() => ctx.deps.chat.state()).catch(() => ({ running: false, state: "unknown", sentence: "the fleet chat's state could not be read, so whether it runs is not known" }));
-  return sendJson(ctx.res, 200, { state });
+  return sendJson(ctx.res, 200, { state, waiting: await chatWaitingOf(ctx.deps.chat, ctx.session.name) });
+}
+
+/** How long a page waits for the rail's count before it draws none (issue #1221): a slow Valkey never slows a page. */
+export const CHAT_WAITING_READ_MS = 250;
+
+/** The person's cards still waiting, read within `CHAT_WAITING_READ_MS`: a whole number, or null. */
+export async function chatWaitingOf(chat, person, { ms = CHAT_WAITING_READ_MS } = {}) {
+  if (typeof chat?.waiting !== "function") return null;
+  let timer;
+  // Not unref'd: it is cleared below whichever answers first, and holds the process at most `ms`.
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    const n = await Promise.race([Promise.resolve().then(() => chat.waiting(person)), late]);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function getChatConversations(ctx) {

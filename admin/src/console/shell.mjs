@@ -387,7 +387,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const chatButton = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat" }) : null;
   const aboutRef = name === "run" ? ctx?.query?.id : ["host", "venue", "resident", "artifact", "project"].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
   const aboutTitle = typeof aboutRef === "string" && aboutRef !== "" ? `${meta.title} ${aboutRef}` : meta.title;
-  const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly }) : null;
+  const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="titlebar__sub">${description}</p>`) : name === "run" ? html`<div class="titlebar__sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="titlebar__sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}

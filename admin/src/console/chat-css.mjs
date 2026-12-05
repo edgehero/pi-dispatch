@@ -84,7 +84,10 @@ export const CHAT_CONSOLE_CSS = `
  */
 export const CHAT_DOCK_CSS = `
 .fc-dockbar__scrim { display: none; }
-.fc-dockbar__rail { display: none; }
+.fc-dockbar__rail { display: none; position: relative; }
+/* Issue #1221: the cards waiting, over the rail button's corner; the button stays the one thing to press. */
+.fc-dockbar__waiting { position: absolute; top: -6px; right: -6px; pointer-events: none; }
+.fc-dockbar__waiting .count { box-shadow: 0 0 0 2px var(--surface); }
 .fc-dockbar { overflow: hidden; }
 .fc-dockbar__in { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; height: 100%; padding: var(--space-4) var(--space-5); background: var(--surface); box-shadow: inset 1px 0 0 var(--line); }
 .fc-dockbar__in h2 { margin: 0; font-size: 16px; }

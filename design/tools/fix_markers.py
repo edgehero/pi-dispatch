@@ -55,7 +55,7 @@ STATUS = {
     "ArtifactStates": (BUILT, "Built by #1192: pin and unpin previews, Pin beside each kept file, the frame's states and a page's messages."),
     "ArtifactPage": (BUILT, "Built by #1192: a kept page inside the console, its scripts sealed twice, its buttons into the console's own previews, and Pin to Overview."),
     "ArtifactButtonPreview": (BUILT, "Built by #1192: a page's button opens that action's own preview, naming the page; Confirm is ready a second later; the audit row says which page asked."),
-    "FleetChatSidebar": (BUILT, "Built by #1191: docked on the right of every page for an operator where a fleet chat is declared, open by default, the page as context; Close leaves a rail. The rail's count of approvals waiting remains open."),
+    "FleetChatSidebar": (BUILT, "Built by #1191: docked on the right of every page for an operator where a fleet chat is declared, open by default, the page as context; Close leaves a rail, and since #1221 the rail counts the approvals waiting."),
     "FleetChatOverlay": (BUILT, "Built by #1191: the same conversation over the page, the page dimmed beneath; Escape returns to the sidebar. Questions as buttons come with setup's chat (#1193)."),
     "FleetChat": (BUILT, "Built by #1191: the page at /chat, its answers streamed through the AI SDK's chat state, each change waiting for you a card. The top bar's button, suggestions and setup's login remain open."),
     "FleetChatConfirm": (BUILT, "Built by #1191: a card opens the action's own preview in your session, named as asked by the fleet chat; the audit row names the person and the conversation."),

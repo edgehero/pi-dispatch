@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, test } from "node:test";
-import { CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
+import { CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
 
@@ -219,7 +219,7 @@ test("the console's note in a person's conversation: kept as the console's own l
   const who = person();
   const t = await chat.startTurn({ person: who, text: "resume labeler" });
   turns.push(t.turn);
-  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed resident-resume labeler." }), { ok: true });
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed resident-resume labeler." }), { ok: true, waiting: 0 });
   const kept = (await chat.conversation(who, t.conv)).messages.at(-1);
   assert.deepEqual([kept.role, kept.parts], ["assistant", [{ type: "data-console-note", data: { text: "You confirmed resident-resume labeler." } }]]);
   assert.equal((await chat.note({ person: person(), conv: t.conv, text: "x" })).status, 404, "never another person's");
@@ -239,7 +239,7 @@ test("what reaches a page is scrubbed as the console's pages scrub text: a kept 
   await r.rpush(`chat:msgs:${who}:${t.conv}`, JSON.stringify({ id: "m2", role: "assistant", parts: [{ type: "text", text: "old‮row" }] }));
   const texts = (await chat.conversation(who, t.conv)).messages.flatMap((m) => m.parts.map((p) => p.text ?? null)).filter(Boolean);
   assert.deepEqual(texts, ["hello", "evil txt", "old row"]);
-  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed it.", key: "a1:call_3" }), { ok: true });
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed it.", key: "a1:call_3" }), { ok: true, waiting: 0 });
   assert.deepEqual((await chat.conversation(who, t.conv)).messages.at(-1).parts[0].data, { text: "You confirmed it.", key: "a1:call_3" });
   assert.equal((await chat.note({ person: who, conv: t.conv, text: "x", key: "<b>" })).status, 400, "a key is a card's own");
 });
@@ -255,4 +255,37 @@ test("a message sent from the dock about a page: the fleet chat reads the page f
   assert.equal(conv.title, "what runs here?");
   assert.deepEqual(conv.messages[0].parts, [{ type: "text", text: "what runs here?" }, { type: "data-about", data: { title: "Run gh-1", path: "/run?id=gh-1" } }]);
   for (const about of [{ title: "x", path: "https://elsewhere.example/" }, { title: "x", path: "//evil" }, { title: "", path: "/" }, { title: "y".repeat(121), path: "/" }, "Run gh-1"]) assert.equal((await chat.startTurn({ person: who, text: "hi", about })).status, 400, JSON.stringify(about));
+});
+
+test("the rail's count: a kept answer's proposal raises the person's waiting cards, its card's note brings them down, a conversation that falls out takes its count, and another person's stay theirs (#1221)", { skip }, async () => {
+  const { chat, r } = await service();
+  const who = person();
+  const proposal = (id, call) => ({ id, role: "assistant", parts: [{ type: "tool-dispatch_resident_resume", toolCallId: call, state: "output-available", input: { name: "labeler" }, output: { kind: "proposal", action: "resident-resume", body: { name: "labeler" }, why: "needs the person" } }] });
+  assert.equal(await chat.waiting(who), 0, "nothing kept, nothing waiting");
+  const t = await chat.startTurn({ person: who, text: "resume labeler" });
+  turns.push(t.turn);
+  await chat.finish({ person: who, conv: t.conv, message: proposal("m1", "call_1") });
+  assert.equal(await chat.waiting(who), 1);
+  await chat.finish({ person: who, conv: t.conv, message: proposal("m2", "call_2") });
+  assert.equal(await chat.waiting(who), 2, "two cards in one conversation");
+  assert.equal(await r.hget(`${CHAT_WAITING_PREFIX}${who}`, t.conv), "2", "one field per conversation");
+  // A pi tool's answer is never a card, and a note without a key settles nothing.
+  await chat.finish({ person: who, conv: t.conv, message: { id: "m3", role: "assistant", parts: [{ type: "tool-read", toolCallId: "c9", state: "output-available", output: { kind: "proposal", action: "resident-resume", body: {} } }] } });
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "A line." }), { ok: true, waiting: 2 });
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed resident-resume labeler.", key: "m1:call_1" }), { ok: true, waiting: 1 }, "the confirmed card's note brings it down");
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed it again.", key: "m2:call_2" }), { ok: true, waiting: 0 });
+  assert.equal(await r.hexists(`${CHAT_WAITING_PREFIX}${who}`, t.conv), 0, "a conversation with none waiting holds no field");
+  // Another person's cards are theirs alone.
+  const other = person();
+  const o = await chat.startTurn({ person: other, text: "hi" });
+  turns.push(o.turn);
+  await chat.finish({ person: other, conv: o.conv, message: proposal("x1", "call_x") });
+  assert.equal(await chat.waiting(other), 1);
+  assert.equal(await chat.waiting(who), 0);
+  // A field whose conversation is no longer kept is not counted, and one trimmed past the newest 50 is removed.
+  await r.hset(`${CHAT_WAITING_PREFIX}${who}`, "cgone00000000000", "3");
+  assert.equal(await chat.waiting(who), 0, "a conversation that is not kept counts nothing");
+  await r.zadd(`chat:convs:${who}`, String(Date.now() - CHAT_KEEP_MS - 1000), "cgone00000000000");
+  assert.equal(await chat.waiting(who), 0, "one past the keeping time counts nothing");
+  assert.equal(await chat.waiting("Not A Name"), null);
 });

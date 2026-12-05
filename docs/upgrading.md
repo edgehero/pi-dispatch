@@ -526,6 +526,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: starters, a simpler setup, residents on local model servers and subscriptions, and dispatcher workflows (#1193, #1218, #1219, #1220, #1221, #789)
+
+The console keeps its static files in the browser, the fleet chat's closed dock counts the cards waiting for you, and a
+resident reaches a local model server declared in `model-endpoints.json`.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Console | `/static/console.js`, `console.css`, `chat.js`, `timeline.js` and `timeline.css` answer `cache-control: no-cache` with an ETag of their bytes, and 304 to a copy that still matches (#1220). Every other answer keeps `no-store`. Nothing to move: a browser keeps its copy from the first page after the upgrade. |
+| Valkey keys | New `chat:waiting:<person>`: each conversation's count of cards still waiting, recounted whenever an answer or a note is kept (#1221). A console of an earlier release never reads it; a conversation kept before the upgrade is counted from its next answer or note. Back it up with the other `chat:*` keys, or let the next answer count again. |
+| Egress proxy include | Where `model-endpoints.json` declares an endpoint, `pi-dispatch egress render` now writes one more block per endpoint into `egress-private/private-endpoints.conf`, before the residents' lines, so a resident whose models dial that endpoint reaches it (#1219). Run the render and the reload it prints once after the upgrade. Jobs reach model endpoints as before; until the reload, a resident whose models dial one is refused `egress-not-ready` and its worker logs `resident_model_endpoint_not_rendered`. |
+| Resident words | Two new refusals, `model-endpoint-undeclared` and `egress-grant-too-long`. A console or CLI of an earlier release shows the reason without its sentence. |
+| Mixed versions | Release the worker and the console together. |
+
 ### Unreleased: a resident's restart, and the fleet chat's runner, worker, console API and page (#1191)
 
 A person can restart a resident: `pi-dispatch resident restart <name>`, Restart on its console page, or the
