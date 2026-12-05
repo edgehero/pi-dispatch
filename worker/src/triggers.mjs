@@ -419,10 +419,10 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	// Issue #917: `run.awaitInput: true` without `run.resume: true` (fresh mode). Read off the whole `run`, since the
 	// value alone cannot say which mode it is. An older loader refuses that pairing as broken; stamped, it defers instead.
 	// A file with no fresh-mode trigger keeps the version it had.
-	// Issue #834: a cron run on a repository, which is the only `run` of a GitHub kind holding `run.repository` (every
-	// GitHub event trigger refuses the field). An older loader refuses a cron trigger of a forge kind as broken; stamped,
-	// it defers instead. A file without one keeps the version it had.
-	run: (run) => run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") ? 17 : isFreshAskRun(run) ? 13 : 1,
+	// Issue #834: a cron run on a repository, the only `run` of a forge kind holding both `run.repository` and `run.task`
+	// (an event trigger never takes a task, and only an Azure one a repository). An older loader refuses a cron trigger of
+	// a forge kind as broken; stamped, it defers instead. A file without one keeps the version it had.
+	run: (run) => run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") && Object.hasOwn(run, "task") ? 17 : isFreshAskRun(run) ? 13 : 1,
 });
 
 /**
@@ -695,11 +695,12 @@ function normalizeTrigger(entry, index, path, state) {
 	// The on x run matrix -- the trust boundary, fail-loud (mirrors the old schedules kind:github refusal).
 	if (on.type === "watch") return normalizeWatch(entry, index, path, state);
 	if (on.type === "cron") {
-		// Issue #834: a cron trigger may name a repository instead of a folder, GitHub first. It still carries no webhook
-		// delivery, number, title or body: its task is the file's, and its job opens one pull request on pi/issue-cron-<id>.
+		// Issue #834: a cron trigger may name a repository on any forge instead of a folder. It still carries no webhook
+		// delivery, number, title or body: its task is the file's, and its job opens one pull or merge request on
+		// pi/issue-cron-<id>.
 		if (CRON_FORGE_KINDS.includes(run.kind)) return normalizeCronForge(on, run, index, path, state);
 		if (run.kind !== "local") {
-			throw configError(`${at}: a cron trigger has no webhook delivery, issue/PR number, title, or body; run.kind must be "local", or "github" with run.repository (got ${JSON.stringify(run.kind)}): ${path}`);
+			throw configError(`${at}: a cron trigger has no webhook delivery, issue/PR number, title, or body; run.kind must be "local", or a forge (${FORGE_KINDS.join("|")}) with run.repository (got ${JSON.stringify(run.kind)}): ${path}`);
 		}
 		return normalizeCron(on, run, index, path, state);
 	}
@@ -881,11 +882,8 @@ function cronIdentity(on, index, path, state) {
 	return { id, pattern };
 }
 
-/**
- * The forges a cron trigger may run on (issue #834), GitHub first. Each other forge is its own issue, verified against
- * the forge itself.
- */
-export const CRON_FORGE_KINDS = Object.freeze(["github"]);
+/** The forges a cron trigger may run on (issue #834): every forge a job can run against. */
+export const CRON_FORGE_KINDS = FORGE_KINDS;
 
 /**
  * A cron run on a repository works on the branch `pi/issue-cron-<on.id>`, so its id is held to what a branch name can carry
@@ -896,6 +894,22 @@ export const CRON_FORGE_ID_RE = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62}[A-Za-z0-9])?
 
 /** A GitHub `owner/name`: an owner of letters, digits and single inner dashes, at most 39, and a name that is not `.`, `..` or one ending `.git`. */
 const GITHUB_REPOSITORY_RE = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}\/(?!\.\.?$)(?![A-Za-z0-9._-]*\.git$)[A-Za-z0-9._-]{1,100}$/;
+/** One GitLab path segment, a Forgejo owner or name: letters, digits, `_`, `.` and `-`, never `.` or `..` alone, never ending `.git`. */
+const PATH_SEGMENT_RE = /^(?!\.\.?$)(?![A-Za-z0-9._-]*\.git$)[A-Za-z0-9_.][A-Za-z0-9_.-]{0,254}$/;
+/** An Azure DevOps project or repository name: no control character, slash or backslash, no surrounding space. */
+const AZURE_NAME_RE = /^(?! )[^\x00-\x1f\x7f/\\]{1,128}(?<! )$/;
+
+/**
+ * Each forge's repository as a cron entry names it, and what the refusal calls that shape (issue #834): a GitHub or
+ * Forgejo `owner/name`, a GitLab project's whole path (`group/sub/project`, every segment kept, which the worker sends
+ * to GitLab's API URL-encoded and clones whole), and an Azure DevOps `Project/repository`.
+ */
+const CRON_REPOSITORY = Object.freeze({
+	github: Object.freeze({ shape: "owner/name", ok: (r) => GITHUB_REPOSITORY_RE.test(r) }),
+	forgejo: Object.freeze({ shape: "owner/name", ok: (r) => r.split("/").length === 2 && r.split("/").every((x) => PATH_SEGMENT_RE.test(x)) }),
+	gitlab: Object.freeze({ shape: "the project's path, group/project or group/subgroup/project", ok: (r) => r.length <= 1024 && r.split("/").length >= 2 && r.split("/").every((x) => PATH_SEGMENT_RE.test(x)) }),
+	azure: Object.freeze({ shape: "Project/repository", ok: (r) => r.split("/").length === 2 && r.split("/").every((x) => AZURE_NAME_RE.test(x)) }),
+});
 
 /**
  * The `run` keys a cron run on a repository refuses by name (issue #834), each with no meaning there: a folder, the local
@@ -921,8 +935,9 @@ function normalizeCronForge(on, run, index, path, state) {
 		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on a cron run on a repository: ${path}`);
 	}
 	const raw = run.repository;
-	if (typeof raw !== "string" || !GITHUB_REPOSITORY_RE.test(raw)) {
-		throw configError(`${at}: a cron run on a repository must set run.repository to the repository's owner/name (got ${JSON.stringify(raw)}): ${path}`);
+	const repositoryRule = CRON_REPOSITORY[run.kind];
+	if (typeof raw !== "string" || !repositoryRule.ok(raw)) {
+		throw configError(`${at}: a cron run on a repository must set run.repository to the repository's ${repositoryRule.shape} (got ${JSON.stringify(raw)}): ${path}`);
 	}
 	if (!isNonEmptyString(run.flow)) throw configError(`${at}: run.flow must be a non-empty string: ${path}`);
 	validateFlowName(run, at, path);

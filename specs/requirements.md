@@ -1149,7 +1149,9 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   `unprotected-branch` before any clone on an unprotected default branch. Given a fleet entry without `run.worker`,
   when the worker loads it, then the load fails naming the field. The console neither fires nor re-runs one; a person
   fires it with `pi-dispatch run --trigger <id>` on its worker host. GitLab, Forgejo and Azure DevOps follow, each in
-  its own issue.
+  its own issue. AMENDED 2026-12-05 (#834, every forge): GitLab, Forgejo and Azure DevOps too, each naming its repository
+  its own way (a GitLab project's path, sent to its API URL-encoded; Azure's `Project/repository`, split into the job's
+  project and repository), each with its own change-request words in the envelope.
 - **Why**: An unattended recurring trigger spends real money against a paid provider with nobody watching,
   so every failure mode of the scheduler is a money-or-silence failure. Job Schedulers are a Redis-resident
   object (survives worker and Redis-under-AOF restart) and give no-backfill and an at-most-one-unstarted-
@@ -11051,6 +11053,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, cron runs on every forge) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron run on a repository on GitLab, Forgejo and Azure DevOps too. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `REQ-DELEGATED-MERGE`**, LANDED in part: `run.mergeGrant`, its scope, authority and floor, the gate's conditions in shadow mode, and the agreement reads. Merging for real and the review are not built. |
 | 2026-12-05 (#834, cron runs on a repository) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron trigger may name a GitHub repository; its tick emits a forge job marked `cron: true` on `pi/issue-cron-<id>`, its prompt the file's task, placed by `run.worker` on a fleet; the console does not fire or re-run one. LANDED for GitHub. |
 | 2026-12-04 (#1191, the dock) | **`REQ-FLEET-CHAT` AMENDED**, its status: the chat docked on every page and over it landed. |

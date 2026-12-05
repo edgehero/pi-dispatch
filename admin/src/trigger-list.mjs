@@ -67,7 +67,7 @@ function chipsOf(t, packagesAvailable) {
   if (t.resume === true) add("writes", "keeps a session");
   // Issue #834: a cron run on a repository works on a branch of that repository, never on a folder of this host.
   if ((t.type === "cron" && !t.repository) || t.runKind === "local") add("writes", "edits its local folder");
-  if (t.type === "cron" && t.repository) add("writes", `opens a pull request on ${t.repository}`);
+  if (t.type === "cron" && t.repository) add("writes", `opens a ${t.forge === "gitlab" ? "merge" : "pull"} request on ${t.repository}`);
   if (t.runKind === "local") add("narrows", `${t.debounceSeconds ?? 10}s debounce, one pending follow-up`);
   if (t.portfolio === true) add("writes", "budget split");
   if (t.instructions) add("writes", "standing instructions");

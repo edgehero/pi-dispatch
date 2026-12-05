@@ -5859,17 +5859,19 @@ refused until built, and any other key by name. It is refused on a comment or pu
 `run.command` or `run.replicas`, and on another forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
 
-**Cron on a repository (AMENDED 2026-12-05, #834, LANDED for GitHub).** A `cron` entry may take `run.kind: "github"`
-with `run.repository` (a GitHub `owner/name`), `run.flow` (the skill charset) and `run.task` (non-empty), normalized
-by `normalizeCronForge`. Its `on.id` matches `CRON_FORGE_ID_RE` (1 to 64 letters, digits, dash and underscore, starting
+**Cron on a repository (AMENDED 2026-12-05, #834, LANDED on every forge).** A `cron` entry may take a forge `run.kind`
+with `run.repository` (a GitHub or Forgejo `owner/name`, a GitLab project's whole path, an Azure DevOps
+`Project/repository`), `run.flow` (the skill charset) and `run.task` (non-empty), normalized by `normalizeCronForge`.
+A GitLab job names its project by that path, URL-encoded, where a webhook job names it by id; an Azure job carries
+`azure: { project, repository }` split from it. Its `on.id` matches `CRON_FORGE_ID_RE` (1 to 64 letters, digits, dash and underscore, starting
 and ending with a letter or digit) and shares the cron id namespace with folder entries. It accepts the forge
 execution fields (`run.worker`, models, caps, limits, `run.packages`, `run.image`, `run.backend`, `run.skillsDir`,
 secrets, tool and extension exclusions, `run.mcp`, `run.privateEndpoints`, `run.progress`, `run.steer`) and refuses by
 name `run.folder`, `run.github`, `run.command`, `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`,
 `run.recover`, `run.replicas`, `run.waitFor` and `run.instructions`; approval gates are refused as on any run that
-does not resume, and `run.mayMerge` as on any cron entry. Other forges are refused naming `"local"` or `"github"`.
-`TRIGGER_VALUE_VERSIONS.run` answers 17 for a GitHub-kind `run` holding `run.repository` (no GitHub event trigger
-accepts that key), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
+does not resume, and `run.mayMerge` as on any cron entry.
+`TRIGGER_VALUE_VERSIONS.run` answers 17 for a forge-kind `run` holding both `run.repository` and `run.task` (no event
+trigger takes a task), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
 version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
 
 **Dispatchers (AMENDED 2026-12-04, #1097, LANDED).** A new top-level `dispatchers` block (`INT-DISPATCHERS-BLOCK`), with
@@ -18416,6 +18418,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, cron runs on every forge) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron run on a repository on every forge, each repository shape, GitLab's path and Azure's project and repository. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **NEW `INT-MERGE-GATE-STATE`**: the step job, its keys and its writes. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant`, its fields, refusals and why it needs no version row. |
 | 2026-12-05 (#834, cron runs on a repository) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron entry on a GitHub repository, its fields, its refusals, its id rule, the version 17 stamp and the job's `cron` field at 16; the matrix line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: its `event.json` and prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: its `target` is the repository. **`INT-DEFER-REASON-KEY` AMENDED**: `schedule-busy`. The lifecycle feed's job lines name a cron run on a repository's target as the repository alone. |
 | 2026-12-04 (#1191, the dock) | **`INT-CONSOLE-CHAT-API` AMENDED**: the dock on every page (the top bar's button and the aside, for an operator where a fleet chat is declared; its three modes; the `pd_chat_dock` cookie naming the person; the page as context), and `GET /api/chat/state`. |
