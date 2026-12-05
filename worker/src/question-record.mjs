@@ -545,6 +545,14 @@ else return {'refused', 'operation-invalid'} end
 if op ~= 'checked' then touch() end
 return {'ok', cjson.encode(r)}`;
 
+// Issue #1166: the residents' open index's entries whose id is no longer open (oldest first, at most ARGV[1] looked at),
+// removed: a resident's question an earlier release ended, whose scripts keep \`open\` but not this index.
+const PRUNE_RESIDENT_OPEN = `local n = 0
+for _, id in ipairs(redis.call('ZRANGE', KEYS[1], 0, tonumber(ARGV[1]) - 1)) do
+ if not redis.call('ZSCORE', KEYS[2], id) then redis.call('ZREM', KEYS[1], id); n = n + 1 end
+end
+return n`;
+
 const CLAIM_CHECKS = `local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
 for _, id in ipairs(due) do redis.call('ZADD', KEYS[1], tonumber(ARGV[1]) + tonumber(ARGV[3]), id) end
 return due`;
@@ -851,12 +859,24 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 */
 		openIdsByKind: ({ skills = 200, residents = 100 } = {}) => safe(async () => {
 			if (![skills, residents].every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 1000)) return { refused: "limit-invalid" };
-			const known = (await redis.zrevrange(keys.residentOpen, 0, 999)).filter((id) => ID.test(id));
-			const residentTotal = await redis.zcard(keys.residentOpen);
+			const indexed = (await redis.zrevrange(keys.residentOpen, 0, 999)).filter((id) => ID.test(id));
+			// An entry no longer in `open` is a question an earlier release ended (its scripts keep `open`, not this index):
+			// never read or counted, so it takes no resident's place. The sweep removes it (`pruneResidentOpen`).
+			const scores = indexed.length > 0 ? await redis.zmscore(keys.open, ...indexed) : [];
+			const known = indexed.filter((_, i) => scores[i] !== null && scores[i] !== undefined);
+			const residentTotal = Math.max(0, (await redis.zcard(keys.residentOpen)) - (indexed.length - known.length));
 			const mine = new Set(known);
 			const window = await redis.zrevrange(keys.open, 0, skills + mine.size - 1);
 			const total = await redis.zcard(keys.open);
 			return { ok: true, skills: { ids: window.filter((id) => ID.test(id) && !mine.has(id)).slice(0, skills), total: Math.max(0, total - residentTotal) }, residents: { ids: known.slice(0, residents), total: residentTotal } };
+		}),
+		/**
+		 * Issue #1166: remove from the residents' open index every entry, of the oldest `limit`, that is no longer open: a
+		 * question an earlier release ended there. The sweep asks each tick: `{ ok, removed }`.
+		 */
+		pruneResidentOpen: (limit = 1000) => safe(async () => {
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) return { refused: "limit-invalid" };
+			return { ok: true, removed: Number(await redis.eval(PRUNE_RESIDENT_OPEN, 2, keys.residentOpen, keys.open, String(limit))) || 0 };
 		}),
 		/** The console's index: up to `limit` open ids, newest first, with the total. */
 		openIds: (limit = 200) => safe(async () => {

@@ -453,3 +453,38 @@ test("the residents' open questions have their own index, and the console's read
 		await redis.zrem(keys.open, skill);
 	}
 });
+
+test("past the hourly bound, a block it would open waits but the pass goes on: a later block that rewords an open question is asked again at once, never answered on its old words (#1166)", { skip }, async () => {
+	const w = await world();
+	const n = QUESTION_CAP_PER_RESIDENT;
+	const sync = (...blocks) => w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...blocks) });
+	assert.equal((await sync(...many(n))).opened, n);
+	w.clock.set(AT + 60_000);
+	assert.equal((await sync(...many(n, 1000))).opened, n, "the hour's opens spent");
+	// A new block first, then the open ones (one of them left, for room on the page), one of them reworded.
+	const kept = many(n - 1, 1001).map((b) => (b.key === "q-1007" ? { ...b, question: "Reworded: ship item 1007 today?" } : b));
+	w.clock.set(AT + 120_000);
+	assert.deepEqual(await sync({ type: "question", key: "brand-new", cue: "input", options: "free-text", question: "New?" }, ...kept), { opened: 0, asked: 1, withdrawn: 1, closed: 0, failed: 0, limited: 1 });
+	const reworded = (await w.store.read(residentQuestionId(w.name, "q-1007"))).record;
+	assert.deepEqual([reworded.state, reworded.generation, reworded.text], ["open", 2, "Reworded: ship item 1007 today?"], "asked again on its new words, whatever the bound");
+	assert.equal((await w.store.read(residentQuestionId(w.name, "brand-new"))).record, null, "the new one waits");
+	assert.deepEqual(w.logs.filter(([event]) => event === "resident_questions_limited").at(-1), ["resident_questions_limited", { name: w.name, waiting: 1 }]);
+});
+
+test("a resident's question an earlier release ended stays in the residents' index (its scripts keep `open` only): the console's read skips it, and the sweep's prune removes it (#1166)", { skip }, async () => {
+	const w = await world();
+	const keys = questionKeys(PREFIX);
+	await w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: page(...many(3)) });
+	const dead = residentQuestionId(w.name, "q-0");
+	// What an earlier release's expiry leaves: gone from `open`, still in the residents' index.
+	await redis.zrem(keys.open, dead);
+	assert.notEqual(await redis.zscore(keys.residentOpen, dead), null, "the premise");
+	// The whole bound: the file's earlier tests leave newer open questions under the same prefix.
+	const before = await w.store.openIdsByKind({ skills: 1, residents: 1000 });
+	assert.ok(!before.residents.ids.includes(dead), "never read: it takes no resident's place");
+	assert.ok(before.residents.ids.includes(residentQuestionId(w.name, "q-1")));
+	const pruned = await w.store.pruneResidentOpen();
+	assert.ok(pruned.ok && pruned.removed >= 1);
+	assert.equal(await redis.zscore(keys.residentOpen, dead), null, "removed from the index");
+	assert.notEqual(await redis.zscore(keys.residentOpen, residentQuestionId(w.name, "q-1")), null, "a live one stays");
+});

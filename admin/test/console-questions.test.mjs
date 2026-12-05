@@ -122,7 +122,7 @@ test("only a person answers or withdraws a question: both actions are person-onl
 
 test("readOpenQuestions reads the index and the named records, publicly, and says when the store did not answer", async () => {
   const raw = (over) => JSON.stringify({ version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 1, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: "PRIVATE", continueJobJson: "{}", ...over });
-  const redis = { async get() { return null; }, async zrevrange() { return [QID]; }, async zcard() { return 1; }, async mget(...keys) { return keys.map(() => raw()); } };
+  const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [] : [QID]; }, async zcard(k) { return k.endsWith("open:resident") ? 0 : 1; }, async mget(...keys) { return keys.map(() => raw()); } };
   const got = await readOpenQuestions({ redis });
   assert.equal(got.unreachable, null);
   assert.equal(got.open.length, 1);
@@ -309,7 +309,7 @@ test("issue #1165: the fleet reader hands a choice question's keys to every view
 test("issue #1165: an older console's read of a version 2 record skips it as newer, never failing the whole read", async () => {
   // A console of this release reads it; a record of a version above what it reads is skipped, and the rest still read.
   const other = "1".repeat(64);
-  const redis = { async get() { return null; }, async zrevrange() { return [QID, other]; }, async zcard() { return 2; }, async mget(...names) { return names.map((key) => (key.endsWith(QID) ? choiceRaw({ id: QID }) : JSON.stringify({ version: 3, id: other }))); } };
+  const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [] : [QID, other]; }, async zcard(k) { return k.endsWith("open:resident") ? 0 : 2; }, async mget(...names) { return names.map((key) => (key.endsWith(QID) ? choiceRaw({ id: QID }) : JSON.stringify({ version: 3, id: other }))); } };
   const got = await readOpenQuestions({ redis });
   assert.equal(got.unreachable, null);
   assert.deepEqual(got.open.map((q) => [q.id, q.choiceKeys]), [[QID, ["fix", "review"]]]);
@@ -322,7 +322,8 @@ const RQID = "a".repeat(64);
 const residentRaw = (over = {}) => ({ version: 2, id: RQID, state: "open", mode: "page", resident: "triage", key: "route", cue: "decision", options: "free-text", generation: 1, askCount: 1, askedRunId: "d".repeat(64), askedAt: T0 - 12 * MIN, expiresAt: T0 + 30 * 86_400_000, runs: [], text: "PRIVATE resident words", item: "github:acme/api#140", worker: "mini2", ...over });
 
 test("issue #1166: a resident's open question is a row of its own on Parked and Needs you, its resident named, with no target, run or project, and no words", async () => {
-  const redis = { async get() { return null; }, async zrevrange() { return [RQID, QID]; }, async zcard() { return 2; }, async mget(...keys) { return keys.map((k) => JSON.stringify(k.endsWith(RQID) ? residentRaw() : { version: 1, ...record(), key: "owner-decision", continueJobJson: "{}" })); } };
+  // The resident's question in both indexes (issue #1166), the skill's in the shared one alone.
+  const redis = { async get() { return null; }, async zrevrange(k) { return k.endsWith("open:resident") ? [RQID] : [RQID, QID]; }, async zcard(k) { return k.endsWith("open:resident") ? 1 : 2; }, async zmscore(_k, ...ids) { return ids.map(() => "1"); }, async mget(...keys) { return keys.map((k) => JSON.stringify(k.endsWith(RQID) ? residentRaw() : { version: 1, ...record(), key: "owner-decision", continueJobJson: "{}" })); } };
   const questions = await readOpenQuestions({ redis });
   assert.equal(questions.unreachable, null);
   assert.equal(JSON.stringify([...questions.records.values()]).includes("PRIVATE"), false, "no words leave the store read");
@@ -433,7 +434,7 @@ test("issue #1166: the console reads the skills' open questions and the resident
   const residents = Array.from({ length: 60 }, (_, i) => id("e", i));
   const skills = Array.from({ length: 3 }, (_, i) => id("a", i));
   const all = [...residents, ...skills];
-  const redis = { async get() { return null; }, async zrevrange(k, start, stop) { return (k.endsWith("open:resident") ? residents : all).slice(start, stop + 1); }, async zcard(k) { return (k.endsWith("open:resident") ? residents : all).length; }, async mget(...keys) { return keys.map((k) => (residents.includes(k.slice(-64)) ? page(k.slice(-64)) : raw(k.slice(-64)))); } };
+  const redis = { async get() { return null; }, async zrevrange(k, start, stop) { return (k.endsWith("open:resident") ? residents : all).slice(start, stop + 1); }, async zcard(k) { return (k.endsWith("open:resident") ? residents : all).length; }, async zmscore(_k, ...wanted) { return wanted.map((id) => (all.includes(id) ? "1" : null)); }, async mget(...keys) { return keys.map((k) => (residents.includes(k.slice(-64)) ? page(k.slice(-64)) : raw(k.slice(-64)))); } };
   const got = await readOpenQuestions({ redis, limit: 50, residentLimit: 50 });
   assert.equal(got.open.filter((q) => q.mode !== "page").length, 3, "every skill's question is read");
   assert.equal(got.open.filter((q) => q.mode === "page").length, 50, "the residents' to their own bound");

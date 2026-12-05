@@ -9,7 +9,8 @@
  *     page goes first (an open one withdrawn, an answered or delivered one closed, both with cause `page`), so the store's
  *     open cap never takes one question for another; then every block is published, its digest the record's
  *     `askedRunId`, so a block read again changes nothing and a changed one asks again with a new generation. A resident
- *     opens at most `QUESTION_RESIDENT_OPENS_MAX` an hour: past it the pass stops, says how many wait (`limited`, logged
+ *     opens at most `QUESTION_RESIDENT_OPENS_MAX` an hour: past it each block it would open waits, the pass goes on with
+ *     the rest (a reworded question is asked again whatever the bound) and says how many wait (`limited`, logged once,
  *     `resident_questions_limited`), and the next read asks them once the hour lets it.
  *   - `deliver`: on every tick while the container runs, and right before each start (so a stopped resident's answer
  *     waits for its next start, its record `answered` until then; the records read only when the resident's `v` moved, at
@@ -246,12 +247,11 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
 				if (out.refused === "question-rate") {
-					// The resident opened as many questions as an hour takes (`QUESTION_RESIDENT_OPENS_MAX`): the rest are asked
-					// at a later read, once the window lets them, and the pass says so once.
-					const waiting = questions.length - questions.indexOf(q);
-					log("resident_questions_limited", { name, waiting });
-					counts.limited = waiting;
-					break;
+					// The resident opened as many questions as an hour takes (`QUESTION_RESIDENT_OPENS_MAX`): this block waits for a
+					// later read, once the window lets it. The pass goes on: a later block that rewords an open question (or keeps
+					// one) is not an open and is never held back behind one, so a person never answers words the page dropped.
+					counts.limited = (counts.limited ?? 0) + 1;
+					continue;
 				}
 				if (!out.ok) {
 					counts.failed++;
@@ -264,6 +264,7 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 					asked = true;
 				}
 			}
+			if (counts.limited) log("resident_questions_limited", { name, waiting: counts.limited });
 			if (asked) {
 				try {
 					onAsked();
