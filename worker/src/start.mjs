@@ -157,6 +157,7 @@ import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
 import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
+import { githubGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -2482,34 +2483,40 @@ export async function startWorker(
 	});
 	mergeGate = makeMergeGate({
 		triggersPath: onceTriggersFile,
-		reads: async (repo) => {
-			const auth = await ensureAuth("github");
-			if (!auth) throw new InfraRetry("github auth is unavailable for the merge gate");
-			const ask = { kind: "github", repo, permissions: { contents: "read", pull_requests: "read", issues: "read", metadata: "read" } };
-			let token;
-			try { token = await auth.mintToken({ ...ask, permissions: { ...ask.permissions, checks: "read", statuses: "read" } }); }
-			catch { token = await auth.mintToken(ask); }
-			return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request, token };
-		},
-		read: mergeGateReads,
 		store: mergeGateStore,
 		enqueue: (step, subject, { delayMs }) => enqueueMergeGateJob(runtimeQueue, step, subject, { delayMs, jobId: mergeGateJobId(subject.runId, step) }),
 		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: mergeReviewJobId(reference.subject.runId, reference.head) }),
-		selfId: () => forges.github?.auth?.selfId ?? null,
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
-		// The merge identity's request for one repository, or null where it cannot merge: no identity set up, or jobs that do
-		// not run as a GitHub App (a person's token opened the pull request, so an approval would be one person's on their
-		// own work). A mint the App refused (not installed there) is null too; any other failure retries the step.
-		mergeAccess: async (repo) => {
-			if (config.mergeIdentity === null || config.github?.source !== "app") return null;
-			mergeAuth ??= await makeAuth(config.mergeIdentity, { log });
-			let token;
-			try { token = await mergeAuth.mintToken({ kind: "github", repo, permissions: { contents: "write", pull_requests: "write", administration: "read", metadata: "read" } }); }
-			catch (error) { if (error?.piDispatchConfig === true) return null; throw error; }
-			return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request };
+		// Issue #1231: one adapter per forge (merge-gate-forges.mjs). GitHub's: its reads, the jobs' App's identity, the merge
+		// identity's access, and the one merging file.
+		forges: {
+			github: githubGateAdapter({
+				reads: async (repo) => {
+					const auth = await ensureAuth("github");
+					if (!auth) throw new InfraRetry("github auth is unavailable for the merge gate");
+					const ask = { kind: "github", repo, permissions: { contents: "read", pull_requests: "read", issues: "read", metadata: "read" } };
+					let token;
+					try { token = await auth.mintToken({ ...ask, permissions: { ...ask.permissions, checks: "read", statuses: "read" } }); }
+					catch { token = await auth.mintToken(ask); }
+					return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request, token };
+				},
+				read: mergeGateReads,
+				selfId: () => forges.github?.auth?.selfId ?? null,
+				// The merge identity's request for one repository, or null where it cannot merge: no identity set up, or jobs that do
+				// not run as a GitHub App (a person's token opened the pull request, so an approval would be one person's on their
+				// own work). A mint the App refused (not installed there) is null too; any other failure retries the step.
+				mergeAccess: async (repo) => {
+					if (config.mergeIdentity === null || config.github?.source !== "app") return null;
+					mergeAuth ??= await makeAuth(config.mergeIdentity, { log });
+					let token;
+					try { token = await mergeAuth.mintToken({ kind: "github", repo, permissions: { contents: "write", pull_requests: "write", administration: "read", metadata: "read" } }); }
+					catch (error) { if (error?.piDispatchConfig === true) return null; throw error; }
+					return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request };
+				},
+				merge: mergeGrantedPullRequest,
+			}),
 		},
-		merge: mergeGrantedPullRequest,
 		now, log,
 	});
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });

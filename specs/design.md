@@ -8540,6 +8540,11 @@ decision model is still refused under a cap as `unboundable`.
   asking again; the store never replaces a merged decision, so a look that raced the merge cannot overwrite it; and
   an approval the merge did not follow is dismissed, so no pull request keeps the one approving review its branch
   requires for anyone with write access to use.
+- **One adapter per forge (#1231).** Everything the gate asks of a forge (its reads in GitHub's shape, whether the
+  default branch is ready, the merge identity's access, the one merging function, the jobs' identity) is one adapter in
+  `worker/src/merge-gate-forges.mjs`, chosen by the subject's forge; the gate's own rules are written once. GitHub is
+  the first adapter, its code moved unchanged. A forge with no adapter is never judged (`unknown`). The scan's
+  exemption is a list of one merging file per forge, each added by the pull request that builds its forge.
 - **The pin, the stop, doctor (#1228).** The pin is the branch's tip read when the run's record is written, after its
   container exited: what the run pushed, read from GitHub, never from the job's workspace (gone by then, and the
   agent's). The stop is a Valkey key every worker reads, so it needs no restart and no file edit; it fails closed, since
@@ -23179,6 +23184,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, forge adapters) | **`DES-DELEGATED-MERGE` AMENDED**: one adapter per forge for the gate's reads, readiness, merge identity and merging function, GitHub's moved unchanged; the scan's exemption a list of one file per forge. Behavior UNCHANGED, checked: every gate test passes as it was. |
 | 2026-12-05 (#1228) | **`DES-DELEGATED-MERGE` AMENDED**: the pin at the run's push, the stop every worker reads, doctor's bounded reads; rejected: the job's own report of its push, a stop in the triggers file. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_merge_stop`. |
 | 2026-12-05 (#1226's read) | **`DES-DISPATCHER-WORKFLOWS` AMENDED**: a step job's id carries its attempt, which a resume raises; a hold is given back only on proof that no container ran, a decision's too. |
 | 2026-12-05 (#1219, what a real worker found) | **`DES-DISPATCHER-WORKFLOWS` AMENDED**: the reconcile also runs every five minutes, stops a workflow whose step job failed or finished for a person and queues one whose job is missing; a step takes no role map. |
