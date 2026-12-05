@@ -17,7 +17,7 @@
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 15;
+export const JOB_DATA_VERSION = 16;
 
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
@@ -42,8 +42,10 @@ export const JOB_DATA_VERSION = 15;
  * `questionAnswer` and `questionContinuation` (issue #917), at 15: an older worker ignores either and runs a console
  * answer as an ordinary comment job (a paid run of the answer text as a request), or a continuation without the answer
  * it was queued to carry and without claiming its question, so the answer could start a second run.
+ * `cron` (issue #834), at 16: a cron run on a repository, a forge job with no issue or pull request. An older worker
+ * reads it as a webhook job, finds no target, and refuses it after a schedule tick it cannot run.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,

@@ -2984,11 +2984,13 @@ export async function collectChecks(shellVars, seams) {
 	// paid trigger, as a refusal comment a requester is already waiting on. Doctor asks the same question
 	// READ-ONLY at setup time, for each github repo the triggers file NAMES. Warn, never fail: the
 	// worker's own gate stays the enforcement, this is the early copy of its answer.
-	if (forges.includes("github")) {
+	// Issue #834: a cron run on a repository names its repository in the file and takes no GitHub event, so it is
+	// preflighted whether or not any GitHub event trigger exists.
+	if (forges.includes("github") || repositories.length > 0) {
 		if (repositories.length === 0) {
 			// A github label/comment trigger takes its repository from each delivery's payload, and the
-			// shared schema admits `run.repository` only on azure triggers today (triggers.mjs,
-			// validateRepository) -- so there is nothing here to ask GitHub about. Said in ONE line so a
+			// shared schema admits `run.repository` on a github trigger only on a cron run on a repository
+			// (triggers.mjs, normalizeCronForge) -- so there is nothing here to ask GitHub about. Said in ONE line so a
 			// green doctor cannot read as "this REQ was preflighted": it is enforced per job, just not
 			// checkable from here.
 			checks.push({

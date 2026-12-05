@@ -198,7 +198,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.command
 				? `/${job.command}`
-				: managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}) })),
+				: managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}) })),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the
@@ -213,7 +213,9 @@ export async function prepareGithubWorkspace(
 		// the delivery. The agent already learns its index from the prompt and `PI_JOB_ID` already ends
 		// `-r2`, so nothing here needs it -- and INT-CONTAINER-JOB-INPUTS and INT-WEBHOOK-PAYLOAD-SUBSET stay
 		// untouched, which is worth more than the convenience.
-		const subset = {
+		// Issue #834: a cron run on a repository has no delivery, issue, sender or match to describe, only its repository
+		// and its schedule, from the reviewed file. Its task is in prompt.md already.
+		const subset = job.cron === true ? { event: "schedule", repository: { full_name: job.repo }, schedule: { id: job.trigger?.id, pattern: job.trigger?.pattern } } : {
 			event: job.trigger?.event,
 			action: job.trigger?.action,
 			delivery: job.trigger?.deliveryId,

@@ -940,6 +940,15 @@ function watchPrivateEndpointsFile(config, ref, log, atBoot, modelRef = null) {
  * integers are the only part that varies, and a phrase holding a number matches any number there. Conservative on
  * purpose: a false yes costs one comment, a false no a comment loop.
  */
+/**
+ * The forge a job's comments go to, or null when they go to stdout: `forgeFor(job)`, except for a cron run on a
+ * repository (issue #834), which has no issue or pull request to post on. Its line goes to stdout, as a local job's
+ * does, and its run record carries the rest.
+ */
+export function commentForgeOf(job, forgeFor) {
+	return job?.cron === true ? null : forgeFor(job);
+}
+
 export function statusTextMayMatch(phrase, jobId, render = renderStatusText) {
 	if (typeof phrase !== "string" || phrase === "") return false;
 	const norm = (t) => String(t).replace(/[0-9]+/g, "0");
@@ -3217,7 +3226,7 @@ export async function startWorker(
 		// Best-effort: the processor awaits comment() inside its try, so a rejection here would
 		// corrupt the job outcome and could drive a wrong retry / second PR (CONST-RETRY-INFRA-ONLY).
 		// This adapter NEVER throws.
-		const forge = forgeFor(job);
+		const forge = commentForgeOf(job, forgeFor);
 		// Same re-resolve as the mint path, and it matters more here: a comment is how a refusal
 		// reaches the person who asked for the job, so a forge whose auth was merely unreachable at
 		// boot must not degrade every later comment to a stdout line nobody is watching.

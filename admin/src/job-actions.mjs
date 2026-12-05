@@ -1575,6 +1575,9 @@ export function rerunRefusalOf(record, now, data) {
   if (fromNewerRelease(record)) return `${jobId} was recorded by a newer pi-dispatch, whose run this console cannot rebuild, so it cannot be re-run from here; re-run it from a console of that release`;
   const kind = typeof data?.kind === "string" ? data.kind : record.kind;
   if (kind === "local" && cronTriggerId(jobId) !== null) return null;
+  // Issue #834: a cron run on a repository is fired again from its trigger, by a person on its worker host. Its trigger's
+  // admission for an agent is a local flow's, which a repository run does not have, so the console offers neither.
+  if (cronTriggerId(jobId) !== null) return `${jobId} is a scheduled run on a repository: fire its trigger again with pi-dispatch run --trigger on its worker host, since the console does not re-run one`;
   // Issue #761: a job a newer pi-dispatch queued may carry a field this build's copy below drops, so the re-run would be
   // wider than the job it copies (and would be stamped with this build's version, erasing the evidence). A cron run,
   // above, is rebuilt from its trigger alone and copies nothing of the data, so only a copied job's version refuses.

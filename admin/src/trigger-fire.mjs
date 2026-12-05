@@ -77,6 +77,8 @@ export async function planTriggerFire({
     return { refusal: `The triggers file ${FILE_WORDS.refused}. Run pi-dispatch doctor and fix its named check. Nothing was queued.` };
   }
   if (!schedule || schedule.unserved) return { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued." };
+  // Issue #834: the admission below is a local flow's, which a cron run on a repository does not have.
+  if (schedule.data?.kind !== "local") return { refusal: "A cron run on a repository is fired by its schedule, or by a person with pi-dispatch run --trigger on its worker host. Nothing was queued." };
   if (schedule.data?.command !== undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };
   if (schedule.data?.portfolio === true) return { refusal: "A portfolio trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
   const queueName = env.PI_WORKER_NAME ? hostQueueName(env.PI_WORKER_NAME) : QUEUE;

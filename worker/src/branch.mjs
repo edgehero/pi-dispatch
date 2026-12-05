@@ -60,6 +60,27 @@ function positiveReplica(replica) {
 }
 
 /**
+ * A cron trigger id a repository run may carry (issue #834), the same rule as `triggers.mjs`'s `CRON_FORGE_ID_RE`, kept
+ * here so this leaf module stays import-free: 1 to 64 letters, digits, dash and underscore, starting and ending with a
+ * letter or digit, so `pi/cron-<id>` is always a branch name git accepts whole.
+ */
+const SCHEDULE_ID_RE = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62}[A-Za-z0-9])?$/;
+
+/**
+ * The branch a cron run on a repository commits to (issue #834): `pi/cron-<trigger id>`. Derived from the reviewed
+ * trigger id alone, so every run of the schedule converges on the same branch and the same pull request, and the worker
+ * finds that pull request by this branch. Throws, tagged `piDispatchConfig`, on an id outside the rule.
+ */
+export function scheduleBranch(id) {
+	if (typeof id !== "string" || !SCHEDULE_ID_RE.test(id)) {
+		const error = new Error(`invalid schedule id (must be 1 to 64 letters, digits, dash or underscore; got ${typeof id})`);
+		error.piDispatchConfig = true;
+		throw error;
+	}
+	return `pi/cron-${id}`;
+}
+
+/**
  * The branch an issue-triggered job commits to, on both forges.
  *
  * Derived solely from the issue number -- a stable, forge-assigned integer -- and never from the mutable
