@@ -142,9 +142,14 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, dispatcherDecisionJobId, discoverHostQueuesReporting, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
+import { Octokit } from "@octokit/rest";
+import { octokitLogOptions } from "./octokit-log.mjs";
+import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
+import * as mergeGateReads from "./merge-gate-reads.mjs";
+import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
@@ -940,6 +945,15 @@ function watchPrivateEndpointsFile(config, ref, log, atBoot, modelRef = null) {
  * integers are the only part that varies, and a phrase holding a number matches any number there. Conservative on
  * purpose: a false yes costs one comment, a false no a comment loop.
  */
+/**
+ * The forge a job's comments go to, or null when they go to stdout: `forgeFor(job)`, except for a cron run on a
+ * repository (issue #834), which has no issue or pull request to post on. Its line goes to stdout, as a local job's
+ * does, and its run record carries the rest.
+ */
+export function commentForgeOf(job, forgeFor) {
+	return job?.cron === true ? null : forgeFor(job);
+}
+
 export function statusTextMayMatch(phrase, jobId, render = renderStatusText) {
 	if (typeof phrase !== "string" || phrase === "") return false;
 	const norm = (t) => String(t).replace(/[0-9]+/g, "0");
@@ -2259,6 +2273,8 @@ export async function startWorker(
 			// The comment decides nothing: a failure here costs a stale comment, never the record path.
 		}
 	};
+	// Issue #834: the merge gate, made once the shared queue is (below); a run that ends before then queues no gate.
+	let mergeGate = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2310,6 +2326,11 @@ export async function startWorker(
 		// the job's own completion path: a slow Valkey may cost a row in a panel and must never hold up a
 		// job that has already finished and already been written to disk. `mirror` never rejects.
 		void runMirror?.mirror(record, sanitizeJobId(record.jobId));
+		// Issue #834: a completed run of a trigger that holds a merge grant queues its gate, once its outcome is final (never
+		// for an attempt the queue retries or a recovery continues). Not awaited; `afterRun` never rejects.
+		const attemptsAllowed = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;
+		const retried = (!result && error instanceof InfraRetry && record.attempt < attemptsAllowed) || record.reason === "recovery-enqueued";
+		if (!retried && record.outcome === "completed") void mergeGate?.afterRun({ job, record });
 		// Strictly AFTER the durable record: "fired" means "produced a run record", and the crash
 		// direction this ordering buys is the chosen one -- an armed one-shot with a record, never a
 		// disarm before writeRecord RETURNED. Returned, not succeeded: the record writer swallows fs
@@ -2428,6 +2449,26 @@ export async function startWorker(
 	// name the rule; their decisions go on the shared queue (an empty workspace runs on any host), and the boot settles any
 	// event left open with no job in the queue (dispatcher-runtime.mjs `reconcile`).
 	const dispatcherStore = makeDispatcherStore(redis, { now });
+	// Issue #834: the merge gate in shadow mode. Its reads mint a read-only token for the run's repository: Checks and
+	// Commit statuses read as well where the App grants them, else without, and the gate records the checks unreadable.
+	mergeGate = makeMergeGate({
+		triggersPath: onceTriggersFile,
+		reads: async (repo) => {
+			const auth = await ensureAuth("github");
+			if (!auth) throw new InfraRetry("github auth is unavailable for the merge gate");
+			const ask = { kind: "github", repo, permissions: { contents: "read", pull_requests: "read", issues: "read", metadata: "read" } };
+			let token;
+			try { token = await auth.mintToken({ ...ask, permissions: { ...ask.permissions, checks: "read", statuses: "read" } }); }
+			catch { token = await auth.mintToken(ask); }
+			return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request, token };
+		},
+		read: mergeGateReads,
+		store: makeMergeGateStore({ redis }),
+		enqueue: (step, subject, { delayMs }) => enqueueMergeGateJob(runtimeQueue, step, subject, { delayMs, jobId: mergeGateJobId(subject.runId, step) }),
+		selfId: () => forges.github?.auth?.selfId ?? null,
+		stopped: () => config.mergeGate === false,
+		now, log,
+	});
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
 	void dispatcherRuntime.reconcile({ jobState: async (eventId) => { const job = await runtimeQueue.getJob(dispatcherDecisionJobId(eventId)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_reconcile_unavailable", {}));
 	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: dispatcherRuntime });
@@ -3217,7 +3258,7 @@ export async function startWorker(
 		// Best-effort: the processor awaits comment() inside its try, so a rejection here would
 		// corrupt the job outcome and could drive a wrong retry / second PR (CONST-RETRY-INFRA-ONLY).
 		// This adapter NEVER throws.
-		const forge = forgeFor(job);
+		const forge = commentForgeOf(job, forgeFor);
 		// Same re-resolve as the mint path, and it matters more here: a comment is how a refusal
 		// reaches the person who asked for the job, so a forge whose auth was merely unreachable at
 		// boot must not degrade every later comment to a stdout line nobody is watching.
@@ -3893,6 +3934,8 @@ export async function startWorker(
 			modelPoolCheckRuntime,
 			// Issue #1097: a dispatcher decision, resolved at pickup, collected after its container.
 			dispatcherRuntime,
+			// Issue #834: a merge gate step, answered before any slot (index.mjs).
+			mergeGate,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
 			defaultVenue: config.defaultBackend,

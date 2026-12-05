@@ -1,0 +1,52 @@
+{
+ "card": "TriggerMergeGrant",
+ "pr": 834,
+ "words": "064650adeb830baa841cbf8e2d141348cb1248d493c7fa3ef7043067046ed448",
+ "elements": [
+  {
+   "el": "p-trigger-merge",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/trigger.mjs#triggerMergeGrant",
+   "golden": [
+    "panels/trigger-merge-grant.operator",
+    "panels/trigger-merge-grant.viewer"
+   ],
+   "shows": [
+    "Merge grant",
+    "Shadow: the gate records what it would do, and a person still merges"
+   ]
+  },
+  {
+   "el": "p-trigger-merge-floor",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-trigger-merge",
+   "source": "admin/src/merge-gate-view.mjs#MERGE_FLOOR_LINES",
+   "golden": [
+    "panels/trigger-merge-grant.operator",
+    "panels/trigger-merge-grant.viewer"
+   ],
+   "shows": "Never merged, whatever the paths say",
+   "reason": "The floor is drawn inside the grant's card, under it, rather than as a card of its own."
+  },
+  {
+   "el": "p-trigger-merge-edit",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "Editing and withdrawing the grant from the page come with merging for real (#834); until then the grant is written by hand in the reviewed triggers file, and no tool can write it."
+  },
+  {
+   "el": "p-trigger-merge-branch",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "Doctor's read-back of what the branch requires comes with the merge identity (#834); until then each run's gate records it on the run page."
+  },
+  {
+   "el": "p-trigger-merge-off",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "Turning shadow off comes with merging for real (#834); the loader refuses mode merge until then."
+  }
+ ]
+}

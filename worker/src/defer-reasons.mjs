@@ -62,6 +62,8 @@ export const DEFER_WHYS = Object.freeze({
 	"size-never-fits": Object.freeze({ bucket: "slot", sentence: "Its size fits no slot on {host}; another host may take it" }),
 	"host-slot": Object.freeze({ bucket: "slot", sentence: "{host} has no free job slot" }),
 	"scope-folder": Object.freeze({ bucket: "slot", sentence: "Its folder is busy with another run" }),
+	// Issue #834: a cron run on a repository waits for its schedule's previous run, which works on the same branch.
+	"schedule-busy": Object.freeze({ bucket: "slot", sentence: "Its schedule's previous run is still running" }),
 	"scope-repo": Object.freeze({ bucket: "slot", sentence: "Its repository's concurrent limit is full" }),
 	"scope-project": Object.freeze({ bucket: "slot", sentence: "Its project's concurrent limit is full" }),
 	endpoint: Object.freeze({ bucket: "slot", sentence: "Every slot of model endpoint {endpoint} is taken" }),

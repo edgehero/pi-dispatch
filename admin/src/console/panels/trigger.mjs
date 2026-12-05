@@ -7,6 +7,7 @@ import { triggerGetsDrawn, triggerGetsHolds } from "./trigger-gets.mjs";
 import { outcomeWord, reasonWords, recordReason, refusalLine, refusedJobWords } from "../../words.mjs";
 import { planTriggerAdd } from "../../write-plans.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
+import { MERGE_FLOOR_LINES } from "../../merge-gate-view.mjs";
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
 import { reserveText } from "../actions.mjs";
@@ -220,6 +221,8 @@ export const HAND_FIELDS = Object.freeze([
   "skillsDir",
   "instructions",
   "mayMerge",
+  // Issue #834: a merge grant, by hand in the reviewed file only, like the merge permission.
+  "mergeGrant",
   "task",
   "kind",
   "folder",
@@ -262,10 +265,10 @@ export function triggerRun(v) {
         ).map((k) => fieldRow(v, t, k)),
       )}
       <h3>By hand</h3>
-      ${facts(HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "mayMerge" || t.mayMerge === true) && (k !== "worker" || t.worker) && (k !== "privateEndpoints" || Array.isArray(t.privateEndpoints)) && (k !== "auxiliaryModels" || Array.isArray(t.auxiliaryModels))).map((k) => fieldRow(v, t, k)))}
+      ${facts(HAND_FIELDS.filter((k) => (k !== "secretFiles" || t.secretFiles > 0) && (k !== "mayMerge" || t.mayMerge === true) && k !== "mergeGrant" && (k !== "worker" || t.worker) && (k !== "privateEndpoints" || Array.isArray(t.privateEndpoints)) && (k !== "auxiliaryModels" || Array.isArray(t.auxiliaryModels))).map((k) => fieldRow(v, t, k)))}
       <h3>Its runs' sandbox</h3>${t.retainSandbox === false ? facts([["Sandbox", "not kept after a run"]]) : null}
       ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}
-      <p>These live host declarations show published venue choices; a host that does not bless the selected venue refuses it before spend. ${t.runKind === "local" ? "Only the worker named by run.worker may run this local command. Its source forge supplies a wake-up, not a cloned workspace." : t.type === "cron" ? "The schedule's owning host runs a cron trigger's local folder; the registry alone does not prove which host has that folder." : isAgent(v) ? null : "Hosts missing its required secret or wait profile are excluded where their capability list is published."}</p>
+      <p>These live host declarations show published venue choices; a host that does not bless the selected venue refuses it before spend. ${t.runKind === "local" ? "Only the worker named by run.worker may run this local command. Its source forge supplies a wake-up, not a cloned workspace." : t.type === "cron" && t.repository ? "The schedule's owning host runs this cron trigger: the only host, or the one its run.worker names on a fleet. Its job clones the repository like any forge job." : t.type === "cron" ? "The schedule's owning host runs a cron trigger's local folder; the registry alone does not prove which host has that folder." : isAgent(v) ? null : "Hosts missing its required secret or wait profile are excluded where their capability list is published."}</p>
       ${isAgent(v) && !t.backend
         ? html`<p>The deployment’s default venue is ${AGENT_UNREAD}.</p>`
         : html`<p>
@@ -396,6 +399,50 @@ ${v.data?.snapshot?.triggerTasks?.[v.query.index] ?? v.data?.fileTexts?.tasks?.[
         : null}`,
   );
 }
+/** The grant's mode as the trigger page says it (issue #834). */
+const GRANT_MODE_WORDS = Object.freeze({ shadow: "Shadow: the gate records what it would do, and a person still merges", merge: "Merges for real" });
+
+/**
+ * A trigger's merge grant (issue #834, `REQ-DELEGATED-MERGE`), in shadow mode: what it allows, the floor no grant
+ * overrides, and the gate's decisions on this trigger's runs with how often a person agreed. Written by hand in the
+ * reviewed file; no tool can write it. Nothing at all for a trigger with no grant.
+ */
+export function triggerMergeGrant(v) {
+  const t = trigger(v);
+  const g = t?.mergeGrant;
+  if (!g) return null;
+  const journal = v.data?.mergeGateJournal;
+  const c = journal?.counts;
+  const decided = c ? c.wouldMerge + c.left : 0;
+  return card(
+    "Merge grant",
+    html`${ui.facts([
+        ["Mode", GRANT_MODE_WORDS[g.mode] ?? g.mode],
+        ["Runs it covers", g.from.join(", ")],
+        ["Paths", g.paths.join(", ")],
+        ["Limits", `${g.maxFiles} files, ${g.maxLines} lines`],
+        ["Manifests and lockfiles", g.allowManifests ? "Allowed by this grant" : "On the floor"],
+        ["Merge method", g.method ?? "The repository's default"],
+        ["Waits for checks", `Up to ${g.checksWaitMinutes} minutes`],
+        ["A second agent's review", "None: not built yet"],
+      ], { cols: 1 })}
+      <h3>Never merged, whatever the paths say</h3>
+      <ul class="plain">${MERGE_FLOOR_LINES.map((line) => html`<li>${line}</li>`)}${g.allowManifests ? null : html`<li>Manifests and lockfiles</li>`}</ul>
+      <h3>Its decisions</h3>
+      ${journal === undefined || journal === null ? html`<p>No run of this trigger has been through the gate yet.</p>`
+        : journal.unread ? html`<p>Valkey could not be read, so the gate's decisions are not known. Reload to try again.</p>`
+        : decided === 0 && c.waiting === 0 ? html`<p>No run of this trigger has been through the gate yet.</p>`
+        : facts([
+            ["Would merge", String(c.wouldMerge)],
+            ["Left for a person", String(c.left)],
+            ["Waiting for checks", String(c.waiting)],
+            ["A person agreed", String(c.agreed)],
+            ["A person disagreed", String(c.disagreed)],
+            ["No verdict yet", String(c.pending)],
+          ])}`,
+  );
+}
+
 /**
  * Whether this cron trigger's schedule is missing from a list that was read in part (issue #986,
  * `schedulersReadInPart`): a host queue's schedules were not read, or a host's own queue was not asked, so a schedule

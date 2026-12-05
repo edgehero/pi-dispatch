@@ -107,17 +107,20 @@ const jobDataFields = () => {
 };
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 15, "a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 17, "a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");
 	// A value rule can raise the version with no field-table row, which neither check can see, so each rule's answer for
 	// the value that needs it joins the field table here, and the largest of them all must be the version.
 	const weightedPool = JOB_DATA_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"], weights: { "openai/a": 3 } });
-	assert.deepEqual(versionTableProblems(Object.freeze({ ...JOB_DATA_FIELD_VERSIONS, modelSelection: Math.max(JOB_DATA_FIELD_VERSIONS.modelSelection, weightedPool) }), { known, version: JOB_DATA_VERSION }), []);
+	const gateStep = JOB_DATA_VALUE_VERSIONS.kind("merge-gate");
+	assert.deepEqual(versionTableProblems(Object.freeze({ ...JOB_DATA_FIELD_VERSIONS, modelSelection: Math.max(JOB_DATA_FIELD_VERSIONS.modelSelection, weightedPool), kind: gateStep }), { known, version: JOB_DATA_VERSION }), []);
 	assert.deepEqual(valueTableProblems(JOB_DATA_VALUE_VERSIONS, { known, version: JOB_DATA_VERSION }), []);
 	// Every value rule, named and probed (issue #996: a weighted pool at 13, one without weights at the field table's 7).
-	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection"]);
+	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind"]);
+	assert.equal(gateStep, 17, "issue #834: a merge gate step");
+	assert.equal(JOB_DATA_VALUE_VERSIONS.kind("github"), 1, "every other kind keeps its stamp");
 	assert.equal(weightedPool, 13);
 	assert.equal(JOB_DATA_VALUE_VERSIONS.modelSelection({ strategy: "random", candidates: ["openai/a", "openai/b"] }), 1);
 	assert.equal(jobDataVersionFor({ modelSelection: { strategy: "random", candidates: ["openai/a", "openai/b"] } }), 7, "a pool without weights keeps its stamp");

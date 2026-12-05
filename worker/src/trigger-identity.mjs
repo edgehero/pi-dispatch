@@ -119,3 +119,27 @@ export function forgeTriggerMismatch(entries, entry, job) {
 export function isForgeTriggerOf(entries, entry, job) {
 	return forgeTriggerMismatch(entries, entry, job) === null;
 }
+
+/**
+ * The id a cron entry would have to hold for `job`, or null: a local job's `trigger.id`, or a forge job's when it is
+ * marked `cron: true` (issue #834, a cron run on a repository). A forge job a webhook queued has none. A caller that also
+ * serves local event jobs asks about those first, as it always has: their id is in another namespace.
+ */
+export function cronJobId(job) {
+	const id = job?.trigger?.id;
+	if (typeof id !== "string") return null;
+	return job.kind === "local" || job.cron === true ? id : null;
+}
+
+/**
+ * Whether `entry` is the cron entry that queued `job`: its `on.id`, and the fields the job was built from, so a job
+ * queued from an old entry never borrows a field of a different entry that took its id later. A local job's folder,
+ * flow, command and task; a cron run on a repository's (issue #834) forge, repository, flow and task.
+ */
+export function isCronTriggerOf(entry, job) {
+	const id = cronJobId(job);
+	if (id === null || entry?.on?.type !== "cron" || entry.on.id !== id) return false;
+	const run = entry.run ?? {};
+	if (job.kind === "local") return ["folder", "flow", "command", "task"].every((key) => run[key] === job[key]);
+	return run.kind === job.kind && run.repository === job.repo && run.command === undefined && run.flow === job.flow && run.task === job.task;
+}

@@ -1,0 +1,178 @@
+/**
+ * A trigger's merge grant (issue #834, `REQ-DELEGATED-MERGE`): `run.mergeGrant`, the conditions under which the worker
+ * would merge a pull request one of this trigger's runs opened. Pure and fs-free, shared by the loader, the gate and the
+ * console through the loader.
+ *
+ * THE GRANT IS A PERSON'S. Only the reviewed triggers file holds it: no model-callable tool can write it (the console's
+ * `TOOL_PROOF_FIELDS`), and nothing a repository or an event carries is read for it. It is checked against the file the
+ * gate reads when it runs, never against a copy a job carried, because the job does nothing differently under a grant:
+ * the agent is told never to merge either way, and every condition is the gate's.
+ *
+ * SHADOW FIRST. `mode: "shadow"` records what the gate would do and merges nothing. `"merge"` is refused until the merge
+ * identity and the constitution's exception land; a grant cannot be written for something that is not built.
+ *
+ * THE FLOOR is fixed and no grant's paths override it: what every later job loads as trusted (pi's trust roots), each
+ * forge's CI and the review rules (`.github/` holds CODEOWNERS), renames, symlinks and submodules, and manifests and
+ * lockfiles unless the grant says `allowManifests: true` (a lockfile can point at harmful code, and CI runs it before any
+ * merge; a script in `package.json` can turn the tests into a no-op). The paths are an allowlist because a list of
+ * forbidden paths cannot be complete.
+ */
+import { createHash } from "node:crypto";
+import { AGENTS_DIR, CONTEXT_FILE_NAMES, PI_CONFIG_DIR } from "./trust-paths.mjs";
+
+/** The run types a grant may cover. Comment and pull_request runs never qualify: their text is a stranger's or a human's branch. */
+export const GRANT_RUN_TYPES = Object.freeze(["cron", "label", "issue"]);
+export const GRANT_MODES = Object.freeze(["shadow", "merge"]);
+export const GRANT_METHODS = Object.freeze(["merge", "squash", "rebase"]);
+export const GRANT_LIMITS = Object.freeze({ paths: 32, pathLength: 200, maxFiles: 200, maxLines: 5000, checksWaitMin: 5, checksWaitMax: 720, checksWaitDefault: 120 });
+const GRANT_KEYS = Object.freeze(["mode", "from", "paths", "maxFiles", "maxLines", "allowManifests", "review", "method", "checksWaitMinutes"]);
+
+/** A grant path: `**`, `*`, `?` and literal characters, relative, no `..` segment, no backslash, no control character. */
+const GLOB_CHARS = /^[A-Za-z0-9._\-/*?@+=,~ ]+$/;
+
+/**
+ * The normalized grant of `run`, or undefined when it holds none. Throws a plain Error naming the first problem, which
+ * the loader wraps with the entry and the file. `onType` is the trigger's `on.type`.
+ */
+export function validateMergeGrant(run, onType) {
+	const grant = run?.mergeGrant;
+	if (grant === undefined) return undefined;
+	if (grant === null || typeof grant !== "object" || Array.isArray(grant)) throw new Error("run.mergeGrant must be an object");
+	for (const key of Object.keys(grant)) {
+		if (!GRANT_KEYS.includes(key)) throw new Error(`run.mergeGrant.${key} is not a field (known: ${GRANT_KEYS.join(", ")})`);
+	}
+	if (run.kind !== "github") throw new Error("run.mergeGrant is built for GitHub only (run.kind github)");
+	if (!GRANT_RUN_TYPES.includes(onType)) throw new Error(`run.mergeGrant is accepted only on a ${GRANT_RUN_TYPES.join(", ")} trigger: comment and pull_request runs never qualify`);
+	if (onType === "cron" && typeof run.repository !== "string") throw new Error("run.mergeGrant on a cron trigger needs a cron run on a repository (run.repository)");
+	if (run.mayMerge !== undefined) throw new Error("run.mergeGrant and run.mayMerge are never on one trigger: under a grant the job never merges, and the worker's gate decides");
+	if (run.command !== undefined) throw new Error("run.mergeGrant needs a flow, not run.command");
+	if (run.replicas !== undefined) throw new Error("run.mergeGrant is not accepted beside run.replicas: a grant covers the one pull request a run opens");
+	const mode = grant.mode ?? "shadow";
+	if (!GRANT_MODES.includes(mode)) throw new Error(`run.mergeGrant.mode must be ${GRANT_MODES.join(" or ")}`);
+	if (mode === "merge") throw new Error("run.mergeGrant.mode merge is not built yet: write shadow, which records what the gate would do and merges nothing");
+	const from = grant.from ?? ["cron"];
+	if (!Array.isArray(from) || from.length === 0 || from.some((t) => !GRANT_RUN_TYPES.includes(t)) || new Set(from).size !== from.length) {
+		throw new Error(`run.mergeGrant.from must list distinct run types from ${GRANT_RUN_TYPES.join(", ")} (cron when absent)`);
+	}
+	if (!from.includes(onType)) throw new Error(`run.mergeGrant.from must name this trigger's type, ${onType}: a grant covers label and issue runs only when it says so`);
+	const other = from.find((t) => t !== onType);
+	if (other !== undefined) throw new Error(`run.mergeGrant.from names ${other}, which this ${onType} trigger never runs`);
+	const paths = grant.paths;
+	if (!Array.isArray(paths) || paths.length === 0 || paths.length > GRANT_LIMITS.paths || new Set(paths).size !== paths.length) {
+		throw new Error(`run.mergeGrant.paths must list 1 to ${GRANT_LIMITS.paths} distinct paths`);
+	}
+	for (const glob of paths) {
+		const problem = globProblem(glob);
+		if (problem !== null) throw new Error(`run.mergeGrant.paths: ${problem}`);
+	}
+	const maxFiles = grant.maxFiles;
+	if (!Number.isSafeInteger(maxFiles) || maxFiles < 1 || maxFiles > GRANT_LIMITS.maxFiles) throw new Error(`run.mergeGrant.maxFiles must be an integer from 1 to ${GRANT_LIMITS.maxFiles}`);
+	const maxLines = grant.maxLines;
+	if (!Number.isSafeInteger(maxLines) || maxLines < 1 || maxLines > GRANT_LIMITS.maxLines) throw new Error(`run.mergeGrant.maxLines must be an integer from 1 to ${GRANT_LIMITS.maxLines}`);
+	if (grant.allowManifests !== undefined && typeof grant.allowManifests !== "boolean") throw new Error("run.mergeGrant.allowManifests must be true or false");
+	if (grant.review !== undefined) throw new Error("run.mergeGrant.review is not built yet: a grant without a review records that no second agent reviewed the change");
+	if (grant.method !== undefined && !GRANT_METHODS.includes(grant.method)) throw new Error(`run.mergeGrant.method must be ${GRANT_METHODS.join(", ")}`);
+	const wait = grant.checksWaitMinutes ?? GRANT_LIMITS.checksWaitDefault;
+	if (!Number.isSafeInteger(wait) || wait < GRANT_LIMITS.checksWaitMin || wait > GRANT_LIMITS.checksWaitMax) {
+		throw new Error(`run.mergeGrant.checksWaitMinutes must be an integer from ${GRANT_LIMITS.checksWaitMin} to ${GRANT_LIMITS.checksWaitMax}`);
+	}
+	return {
+		mode, from: [...from], paths: [...paths], maxFiles, maxLines, allowManifests: grant.allowManifests === true,
+		...(grant.method !== undefined && { method: grant.method }), checksWaitMinutes: wait,
+	};
+}
+
+/** Why `glob` is not a grant path, or null. */
+export function globProblem(glob) {
+	if (typeof glob !== "string" || glob === "" || glob.length > GRANT_LIMITS.pathLength) return `each path is 1 to ${GRANT_LIMITS.pathLength} characters`;
+	if (!GLOB_CHARS.test(glob)) return `${JSON.stringify(glob)} holds a character a grant path cannot (letters, digits, . _ - / * ? @ + = , ~ and space)`;
+	if (glob.startsWith("/")) return `${JSON.stringify(glob)} must be relative to the repository root`;
+	const segments = glob.split("/");
+	if (segments.some((s) => s === "" && glob !== "**") || segments.some((s) => s === "." || s === "..")) return `${JSON.stringify(glob)} has an empty, . or .. segment`;
+	if (segments.some((s) => s.includes("**") && s !== "**")) return `${JSON.stringify(glob)}: ** stands alone in its segment`;
+	return null;
+}
+
+/** `glob` as an anchored regular expression over a repository-relative path. */
+function globRegex(glob) {
+	const segments = glob.split("/");
+	let out = "";
+	segments.forEach((segment, i) => {
+		const last = i === segments.length - 1;
+		if (segment === "**") {
+			out += last ? ".*" : "(?:[^/]+/)*";
+			return;
+		}
+		out += segment.replace(/[.+^${}()|[\]\\=,~@ ]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+		if (!last) out += "/";
+	});
+	return new RegExp(`^${out}$`);
+}
+
+/** Whether repository-relative `path` matches any of `globs`. Case-sensitive, as git and GitHub are. */
+export function pathAllowed(path, globs) {
+	return typeof path === "string" && globs.some((glob) => globRegex(glob).test(path));
+}
+
+/** Manifest and lockfile names, at any depth. */
+export const MANIFEST_NAMES = Object.freeze([
+	"package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", ".yarnrc", ".yarnrc.yml", ".npmrc", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+	"bun.lock", "bun.lockb", "deno.json", "deno.jsonc", "deno.lock", "Pipfile", "Pipfile.lock", "pyproject.toml", "poetry.lock", "uv.lock", "setup.py",
+	"setup.cfg", "Gemfile", "Gemfile.lock", "go.mod", "go.sum", "go.work", "Cargo.toml", "Cargo.lock", "composer.json", "composer.lock", "pom.xml",
+	"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat", "mix.exs", "mix.lock",
+	"Package.swift", "Package.resolved", "Podfile", "Podfile.lock", "packages.lock.json", "Directory.Packages.props", "nuget.config", "NuGet.Config",
+	"flake.nix", "flake.lock", "pubspec.yaml", "pubspec.lock",
+]);
+const MANIFEST_PATTERNS = Object.freeze([/^requirements[^/]*\.(?:txt|in)$/, /\.gemspec$/, /\.csproj$/, /\.fsproj$/, /\.vbproj$/]);
+
+/** CI and review-rule paths of every forge, matched from the repository root (GitHub reads CODEOWNERS from the root, `docs/` and `.github/`). */
+export const CI_PREFIXES = Object.freeze([".github/", ".gitlab/", ".forgejo/", ".gitea/", ".azure-pipelines/", ".circleci/", ".buildkite/", ".woodpecker/", ".husky/"]);
+export const CI_FILES = Object.freeze([".gitlab-ci.yml", "azure-pipelines.yml", ".travis.yml", "Jenkinsfile", "bitbucket-pipelines.yml", ".drone.yml", ".woodpecker.yml", ".gitmodules", ".pre-commit-config.yaml", "CODEOWNERS", "docs/CODEOWNERS"]);
+/**
+ * Names on the floor at ANY depth: a nested `.gitattributes` can choose a filter or hide a diff from a person's review
+ * (`linguist-generated`), as the root one can.
+ */
+export const CI_NAMES_ANYWHERE = Object.freeze([".gitattributes"]);
+const ROOT_TRUST = new Set([PI_CONFIG_DIR, AGENTS_DIR, ...CONTEXT_FILE_NAMES].map((n) => n.toLowerCase()));
+
+/**
+ * The floor word for a changed `path`, or null when the floor leaves it to the grant's paths: `trust-root` (pi's config
+ * and context files at the root in any casing, and a `.pi` or `.agents` directory at any depth), `ci`, `manifest` (unless
+ * `allowManifests`). Renames, symlinks and submodules are the diff's to say (`changeFloor`).
+ */
+export function floorWord(path, { allowManifests = false } = {}) {
+	if (typeof path !== "string" || path === "") return "trust-root";
+	const segments = path.split("/");
+	if (ROOT_TRUST.has(segments[0].toLowerCase())) return "trust-root";
+	if (segments.slice(0, -1).some((s) => s === PI_CONFIG_DIR || s === AGENTS_DIR)) return "trust-root";
+	const base = segments[segments.length - 1];
+	if (CI_PREFIXES.some((prefix) => path.startsWith(prefix)) || CI_FILES.includes(path) || CI_NAMES_ANYWHERE.includes(base)) return "ci";
+	if (!allowManifests && (MANIFEST_NAMES.includes(base) || MANIFEST_PATTERNS.some((re) => re.test(base)))) return "manifest";
+	return null;
+}
+
+/** Git's modes the floor refuses on either side of a change: a symlink and a submodule. */
+const LINK_MODE = "120000";
+const SUBMODULE_MODE = "160000";
+
+/**
+ * The floor word for one parsed `git diff --raw` change, `{ status, srcMode, dstMode, path, from }`, or null: `rename` and
+ * `copy` (a rename can move a floored file out of its name), `symlink`, `submodule`, then each path's `floorWord`.
+ */
+export function changeFloor(change, { allowManifests = false } = {}) {
+	const status = String(change?.status ?? "").charAt(0);
+	if (status === "R") return "rename";
+	if (status === "C") return "copy";
+	if (change?.srcMode === LINK_MODE || change?.dstMode === LINK_MODE) return "symlink";
+	if (change?.srcMode === SUBMODULE_MODE || change?.dstMode === SUBMODULE_MODE) return "submodule";
+	return floorWord(change?.path, { allowManifests }) ?? (change?.from !== undefined ? floorWord(change.from, { allowManifests }) : null);
+}
+
+const ordered = (value) => Array.isArray(value) ? value.map(ordered) : value && typeof value === "object"
+	? Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value;
+
+/** A witness of the grant and the entry that holds it, recorded with each gate decision. Never a secret. */
+export function mergeGrantDigest(entry) {
+	if (entry?.run?.mergeGrant === undefined) throw new TypeError("no merge grant");
+	return createHash("sha256").update(JSON.stringify(ordered(entry))).digest("hex");
+}

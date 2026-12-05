@@ -36,8 +36,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   StarterGallery: "Proposed by #1193: the starters; its ledger arrives when it is built.",
   StarterApply: "Proposed by #1193: applying a starter in one preview; its ledger arrives when it is built.",
   DispatcherWorkflow: "Proposed by #789: a dispatcher workflow between fresh step jobs; its ledger arrives when it is built.",
-  TriggerMergeGrant: "Needs a decision in #834: a trigger's grant of automatic merging; its ledger arrives when it is built.",
-  RunMergeGate: "Needs a decision in #834: a run's merge gate in shadow mode; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {

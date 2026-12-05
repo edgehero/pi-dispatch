@@ -1139,6 +1139,17 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 - **Statement**: Scheduled jobs shall be driven by BullMQ **Job Schedulers** (`upsertJobScheduler`), one
   per configured schedule. A schedule is a **trigger, not a job kind**: on each tick it emits an ordinary
   `kind:"local"` job that flows through the **same** processor as an interactively-triggered local job.
+  **A cron run on a repository (AMENDED 2026-12-05, #834, LANDED for GitHub).** A cron trigger may instead name a
+  GitHub repository (`run.kind: "github"`, `run.repository: "owner/name"`, `run.flow`, `run.task`). Each tick then
+  emits a forge job marked `cron: true`, with no issue or pull request, through the same processor as every forge job:
+  a token scoped to that repository, the default branch's protection checked before any clone or spend, the ordinary
+  budget gates. Its prompt is the file's task, never event text, and its work goes on `pi/issue-cron-<on.id>`, one branch and
+  one pull request however often it runs. Alone, a host runs it; on a fleet it must name `run.worker`, or every host
+  would run each tick. Given such a trigger, when it ticks, then the job is minted for that repository and refused
+  `unprotected-branch` before any clone on an unprotected default branch. Given a fleet entry without `run.worker`,
+  when the worker loads it, then the load fails naming the field. The console neither fires nor re-runs one; a person
+  fires it with `pi-dispatch run --trigger <id>` on its worker host. GitLab, Forgejo and Azure DevOps follow, each in
+  its own issue.
 - **Why**: An unattended recurring trigger spends real money against a paid provider with nobody watching,
   so every failure mode of the scheduler is a money-or-silence failure. Job Schedulers are a Redis-resident
   object (survives worker and Redis-under-AOF restart) and give no-backfill and an at-most-one-unstarted-
@@ -6790,6 +6801,43 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   trigger reordering/replacement, untrusted attempts to supply the flag, old services, old images and unrelated
   configuration edits. The harness's direct merge-call scan, MCP withholding and branch-protection gates remain.
 
+## REQ-DELEGATED-MERGE
+
+- **Status**: **AMENDED, LANDED in part** (2026-12-05, issue #834): the grant and its gate in shadow mode. Merging for real
+  (the merge identity, the constitution's second exception, doctor's branch checks) and a second agent's review are
+  not built; the loader refuses `mode: "merge"` and `review` until they are.
+- **Statement**: A person may grant one GitHub trigger a merge grant, `run.mergeGrant`. After each completed run of that
+  trigger, deterministic worker code checks the pull request the run opened, at its exact head commit, and records
+  "would merge" or why it leaves the pull request for a person. No model decides, the job is told never to merge as
+  without a grant, and in shadow mode nothing is merged, approved or written to the forge.
+- **Scope**: A cron run on a repository (the default, `from: ["cron"]`), and a label or issue run when the grant names
+  that type; never a comment or pull_request run, never beside `run.mayMerge`, `run.command` or `run.replicas`. The
+  grant's paths are an allowlist under a fixed floor no grant overrides: pi's trust roots, CI and review rules, renames,
+  copies, symlinks and submodules, and manifests and lockfiles unless `allowManifests: true`.
+- **Authority**: Only the reviewed triggers file holds a grant: no model-callable tool can write it, and nothing in a
+  repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
+  identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
+- **Conditions**, recorded each with what it found, the first that fails named: the grant; a label or issue run's issue
+  written by someone with write access; a clean finish by the runner's own report, from its loader stage on; one open,
+  non-draft pull request with the run's branch as its head, opened by this worker's identity, on the default branch,
+  its head pinned at the first look (a later push is `head-moved`); at least one change, every change inside the paths,
+  off the floor, not binary and within the limits, read by the worker's own git from the forge; the head's checks
+  passed within the grant's wait, each name by its worst state, and where no ruleset names the required checks the same
+  passed set on two looks; the deployment's switch (`PI_MERGE_GATE=off`) not set. A step that fails on its last attempt
+  records `unknown`. No tool may edit a trigger that holds a grant. What the default branch requires is recorded
+  beside them. Anything that could not be read is `unknown` and leaves the pull request for a person.
+- **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
+  would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
+  them.
+- **Traces to**: `CONST-MERGE-NEVER-AUTOMATIC` (UNCHANGED, checked: the gate calls no merge or approval API),
+  `CONST-ISSUE-TEXT-IS-DATA`, `DES-DELEGATED-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`,
+  `REQ-CRON-SCHEDULED-JOBS`, `REQ-TRIGGER-MERGE-POLICY`
+- **Acceptance**: Given a granted cron run whose pull request changes only granted files and whose checks passed, the
+  gate records `would-merge` with its head commit and facts. Given one change on the floor, off the paths or past a
+  limit, a run that did not finish clean, a pull request another author opened, a failed or missing check, or an
+  unreadable answer, it records `left` with that reason word. A decision holds reason words, counts, ids and times,
+  never a title, a body, a branch or a path. The `no automatic merge` scan passes on the whole tree.
+
 ## REQ-PER-TRIGGER-SKILLS
 
 - **Statement**: A trigger may name a directory of operator-authored skills on the worker host
@@ -11011,6 +11059,8 @@ instead of drifting.
 | Date | Change |
 |---|---|
 | 2026-12-05 (#1166, the question cap) | **`REQ-RESIDENT-SERVICES` AMENDED**, "A living page" and "Its questions": a page may hold up to 50 question blocks (three before), beside its 20 other blocks, which they no longer count toward, and 8 KiB more for each of them beside its 64 KiB, which its other blocks keep; one past 50 is `page-questions-too-many`; a console reads the residents' open questions to their own bound beside the skills', and draws a question's words whole only within each panel's share, cut past it with a link to read it whole. 200 was tried first and refused in review (one resident filled the console's shared read, and its panels outgrew the live stream). **`REQ-QUESTION-LIFECYCLE` AMENDED**, "A resident's question": a resident holds at most 50 open and opens at most 100 an hour, one cap in place of the per-flow and per-item caps, a question that ends unanswered as its block leaves kept a day, and a block the cap set aside while it stayed on the page opens again. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (no new card: Parked and the resident page draw every question as before, their words cut past a share; the resident page takes `?question=`), `REQ-CONSOLE-SECURITY` (the resident's words reach an operator alone, escaped), the caps of a skill's questions. Acceptance: `worker/test/resident-page.test.mjs`, `worker/test/resident-pages.test.mjs`, `worker/test/resident-questions.test.mjs` (30 questions end to end, the cap and its set-aside block, the hourly bound and the day's keep, the delivery pass read only when a record moved, the residents' index), `worker/test/question-runtime.test.mjs` (the two-hour check), `worker/test/resident-state.test.mjs` (the page read again only when its digest moved), `admin/test/console-parked.test.mjs` and `admin/test/console-residents.test.mjs` (each panel's worst case under the live stream's buffer), `admin/test/console-questions.test.mjs` (the two bounds), `admin/test/read-model-pages.test.mjs` (the living read kept). **Code evidence**: worker/src/resident-page.mjs -> RESIDENT_PAGE_QUESTIONS_MAX, residentPageMaxBytes; worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX; admin/src/read-model.mjs -> OPEN_RESIDENT_QUESTIONS_MAX; admin/src/console/panels/common.mjs -> RESIDENT_WORDS_BUDGET, RESIDENT_WORDS_SHOWN. |
+| 2026-12-05 (#834, the grant and the shadow gate) | **NEW `REQ-DELEGATED-MERGE`**, LANDED in part: `run.mergeGrant`, its scope, authority and floor, the gate's conditions in shadow mode, and the agreement reads. Merging for real and the review are not built. |
+| 2026-12-05 (#834, cron runs on a repository) | **`REQ-CRON-SCHEDULED-JOBS` AMENDED**: a cron trigger may name a GitHub repository; its tick emits a forge job marked `cron: true` on `pi/issue-cron-<id>`, its prompt the file's task, placed by `run.worker` on a fleet; the console does not fire or re-run one. LANDED for GitHub. |
 | 2026-12-04 (#1191, the dock) | **`REQ-FLEET-CHAT` AMENDED**, its status: the chat docked on every page and over it landed. |
 | 2026-12-04 (#1191, the chat page) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the page landed. |
 | 2026-12-04 (#1191, the console's chat API) | **`REQ-FLEET-CHAT` AMENDED**, its status and acceptance: the console's chat API landed (the fleet chat's own sign-in and routes, a person's message and its streamed answer, conversations per person, the marks and the outside-text rule on every tool call). |

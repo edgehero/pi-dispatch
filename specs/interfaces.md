@@ -2075,6 +2075,10 @@ refactor apart.
   exit `0` without the tools it was written for.
 - **`/job/event.json` — both shapes.** Written for **every** job, `0o444` like everything under `/job`,
   one file per concern — trigger context lives here, never merged into the prompt file.
+  - AMENDED 2026-12-05 (#834): a **cron run on a repository** gets `{ event: "schedule", repository: { full_name },
+    schedule: { id, pattern } }` and nothing else: it has no delivery, issue, sender or match. Its `prompt.md` is the
+    schedule envelope (`buildSchedulePrompt`): the branch `pi/issue-cron-<id>`, the check-first pull request, the file's
+    task as the operator's, the never-merge paragraph last before the skill, and no data region.
   - A **github** job gets the webhook payload subset — an `issue` OR a `pull_request` body per the target
     discriminator (`INT-WEBHOOK-PAYLOAD-SUBSET`) — plus four additions. `comment: { body,
     author_association }`, comment-triggered jobs only: the invoking comment, carried on the job's
@@ -5851,6 +5855,28 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 
 ## INT-TRIGGERS-FILE-CONTRACT
 
+**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub cron run on a repository, label or issue
+entry may hold `run.mergeGrant` (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`; `merge` refused
+until built), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
+alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
+(boolean), `method` (`merge`, `squash` or `rebase`) and `checksWaitMinutes` (5 to 720, 120 when absent); `review` is
+refused until built, and any other key by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
+`run.command` or `run.replicas`, and on another forge. No version row: an older loader drops the key, and a dropped
+grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
+
+**Cron on a repository (AMENDED 2026-12-05, #834, LANDED for GitHub).** A `cron` entry may take `run.kind: "github"`
+with `run.repository` (a GitHub `owner/name`), `run.flow` (the skill charset) and `run.task` (non-empty), normalized
+by `normalizeCronForge`. Its `on.id` matches `CRON_FORGE_ID_RE` (1 to 64 letters, digits, dash and underscore, starting
+and ending with a letter or digit) and shares the cron id namespace with folder entries. It accepts the forge
+execution fields (`run.worker`, models, caps, limits, `run.packages`, `run.image`, `run.backend`, `run.skillsDir`,
+secrets, tool and extension exclusions, `run.mcp`, `run.privateEndpoints`, `run.progress`, `run.steer`) and refuses by
+name `run.folder`, `run.github`, `run.command`, `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`,
+`run.recover`, `run.replicas`, `run.waitFor` and `run.instructions`; approval gates are refused as on any run that
+does not resume, and `run.mayMerge` as on any cron entry. Other forges are refused naming `"local"` or `"github"`.
+`TRIGGER_VALUE_VERSIONS.run` answers 17 for a GitHub-kind `run` holding `run.repository` (no GitHub event trigger
+accepts that key), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
+version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
+
 **Dispatchers (AMENDED 2026-12-04, #1097, LANDED).** A new top-level `dispatchers` block (`INT-DISPATCHERS-BLOCK`), with
 no `TRIGGERS_BLOCK_VERSIONS` row: an older build ignores the block and so decides nothing and spends nothing, where an
 ignored `residents` block left containers unsupervised. The loader refuses a near miss of its name, as it refuses one of
@@ -6198,7 +6224,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   through the shared `parseTriggers`), its message naming the entry's index and the id's length, never the id, and
   why: each run's job id, `repeat:<id>:<up to 16 digits>`, must stay within the 200 characters the readers take; the
   setup wizard's first-trigger dialog refuses it too, without echoing it.
-- **The on × run matrix**: `cron ⟹ run.kind:"local"`; event types (`label`, `comment`,
+- **The on × run matrix**: `cron ⟹ run.kind:"local"`, or `"github"` with `run.repository` (#834); event types (`label`, `comment`,
   `pull_request`, `issue`) select an ordinary forge job or an explicitly reviewed local command (#911).
   `sourceForgeOf` reads `on.forge` for that local listener and the existing `run.kind` for a forge job.
   Source authentication and author gates remain mandatory for both executions. Cron cannot supply a forge
@@ -7850,6 +7876,28 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   -> validateDecisionPolicy, readDecisionAnswer; worker/src/doctor.mjs -> dispatcherDoctorChecks;
   worker/test/dispatcher-contract.test.mjs.
 
+## INT-MERGE-GATE-STATE
+
+- **Status**: **LANDED** (2026-12-05, issue #834), shadow mode (`worker/src/merge-gate.mjs`, `worker/src/merge-gate-store.mjs`,
+  `worker/src/merge-gate-reads.mjs`). The grant is `INT-TRIGGERS-FILE-CONTRACT`'s `run.mergeGrant`.
+- **The step job**: `{ kind: "merge-gate", mergeGate: { step, subject }, dataVersion: 17 }` on the shared queue, id
+  `merge-gate-<32 hex of sha256(run id)>-<step>`, `step` `check-<n>` or `agreement-0`/`agreement-1`, two attempts. The
+  subject holds the run's id, type (`cron`, `label` or `issue`), forge, repository, flow, a cron run's task and id or a
+  label or issue run's issue number and matched trigger, whether it finished clean, and when it ended; never an issue's
+  title or body. A later look's subject also carries the `head` pinned at the first, the files' judgement of that head
+  (`judged`, counts and words) and, where no ruleset names the required checks, the names the last look saw passed
+  (`checksSeen`).
+- **Keys** (prefix `merge-gate:`):
+  - `merge-gate:run:<run id>`: one decision, JSON, 35 days: `v` 1, `runId`, `at`, `digest` (sha256 of the trigger entry
+    it was judged against), `mode`, `head`, `pullRequest`, `outcome` (`would-merge`, `left` or `waiting`), `reason`
+    (one of `MERGE_GATE_REASONS`, null for would-merge and waiting), `facts` (each condition's word, the files' counts
+    and floor word, the branch's word), and later `agreement: { person, at }`, `person` `merged`, `closed`, `open` or
+    `moved` (merged at another head than the one judged, no verdict on this decision).
+  - `merge-gate:trigger:<key>`: a sorted set of run ids by decision time, the newest 200, 35 days; `<key>` is
+    `cron:<id>` or `rule:<row>`.
+- **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
+  that still exists, keeping its expiry). The console reads both and writes neither.
+
 ## INT-DISPATCHER-STATE
 
 - **Status**: **LANDED** (2026-12-04, issue #1097). A dispatcher's durable state in Valkey, shadow mode
@@ -8241,7 +8289,7 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
    home falls back to <OS temp>/pi-dispatch/logs and `pi-dispatch doctor` says so in one line.)
   { "jobId":   "<raw job id: delivery id | local-<hex> | repeat:<sched>:<millis>>",
     "kind":    "github" | "gitlab" | "forgejo" | "azure" | "local" | null,   // RUN_KINDS, worker/src/forges.mjs
-    "target":  "<repo>#<issue>"  |  "<project>!<iid>"  |  "local:<basename>" | null,
+    "target":  "<repo>#<issue>"  |  "<project>!<iid>"  |  "local:<basename>" | "<owner>/<repo>" | null,  // the last: a cron run on a repository (#834)
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
@@ -9740,8 +9788,8 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
   subsets; `target` is `{ repo, type, number }` for a forge item (the
   repository forge-qualified, `github:acme/web`, as `reads.repos` names it, and `type` the job data's `issue` or
   `pull_request`, so a GitLab issue and merge request, or an Azure work item and pull request, of one number never look
-  alike, as the run record's separator keeps them apart), `{ folder }` for a local job, or null when the job has
-  neither. A recovery's lines (`<runId>.r<n>`) carry `recoveryOf`, the run it continues (the job id rule), so a reader
+  alike, as the run record's separator keeps them apart), `{ repo }` alone for a cron run on a repository (issue #834,
+  which has no item), `{ folder }` for a local job, or null when the job has neither. A recovery's lines (`<runId>.r<n>`) carry `recoveryOf`, the run it continues (the job id rule), so a reader
   joins them to that run's; every other job's `recoveryOf` is null. So each line can be judged on its own, with no other
   line and no read of Valkey, which is what lets a resident's copy be filtered line by line. **CORRECTED 2026-11-29
   (#1136)**: a `deduplicated` line's `trigger` and `target` are the folded delivery's own; it said they are "the
@@ -16804,6 +16852,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `canary` | run | the operator model experiment holds the exclusive admission lease |
   | `host-slot` | slot | this host's job slots across its queues, on a host without a host budget |
   | `scope-folder`, `scope-repo` | slot | a folder's or a repository's concurrent limit, in process or the fleet lease |
+  | `schedule-busy` | slot | a cron run on a repository waits for the previous run of its own schedule, in process (issue #834) |
   | `chained` | run | the same slot, for a job with a `parentJobId`; `holder` is that parent |
   | `scope-project` | slot | a project row's concurrent limit |
   | `endpoint` | slot | every slot of a model endpoint; `endpoint` is its id |
@@ -18395,6 +18444,8 @@ is said before a run draws it.
 | Date | Change |
 |---|---|
 | 2026-12-05 (#1166, the question cap) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Its living page" and "Its questions": a page whose entry asks questions may hold up to 50 `question` blocks (`RESIDENT_PAGE_QUESTIONS_MAX`, three before), which no longer count toward its 20 other blocks; its bytes are 64 KiB and 8 KiB more for each question block (`RESIDENT_PAGE_QUESTION_BYTES`), its other blocks, written compactly, still at most 64 KiB, `page-too-big` past either; its file read to 464 KiB for an entry that asks (`residentPageMaxBytes`) and to 64 KiB, as before, for one that does not. Why: the owner asked that nothing waiting on him be left off, and three made a resident with more (about 30) leave the rest off its page and so off Parked. 200 (the console's whole read) was tried first and refused in review: one resident filled the read every skill shares, a page of its longest questions drew a Parked panel and an Its page of over 5 MB, past the live stream's 2 MiB buffer, and a page churning its keys made about 149 MB of records an hour. Rejected: a per-entry `pages.questions_max`, a triggers file field an earlier loader refuses by name, for a number every bound below would have to follow; and one larger byte cap for every page that asks, which let a page that asks few questions grow to the bound and its other blocks take its questions' room. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, the transitions and "A resident's question": a resident's record comes with eight keys (its holder's lease or its own key, `run:question:resident:<sha>`, `run:question:open:resident`) and `ARGV[11]` to `ARGV[15]`; `publish` meets one cap, `QUESTION_CAP_PER_RESIDENT` (50), in place of the per-flow (3) and per-item (8) caps a record with no flow met at its fourth question, and scans the resident's records only where its set holds the cap; a block the cap set aside while it stayed on the page opens again; at most `QUESTION_RESIDENT_OPENS_MAX` (100) opened an hour, else `question-rate`; a record withdrawn by `page` or set aside, unanswered, kept a day; every write raises the hash's `v` (`residentVersion`); a resident's check every two hours, the first spread by its id; `onResident` reads up to 100 ids in one `MGET` (it read 32, a `GET` each); `residentOpenIds` and `openIdsByKind` read the residents' and the skills' open ids each to its own bound, skipping an index entry no longer in `open` (one an earlier release ended), which the sweep removes (`pruneResidentOpen`); a sync at the hourly bound goes on past each refused block, so a reworded question is never held back behind one. **`INT-CONSOLE-STATE-API` AMENDED** in effect only: `parkedQuestionsMore` counts both bounds' questions left out, and its sentence names both. UNCHANGED, checked: `INT-RESIDENTS-BLOCK` and `INT-TRIGGERS-FILE-CONTRACT` (no new field or version), the record's shape and version (2), `INT-STEER-INBOX-CONTRACT` (one answer file per answer), `resident:page:<name>`'s shape (the page it holds now up to 464 KiB, which a console reads again only when its `sha` moved). **Code evidence**: worker/src/resident-page.mjs -> RESIDENT_PAGE_QUESTIONS_MAX, RESIDENT_PAGE_QUESTION_BYTES, residentPageMaxBytes, judgeResidentPage; worker/src/resident-pages.mjs -> readResidentPageFile; worker/src/question-record.mjs -> QUESTION_CAP_PER_RESIDENT, QUESTION_RESIDENT_OPENS_MAX, QUESTION_RESIDENT_DROPPED_TTL_MS, QUESTION_RESIDENT_CHECK_INTERVAL_MS, QUESTION_RESIDENT_OPEN_KEY, QUESTION_RESIDENT_PREFIX, makeQuestionStore (publish, onResident, residentVersion, residentOpenIds, openIdsByKind); worker/src/resident-questions.mjs -> RESIDENT_ANSWERS_FULL_PASS_MS; worker/src/resident-state.mjs -> readResidentPage. |
+| 2026-12-05 (#834, the grant and the shadow gate) | **NEW `INT-MERGE-GATE-STATE`**: the step job, its keys and its writes. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant`, its fields, refusals and why it needs no version row. |
+| 2026-12-05 (#834, cron runs on a repository) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron entry on a GitHub repository, its fields, its refusals, its id rule, the version 17 stamp and the job's `cron` field at 16; the matrix line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: its `event.json` and prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: its `target` is the repository. **`INT-DEFER-REASON-KEY` AMENDED**: `schedule-busy`. The lifecycle feed's job lines name a cron run on a repository's target as the repository alone. |
 | 2026-12-04 (#1191, the dock) | **`INT-CONSOLE-CHAT-API` AMENDED**: the dock on every page (the top bar's button and the aside, for an operator where a fleet chat is declared; its three modes; the `pd_chat_dock` cookie naming the person; the page as context), and `GET /api/chat/state`. |
 | 2026-12-04 (#1191, the chat page) | **`INT-CONSOLE-CHAT-API` AMENDED**: the page (`/chat`, its four panels, its reads), the browser bundle (`/static/chat.js`, the AI SDK's chat state, zod jitless), a proposal's card asking the preview as `chat=<conv>`, and `POST /api/chat/note`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `asked` is `fleet-chat:<conv>` on a confirm a card asked for. |
 | 2026-12-04 (#1191, the console's chat API) | **NEW `INT-CONSOLE-CHAT-API`**: the fleet chat's two routes and the person's four, each its own role; the fleet chat's sign-in by its kept entry; a person's message held back when key-shaped, refused with a state while the fleet chat does not run, and answered as the AI SDK UI message stream from `chat:out:<turn>` with a stream slot and the session judged on each look; conversations per person in `chat:convs:`, `chat:meta:`, `chat:msgs:`; a tool call judged by the marks and the outside-text rule. **`INT-FLEET-CHAT-RELAY` AMENDED**: LANDED, the console's side with it. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the `fleet-chat` role signs in. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `for` on a `write` row the fleet chat made alone, after `asked`; an older verifier reads past it. |

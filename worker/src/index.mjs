@@ -52,6 +52,7 @@ import { DUPLICATE_REQUEST_REASON, duplicateOfId, duplicateRequestComment, isDup
 import { DEFERRED_START_MAX_DEFAULT_MS, isDeferredStartWake } from "./deferred-start.mjs";
 import { answerDeferredStartWake, deferredStartGate, pendingDatedHolds, promoteHeldDated, queuedBeforeDatedEnd, undatedLabelJob } from "./deferred-gate.mjs";
 import { semanticItemOf } from "./forges.mjs";
+import { cronJobId } from "./trigger-identity.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 
 
@@ -1345,6 +1346,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			if (!inFlight.tryAcquire(localWorkspace.key, 1)) await deferScope("scope-folder", { event: "scope_busy_deferred", on: busyKey("slot", localWorkspace.key) });
 			scopeHolds.push({ key: localWorkspace.key, fleet: null });
+		}
+		// Issue #834: a cron run on a repository works on one branch, so two ticks of its schedule never run at once, as two
+		// runs of a folder never do. The scheduler queues the next tick when one starts, and a slow run would overlap it. One
+		// slot per schedule, in this process: the schedule runs on one host, the only one or the one its run.worker names.
+		const cronForgeId = job.data?.cron === true ? cronJobId(job.data) : null;
+		if (cronForgeId !== null) {
+			const key = `cron-forge:${cronForgeId}`;
+			if (!inFlight.tryAcquire(key, 1)) await deferScope("schedule-busy", { event: "scope_busy_deferred", on: busyKey("slot", key) });
+			scopeHolds.push({ key, fleet: null });
 		}
 		if (scope) {
 			const ceiling = concurrencyFor(job.data, limits);
@@ -2818,6 +2828,30 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			const woken = await answerDeferredStartWake(job, { waitState, deps, item });
 			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, woken: woken.promoted };
+		}
+		// Issue #834: a merge gate step, deterministic worker code with no container and no spend. Answered here, before every
+		// gate that holds a job: it reads the forge and records a decision, and holds nothing a pickup would give back. A
+		// triggers file written by a newer pi-dispatch waits for this host's upgrade, as every job does; any other throw is
+		// the queue's to retry.
+		if (job.data?.kind === "merge-gate") {
+			if (!deps.mergeGate) return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
+			const { step, subject } = job.data.mergeGate ?? {};
+			try {
+				const answer = typeof step === "string" && step.startsWith("agreement-") ? await deps.mergeGate.agreement(subject) : await deps.mergeGate.check(subject, Number(String(step).slice("check-".length)) || 0);
+				return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
+			} catch (error) {
+				if (error?.newer === true) {
+					deps?.log?.("newer_release_hold", { jobId: job.id, what: "the triggers file", delayMs: NEWER_RELEASE_RECHECK_MS });
+					await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", {});
+				}
+				// The last attempt records `unknown` rather than leaving a `waiting` nothing will finish; an earlier one retries.
+				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
+				if ((Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts) {
+					const answer = await deps.mergeGate.giveUp(subject, step).catch(() => null);
+					return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, mergeGate: answer?.outcome ?? null };
+				}
+				throw error;
+			}
 		}
 		const sourceRefusal = await checkDraftAnswerSource(job.data, deps);
 		if (sourceRefusal) {

@@ -219,7 +219,9 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
   exists for the comment-back path (a job replies on the issue that triggered it), and it is real authority:
   with it an injected agent can close issues and edit or delete comments. The constitution's stated ideal
   (`CONST-TOKEN-SCOPED-PER-JOB`, "contents + pull-requests only") is **narrower than what ships**; this
-  paragraph is that gap, written down.
+  paragraph is that gap, written down. Since issue #834 it also asks for `checks: read` and `statuses: read`, so
+  the merge gate can read a pull request's head checks; a job's token carries both, which lets a job read checks and
+  write none. The gate's own token is minted read only, for the run's one repository.
   **A running job keeps receiving tokens** (issue #888). A job runs as long as it keeps working, so before its
   token's hour runs out the worker mints it a new one, scoped to the same one repository, and drops it in a folder
   mounted read-only in the job ([job limits](docs/job-limits.md#credentials-that-expire-while-a-job-runs)). Each token

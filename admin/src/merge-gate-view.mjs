@@ -1,0 +1,95 @@
+/**
+ * The merge gate as the console reads it (issue #834, `INT-MERGE-GATE-STATE`): one run's decision for its run page, and
+ * a trigger's decisions with their counts for its trigger page. Reason words, counts and times only, as the worker
+ * writes them; nothing here writes. Every role reads the same: a decision holds no text a viewer may not see.
+ */
+import { MERGE_GATE_JOURNAL_MAX, readMergeGateDecision, readMergeGateJournal } from "@edgehero/pi-dispatch/merge-gate-store";
+import { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES } from "@edgehero/pi-dispatch/merge-grant";
+
+/** How many of a trigger's decisions its page lists, newest first. */
+export const MERGE_GATE_ROWS = 20;
+
+/** The journal a trigger's decisions are under: a cron trigger by its id, an event rule by its row. */
+export function mergeGateKeyOf(trigger) {
+  if (trigger?.type === "cron" && typeof trigger.id === "string") return `cron:${trigger.id}`;
+  return Number.isSafeInteger(trigger?.index) ? `rule:${trigger.index}` : null;
+}
+
+export function makeMergeGateService({ redis }) {
+  return {
+    async decision(runId) {
+      try { return await readMergeGateDecision(redis, runId); } catch { return { unread: true }; }
+    },
+    async journal(key) {
+      try {
+        const { decisions, counts } = await readMergeGateJournal(redis, key, { limit: MERGE_GATE_JOURNAL_MAX });
+        return { decisions: decisions.slice(0, MERGE_GATE_ROWS), counts, total: decisions.length };
+      } catch {
+        return { unread: true };
+      }
+    },
+  };
+}
+
+/** What each reason word says on a page: the condition that left the pull request for a person. */
+export const MERGE_GATE_REASON_WORDS = Object.freeze({
+  "grant-changed": "The trigger changed, or no longer grants this run",
+  "author-not-writer": "The issue's author has no write access",
+  "job-not-clean": "The run did not finish clean: without its flow, or with a failed extension",
+  "no-pull-request": "No open pull request has the run's branch",
+  "not-job-pull-request": "The pull request is not this run's: another author or another base",
+  "head-moved": "The branch moved on after the run: another push is never judged as this run's work",
+  draft: "The pull request is a draft",
+  "no-change": "The pull request changes no file",
+  floor: "A change is on the floor: what later jobs load, CI or review rules, or a manifest",
+  rename: "A change renames a file",
+  copy: "A change copies a file",
+  symlink: "A change touches a symlink",
+  submodule: "A change touches a submodule",
+  binary: "A change is a binary file, whose lines cannot be counted",
+  "file-off-paths": "A change is outside the grant's paths",
+  "too-many-files": "More files changed than the grant allows",
+  "too-many-lines": "More lines changed than the grant allows",
+  "checks-pending": "The checks were still running when the grant's wait ended",
+  "checks-failed": "A check failed on the head commit",
+  "checks-none": "No check ran on the head commit",
+  "stop-switch": "The deployment's switch is off (PI_MERGE_GATE=off)",
+  unknown: "Something could not be read, so nothing is assumed",
+});
+
+/** What each condition's recorded word says, by condition. */
+export const MERGE_GATE_FACT_WORDS = Object.freeze({
+  grant: { held: "Held by the trigger now", changed: "Changed since the run" },
+  author: { file: "A schedule: its task is the file's", writer: "Written by someone with write access", "not-writer": "Written by someone without write access", unknown: "The gate could not check it" },
+  clean: { clean: "Completed, with its flow", "not-clean": "Not clean", unknown: "The runner did not say" },
+  pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
+  checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
+  stop: { clear: "Off", set: "On: the gate is stopped" },
+  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", unknown: "Not readable from its rulesets" },
+});
+
+/** The condition rows of a decision, in the gate's order: `[label, word, ok]`, ok true, false or null for not reached. */
+export function mergeGateRows(decision) {
+  const f = decision?.facts ?? {};
+  const word = (field, value) => MERGE_GATE_FACT_WORDS[field]?.[value] ?? (value === undefined ? "Not reached" : "Unknown");
+  const files = f.files;
+  const filesWord = files === undefined ? "Not reached" : files.state === "read" ? `${files.files} files, ${files.lines} lines, all inside its paths`
+    : files.state === "off-paths" ? `${files.off} of ${files.files} files outside its paths`
+    : files.state === "floor" ? `On the floor: ${files.floor}` : files.state === "unknown" ? "The gate could not check it" : MERGE_GATE_REASON_WORDS[files.state] ?? "Unknown";
+  return [
+    ["The trigger grants it", word("grant", f.grant), f.grant === undefined ? null : f.grant === "held"],
+    ["Who started it", word("author", f.author), f.author === undefined ? null : f.author === "file" || f.author === "writer"],
+    ["The run finished clean", word("clean", f.clean), f.clean === undefined ? null : f.clean === "clean"],
+    ["The pull request is the run's", word("pullRequest", f.pullRequest), f.pullRequest === undefined ? null : f.pullRequest === "job"],
+    ["Every file is inside its paths", filesWord, files === undefined ? null : files.state === "read"],
+    ["The checks passed", word("checks", f.checks), f.checks === undefined ? null : f.checks === "passed"],
+    ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
+  ];
+}
+
+/** The floor as the trigger page lists it. */
+export const MERGE_FLOOR_LINES = Object.freeze([
+  "What every later job loads: .pi/ and .agents/ anywhere, and AGENTS.md and CLAUDE.md at the root",
+  `CI and review rules: ${CI_PREFIXES.join(", ")}, ${CI_FILES.join(", ")}, and ${CI_NAMES_ANYWHERE.join(", ")} at any depth`,
+  "Renames, copies, symlinks, submodules and binary files",
+]);

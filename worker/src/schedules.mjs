@@ -16,7 +16,7 @@ import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "node
 import { isAbsolute } from "node:path";
 import { configError } from "./config.mjs";
 import { triggerCapAboveDeployment } from "./money.mjs";
-import { parseTriggers } from "./triggers.mjs";
+import { isCronForgeEntry, parseTriggers } from "./triggers.mjs";
 import { withJobDataVersion } from "./job-data-version.mjs";
 import { LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 import { localRunData } from "./local-job.mjs";
@@ -123,6 +123,9 @@ export function servedSchedules(schedules) {
 export function cronPlacement(run, { existsSync = fsExistsSync, fleet = false, workerName = null } = {}) {
 	// The reviewed owner wins over filesystem coincidence: the same path can exist on two hosts.
 	if (run.worker !== undefined && run.worker !== workerName) return "elsewhere";
+	// Issue #834: a cron run on a repository has no folder to be placed by. Alone, this host runs it; on a fleet its owner
+	// is `run.worker`, and without one every host would schedule it and each tick would run once per host.
+	if (run.kind !== "local") return run.worker !== undefined || !fleet ? "here" : "refused";
 	if (existsSync(run.folder)) return "here";
 	if (run.worker !== undefined) return "refused";
 	return fleet ? "elsewhere" : "refused";
@@ -149,6 +152,7 @@ function normalizeCronSchedule({ on, run }, path, existsSync, fleet, dataVersion
 	const placement = cronPlacement(run, { existsSync, fleet, workerName });
 	if (placement !== "here") {
 		if (placement === "refused") {
+			if (run.kind !== "local") throw configError(`cron trigger "${on.id}": a cron run on a repository must name its run.worker on a fleet, or every host would run each tick (${path})`);
 			throw configError(`cron trigger "${on.id}": run.folder does not exist: ${run.folder} (${path})`);
 		}
 		// Not mine. Its skillsDir is not my business either: `isAbsolute` is OS-dependent, and judging
@@ -201,11 +205,33 @@ function normalizeCronSchedule({ on, run }, path, existsSync, fleet, dataVersion
 	// Stamped like every builder's (issue #761, `withJobDataVersion`): the template is what every tick of this schedule
 	// stores, so a field that needs a version above 1 says so on every job, and nothing is added while none does.
 	// `dataVersions` is the version rule, injectable for tests.
-	const data = withJobDataVersion({ ...localRunData(run), trigger: { id: on.id, pattern: on.pattern } }, dataVersions);
+	// Issue #834: a cron run on a repository queues a forge job, marked `cron: true`, with the same `trigger` a local one
+	// carries. Its jobs keep a local job's retention and its scheduler's id, like every cron run.
+	const runData = isCronForgeEntry({ on, run }) ? cronForgeRunData(run) : localRunData(run);
+	const data = withJobDataVersion({ ...runData, trigger: { id: on.id, pattern: on.pattern } }, dataVersions);
 	// Retention only; the deterministic repeat:<id>:<millis> jobId supplies dedup, so no jobId here, and
 	// scheduler jobs are not retried (DES-CRON-VIA-BULLMQ-SCHEDULER) so no attempts/backoff. A local job's retention, in
 	// SECONDS (BullMQ's `age`), from the one place the console's re-run reads it too (retention.mjs).
 	const opts = { removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S }, removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S } };
 
-	return { schedulerId: on.id, name: "local", pattern: on.pattern, data, opts };
+	return { schedulerId: on.id, name: runData.kind, pattern: on.pattern, data, opts };
+}
+
+/**
+ * A cron run on a repository's job fields (issue #834): its forge, its repository as the job's `repo`, `cron: true`, the
+ * file's flow and task, and the reviewed execution fields a forge job carries. Nothing here is event text: there is none.
+ */
+export function cronForgeRunData(run) {
+	return {
+		kind: run.kind, repo: run.repository, cron: true, flow: run.flow, task: run.task,
+		provider: run.provider, model: run.model, maxTurns: run.maxTurns,
+		packages: run.packages, image: run.image,
+		...Object.fromEntries([
+			"backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "models", "fallbackModels", "auxiliaryModels", "modelSelection",
+			"maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle",
+		].filter((key) => run[key] !== undefined).map((key) => [key, run[key]])),
+		...(run.progress === true && { progress: true }),
+		...(run.steer === true && { steer: true }),
+		...(run.worker !== undefined && { worker: run.worker }),
+	};
 }

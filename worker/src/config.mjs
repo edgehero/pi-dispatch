@@ -283,6 +283,13 @@ export function allowedModelsFrom(env) {
 	return list;
 }
 
+/** `PI_MERGE_GATE` (issue #834): absent, empty or `on` is on, `off` is off, anything else refuses the start. */
+export function mergeGateSwitch(raw) {
+	if (raw === undefined || raw === "" || raw === "on") return true;
+	if (raw === "off") return false;
+	throw configError("PI_MERGE_GATE must be on or off (absent is on)");
+}
+
 /**
  * PI_EGRESS (REQ-EGRESS-ALLOWLIST). The parse itself lives in egress.mjs, because `doctor` and `up` read
  * the environment directly and three copies of one default is two chances to flip it in the wrong number
@@ -577,6 +584,9 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// triggers with run.quotaReserve start on a connection this host owns; the rest wait (subscription-runtime.mjs).
 		// Unset or empty is off. ENV ONLY, read on the owner host, like the connection policy it narrows.
 		quotaReservePercent: optionalBoundedInt(env, "PI_QUOTA_RESERVE_PERCENT", 1, 99),
+		// Issue #834: the deployment's switch for the merge gate, on unless PI_MERGE_GATE=off. Off, no gate is queued and a
+		// queued one records `stop-switch`. Any other value refuses the start: a typo must not leave the gate on unseen.
+		mergeGate: mergeGateSwitch(env.PI_MERGE_GATE),
 		jobsDir: jobsDirPath(env),
 		// Issue #1136: the residents' host folders (`PI_RESIDENTS_DIR`), one 0700 folder per resident holding its heartbeat,
 		// its feed copy and a writer's credential drop; and the largest size an entry may ask for. Refused at boot naming the

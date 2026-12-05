@@ -123,7 +123,8 @@ function canaryTriggers(document) {
 	if (!Array.isArray(rows)) return [];
 	return rows.flatMap((trigger, index) => {
 		const on = trigger?.on, run = trigger?.run;
-		if (on?.type !== "cron" || run?.packages === false || run?.resume === true || run?.command !== undefined || run?.portfolio === true) return [];
+		// Issue #834: a cron run on a repository is never a canary: Fire now, which a canary goes through, refuses it.
+		if (on?.type !== "cron" || (run?.kind !== undefined && run.kind !== "local") || run?.packages === false || run?.resume === true || run?.command !== undefined || run?.portfolio === true) return [];
 		const excludes = Array.isArray(run?.excludeExtensions) ? run.excludeExtensions.filter((name) => typeof name === "string") : [];
 		return [{ index, id: typeof on.id === "string" ? on.id : null, capUsd: Number.isFinite(run?.maxCostUsd) ? run.maxCostUsd : null, ...(excludes.length > 0 ? { excludes } : {}) }];
 	});

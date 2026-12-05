@@ -94,6 +94,17 @@ export async function enqueueDispatcherDecisionJob(queue, { dispatcherId, eventI
 export const dispatcherDecisionJobId = (eventId) => `dispatcher-decision-${eventId}`;
 
 /**
+ * One step of a run's merge gate (issue #834, merge-gate.mjs): a check of its pull request or a read of a person's verdict.
+ * Its id is the run's and the step's (`mergeGateJobId`), so a replay queues nothing. Deterministic worker code with no
+ * container, so it holds no slot of a job's and two attempts are enough for a forge's blip.
+ */
+export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, jobId }) {
+	if (!/^(?:check-\d{1,3}|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
+	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
  * The queue a HOST-AFFINE job goes to (issue #57): work only one machine can do, because the folder, the
  * secret resolver or the wait-check script lives there.
  *

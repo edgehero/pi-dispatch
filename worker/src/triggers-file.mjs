@@ -47,7 +47,7 @@ import { localEventDigest, validLocalEvent } from "./local-event.mjs";
 
 import nodeFs from "node:fs";
 import { parseTriggers, parseTriggersDocument, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
-import { isForgeTriggerOf } from "./trigger-identity.mjs";
+import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 import { heldDocument } from "./held-document.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
 import { expectRefusal } from "./file-expect.mjs";
@@ -771,7 +771,7 @@ export function makeCheckPrivateEndpoints({ triggersPath, fs = nodeFs } = {}) {
 		if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => typeof id === "string" && id !== "")) return { refused: "private-endpoint-withdrawn" };
 		const matched = job?.trigger?.matched;
 		const localEvent = job?.kind === "local" && validLocalEvent(job.localEvent) ? job.localEvent : null;
-		const cronId = job?.kind === "local" && localEvent === null && typeof job?.trigger?.id === "string" ? job.trigger.id : null;
+		const cronId = localEvent === null ? cronJobId(job) : null;
 		const forge = job?.kind !== "local" && Number.isSafeInteger(matched?.index) && matched.index >= 0;
 		if (!forge && localEvent === null && cronId === null) return { refused: "private-endpoint-withdrawn" };
 		if (typeof triggersPath !== "string" || triggersPath === "") return { refused: "private-endpoint-withdrawn" };
@@ -808,7 +808,7 @@ export function makeCheckPrivateEndpoints({ triggersPath, fs = nodeFs } = {}) {
 		} else if (localEvent !== null) {
 			entry = entries.find((t) => t?.run?.kind === "local" && t?.on?.id === localEvent.id && t.on.forge === localEvent.forge && ["folder", "command", "worker"].every((key) => t.run?.[key] === job[key]));
 		} else {
-			entry = entries.find((t) => t?.on?.type === "cron" && t.on.id === cronId && ["folder", "flow", "command", "task"].every((key) => t.run?.[key] === job[key]));
+			entry = entries.find((t) => isCronTriggerOf(t, job));
 		}
 		const named = Array.isArray(entry?.run?.privateEndpoints) ? entry.run.privateEndpoints : [];
 		return ids.every((id) => named.includes(id)) ? { ok: true, ids: [...ids] } : { refused: "private-endpoint-withdrawn" };
@@ -942,9 +942,9 @@ export function makeFindSecretBundle({ triggersPath, fs = nodeFs, log = () => {}
 			// label matched found no entry and was refused as a changed trigger, every time, in any bundled project.
 			const candidate = entries[matched.index];
 			if (isForgeTriggerOf(entries, candidate, job)) raw = candidate;
-		} else if (typeof trigger.id === "string") {
+		} else if (cronJobId(job) !== null) {
 			entry = "cron";
-			raw = entries.find((t) => t?.on?.type === "cron" && t.on.id === trigger.id && ["folder", "flow", "command", "task"].every((k) => t.run?.[k] === job[k]));
+			raw = entries.find((t) => isCronTriggerOf(t, job));
 		}
 		if (raw === undefined) return { id, bundle, triggerChanged: true };
 		return { id, bundle, optedOut: raw.run?.secretBundle === false, entry };
@@ -1022,8 +1022,8 @@ function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
 		} else if (job.kind !== "local" && Number.isSafeInteger(trigger.matched?.index) && trigger.matched.index >= 0) {
 			const candidate = entries[trigger.matched.index];
 			if (isForgeTriggerOf(entries, candidate, job)) entry = candidate;
-		} else if (job.kind === "local" && typeof trigger.id === "string") {
-			entry = entries.find((t) => t?.on?.type === "cron" && t.on.id === trigger.id && ["folder", "flow", "command", "task"].every((key) => t.run?.[key] === job[key]));
+		} else if (cronJobId(job) !== null) {
+			entry = entries.find((t) => isCronTriggerOf(t, job));
 		}
 		return entry ?? null;
 	};

@@ -8,6 +8,7 @@ import { validateZeroTouchConfig } from "./question-groups.mjs";
 import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from "./residents.mjs";
 // Issue #1097: the dispatchers block, its shape in its own module.
 import { isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
+import { validateMergeGrant } from "./merge-grant.mjs";
 // Re-exported for the console's tool guard (`wideningFieldRefusal`), which refuses the block at any depth of a call.
 export { isResidentsNearMiss };
 /**
@@ -368,7 +369,7 @@ function isNonEmptyString(value) {
  * `version`, absent meaning 1, which `writeTriggers` owns and writes only when the content needs more than 1, so every
  * file of today's fields stays byte-identical.
  */
-export const TRIGGERS_FILE_VERSION = 16;
+export const TRIGGERS_FILE_VERSION = 17;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -391,7 +392,8 @@ export const TRIGGERS_FILE_VERSION = 16;
  * `zeroTouch` block (`TRIGGERS_BLOCK_VALUE_VERSIONS`). So is version 13 (issue #917): an entry's `run` that arms fresh
  * mode, `run.awaitInput: true` without `run.resume` (`TRIGGER_VALUE_VERSIONS.run`). And version 15 (issue #1163): a
  * resident entry listing more than four models (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`). And version 16 (issue #1191): a
- * resident entry with `console`, the fleet chat (the same rule).
+ * resident entry with `console`, the fleet chat (the same rule). And version 17 (issue #834): a cron trigger on a
+ * repository (`TRIGGER_VALUE_VERSIONS.run`).
  */
 export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11 });
 
@@ -417,7 +419,10 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	// Issue #917: `run.awaitInput: true` without `run.resume: true` (fresh mode). Read off the whole `run`, since the
 	// value alone cannot say which mode it is. An older loader refuses that pairing as broken; stamped, it defers instead.
 	// A file with no fresh-mode trigger keeps the version it had.
-	run: (run) => isFreshAskRun(run) ? 13 : 1,
+	// Issue #834: a cron run on a repository, which is the only `run` of a GitHub kind holding `run.repository` (every
+	// GitHub event trigger refuses the field). An older loader refuses a cron trigger of a forge kind as broken; stamped,
+	// it defers instead. A file without one keeps the version it had.
+	run: (run) => run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") ? 17 : isFreshAskRun(run) ? 13 : 1,
 });
 
 /**
@@ -673,6 +678,9 @@ function normalizeTrigger(entry, index, path, state) {
 	}
 
 	validateMayMerge(run, on.type, at, path);
+	// Issue #834: the merge grant, judged here once for every type, so a type it refuses hears why. Each normalizer that
+	// accepts it (a cron run on a repository, label, issue) carries it in its run literal.
+	try { validateMergeGrant(run, on.type); } catch (error) { throw configError(`${at}: ${error.message}: ${path}`); }
 	validateQuotaReserve(run, on.type, at, path);
 	validateRetainSandbox(run, on.type, at, path);
 	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
@@ -687,8 +695,11 @@ function normalizeTrigger(entry, index, path, state) {
 	// The on x run matrix -- the trust boundary, fail-loud (mirrors the old schedules kind:github refusal).
 	if (on.type === "watch") return normalizeWatch(entry, index, path, state);
 	if (on.type === "cron") {
+		// Issue #834: a cron trigger may name a repository instead of a folder, GitHub first. It still carries no webhook
+		// delivery, number, title or body: its task is the file's, and its job opens one pull request on pi/issue-cron-<id>.
+		if (CRON_FORGE_KINDS.includes(run.kind)) return normalizeCronForge(on, run, index, path, state);
 		if (run.kind !== "local") {
-			throw configError(`${at}: a cron trigger has no webhook delivery, issue/PR number, title, or body; run.kind must be "local" (got ${JSON.stringify(run.kind)}): ${path}`);
+			throw configError(`${at}: a cron trigger has no webhook delivery, issue/PR number, title, or body; run.kind must be "local", or "github" with run.repository (got ${JSON.stringify(run.kind)}): ${path}`);
 		}
 		return normalizeCron(on, run, index, path, state);
 	}
@@ -834,7 +845,11 @@ function normalizeWatchDecisionConfig(value, issue) {
 	return { ...checked.config, shadow };
 }
 
-function normalizeCron(on, run, index, path, state) {
+/**
+ * A cron trigger's `on.id` and `on.pattern`, the checks every cron entry makes, local or on a repository. Records the id
+ * as seen, so a duplicate is refused whichever kind either entry is.
+ */
+function cronIdentity(on, index, path, state) {
 	const at = `trigger at index ${index}`;
 
 	const id = on.id;
@@ -863,6 +878,89 @@ function normalizeCron(on, run, index, path, state) {
 	if (fieldCount !== 5 && fieldCount !== 6) {
 		throw configError(`cron trigger "${id}": on.pattern must have 5 or 6 space-separated fields, got ${fieldCount}: ${path}`);
 	}
+	return { id, pattern };
+}
+
+/**
+ * The forges a cron trigger may run on (issue #834), GitHub first. Each other forge is its own issue, verified against
+ * the forge itself.
+ */
+export const CRON_FORGE_KINDS = Object.freeze(["github"]);
+
+/**
+ * A cron run on a repository works on the branch `pi/issue-cron-<on.id>`, so its id is held to what a branch name can carry
+ * whole: no dot (`..`, a trailing `.` and `.lock` are refused by git), 1 to 64 characters, letters, digits, dash and
+ * underscore, starting and ending with a letter or digit.
+ */
+export const CRON_FORGE_ID_RE = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62}[A-Za-z0-9])?$/;
+
+/** A GitHub `owner/name`: an owner of letters, digits and single inner dashes, at most 39, and a name that is not `.`, `..` or one ending `.git`. */
+const GITHUB_REPOSITORY_RE = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}\/(?!\.\.?$)(?![A-Za-z0-9._-]*\.git$)[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * The `run` keys a cron run on a repository refuses by name (issue #834), each with no meaning there: a folder, the local
+ * token flag and a budget plan are the local run's; a command, resume, questions, approval gates, a status comment,
+ * recovery, replicas, waiting and standing instructions need an issue, a lineage or a second prompt the run does not
+ * have. `run.task` is its whole prompt, as on a local cron run, so standing instructions go at its top.
+ */
+const CRON_FORGE_REFUSED = Object.freeze(["folder", "github", "command", "portfolio", "resume", "awaitInput", "statusComment", "recover", "replicas", "waitFor", "instructions", "gates", "gateTimeout", "gateBudgetRaiseUsd"]);
+
+/**
+ * A cron trigger on a repository (issue #834): `run.kind` a forge of `CRON_FORGE_KINDS`, `run.repository` its
+ * `owner/name`, `run.flow` and `run.task` from this reviewed file. No event text exists for it, so nothing a forge user
+ * wrote reaches its prompt. It normalizes to a forge run with the cron entry's `on`; the worker owns it like any cron
+ * entry and queues a forge job (`schedules.mjs`).
+ */
+function normalizeCronForge(on, run, index, path, state) {
+	const { id, pattern } = cronIdentity(on, index, path, state);
+	const at = `cron trigger "${id}"`;
+	if (!CRON_FORGE_ID_RE.test(id)) {
+		throw configError(`${at}: a cron run on a repository works on the branch pi/issue-cron-<on.id>, so on.id must be 1 to 64 letters, digits, dash or underscore, starting and ending with a letter or digit: ${path}`);
+	}
+	for (const key of CRON_FORGE_REFUSED) {
+		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on a cron run on a repository: ${path}`);
+	}
+	const raw = run.repository;
+	if (typeof raw !== "string" || !GITHUB_REPOSITORY_RE.test(raw)) {
+		throw configError(`${at}: a cron run on a repository must set run.repository to the repository's owner/name (got ${JSON.stringify(raw)}): ${path}`);
+	}
+	if (!isNonEmptyString(run.flow)) throw configError(`${at}: run.flow must be a non-empty string: ${path}`);
+	validateFlowName(run, at, path);
+	if (!isNonEmptyString(run.task)) throw configError(`${at}: run.task must be a non-empty string: ${path}`);
+	const worker = validateWorker(run, at, path);
+	const packages = validatePackagesFlag(run, at, path);
+	const image = validateImageRef(run, at, path);
+	const skillsDir = validateSkillsDir(run, at, path);
+	const { progress } = validateProgressFlags(run, at, path, { onType: "cron" });
+	const steer = validateSteerFlag(run, at, path);
+	validateNumber(on, at, path, { onType: "cron" });
+	validateOnce(on, run, at, path, { onType: "cron" });
+	validateDisarmed(on, at, path, { onType: "cron" });
+	const secrets = validateSecrets(run, at, path);
+	const secretFiles = validateSecretFiles(run, at, path);
+	const secretsProfile = validateSecretsProfile(run, at, path);
+	const secretBundle = validateSecretBundleFlag(on, run, at, path);
+	const backend = validateBackend(on, run, at, path, { localWorkspace: false });
+	const excludeTools = validateExcludeTools(on, run, at, path);
+	const excludeExtensions = validateExcludeExtensions(on, run, at, path);
+	const excludeExtensionTools = validateExcludeExtensionTools(on, run, at, path);
+	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
+	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
+	const ref = validateRunModel(on, run, at, path);
+	const mergeGrant = validateMergeGrant(run, "cron");
+	return {
+		on: { type: "cron", id, pattern },
+		run: { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(steer !== undefined && { steer }) },
+	};
+}
+
+/** Whether a normalized or raw trigger entry is a cron run on a repository (issue #834). */
+export function isCronForgeEntry(entry) {
+	return entry?.on?.type === "cron" && CRON_FORGE_KINDS.includes(entry?.run?.kind);
+}
+
+function normalizeCron(on, run, index, path, state) {
+	const { id, pattern } = cronIdentity(on, index, path, state);
 
 	// FIRST among the run checks (all four normalizers do this), so a command-only entry is never told to
 	// add the flow it deliberately does not have, and a flow+command entry gets the exclusion message
@@ -2947,9 +3045,10 @@ function normalizeLabel(on, run, index, path) {
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
+	const mergeGrant = validateMergeGrant(run, "label");
 	return {
 		on: { type: "label", any: predicate.any, all: predicate.all, none: predicate.none },
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
 	};
 }
 
@@ -3078,6 +3177,7 @@ function normalizeIssue(on, run, index, path) {
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
+	const mergeGrant = validateMergeGrant(run, "issue");
 	return {
 		on: {
 			type: "issue",
@@ -3087,7 +3187,7 @@ function normalizeIssue(on, run, index, path) {
 			...(number !== undefined && { number }),
 			...(once !== undefined && { once }),
 		},
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...ref },
 	};
 }
 

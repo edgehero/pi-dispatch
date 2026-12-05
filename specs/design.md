@@ -1454,6 +1454,10 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 - **Decision**: Scheduled triggers use BullMQ **Job Schedulers** (`upsertJobScheduler`). We do not build a
   cron, and we do not use the deprecated `repeat:` API. **A schedule is a trigger, not a job kind** — it
   produces an ordinary job aimed at either a GitHub repo or a local folder.
+  AMENDED 2026-12-05 (#834): the GitHub half is built. A cron entry with `run.kind: "github"` and `run.repository`
+  is scheduled on its owner's queue like a folder entry, with the forge job (`cron: true`, the repository as `repo`,
+  the entry's `trigger: { id, pattern }`) as its template, so its runs keep a cron run's `repeat:<id>:<millis>` ids,
+  retention and stall guard. With no folder to be placed by, it is this host's alone and `run.worker`'s on a fleet.
 - **Why**: pi has no cron (`DES-TRIGGER-OUTSIDE-PI`), and hand-rolling one means reimplementing cron
   parsing, persistence, missed-tick policy and overlap control — four mechanisms, the exact drowning
   `DES-QUEUE-BULLMQ-OVER-CUSTOM` refused. BullMQ's scheduler is a **Redis object, not a JS timer**
@@ -1671,6 +1675,14 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   identically wherever it is read.
   The shared module lives in the worker package because `receiver` and `admin` already depend on it (today
   `@edgehero/pi-dispatch`); the dependency is one-way, so no cycle.
+- **Cron on a repository (AMENDED 2026-12-05, #834).** The matrix gains `cron ↔ github` when the entry names
+  `run.repository`. Its trust argument is the cron one, not the webhook one: no delivery, number, title or body
+  exists for it, so its prompt is the reviewed file's task and nothing a forge user wrote. Every key that needs an
+  issue, a lineage, a folder or a second prompt is refused by name (`run.folder`, `run.github`, `run.command`,
+  `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`, `run.recover`, `run.replicas`, `run.waitFor`,
+  `run.instructions`, approval gates), and `run.mayMerge` stays refused on every cron entry. Its `on.id` is held to
+  what a branch name carries whole (`CRON_FORGE_ID_RE`), since its work goes on `pi/issue-cron-<id>`. Relaxing the old
+  refusal is the loud direction this entry describes, so a file holding one is stamped 17 and an older loader defers.
 - **There are THREE readers, and the third holds a FROZEN COPY.** This entry said "one validator, run by
   both … the two cannot drift", which was true when there were two. `admin` is the third, and it does not
   resolve the validator at runtime: `admin/build.mjs` runs esbuild with `bundle: true` and the worker is not
@@ -8494,6 +8506,34 @@ decision model is still refused under a cap as `unboundable`.
 - **Traces to**: `REQ-TRIGGER-MERGE-POLICY`, `CONST-MERGE-NEVER-AUTOMATIC`,
   `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-CONTAINER-RUNTIME-CONTRACT`,
   `INT-SDK-SESSION-OPTIONS`
+
+## DES-DELEGATED-MERGE
+
+- **Decision** (#834, owner decisions of 2026-12-05): merging under a grant is the WORKER's, never the job's. `run.mayMerge`
+  (#908) stays the agent's permission and is never on the same trigger. The first build is shadow mode: the gate runs
+  in full and merges nothing, so how often it agrees with a person is measured before anything merges.
+- **A step, not a run.** A completed run of a granted trigger queues a `merge-gate` job on the shared queue
+  (`enqueueMergeGateJob`, its id the run's and the step's, so a replay queues nothing). The worker answers it before
+  every gate that holds a job (`index.mjs`): it starts no container, holds no slot and spends nothing. A step reads,
+  records, and queues the next: another look while the head's checks run (every 5 minutes, up to the grant's
+  `checksWaitMinutes`), and the two agreement reads. Its job data is stamped 17 (`JOB_DATA_VALUE_VERSIONS.kind`), so an
+  older worker waits rather than reading the unknown kind as a forge.
+- **Read from the forge, never from the job.** The pull request is found by the branch the worker named (`pi/issue-<n>`,
+  `pi/issue-cron-<id>`) on the run's own repository, a fork's never. Its files are the worker's own `git diff --raw
+  --numstat -z -M` of the merge base GitHub names and the head, fetched at depth 1 into a scratch bare repository
+  through the host clone's askpass helper: modes show symlinks and submodules, `-M` shows renames, and no working tree
+  is checked out, so no attribute, filter or hook of the repository runs. The token is minted read only for the run's
+  repository; Checks and Commit statuses are asked for where the App grants them, which a new App does
+  (`GITHUB_APP_GATE_PERMISSIONS`).
+- **Shadow is not held by the branch.** What the default branch requires (an approving review, stale approvals dismissed,
+  required checks) is read from its active rulesets and recorded. Shadow decides nothing with it; merging for real
+  will require it, read with the merge identity's Administration read where a classic rule holds it.
+- **The name.** `run.mergeGrant` and `PI_MERGE_GATE`: the `no automatic merge` scan refuses any `auto merge` spelling in
+  the harness, on purpose, and is not narrowed for this.
+- **Rejected**: carrying the grant on the job (the job does nothing differently under it, and the file at gate time is
+  the authority); the PR files API for the diff (no modes, so no symlink or submodule); counting a check the ruleset
+  does not require against a required one; a model's review as the only condition (`REQ-DELEGATED-MERGE`).
+- **Traces to**: `REQ-DELEGATED-MERGE`, `CONST-MERGE-NEVER-AUTOMATIC`, `INT-MERGE-GATE-STATE`, `DES-TRIGGER-MERGE-POLICY`
 
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
 
@@ -22961,6 +23001,8 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, the grant and the shadow gate) | **NEW `DES-DELEGATED-MERGE`**: the gate as a step on the shared queue, read from the forge with the worker's own git, shadow not held by the branch, and the field's name. |
+| 2026-12-05 (#834, cron runs on a repository) | **`DES-CRON-VIA-BULLMQ-SCHEDULER` AMENDED**: the GitHub half built, scheduled on its owner's queue, placed by `run.worker` on a fleet. **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ github` with `run.repository`, its trust argument, the keys it refuses, its id rule and the version 17 stamp. |
 | 2026-12-04 (#1191, the dock) | **`DES-FLEET-CHAT` AMENDED**: the dock on every page (drawn only where declared, its mode in a cookie naming the person, the shell's aside). |
 | 2026-12-04 (#1191, the chat page) | **`DES-FLEET-CHAT` AMENDED**: the page (the AI SDK's chat state in a bundle the console serves, one module of values for both renderers, kept nodes and remembered cards, the console's own ask for a proposal). |
 | 2026-12-04 (#1191, the console's chat API) | **`DES-FLEET-CHAT` AMENDED**: the console's side (the fleet chat's own role reaching its two routes alone, the outside-text rule judged by the console, proposals confirmed in the person's session, answers polled by the console's held client and kept by the console, key-shaped messages held back). |
