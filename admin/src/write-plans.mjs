@@ -322,6 +322,8 @@ export function wideningFieldRefusal(params, tool) {
     for (const [key, entry] of Object.entries(value)) {
       const folded = key.toLowerCase().replace(/[_\-. ]/g, "");
       if (["maymerge", "maymergepolicy"].includes(folded)) return "run.mayMerge";
+      // Issue #834: a merge grant, and its near misses, are a person's to write in the file, as merge permission is.
+      if (["mergegrant", "mergegrants", "grantmerge", "mergegate"].includes(folded)) return "run.mergeGrant";
       if (["answerrule", "answerrules", "standinganswer", "standinganswers"].includes(folded)) return folded.startsWith("standing") ? "standingAnswers" : "answerRules";
       const nested = operatorAnswerField(entry);
       if (nested) return nested;
@@ -378,6 +380,7 @@ export function wideningFieldRefusal(params, tool) {
   const reserveAt = reservePath(params);
   if (reserveAt !== null) return `${tool} cannot set run.quotaReserve (sent as ${reserveAt}): whether a trigger's jobs may use the subscription quota reserve is set by hand in the reviewed triggers file, never by a tool`;
   if (answerField === "run.mayMerge") return `${tool} cannot set run.mayMerge or its policy reference: merge permission is set by hand in the reviewed triggers file, never by a tool`;
+  if (answerField === "run.mergeGrant") return `${tool} cannot set run.mergeGrant: a merge grant is written by hand in the reviewed triggers file, never by a tool`;
   if (answerField) return `${tool} cannot set ${answerField}: answer rules are hand-written and standing answers are adopted only by a person in the console`;
   const seen = new Set();
   const hasRoles = (value) => {

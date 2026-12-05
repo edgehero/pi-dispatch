@@ -8507,6 +8507,34 @@ decision model is still refused under a cap as `unboundable`.
   `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-CONTAINER-RUNTIME-CONTRACT`,
   `INT-SDK-SESSION-OPTIONS`
 
+## DES-DELEGATED-MERGE
+
+- **Decision** (#834, owner decisions of 2026-12-05): merging under a grant is the WORKER's, never the job's. `run.mayMerge`
+  (#908) stays the agent's permission and is never on the same trigger. The first build is shadow mode: the gate runs
+  in full and merges nothing, so how often it agrees with a person is measured before anything merges.
+- **A step, not a run.** A completed run of a granted trigger queues a `merge-gate` job on the shared queue
+  (`enqueueMergeGateJob`, its id the run's and the step's, so a replay queues nothing). The worker answers it before
+  every gate that holds a job (`index.mjs`): it starts no container, holds no slot and spends nothing. A step reads,
+  records, and queues the next: another look while the head's checks run (every 5 minutes, up to the grant's
+  `checksWaitMinutes`), and the two agreement reads. Its job data is stamped 17 (`JOB_DATA_VALUE_VERSIONS.kind`), so an
+  older worker waits rather than reading the unknown kind as a forge.
+- **Read from the forge, never from the job.** The pull request is found by the branch the worker named (`pi/issue-<n>`,
+  `pi/issue-cron-<id>`) on the run's own repository, a fork's never. Its files are the worker's own `git diff --raw
+  --numstat -z -M` of the merge base GitHub names and the head, fetched at depth 1 into a scratch bare repository
+  through the host clone's askpass helper: modes show symlinks and submodules, `-M` shows renames, and no working tree
+  is checked out, so no attribute, filter or hook of the repository runs. The token is minted read only for the run's
+  repository; Checks and Commit statuses are asked for where the App grants them, which a new App does
+  (`GITHUB_APP_GATE_PERMISSIONS`).
+- **Shadow is not held by the branch.** What the default branch requires (an approving review, stale approvals dismissed,
+  required checks) is read from its active rulesets and recorded. Shadow decides nothing with it; merging for real
+  will require it, read with the merge identity's Administration read where a classic rule holds it.
+- **The name.** `run.mergeGrant` and `PI_MERGE_GATE`: the `no automatic merge` scan refuses any `auto merge` spelling in
+  the harness, on purpose, and is not narrowed for this.
+- **Rejected**: carrying the grant on the job (the job does nothing differently under it, and the file at gate time is
+  the authority); the PR files API for the diff (no modes, so no symlink or submodule); counting a check the ruleset
+  does not require against a required one; a model's review as the only condition (`REQ-DELEGATED-MERGE`).
+- **Traces to**: `REQ-DELEGATED-MERGE`, `CONST-MERGE-NEVER-AUTOMATIC`, `INT-MERGE-GATE-STATE`, `DES-TRIGGER-MERGE-POLICY`
+
 ## DES-TRIGGER-SKILLS-COPIED-NOT-MOUNTED
 
 - **Decision**: A trigger's `run.skillsDir` is **copied**, per job, into `<jobDir>/trigger-skills`, and
@@ -22973,6 +23001,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, the grant and the shadow gate) | **NEW `DES-DELEGATED-MERGE`**: the gate as a step on the shared queue, read from the forge with the worker's own git, shadow not held by the branch, and the field's name. |
 | 2026-12-05 (#834, cron runs on a repository) | **`DES-CRON-VIA-BULLMQ-SCHEDULER` AMENDED**: the GitHub half built, scheduled on its owner's queue, placed by `run.worker` on a fleet. **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ github` with `run.repository`, its trust argument, the keys it refuses, its id rule and the version 17 stamp. |
 | 2026-12-04 (#1191, the dock) | **`DES-FLEET-CHAT` AMENDED**: the dock on every page (drawn only where declared, its mode in a cookie naming the person, the shell's aside). |
 | 2026-12-04 (#1191, the chat page) | **`DES-FLEET-CHAT` AMENDED**: the page (the AI SDK's chat state in a bundle the console serves, one module of values for both renderers, kept nodes and remembered cards, the console's own ask for a proposal). |

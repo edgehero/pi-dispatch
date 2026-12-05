@@ -27,6 +27,8 @@ import { watchDurationMs, WATCH_ID_RE as WATCH_RULE_ID_RE } from "@edgehero/pi-d
 import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 // Issue #1097: the dispatchers block joined with its state (dispatchers-view.mjs).
 import { makeDispatchersService } from "./dispatchers-view.mjs";
+// Issue #834: the merge gate's decisions (merge-gate-view.mjs).
+import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -4098,6 +4100,20 @@ export function readTriggersWithInstructions({ triggersPath, fs = nodeFs, includ
  * kind their file actually contains is more useful than mapping an unknown one onto a plausible default --
  * the worker refuses to boot on it, and the panel saying so is how they find out why.
  */
+/** A grant as the console shows it (issue #834), or null for none or a shape the loader would refuse. */
+function mergeGrantShown(grant) {
+  if (grant === null || typeof grant !== "object" || Array.isArray(grant)) return null;
+  const paths = Array.isArray(grant.paths) ? grant.paths.filter((p) => typeof p === "string") : [];
+  if (paths.length === 0 || !Number.isSafeInteger(grant.maxFiles) || !Number.isSafeInteger(grant.maxLines)) return null;
+  return {
+    mode: grant.mode === "merge" ? "merge" : "shadow",
+    from: Array.isArray(grant.from) ? grant.from.filter((t) => ["cron", "label", "issue"].includes(t)) : ["cron"],
+    paths, maxFiles: grant.maxFiles, maxLines: grant.maxLines, allowManifests: grant.allowManifests === true,
+    ...(["merge", "squash", "rebase"].includes(grant.method) && { method: grant.method }),
+    checksWaitMinutes: Number.isSafeInteger(grant.checksWaitMinutes) ? grant.checksWaitMinutes : 120,
+  };
+}
+
 export function normalizeTriggerForDisplay(entry) {
   if (entry === null || typeof entry !== "object") return null;
   const on = entry.on;
@@ -4213,6 +4229,8 @@ export function normalizeTriggerForDisplay(entry) {
     // hand in the file). Spread only when false, the bundle opt-out's rule: `true` is the default and says nothing.
     ...(run.retainSandbox === false && { retainSandbox: false }),
     ...(run.mayMerge === true && { mayMerge: true }),
+    // Issue #834: a merge grant, as written, every field a word or a number the operator chose and no repository text.
+    ...(mergeGrantShown(run.mergeGrant) && { mergeGrant: mergeGrantShown(run.mergeGrant) }),
     // The private endpoints the jobs may reach (issue #918, REQ-PRIVATE-ENDPOINTS), by id: the operator's own names for
     // devices declared in private-endpoints.json, never a host or port. Shown for `mcp`'s reason: what a job can reach is
     // set only in this file. Spread only where the file names some, so every other trigger keeps exactly its keys.
@@ -6200,6 +6218,7 @@ export function createFleetReader(
   return {
     watch,
     dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
+    mergeGate: makeMergeGateService({ redis }),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps

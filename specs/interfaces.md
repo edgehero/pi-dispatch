@@ -5850,6 +5850,15 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 
 ## INT-TRIGGERS-FILE-CONTRACT
 
+**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub cron run on a repository, label or issue
+entry may hold `run.mergeGrant` (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`; `merge` refused
+until built), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
+alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
+(boolean), `method` (`merge`, `squash` or `rebase`) and `checksWaitMinutes` (5 to 720, 120 when absent); `review` is
+refused until built, and any other key by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
+`run.command` or `run.replicas`, and on another forge. No version row: an older loader drops the key, and a dropped
+grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
+
 **Cron on a repository (AMENDED 2026-12-05, #834, LANDED for GitHub).** A `cron` entry may take `run.kind: "github"`
 with `run.repository` (a GitHub `owner/name`), `run.flow` (the skill charset) and `run.task` (non-empty), normalized
 by `normalizeCronForge`. Its `on.id` matches `CRON_FORGE_ID_RE` (1 to 64 letters, digits, dash and underscore, starting
@@ -7861,6 +7870,25 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   DISPATCHER_LIMITS; worker/src/triggers.mjs -> parseTriggersDocument, admittedDecisionModel; worker/src/watch-decision.mjs
   -> validateDecisionPolicy, readDecisionAnswer; worker/src/doctor.mjs -> dispatcherDoctorChecks;
   worker/test/dispatcher-contract.test.mjs.
+
+## INT-MERGE-GATE-STATE
+
+- **Status**: **LANDED** (2026-12-05, issue #834), shadow mode (`worker/src/merge-gate.mjs`, `worker/src/merge-gate-store.mjs`,
+  `worker/src/merge-gate-reads.mjs`). The grant is `INT-TRIGGERS-FILE-CONTRACT`'s `run.mergeGrant`.
+- **The step job**: `{ kind: "merge-gate", mergeGate: { step, subject }, dataVersion: 17 }` on the shared queue, id
+  `merge-gate-<32 hex of sha256(run id)>-<step>`, `step` `check-<n>` or `agreement-0`/`agreement-1`, two attempts. The
+  subject holds the run's id, type (`cron`, `label` or `issue`), forge, repository, flow, a cron run's task and id or a
+  label or issue run's issue number and matched trigger, whether it finished clean, and when it ended; never an issue's
+  title or body.
+- **Keys** (prefix `merge-gate:`):
+  - `merge-gate:run:<run id>`: one decision, JSON, 35 days: `v` 1, `runId`, `at`, `digest` (sha256 of the trigger entry
+    it was judged against), `mode`, `head`, `pullRequest`, `outcome` (`would-merge`, `left` or `waiting`), `reason`
+    (one of `MERGE_GATE_REASONS`, null for would-merge and waiting), `facts` (each condition's word, the files' counts
+    and floor word, the branch's word), and later `agreement: { person, at }`, `person` `merged`, `closed` or `open`.
+  - `merge-gate:trigger:<key>`: a sorted set of run ids by decision time, the newest 200, 35 days; `<key>` is
+    `cron:<id>` or `rule:<row>`.
+- **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
+  that still exists, keeping its expiry). The console reads both and writes neither.
 
 ## INT-DISPATCHER-STATE
 
@@ -18385,6 +18413,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, the grant and the shadow gate) | **NEW `INT-MERGE-GATE-STATE`**: the step job, its keys and its writes. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant`, its fields, refusals and why it needs no version row. |
 | 2026-12-05 (#834, cron runs on a repository) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron entry on a GitHub repository, its fields, its refusals, its id rule, the version 17 stamp and the job's `cron` field at 16; the matrix line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: its `event.json` and prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: its `target` is the repository. **`INT-DEFER-REASON-KEY` AMENDED**: `schedule-busy`. The lifecycle feed's job lines name a cron run on a repository's target as the repository alone. |
 | 2026-12-04 (#1191, the dock) | **`INT-CONSOLE-CHAT-API` AMENDED**: the dock on every page (the top bar's button and the aside, for an operator where a fleet chat is declared; its three modes; the `pd_chat_dock` cookie naming the person; the page as context), and `GET /api/chat/state`. |
 | 2026-12-04 (#1191, the chat page) | **`INT-CONSOLE-CHAT-API` AMENDED**: the page (`/chat`, its four panels, its reads), the browser bundle (`/static/chat.js`, the AI SDK's chat state, zod jitless), a proposal's card asking the preview as `chat=<conv>`, and `POST /api/chat/note`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `asked` is `fleet-chat:<conv>` on a confirm a card asked for. |

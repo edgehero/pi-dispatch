@@ -17,7 +17,7 @@
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 16;
+export const JOB_DATA_VERSION = 17;
 
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
@@ -59,6 +59,9 @@ export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, exclude
  */
 export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 13 : 1,
+	// Issue #834: a merge gate step, at 17. An older worker reads the unknown kind as a forge it has no credentials for
+	// and records a refused run of a job that was never a run; stamped, it waits for a worker that runs the gate.
+	kind: (kind) => kind === "merge-gate" ? 17 : 1,
 });
 
 /** The field that carries the version. */

@@ -35,6 +35,13 @@ import { isDeterminateFetchFailure, isTransientStatus, octokitHeaderReader, tran
  */
 export const GITHUB_APP_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", issues: "write", metadata: "read" });
 
+/**
+ * Issue #834: what a new App also asks for, read only, so the merge gate can read a pull request's head checks: Checks
+ * and Commit statuses. Not part of the boot check above: a deployment with no merge grant needs neither, and an App made
+ * before asks its owner to accept them on its settings page. Until then the gate records the checks as unreadable.
+ */
+export const GITHUB_APP_GATE_PERMISSIONS = Object.freeze({ checks: "read", statuses: "read" });
+
 /** GitHub's permission levels in order. A level this table does not know ranks as none, so it is named, never passed. */
 const PERMISSION_RANK = Object.freeze({ read: 1, write: 2, admin: 3 });
 const rankOf = (level) => (typeof level === "string" && Object.hasOwn(PERMISSION_RANK, level) ? PERMISSION_RANK[level] : 0);

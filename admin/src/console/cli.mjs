@@ -1048,6 +1048,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       watch: fleet.watch,
       // Issue #1097: the Dispatchers tab (dispatchers-view.mjs).
       dispatchers: fleet.dispatchers,
+      // Issue #834: a run's merge gate decision and a trigger's (merge-gate-view.mjs).
+      mergeGate: fleet.mergeGate,
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,
