@@ -53,7 +53,7 @@ import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_PROJECT_RE, DEFER_TIME_MA
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
-import { forgeLinkOf, OPEN_QUESTIONS_MAX } from "../../read-model.mjs";
+import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
 import { NO_EXPLANATION, docsHref, queueErrorsOf } from "../../words.mjs";
@@ -518,9 +518,13 @@ export function questionsNotShown(s) {
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
-/** The sentence for them: the console reads the newest OPEN_QUESTIONS_MAX open questions, and says what it left out. */
+/**
+ * The sentence for them: the console reads the newest OPEN_QUESTIONS_MAX open questions skills asked and the newest
+ * OPEN_RESIDENT_QUESTIONS_MAX residents asked (issue #1166), and says what it left out. A resident's question is not
+ * withdrawn here (it goes when the resident takes it off its page), so the sentence offers withdrawing a skill's only.
+ */
 export function questionsNotShownText(n) {
-  return `${count(n)} more open ${n === 1 ? "question is" : "questions are"} not shown: the console reads the newest ${count(OPEN_QUESTIONS_MAX)} open questions a skill asked. Answer or withdraw some, and the rest appear.`;
+  return `${count(n)} more open ${n === 1 ? "question is" : "questions are"} not shown: the console reads the newest ${count(OPEN_QUESTIONS_MAX)} open questions skills asked and the newest ${count(OPEN_RESIDENT_QUESTIONS_MAX)} residents asked. Answer some, or withdraw a skill's, and the rest appear; a resident's question goes when the resident takes it off its page.`;
 }
 
 export const overviewNeeds = overviewPanel("Needs you", (s, view) => {

@@ -9,7 +9,7 @@ import { ARTIFACTS_REPLY_PREFIX, ARTIFACTS_REQUEST_PREFIX, openHostArtifactTrans
 import { ARTIFACT_RUN_DIR_RE, RESIDENT_PAGES_STORE, artifactRunDirOf, residentPagesDirOf, residentPagesManifestOf } from "../src/artifacts-record.mjs";
 import { makeArtifactsReaper } from "../src/artifacts.mjs";
 import { RESIDENT_PAGES_LEFTOVER_MS, RESIDENT_PAGES_READ_MS, keepResidentPages, makeResidentPagesReaper, makeResidentPagesRuntime, readResidentPageFile, readResidentPagesManifest, residentPagesLimits, residentPagesStoreOf } from "../src/resident-pages.mjs";
-import { RESIDENT_PAGE_MAX_BYTES } from "../src/resident-page.mjs";
+import { RESIDENT_PAGE_MAX_BYTES, residentPageMaxBytes } from "../src/resident-page.mjs";
 
 // A resident's pages (issue #1162, INT-ARTIFACTS-STORE-CONTRACT "A resident's pages"): its /pages folder read on a
 // cadence into a store of its own under the artifacts store, by the artifacts rules, with the rules a live writer needs
@@ -332,4 +332,23 @@ test("the living page's file is read whatever the store keeps: absent, too big u
 	fs.writeFileSync(join(residentsDir, "triage", "pages", "page.json"), "{}");
 	const off = makeResidentPagesRuntime({ residentsDir, storeDir: tempDir("pi-resident-page-store-"), limits: { maxFiles: 0, maxFileMb: 10, maxRunMb: 25 }, now: () => NOW });
 	assert.deepEqual(off.read({ name: "triage", pages: {} }).page, { bytes: Buffer.from("{}") });
+});
+
+test("the living page's file is read to the bound its entry's questions set: 64 KiB without them, 64 KiB and 8 KiB per question block a page may hold with them, past which it is not read (#1166)", () => {
+	const residentsDir = tempDir("pi-resident-page-residents-");
+	const dir = join(residentsDir, "triage", "pages");
+	fs.mkdirSync(dir, { recursive: true });
+	const runtime = makeResidentPagesRuntime({ residentsDir, storeDir: tempDir("pi-resident-page-store-"), limits: { maxFiles: 0, maxFileMb: 10, maxRunMb: 25 }, now: () => NOW });
+	const asks = { name: "triage", pages: { questions: true } };
+	const quiet = { name: "triage", pages: {} };
+	const bigger = Buffer.alloc(RESIDENT_PAGE_MAX_BYTES + 1, 0x20);
+	fs.writeFileSync(join(dir, "page.json"), bigger);
+	assert.deepEqual(runtime.read(quiet).page, { tooBig: true });
+	assert.deepEqual(runtime.read(asks).page, { bytes: bigger }, "read, and judged by its own count of questions");
+	const most = residentPageMaxBytes({ questions: true });
+	fs.writeFileSync(join(dir, "page.json"), Buffer.alloc(most, 0x20));
+	assert.equal(runtime.read(asks).page.bytes.length, most);
+	fs.writeFileSync(join(dir, "page.json"), Buffer.alloc(most + 1, 0x20));
+	assert.deepEqual(runtime.read(asks).page, { tooBig: true }, "past the hard bound, never read");
+	assert.deepEqual(readResidentPageFile(dir), { tooBig: true }, "the reader's own default is the 64 KiB");
 });

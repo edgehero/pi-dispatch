@@ -8,9 +8,13 @@
  *   - `sync`: on each page read whose page changed, the page's questions to their records. A record whose block left the
  *     page goes first (an open one withdrawn, an answered or delivered one closed, both with cause `page`), so the store's
  *     open cap never takes one question for another; then every block is published, its digest the record's
- *     `askedRunId`, so a block read again changes nothing and a changed one asks again with a new generation.
+ *     `askedRunId`, so a block read again changes nothing and a changed one asks again with a new generation. A resident
+ *     opens at most `QUESTION_RESIDENT_OPENS_MAX` an hour: past it each block it would open waits, the pass goes on with
+ *     the rest (a reworded question is asked again whatever the bound) and says how many wait (`limited`, logged once,
+ *     `resident_questions_limited`), and the next read asks them once the hour lets it.
  *   - `deliver`: on every tick while the container runs, and right before each start (so a stopped resident's answer
- *     waits for its next start, its record `answered` until then), each answered record becomes a file in the resident's
+ *     waits for its next start, its record `answered` until then; the records read only when the resident's `v` moved, at
+ *     least every `RESIDENT_ANSWERS_FULL_PASS_MS`, and always before a start), each answered record becomes a file in the resident's
  *     `/inbox` folder, then the record moves to claimed (`deliver`, `{ seq, at }`). The file first: written under a
  *     temporary name, mode 0444, and renamed, so the resident never reads half of one; a file of the same answer already
  *     there (a crash between the rename and the move, or a move the lease refused) counts as written, and only the move
@@ -38,6 +42,13 @@ import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { residentQuestionId } from "./question-record.mjs";
 import { residentPaths } from "./residents.mjs";
 
+/**
+ * How long a holder's delivery pass may skip reading its resident's records while their `v` (`residentVersion`) has not
+ * moved: every write to one of them raises it (an answer, a delivery, a block opened, withdrawn or closed), so a tick
+ * with nothing new reads one small field instead of every record. A full read at least this often still finds an
+ * answer a console of an earlier release bound without raising it, and a delivered record whose time to live ran out.
+ */
+export const RESIDENT_ANSWERS_FULL_PASS_MS = 300_000;
 /** An answer's file name in a resident's `/inbox`: the job inbox's rule, a six-digit sequence and a 32-hex id. */
 export const RESIDENT_ANSWER_FILE_RE = /^(\d{6})-([0-9a-f]{32})\.json$/;
 /** The file's own version, and the highest sequence its six digits hold. */
@@ -161,6 +172,8 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 	};
 	/** The residents whose counter leftovers this process removed. */
 	const counterSwept = new Set();
+	/** Name -> `{ version, at }`: the resident's `v` before this process's last full delivery pass, and when it ran. */
+	const passed = new Map();
 	/**
 	 * A counter's temporary name that a crash left between its write and its rename, removed at this process's first
 	 * pass for each resident (the first pass after any such crash); one that cannot be removed is tried again next pass.
@@ -233,6 +246,13 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 			for (const q of questions) {
 				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
+				if (out.refused === "question-rate") {
+					// The resident opened as many questions as an hour takes (`QUESTION_RESIDENT_OPENS_MAX`): this block waits for a
+					// later read, once the window lets it. The pass goes on: a later block that rewords an open question (or keeps
+					// one) is not an open and is never held back behind one, so a person never answers words the page dropped.
+					counts.limited = (counts.limited ?? 0) + 1;
+					continue;
+				}
 				if (!out.ok) {
 					counts.failed++;
 					log("resident_question_unpublished", { name, code: out.error ?? out.refused ?? "unknown" });
@@ -244,6 +264,7 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 					asked = true;
 				}
 			}
+			if (counts.limited) log("resident_questions_limited", { name, waiting: counts.limited });
 			if (asked) {
 				try {
 					onAsked();
@@ -257,11 +278,16 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 		/**
 		 * Each answered record of `name` into its `/inbox`, then claimed behind the lease. `held()` is asked before each file
 		 * is written, so a holder whose lease lapsed writes none. `{ delivered, removed, failed }`, or `{ fenced: true }` /
-		 * `{ failed }`.
+		 * `{ failed }`. The records are read only where the resident's `v` moved since this process's last full pass, that
+		 * pass is `RESIDENT_ANSWERS_FULL_PASS_MS` old, or `force` (right before a start); else nothing is read but `v`.
 		 */
-		async deliver({ name, lease, held = () => true } = {}) {
+		async deliver({ name, lease, held = () => true, force = false } = {}) {
 			const fence = fenceOf(lease);
 			if (fence === null || !held()) return { fenced: true };
+			const stamp = typeof store.residentVersion === "function" ? await store.residentVersion(name) : { refused: "unavailable" };
+			const last = passed.get(name);
+			const at = now();
+			if (!force && stamp.ok && last !== undefined && last.version === stamp.version && at >= last.at && at - last.at < RESIDENT_ANSWERS_FULL_PASS_MS) return { delivered: 0, removed: 0, failed: 0 };
 			const listed = await store.onResident(name);
 			if (!listed.ok) return { failed: listed.error ?? listed.refused ?? "question-store-error" };
 			let paths;
@@ -321,6 +347,10 @@ export function makeResidentQuestions({ store, residentsDir, onAsked = () => {},
 				}
 			}
 			if (counts.delivered > 0) log("resident_answers_delivered", { name, count: counts.delivered });
+			// The `v` read BEFORE this pass: its own deliveries raised it, so the next tick reads once more and then rests, and
+			// an answer bound while this pass ran is never taken for one it saw.
+			if (stamp.ok && counts.failed === 0) passed.set(name, { version: stamp.version, at });
+			else passed.delete(name);
 			return counts;
 		},
 
