@@ -83,7 +83,7 @@ The console answers the fleet chat and the people who talk to it on routes of it
 
   | The action's mark | On a clean conversation | Once text from outside entered it |
   |---|---|---|
-  | An agent may do it alone (pause a resident, fire a trigger, cancel a job, pause the fleet) | The fleet chat does it and says so | It proposes it, and you confirm it on your page |
+  | An agent may do it alone (pause a resident, fire a trigger, cancel a job, pause a queue) | The fleet chat does it and says so | It proposes it, and you confirm it on your page |
   | A person confirms it (resume or restart a resident, resume the fleet) | It proposes it, and you confirm it on your page | The same |
   | Only a person (setup, credentials, invitations) | It says what to do and links to it | The same |
 
@@ -92,6 +92,12 @@ The console answers the fleet chat and the people who talk to it on routes of it
   conversation makes no change without your confirm. It makes a change alone only while your page shows its answer:
   close it, or press Stop, and the rest waits for you. Each change it makes alone is in the
   [audit log](console.md#the-audit-log) with `for`, the person who asked, and `asked`, the conversation.
+
+  A pause that would stop the fleet chat itself is always a proposal: pausing the fleet (every resident stops), a pause
+  of the fleet's queue or of the chat's own host's queue, and a pause of its own resident. Done alone, it would end the
+  answer it is giving and leave no chat to help you undo it. Its pause tool also names what it pauses, the whole fleet or
+  one queue: a call that names neither pauses nothing. On a small local model, asking "is the fleet paused?" once
+  became a call to pause it.
 
 ## The chat page
 

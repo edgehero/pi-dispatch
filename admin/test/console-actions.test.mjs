@@ -49,7 +49,7 @@ import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
 import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
-import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, residentEntryDigestOf, residentProposalRefusal } from "../src/resident-plans.mjs";
+import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal } from "../src/resident-plans.mjs";
 import { STARTER_APPLY_FIELDS, STARTER_UNDO_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
@@ -6611,7 +6611,7 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   const original = { version: 16, triggers: [], residents: {} };
   writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
   const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
-  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => [{ name: "mini1", imageRepoDigests: [digest] }], workerName: "mini1" });
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [digest] }] }), workerName: "mini1" });
   const c = await start({ paths, a: { residentEntries } });
   const add = { name: "triage-desk", purpose: "sorts new issues", command: "/triage --since 1h", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
   const p = await c.act("resident-add", add);
@@ -6658,7 +6658,7 @@ test("a starter through the ticket, audit and CAS pipeline: every file in the pr
   const work = tempDir("console-starter-work-");
   mkdirSync(join(work, ".git"));
   const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
-  const starters = createStarterActions({ paths, now: () => T0, readHosts: async () => [{ name: "mini1", imageRepoDigests: [image] }], workerName: "mini1" });
+  const starters = createStarterActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [image] }] }), workerName: "mini1" });
   const c = await start({ paths, a: { starters } });
   const body = { starters: [{ name: "founder-weekly" }], folder: work };
   assert.equal((await c.act("starter-apply", body, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's in the console alone");
@@ -7498,3 +7498,9 @@ test("a bulk write a kept page asked for says so on every row, as a single write
   for (const row of rows) assert.equal(row.asked, "report.html, gh-9575's file on mini1", row.target);
 });
 
+
+test("issue #1219 (the lab): a model side on a local model gets no egress field by default, since the block refuses an empty one; one on a provider gets its hosts", () => {
+  assert.deepEqual(defaultEgressOf(["ollama/qwen3:8b"]), {});
+  assert.deepEqual(defaultEgressOf([]), {});
+  assert.deepEqual(defaultEgressOf(["anthropic/claude-sonnet-5-5"]), { egress: ["api.anthropic.com"] });
+});

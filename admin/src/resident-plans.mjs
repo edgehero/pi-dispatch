@@ -69,6 +69,16 @@ export function residentProposalRefusal(body) {
   return null;
 }
 
+/**
+ * The egress field a model side gets by default, or nothing: the built-in hosts its models' providers are reached at.
+ * A local model on a declared model endpoint needs no host here (its resident is granted the endpoint), and the block
+ * refuses an empty list, so none is written (issue #1219, found on a real worker with Ollama).
+ */
+export const defaultEgressOf = (models) => {
+  const hosts = providerHostsOf(models);
+  return hosts.length > 0 ? { egress: hosts } : {};
+};
+
 /** The built-in hosts the models' providers are reached at, from pi's catalog: the egress a model side needs. */
 export function providerHostsOf(models) {
   const hosts = new Set();
@@ -113,7 +123,7 @@ const residentsText = (raw) => `${JSON.stringify({ residents: raw.residents ?? {
  * `createResidentEntryActions({ paths, fs, readHosts, workerName })` -> `{ preview(op, body, ctx), apply(entry, ctx) }`.
  * `ctx`: `{ surface, role, asked }`, `asked` the preview's asked-by (`chat` its conversation for a fleet chat card).
  */
-export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now, readHosts = async () => [], workerName = null, versions = {} } = {}) {
+export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now, readHosts = async () => ({ hosts: [] }), workerName = null, versions = {} } = {}) {
   async function plan(op, body, ctx) {
     if (ctx?.surface !== "console" || ctx?.role !== "operator") return refuse("Only a person in the operator console can change a resident's entry.", 403);
     if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
@@ -158,7 +168,10 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       }
       let hosts = [];
       try {
-        hosts = (await readHosts()) ?? [];
+        // `readHosts` answers `{ hosts, incomplete?, unreachable? }` (read-model.mjs), not a list: the lab found a list
+        // assumed here, so no host and no image was ever found on a real console (issue #1219).
+        const read = await readHosts();
+        hosts = Array.isArray(read?.hosts) ? read.hosts : [];
       } catch {
         hosts = [];
       }
@@ -171,7 +184,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
         folder: fields.folder ?? defaultFolderOf(paths.triggersPath, name),
         worker: fields.worker ?? workerName,
         venue: fields.venue ?? "local",
-        ...(fields.egress === undefined && Array.isArray(fields.models) && fields.models.length > 0 ? { egress: providerHostsOf(fields.models) } : {}),
+        ...(fields.egress === undefined && Array.isArray(fields.models) && fields.models.length > 0 ? defaultEgressOf(fields.models) : {}),
       };
       if (typeof entry.worker !== "string") return refuse("Name the worker that runs it; this console knows no worker of its own host.", 409);
       inverseBody = { name };

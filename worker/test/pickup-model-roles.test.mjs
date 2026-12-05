@@ -29,11 +29,14 @@ test("the step answers the resolved job, or the worker's reason for a role it ca
 	assert.equal((await step({ kind: "github" }, { settings: { ...SETTINGS, model: "role:editor" } })).job.model, "first");
 });
 
-test("a watch job and an answer draft read no map, and a random pool's job only gets the aliases", async () => {
+test("a watch job, an answer draft and a workflow step read no map, and a random pool's job only gets the aliases", async () => {
 	let reads = 0;
 	const readRoles = () => { reads += 1; return ROLES; };
 	assert.deepEqual(await step({ kind: "github", model: "role:editor", watch: { rule: "w" } }, { readRoles }), { refused: "model-role-unknown" });
 	assert.deepEqual(await step({ kind: "github", model: "role:editor", answerDraft: { project: null } }, { readRoles }), { refused: "model-role-unknown" });
+	// Issue #789: nor a workflow step, a read-only job whose role map the runner would refuse (#1219's lab).
+	const stepJob = await step({ kind: "local", provider: "ollama", model: "qwen3", workflowStep: { dispatcherId: "w", wfId: "a".repeat(32), step: 1 } }, { readRoles });
+	assert.deepEqual([stepJob.pass, stepJob.job.modelRoles], [true, undefined]);
 	assert.equal(reads, 0);
 	const pool = await step({ kind: "github", models: ["openai/first"], modelSelection: { strategy: "random", candidates: ["openai/first"] } }, { readRoles });
 	assert.deepEqual([pool.pass, pool.job.modelRoles], [true, { editor: "openai/first", planner: "openai/plan" }]);

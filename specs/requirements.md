@@ -10755,7 +10755,9 @@ instead of drifting.
   what it would have done. Not built: child jobs and their coalescer, trigger proposals, inputs other than watch rules
   (`OQ-055`), the LLM engine (`DES-DISPATCHER-LLM-ENGINE`) and `dispatcherId` on child run provenance. The acceptance
   list below stays the obligation for those builds; for shadow mode it is met by the tests named in
-  `INT-DISPATCHER-STATE` and `INT-DISPATCHERS-BLOCK`.
+  `INT-DISPATCHER-STATE` and `INT-DISPATCHERS-BLOCK`. **CORRECTED 2026-12-05 (#1219, found on a real worker)**: every
+  decision failed before its container, refused by the secret file placement check (`INT-CONTAINER-JOB-INPUTS`) as a
+  local job whose workspace overlapped the jobs directory; the attempt's own directory is now exempt for every kind.
 - **LANDED in part (2026-12-05, issue #789): workflow mode.** A dispatcher with `mode: "workflow"`
   (`INT-DISPATCHERS-BLOCK`) starts a workflow for each event its watch rules admit, or wakes a workflow waiting for that
   rule. Each step is a fresh read-only job of at most 30 minutes with the dispatcher's own task, the events that woke it
@@ -11125,6 +11127,14 @@ instead of drifting.
 
 ## REQ-FLEET-CHAT
 
+- **A pause that stops the chat itself (LANDED 2026-12-05, #1219, found on a real worker)**: a write that would stop
+  the fleet chat while it answers is always a proposal, never made alone: `fleet-pause` (the fleet switch stops every
+  resident), a `queue-pause` of the fleet's queue or of the chat's own worker's queue (each holds it, as the kill switch
+  is read), and a `resident-pause` of its own resident; where the residents block cannot be read, a queue pause is
+  taken to reach it (`stopsTheChat`, admin/src/chat-service.mjs). Done alone, such a pause ended the chat's own turn
+  ("Stopped.") and left no chat to help undo it. Its `dispatch_pause` and `dispatch_resume` name their target, `fleet:
+  true` or `queue`: an empty call pauses nothing, where on the lab's local model the question "is the fleet paused?"
+  became an empty call that paused the whole fleet.
 - **Browser sign-in (LANDED 2026-12-05, #1193)**: the SetupLogin card's sign-in, `REQ-SUBSCRIPTION-AUTHENTICATION`
   "From the browser": a person's, never the fleet chat's.
 - **Setting up (LANDED 2026-12-05, #1193)**: it leads a setup in three questions and proposes the starters as one card;
@@ -11192,6 +11202,8 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1219, what a real worker found) | **`REQ-DISPATCHERS` CORRECTED**, the shadow mode bullet: every decision failed before its container on a real worker, refused by the secret file placement check; fixed. **UNCHANGED, checked**: `REQ-STARTERS` and `REQ-OPERATOR-CONSOLE-ACTIONS` (a starter's desk and a resident added in the console now find the host's image, and a local model's entry carries no empty egress list: what they said they did). |
+| 2026-12-05 (#1219, a fix the lab found) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "A pause that stops the chat itself": a fleet pause, a pause of the fleet's or the chat's own host's queue, and a pause of its own resident are proposals, never made alone, and the pause tools name their target. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the actions' marks are what they were; only the fleet chat's use of them narrows), `REQ-ADMIN-VIA-PI-EXTENSION` (the pi extension's `dispatch_pause` is unchanged). **Code evidence**: admin/src/chat-service.mjs -> stopsTheChat, CHAT_TOOLS; admin/test/chat-service.test.mjs. |
 | 2026-12-05 (#789) | **`REQ-DISPATCHERS` AMENDED**, NEW bullet "LANDED in part (2026-12-05, issue #789): workflow mode" with its acceptance. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `workflow-pause`, `workflow-resume` and `workflow-cancel`, a person's, fields `id` and `wf`, `workflow-cancel` destructive; the destructive actions' list gains `workflow-cancel`. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (the Dispatchers screen draws the workflow panels within its route; its `?id=` is now parsed, which it never was), `REQ-JOB-ACTIVITY-LIMITS` (a step keeps the 30-minute ceiling as watch jobs do), `REQ-ADMIN-VIA-PI-EXTENSION` (no tool proposes these). **Code evidence**: worker/src/dispatcher-contract.mjs, worker/src/dispatcher-workflow-store.mjs, worker/src/dispatcher-workflow-runtime.mjs, image/runner/src/dispatcher-wait.mjs, admin/src/console/dispatcher-actions.mjs -> DISPATCHER_ACTIONS, admin/src/dispatchers-view.mjs -> workflowForRole, admin/src/console/panels/dispatchers.mjs. |
 | 2026-12-05 (#1193, the browser sign-in) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "From the browser". **`REQ-FLEET-CHAT` AMENDED**, its sign-in landed and never the chat's. **Code evidence**: worker/src/auth-login-frames.mjs -> loginFrameOf, loginAskOf, lineAnswers, framesInteraction; worker/src/auth-cli.mjs -> runAuth (--frames); admin/src/setup-login.mjs -> makeSetupLogins, setupLoginFrame; admin/src/console/setup-login-api.mjs -> SETUP_LOGIN_ROUTES; admin/src/console/panels/subscription-auth.mjs -> browserLogin; admin/src/console/script.mjs (the sign-in client). |
 | 2026-12-05 (#1193, the chat's setup tools) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "Setting up": the three questions, the starters and models reads, the proposals, the bounded inputs. **Code evidence**: admin/src/chat-service.mjs -> CHAT_TOOLS, chatStartersOf, inputRefusal, FLEET_CHAT_INSTRUCTIONS; admin/src/held-models.mjs -> readHeldModels; admin/src/console/cli.mjs (the chat's starters and models). |

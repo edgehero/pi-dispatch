@@ -1831,7 +1831,11 @@ refactor apart.
   directory-identity alias counts as overlap. This is checked before resolution or minting and again at preparation;
   unsafe placement returns `secret-files-placement-unsafe`, an unreadable boundary retries as infrastructure.
   Worker-created forge clones are allowed beneath their own job directory; the final staging check instead compares
-  the actual sibling secret root with the workspace and overlay before any secret is written.
+  the actual sibling secret root with the workspace and overlay before any secret is written. **CORRECTED 2026-12-05
+  (#1219, found on a real worker)**: so is any workspace the worker makes beneath the attempt's own job directory,
+  whatever the job's kind: a dispatcher decision's and a workflow step's empty workspaces are local jobs, and the check
+  before the container refused them as overlapping the jobs directory, so each failed before it started. A local job's
+  own folder can never be beneath a fresh attempt's directory, and another attempt's directory is still refused.
   Completion, refusal, failure, abort and retained-workspace paths remove the managed staging.
   On restart an independent sweep removes a known-dead owner's directory only after that recorded venue was
   successfully reaped. Live or uncertain ownership and failed venue reaping preserve it and emit a named log reason;
@@ -18583,6 +18587,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1219, what a real worker found) | **`INT-CONTAINER-JOB-INPUTS` CORRECTED**, the file secret placement: a workspace the worker makes beneath the attempt's own job directory is allowed for every kind, so a dispatcher decision and a workflow step start. |
 | 2026-12-05 (#789) | **NEW `INT-DISPATCHER-WAIT-FILE`**: `/job/workflow.json`, the `dispatcher_wait` tool, `/outbox/wait.json` and its signed `waitDigest`. **`INT-DISPATCHERS-BLOCK` AMENDED**: `mode: "workflow"` and its `workflow` block, and the value version 17 for a block that declares one. **`INT-DISPATCHER-STATE` AMENDED**, NEW bullet "Workflows": the `dispatcher:wf:*` keys. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `waitDigest`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: three action names. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason enum gains the eleven `workflow-*` reasons and `job-image-dispatcher-workflow-unsupported`. |
 | 2026-12-05 (#1193, starters on a repository) | **`INT-STARTER-FORMAT` AMENDED**: a schedule may run on the GitHub repository itself (#834's cron on a repository), and a schedule's id is `<starter>_<key>`. **Code evidence**: worker/src/starter-format.mjs -> validateStarter, resolveStarter, cronIdOf; worker/starters/maintenance, dev-team, support. |
 | 2026-12-05 (#1193, the desk) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `PI_RESIDENT_QUESTIONS`, and `/desk` registered for residents. **Code evidence**: worker/src/resident-container.mjs -> residentEnv; image/runner/src/resident.mjs -> readResidentMode; image/runner/run-job.mjs. |

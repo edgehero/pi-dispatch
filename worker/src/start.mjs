@@ -2517,7 +2517,14 @@ export async function startWorker(
 	const workflowStore = makeWorkflowStore({ redis, now });
 	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
 	void workflowRuntime.reconcile({ jobState: async (wfId, step) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
-	const workflowTicker = setInterval(() => { void workflowRuntime.tick().catch(() => {}); }, 60_000);
+	const workflowJobState = async (wfId, step) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step)); return job ? job.getState() : "missing"; };
+	let workflowTicks = 0;
+	// Every minute the due wakes; every fifth, a look at the open workflows whose step has no job in line (`reconcile`).
+	const workflowTicker = setInterval(() => {
+		void workflowRuntime.tick().catch(() => {});
+		workflowTicks += 1;
+		if (workflowTicks % 5 === 0) void workflowRuntime.reconcile({ jobState: workflowJobState, graceMs: 120_000 }).catch(() => {});
+	}, 60_000);
 	workflowTicker.unref?.();
 	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
