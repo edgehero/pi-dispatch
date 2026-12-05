@@ -51,7 +51,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modelProposalReport } from "./model-proposal-report.mjs";
-import { PI_DOC_SITES, PI_DOC_VERSION_RE, piPinProblems, repositoryPins } from "./pi-pin-check.mjs";
+import { PI_DOC_SITES, PI_DOC_VERSION_RE, PI_OWN_VERSIONED, piPinProblems, repositoryPins } from "./pi-pin-check.mjs";
 
 export const SCOPE = "@earendil-works/";
 export const LOCKFILE = "package-lock.json";
@@ -70,6 +70,8 @@ export const PI_PIN_SITES = Object.freeze([
 	{ path: "image/runner/package.json", json: ["dependencies", `${SCOPE}pi-coding-agent`] },
 	{ path: "image/runner/package.json", json: ["dependencies", `${SCOPE}pi-mcp`] },
 	{ path: "image/runner/package.json", json: ["dependencies", `${SCOPE}pi-agent-core`] },
+	{ path: "image/runner/package.json", json: ["dependencies", `${SCOPE}pi-durable`] },
+	{ path: "image/runner/package.json", json: ["dependencies", `${SCOPE}chord`] },
 	{ path: "worker/package.json", json: ["dependencies", `${SCOPE}pi-ai`] },
 	{ path: "worker/package.json", json: ["dependencies", `${SCOPE}pi-tui`] },
 	{ path: "admin/package.json", json: ["devDependencies", `${SCOPE}pi-coding-agent`] },
@@ -167,7 +169,8 @@ export function lockedPiNames(lock) {
 	const names = new Set();
 	for (const path of Object.keys(lock.packages ?? {})) {
 		const name = nameAt(path);
-		if (name?.startsWith(SCOPE) && name.split("/").length === 2) names.add(name);
+		// A package released at its own version (PI_OWN_VERSIONED) is its dependent's to pin, never an override at pi's.
+		if (name?.startsWith(SCOPE) && name.split("/").length === 2 && !PI_OWN_VERSIONED.includes(name)) names.add(name);
 	}
 	return [...names].sort();
 }

@@ -2281,6 +2281,10 @@ refactor apart.
 
 ## INT-RESIDENT-RUNTIME-CONTRACT
 
+- **`PI_RESIDENT_QUESTIONS` and `/desk` (AMENDED 2026-12-05, #1193)**: `PI_RESIDENT_QUESTIONS=1` (or unset; anything else
+  refuses the start as a config error) says the entry's page may ask questions; the built-in `/desk` command is
+  registered for every resident but the fleet chat (`DES-DESK-RESIDENT`), and a job naming it refuses
+  `command-unregistered`.
 - **`/starter` (AMENDED 2026-12-05, #1193)**: a desk's starter folder, read-only, among `RESIDENT_MOUNT_ROOTS`, so nothing
   under it is read as configuration.
 
@@ -18526,6 +18530,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, the desk) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `PI_RESIDENT_QUESTIONS`, and `/desk` registered for residents. **Code evidence**: worker/src/resident-container.mjs -> residentEnv; image/runner/src/resident.mjs -> readResidentMode; image/runner/run-job.mjs. |
 | 2026-12-05 (#1193, starters) | **NEW `INT-STARTER-FORMAT`** and **NEW `INT-STARTER-LEDGER`**. **`INT-RESIDENTS-BLOCK` AMENDED**: `starter`, its mount and `starter-missing`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `/starter`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 17 for `starter`, the trigger tag ignored. **Code evidence**: worker/src/starter-format.mjs; worker/src/residents.mjs -> RESIDENT_STARTER_RE, residentStartRefusal (starterDesk), residentsBlockVersion; worker/src/resident-container.mjs -> RESIDENT_MOUNTS.starter; image/runner/src/resident.mjs -> RESIDENT_MOUNT_ROOTS; admin/src/starter-apply.mjs. |
 | 2026-12-05 (#1193, resident entries) | **`INT-RESIDENTS-BLOCK` AMENDED**: the console's four actions write the block, validated before the write. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the row's `imageRepoDigests`. **Code evidence**: worker/src/image-preflight.mjs -> repoDigestsOf; worker/src/host-registry.mjs -> parseRepoDigests; worker/src/start.mjs -> the beat's imageRepoDigests; admin/src/read-model.mjs. |
 | 2026-12-05 (#1218) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: a subscription session's env (tokens, `PI_SUBSCRIPTION_AUTH`, renewal, the allowance) and mounts (its drop, the adapter's own folder), the runner reading both variables in resident mode, the allowance ending the segment as its hold spent, the capability `residentSubscription`. **Code evidence**: worker/src/resident-container.mjs; worker/src/env-allowlist.mjs -> subscriptionAuthValue; image/runner/src/resident.mjs; image/runner/test/fixtures/resident-subscription-smoke.mjs; image/verify-image.sh. |

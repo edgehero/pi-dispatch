@@ -1793,6 +1793,10 @@ passing, on the record — issue #80.)
 
 ## CONST-PI-VERSION-PINNED
 
+- **pi-durable (AMENDED 2026-12-05, #1193)**: `@earendil-works/pi-durable` and `@earendil-works/chord`, which a starter's
+  desk runs on, are pinned exactly at the pi pin in the runner and the root overrides, held there by `pi-pin-check.mjs` and
+  moved by the bump with pi; `@earendil-works/pi-images`, which pi-durable pins at its own version, is named in
+  `PI_OWN_VERSIONED` and left to it.
 - **Statement**: The job image shall pin an exact pi version (the one `image/runner/package.json` pins for
   `@earendil-works/pi-coding-agent`). Upgrading is an explicit commit that changes a version string, gated by
   the upstream contract tests. `.github/workflows/pi-bump.yml` prepares that commit for every new pi release and
@@ -1860,6 +1864,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, the desk) | **`CONST-PI-VERSION-PINNED` AMENDED**: pi-durable and chord pinned with pi; pi-images left to pi-durable's own pin. **Code evidence**: image/runner/package.json; package.json overrides; .github/scripts/pi-pin-check.mjs -> PI_OWN_VERSIONED; .github/scripts/pi-bump.mjs -> PI_PIN_SITES, lockedPiNames. |
 | 2026-12-05 (#1219) | **`CONST-ISOLATION-CONTAINER-PER-JOB` AMENDED**, the resident's terms and its Acceptance clause: from its own network the proxy also admits a CONNECT to a declared model endpoint one of its listed models dials, which its grant lists by id, the way a job reaches a local model server; nothing else widens. **`CONST-EGRESS-POLICY-IN-THE-ARGV` AMENDED**, its 2026-11-29 Acceptance passage, to match. The rule is still data in the resident's grant and static lines in the rendered include. **Code evidence**: worker/src/private-endpoints.mjs -> renderPrivateInclude; worker/src/resident-egress.mjs. |
 | 2026-12-05 (#834, merging for real) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a person's grant in `merge` mode lets the worker approve and merge one pull request at its exact head with a host-only merge identity, every condition of `REQ-DELEGATED-MERGE` held; its Acceptance names the one exempt file. **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**: the host's merge credential is no container credential. **`CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked**: a job still neither merges nor deviates, and the prompts keep their never-merge paragraph. |
 | 2026-12-05 (#834, the review) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its "Merge review" clause: the review is a stage of an admitted run with no new target and no forge token. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: the review writes no approval and calls no merge API, and the `no automatic merge` scan passes on the whole tree unnarrowed. |

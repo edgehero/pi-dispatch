@@ -22711,6 +22711,26 @@ read the row as invalid).
   `INT-RESIDENTS-BLOCK`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-CREDENTIAL-DROP`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-JOB-LIFECYCLE-FEED`, `OQ-062`.
 
+## DES-DESK-RESIDENT
+
+- **Status**: **LANDED** (2026-12-05, issue #1193). A starter's desk (`REQ-STARTERS`) is a model-side resident whose
+  command is the job image's built-in `/desk <skill>[ every=<10 to 1440 minutes>]` (`image/runner/src/desk.mjs`), its
+  instructions its starter's `desk/<skill>/SKILL.md` mounted read-only at `/starter`.
+- **A cycle**: the new lines of its feed copy after its cursor, and the answers in its `/inbox` it has not read, become one
+  model turn; the answer, held to the page's caps (question blocks only where `PI_RESIDENT_QUESTIONS=1` says its entry's
+  page may ask, three at most), replaces `/pages/page.json` whole. A turn refused or unanswered writes the feed's own
+  numbers instead, and so does the keyless rest of a spent day, which opens no model. It then waits `every` minutes, or
+  until an answer arrives. Its state (cycle, cursor, answers read) is `/state/desk/desk.json`; it beats every 15 seconds.
+- **pi-durable** (the owner's 5 Dec decision, reversing the 2026-10-12 decline for this use alone): the turn is a pi-durable
+  conversation over SQLite in `/state/desk`, submitted under the cycle's `requestId`, so a restart rejoins a kept turn and
+  never asks twice; the context is reset after each answer, so a desk's cost does not grow with its age. pi-durable reaches
+  a model only through the `Models` it is handed, and the desk hands it the runner's own `ModelRuntime` after
+  `assertMeteredRuntime` (the process meter's `covers`): every call meets the cost cap, the model guard and the entry's
+  list. Measured on pi-durable 1.8.0: the turn calls `streamSimple` and nothing else, a reset context sends two messages,
+  and a resubmitted id answers without a call (`image/runner/test/desk.test.mjs`). Not used by the fleet chat or #789.
+- **Image capability `desk`**: the preflight requires it for a resident whose command is `/desk`; `verify-image.sh` proves
+  offline a metered and priced turn, and a cap of 0 and an unlisted model each refused before a request.
+
 ## DES-FLEET-CHAT
 
 - **Status**: LANDED in part (2026-12-04, #1191): the runner's side, the worker's, the console's chat API and its page.
@@ -23088,6 +23108,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1193, the desk) | **NEW `DES-DESK-RESIDENT`**: the `/desk` command, its cycle, pi-durable on the metered runtime, the `desk` capability. **Code evidence**: image/runner/src/desk.mjs -> createDeskCommand, openPiDurable, assertMeteredRuntime, pageFromAnswer, fallbackPage; image/runner/run-job.mjs (the desk factory); image/runner/src/resident.mjs -> readResidentMode (questions); worker/src/resident-container.mjs -> residentEnv (questions); worker/src/image-preflight.mjs (desk); image/runner/test/fixtures/desk-smoke.mjs. |
 | 2026-12-05 (#1218) | **`DES-RESIDENT-SUPERVISOR` AMENDED**, NEW bullet "A model side on a subscription": the check before the hold, the wait, the notional hold in no dollar window, the renewable lease without a trial, the drop and the adapter's folder, renewals and expiry, nothing revoked, the image check. Rejected: a key fallback; windows for a notional hold; the whole overlay. Residual: no quota observation mid-segment. **Code evidence**: worker/src/resident-supervisor.mjs; worker/src/start.mjs -> residentBoundProviders, residentImageJob, the supervisor's subscriptions seam; worker/src/image-preflight.mjs -> the resident row's alsoFor. |
 | 2026-12-05 (#1193, role candidates) | **`DES-MODEL-ROLES` AMENDED**, NEW bullet "Candidates: what each host has": a role of up to 8 candidates resolved per host at the pickup (held: a subscription bound here whatever its quota, else known, priced and a credential; classes subscription, api, free); the job's role first, other roles in its paid class beside free ones, a role with none left out; `model-role-unheld`; only chosen models join the list; `roleChoice` and `model_roles_chosen`; version 17. Rejected: falling to the next candidate on an exhausted subscription; candidates as failover; a record field now. **Code evidence**: worker/src/model-roles.mjs -> validateModelRoles, roleRefsOf, roleEntriesFor, scopeHasCandidates, resolveRoleCandidates, resolveModelRoles, pickupModelRoles; worker/src/role-holds.mjs -> makeRoleHolds; worker/src/index.mjs -> the role step's holds; worker/src/triggers.mjs -> TRIGGERS_BLOCK_VALUE_VERSIONS.modelRoles. |
 | 2026-12-05 (#1221) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "The rail's count": the person's cards still waiting, kept per conversation in `chat:waiting:<person>` and recounted from the kept messages, read as a page is drawn within 250 ms, carried by the dock's state and a note's answer, drawn again by the bundle; why this read is taken where the dock's mode rejected one; a read-only console counts none. Rejected: a count in the browser; increments. **Code evidence**: admin/src/console/chat-parts.mjs -> waitingKeys, waitingWords; admin/src/chat-service.mjs -> recount, waitingOf; admin/src/console/chat-api.mjs -> chatWaitingOf, getChatState, postChatNote; admin/src/console/chat-dock.mjs -> dockWaitingHtml; admin/src/console/chat-client.mjs -> setDockWaiting. |

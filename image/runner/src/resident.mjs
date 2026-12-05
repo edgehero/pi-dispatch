@@ -139,7 +139,7 @@ export const MAX_TIMER_MS = 2 ** 31 - 1;
  * empty), else `{ name, heartbeat, segmentEndMs, keyless }`. Throws a config error for anything else.
  */
 export function readResidentMode(env = process.env) {
-	// env-internal PI_RESIDENT, PI_RESIDENT_NAME, PI_RESIDENT_HEARTBEAT, PI_RESIDENT_SEGMENT_END_MS, PI_RESIDENT_KEYLESS: written by the worker into a resident's closed env map (INT-RESIDENT-RUNTIME-CONTRACT), refused as a forwarded or secret name; never a deployment setting.
+	// env-internal PI_RESIDENT, PI_RESIDENT_NAME, PI_RESIDENT_HEARTBEAT, PI_RESIDENT_SEGMENT_END_MS, PI_RESIDENT_KEYLESS, PI_RESIDENT_QUESTIONS: written by the worker into a resident's closed env map (INT-RESIDENT-RUNTIME-CONTRACT), refused as a forwarded or secret name; never a deployment setting.
 	const flag = env.PI_RESIDENT;
 	if (flag === undefined || flag === "") return null;
 	if (flag !== "1") throw configError(`invalid ${RESIDENT_ENV}: ${JSON.stringify(flag)} (want 1 or unset)`);
@@ -155,9 +155,12 @@ export function readResidentMode(env = process.env) {
 	}
 	const keyless = env.PI_RESIDENT_KEYLESS;
 	if (keyless !== undefined && keyless !== "1") throw configError(`invalid ${RESIDENT_KEYLESS_ENV}: ${JSON.stringify(keyless)} (want 1 or unset)`);
+	// Issue #1193: whether its page may ask questions, which a starter's desk reads before it offers a question block.
+	const questions = env.PI_RESIDENT_QUESTIONS;
+	if (questions !== undefined && questions !== "1") throw configError(`invalid PI_RESIDENT_QUESTIONS: ${JSON.stringify(questions)} (want 1 or unset)`);
 	const refused = RESIDENT_REFUSED_ENV.filter((key) => env[key] !== undefined);
 	if (refused.length > 0) throw configError(`a resident takes no job input, and this one was handed ${refused.join(", ")}`);
-	return Object.freeze({ name, heartbeat: heartbeat ?? null, segmentEndMs: Number(end), keyless: keyless === "1" });
+	return Object.freeze({ name, heartbeat: heartbeat ?? null, segmentEndMs: Number(end), keyless: keyless === "1", questions: questions === "1" });
 }
 
 /**

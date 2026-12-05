@@ -1,0 +1,381 @@
+/**
+ * The `/desk <skill> [every=<minutes>]` resident command (issue #1193): a starter's desk.
+ *
+ * A desk keeps one living page about its starter's work. Each cycle it reads the new lines of its feed copy (`/feed`, the
+ * runs of its starter's triggers) and the answers in its `/inbox`, asks its model once to turn them into a page, as its
+ * starter's `desk/<skill>/SKILL.md` (mounted read-only at `/starter`) says, and replaces `/pages/page.json`. It then waits
+ * `every` minutes, or less when an answer arrives. When the model's page does not read, the page is the feed's numbers
+ * alone, so a desk always shows something true.
+ *
+ * Its conversation is pi-durable's (the owner's 5 Dec decision): the model turn is committed to `/state/desk` before it is
+ * shown, a restart mid-turn picks the same turn up (its `requestId` is the cycle's), and the context starts afresh after
+ * each answer, so a desk's cost does not grow with its age. pi-durable reaches the model only through the `Models` it is
+ * handed, and the desk hands it the runner's own runtime after checking it is metered (`assertMeteredRuntime`): every call
+ * passes the cost cap, the model list and the token budget a job's would, and the hold is the resident's.
+ *
+ * Registered for a resident alone: a job naming `/desk` refuses `command-unregistered`.
+ */
+import * as nodeFs from "node:fs";
+import { join } from "node:path";
+import { LAYOUTS } from "./layout.mjs";
+import { configError } from "./outcome.mjs";
+
+export const DESK_COMMAND = "desk";
+export const DESK_SKILL_ROOT = "/starter";
+export const DESK_STATE_DIR = "/state/desk";
+export const DESK_FEED_DIR = "/feed";
+export const DESK_PAGES_DIR = "/pages";
+export const DESK_INBOX_DIR = LAYOUTS.mounts.inbox;
+export const DESK_SKILL_MAX_BYTES = 64 * 1024;
+export const DESK_EVERY_MIN = 10;
+export const DESK_EVERY_MAX = 1440;
+export const DESK_EVERY_DEFAULT = 60;
+export const DESK_BEAT_MS = 15_000;
+export const DESK_POLL_MS = 15_000;
+export const DESK_FEED_LINES_MAX = 400;
+export const DESK_PROMPT_LINES_MAX = 120;
+export const DESK_MAX_TURNS = 2;
+export const DESK_PAGE_MAX_BYTES = 65536;
+const DAY_FILE_RE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+const INBOX_FILE_RE = /^\d{6}-[0-9a-f]{32}\.json$/;
+const BLOCKS = new Set(["numbers", "table", "list", "text", "question"]);
+const TONES = new Set(["ok", "attention", "failed", "idle"]);
+const CAPS = Object.freeze({ summary: 200, blocks: 20, numbers: 6, label: 40, columns: 6, rows: 50, cell: 80, title: 80, list: 20, text: 2000, questions: 3 });
+
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const short = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+
+/** `<skill>[ every=<minutes>]`, as a desk's entry gives it. */
+export function parseDeskArgs(args) {
+	const m = /^([a-z][a-z0-9-]{0,63})(?: every=([1-9][0-9]{0,3}))?$/.exec(String(args ?? "").trim());
+	if (!m) throw configError("a desk's command is /desk <skill> [every=<minutes>]", "desk-args");
+	const every = m[2] === undefined ? DESK_EVERY_DEFAULT : Number(m[2]);
+	if (every < DESK_EVERY_MIN || every > DESK_EVERY_MAX) throw configError(`a desk's every is ${DESK_EVERY_MIN} to ${DESK_EVERY_MAX} minutes`, "desk-args");
+	return { skill: m[1], everyMin: every };
+}
+
+/** The desk's instructions: its starter's `desk/<skill>/SKILL.md`, a regular file within its bound, frontmatter dropped. */
+export function readDeskSkill(skill, { root = DESK_SKILL_ROOT, fs = nodeFs } = {}) {
+	const path = join(root, skill, "SKILL.md");
+	let stat;
+	try {
+		stat = fs.lstatSync(path);
+	} catch {
+		throw configError(`the desk's skill ${skill} is not in its starter's desk/ folder`, "desk-skill-missing");
+	}
+	if (!stat.isFile() || stat.size > DESK_SKILL_MAX_BYTES) throw configError(`the desk's skill ${skill} is not a file of at most ${DESK_SKILL_MAX_BYTES} bytes`, "desk-skill-missing");
+	return fs.readFileSync(path, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+}
+
+/**
+ * The feed lines after `cursor` (`{ file, offset }`), across its day files in order, at most `max`, each parsed (a line
+ * that does not parse is skipped). Answers `{ lines, cursor }`, the cursor after the last line read.
+ */
+export function readFeedSince(dir, cursor, { fs = nodeFs, max = DESK_FEED_LINES_MAX } = {}) {
+	let files = [];
+	try {
+		files = fs.readdirSync(dir).filter((f) => DAY_FILE_RE.test(f)).sort();
+	} catch {
+		return { lines: [], cursor };
+	}
+	const lines = [];
+	let at = plain(cursor) && typeof cursor.file === "string" ? cursor : { file: "", offset: 0 };
+	for (const file of files) {
+		if (file < at.file) continue;
+		let text;
+		try {
+			text = fs.readFileSync(join(dir, file), "utf8");
+		} catch {
+			continue;
+		}
+		const start = file === at.file ? Math.min(at.offset, text.length) : 0;
+		const end = text.lastIndexOf("\n") + 1;
+		if (end <= start) {
+			at = { file, offset: start };
+			continue;
+		}
+		let offset = start;
+		for (const line of text.slice(start, end).split("\n")) {
+			if (line === "") continue;
+			if (lines.length >= max) return { lines, cursor: { file, offset } };
+			offset += Buffer.byteLength(line) + 1;
+			try {
+				const parsed = JSON.parse(line);
+				if (plain(parsed)) lines.push(parsed);
+			} catch {
+				// a line cut by a writer is skipped
+			}
+		}
+		at = { file, offset: end };
+	}
+	return { lines, cursor: at };
+}
+
+/** The answers in `/inbox` not yet `seen` (file names), each `{ key, answer }`. */
+export function readInboxAnswers(dir, seen = [], { fs = nodeFs } = {}) {
+	let files = [];
+	try {
+		files = fs.readdirSync(dir).filter((f) => INBOX_FILE_RE.test(f)).sort();
+	} catch {
+		return { answers: [], seen };
+	}
+	const known = new Set(seen);
+	const answers = [];
+	for (const file of files) {
+		if (known.has(file)) continue;
+		known.add(file);
+		try {
+			const doc = JSON.parse(fs.readFileSync(join(dir, file), "utf8"));
+			if (doc?.mode === "answer" && typeof doc?.content?.key === "string") answers.push({ key: doc.content.key, answer: doc.content.answer ?? null });
+		} catch {
+			// a file that does not read is not an answer
+		}
+	}
+	return { answers, seen: [...known].slice(-200) };
+}
+
+const itemOf = (target) => {
+	if (!plain(target)) return null;
+	if (typeof target.repo === "string" && Number.isSafeInteger(target.number)) return `${target.repo}#${target.number}`;
+	if (typeof target.folder === "string") return target.folder.split("/").filter(Boolean).at(-1) ?? target.folder;
+	return null;
+};
+
+/** The feed's facts for the page: today's counts and spend, what needs a look, and what finished well. */
+export function summarizeFeed(lines, nowMs = Date.now()) {
+	const today = new Date(nowMs).toISOString().slice(0, 10);
+	const summary = { runs: 0, completed: 0, needsLook: 0, parked: 0, spentMicros: 0, look: [], done: [] };
+	for (const line of lines) {
+		if (typeof line.ts !== "string" || line.ts.slice(0, 10) !== today) continue;
+		const item = itemOf(line.target);
+		if (line.event === "started") summary.runs += 1;
+		if (line.event === "parked") {
+			summary.parked += 1;
+			summary.look.push({ item, what: "waiting for an answer", at: line.ts });
+		}
+		if (line.event === "ended") {
+			if (Number.isSafeInteger(line.settledMicros ?? line.costMicros)) summary.spentMicros += line.settledMicros ?? line.costMicros;
+			if (line.outcome === "completed") {
+				summary.completed += 1;
+				summary.done.push({ item, at: line.ts });
+			} else if (line.outcome === "failed" || line.outcome === "policy") {
+				summary.needsLook += 1;
+				summary.look.push({ item, what: `${line.outcome}${typeof line.reason === "string" ? `: ${line.reason}` : ""}`, at: line.ts });
+			}
+		}
+	}
+	summary.look = summary.look.slice(-10).reverse();
+	summary.done = summary.done.slice(-10).reverse();
+	return summary;
+}
+
+const dollars = (micros) => `$${(micros / 1_000_000).toFixed(2)}`;
+
+/** The page the feed alone gives: numbers, what needs a look and what finished, true whatever the model said. */
+export function fallbackPage(summary, nowIso) {
+	const blocks = [
+		{ type: "numbers", items: [{ label: "Runs today", value: summary.runs }, { label: "Finished well", value: summary.completed }, { label: "Need a look", value: summary.needsLook + summary.parked, ...(summary.needsLook + summary.parked > 0 ? { tone: "attention" } : {}) }, { label: "Spent today", value: dollars(summary.spentMicros) }] },
+	];
+	if (summary.look.length > 0) blocks.push({ type: "table", title: "Needs a look", columns: ["Item", "What happened", "At"], rows: summary.look.map((r) => [r.item ?? "", r.what, { time: r.at }]) });
+	if (summary.done.length > 0) blocks.push({ type: "list", title: "Finished well today", items: summary.done.map((r) => r.item ?? r.at) });
+	if (summary.runs === 0 && summary.look.length === 0) blocks.push({ type: "text", text: "Nothing has run today yet." });
+	return { version: 1, updatedAt: nowIso, tone: summary.needsLook + summary.parked > 0 ? "attention" : "ok", summary: summary.needsLook + summary.parked > 0 ? `${summary.needsLook + summary.parked} need a look today.` : "All quiet today.", blocks };
+}
+
+/** A block within the page's caps, or null. Words are cut to their caps; anything else refuses the block. */
+function blockOf(b, questions) {
+	if (!plain(b) || !BLOCKS.has(b.type)) return null;
+	switch (b.type) {
+		case "numbers": {
+			if (!Array.isArray(b.items) || b.items.length === 0) return null;
+			const items = b.items.slice(0, CAPS.numbers).filter((i) => plain(i) && (typeof i.value === "number" || typeof i.value === "string")).map((i) => ({ label: short(i.label, CAPS.label), value: typeof i.value === "string" ? short(i.value, CAPS.cell) : i.value, ...(TONES.has(i.tone) ? { tone: i.tone } : {}) }));
+			return items.length > 0 ? { type: "numbers", items } : null;
+		}
+		case "table": {
+			if (!Array.isArray(b.columns) || !Array.isArray(b.rows) || b.columns.length === 0) return null;
+			const columns = b.columns.slice(0, CAPS.columns).map((c) => short(String(c), CAPS.label));
+			const cell = (c) => (plain(c) && typeof c.time === "string" ? { time: c.time } : plain(c) && typeof c.item === "string" ? { item: short(c.item, CAPS.cell) } : short(String(c ?? ""), CAPS.cell));
+			const rows = b.rows.slice(0, CAPS.rows).filter(Array.isArray).map((r) => r.slice(0, columns.length).map(cell));
+			return { type: "table", ...(b.title ? { title: short(b.title, CAPS.title) } : {}), columns, rows };
+		}
+		case "list": {
+			if (!Array.isArray(b.items)) return null;
+			return { type: "list", ...(b.title ? { title: short(b.title, CAPS.title) } : {}), items: b.items.slice(0, CAPS.list).map((i) => short(String(i), CAPS.cell * 2)) };
+		}
+		case "text":
+			return typeof b.text === "string" && b.text.trim() !== "" ? { type: "text", text: short(b.text, CAPS.text) } : null;
+		case "question": {
+			if (!questions || typeof b.key !== "string" || !/^[a-z0-9-]{1,48}$/.test(b.key) || typeof b.question !== "string") return null;
+			const cue = ["input", "decision", "owner-decision", "information"].includes(b.cue) ? b.cue : "decision";
+			if (b.options === "choice") {
+				const choices = Array.isArray(b.choices) ? b.choices.filter((c) => plain(c) && /^[a-z0-9-]{1,24}$/.test(c.key ?? "") && typeof c.label === "string").slice(0, 4).map((c) => ({ key: c.key, label: short(c.label, 40) })) : [];
+				if (choices.length < 2) return null;
+				return { type: "question", key: b.key, cue, options: "choice", question: short(b.question, 1000), choices };
+			}
+			return { type: "question", key: b.key, cue, options: b.options === "approve-decline" ? "approve-decline" : "free-text", question: short(b.question, 1000) };
+		}
+		default:
+			return null;
+	}
+}
+
+/** The page the model's answer gives (its first JSON object, fenced or bare), held to the page's caps, or null. */
+export function pageFromAnswer(text, { questions = false, nowIso }) {
+	if (typeof text !== "string") return null;
+	const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/.exec(text);
+	const candidate = fenced ? fenced[1] : text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+	let doc;
+	try {
+		doc = JSON.parse(candidate);
+	} catch {
+		return null;
+	}
+	if (!plain(doc) || !Array.isArray(doc.blocks)) return null;
+	const blocks = [];
+	let asked = 0;
+	for (const b of doc.blocks.slice(0, CAPS.blocks)) {
+		const kept = blockOf(b, questions && asked < CAPS.questions);
+		if (kept === null) continue;
+		if (kept.type === "question") asked += 1;
+		blocks.push(kept);
+	}
+	if (blocks.length === 0) return null;
+	const page = { version: 1, updatedAt: nowIso, ...(TONES.has(doc.tone) ? { tone: doc.tone } : {}), summary: short(doc.summary, CAPS.summary) || "Updated.", blocks };
+	return Buffer.byteLength(JSON.stringify(page)) <= DESK_PAGE_MAX_BYTES ? page : null;
+}
+
+/** One cycle's input for the model: what it may use, bounded, and the shape to answer in. */
+export function deskPrompt({ summary, lines, answers, questions }) {
+	const facts = lines.slice(-DESK_PROMPT_LINES_MAX).map((l) => JSON.stringify({ ts: l.ts, event: l.event, item: itemOf(l.target), outcome: l.outcome ?? null, reason: l.reason ?? null, costMicros: l.costMicros ?? null }));
+	return [
+		"Write this cycle's page from the facts below, as your instructions say.",
+		"Answer with one JSON object and nothing else: {\"tone\": \"ok|attention|failed|idle\", \"summary\": \"one sentence\", \"blocks\": [...]}",
+		`Block types: numbers {items:[{label,value,tone?}]}, table {title,columns,rows}, list {title,items}, text {text}${questions ? ", question {key,cue,options,question,choices?}" : ""}.`,
+		`Today so far: ${JSON.stringify({ runs: summary.runs, finishedWell: summary.completed, needALook: summary.needsLook, waiting: summary.parked, spent: dollars(summary.spentMicros) })}`,
+		`New feed lines (${facts.length}, oldest first):`,
+		...facts,
+		...(answers.length > 0 ? [`Answers a person gave since the last page: ${JSON.stringify(answers)}`] : []),
+		"Use only these facts and these answers. You see an item's number and its run's outcome, never what the item says.",
+	].join("\n");
+}
+
+/** Replace `/pages/page.json` whole: a temporary name, then a rename. */
+export function writePage(dir, page, { fs = nodeFs } = {}) {
+	const tmp = join(dir, `.page.${process.pid}.tmp`);
+	fs.writeFileSync(tmp, `${JSON.stringify(page)}\n`, { mode: 0o644 });
+	fs.renameSync(tmp, join(dir, "page.json"));
+}
+
+/** The production conversation: pi-durable over SQLite in `/state/desk`, on the runner's metered runtime. */
+export async function openPiDurable({ path, models, model, instructions }) {
+	const [{ AssistantEntry, Harness, createRegistry }, { openNodeSqliteStorage }, { BACKGROUND_CONTEXT }] = await Promise.all([import("@earendil-works/pi-durable"), import("@earendil-works/pi-durable/storage/sqlite/node"), import("@earendil-works/chord/context")]);
+	const ctx = BACKGROUND_CONTEXT;
+	const slash = model.indexOf("/");
+	// `attribution: null`: no app headers name pi to a provider, as the runner's own requests send none.
+	const harness = await Harness.open(await openNodeSqliteStorage(path), { models, registry: createRegistry(), identity: { attribution: null } }, ctx);
+	const root = await harness.root(ctx, { agent: { model: { provider: model.slice(0, slash), modelId: model.slice(slash + 1) }, instructions, maxTurns: DESK_MAX_TURNS } });
+	harness.resume();
+	return {
+		/** One turn: submitted under the cycle's id (a restart rejoins it), read, then the context starts afresh. */
+		async turn(content, requestId) {
+			const submission = await root.submit({ type: "input", content, requestId }, ctx);
+			const settled = await submission.wait(ctx);
+			let text = null;
+			if (settled.status === "done") {
+				// Read inside a commit, as pi-durable reads an entry back (`tx.entry`); measured on 1.8.0.
+				const entry = await root.commit((tx) => tx.entry(AssistantEntry, settled.answer), ctx);
+				const message = entry?.model?.[0];
+				text = Array.isArray(message?.content) ? message.content.filter((c) => c?.type === "text").map((c) => c.text).join("\n") : null;
+			}
+			await root.reset(undefined, ctx);
+			return { text, status: settled.status };
+		},
+		close: () => harness.close(ctx),
+	};
+}
+
+/**
+ * The `/desk` command as a pi extension factory. `meter` is the runner's process meter (`covers(runtime)`), checked before
+ * pi-durable opens: a desk whose runtime the meter does not cover exits 2, never a call outside the cap.
+ */
+export function createDeskCommand({ modelRuntime, meter, model, questions = false, beatPath = null, log = () => {}, fs = nodeFs, now = () => Date.now(), openDurable = openPiDurable, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), stopped = () => false, dirs = {} }) {
+	const { skillRoot = DESK_SKILL_ROOT, stateDir = DESK_STATE_DIR, feedDir = DESK_FEED_DIR, pagesDir = DESK_PAGES_DIR, inboxDir = DESK_INBOX_DIR } = dirs;
+	const factory = (pi) => {
+		pi.registerCommand(DESK_COMMAND, {
+			description: "A starter's desk: keeps a living page about its starter's runs (pi-dispatch).",
+			handler: async (args) => {
+				const { skill, everyMin } = parseDeskArgs(args);
+				assertMeteredRuntime(meter, modelRuntime);
+				// No session model: the keyless rest of a spent day. The page is the feed's numbers until the hold comes back.
+				const keyless = typeof model !== "string" || !model.includes("/");
+				const instructions = readDeskSkill(skill, { root: skillRoot, fs });
+				fs.mkdirSync(stateDir, { recursive: true });
+				const statePath = join(stateDir, "desk.json");
+				let state = { cycle: 0, cursor: null, seen: [] };
+				try {
+					const read = JSON.parse(fs.readFileSync(statePath, "utf8"));
+					if (plain(read) && Number.isSafeInteger(read.cycle)) state = { cycle: read.cycle, cursor: read.cursor ?? null, seen: Array.isArray(read.seen) ? read.seen : [] };
+				} catch {
+					// a first start, or a state that does not read: begin again
+				}
+				const beat = () => {
+					if (beatPath === null) return;
+					try {
+						fs.writeFileSync(beatPath, `${DESK_COMMAND} ${new Date(now()).toISOString()}\n`);
+					} catch (error) {
+						log("desk_beat_failed", { code: typeof error?.code === "string" ? error.code : "error" });
+					}
+				};
+				beat();
+				const beating = setInterval(beat, DESK_BEAT_MS);
+				beating.unref?.();
+				const durable = keyless ? null : await openDurable({ path: join(stateDir, "durable.sqlite"), models: modelRuntime, model, instructions });
+				log("desk_ready", { skill, everyMin, model: keyless ? null : model });
+				try {
+					while (!stopped()) {
+						const feed = readFeedSince(feedDir, state.cursor, { fs });
+						const inbox = readInboxAnswers(inboxDir, state.seen, { fs });
+						const summary = summarizeFeed(feed.lines, now());
+						const nowIso = new Date(now()).toISOString();
+						let page = null;
+						if (durable !== null) try {
+							const { text, status } = await durable.turn(deskPrompt({ summary, lines: feed.lines, answers: inbox.answers, questions }), `cycle-${state.cycle}`);
+							page = pageFromAnswer(text, { questions, nowIso });
+							if (page === null) log("desk_page_fallback", { status });
+						} catch (error) {
+							log("desk_turn_failed", { code: typeof error?.code === "string" ? error.code : "error" });
+						}
+						if (stopped()) break;
+						try {
+							writePage(pagesDir, page ?? fallbackPage(summary, nowIso), { fs });
+						} catch (error) {
+							log("desk_page_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+						}
+						state = { cycle: state.cycle + 1, cursor: feed.cursor, seen: inbox.seen };
+						try {
+							fs.writeFileSync(statePath, `${JSON.stringify(state)}\n`, { mode: 0o600 });
+						} catch (error) {
+							log("desk_state_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+						}
+						// Every minutes, or sooner when an answer arrives: a person who answered sees the page move.
+						const until = now() + everyMin * 60_000;
+						while (!stopped() && now() < until) {
+							await wait(Math.min(DESK_POLL_MS, Math.max(0, until - now())));
+							if (readInboxAnswers(inboxDir, state.seen, { fs }).answers.length > 0) break;
+						}
+					}
+				} finally {
+					clearInterval(beating);
+					await durable?.close?.();
+					log("desk_ended", { cycles: state.cycle });
+				}
+			},
+		});
+	};
+	return { factories: [{ name: DESK_COMMAND, factory }] };
+}
+
+/** A desk reaches its model only through the runner's meter: the runtime it hands pi-durable must be the one it covers. */
+export function assertMeteredRuntime(meter, runtime) {
+	if (typeof meter?.covers !== "function" || meter.covers(runtime) !== true) throw configError("a desk's model calls go through the runner's meter, and this runtime is not one it covers", "desk-unmetered");
+}

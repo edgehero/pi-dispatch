@@ -419,12 +419,13 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		// Issue #1191: the fleet chat's entry needs the image that hosts its built-in command, `fleetChat`.
 		// Issue #1218: a model side whose provider this host binds to a subscription (`subscribed`, the worker's own judgment
 		// at the start) needs the runner that reads its lease, renews it and bounds its calls by the allowance.
-		alsoFor: (job) => [...(job?.resident?.forge ? ["credentialRefresh"] : []), ...(job?.resident?.forge && job.resident.secretFiles && Object.keys(job.resident.secretFiles).length > 0 ? ["secretFiles"] : []), ...(job?.resident?.console === true ? ["fleetChat"] : []), ...(job?.resident?.subscribed === true ? ["residentSubscription", "subscriptionLease", "credentialRefresh"] : [])],
+		// Issue #1193: a starter's desk (`/desk <skill>`) needs the runner that hosts that built-in command, `desk`.
+		alsoFor: (job) => [...(typeof job?.resident?.command === "string" && job.resident.command.startsWith("/desk ") ? ["desk"] : []), ...(job?.resident?.forge ? ["credentialRefresh"] : []), ...(job?.resident?.forge && job.resident.secretFiles && Object.keys(job.resident.secretFiles).length > 0 ? ["secretFiles"] : []), ...(job?.resident?.console === true ? ["fleetChat"] : []), ...(job?.resident?.subscribed === true ? ["residentSubscription", "subscriptionLease", "credentialRefresh"] : [])],
 		needed: (job) => job?.resident !== undefined,
 		result: "residentUnsupported",
 		reason: "image-capability",
 		event: "refused_image_resident_unsupported",
-		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), \`fleetChat\` for the fleet chat, and \`residentSubscription\` with \`subscriptionLease\` and \`credentialRefresh\` for one on a subscription (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), \`fleetChat\` for the fleet chat, \`desk\` for a starter's desk, and \`residentSubscription\` with \`subscriptionLease\` and \`credentialRefresh\` for one on a subscription (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 
