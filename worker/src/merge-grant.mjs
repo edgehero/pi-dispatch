@@ -25,6 +25,8 @@ import { parseUsdMicros } from "./money.mjs";
 /** The run types a grant may cover. Comment and pull_request runs never qualify: their text is a stranger's or a human's branch. */
 export const GRANT_RUN_TYPES = Object.freeze(["cron", "label", "issue"]);
 export const GRANT_MODES = Object.freeze(["shadow", "merge"]);
+/** The forges a grant is built for (issue #1231): each has its gate adapter and its one merging file. */
+export const GRANT_FORGES = Object.freeze(["github", "forgejo"]);
 export const GRANT_METHODS = Object.freeze(["merge", "squash", "rebase"]);
 export const GRANT_LIMITS = Object.freeze({ paths: 32, pathLength: 200, maxFiles: 200, maxLines: 5000, checksWaitMin: 5, checksWaitMax: 720, checksWaitDefault: 120 });
 const GRANT_KEYS = Object.freeze(["mode", "from", "paths", "maxFiles", "maxLines", "allowManifests", "review", "method", "checksWaitMinutes"]);
@@ -43,7 +45,7 @@ export function validateMergeGrant(run, onType) {
 	for (const key of Object.keys(grant)) {
 		if (!GRANT_KEYS.includes(key)) throw new Error(`run.mergeGrant.${key} is not a field (known: ${GRANT_KEYS.join(", ")})`);
 	}
-	if (run.kind !== "github") throw new Error("run.mergeGrant is built for GitHub only (run.kind github)");
+	if (!GRANT_FORGES.includes(run.kind)) throw new Error(`run.mergeGrant is built for GitHub and Forgejo only (run.kind ${GRANT_FORGES.join(" or ")})`);
 	if (!GRANT_RUN_TYPES.includes(onType)) throw new Error(`run.mergeGrant is accepted only on a ${GRANT_RUN_TYPES.join(", ")} trigger: comment and pull_request runs never qualify`);
 	if (onType === "cron" && typeof run.repository !== "string") throw new Error("run.mergeGrant on a cron trigger needs a cron run on a repository (run.repository)");
 	if (run.mayMerge !== undefined) throw new Error("run.mergeGrant and run.mayMerge are never on one trigger: under a grant the job never merges, and the worker's gate decides");

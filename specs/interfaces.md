@@ -5898,14 +5898,14 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 
 ## INT-TRIGGERS-FILE-CONTRACT
 
-**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub cron run on a repository, label or issue
-entry may hold `run.mergeGrant` (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
+**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub or Forgejo (#1231) cron run on a
+repository, label or issue entry may hold `run.mergeGrant` (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
 `merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
 (boolean), `method` (`merge`, `squash` or `rebase`), `checksWaitMinutes` (5 to 720, 120 when absent) and `review`
 (`{ flow, maxCostUsd? }`: a skill name, and a cap above 0 and never above `run.maxCostUsd`), and any other key is
 refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
-`run.command` or `run.replicas`, and on another forge. No version row: an older loader drops the key, and a dropped
+`run.command` or `run.replicas`, and on any other forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
 - **Starters (AMENDED 2026-12-05, #1193)**: version 17 also for a resident entry with `starter`. A trigger's own
   `starter` tag needs no version: every loader ignores a trigger's keys but `on` and `run`, so it changes nothing that runs.
@@ -7990,7 +7990,28 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 ## INT-MERGE-GATE-STATE
 
 - **Status**: **LANDED** (2026-12-05, issue #834), shadow mode (`worker/src/merge-gate.mjs`, `worker/src/merge-gate-store.mjs`,
-  `worker/src/merge-gate-reads.mjs`). The grant is `INT-TRIGGERS-FILE-CONTRACT`'s `run.mergeGrant`.
+  `worker/src/merge-gate-reads.mjs`). The grant is `INT-TRIGGERS-FILE-CONTRACT`'s `run.mergeGrant`. Forgejo since issue
+  #1231 (`worker/src/merge-gate-forgejo-reads.mjs`): the subject's `kind` is `github` or `forgejo`.
+- **Forgejo's fields** (issue #1231, measured on Forgejo 14.0.5): the run's pull request from `GET
+  /repos/{o}/{r}/pulls?state=open&limit=50&page=<n>` (read to an empty page, at most 10; more with none found is not
+  known), filtered on
+  `head.ref` and `head.repo.full_name`; never `GET /pulls/{base}/{head}`, which answers an older merged pull request of
+  the same branch. A branch's tip is `commit.id` of `GET /branches/{b}` (each segment escaped). The merge base is the
+  pull request's `merge_base`, read only while `head.sha` is the judged head and while `total_commits` of `GET
+  /compare/{default}...{head}` equals that of `GET /compare/{merge_base}...{head}` (Forgejo recomputes the stored base
+  after a push, in the background). A commit's checks are `statuses[].status` and `.context` of `GET
+  /commits/{sha}/status?limit=50&page=<n>`, read to an empty page (at most 10, more is unreadable). Every list is paged at
+  the instance's maximum (50 by default, whatever `limit` asks), and the combined status's `total_count` counts the page
+  alone; the whole is in the `X-Total-Count` header. The branch object gives
+  `protected`, `required_approvals`, `enable_status_check` and `status_check_contexts` to any reader, and
+  `effective_branch_protection_name` to an admin only; `GET /branch_protections/{name}` (admin) gives
+  `dismiss_stale_approvals` and `ignore_stale_approvals`. An issue author's permission is `GET
+  /collaborators/{login}/permission` (admin), `owner`, `admin` or `write` counting as write. The merging file's answers:
+  approval `POST /pulls/{i}/reviews` `{ event: "APPROVED", commit_id, body }` (an author's own is 422); merge `POST
+  /pulls/{i}/merge` `{ Do, head_commit_id }`, 200 with an empty body, 405 for a failed check or too few approvals, 409
+  `head out of date`, 405 `Please try again later` while mergeability is being checked; dismissal `POST
+  /pulls/{i}/reviews/{id}/dismissals` `{ message }`. The merge identity's token needs `write:repository` (every read and
+  write above) and `read:user` (`GET /user`).
 - **The step job**: `{ kind: "merge-gate", mergeGate: { step, subject }, dataVersion: 17 }` on the shared queue, id
   `merge-gate-<32 hex of sha256(run id)>-<step>`, `step` `check-<n>`, `check-review`, `check-deadline` or
   `agreement-0`/`agreement-1`, two attempts. `check-review` (queued by the review that stored its verdict) and
@@ -18634,6 +18655,8 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, Forgejo, the grant) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, "A merge grant": a Forgejo entry may hold `run.mergeGrant` too. |
+| 2026-12-05 (#1231, Forgejo) | **`INT-MERGE-GATE-STATE` AMENDED**: a subject's `kind` may be `forgejo`, and NEW bullet "Forgejo's fields", each measured on Forgejo 14.0.5. |
 | 2026-12-05 (#1245) | **`INT-FLEET-CHAT-CHANNEL` AMENDED**, "The runner's inputs": in a resident on a ChatGPT or Claude subscription the harness's auth environment leaves out the subscribed providers' variables, its `models.json` providers come as registrations, a store answers pi's key check with a stand-in, and a Claude adapter's approved transport is copied into its runtimes. Found on a real worker, where every turn failed `auth-adapter-conflicting`. |
 | 2026-12-05 (#1228) | **`INT-MERGE-GATE-STATE` AMENDED**: `merge-gate:stop`, the subject's `pin`, `facts.pin`, `facts.stop` `unknown`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the merge stop's two write rows. |
 | 2026-12-05 (#1226's read) | **`INT-STARTER-LEDGER` AMENDED**: the whole record while applying, `body` its own slice, `projectId`, and a shared project and its cap kept while another starter uses them. **`INT-STARTER-FORMAT` AMENDED**: no `run.github`. **`INT-DISPATCHER-STATE` AMENDED**: an open workflow's record is kept until it ends, its `attempt`, and an open set pruned of records that are gone. |

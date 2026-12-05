@@ -41,19 +41,20 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 	const steps = [];
 	const minted = [];
 	const materialized = [];
+	const remotes = [];
 	const runtime = makeMergeReview({
 		triggersPath, now: () => 7,
 		// The first write wins, as the store's SET NX does.
 		store: { setReview: async (r) => (reviews.push(r), reviews.length === 1 && settled === null), reviewOf: async () => settled },
 		stopped: typeof stopped === "function" ? stopped : () => stopped,
 		enqueueStep: async (step, subject) => steps.push({ step, subject }),
-		mint: async (repo) => (minted.push(repo), "tok"),
+		mint: async (repo, kind) => (minted.push(kind === "github" ? repo : `${kind}:${repo}`), "tok"),
 		// A local remote needs the file transport, which the host clone's env turns off; this test's git turns it on.
 		git: (cwd, args, opts) => defaultHostGit(cwd, args.includes("fetch") ? ["-c", "protocol.file.allow=always", ...args] : args, opts),
-		remoteUrlFor: () => remote,
+		remoteUrlFor: (repo, kind) => (remotes.push(kind), remote),
 		materialize: async (args) => (materialized.push(args), { written: ["pi/skills/review/SKILL.md"] }),
 	});
-	return { runtime, reviews, steps, minted, materialized };
+	return { runtime, reviews, steps, minted, materialized, remotes };
 }
 
 const reference = (head, base) => ({ subject: { ...gateSubjectOf(job, record), head }, head, base, pullRequest: 5 });
@@ -110,7 +111,12 @@ test("prepare fetches the head and the base, checks the head out, takes .pi from
 	assert.equal(readFileSync(join(prepared.workspace, "docs/a.md"), "utf8"), "one\ntwo\n", "the workspace is the head");
 	assert.equal(execFileSync("git", ["-C", prepared.workspace, "diff", "--stat", base, "HEAD"], { encoding: "utf8" }).includes("docs/a.md"), true, "the base is there for the diff");
 	assert.deepEqual(h.minted, ["acme/web"]);
+	assert.deepEqual(h.remotes, ["github"]);
 	assert.equal(h.materialized[0].sha, base, "the review's instructions are the base's, never the change's");
+	// Issue #1231: a Forgejo run's review mints with Forgejo's auth and fetches from Forgejo's clone URL.
+	const f = harness({ remote: dir });
+	await f.runtime.prepare({ kind: "local", purpose: "merge-review", flow: "review", mergeReview: { ...ref, subject: { ...ref.subject, kind: "forgejo" } } }, { jobDir: tempDir("pi-merge-review-job-") });
+	assert.deepEqual([f.minted, f.remotes], [["forgejo:acme/web"], ["forgejo"]]);
 	assert.deepEqual(JSON.parse(readFileSync(join(jobDir, "merge-review.json"), "utf8")), { version: 1, head });
 	assert.match(readFileSync(join(jobDir, "prompt.md"), "utf8"), new RegExp(`git diff ${base} HEAD`));
 	assert.match(readFileSync(join(jobDir, "prompt.md"), "utf8"), /^Use the "review" skill for this task\./);

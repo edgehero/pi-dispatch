@@ -914,10 +914,11 @@ passing, on the record — issue #80.)
   against the current trigger before each container. It does not permit self-approval, direct pushes to a
   default or protected branch, changes to protection or repository settings, or bypassing checks or approvals.
   This entry keeps its permanent ID; the opt-in exception is the amendment of issue #908.
-  **Delegated merge exception (#834):** a person may grant one GitHub trigger `run.mergeGrant` in `merge` mode. For a
-  run of that trigger, and only when every condition of `REQ-DELEGATED-MERGE` holds for the pull request's exact head
-  commit, the worker approves that commit and asks the forge to merge it at that commit, with a merge identity (a
-  second GitHub App) that stays on the host. No job holds it, and the jobs' own App cannot approve. The branch's
+  **Delegated merge exception (#834):** a person may grant one GitHub or Forgejo (#1231) trigger `run.mergeGrant` in
+  `merge` mode. For a run of that trigger, and only when every condition of `REQ-DELEGATED-MERGE` holds for the pull
+  request's exact head commit, the worker approves that commit and asks the forge to merge it at that commit, with a
+  merge identity that stays on the host: a second GitHub App, or on Forgejo a second account's token
+  (`FORGEJO_MERGE_TOKEN`). No job holds it, and the jobs' own identity cannot approve. The branch's
   protection still decides, and must require an approving review, stale approvals dismissed and its checks. Anything
   unknown leaves the pull request for a person, with the reason named. No model decides that a merge happens: a second
   agent's review is at most one condition among the others. With no grant, or a grant in `shadow` mode, nothing
@@ -938,9 +939,10 @@ passing, on the record — issue #80.)
   name).
 - **Traces to**: `REQ-JOB-STATUS-COMMENTS`, `REQ-TRIGGER-MERGE-POLICY`, `DES-TRIGGER-MERGE-POLICY`, `REQ-DELEGATED-MERGE`,
   `DES-DELEGATED-MERGE`
-- **Acceptance**: No harness code path outside the delegated merge gate's one file, `worker/src/merge-gate-github.mjs`,
-  calls a merge or approval API; the `no automatic merge` scan exempts that file by its path and nothing else, and
-  only `worker/src/start.mjs` imports it. No job holds the merge identity: its key is a worker-only secret, refused as
+- **Acceptance**: No harness code path outside the delegated merge gate's one file per forge,
+  `worker/src/merge-gate-github.mjs` and `worker/src/merge-gate-forgejo.mjs`, calls a merge or approval API; the `no
+  automatic merge` scan exempts those files by their paths and nothing else, and only `worker/src/start.mjs` imports
+  them. No job holds a merge identity: its key or token is a worker-only secret, refused as
   a forwarded variable, a trigger's secret and a resident's environment. Given a trigger with no grant, a job's pull
   request is never merged by the harness; given a grant, a change touching one file off its paths or on the floor is
   left for a person, with the reason on its record. Otherwise no harness code path calls a merge API: not GitHub's `PUT /pulls/{n}/merge`, GitLab's
@@ -1864,6 +1866,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, Forgejo) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a Forgejo trigger may hold a grant too, with Forgejo's host-only merge identity (`FORGEJO_MERGE_TOKEN`); its Acceptance names one exempt file per forge, `worker/src/merge-gate-forgejo.mjs` beside GitHub's. **`CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked**: Forgejo's merge token is the worker's, never a container's. |
 | 2026-12-05 (#789) | **UNCHANGED, checked** for workflow dispatchers: `CONST-ISOLATION-CONTAINER-PER-JOB` (each step is its own fresh container; the host, not a container, waits between steps), `CONST-BUDGET-BEFORE-TOKENS` (a step's cap is held against its workflow's bound before every reserve, and an unproven step keeps its whole cap spent), `CONST-ISSUE-TEXT-IS-DATA` (events and checkpoints are fenced below the task as data, and an event reaches a step only as its bounded projection), `CONST-RETRY-INFRA-ONLY` (a step runs one attempt and a lost one is never replayed). |
 | 2026-12-05 (#1193, the desk) | **`CONST-PI-VERSION-PINNED` AMENDED**: pi-durable and chord pinned with pi; pi-images left to pi-durable's own pin. **Code evidence**: image/runner/package.json; package.json overrides; .github/scripts/pi-pin-check.mjs -> PI_OWN_VERSIONED; .github/scripts/pi-bump.mjs -> PI_PIN_SITES, lockedPiNames. |
 | 2026-12-05 (#1219) | **`CONST-ISOLATION-CONTAINER-PER-JOB` AMENDED**, the resident's terms and its Acceptance clause: from its own network the proxy also admits a CONNECT to a declared model endpoint one of its listed models dials, which its grant lists by id, the way a job reaches a local model server; nothing else widens. **`CONST-EGRESS-POLICY-IN-THE-ARGV` AMENDED**, its 2026-11-29 Acceptance passage, to match. The rule is still data in the resident's grant and static lines in the rendered include. **Code evidence**: worker/src/private-endpoints.mjs -> renderPrivateInclude; worker/src/resident-egress.mjs. |

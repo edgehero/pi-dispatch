@@ -258,10 +258,11 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
   line that has not moved: **webhook issue, PR and comment text is data** — it goes in the user prompt,
   never the system prompt, whatever a repository's files say.
 - **The harness merges only under a merge grant.** No harness code path calls a merge or approval API except
-  one named file, and grep is the test. The exception (issue #834) is a person's
+  one named file per forge, and grep is the test. The exception (issue #834) is a person's
   [merge grant](docs/merge-grant.md) in `merge` mode: when every condition of the grant holds for a pull request's
-  exact head commit, the worker approves and merges it with a merge identity, a second GitHub App the worker alone
-  holds. No job holds that identity, the jobs' own App cannot approve, and the branch's protection still decides.
+  exact head commit, the worker approves and merges it with a merge identity the worker alone holds: a second GitHub
+  App, or on Forgejo a second account's token (issue #1231). No job holds that identity, the jobs' own identity cannot
+  approve, and the branch's protection still decides.
   Jobs are instructed never to merge by default. A reviewed forge-flow trigger can explicitly set
   [`run.mayMerge: true`](docs/triggers.md#allowing-a-job-to-land-its-change) to permit its agent to land its own
   change, or request landing once the forge's requirements pass. The operator then owns the choice of
@@ -337,8 +338,10 @@ A merge grant lets the worker merge a trigger's pull requests under conditions i
 commit (see [merge grants](docs/merge-grant.md)). What it narrows: only work a person granted, started by a schedule
 or by an issue whose author can write, in files a person listed, never in what later jobs load, CI or review rules,
 and never on a branch that does not require an approving review, stale approvals dismissed and its checks. What it
-holds: the merge identity's key, `MERGE_APP_PRIVATE_KEY(_PATH)`, read by the worker alone and refused as a forwarded
-variable, a trigger's secret and a resident's environment. What it does not defend:
+holds: the merge identity's key, `MERGE_APP_PRIVATE_KEY(_PATH)`, and on Forgejo its token, `FORGEJO_MERGE_TOKEN`, read
+by the worker alone and refused as a forwarded variable, a trigger's secret and a resident's environment. Forgejo's is
+an admin of each repository whose grants merge, a broader account than GitHub's merge App: keep its token as you would
+an admin's. What it does not defend:
 
 - **A job reads more than its task:** repository files, and the addresses you allow. A cron job can still meet injected
   text. The paths limit where an injected change can land, not whether a job meets injected text.

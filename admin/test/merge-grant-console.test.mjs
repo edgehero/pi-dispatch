@@ -77,13 +77,13 @@ test("a tool never changes a trigger that holds a merge grant, whatever field it
 test("merge mode on the console: the merged outcome, the identity and the merge rows, and every new reason has its words (issue #834)", async () => {
 	for (const reason of ["merge-identity-missing", "branch-not-ready", "merge-refused"]) assert.ok(MERGE_GATE_REASONS.includes(reason) && MERGE_GATE_REASON_WORDS[reason], reason);
 	const shadowRows = mergeGateRows({ facts: { grant: "held", stop: "clear" } });
-	assert.equal(shadowRows.some(([label]) => label === "The merge identity" || label === "GitHub merged it"), false, "a shadow decision shows no merge rows");
+	assert.equal(shadowRows.some(([label]) => label === "The merge identity" || label === "The forge merged it"), false, "a shadow decision shows no merge rows");
 	const rows = mergeGateRows({ outcome: "merged", facts: { grant: "held", identity: "held", merge: "merged", stop: "clear" } });
 	assert.deepEqual(rows.find(([label]) => label === "The merge identity"), ["The merge identity", MERGE_GATE_FACT_WORDS.identity.held, true]);
-	assert.deepEqual(rows.find(([label]) => label === "GitHub merged it"), ["GitHub merged it", "Merged at the judged commit", true]);
+	assert.deepEqual(rows.find(([label]) => label === "The forge merged it"), ["The forge merged it", "Merged at the judged commit", true]);
 	const refused = mergeGateRows({ outcome: "left", reason: "merge-refused", facts: { identity: "missing", merge: "merge-refused" } });
 	assert.equal(refused.find(([label]) => label === "The merge identity")[2], false);
-	assert.equal(refused.find(([label]) => label === "GitHub merged it")[1], "Refused by GitHub");
+	assert.equal(refused.find(([label]) => label === "The forge merged it")[1], "Refused by the forge");
 	const { runMergeGate } = await import("../src/console/panels/run.mjs");
 	const text = String(runMergeGate({ data: { mergeGate: { outcome: "merged", reason: null, head: "a".repeat(40), pullRequest: 5, at: 1, facts: { identity: "held", merge: "merged" } } } }));
 	assert.match(text, /Merged by the gate, with the merge identity/);
@@ -95,7 +95,7 @@ test("merge mode on the console: what became of an approval, a merge being read 
 	const row = (facts, label) => mergeGateRows({ facts }).find(([l]) => l === label);
 	assert.deepEqual(row({ approval: "standing", merge: "merge-refused" }, "The merge identity's approval"), ["The merge identity's approval", "Its approval is still standing: dismiss it by hand", false]);
 	assert.equal(row({ approval: "dismissed", merge: "merge-refused" }, "The merge identity's approval")[2], true);
-	assert.equal(row({ merge: "attempted" }, "GitHub merged it")[1], "Asked of GitHub; the gate reads its answer");
+	assert.equal(row({ merge: "attempted" }, "The forge merged it")[1], "Asked of the forge; the gate reads its answer");
 	assert.equal(MERGE_GATE_FACT_WORDS.branch["code-owners"], "Requires a code owner's review, which the merge identity cannot give");
 });
 

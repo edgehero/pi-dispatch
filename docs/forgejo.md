@@ -275,6 +275,12 @@ listing that, under replicas, contains your siblings' pull requests on branches 
 The replica prompt says so and tells the agent to match the `-r<i>` suffix exactly, but it is worth knowing
 that this step is a request rather than a filter here.
 
+## Letting the worker merge some work
+
+A [merge grant](merge-grant.md) works on a Forgejo cron, label or issue trigger (issue #1231). In merge mode it needs a
+second account's token, `FORGEJO_MERGE_TOKEN`, an admin of each repository whose grants merge: see
+[merge-grant.md, On Forgejo](merge-grant.md#on-forgejo). `FORGEJO_TOKEN`'s account stays a write collaborator.
+
 ## What is not supported
 
 - **Gogs.** Same header family, different and less-maintained project.

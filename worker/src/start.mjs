@@ -156,8 +156,11 @@ import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
 import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
 import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
+import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gate-forgejo.mjs";
+import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
+import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
-import { githubGateAdapter } from "./merge-gate-forges.mjs";
+import { forgejoGateAdapter, githubGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -2289,6 +2292,8 @@ export async function startWorker(
 	let mergeReview = null;
 	// Issue #834: the merge identity's auth, made at the first merge-mode look that needs it.
 	let mergeAuth = null;
+	// Issue #1231: Forgejo's merge identity's own account id, read once it answers (null until then).
+	let forgejoMergeSelf = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2474,11 +2479,13 @@ export async function startWorker(
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		enqueueStep: (step, subject) => enqueueMergeGateJob(runtimeQueue, step, subject, { jobId: mergeGateJobId(subject.runId, step) }),
-		mint: async (repo) => {
-			const auth = await ensureAuth("github");
-			if (!auth) throw new InfraRetry("github auth is unavailable for the merge review", { reason: "container-never-started" });
-			return auth.mintToken({ kind: "github", repo, permissions: { contents: "read", metadata: "read" } });
+		// Issue #1231: the subject's forge. Forgejo has no narrower token than the jobs' own, which stays on the host.
+		mint: async (repo, kind = "github") => {
+			const auth = await ensureAuth(kind);
+			if (!auth) throw new InfraRetry(`${kind} auth is unavailable for the merge review`, { reason: "container-never-started" });
+			return kind === "github" ? auth.mintToken({ kind, repo, permissions: { contents: "read", metadata: "read" } }) : auth.mintToken({ kind, repo });
 		},
+		remoteUrlFor: (repo, kind = "github") => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : `https://github.com/${repo}.git`),
 		now, log,
 	});
 	mergeGate = makeMergeGate({
@@ -2515,6 +2522,32 @@ export async function startWorker(
 					return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request };
 				},
 				merge: mergeGrantedPullRequest,
+			}),
+			// Forgejo's (issue #1231): the jobs' token for the reads, and the merge identity, FORGEJO_MERGE_TOKEN, a second
+			// account that is an admin of the repository: only an admin reads an issue author's permission and the rule that
+			// protects a branch, and only it approves. It is refused while its account cannot be read or is the jobs' own.
+			...(config.forgejo && {
+				forgejo: forgejoGateAdapter({
+					reads: async (repo) => {
+						const auth = await ensureAuth("forgejo");
+						if (!auth) throw new InfraRetry("forgejo auth is unavailable for the merge gate");
+						const token = await auth.mintToken({ kind: "forgejo", repo });
+						return { request: makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token }), token };
+					},
+					selfId: () => forges.forgejo?.auth?.selfId ?? null,
+					admin: async () => {
+						if (config.forgejoMergeIdentity === null) return null;
+						const request = forgejoMergeRequest({ apiUrl: config.forgejo.apiUrl, token: config.forgejoMergeIdentity.token });
+						if (forgejoMergeSelf === null) {
+							try { const user = await request("GET", "/user"); if (Number.isSafeInteger(user?.id)) forgejoMergeSelf = user.id; }
+							catch (error) { log("merge_identity_unread", { forge: "forgejo", status: error?.status ?? null }); }
+						}
+						if (forgejoMergeSelf === null || forgejoMergeSelf === (forges.forgejo?.auth?.selfId ?? null)) return null;
+						return { request };
+					},
+					merge: mergeGrantedForgejoPullRequest,
+					remoteUrl: (repo) => forgejoRemoteUrl(config.forgejo.apiUrl, repo),
+				}),
 			}),
 		},
 		now, log,
