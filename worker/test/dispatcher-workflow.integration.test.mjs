@@ -221,6 +221,25 @@ test("issue #789: the whole-workflow bounds hold: its dollars, its steps and its
 	assert.equal((await e.store.read("release-watch", held)).phase, "starting", "a queued step waits; its workflow is unchanged");
 	e.paused.delete("release-watch");
 	await controlWorkflow(e.store, { dispatcher, wfId: held, action: "cancel", now: e.at });
+	// A step that failed before its container (#1219's lab: the hold given back, the workflow handed back as woken) and
+	// whose job failed: a step job runs once, so it stops for a person; a woken one whose job is missing is queued again.
+	await controlWorkflow(e.store, { dispatcher, wfId: lost, action: "cancel", now: e.at }).catch(() => {});
+	await e.runtime.admitEvents({ doc, rule: ruleOf(doc, "deploys"), findingId: "f-b5", finding: finding("deploys") });
+	const stranded = workflowIdOf("release-watch", "f-b5");
+	const failedPick = await e.runtime.resolve({ workflowStep: { dispatcherId: "release-watch", wfId: stranded, step: 1 } });
+	await e.runtime.hold(failedPick.data);
+	const jobDir = join(e.file.dir, "job-stranded");
+	mkdirSync(jobDir, { recursive: true });
+	await e.runtime.collect({ job: failedPick.data, prepared: prepareWorkflowStep(failedPick.data, { jobDir }), completed: false, usage: null, containerRan: false, exitFields: null });
+	assert.deepEqual([(await e.store.read("release-watch", stranded)).phase, (await e.store.read("release-watch", stranded)).heldMicros], ["woken", 0], "no container: its hold given back, handed back for another try");
+	assert.deepEqual(await e.runtime.reconcile({ jobState: async () => "failed", graceMs: 60_000 }), { reconciled: 0 }, "within its grace it is left alone");
+	e.tick(2 * 60_000);
+	const queuedBefore = e.queued.length;
+	assert.deepEqual(await e.runtime.reconcile({ jobState: async () => "missing", graceMs: 60_000 }), { reconciled: 1 });
+	assert.deepEqual(e.queued.slice(queuedBefore), [{ dispatcherId: "release-watch", wfId: stranded, step: 1 }], "a missing job is queued again");
+	assert.deepEqual(await e.runtime.reconcile({ jobState: async () => "failed", graceMs: 60_000 }), { reconciled: 1 });
+	assert.deepEqual([(await e.store.read("release-watch", stranded)).phase, (await e.store.read("release-watch", stranded)).reason], ["review", "workflow-step-failed"], "a failed one stops for a person");
+	await controlWorkflow(e.store, { dispatcher, wfId: stranded, action: "cancel", now: e.at });
 	// Pause stops its wakes; resume wakes it at once.
 	await controlWorkflow(e.store, { dispatcher, wfId: lost, action: "cancel", now: e.at });
 	await e.runtime.admitEvents({ doc, rule: ruleOf(doc, "deploys"), findingId: "f-b4", finding: finding("deploys") });

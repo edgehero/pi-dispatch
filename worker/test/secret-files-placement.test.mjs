@@ -94,3 +94,14 @@ test("staging checks the exact sibling against mounted sources but allows the ow
 	const workspace = join(jobDir, "workspace"); fs.mkdirSync(workspace);
 	assert.equal(stageSecretFiles(jobDir, { KEY: "exact secret\n" }, { workspace }), `${jobDir}${SECRET_FILES_DIR_SUFFIX}`);
 });
+
+test("issue #1219 (found on a real worker): a dispatcher's decision and a workflow step, local jobs in a workspace the worker made inside their own job folder, pass; another attempt's folder does not", () => {
+	const { jobsDir } = fixture();
+	const jobDir = join(jobsDir, "job-new"); fs.mkdirSync(join(jobDir, "workspace"), { recursive: true });
+	const prepared = { jobDir, workspace: join(jobDir, "workspace") };
+	for (const job of [{ kind: "local", dispatcherDecision: { dispatcherId: "d", eventId: "e" } }, { kind: "local", workflowStep: { dispatcherId: "d", wfId: "a".repeat(32), step: 1 } }]) {
+		assert.equal(checkSecretFilesPlacement(job, { jobsDir, prepared }), null, JSON.stringify(job));
+	}
+	const other = join(jobsDir, "job-other", "workspace"); fs.mkdirSync(other, { recursive: true });
+	assert.deepEqual(checkSecretFilesPlacement({ kind: "local", folder: other }, { jobsDir, prepared: { jobDir, workspace: other } }), refusal, "a folder in another attempt's job folder is still refused");
+});

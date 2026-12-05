@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, test } from "node:test";
-import { CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
+import { stopsTheChat, CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
 
@@ -61,6 +61,48 @@ async function service({ fleetChat = RUNNING, reads = {}, execute = async () => 
   const chat = makeChatService({ redis: r, fleetChat, deps, skill: () => "# operate", execute: async (...args) => (executed.push(args), execute(...args)) });
   return { chat, executed, r };
 }
+
+test("issue #1219 (the lab): a pause names its target, and a pause that would stop the fleet chat itself is a proposal, never done alone", { skip }, async () => {
+  const entries = { "fleet-chat": { console: true, worker: "mini1" }, labeler: { worker: "mini2" } };
+  const { chat, executed } = await service({ extra: { residents: { block: () => ({ entries }), read: async () => ({ residents: [] }) } } });
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "is the fleet paused?" });
+  turns.push(t.turn);
+  const unwatch = chat.watch(t.turn);
+  // On the lab's local model, "is the fleet paused?" became dispatch_pause with no input, which paused the whole fleet.
+  assert.match((await chat.tool({ turn: t.turn, call: "c1", tool: "dispatch_pause", input: {} })).error, /fleet: true for the whole fleet, or queue/);
+  assert.match((await chat.tool({ turn: t.turn, call: "c2", tool: "dispatch_pause", input: { fleet: true, queue: "pi-jobs" } })).error, /not both/);
+  const whole = await chat.tool({ turn: t.turn, call: "c3", tool: "dispatch_pause", input: { fleet: true } });
+  assert.deepEqual([whole.value.kind, whole.value.action, whole.value.body], ["proposal", "fleet-pause", {}]);
+  assert.match(whole.value.why, /would also stop the fleet chat/);
+  for (const queue of ["pi-jobs", "pi-jobs@mini1"]) {
+    const own = await chat.tool({ turn: t.turn, call: `c-${queue}`, tool: "dispatch_pause", input: { queue } });
+    assert.deepEqual([own.value.kind, own.value.action], ["proposal", "queue-pause"], queue);
+  }
+  assert.equal((await chat.tool({ turn: t.turn, call: "c5", tool: "dispatch_resident_pause", input: { name: "fleet-chat" } })).value.kind, "proposal", "its own resident");
+  assert.equal(executed.length, 0);
+  // Another host's queue and another resident: still the chat's alone, as before.
+  assert.equal((await chat.tool({ turn: t.turn, call: "c6", tool: "dispatch_pause", input: { queue: "pi-jobs@mini2" } })).value.kind, "done");
+  assert.deepEqual(executed.at(-1).slice(0, 2), ["dispatch_pause", { queue: "pi-jobs@mini2" }]);
+  assert.equal((await chat.tool({ turn: t.turn, call: "c7", tool: "dispatch_resident_pause", input: { name: "labeler" } })).value.kind, "done");
+  // A resume of the whole fleet is a confirm, as before, and passes the console's tool no field it does not take.
+  const resume = await chat.tool({ turn: t.turn, call: "c8", tool: "dispatch_resume", input: { fleet: true } });
+  assert.deepEqual([resume.value.kind, resume.value.action, resume.value.body], ["proposal", "fleet-resume", {}]);
+  unwatch();
+});
+
+test("issue #1219: stopsTheChat, by action and target, and where the residents block cannot be read", () => {
+  const residents = (entries) => ({ block: () => ({ entries }) });
+  const chatOn = residents({ "fleet-chat": { console: true, worker: "mini1" } });
+  assert.equal(stopsTheChat({ action: "fleet-pause", body: {} }, chatOn), true);
+  assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini1" } }, chatOn), true);
+  assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini9" } }, chatOn), false);
+  assert.equal(stopsTheChat({ action: "resident-pause", body: { name: "fleet-chat" } }, chatOn), true);
+  assert.equal(stopsTheChat({ action: "cancel-active", body: {} }, chatOn), false);
+  assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini1" } }, residents({ other: { worker: "mini1" } })), false, "no fleet chat declared");
+  assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini9" } }, { block: () => ({ unreadable: true }) }), true, "not known: taken to reach it");
+  assert.equal(stopsTheChat({ action: "resident-pause", body: { name: "labeler" } }, { block: () => { throw new Error("x"); } }), false);
+});
 
 test("a person's message: turn and conversation made, chat:turn and chat:in written, the message kept; a key held back; nothing sent while the fleet chat does not run (#1191)", { skip }, async () => {
   const { chat, r } = await service();

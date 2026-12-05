@@ -145,7 +145,8 @@ What happens:
 
 A workflow stops for a person when a step fails, asks for review, leaves a wait it cannot prove or one outside your
 waits, or would pass its steps, wakes or dollars. A step that was running when its worker stopped stops it too, with its
-hold kept: it is never run twice. A change to the step, the waits or the inputs refuses the next step and the workflow
+hold kept: it is never run twice. Every five minutes the worker also looks for a workflow whose step has no job in line:
+one whose job failed before its container stops for a person, and one whose job is missing is queued again. A change to the step, the waits or the inputs refuses the next step and the workflow
 ends; raising a limit does not, so you can raise one and resume.
 
 On the dispatcher's page an operator can **Pause** a workflow (no wake starts a step), **Resume** it (it wakes at once,

@@ -22,7 +22,7 @@ function deployment({ roles = ROLES, triggers = [], projects = null, limits = nu
   fs.writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 17, ...(roles ? { modelRoles: roles } : {}), triggers }, null, 2)}\n`);
   if (projects) fs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 1, projects }, null, 2)}\n`);
   if (limits) fs.writeFileSync(paths.scopedLimitsPath, `${JSON.stringify({ version: 2, limits }, null, 2)}\n`);
-  const actions = (over = {}) => createStarterActions({ paths, now: () => T0, readHosts: async () => [{ name: "mini1", imageRepoDigests: [DIGEST] }], workerName: "mini1", ...over });
+  const actions = (over = {}) => createStarterActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [DIGEST] }] }), workerName: "mini1", ...over });
   return { dir, deploy, work, paths, actions, read: (p) => JSON.parse(fs.readFileSync(p, "utf8")) };
 }
 const confirm = async (a, op, body, ctx = PERSON) => {

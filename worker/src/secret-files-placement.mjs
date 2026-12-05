@@ -26,7 +26,11 @@ export function checkSecretFilesPlacement(job, { jobsDir, globalPiDir = null, fs
 	if (prepared !== null) {
 		workspace = prepared.workspace;
 		try {
-			if (job?.kind !== "local" && typeof workspace === "string" && typeof prepared.jobDir === "string"
+			// A workspace inside this attempt's own job folder is the worker's: a forge clone, or since issue #1219's lab the
+			// empty one a dispatcher's decision or a workflow step runs in (a local job's own folder can never be inside a
+			// fresh attempt's folder). Before, a local job's was checked against the whole jobs root and refused, so every
+			// decision and every step failed before its container on a real worker.
+			if (typeof workspace === "string" && typeof prepared.jobDir === "string"
 				&& insideDirectory(canonicalFuturePath(prepared.jobDir, { fs }), canonicalFuturePath(workspace, { fs }))) workspace = null;
 		} catch { return { unavailable: true }; }
 	}

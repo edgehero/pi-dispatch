@@ -31,6 +31,7 @@ import { scrubDeep } from "./chat-scrub.mjs";
 import { AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
 import { waitingKeys } from "./console/chat-parts.mjs";
 import { executeToolAction, toolActionRequest, TOOL_ACTIONS } from "./tool-actions.mjs";
+import { FLEET_QUEUE, hostQueueOf } from "./residents-view.mjs";
 
 export const CHAT_TEXT_MAX = 16 * 1024;
 export const CHAT_TURN_TTL_MS = 3_600_000;
@@ -163,8 +164,9 @@ export const CHAT_TOOLS = Object.freeze([
   { name: "dispatch_resident_restart", kind: "write", description: "Restart one running resident by its name: stopped and started again at once from its entry. Needs the person's confirm.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
   { name: "dispatch_trigger_fire", kind: "write", description: "Fire one cron trigger now, by its index in the triggers file.", input: { type: "object", properties: { index: { type: "integer", minimum: 0 } }, required: ["index"], additionalProperties: false } },
   { name: "dispatch_cancel", kind: "write", description: "Cancel one job by its id (jobId), running or waiting.", input: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"], additionalProperties: false } },
-  { name: "dispatch_pause", kind: "write", description: "Pause the fleet (no new jobs start), or one queue by name.", input: { type: "object", properties: { queue: { type: "string" } }, additionalProperties: false } },
-  { name: "dispatch_resume", kind: "write", description: "Resume the fleet, or one queue by name. Needs the person's confirm.", input: { type: "object", properties: { queue: { type: "string" } }, additionalProperties: false } },
+  // Issue #1219 (the lab): the whole fleet only when the call says so, `fleet: true`; an empty call pauses nothing.
+  { name: "dispatch_pause", kind: "write", description: "Pause the whole fleet (fleet: true): no new job starts anywhere and every resident stops, this chat among them, so the person confirms it. Or pause one queue by name (queue). Only when the person asks for a pause: to see whether something is paused, read dispatch_status.", input: { type: "object", properties: { fleet: { type: "boolean" }, queue: { type: "string" } }, additionalProperties: false } },
+  { name: "dispatch_resume", kind: "write", description: "Resume the whole fleet (fleet: true), or one queue by name (queue). Needs the person's confirm.", input: { type: "object", properties: { fleet: { type: "boolean" }, queue: { type: "string" } }, additionalProperties: false } },
   // Issue #1193: setting a deployment up, and its residents.
   { name: "dispatch_starters", kind: "read", description: "The starters this release ships (what each does, its day cap and typical day, its roles, where it works, its parts and desk) and those applied on this computer.", input: { type: "object", properties: {}, additionalProperties: false }, read: async (_input, d) => (typeof d.starters?.galleryView === "function" ? chatStartersOf(d.starters.galleryView()) : { unavailable: "this console reads no starters" }) },
   { name: "dispatch_models", kind: "read", description: "The models the person holds on this console's host (keys, ChatGPT or Claude sign-ins, local models), each starter role's suggested models in order, and the roles mapped now.", input: { type: "object", properties: {}, additionalProperties: false }, read: async (_input, d) => (typeof d.heldModels === "function" ? await d.heldModels() : { unavailable: "this console reads no models" }) },
@@ -382,8 +384,16 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
         return { ok: true, value: { outside: true, note: CHAT_OUTSIDE_NOTE, data: value } };
       }
       let request;
+      let params = input ?? {};
+      // Issue #1219: a pause or resume names its target. The console's tool takes no `fleet` field: its absence there is the fleet.
+      if (name === "dispatch_pause" || name === "dispatch_resume") {
+        const whole = params.fleet === true;
+        const queue = typeof params.queue === "string" && params.queue !== "" ? params.queue : null;
+        if (whole === (queue !== null)) return { ok: false, error: "name what to pause or resume: fleet: true for the whole fleet, or queue: <name> for one queue, not both" };
+        params = whole ? {} : { queue };
+      }
       try {
-        request = await toolActionRequest(name, input ?? {}, { fleet: deps.fleet });
+        request = await toolActionRequest(name, params, { fleet: deps.fleet });
       } catch (error) {
         return { ok: false, error: String(error?.message ?? error).slice(0, 300) };
       }
@@ -392,13 +402,14 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       if (rule.mode === "person") return { ok: true, value: { kind: "person-only", action: request.action, sentence: `${rule.reason ?? "Only a person may do this"}: describe it and let the person do it from the console.` } };
       const outside = Boolean(meta.outsideSince);
       const away = !watched.has(turn);
-      if (rule.mode !== "unattended" || outside || away) {
-        const why = outside ? "text from outside entered this conversation, so every write in it waits for the person's confirm" : rule.mode !== "unattended" ? "this action needs the person's confirm" : "the person's page no longer shows this answer, so the write waits for their confirm";
+      const stopsItself = stopsTheChat(request, deps.residents);
+      if (rule.mode !== "unattended" || outside || away || stopsItself) {
+        const why = outside ? "text from outside entered this conversation, so every write in it waits for the person's confirm" : stopsItself ? "this pause would also stop the fleet chat, which is answering you, so the person confirms it" : rule.mode !== "unattended" ? "this action needs the person's confirm" : "the person's page no longer shows this answer, so the write waits for their confirm";
         return { ok: true, value: { kind: "proposal", action: request.action, body: request.body, why } };
       }
       if (deps.readOnly?.()) return { ok: false, error: "this console takes no changes (read-only)" };
       try {
-        const result = await execute(name, input ?? {}, {}, { paths: deps.paths, env: deps.env, grantsEnv: deps.env, granted: true, actor: { name: "fleet-chat", role: "agent", session: null }, audit: deps.audit, fleet: deps.fleet, residents: deps.residents, ...(deps.pins ? { pins: deps.pins } : {}), ...(deps.lifecycleFeed ? { lifecycleFeed: deps.lifecycleFeed } : {}), asked: `fleet-chat:${conv}`, forPerson: person });
+        const result = await execute(name, params, {}, { paths: deps.paths, env: deps.env, grantsEnv: deps.env, granted: true, actor: { name: "fleet-chat", role: "agent", session: null }, audit: deps.audit, fleet: deps.fleet, residents: deps.residents, ...(deps.pins ? { pins: deps.pins } : {}), ...(deps.lifecycleFeed ? { lifecycleFeed: deps.lifecycleFeed } : {}), asked: `fleet-chat:${conv}`, forPerson: person });
         return { ok: true, value: { kind: "done", action: request.action, result } };
       } catch (error) {
         log("fleet_chat_tool_refused", { action: request.action });
@@ -414,6 +425,26 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
  */
 /** Issue #1218: a resident refusal that means the fleet chat's subscription sign-in needs signing in again. */
 export const CHAT_LOGIN_EXPIRED_REASONS = Object.freeze(["auth-reauth-required", "auth-refresh-uncertain", "auth-snapshot-too-short", "auth-binding-changed", "subscription-stale-binding"]);
+
+/**
+ * Issue #1219 (the lab): whether a write would stop the fleet chat itself, which is answering. A fleet pause stops every
+ * resident; a pause of the fleet's queue or of the chat's own worker's queue holds it too (`killSwitchOver`); and a pause
+ * of its own resident stops it. Such a write the chat proposes, never makes alone: done alone, it ends its own turn
+ * and leaves no chat to help undo it. Where the residents block cannot be read, a queue pause is taken to reach it.
+ */
+export function stopsTheChat(request, residents) {
+  if (request?.action === "fleet-pause") return true;
+  if (request?.action !== "queue-pause" && request?.action !== "resident-pause") return false;
+  let chat = null;
+  try {
+    const entries = residents?.block?.()?.entries ?? null;
+    const name = entries ? Object.keys(entries).find((n) => entries[n]?.console === true) ?? null : null;
+    chat = name === null ? (entries ? { none: true } : null) : { name, worker: entries[name].worker };
+  } catch { chat = null; }
+  if (chat?.none) return false;
+  if (request.action === "resident-pause") return chat !== null && request.body?.name === chat.name;
+  return chat === null || request.body?.queue === FLEET_QUEUE || request.body?.queue === hostQueueOf(chat.worker);
+}
 
 export async function fleetChatState({ residents, now = Date.now(), staleMs = 60_000 }) {
   const block = residents.block();

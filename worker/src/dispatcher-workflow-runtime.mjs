@@ -312,7 +312,14 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 		},
 
 		/** Worker start: a running workflow with no job stops for review (its hold kept); a woken one with no job is queued again. */
-		async reconcile({ jobState }) {
+		/**
+		 * A boot's and every few minutes' look at the open workflows whose step has no job in line (issue #1219's lab found
+		 * one left `woken` by a step that failed before its container): a running step whose job is gone stops for a
+		 * person with its hold kept; a starting or woken one whose job failed or finished stops for a person too (its hold
+		 * was given back; a step job runs once, so nothing else would run it), and one whose job is missing is queued again.
+		 * A workflow written within `graceMs` is left alone: its enqueue may be on its way.
+		 */
+		async reconcile({ jobState, graceMs = 0 }) {
 			let doc;
 			try {
 				doc = document();
@@ -323,15 +330,19 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			for (const dispatcher of workflowsOf(doc)) {
 				for (const record of await store.open(dispatcher.id).catch(() => [])) {
 					if (!["running", "starting", "woken"].includes(record.phase)) continue;
+					if (graceMs > 0 && now() - (record.updatedAt ?? 0) < graceMs) continue;
 					const step = record.phase === "running" ? record.step : (record.step ?? 0) + 1;
 					const state = await jobState(record.wfId, step).catch(() => "unknown");
 					if (state !== "missing" && state !== "completed" && state !== "failed") continue;
 					if (record.phase === "running") {
 						const out = await update(dispatcher.id, record.wfId, (r) => (r && r.phase === "running" && r.step === step ? { ...r, phase: "review", reason: "workflow-job-lost" } : null)).catch(() => ({ done: false }));
 						if (out.done) reconciled += 1;
-					} else {
+					} else if (state === "missing") {
 						await enqueue({ dispatcherId: dispatcher.id, wfId: record.wfId, step }).catch(() => {});
 						reconciled += 1;
+					} else {
+						const out = await update(dispatcher.id, record.wfId, (r) => (r && ["starting", "woken"].includes(r.phase) && (r.step ?? 0) + 1 === step ? { ...r, phase: "review", reason: "workflow-step-failed" } : null)).catch(() => ({ done: false }));
+						if (out.done) reconciled += 1;
 					}
 				}
 			}

@@ -220,7 +220,8 @@ export function modelPickedLater(job) {
 export async function pickupModelRoles(data, { settings, allowedModels = null, readRoles = () => ({}), project = null, log = () => {}, holds = null } = {}) {
 	const base = effectiveJobOf(data, settings, allowedModels, log);
 	try {
-		const roles = data.watch || data.answerDraft ? {} : await readRoles();
+		// Issue #789: a workflow step is a read-only job as a watch investigation is, and takes no role map (#1219's lab).
+		const roles = data.watch || data.answerDraft || data.workflowStep ? {} : await readRoles();
 		const aliases = roleMapFor(roles, project);
 		if (base.modelSelection !== undefined) return { pass: true, job: { ...base, ...(Object.keys(aliases).length ? { modelRoles: aliases } : {}) } };
 		// Issue #1193: a scope with a role of candidates is resolved against what this host holds, before the map is taken.

@@ -33,7 +33,7 @@ import { STARTER_NAME_RE, builtinStarters, readStarterFolder, resolveStarter, st
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { planProjectsWrite, writeInputs, writeProjects, writeScopedLimits } from "./read-model.mjs";
-import { defaultFolderOf, defaultImageOf, providerHostsOf } from "./resident-plans.mjs";
+import { defaultFolderOf, defaultImageOf, defaultEgressOf } from "./resident-plans.mjs";
 import { fetchGithubStarter, parseStarterSource } from "./starter-sources.mjs";
 
 export const STARTER_ACTIONS = Object.freeze(["starter-apply", "starter-undo"]);
@@ -129,7 +129,7 @@ function folderRefusal(fs, folder) {
  * `createStarterActions({ paths, fs, now, readHosts, workerName, fetchFn, builtins })` -> `{ preview(op, body, ctx),
  * apply(entry, ctx), listApplied() }`. `ctx`: `{ surface, role, asked }`.
  */
-export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.now, readHosts = async () => [], workerName = null, fetchFn = globalThis.fetch, builtins = () => builtinStarters(), versions = {} } = {}) {
+export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.now, readHosts = async () => ({ hosts: [] }), workerName = null, fetchFn = globalThis.fetch, builtins = () => builtinStarters(), versions = {} } = {}) {
   const startersDir = () => startersDirOf(paths.triggersPath);
   const ledgerPath = (name) => join(startersDir(), name, LEDGER);
   const readLedger = (name) => {
@@ -205,7 +205,9 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     }
     let hosts = [];
     try {
-      hosts = (await readHosts()) ?? [];
+      // `{ hosts, ... }` as read-model.mjs answers it, never a list (issue #1219, found on a real console).
+      const read = await readHosts();
+      hosts = Array.isArray(read?.hosts) ? read.hosts : [];
     } catch {
       hosts = [];
     }
@@ -278,7 +280,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         const image = defaultImageOf(hosts, workerName);
         if (typeof image !== "string") return refuse(`The job image on ${workerName ?? "this host"} has no registry digest yet: run pi-dispatch up (it pulls the release), or leave ${doc.label}'s desk out.`, 409);
         if (typeof workerName !== "string") return refuse("This console knows no worker of its own host to run the desk; leave the desk out.", 409);
-        addedResidents[name] = { ...entry, image, folder: defaultFolderOf(paths.triggersPath, name), worker: workerName, venue: "local", egress: providerHostsOf(entry.models) };
+        addedResidents[name] = { ...entry, image, folder: defaultFolderOf(paths.triggersPath, name), worker: workerName, venue: "local", ...defaultEgressOf(entry.models) };
       }
       const cap = item.capUsd !== undefined && Number(item.capUsd) < Number(doc.cap.dayUsd) ? item.capUsd : doc.cap.dayUsd;
       if (projectId && !sharedProject && !newProjects.some((p) => p.id === projectId)) {
