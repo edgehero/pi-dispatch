@@ -9,6 +9,7 @@ import { boundedText } from "./cancel-cli.mjs";
 import { openBrowser } from "./open-browser.mjs";
 import { authError } from "./auth-store.mjs";
 import { OPENAI_LOGIN_INSTRUCTIONS } from "./oauth-openai.mjs";
+import { framesInteraction, lineAnswers } from "./auth-login-frames.mjs";
 
 /** Native pi selects use `id`; older community callbacks use `value`. Only an offered choice can leave the prompt. */
 export function authSelectAnswer(question, answer) {
@@ -47,10 +48,15 @@ export function authValkeyLine(error, { command, url, seen = null, casLost = fal
 
 export async function runAuth(args, { env = process.env, write = (value) => process.stdout.write(value), writeErr = (value) => process.stderr.write(value), configure = configuredSubscriptions, configFn = loadConfig, redisFn = makeRedisClient, interaction = null, now = Date.now, terminalInput = process.stdin, terminalOutput = process.stdout, createPrompt = createInterface, openBrowserFn = openBrowser } = {}) {
 	const [command = "status", id, ...rest] = args;
-	if (!["status", "login", "logout", "usage", "trial"].includes(command) || rest.length > 0 || (command === "status" ? id !== undefined : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id ?? ""))) {
-		writeErr("usage: pi-dispatch auth status | login CONNECTION | logout CONNECTION | usage CONNECTION | trial CONNECTION\n");
+	// Issue #1193: `login CONNECTION --frames`, the console's browser sign-in (auth-login-frames.mjs): its interaction as
+	// one JSON line per frame, its answers from stdin, and its outcome as a last frame.
+	const frames = command === "login" && rest.length === 1 && rest[0] === "--frames";
+	if (!["status", "login", "logout", "usage", "trial"].includes(command) || (rest.length > 0 && !frames) || (command === "status" ? id !== undefined : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id ?? ""))) {
+		writeErr("usage: pi-dispatch auth status | login CONNECTION [--frames] | logout CONNECTION | usage CONNECTION | trial CONNECTION\n");
 		return 2;
 	}
+	const send = (frame) => write(`${JSON.stringify(frame)}\n`);
+	const answers = frames ? lineAnswers(terminalInput) : null;
 	let redis;
 	let prompt;
 	let config;
@@ -88,6 +94,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 			});
 		}
 		const service = configure({ config, redis, now });
+		if (!interaction && frames) interaction = framesInteraction({ send, answers, select: authSelectAnswer });
 		if (!interaction) interaction = {
 			async notify(event) {
 				if (event?.type === "auth_url" && typeof event.url === "string" && event.url.startsWith("https://")) {
@@ -135,6 +142,11 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 			}
 			result = { ...status, logout };
 		}
+		if (frames) {
+			const row = (Array.isArray(result?.connections) ? result.connections : []).find((c) => c?.id === id);
+			send({ t: "done", state: typeof row?.state === "string" ? row.state : "unknown" });
+			return 0;
+		}
 		write(`${JSON.stringify(result, (key, value) => ["accountGroup", "generation", "accountDigest", "credential", "registration"].includes(key) ? undefined : value, 2)}\n`);
 		return result?.ok === false || result?.kind === "unavailable" ? 2 : 0;
 	} catch (error) {
@@ -154,10 +166,12 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 			return EXIT_POLICY;
 		}
 		const code = typeof error?.code === "string" && /^(?:auth|subscription)-[a-z-]+$/.test(error.code) ? error.code : "auth-unavailable";
+		if (frames) send({ t: "failed", code });
 		writeErr(`Subscription authentication: ${code}. Run auth status on the connection owner host.\n`);
 		return error?.transient === true ? 1 : 2;
 	} finally {
 		prompt?.close();
+		answers?.close();
 		// After a Valkey failure QUIT would wait out one more bound on a Valkey that stopped answering, for nothing.
 		if (valkeyFailed) redis?.disconnect?.();
 		else try { await redis?.quit(); } catch { redis?.disconnect?.(); }

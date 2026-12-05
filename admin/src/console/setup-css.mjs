@@ -1,11 +1,5 @@
 /** SetupScreen rules, pasted from gen_access.py; shared tokens remain the design system’s. */
 export const SETUP_CSS = `
-.sw-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 0 0 10px; padding: 0; font-size: 13px; }
-.sw-steps li { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); }
-.sw-steps .sw-done { color: var(--ok-ink); }
-.sw-steps .sw-now { color: var(--ink); font-weight: 650; }
-.sw-form { display: grid; gap: var(--space-3); max-width: 520px; }
-.sw-list { margin: 0; padding-left: 18px; }
 .su-prog { display: grid; gap: 10px; padding: var(--space-4) var(--space-5); margin-bottom: var(--space-4); border-radius: var(--radius-md); background: var(--surface-2); }
 .su-prog p { font-size: 14px; color: var(--ink-muted); }
 .su-prog p b { color: var(--ink); }

@@ -1262,6 +1262,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1073: with no snapshot the triggers, the overlay, its MCP servers and the staged packages come from the files.
       try { data.connections = typeof deps.connections === "function" ? await drawn(() => deps.connections(data.snapshot, { within, files: data.files ?? null })) : null; }
       catch { data.connections = null; }
+      // Issue #1193: whether this console signs a connection in from the browser, and on which host.
+      data.browserLogin = typeof deps.browserLogin === "function" ? deps.browserLogin() : null;
     }
   };
   const updatesRead = async () => {

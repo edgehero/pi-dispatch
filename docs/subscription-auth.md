@@ -131,6 +131,24 @@ If the existing access token cannot safely cover startup and the provider declar
 the job waits until that instant without a refresh call, uncertain marker or spent queue attempt. The same free
 deferral handles quota or owner state that changed during selected preparation.
 
+## Signing in from the browser
+
+On a console with host setup (`pi-dispatch service install --console --host-setup`), an operator can sign a
+connection in from Connections, for a connection whose owner host is the console's own (#1193). **Sign in here** starts
+`pi-dispatch auth login <connection> --frames` on that host, the same login as at a terminal, which writes the same auth
+store. The page shows what the login says, one step at a time:
+
+- a link to the provider's sign-in page, relayed only for `auth.openai.com`, `claude.ai` and `console.anthropic.com`;
+- a code to type there, where the provider gives one;
+- a question, in the console's words: the address the browser ended on (ChatGPT's callback on port 1455 of the host, for
+  a browser on another computer), a code the provider shows (Claude), or a choice;
+- how it ended: the connection's state, or a closed failure code.
+
+The console never sees a token: the login runs on the host, and the page holds a link, a code and the answer you typed.
+One sign-in runs at a time on a console, it is yours alone, it ends after 10 minutes, and Cancel ends it. It is audited
+as a `write` of kind `subscription-login` naming the connection, never what was typed. Signing in again logs the
+connection out until the new sign-in finishes. The fleet chat never signs anything in: a sign-in is yours.
+
 ## Admission and renewal
 
 On the `local` and `podman` venues, an image with `subscriptionLease`, `idleWatch` and `credentialRefresh` lets the

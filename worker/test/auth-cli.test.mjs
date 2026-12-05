@@ -331,3 +331,54 @@ test("on a real client, a trial's compare-and-set whose connection drops under i
 	}
 });
 
+
+test("a browser sign-in (login --frames): the link and code as frames, a question asked in the console's words and answered from stdin, the outcome a last frame, never a token (#1193)", async () => {
+	const { PassThrough } = await import("node:stream");
+	const { LOGIN_ASKS_MAX, loginAskOf, loginFrameOf } = await import("../src/auth-login-frames.mjs");
+	const stdin = new PassThrough();
+	const out = [];
+	const asked = [];
+	const service = {
+		auth: {
+			login: async (_id, { interaction }) => {
+				await interaction.notify({ type: "auth_url", url: "https://auth.openai.com/oauth/authorize?client_id=x" });
+				await interaction.notify({ type: "auth_url", url: "https://evil.example/phish" });
+				await interaction.notify({ type: "device_code", code: "ABCD-1234" });
+				const pasted = await interaction.prompt({ type: "text", message: "Paste the redirect URL" });
+				asked.push(pasted);
+				const plan = await interaction.prompt({ type: "select", message: "Which plan?", options: [{ id: "plus", label: "Plus‮ evil" }, { id: "pro", label: "Pro" }] });
+				asked.push(plan);
+				return { credential: "private-token" };
+			},
+		},
+		runtime: { status: async () => ({ connections: [{ id: "chatgpt", state: "connected", credential: "private-token" }] }) },
+	};
+	const lines = () => out.join("").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+	const run = runAuth(["login", "chatgpt", "--frames"], { write: (v) => out.push(v), writeErr: () => {}, configure: () => service, configFn: () => ({ authConnectionsFile: "/p.json", valkeyUrl: "redis://localhost", workerName: "h" }), redisFn: () => ({ quit: async () => {} }), terminalInput: stdin });
+	await new Promise((r) => setTimeout(r, 20));
+	stdin.write(`${JSON.stringify({ answer: "http://127.0.0.1:1455/auth/callback?code=c&state=s" })}\n`);
+	await new Promise((r) => setTimeout(r, 20));
+	stdin.write(`${JSON.stringify({ answer: "2" })}\n`);
+	assert.equal(await run, 0);
+	const frames = lines();
+	assert.deepEqual(frames.map((f) => f.t), ["link", "code", "ask", "ask", "done"], "the phishing link is never relayed");
+	assert.equal(frames[0].url, "https://auth.openai.com/oauth/authorize?client_id=x");
+	assert.deepEqual(frames[2], { t: "ask", kind: "text", hint: "callback-url" });
+	assert.deepEqual(frames[3].options, [{ n: 1, label: "Plus evil" }, { n: 2, label: "Pro" }], "a label cleaned of its controls");
+	assert.deepEqual(frames.at(-1), { t: "done", state: "connected" });
+	assert.deepEqual(asked, ["http://127.0.0.1:1455/auth/callback?code=c&state=s", "pro"]);
+	assert.doesNotMatch(out.join(""), /private-token/);
+	assert.equal(loginFrameOf({ type: "auth_url", url: "http://claude.ai/x" }), null, "https only");
+	assert.equal(loginFrameOf({ type: "device_code", code: "<script>" }), null);
+	assert.deepEqual(loginAskOf({ type: "text", message: "Paste the code" }), { t: "ask", kind: "text", hint: "code" });
+	// A cancel ends the login with its own code, as a last frame.
+	const stdin2 = new PassThrough();
+	const out2 = [];
+	const cancelled = runAuth(["login", "claude", "--frames"], { write: (v) => out2.push(v), writeErr: () => {}, configure: () => ({ auth: { login: async (_id, { interaction }) => interaction.prompt({ type: "text", message: "code" }) } }), configFn: () => ({ authConnectionsFile: "/p.json", valkeyUrl: "redis://localhost", workerName: "h" }), redisFn: () => ({ quit: async () => {} }), terminalInput: stdin2 });
+	await new Promise((r) => setTimeout(r, 20));
+	stdin2.write(`${JSON.stringify({ cancel: true })}\n`);
+	assert.equal(await cancelled, 2);
+	assert.deepEqual(JSON.parse(out2.join("").trim().split("\n").at(-1)), { t: "failed", code: "auth-login-cancelled" });
+	assert.ok(LOGIN_ASKS_MAX >= 2);
+	assert.equal(await runAuth(["logout", "claude", "--frames"], { writeErr: () => {} }), 2, "frames are a login's alone");
+});

@@ -1005,6 +1005,79 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (control) control.focus();
     });
   })(modelEdits[mi]);
+  // ---- issue #1193: a subscription's sign-in from the browser (the SetupLogin card) ----
+  // Each [data-login-box] starts its connection's login on the console's host, then reads its frames every 2 s: the
+  // provider's page as a link, a code to type there, a question answered in a small form, and how it ended. Every value is
+  // set as text or as an href the server already held to the providers' origins.
+  var loginBoxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-login-box]") : [];
+  for (var lb = 0; lb < loginBoxes.length; lb++) (function (box) {
+    var button = box.querySelector("button");
+    var live = box.querySelector("[data-login-live]");
+    var connection = box.getAttribute("data-connection");
+    var id = null;
+    var shown = "";
+    function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = text; if (cls) e.className = cls; return e; }
+    function show(state) {
+      var key = JSON.stringify(state);
+      if (key === shown) return;
+      shown = key;
+      live.hidden = false;
+      live.textContent = "";
+      (state.frames || []).forEach(function (f) {
+        var kind = f.t;
+        if (kind === "link") { var p = el("p"); var a = el("a", "Open the provider's sign-in page", "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); }
+        if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }
+        if (kind === "done") live.appendChild(el("p", "Signed in: " + connection + " is " + f.state + "."));
+        if (kind === "failed") live.appendChild(el("p", "The sign-in ended: " + f.code + "."));
+      });
+      if (state.ask) {
+        var form = el("form", null, "sa-login__ask");
+        var label = el("label", state.ask.kind === "select" ? "Choose one" : state.ask.hint === "callback-url" ? "Paste the whole address the browser ended on, its page on this computer's port 1455" : "Paste the code the provider shows");
+        var input;
+        if (state.ask.kind === "select") {
+          input = document.createElement("select");
+          (state.ask.options || []).forEach(function (o) { var opt = el("option", o.label); opt.value = String(o.n); input.appendChild(opt); });
+        } else {
+          input = document.createElement("input");
+          input.className = "input input--code";
+          input.autocomplete = "off";
+        }
+        input.id = "sa-login-answer-" + connection;
+        label.htmlFor = input.id;
+        var send = el("button", "Send", "btn btn--sm");
+        send.type = "submit";
+        form.appendChild(label); form.appendChild(input); form.appendChild(send);
+        form.addEventListener("submit", function (ev) { ev.preventDefault(); post("/api/setup/login/answer", { id: id, text: input.value }).then(function () { shown = ""; poll(); }); });
+        live.appendChild(form);
+      }
+      if (state.state === "running") {
+        var stop = el("button", "Cancel the sign-in", "btn btn--sm btn--ghost");
+        stop.type = "button";
+        stop.addEventListener("click", function () { post("/api/setup/login/cancel", { id: id }).then(function () { poll(); }); });
+        live.appendChild(stop);
+      }
+    }
+    function poll() {
+      if (id === null || typeof fetch !== "function") return;
+      fetch("/api/setup/login?id=" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (json) { return { ok: res.ok, status: res.status, body: json }; });
+      }).then(function (r) {
+        if (!r.ok) { live.hidden = false; live.textContent = errorOf(r); button.disabled = false; return; }
+        show(r.body);
+        if (r.body.state === "running") setTimeout(poll, 2000);
+        else button.disabled = false;
+      }).catch(function () { setTimeout(poll, 4000); });
+    }
+    if (button && live && connection) button.addEventListener("click", function () {
+      button.disabled = true;
+      post("/api/setup/login", { connection: connection }).then(function (r) {
+        if (!r.ok) { button.disabled = false; live.hidden = false; live.textContent = errorOf(r); return; }
+        id = r.body.id;
+        shown = "";
+        poll();
+      });
+    });
+  })(loginBoxes[lb]);
   document.addEventListener("submit", function (ev) {
     var form = ev.target;
     if (ev.defaultPrevented || !form || typeof form.matches !== "function" || !form.matches("form.filterbar")) return;
