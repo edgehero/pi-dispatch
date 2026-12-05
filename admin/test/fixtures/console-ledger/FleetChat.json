@@ -1,7 +1,7 @@
 {
   "card": "FleetChat",
   "pr": 1191,
-  "words": "3bd807555efd1b55bbe72217e17068965ac57a7942a850352c361b5c64c57243",
+  "words": "635d3cbebd4802e8efbffc411f790ef28b4a30aaa6756adad2cbc4998be193ba",
   "elements": [
     {"el":"One chat in the console where an operator talks to pi-dispatch itself. It is built on an AI library, the AI SDK, with pi under it: the fleet chat resident runs an AI SDK `HarnessAgent` with the pi harness, and the console draws the AI SDK's message parts.","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#PAGES","holds":"\"chat\":{\"path\":\"/chat\",\"auth\":\"operator\"","golden":["panels/chat.operator"],"shows":"<h1>Fleet chat</h1>"},
     {"el":"**Open it** from the round chat button in the top bar: docked on the right of every page (FleetChatSidebar), over the page (FleetChatOverlay), or as this full page. Setup was the first conversation: it opens after the model login (SetupLogin, SetupChat).","kind":"readme","status":"illustrative","reason":"This pull request builds the full page at /chat; the top bar's chat button, the sidebar and the overlay are #1191's next pull request, and setup's login and chat are #1193."},

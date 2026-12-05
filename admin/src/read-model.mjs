@@ -5195,6 +5195,8 @@ function hostRowOf(h) {
     name: h?.name,
     consumerHealth: h?.consumerHealth ?? consumerHealthOf(h),
     ...Object.fromEntries(["version", "startedAt", "pid", "image", "imageDigest", "piVersion", "tz", "fpCron", "fpUsd", "fpProjects", "fpEnvelope", "budgetSeed"].map((key) => [key, typeof h?.[key] === "string" || Number.isSafeInteger(h?.[key]) ? h[key] : null])),
+    // Issue #1193: the job image's registry digests, which the console fills a resident's `image` with.
+    imageRepoDigests: Array.isArray(h?.imageRepoDigests) ? h.imageRepoDigests.filter((d) => typeof d === "string").slice(0, 4) : [],
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),
     sandboxRetentionHours: parseJobsMore(h?.sandboxRetentionHours),

@@ -94,9 +94,9 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 		// HARD_RULES.md whose rule 3 hard-codes `pi/issue-<n>` -- and that is the SYSTEM prompt, which the
 		// model treats as authoritative. Both replicas would converge on one branch and the feature would
 		// become the push race it exists to avoid, with nothing in the run record saying so.
-		const probe = await runDocker(bin, spawnFn, ["image", "inspect", `--format={{.Id}}${FIELD_SEP}${PI_VERSION_TEMPLATE}${FIELD_SEP}${FORGES_TEMPLATE}${FIELD_SEP}${CAPABILITIES_TEMPLATE}`, wanted], true);
+		const probe = await runDocker(bin, spawnFn, ["image", "inspect", `--format={{.Id}}${FIELD_SEP}${PI_VERSION_TEMPLATE}${FIELD_SEP}${FORGES_TEMPLATE}${FIELD_SEP}${CAPABILITIES_TEMPLATE}${FIELD_SEP}${REPO_DIGESTS_TEMPLATE}`, wanted], true);
 		if (probe.code === 0) {
-			const [piVersion, forges, capabilities, imageDigest] = parseLabels(probe.stdout);
+			const [piVersion, forges, capabilities, imageDigest, repoDigests] = parseLabels(probe.stdout);
 			const kind = job?.kind;
 			// Absent label => ALLOW. The polarity matters and is the opposite of what "declare your
 			// capabilities" suggests: every operator-built image predating this label (OQ-012) declares
@@ -119,7 +119,7 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 			// `fromJob`: a run on an image its job named says nothing of the image this host runs everything else on, which only
 			// this function can tell, since it alone holds both (the record's `imageFromJob`, loaded-record.mjs). A job naming this
 			// host's own default ran on this host's own image, so it is no such run.
-			return { ok: true, image: wanted, piVersion, imageDigest, capabilities: capabilities ?? [], ...(wanted !== image ? { fromJob: true } : {}) };
+			return { ok: true, image: wanted, piVersion, imageDigest, capabilities: capabilities ?? [], ...(repoDigests.length > 0 ? { repoDigests } : {}), ...(wanted !== image ? { fromJob: true } : {}) };
 		}
 		if ((await runDocker(bin, spawnFn, ["info"])).code === 0) return { missing: wanted };
 		return { unavailable: wanted };
@@ -530,6 +530,8 @@ export const FORGES_LABEL = "dev.pi-dispatch.forges";
 const FORGES_TEMPLATE = `{{index .Config.Labels "${FORGES_LABEL}"}}`;
 export const CAPABILITIES_LABEL = "dev.pi-dispatch.capabilities";
 const CAPABILITIES_TEMPLATE = `{{index .Config.Labels "${CAPABILITIES_LABEL}"}}`;
+/** Issue #1193: the image's registry digests, as JSON, the probe's fifth field. */
+const REPO_DIGESTS_TEMPLATE = "{{json .RepoDigests}}";
 
 /**
  * The image's declared pi version, forge list and capability list, each `null` when it declares none.
@@ -558,7 +560,23 @@ function parseLabels(stdout) {
 	const piVersion = label(parts[1]);
 	// A label that is present but parses to nothing usable is treated as ABSENT rather than as an empty
 	// list -- on `forges` the latter would refuse every job on an image whose label was merely malformed.
-	return [piVersion, list(parts[2]), list(parts[3]), imageDigest];
+	// Field 4 (issue #1193) is the image's registry digests, `repo@sha256:<hex>` as the runtime can run it by: what a
+	// resident's entry pins, which the console fills in for a person so setup never asks for a digest. Absent on an
+	// older runtime's line, or malformed, is none.
+	return [piVersion, list(parts[2]), list(parts[3]), imageDigest, repoDigestsOf(parts[4])];
+}
+
+/** The registry digests of `{{json .RepoDigests}}`: at most 4 `repo@sha256:<64 hex>`, any other value dropped. */
+export function repoDigestsOf(raw) {
+	if (typeof raw !== "string" || raw.trim() === "") return [];
+	let list;
+	try {
+		list = JSON.parse(raw.trim());
+	} catch {
+		return [];
+	}
+	if (!Array.isArray(list)) return [];
+	return [...new Set(list.filter((d) => typeof d === "string" && /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}$/.test(d)))].slice(0, 4);
 }
 
 /**

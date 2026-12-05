@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { CAPABILITY_GATES, FIELD_SEP, makeImagePreflight, normalizeImageId, resolveJobImage } from "../src/image-preflight.mjs";
+import { CAPABILITY_GATES, FIELD_SEP, makeImagePreflight, normalizeImageId, resolveJobImage, repoDigestsOf } from "../src/image-preflight.mjs";
 
 // No skip guard, deliberately: unlike run-container.mjs this module imports nothing but node:child_process,
 // and it decides whether a budget slot is spent. A money gate must not have skippable tests.
@@ -70,9 +70,19 @@ test("an image that inspects clean is ok, and costs exactly ONE spawn", async ()
 	assert.deepEqual(calls[0].args, [
 		"image",
 		"inspect",
-		`--format={{.Id}}${FIELD_SEP}{{index .Config.Labels "dev.pi-dispatch.pi-version"}}${FIELD_SEP}{{index .Config.Labels "dev.pi-dispatch.forges"}}${FIELD_SEP}{{index .Config.Labels "dev.pi-dispatch.capabilities"}}`,
+		`--format={{.Id}}${FIELD_SEP}{{index .Config.Labels "dev.pi-dispatch.pi-version"}}${FIELD_SEP}{{index .Config.Labels "dev.pi-dispatch.forges"}}${FIELD_SEP}{{index .Config.Labels "dev.pi-dispatch.capabilities"}}${FIELD_SEP}{{json .RepoDigests}}`,
 		"pi-job:latest",
 	]);
+});
+
+test("the same inspect reads the image's registry digests (issue #1193), which a resident's entry can pin; an older line, a malformed one or none read as none", async () => {
+	const digest = `ghcr.io/edgehero/pi-job@sha256:${"c".repeat(64)}`;
+	const with5 = makeImagePreflight({ image: "pi-job:latest", spawnFn: fakeSpawn([], { image: 0, info: 0 }, `sha256:abc${FIELD_SEP}1.8.0${FIELD_SEP}${FIELD_SEP}${FIELD_SEP}${JSON.stringify([digest, "bad", digest])}\n`) });
+	assert.deepEqual((await with5({})).repoDigests, [digest]);
+	const none = makeImagePreflight({ image: "pi-job:latest", spawnFn: fakeSpawn([], { image: 0, info: 0 }, `sha256:abc${FIELD_SEP}1.8.0${FIELD_SEP}${FIELD_SEP}${FIELD_SEP}[]\n`) });
+	assert.equal((await none({})).repoDigests, undefined);
+	assert.deepEqual(repoDigestsOf("not json"), []);
+	assert.deepEqual(repoDigestsOf(JSON.stringify(Array.from({ length: 6 }, (_, i) => `r${i}@sha256:${"d".repeat(64)}`))).length, 4);
 });
 
 test("subscription capability uses trusted connection policy rather than a queued flag", async () => {

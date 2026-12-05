@@ -1,0 +1,225 @@
+/**
+ * A resident's entry, written by a person's confirmed console action (issue #1193, the owner's 5 Dec decision): add,
+ * edit and delete, and `fleet-chat-declare`, which setup uses to switch the fleet chat on. Before #1193 nothing but a
+ * person's editor wrote the `residents` block. The writer is the triggers file's own (`writeTriggers`, its lock and its
+ * `expect`), and the loader validates the proposed file as the worker will (`parseTriggersDocument`, `validateResidents`).
+ *
+ * The fleet chat may PROPOSE an add, an edit or a delete (a Confirm card the person confirms in their own session), never
+ * make one, and never for its own console entry. A chat-asked preview may set none of the fields that widen what a
+ * resident can reach or run (`RESIDENT_PERSON_ONLY_FIELDS`: the image, its egress, secrets, a forge credential, its
+ * folder, worker and venue, the console flag, its exchange, private endpoints, file secrets) and only a `/desk <skill>`
+ * command: the person's own form may. A kept page asks for none of these actions (`PAGE_ASKABLE_ACTIONS` leaves them out).
+ *
+ * Defaults, where a person's form leaves a field out, so setup never asks for a digest or a path:
+ *   image   the job image of the console's own host as its worker published it, by registry digest (`imageRepoDigests`,
+ *           the pulled release's first); none published is a refusal that names the fix;
+ *   worker  the console's own host's worker; venue `local`;
+ *   folder  `<deployment's parent>/<deployment folder>.residents/<name>`, outside the deployment folder (a resident's
+ *           folder may not overlap it), made 0700 at the confirm;
+ *   egress  the listed models' built-in provider hosts.
+ */
+import * as nodeFs from "node:fs";
+import { createHash } from "node:crypto";
+import { basename, dirname, join } from "node:path";
+import { builtinModel } from "@edgehero/pi-dispatch/model-catalog";
+import { baseUrlTarget } from "@edgehero/pi-dispatch/model-endpoints";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
+
+/** The four actions this service plans. */
+export const RESIDENT_ENTRY_ACTIONS = Object.freeze(["resident-add", "resident-edit", "resident-delete", "fleet-chat-declare"]);
+/** The entry's own fields a form or a proposal may send (the loader judges each), plus the edit's guard. */
+export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "expectedDigest"]);
+/** What only a person's own form may set: a chat proposal setting any of them, at any depth, is refused. */
+export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles"]);
+/** The one command a chat proposal may give a resident: a starter's desk (`/desk <skill> [every=<minutes>]`). */
+export const RESIDENT_CHAT_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
+const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
+const DIGEST_RE = /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}$/;
+/** The registry the project publishes its job image to: its digest is preferred among a host's. */
+const RELEASE_IMAGE = "ghcr.io/edgehero/pi-job@";
+
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const refuse = (refusal, status = 400) => ({ refusal, status });
+const canonical = (v) => (Array.isArray(v) ? v.map(canonical) : plain(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v);
+/** An entry's digest, its keys sorted, so an edit can say "unchanged since you looked". */
+export const residentEntryDigestOf = (entry) => sha(JSON.stringify(canonical(entry ?? null)));
+const fold = (key) => String(key).toLowerCase().replace(/[^a-z]/g, "");
+const PERSON_ONLY_FOLDED = new Set(RESIDENT_PERSON_ONLY_FIELDS.map(fold));
+
+/** Every key at any depth of `value`, for the chat's sweep. */
+function keysDeep(value, out = []) {
+  if (Array.isArray(value)) for (const item of value) keysDeep(item, out);
+  else if (plain(value)) for (const [key, item] of Object.entries(value)) {
+    out.push(key);
+    keysDeep(item, out);
+  }
+  return out;
+}
+
+/**
+ * Why a chat proposal may not be previewed (null where it may): a person-only field anywhere in it, a near miss of one's
+ * name included, or a command that is not a desk's. The person's own form is never asked this.
+ */
+export function residentProposalRefusal(body) {
+  for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the fleet chat cannot set ${key} on a resident: only your own form on the resident's page can`;
+  if (body?.command !== undefined && !(typeof body.command === "string" && RESIDENT_CHAT_COMMAND_RE.test(body.command))) return "the fleet chat can give a resident only a desk's command (/desk <skill>)";
+  return null;
+}
+
+/** The built-in hosts the models' providers are reached at, from pi's catalog: the egress a model side needs. */
+export function providerHostsOf(models) {
+  const hosts = new Set();
+  for (const ref of Array.isArray(models) ? models : []) {
+    const split = splitModelEntry(ref);
+    if (!split || split.model.startsWith("role:")) continue;
+    const host = baseUrlTarget(builtinModel(split.provider, split.model)?.baseUrl)?.host;
+    if (typeof host === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(host)) hosts.add(host);
+  }
+  return [...hosts].sort();
+}
+
+/** The image a host's worker published, by registry digest, the project's release first; null for none. */
+export function defaultImageOf(hosts, workerName) {
+  const row = (Array.isArray(hosts) ? hosts : []).find((h) => h?.name === workerName);
+  const digests = (Array.isArray(row?.imageRepoDigests) ? row.imageRepoDigests : []).filter((d) => typeof d === "string" && DIGEST_RE.test(d));
+  return digests.find((d) => d.startsWith(RELEASE_IMAGE)) ?? digests[0] ?? null;
+}
+
+/** The resident's folder by default: beside the deployment folder, never inside it. */
+export function defaultFolderOf(triggersPath, name) {
+  const deployment = dirname(triggersPath);
+  return join(dirname(deployment), `${basename(deployment)}.residents`, name);
+}
+
+const ENTRY_KEYS = RESIDENT_ENTRY_FIELDS.filter((k) => k !== "name" && k !== "expectedDigest");
+const entryFieldsOf = (body) => Object.fromEntries(ENTRY_KEYS.filter((k) => body[k] !== undefined).map((k) => [k, structuredClone(body[k])]));
+
+/** The document as it would be: `op` on `name` with `entry` (the whole entry for add and edit). */
+function proposed(raw, { op, name, entry }) {
+  const next = structuredClone(raw);
+  const block = plain(next.residents) ? { ...next.residents } : {};
+  if (op === "delete") delete block[name];
+  else block[name] = structuredClone(entry);
+  next.residents = block;
+  return next;
+}
+
+const residentsText = (raw) => `${JSON.stringify({ residents: raw.residents ?? {} }, null, 2)}\n`;
+
+/**
+ * `createResidentEntryActions({ paths, fs, readHosts, workerName })` -> `{ preview(op, body, ctx), apply(entry, ctx) }`.
+ * `ctx`: `{ surface, role, asked }`, `asked` the preview's asked-by (`chat` its conversation for a fleet chat card).
+ */
+export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now, readHosts = async () => [], workerName = null, versions = {} } = {}) {
+  async function plan(op, body, ctx) {
+    if (ctx?.surface !== "console" || ctx?.role !== "operator") return refuse("Only a person in the operator console can change a resident's entry.", 403);
+    if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
+    if (!plain(body)) return refuse("The resident form is not an object.");
+    const chat = typeof ctx.asked?.chat === "string";
+    if (chat && op === "fleet-chat-declare") return refuse("Switching the fleet chat on is yours alone, on Setup.", 403);
+    if (chat) {
+      const why = residentProposalRefusal(body);
+      if (why) return refuse(why, 403);
+    }
+    let text, raw;
+    try {
+      text = fs.readFileSync(paths.triggersPath, "utf8");
+      parseTriggersDocument(text, paths.triggersPath, versions);
+      raw = JSON.parse(text);
+    } catch {
+      return refuse("The triggers file could not be read or is invalid; correct it before changing a resident.", 409);
+    }
+    const block = plain(raw.residents) ? raw.residents : {};
+    const consoleEntry = Object.keys(block).find((n) => block[n]?.console === true) ?? null;
+    const name = op === "fleet-chat-declare" ? "fleet-chat" : body.name;
+    if (typeof name !== "string" || !NAME_RE.test(name) || name.includes("pi-")) return refuse("A resident's name is 2 to 24 of a-z, 0-9 and -, starting with a letter, never holding pi-.");
+    const exists = Object.hasOwn(block, name);
+    if (chat && (name === consoleEntry || body.console !== undefined)) return refuse("The fleet chat never changes its own entry.", 403);
+    let entry = null;
+    let inverseBody = null;
+    if (op === "resident-delete") {
+      if (!exists) return { unchanged: `No resident is named ${name}.` };
+      inverseBody = { name, ...structuredClone(block[name]) };
+    } else if (op === "resident-edit") {
+      if (!exists) return refuse(`No resident is named ${name}; add it instead.`, 404);
+      if (body.expectedDigest !== undefined && body.expectedDigest !== residentEntryDigestOf(block[name])) return refuse(`${name}'s entry changed after you looked; reload its page and edit it again.`, 409);
+      entry = { ...structuredClone(block[name]), ...entryFieldsOf(body) };
+      inverseBody = { name, ...structuredClone(block[name]), expectedDigest: residentEntryDigestOf(entry) };
+    } else {
+      if (op === "fleet-chat-declare" && consoleEntry !== null) return { unchanged: `The fleet chat is declared already, as ${consoleEntry}.` };
+      if (exists) return refuse(`A resident is named ${name} already; choose another name, or edit it.`, 409);
+      const fields = entryFieldsOf(body);
+      if (op === "fleet-chat-declare") {
+        if (!Array.isArray(fields.models) || fields.models.length === 0) return refuse("Choose the model the fleet chat answers with.");
+        Object.assign(fields, { purpose: fields.purpose ?? "The fleet chat: answers questions about this deployment and proposes its changes for you to confirm.", command: "/fleet-chat", console: true, dayHoldUsd: fields.dayHoldUsd ?? "2", heartbeat: fields.heartbeat ?? false });
+      }
+      let hosts = [];
+      try {
+        hosts = (await readHosts()) ?? [];
+      } catch {
+        hosts = [];
+      }
+      const image = fields.image ?? defaultImageOf(hosts, workerName);
+      if (typeof image !== "string") return refuse(`The job image on ${workerName ?? "this host"} has no registry digest yet: run pi-dispatch up (it pulls the release) or name the image by its digest on the resident's form.`, 409);
+      entry = {
+        purpose: fields.purpose ?? `${name}, added in the console`,
+        ...fields,
+        image,
+        folder: fields.folder ?? defaultFolderOf(paths.triggersPath, name),
+        worker: fields.worker ?? workerName,
+        venue: fields.venue ?? "local",
+        ...(fields.egress === undefined && Array.isArray(fields.models) && fields.models.length > 0 ? { egress: providerHostsOf(fields.models) } : {}),
+      };
+      if (typeof entry.worker !== "string") return refuse("Name the worker that runs it; this console knows no worker of its own host.", 409);
+      inverseBody = { name };
+    }
+    const next = proposed(raw, { op: op === "resident-delete" ? "delete" : "set", name, entry });
+    let nextText;
+    try {
+      nextText = triggersFileText(next.triggers ?? [], next, versions);
+      parseTriggersDocument(nextText, paths.triggersPath, versions);
+    } catch (error) {
+      const said = String(error?.message ?? "").split(": /")[0].slice(0, 300);
+      return refuse(`The triggers file would not load with this change (${said || "the entry is invalid"}); nothing was written.`, 409);
+    }
+    const word = { "resident-add": "Add", "resident-edit": "Change", "resident-delete": "Delete", "fleet-chat-declare": "Switch on" }[op];
+    const summary = [
+      op === "fleet-chat-declare" ? "Switch on the fleet chat" : `${word} resident ${name}`,
+      op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? "Its worker restarts it in a new segment, which may spend from its day hold." : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
+      ...(entry?.image ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
+      ...(chat ? ["Asked by the fleet chat, in your conversation: read every field before you confirm."] : []),
+    ];
+    const created = op === "resident-add" || op === "fleet-chat-declare" ? entry.folder : null;
+    return {
+      target: paths.triggersPath,
+      expect: [{ path: paths.triggersPath, text }],
+      beforeText: residentsText(raw),
+      afterText: residentsText(next),
+      beforeDigest: sha(text),
+      afterDigest: sha(nextText),
+      summary,
+      plan: { op, name, inverseBody, created },
+      payload: { op, name, entry, created },
+    };
+  }
+
+  async function apply(entry, ctx) {
+    if (ctx?.surface !== "console" || ctx?.role !== "operator") return { invalid: "Only a person in the operator console can change a resident's entry." };
+    const payload = entry?.payload;
+    if (!payload || !RESIDENT_ENTRY_ACTIONS.includes(payload.op)) return { invalid: "The resident change is not one this console planned; preview it again." };
+    const expected = Array.isArray(entry.expect) ? entry.expect : [];
+    if (typeof payload.created === "string") {
+      try {
+        fs.mkdirSync(payload.created, { recursive: true, mode: 0o700 });
+      } catch (error) {
+        return { invalid: `The resident's folder ${payload.created} could not be made (${error?.code ?? "error"}); nothing was written.` };
+      }
+    }
+    return writeTriggers({ triggersPath: paths.triggersPath, mutate: (entries) => entries, mutateDocument: (doc) => proposed(doc, { op: payload.op === "resident-delete" ? "delete" : "set", name: payload.name, entry: payload.entry }), expect: expected, fs, now, ...versions });
+  }
+
+  return { preview: (op, body, ctx) => plan(op, body, ctx), apply };
+}
