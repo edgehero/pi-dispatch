@@ -180,6 +180,31 @@ test("an outside starter is a person's: a folder is read with its guards, a repo
   assert.match(missing.refusal, /no public repository at that commit/);
 });
 
+test("#1226's read: undoing one of two starters that share a project keeps the project and its cap for the other; its Undo applies it alone; a ledger is whole while applying", async () => {
+  const d = deployment();
+  const a = d.actions();
+  await confirm(a, "starter-apply", { starters: [{ name: "docs" }, { name: "founder-weekly" }], folder: d.work });
+  const ledgers = Object.fromEntries(["docs", "founder-weekly"].map((n) => [n, d.read(join(d.deploy, "starters", n, "applied.json"))]));
+  assert.deepEqual([ledgers.docs.projectId, ledgers["founder-weekly"].projectId], ["docs", "docs"], "every sibling names the project they share");
+  assert.deepEqual(ledgers["founder-weekly"].body.starters.map((x) => x.name), ["founder-weekly"], "its own slice of the Confirm");
+  // Undo docs, the one that made the project: founder-weekly still runs under its project and cap.
+  const { out } = await confirm(a, "starter-undo", { names: ["docs"] });
+  assert.match(out.summary.join(" "), /Kept: .*the project docs and its day cap, which founder-weekly still runs under/);
+  assert.deepEqual(d.read(d.paths.scopedLimitsPath).limits, [{ scope: "project:docs", dayUsd: "6" }]);
+  assert.deepEqual(d.read(d.paths.projectsFile).projects.map((x) => x.id), ["docs"]);
+  // The Undo of that undo applies docs alone.
+  assert.deepEqual(out.plan.inverseBody.starters.map((x) => x.name), ["docs"]);
+  // A triggers write that throws (its writer's contract on a filesystem failure) takes back what the apply wrote.
+  const e = deployment();
+  const throwing = { ...fs, renameSync: (from, to) => { if (String(to).endsWith("triggers.json")) throw Object.assign(new Error("no space"), { code: "ENOSPC" }); return fs.renameSync(from, to); } };
+  const b = e.actions({ fs: throwing });
+  const pre = await b.preview("starter-apply", { starters: [{ name: "founder-weekly" }], folder: e.work }, PERSON);
+  const res = await b.apply(pre, PERSON);
+  assert.match(res.invalid ?? "", /triggers.json: it could not be written \(ENOSPC\)/);
+  assert.equal(fs.existsSync(join(e.deploy, "starters", "founder-weekly")), false, "its folder taken back");
+  assert.equal(fs.existsSync(e.paths.projectsFile) && e.read(e.paths.projectsFile).projects.length > 0, false, "and its project");
+});
+
 test("the ledger's digests are stable over key order", () => {
   assert.equal(starterEntryDigestOf({ a: 1, b: [1, { c: 2, d: 3 }] }), starterEntryDigestOf({ b: [1, { d: 3, c: 2 }], a: 1 }));
 });

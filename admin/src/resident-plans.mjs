@@ -30,9 +30,10 @@ import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-
 /** The four actions this service plans. */
 export const RESIDENT_ENTRY_ACTIONS = Object.freeze(["resident-add", "resident-edit", "resident-delete", "fleet-chat-declare"]);
 /** The entry's own fields a form or a proposal may send (the loader judges each), plus the edit's guard. */
-export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "expectedDigest"]);
+export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "expectedDigest", "unset"]);
 /** What only a person's own form may set: a chat proposal setting any of them, at any depth, is refused. */
-export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles"]);
+// `reads` widens which repositories', folders' and triggers' job lines its feed holds; `unset` removes fields (#1226's read).
+export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "unset"]);
 /** The one command a chat proposal may give a resident: a starter's desk (`/desk <skill> [every=<minutes>]`). */
 export const RESIDENT_CHAT_COMMAND_RE = /^\/desk [a-z][a-z0-9-]{0,63}( every=[1-9][0-9]{0,3})?$/;
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
@@ -64,7 +65,7 @@ function keysDeep(value, out = []) {
  * name included, or a command that is not a desk's. The person's own form is never asked this.
  */
 export function residentProposalRefusal(body) {
-  for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the fleet chat cannot set ${key} on a resident: only your own form on the resident's page can`;
+  for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the fleet chat cannot set ${key} on a resident: only a person can, in triggers.json`;
   if (body?.command !== undefined && !(typeof body.command === "string" && RESIDENT_CHAT_COMMAND_RE.test(body.command))) return "the fleet chat can give a resident only a desk's command (/desk <skill>)";
   return null;
 }
@@ -104,7 +105,7 @@ export function defaultFolderOf(triggersPath, name) {
   return join(dirname(deployment), `${basename(deployment)}.residents`, name);
 }
 
-const ENTRY_KEYS = RESIDENT_ENTRY_FIELDS.filter((k) => k !== "name" && k !== "expectedDigest");
+const ENTRY_KEYS = RESIDENT_ENTRY_FIELDS.filter((k) => k !== "name" && k !== "expectedDigest" && k !== "unset");
 const entryFieldsOf = (body) => Object.fromEntries(ENTRY_KEYS.filter((k) => body[k] !== undefined).map((k) => [k, structuredClone(body[k])]));
 
 /** The document as it would be: `op` on `name` with `entry` (the whole entry for add and edit). */
@@ -156,8 +157,16 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     } else if (op === "resident-edit") {
       if (!exists) return refuse(`No resident is named ${name}; add it instead.`, 404);
       if (body.expectedDigest !== undefined && body.expectedDigest !== residentEntryDigestOf(block[name])) return refuse(`${name}'s entry changed after you looked; reload its page and edit it again.`, 409);
-      entry = { ...structuredClone(block[name]), ...entryFieldsOf(body) };
-      inverseBody = { name, ...structuredClone(block[name]), expectedDigest: residentEntryDigestOf(entry) };
+      const fields = entryFieldsOf(body);
+      // An edit can remove a field (`unset`, a person's), and its Undo removes what it added: merging the old entry back
+      // alone kept every field the edit added, a credential grant or a wider feed among them (#1226's read).
+      const unset = body.unset === undefined ? [] : Array.isArray(body.unset) ? body.unset : null;
+      if (unset === null || unset.some((k) => typeof k !== "string" || !ENTRY_KEYS.includes(k))) return refuse("unset lists the entry's own fields by name.");
+      if (unset.some((k) => Object.hasOwn(fields, k))) return refuse("A field cannot be both set and unset in one edit.");
+      entry = { ...structuredClone(block[name]), ...fields };
+      for (const k of unset) delete entry[k];
+      const added = Object.keys(entry).filter((k) => !Object.hasOwn(block[name], k));
+      inverseBody = { name, ...structuredClone(block[name]), expectedDigest: residentEntryDigestOf(entry), ...(added.length > 0 ? { unset: added } : {}) };
     } else {
       if (op === "fleet-chat-declare" && consoleEntry !== null) return { unchanged: `The fleet chat is declared already, as ${consoleEntry}.` };
       if (exists) return refuse(`A resident is named ${name} already; choose another name, or edit it.`, 409);

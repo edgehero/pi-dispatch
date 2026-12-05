@@ -2516,8 +2516,8 @@ export async function startWorker(
 	// the waiting workflows whose time came (no model), and the boot settles a running step with no job left for review.
 	const workflowStore = makeWorkflowStore({ redis, now });
 	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
-	void workflowRuntime.reconcile({ jobState: async (wfId, step) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
-	const workflowJobState = async (wfId, step) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step)); return job ? job.getState() : "missing"; };
+	void workflowRuntime.reconcile({ jobState: async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
+	const workflowJobState = async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; };
 	let workflowTicks = 0;
 	// Every minute the due wakes; every fifth, a look at the open workflows whose step has no job in line (`reconcile`).
 	const workflowTicker = setInterval(() => {
@@ -3598,7 +3598,9 @@ export async function startWorker(
 		return out;
 	};
 	// A resident on a subscription needs the image that reads its lease, its renewals and its allowance.
-	const residentImageJob = async (entry) => ({ image: entry.image, resident: (await residentBoundProviders(entry).catch(() => [])).length > 0 ? { ...entry, subscribed: true } : entry });
+	// #1226's read: a binding that could not be read is taken as bound, so the image must hold what a subscription needs:
+	// read as none, a start the supervisor's own later read finds bound would run on an image never checked for it.
+	const residentImageJob = async (entry) => ({ image: entry.image, resident: (await residentBoundProviders(entry).catch(() => null))?.length === 0 ? entry : { ...entry, subscribed: true } });
 	const residentVenues = {};
 	// Each venue's image check is built on its first use: a host that serves no resident builds none.
 	const residentPreflights = {};

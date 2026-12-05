@@ -16,7 +16,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { timeHtml } from "./common.mjs";
+import { canAct, timeHtml } from "./common.mjs";
 
 export const STARTERS_EMPTY_WORDS = "No starter is applied on this computer yet. Choose one below, or ask the fleet chat what fits.";
 export const STARTERS_VIEWER_WORDS = "A viewer reads the starters; an operator applies and undoes them.";
@@ -26,6 +26,8 @@ export const STARTER_ROLES_WORDS = Object.freeze({ strong: "writes code and fina
 const viewOf = (view) => view?.data?.starters ?? null;
 const starterHref = (name) => `/starters/starter?name=${encodeURIComponent(name)}`;
 const operator = (view) => view?.role === "operator";
+// Its forms (Apply, Undo, an outside starter) only for an operator on a console that takes changes (#1226's read).
+const acts = (view) => canAct(view);
 const dollars = (s) => `$${Number(s).toFixed(Number(s) % 1 === 0 ? 0 : 2)}`;
 
 /** The README's text as a few escaped block shapes: headings, paragraphs, lists, tables and fenced code. No link. */
@@ -93,7 +95,7 @@ function startersApplied(view) {
     title: "Applied here",
     sub: `${rows.length} starter${rows.length === 1 ? "" : "s"}`,
     flush: true,
-    body: html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Starter</th><th>State</th><th>Applied</th><th>From</th>${operator(view) ? html`<th></th>` : null}</tr></thead><tbody>${rows.map((r) => html`<tr><td>${label(r.name)} <code>${r.name}</code></td><td>${ui.chip(r.state, { status: r.state === "applied" ? "ok" : "attention" })}</td><td>${r.at ? timeHtml(Date.parse(r.at)) : html`<span class="muted">unknown</span>`}</td><td>${r.source === "builtin" ? "this release" : r.source ?? "unknown"}</td>${operator(view) ? html`<td><form class="act" data-action="starter-undo" autocomplete="off"><input type="hidden" name="names" value="${JSON.stringify([r.name])}" data-type="json">${ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Undo" })}<p class="field__err" data-form-error hidden role="alert"></p></form></td>` : null}</tr>`)}</tbody></table></div>`,
+    body: html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Starter</th><th>State</th><th>Applied</th><th>From</th>${acts(view) ? html`<th></th>` : null}</tr></thead><tbody>${rows.map((r) => html`<tr><td>${label(r.name)} <code>${r.name}</code></td><td>${ui.chip(r.state, { status: r.state === "applied" ? "ok" : "attention" })}</td><td>${r.at ? timeHtml(Date.parse(r.at)) : html`<span class="muted">unknown</span>`}</td><td>${r.source === "builtin" ? "this release" : r.source ?? "unknown"}</td>${acts(view) ? html`<td><form class="act" data-action="starter-undo" autocomplete="off"><input type="hidden" name="names" value="${JSON.stringify([r.name])}" data-type="json">${ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Undo" })}<p class="field__err" data-form-error hidden role="alert"></p></form></td>` : null}</tr>`)}</tbody></table></div>`,
   });
 }
 
@@ -109,7 +111,7 @@ function startersGallery(view) {
 }
 
 function startersOutside(view) {
-  if (!operator(view)) return null;
+  if (!acts(view)) return null;
   const id = "st-out";
   return ui.card({
     title: "From a folder or GitHub",
@@ -155,7 +157,7 @@ function starterParts(view) {
 function starterApply(view) {
   const b = starterOf(view);
   if (b === null) return null;
-  if (!operator(view)) return ui.card({ title: "Apply it", body: html`<p class="collapsed">${STARTERS_VIEWER_WORDS}</p>` });
+  if (!acts(view)) return ui.card({ title: "Apply it", body: html`<p class="collapsed">${STARTERS_VIEWER_WORDS}</p>` });
   const applied = (viewOf(view)?.applied ?? []).some((r) => r.name === b.name);
   if (applied) return ui.card({ title: "Apply it", body: html`<p>${b.label} is applied on this computer. Undo it on <a class="link" href="/starters">Starters</a> to apply it again.</p>` });
   return ui.card({ title: "Apply it", body: applyForm({ id: `st-${b.name}`, name: b.name, parts: b.parts, residents: b.residents }) });

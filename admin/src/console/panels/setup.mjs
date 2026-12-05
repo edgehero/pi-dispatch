@@ -2,7 +2,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { actForm, field } from "./config-ui.mjs";
-import { ageText } from "./common.mjs";
+import { ageText, canAct } from "./common.mjs";
 import { setupState, SETUP_STATES, SETUP_PROGRESS_STATES, SETUP_PROGRESS_STAGES, SETUP_REASON_TEXT } from "../../setup-view.mjs";
 import { firstRunCommandHint } from "../../doctor-view.mjs";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
@@ -104,7 +104,8 @@ export function setupWay(view) {
   const at = SETUP_PHASES.indexOf(phase);
   const track = html`<ol class="sw-steps">${labels.map((label, i) => html`<li class="${i < at ? "sw-done" : i === at ? "sw-now" : "sw-next"}"${i === at ? html` aria-current="step"` : null}>${label}</li>`)}</ol>`;
   let body;
-  if (phase === "login") body = html`<p>${SETUP_WAY_WORDS.login}</p><p><a class="link" href="/connections">Sign in with ChatGPT or Claude</a></p>`;
+  if (phase === "login") body = html`<p>${SETUP_WAY_WORDS.login}</p><p><a class="link" href="/config/connections">Sign in with ChatGPT or Claude</a></p>`;
+  else if (phase === "chat" && !canAct(view)) body = html`<p>${SETUP_WAY_WORDS.chat}</p><p class="note">This console takes no changes; switch the fleet chat on from a console that does.</p>`;
   else if (phase === "chat") {
     const models = heldModelsView({ inventory: d.setup.providerKeys }).roles.cheap ?? [];
     const options = models.length > 0 ? models.map((m) => html`<option value="${m}">${m}</option>`) : html`<option value="">No model to suggest: add a key first</option>`;

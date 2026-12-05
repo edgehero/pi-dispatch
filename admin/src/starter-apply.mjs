@@ -259,7 +259,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
         missing.add(role);
       }
       for (const left of r.leftOut.filter((l) => /not mapped/.test(l.why))) missing.add("cheap");
-      if (missing.size > 0) return refuse(`Map the roles ${[...missing].join(" and ")} to models you hold first: on Models, or in the fleet chat's roles card. ${doc.label} runs on them.`, 409);
+      if (missing.size > 0) return refuse(`Map the roles ${[...missing].join(" and ")} to models you hold first, on Models. ${doc.label} runs on them.`, 409);
       for (const t of r.triggers) {
         if (t.on.type === "cron" && cronIds.has(t.on.id)) return refuse(`A schedule named ${t.on.id} is in the triggers file already.`, 409);
         if (t.on.type === "comment") {
@@ -415,15 +415,21 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const stillNamed = triggers.some((t, i) => !removeTriggers.has(i) && t?.run?.skillsDir === skillsDir) || Object.entries(residents).some(([rname, e]) => e?.starter === name && !removeResidents.includes(rname));
       if (stillNamed) kept.push(`starters/${name}/, which a kept entry still uses`);
       else dropFolders.push(name);
+      // #1226's read: the project, and its cap, stay while another applied starter (a sibling of the same Confirm, or a
+      // later one on the same repository or folder) or a resident still uses it; the cap was dropped first before.
+      const projectId = ledger.project?.id ?? null;
+      const siblings = projectId === null ? [] : listApplied().filter((a) => !body.names.includes(a.name) && a.ledger?.projectId === projectId).map((a) => a.name);
+      const residentsUse = projectId !== null && Object.entries(residents).some(([rname, e]) => e?.project === projectId && !removeResidents.includes(rname));
+      const inUse = siblings.length > 0 || residentsUse;
       // The row as the file holds it, never as parsed: the parser fills in what the row leaves out.
-      if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && starterEntryDigestOf(l) === ledger.limit.digest)) dropLimits.push(ledger.limit.scope);
+      if (ledger.limit && inUse) kept.push(`the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
+      else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && starterEntryDigestOf(l) === ledger.limit.digest)) dropLimits.push(ledger.limit.scope);
       else if (ledger.limit) kept.push(`the scoped limit ${ledger.limit.scope} (changed since ${name} added it)`);
       if (ledger.project) {
         const p = projects.find((x) => x.id === ledger.project.id);
-        const othersUse = Object.entries(residents).some(([rname, e]) => e?.project === ledger.project.id && !removeResidents.includes(rname));
         const limitStays = limits.some((l) => l.scope === `project:${ledger.project.id}` && !dropLimits.includes(l.scope));
-        if (p && starterEntryDigestOf({ id: p.id, name: p.name ?? null, members: p.members }) === ledger.project.digest && !othersUse && !limitStays) dropProjects.push(p.id);
-        else if (p) kept.push(`the project ${p.id} (changed since, or still in use)`);
+        if (p && starterEntryDigestOf({ id: p.id, name: p.name ?? null, members: p.members }) === ledger.project.digest && !inUse && !limitStays) dropProjects.push(p.id);
+        else if (p && !(ledger.limit && inUse)) kept.push(`the project ${p.id} (changed since, or still in use)`);
       }
     }
     if (removeTriggers.size === 0 && removeResidents.length === 0 && dropProjects.length === 0 && dropLimits.length === 0 && dropFolders.length === 0) return { unchanged: `Nothing of ${body.names.join(", ")} is left to undo.` };
@@ -484,6 +490,23 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     const expect = Array.isArray(entry.expect) ? entry.expect : [];
     const expectOf = (path) => expect.filter((e) => e.path === path);
     const made = [];
+    // #1226's read: each starter's ledger is written whole while it is applied, its digests, project and cap included,
+    // so a failure or a crash before the last write never leaves an entry its Undo cannot match. Its body is its own
+    // slice of the Confirm, so the Undo of its undo applies it alone, never a sibling the person undid since; and every
+    // sibling names the project they share, so undoing one keeps the project and its cap while another still uses them.
+    const ledgerOf = (s, state) => {
+      const project = p.projects.find((x) => x.id === s.projectId && s.created);
+      const limit = p.limits.find((l) => l.scope === `project:${s.projectId}` && s.created);
+      const own = plain(p.body) && Array.isArray(p.body.starters) ? { ...p.body, starters: p.body.starters.filter((x) => x?.name === s.name) } : p.body;
+      return {
+        version: 1, name: s.name, state, at: new Date(now()).toISOString(), source: s.source, body: own,
+        ...(s.projectId ? { projectId: s.projectId } : {}),
+        triggers: s.triggers.map(starterEntryDigestOf),
+        residents: Object.fromEntries(Object.entries(s.residents).map(([n, e]) => [n, starterEntryDigestOf(e)])),
+        ...(project ? { project: { id: project.id, digest: starterEntryDigestOf({ id: project.id, name: project.name ?? null, members: project.members }) } } : {}),
+        ...(limit ? { limit: { scope: limit.scope, digest: starterEntryDigestOf(limit) } } : {}),
+      };
+    };
     const takeBack = (stage) => {
       const failed = [];
       if (stage.limits) {
@@ -510,7 +533,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
           return { invalid: error?.code === "EEXIST" ? `starters/${s.name} appeared after the preview: another apply of it is under way, or it is applied. Nothing was written.` : `starters/${s.name} could not be made (${error?.code ?? "error"}); nothing was written.` };
         }
         made.push(s.name);
-        writeLedger(s.name, { version: 1, name: s.name, state: "applying", at: new Date(now()).toISOString(), source: s.source });
+        writeLedger(s.name, ledgerOf(s, "applying"));
         for (const f of s.files) {
           const path = join(startersDir(), s.name, f.path);
           fs.mkdirSync(join(path, ".."), { recursive: true, mode: 0o755 });
@@ -538,34 +561,33 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
     }
     const addedTriggers = p.starters.flatMap((s) => s.triggers);
     const addedResidents = Object.assign({}, ...p.starters.map((s) => s.residents));
-    const res = writeTriggers({
-      triggersPath: paths.triggersPath,
-      // The writer takes the triggers from `mutate` and every other block from `mutateDocument`.
-      mutate: (entries) => [...entries, ...structuredClone(addedTriggers)],
-      mutateDocument: (doc) => {
-        const next = structuredClone(doc);
-        if (Object.keys(addedResidents).length > 0) next.residents = { ...(plain(doc.residents) ? doc.residents : {}), ...structuredClone(addedResidents) };
-        return next;
-      },
-      expect: expectOf(paths.triggersPath),
-      fs,
-      now,
-      ...versions,
-    });
+    let res;
+    try {
+      res = writeTriggers({
+        triggersPath: paths.triggersPath,
+        // The writer takes the triggers from `mutate` and every other block from `mutateDocument`.
+        mutate: (entries) => [...entries, ...structuredClone(addedTriggers)],
+        mutateDocument: (doc) => {
+          const next = structuredClone(doc);
+          if (Object.keys(addedResidents).length > 0) next.residents = { ...(plain(doc.residents) ? doc.residents : {}), ...structuredClone(addedResidents) };
+          return next;
+        },
+        expect: expectOf(paths.triggersPath),
+        fs,
+        now,
+        ...versions,
+      });
+    } catch (error) {
+      // The writer throws on a filesystem failure (its contract): what this apply wrote before is taken back.
+      res = { invalid: `it could not be written (${error?.code ?? "error"})` };
+    }
     if (res?.invalid || res?.ok === false) {
       const failed = takeBack({ projects: p.projects.length > 0, limits: p.limits.length > 0 });
       return { invalid: `triggers.json: ${res?.invalid ?? "it was not written"}`, ...(failed.length > 0 ? { partial: true } : {}) };
     }
     for (const s of p.starters) {
-      const project = p.projects.find((x) => x.id === s.projectId && s.created);
-      const limit = p.limits.find((l) => l.scope === `project:${s.projectId}` && s.created);
-      writeLedger(s.name, {
-        version: 1, name: s.name, state: "applied", at: new Date(now()).toISOString(), source: s.source, body: p.body,
-        triggers: s.triggers.map(starterEntryDigestOf),
-        residents: Object.fromEntries(Object.entries(s.residents).map(([n, e]) => [n, starterEntryDigestOf(e)])),
-        ...(project ? { project: { id: project.id, digest: starterEntryDigestOf({ id: project.id, name: project.name ?? null, members: project.members }) } } : {}),
-        ...(limit ? { limit: { scope: limit.scope, digest: starterEntryDigestOf(limit) } } : {}),
-      });
+      // The triggers are written: a ledger that cannot be marked applied keeps its whole applying record, which its Undo reads.
+      try { writeLedger(s.name, ledgerOf(s, "applied")); } catch {}
       for (const e of Object.values(s.residents)) {
         try {
           fs.mkdirSync(e.folder, { recursive: true, mode: 0o700 });

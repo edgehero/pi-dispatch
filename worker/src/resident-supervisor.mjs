@@ -1003,7 +1003,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		await deliverAnswers(slot);
 		// The model side: keys, models file and the reservation, before anything is made for the container.
 		if (!held(slot)) return;
-		const money = entry.side === "model" ? await prepareMoney(slot, entry, t) : null;
+		let money = entry.side === "model" ? await prepareMoney(slot, entry, t) : null;
 		if (money?.lapsed) return;
 		// Issue #1218: a quota or reserve wait of the subscription its session model is bound to: `restarting` until the
 		// reset (or midnight), with nothing reserved and no backoff growing; never a refusal.
@@ -1021,6 +1021,21 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			if (subscription.lapsed) return;
 			if (subscription.wait) return waitFor(subscription);
 			return refuse(slot, subscription.refused, t);
+		}
+		// #1226's read: the check before the hold found no paid extra usage, so the day was held in no dollar window, but
+		// the lease bills its calls (extra usage came on between them). Its day is held again through the dollar windows,
+		// as a key's, before anything runs on it: a paid session never spends outside the deployment's windows.
+		if (subscription && money?.subscription?.notional === true && subscription.notional !== true) {
+			log("resident_subscription_billing_changed", { name: slot.name });
+			if (money.hold) await spend.release(slot.name, money.hold);
+			const reopened = await spend.open(entry, t, {});
+			if (reopened.refused) return refuse(slot, reopened.refused, t);
+			// Nothing of the day left in its windows: the next start runs keyless, as a spent hold's does.
+			if (reopened.keyless || !reopened.hold) {
+				slot.holdSpentDay = residentDayOf(t);
+				return;
+			}
+			money = { ...money, hold: reopened.hold, cap: reopened.cap, subscription: { ...money.subscription, notional: false } };
 		}
 		/**
 		 * A start whose lease lapsed while it waited writes nothing more (THE GUARD): what it took is undone the fence's way,

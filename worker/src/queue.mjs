@@ -94,10 +94,10 @@ export async function enqueueDispatcherDecisionJob(queue, { dispatcherId, eventI
  * Issue #789: a workflow dispatcher's step, on the shared queue: a reference to one workflow at one step, under its own
  * id (`workflowStepJobId`), so a duplicate wake while the step waits in line queues nothing.
  */
-export async function enqueueWorkflowStepJob(queue, { dispatcherId, wfId, step }) {
-	if (!/^[a-z][a-z0-9-]{0,47}$/.test(dispatcherId ?? "") || !/^[a-f0-9]{32}$/.test(wfId ?? "") || !Number.isSafeInteger(step) || step < 1) throw new Error("invalid workflow step reference");
-	const jobId = `dispatcher-step-${wfId}-${step}`;
-	await queue.add("dispatcher-step", { kind: "dispatcher-step", workflowStep: { dispatcherId, wfId, step } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+export async function enqueueWorkflowStepJob(queue, { dispatcherId, wfId, step, attempt = 0 }) {
+	if (!/^[a-z][a-z0-9-]{0,47}$/.test(dispatcherId ?? "") || !/^[a-f0-9]{32}$/.test(wfId ?? "") || !Number.isSafeInteger(step) || step < 1 || !Number.isSafeInteger(attempt) || attempt < 0) throw new Error("invalid workflow step reference");
+	const jobId = `dispatcher-step-${wfId}-${step}-${attempt}`;
+	await queue.add("dispatcher-step", { kind: "dispatcher-step", workflowStep: { dispatcherId, wfId, step, attempt } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
 	return jobId;
 }
 

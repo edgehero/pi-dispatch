@@ -27,7 +27,7 @@ export const STARTER_ROLES = Object.freeze(["strong", "cheap", "explorer"]);
 /** The closed placeholders, each inside a string only. Any other `{{` refuses the starter. */
 export const STARTER_PLACEHOLDERS = Object.freeze(["forge", "repo", "folder", "skillsDir", "starter", "project"]);
 /** The `run` fields a starter's trigger may set. */
-export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task", "skillsDir", "model", "maxTurns", "maxCostUsd", "folder", "repository", "github", "progress", "statusComment", "awaitInput"]);
+export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task", "skillsDir", "model", "maxTurns", "maxCostUsd", "folder", "repository", "progress", "statusComment", "awaitInput"]);
 /** The resident fields a starter's desk may set; image, folder, worker, venue and egress are the apply's. */
 export const STARTER_RESIDENT_FIELDS = Object.freeze(["purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus"]);
 export const STARTER_LIMITS = Object.freeze({ parts: 16, residents: 4, skills: 24, files: 200, bytes: 1024 * 1024, fileBytes: 256 * 1024 });

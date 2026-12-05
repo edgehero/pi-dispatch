@@ -4521,6 +4521,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   alone and never re-arms a dispatcher the triggers file no longer declares. The preview names the dispatcher, its watch
   rules (which keep running) and, for a resume, its limits; a dispatcher already paused, or one with no pause, is an
   unchanged answer, and an id the file does not declare a 404. Neither writes the `dispatchers` block.
+- **AMENDED 2026-12-05 (#1226's read), a resident edit's Undo.** `resident-edit` takes `unset`, the entry's fields to
+  remove (a person's alone), and its Undo names the fields the edit added, so it restores the entry as it was; before,
+  merging the old entry back kept every added field, a credential grant among them. `reads` joins the fields a fleet chat
+  card may never carry. The browser sign-in (`POST /api/setup/login`) is audited before its child starts, and does not
+  start when the audit cannot be written.
 - **AMENDED 2026-12-05 (#789), one workflow's pause, resume and cancel.** `workflow-pause`, `workflow-resume` and
   `workflow-cancel`, each a person's alone (policy person: an agent token is refused), fields `id` and `wf` (the
   dispatcher's id and the workflow's 32 hex characters), none paid; `workflow-cancel` is destructive. Each confirm is
@@ -11202,6 +11207,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1226's read) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a resident edit's Undo": `unset`, an Undo that removes what the edit added, `reads` person-only, and the browser sign-in audited before it starts. **UNCHANGED, checked**: `REQ-STARTERS` (its ledger and undo are corrected in `INT-STARTER-LEDGER`, its acceptance unchanged). |
 | 2026-12-05 (#1219, what a real worker found) | **`REQ-DISPATCHERS` CORRECTED**, the shadow mode bullet: every decision failed before its container on a real worker, refused by the secret file placement check; fixed. **UNCHANGED, checked**: `REQ-STARTERS` and `REQ-OPERATOR-CONSOLE-ACTIONS` (a starter's desk and a resident added in the console now find the host's image, and a local model's entry carries no empty egress list: what they said they did). |
 | 2026-12-05 (#1219, a fix the lab found) | **`REQ-FLEET-CHAT` AMENDED**, NEW bullet "A pause that stops the chat itself": a fleet pause, a pause of the fleet's or the chat's own host's queue, and a pause of its own resident are proposals, never made alone, and the pause tools name their target. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the actions' marks are what they were; only the fleet chat's use of them narrows), `REQ-ADMIN-VIA-PI-EXTENSION` (the pi extension's `dispatch_pause` is unchanged). **Code evidence**: admin/src/chat-service.mjs -> stopsTheChat, CHAT_TOOLS; admin/test/chat-service.test.mjs. |
 | 2026-12-05 (#789) | **`REQ-DISPATCHERS` AMENDED**, NEW bullet "LANDED in part (2026-12-05, issue #789): workflow mode" with its acceptance. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet: `workflow-pause`, `workflow-resume` and `workflow-cancel`, a person's, fields `id` and `wf`, `workflow-cancel` destructive; the destructive actions' list gains `workflow-cancel`. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (the Dispatchers screen draws the workflow panels within its route; its `?id=` is now parsed, which it never was), `REQ-JOB-ACTIVITY-LIMITS` (a step keeps the 30-minute ceiling as watch jobs do), `REQ-ADMIN-VIA-PI-EXTENSION` (no tool proposes these). **Code evidence**: worker/src/dispatcher-contract.mjs, worker/src/dispatcher-workflow-store.mjs, worker/src/dispatcher-workflow-runtime.mjs, image/runner/src/dispatcher-wait.mjs, admin/src/console/dispatcher-actions.mjs -> DISPATCHER_ACTIONS, admin/src/dispatchers-view.mjs -> workflowForRole, admin/src/console/panels/dispatchers.mjs. |

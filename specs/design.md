@@ -22014,8 +22014,10 @@ read the row as invalid).
   joins its waiting events and wakes it at once if it is waiting; otherwise, if no open workflow waits for that rule,
   the event starts a workflow, refused past `maxActive` open ones. A paused dispatcher starts none. A minute's tick
   moves each workflow whose wake time came from `waiting` to `woken`; two ticks wake it once. A woken workflow's next
-  step is queued on the shared queue under `dispatcher-step-<wfId>-<step>`, one attempt, so a duplicate wake queues
-  nothing.
+  step is queued on the shared queue under `dispatcher-step-<wfId>-<step>-<attempt>`, one attempt, so a duplicate wake
+  queues nothing; a person's resume raises the record's `attempt`, so a step whose earlier job is still kept as finished
+  is queued again rather than swallowed (#1226's read). A step's job carries the attempt, and one of an older attempt is a
+  replay.
 - **A step's pickup** (`resolve`, before any slot): the triggers file read again; a removed dispatcher or a changed
   digest refuses the workflow (`dispatcher-config-changed`, its checkpoint dropped); past `maxAgeHours` it expires;
   past `maxSteps` or `maxWakesPerHour` it stops for a person; a pause window or the dispatcher's pause defers the job
@@ -22041,6 +22043,9 @@ read the row as invalid).
   (`workflow-step-failed`; its hold was given back when no container ran): a step job runs once, so a step that failed
   before its container would otherwise wait forever, as the lab found. One whose job is missing is queued again.
 - **No role map**: a step takes none, as a watch job takes none: its runner refuses roles on the read-only path.
+- **A hold given back only on proof** (#1226's read): collect gives a step's hold back only when no container can have
+  run, by the dollar holds' own rule: a throw after the container was asked for keeps the hold unless it is a
+  never-started or config-refused one. A decision's day hold follows the same rule.
 - **Why**: a workflow may live for days, but no model container waits for days (`CONST-ISOLATION-CONTAINER-PER-JOB`),
   and each step is admitted again, so a narrowed configuration stops the next paid step. The checkpoint is the only
   memory a step hands on, typed and bounded; there is still no transcript between steps (`DES-DISPATCHER-LLM-ENGINE`).
@@ -23167,6 +23172,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1226's read) | **`DES-DISPATCHER-WORKFLOWS` AMENDED**: a step job's id carries its attempt, which a resume raises; a hold is given back only on proof that no container ran, a decision's too. |
 | 2026-12-05 (#1219, what a real worker found) | **`DES-DISPATCHER-WORKFLOWS` AMENDED**: the reconcile also runs every five minutes, stops a workflow whose step job failed or finished for a person and queues one whose job is missing; a step takes no role map. |
 | 2026-12-05 (#789) | **NEW `DES-DISPATCHER-WORKFLOWS`**: a workflow dispatcher's host side, its record and phases, start and wake, a step's pickup, hold, job folder and collect, and the boot's reconcile. **`DES-DISPATCHER-LLM-ENGINE` AMENDED**, a pointer: the step is its first build in one respect only, still with no transcript between steps. **UNCHANGED, checked**: `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE` (the shadow engine takes only shadow dispatchers now), `DES-OPERATOR-CONSOLE` (no new route). |
 | 2026-12-05 (#1193, the desk) | **NEW `DES-DESK-RESIDENT`**: the `/desk` command, its cycle, pi-durable on the metered runtime, the `desk` capability. **Code evidence**: image/runner/src/desk.mjs -> createDeskCommand, openPiDurable, assertMeteredRuntime, pageFromAnswer, fallbackPage; image/runner/run-job.mjs (the desk factory); image/runner/src/resident.mjs -> readResidentMode (questions); worker/src/resident-container.mjs -> residentEnv (questions); worker/src/image-preflight.mjs (desk); image/runner/test/fixtures/desk-smoke.mjs. |

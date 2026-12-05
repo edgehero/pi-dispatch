@@ -170,6 +170,7 @@ start. The journal lives in Valkey under `dispatcher:*` for 30 days, the day cou
 ([backup](backup.md)). Every reason a decision can end with is in [reasons](reasons.md#dispatcher-unavailable).
 
 A workflow costs what its steps cost, each under its cap and all under the workflow's dollar bound; a wait costs
-nothing. Its record and checkpoint live under `dispatcher:wf:*` for 15 days after their last change. A step needs a job
+nothing. Its record and checkpoint live under `dispatcher:wf:*` while it is open, stopped for you included, and for 15
+days after it ends. A step needs a job
 image that declares `dispatcherWorkflow` ([job image](job-image.md)); its reasons start at
 [workflow-replay](reasons.md#workflow-replay).

@@ -138,7 +138,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 								return r.phase === "waiting" ? { ...r, pending, phase: "woken", wakeAt: null, wokenBy: "event", wakes: [...(r.wakes ?? []), now()].slice(-12) } : { ...r, pending };
 							});
 							if (out.done && out.record.phase === "woken" && out.record.wokenBy === "event") {
-								await enqueue({ dispatcherId: dispatcher.id, wfId: record.wfId, step: (out.record.step ?? 0) + 1 });
+								await enqueue({ dispatcherId: dispatcher.id, wfId: record.wfId, step: (out.record.step ?? 0) + 1, attempt: out.record.attempt ?? 0 });
 								woke += 1;
 							}
 						}
@@ -150,7 +150,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 					}
 					const wfId = workflowIdOf(dispatcher.id, findingId);
 					const created = await store.transition(dispatcher.id, wfId, 0, { phase: "starting", step: 0, startedAt: now(), configDigest: workflowConfigDigest(dispatcher), pending: [event], wakeEvents: [], wakes: [], spentMicros: 0, heldMicros: 0, steps: [], startedBy: rule.on.id }, { maxActive: dispatcher.workflow.limits.maxActive });
-					if (created === "ok") await enqueue({ dispatcherId: dispatcher.id, wfId, step: 1 });
+					if (created === "ok") await enqueue({ dispatcherId: dispatcher.id, wfId, step: 1, attempt: 0 });
 					log("dispatcher_workflow_admit", { dispatcher: dispatcher.id, verdict: created === "ok" ? "started" : created === "stale" ? "replay" : created });
 				} catch {
 					log("dispatcher_workflow_admit_unavailable", { dispatcher: dispatcher.id });
@@ -171,7 +171,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 				try {
 					const out = await update(id, wfId, (r) => (r && r.phase === "waiting" && Number.isSafeInteger(r.wakeAt) && r.wakeAt <= now() ? { ...r, phase: "woken", wakeAt: null, wokenBy: "timer", wakes: [...(r.wakes ?? []), now()].slice(-12) } : null));
 					if (out.done) {
-						await enqueue({ dispatcherId: id, wfId, step: (out.record.step ?? 0) + 1 });
+						await enqueue({ dispatcherId: id, wfId, step: (out.record.step ?? 0) + 1, attempt: out.record.attempt ?? 0 });
 						woken += 1;
 					}
 				} catch {
@@ -185,7 +185,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 		/** Pickup: `{ data }`, `{ result }` or `{ deferUntil }`. */
 		async resolve(data, runId) {
 			const ref = data?.workflowStep;
-			if (ref === null || typeof ref !== "object" || Object.keys(ref).sort().join() !== "dispatcherId,step,wfId" || !ID_RE.test(ref.dispatcherId ?? "") || !WF_RE.test(ref.wfId ?? "") || !Number.isSafeInteger(ref.step) || ref.step < 1) return { result: policy("workflow-reference-invalid") };
+			if (ref === null || typeof ref !== "object" || Object.keys(ref).sort().join() !== "attempt,dispatcherId,step,wfId" || !Number.isSafeInteger(ref.attempt) || ref.attempt < 0 || !ID_RE.test(ref.dispatcherId ?? "") || !WF_RE.test(ref.wfId ?? "") || !Number.isSafeInteger(ref.step) || ref.step < 1) return { result: policy("workflow-reference-invalid") };
 			let doc;
 			try {
 				doc = document();
@@ -194,7 +194,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 				throw error;
 			}
 			const record = await store.read(ref.dispatcherId, ref.wfId);
-			if (!record || !["starting", "woken"].includes(record.phase) || (record.step ?? 0) + 1 !== ref.step) return { result: policy("workflow-replay") };
+			if (!record || !["starting", "woken"].includes(record.phase) || (record.step ?? 0) + 1 !== ref.step || (record.attempt ?? 0) !== ref.attempt) return { result: policy("workflow-replay") };
 			const dispatcher = doc.dispatchers?.[ref.dispatcherId];
 			const stop = async (phase, reason) => {
 				await update(ref.dispatcherId, ref.wfId, (r) => (r && ["starting", "woken"].includes(r.phase) ? { ...r, phase, reason } : null), { checkpoint: phase === "review" ? undefined : null }).catch(() => {});
@@ -231,7 +231,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			if (!ref || !Number.isSafeInteger(ref.capMicros)) return { result: policy("workflow-reference-invalid") };
 			let refused = null;
 			const out = await update(ref.dispatcherId, ref.wfId, (r) => {
-				if (!r || !["starting", "woken"].includes(r.phase) || (r.step ?? 0) + 1 !== ref.step) {
+				if (!r || !["starting", "woken"].includes(r.phase) || (r.step ?? 0) + 1 !== ref.step || (r.attempt ?? 0) !== ref.attempt) {
 					refused = "workflow-replay";
 					return null;
 				}
@@ -298,7 +298,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 				return { ...base, phase: "review", reason: decided.reason ?? null, wakeAt: null };
 			}, () => (decided.checkpoint ? { checkpoint: decided.checkpoint } : {})).catch(() => ({ done: false }));
 			log("dispatcher_workflow_step", { dispatcher: ref.dispatcherId, step: ref.step, next: decided.next, reason: decided.reason ?? null });
-			if (out.done && out.record.phase === "woken") await enqueue({ dispatcherId: ref.dispatcherId, wfId: ref.wfId, step: ref.step + 1 }).catch(() => {});
+			if (out.done && out.record.phase === "woken") await enqueue({ dispatcherId: ref.dispatcherId, wfId: ref.wfId, step: ref.step + 1, attempt: out.record.attempt ?? 0 }).catch(() => {});
 			return out.done ? { phase: out.record.phase } : null;
 		},
 
@@ -332,13 +332,13 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 					if (!["running", "starting", "woken"].includes(record.phase)) continue;
 					if (graceMs > 0 && now() - (record.updatedAt ?? 0) < graceMs) continue;
 					const step = record.phase === "running" ? record.step : (record.step ?? 0) + 1;
-					const state = await jobState(record.wfId, step).catch(() => "unknown");
+					const state = await jobState(record.wfId, step, record.attempt ?? 0).catch(() => "unknown");
 					if (state !== "missing" && state !== "completed" && state !== "failed") continue;
 					if (record.phase === "running") {
 						const out = await update(dispatcher.id, record.wfId, (r) => (r && r.phase === "running" && r.step === step ? { ...r, phase: "review", reason: "workflow-job-lost" } : null)).catch(() => ({ done: false }));
 						if (out.done) reconciled += 1;
 					} else if (state === "missing") {
-						await enqueue({ dispatcherId: dispatcher.id, wfId: record.wfId, step }).catch(() => {});
+						await enqueue({ dispatcherId: dispatcher.id, wfId: record.wfId, step, attempt: record.attempt ?? 0 }).catch(() => {});
 						reconciled += 1;
 					} else {
 						const out = await update(dispatcher.id, record.wfId, (r) => (r && ["starting", "woken"].includes(r.phase) && (r.step ?? 0) + 1 === step ? { ...r, phase: "review", reason: "workflow-step-failed" } : null)).catch(() => ({ done: false }));
@@ -370,7 +370,8 @@ export async function controlWorkflow(store, { dispatcher, wfId, action, now = D
 		} else if (action === "resume") {
 			if (!["paused", "review"].includes(r.phase)) return { refusal: `A ${r.phase} workflow is not paused or waiting for review.` };
 			if (!dispatcher || dispatcher.mode !== "workflow" || workflowConfigDigest(dispatcher) !== r.configDigest) return { refusal: "Its dispatcher's configuration changed since it started, so it is not resumed; cancel it, and the next event starts one under the new configuration." };
-			next = { ...r, phase: "waiting", wakeAt: now(), reason: null, pausedFrom: null };
+			// A new attempt: the step's earlier job may be kept as finished, and its id must not swallow this one (#1226's read).
+			next = { ...r, phase: "waiting", wakeAt: now(), reason: null, pausedFrom: null, attempt: (r.attempt ?? 0) + 1 };
 		} else if (action === "cancel") {
 			if (["finished", "expired", "cancelled", "refused"].includes(r.phase)) return { refusal: `The workflow is ${r.phase} already.` };
 			next = { ...r, phase: "cancelled", reason: "workflow-cancelled", wakeAt: null };
