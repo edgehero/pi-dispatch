@@ -309,7 +309,7 @@ jobs:
           # only start.mjs may import one (worker/test/no-automatic-merge.test.mjs).
           runtime=(worker/src image/runner receiver/src gateway/src)
           bump=(.github/workflows/pi-bump.yml .github/scripts)
-          gates=(worker/src/merge-gate-github.mjs)
+          gates=(worker/src/merge-gate-github.mjs worker/src/merge-gate-forgejo.mjs)
           excludes=()
           for g in "${gates[@]}"; do excludes+=("--exclude=$(basename "$g")"); done
           found=0

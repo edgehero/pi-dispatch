@@ -42,8 +42,11 @@ test("a grant is refused where no person chose its run type, beside mayMerge, an
 	refuse({ on: { type: "pull_request", action: ["opened"] }, run: { kind: "github", flow: "review", mergeGrant: GRANT } }, "comment and pull_request runs never qualify");
 	// A cron run on another forge's repository loads (issue #834, every forge), and a grant on it is refused.
 	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web", mergeGrant: undefined } }]), "t")[0].run.kind, "gitlab");
-	for (const kind of ["gitlab", "forgejo"]) refuse({ ...CRON, run: { ...CRON.run, kind, repository: "acme/web" } }, "built for GitHub only");
-	refuse({ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web" } }, "built for GitHub only");
+	// Issue #1231: a grant on a Forgejo repository loads, in either mode.
+	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "forgejo", repository: "acme/web", mergeGrant: { ...GRANT, mode: "merge" } } }]), "t")[0].run.mergeGrant.mode, "merge");
+	assert.deepEqual(parseTriggers(fileOf([{ ...LABEL, run: { ...LABEL.run, kind: "forgejo" } }]), "t")[0].run.mergeGrant.from, ["label"]);
+	refuse({ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web" } }, "built for GitHub and Forgejo only");
+	refuse({ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web" } }, "built for GitHub and Forgejo only");
 	refuse({ ...LABEL, run: { ...LABEL.run, mayMerge: true } }, "never on one trigger");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "land" } } }, "mode must be shadow or merge");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "Bad Flow" } } } }, "review.flow must name a skill");
@@ -51,8 +54,8 @@ test("a grant is refused where no person chose its run type, beside mayMerge, an
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "review", maxCostUsd: "0" } } } }, "review.maxCostUsd must be");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: "review" } } }, "review must be an object");
 	refuse({ ...CRON, run: { ...CRON.run, maxCostUsd: "0.20", mergeGrant: { ...GRANT, review: { flow: "review", maxCostUsd: "0.30" } } } }, "review.maxCostUsd must be at most run.maxCostUsd");
-	refuse({ on: CRON.on, run: { kind: "local", folder: "/p", flow: "f", task: "t", mergeGrant: GRANT } }, "GitHub only");
-	refuse({ on: { type: "label", any: ["x"] }, run: { kind: "gitlab", flow: "f", mergeGrant: { ...GRANT, from: ["label"] } } }, "GitHub only");
+	refuse({ on: CRON.on, run: { kind: "local", folder: "/p", flow: "f", task: "t", mergeGrant: GRANT } }, "GitHub and Forgejo only");
+	refuse({ on: { type: "label", any: ["x"] }, run: { kind: "gitlab", flow: "f", mergeGrant: { ...GRANT, from: ["label"] } } }, "GitHub and Forgejo only");
 	refuse({ ...LABEL, run: { ...LABEL.run, command: "x", flow: undefined } }, "run.command");
 	refuse({ ...LABEL, run: { ...LABEL.run, replicas: 2 } }, "run.replicas");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, extra: 1 } } }, "run.mergeGrant.extra is not a field");

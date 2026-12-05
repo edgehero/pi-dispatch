@@ -4,10 +4,14 @@
  * merge identity is set up, doctor also reads GitHub with it (`mergeGrantNetworkChecks`): whether it is installed on
  * each repository a merge-mode grant names, whether that repository's default branch is ready for merging, and a warning
  * for any repository the triggers file names whose default branch requires no approving review at all. Bounded: at
- * most `MERGE_DOCTOR_LIMIT` repositories, `MERGE_DOCTOR_MS` each, the rest counted as not checked.
+ * most `MERGE_DOCTOR_LIMIT` repositories, `MERGE_DOCTOR_MS` each, the rest counted as not checked. Since issue #1231 a
+ * Forgejo grant is judged by Forgejo's identity, `FORGEJO_MERGE_TOKEN` (`forgejoMergeNetworkChecks`): its account, its
+ * admin role on each repository a merge-mode grant names, and that default branch.
  */
 import { Octokit } from "@octokit/rest";
-import { loadMergeIdentity } from "./config.mjs";
+import { loadForgejoMergeIdentity, loadMergeIdentity } from "./config.mjs";
+import { forgejoBranchWord } from "./merge-gate-forges.mjs";
+import * as forgejoReads from "./merge-gate-forgejo-reads.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { branchWord } from "./merge-gate.mjs";
@@ -29,7 +33,7 @@ const BRANCH_LINE = Object.freeze({
 /** The grants doctor judges, from parsed triggers: `{ label, mode, repo }`. */
 export function mergeGrantsOf(triggers, labelOf) {
 	return triggers.map((t, index) => ({ t, index })).filter(({ t }) => t.run?.mergeGrant !== undefined)
-		.map(({ t, index }) => ({ label: labelOf(t, index), mode: t.run.mergeGrant.mode, repo: t.run.repository ?? t.on?.repo ?? null }));
+		.map(({ t, index }) => ({ label: labelOf(t, index), kind: t.run.kind, mode: t.run.mergeGrant.mode, from: t.run.mergeGrant.from ?? ["cron"], repo: t.run.repository ?? t.on?.repo ?? null }));
 }
 
 /**
@@ -50,15 +54,104 @@ export function mergeGrantChecks({ env, grants, fileExists, modeOf = () => null 
 			if (Number.isSafeInteger(mode) && (mode & 0o077) !== 0) checks.push({ ok: false, warn: true, label: `merge identity key ${identity.privateKeyPath} is readable by other local users (mode ${(mode & 0o777).toString(8)}): it approves and merges wherever that App is installed`, fix: `chmod 600 ${identity.privateKeyPath}` });
 		}
 	}
-	const merging = grants.filter((g) => g.mode === "merge");
+	const merging = grants.filter((g) => g.mode === "merge" && g.kind !== "forgejo");
 	for (const g of merging) {
 		if (refused === null && identity === null) checks.push({ ok: false, label: `${g.label}: its merge grant is in merge mode, and no merge identity is set up -- every run is left merge-identity-missing`, fix });
 		else if ((env.GITHUB_AUTH_SOURCE ?? "gh") !== "app") checks.push({ ok: false, label: `${g.label}: its merge grant is in merge mode, and the jobs do not run as a GitHub App (GITHUB_AUTH_SOURCE is not app) -- every run is left merge-identity-missing`, fix: "set GITHUB_AUTH_SOURCE=app (`pi-dispatch setup github`), so a pull request is the jobs' App's and the merge identity's approval is another identity's" });
 		else checks.push({ ok: true, label: `${g.label}: merge grant in merge mode${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's installation and the branch's requirements before every merge` });
 	}
-	const shadow = grants.length - merging.length;
+	checks.push(...forgejoGrantChecks({ env, grants: grants.filter((g) => g.kind === "forgejo") }));
+	const shadow = grants.filter((g) => g.mode !== "merge").length;
 	if (shadow > 0) checks.push({ ok: true, label: `${shadow} merge grant${shadow === 1 ? "" : "s"} in shadow mode: the gate records what it would do and merges nothing` });
 	return checks;
+}
+
+/**
+ * Forgejo's local lines (issue #1231): a merge-mode grant needs `FORGEJO_MERGE_TOKEN`, and a label or issue grant needs it
+ * even in shadow mode, since only a repository admin reads an issue author's permission.
+ */
+function forgejoGrantChecks({ env, grants }) {
+	if (grants.length === 0) return [];
+	let identity = null;
+	try { identity = loadForgejoMergeIdentity(env); } catch (error) { return [{ ok: false, label: `forgejo merge identity: ${error?.message ?? "refused"} -- the worker refuses to start (exit 2)`, fix: FORGEJO_FIX }]; }
+	const checks = [];
+	for (const g of grants) {
+		if (g.mode === "merge") {
+			checks.push(identity === null
+				? { ok: false, label: `${g.label}: its Forgejo merge grant is in merge mode, and FORGEJO_MERGE_TOKEN is unset -- every run is left merge-identity-missing`, fix: FORGEJO_FIX }
+				: { ok: true, label: `${g.label}: Forgejo merge grant in merge mode${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's account, its admin role and the branch before every merge` });
+		} else if (identity === null && g.from.some((t) => t !== "cron")) {
+			checks.push({ ok: false, warn: true, label: `${g.label}: a Forgejo ${g.from.join("/")} grant reads its issue author's permission with FORGEJO_MERGE_TOKEN, which is unset -- every run is left unknown`, fix: FORGEJO_FIX });
+		}
+	}
+	return checks;
+}
+
+const FORGEJO_FIX = "set FORGEJO_MERGE_TOKEN to a write:repository and read:user token of a second Forgejo account that is an admin of each repository whose grants merge (docs/merge-grant.md, Forgejo)";
+
+/** A promise, or `{ timedOut: true }` after `ms`. */
+function withinMs(promise, ms) {
+	let timer;
+	const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), ms); });
+	return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Forgejo's lines (issue #1231), read with `FORGEJO_MERGE_TOKEN`: its account (never the jobs'), and for each repository a
+ * merge-mode Forgejo grant names, whether that account is an admin there and whether the default branch is ready. Never
+ * throws; bounded as GitHub's. `fetchFn` is replaced in the tests; no test reaches Forgejo.
+ */
+export async function forgejoMergeNetworkChecks({ env, grants, fetchFn = fetch, read = forgejoReads, limit = MERGE_DOCTOR_LIMIT, deadlineMs = MERGE_DOCTOR_MS }) {
+	let identity = null;
+	try { identity = loadForgejoMergeIdentity(env); } catch { return []; }
+	const apiUrl = (env.FORGEJO_URL ?? "").trim();
+	const repos = [...new Set(grants.filter((g) => g.kind === "forgejo" && g.mode === "merge" && typeof g.repo === "string").map((g) => g.repo))];
+	if (identity === null || apiUrl === "" || repos.length === 0) return [];
+	const request = read.makeForgejoRequest({ apiUrl, token: identity.token, fetchFn, timeoutMs: deadlineMs });
+	let user;
+	try { user = await withinMs(request("GET", "/user"), deadlineMs); } catch (error) { user = { status: error?.status ?? null }; }
+	if (user?.timedOut) return [{ ok: false, warn: true, label: `forgejo merge identity: Forgejo did not answer within ${deadlineMs / 1000} s, so no repository was checked` }];
+	if (!Number.isSafeInteger(user?.id)) return [{ ok: false, label: `forgejo merge identity: FORGEJO_MERGE_TOKEN's account could not be read (GET /user${user?.status ? ` answered ${user.status}` : " failed"}); the gate refuses an identity it cannot tell from the jobs' -- every Forgejo merge-mode run is left merge-identity-missing`, fix: FORGEJO_FIX }];
+	// The jobs' account as the worker resolves it: FORGEJO_BOT_ID, else FORGEJO_TOKEN's own account (forgejo-identity.mjs).
+	let jobsId = String(env.FORGEJO_BOT_ID ?? "").trim() || null;
+	const jobsToken = String(env.FORGEJO_TOKEN ?? "").trim();
+	if (jobsId === null && jobsToken !== "") {
+		try {
+			const jobs = await withinMs(read.makeForgejoRequest({ apiUrl, token: jobsToken, fetchFn, timeoutMs: deadlineMs })("GET", "/user"), deadlineMs);
+			if (Number.isSafeInteger(jobs?.id)) jobsId = String(jobs.id);
+		} catch { jobsId = null; }
+	}
+	const who = typeof user.login === "string" ? user.login : user.id;
+	if (jobsId !== null && String(user.id) === jobsId) return [{ ok: false, label: "forgejo merge identity: FORGEJO_MERGE_TOKEN is the jobs' own account: the gate refuses it -- every Forgejo merge-mode run is left merge-identity-missing", fix: FORGEJO_FIX }];
+	const checks = [jobsId === null
+		? { ok: false, warn: true, label: `forgejo merge identity: account ${who}, and the jobs' account could not be read to tell them apart (FORGEJO_BOT_ID unset, and FORGEJO_TOKEN's account unread); the worker refuses an identity that is the jobs' own`, fix: "set FORGEJO_BOT_ID to the jobs' account id" }
+		: { ok: true, label: `forgejo merge identity: account ${who}, not the jobs' own` }];
+	for (const repo of repos.slice(0, limit)) checks.push(forgejoLineOf(repo, await withinMs(judge(repo), deadlineMs), deadlineMs));
+	if (repos.length > limit) checks.push({ ok: true, label: `forgejo merge identity: ${repos.length - limit} more repositor${repos.length - limit === 1 ? "y" : "ies"} not checked (doctor reads at most ${limit})` });
+	return checks;
+
+	async function judge(repo) {
+		try {
+			const [owner, name] = repo.split("/");
+			const data = await request("GET", `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+			if (data?.permissions?.admin !== true) return { admin: false };
+			const branch = typeof data.default_branch === "string" && data.default_branch !== "" ? data.default_branch : null;
+			if (branch === null) return { admin: true, word: "unknown" };
+			return { admin: true, branch, word: forgejoBranchWord(await read.branchRequirementsOf({ request, admin: request, repo, branch })) };
+		} catch (error) {
+			return { unread: error?.status ?? null };
+		}
+	}
+}
+
+/** One Forgejo repository's line: each fails where a merge-mode grant there cannot merge. */
+function forgejoLineOf(repo, outcome, deadlineMs) {
+	if (outcome.timedOut) return { ok: false, warn: true, label: `forgejo merge identity: ${repo} did not answer within ${deadlineMs / 1000} s, so its branch was not checked` };
+	if (outcome.unread !== undefined) return { ok: false, label: `forgejo merge identity: ${repo} could not be read with FORGEJO_MERGE_TOKEN (${outcome.unread ?? "no answer"}), and a merge-mode grant names it`, fix: FORGEJO_FIX };
+	if (!outcome.admin) return { ok: false, label: `forgejo merge identity: its account is not an admin of ${repo}: only an admin reads the rule that protects a branch and an issue author's permission, so every run there is left unknown`, fix: "make the merge identity's account an admin collaborator of that repository" };
+	const where = `${repo}${outcome.branch ? `'s ${outcome.branch}` : "'s default branch"}`;
+	if (outcome.word === "ready") return { ok: true, label: `forgejo merge identity: an admin of ${repo}, and ${where} is ${BRANCH_LINE.ready}` };
+	return { ok: false, label: `forgejo merge identity: ${where} ${BRANCH_LINE[outcome.word] ?? BRANCH_LINE.unknown}, so a merge-mode grant there merges nothing (branch-not-ready)`, fix: "protect the default branch with at least one required approval, dismiss stale approvals, and enable its status checks (docs/merge-grant.md, Forgejo)" };
 }
 
 /**
@@ -69,7 +162,7 @@ export async function mergeGrantNetworkChecks({ env, grants, repositories = [], 
 	let identity = null;
 	try { identity = loadMergeIdentity(env, fileExists); } catch { return []; }
 	if (identity === null) return [];
-	const merging = new Set(grants.filter((g) => g.mode === "merge" && typeof g.repo === "string").map((g) => g.repo));
+	const merging = new Set(grants.filter((g) => g.mode === "merge" && g.kind !== "forgejo" && typeof g.repo === "string").map((g) => g.repo));
 	// A merge-mode grant's repository first, then the others the file names, each once.
 	const all = [...merging, ...repositories.filter((r) => !merging.has(r))].filter((r, i, list) => typeof r === "string" && list.indexOf(r) === i);
 	if (all.length === 0) return [];

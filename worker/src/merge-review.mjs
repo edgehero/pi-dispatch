@@ -121,14 +121,16 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		const outboxDir = join(jobDir, "outbox");
 		fs.mkdirSync(workspace, { recursive: true });
 		fs.mkdirSync(outboxDir, { recursive: true });
-		const token = await mint(ref.subject.repo);
+		// Issue #1231: the subject's forge mints the token and names the clone URL (GitHub when a reference predates forges).
+		const forge = ref.subject.kind ?? "github";
+		const token = await mint(ref.subject.repo, forge);
 		const helper = askpass();
 		try {
 			// env-internal PATH: the worker's own search path, so the review's fetch finds git's helpers (`git-upload-pack`).
 			const clean = hostCloneEnvironment({ home: join(helper.dir, "home"), path: env.PATH });
 			const run = (args, net = false) => git(workspace, hardenedCloneArgs(args), { timeout: GIT_MS, env: net ? { ...clean, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token } : clean });
 			await run(["init", "-q"]);
-			await run(["remote", "add", "origin", remoteUrlFor(ref.subject.repo)]);
+			await run(["remote", "add", "origin", remoteUrlFor(ref.subject.repo, forge)]);
 			await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", ref.base, ref.head], true);
 			await run(["checkout", "-q", "--detach", ref.head]);
 		} finally {

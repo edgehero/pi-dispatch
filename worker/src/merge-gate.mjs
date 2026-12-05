@@ -62,10 +62,13 @@ const MATCHED_KEYS = Object.freeze(["index", "type", "action", "label", "phrase"
  * What the gate job carries of the run (never its issue's title or body): what finds the trigger again, the run's kind
  * of event, and whether it finished clean. Null for a run no grant could cover.
  */
+/** The forges a grant's gate covers (issue #1231): each has an adapter in merge-gate-forges.mjs and a merging file. */
+export const MERGE_GATE_FORGES = Object.freeze(["github", "forgejo"]);
+
 export function gateSubjectOf(job, record) {
 	const data = job?.data;
 	// A fork (issue #1228's check) pushes to a branch of its own and is a person's experiment: no grant covers it.
-	if (data?.kind !== "github" || typeof data.repo !== "string" || data.command !== undefined || data.fork !== undefined) return null;
+	if (!MERGE_GATE_FORGES.includes(data?.kind) || typeof data.repo !== "string" || data.command !== undefined || data.fork !== undefined) return null;
 	const runId = record?.jobId;
 	if (typeof runId !== "string" || runId === "") return null;
 	const cronId = cronJobId(data);
@@ -239,7 +242,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 			// The files of one head are read once: a look while the checks run reuses the judgement it carries.
 			let judged = subject.judged?.head === head ? subject.judged : null;
 			if (judged === null) {
-				const base = await f.read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head });
+				const base = await f.read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head, pullRequest: pr.number });
 				if (base === null) judged = { head, facts: { state: "unknown" }, reason: "unknown" };
 				else judged = { head, base, ...judgeFiles(await f.read.readChangeSet({ repo: subject.repo, base, head, token }), grant) };
 			}

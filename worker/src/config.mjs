@@ -158,13 +158,14 @@ function commaList(raw) {
  * Kept separate from `MINTED_TOKEN_VARS`, which is defined as "every name any forge's mint can write"
  * and derived from the forge table. This is not that, and folding it in would make that definition a lie.
  */
-export const WORKER_ONLY_SECRET_VARS = new Set(["GITHUB_APP_PRIVATE_KEY", "VALKEY_PASSWORD", "MERGE_APP_PRIVATE_KEY"]);
+export const WORKER_ONLY_SECRET_VARS = new Set(["GITHUB_APP_PRIVATE_KEY", "VALKEY_PASSWORD", "MERGE_APP_PRIVATE_KEY", "FORGEJO_MERGE_TOKEN"]);
 
 /** Why each of `WORKER_ONLY_SECRET_VARS` stays in the worker, for the refusal that names it. */
 const WORKER_ONLY_WHY = Object.freeze({
 	GITHUB_APP_PRIVATE_KEY: "the App's signing key mints tokens for every repository the App is installed on",
 	VALKEY_PASSWORD: "the queue's password lets whoever holds it read, enqueue and delete this deployment's jobs",
 	MERGE_APP_PRIVATE_KEY: "the merge identity's signing key approves and merges pull requests wherever that App is installed (issue #834)",
+	FORGEJO_MERGE_TOKEN: "Forgejo's merge identity, a repository admin, approves and merges pull requests (issue #1231)",
 });
 
 /**
@@ -767,6 +768,8 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		mergeIdentity: loadMergeIdentity(env, fileExists),
 		gitlab: loadGitLabAuth(env),
 		forgejo: loadForgejoAuth(env),
+		// Issue #1231: Forgejo's merge identity, a second account's token only the worker holds; null when not set up.
+		forgejoMergeIdentity: loadForgejoMergeIdentity(env),
 		azure: loadAzureAuth(env),
 		openshell: openshellFrom(env, backends), // issue #684: the openshell venue's engine and gateway
 	};
@@ -1865,6 +1868,22 @@ export function loadForgejoAuth(env) {
 		throw configError("FORGEJO_URL is required when FORGEJO_TOKEN is set -- there is no default Forgejo instance to fall back to");
 	}
 	return { source, apiUrl: apiUrl.trim(), tokenVar: "FORGEJO_TOKEN", botId: env.FORGEJO_BOT_ID ?? null };
+}
+
+/**
+ * Forgejo's merge identity (issue #1231, `CONST-MERGE-NEVER-AUTOMATIC`'s delegated merge exception): `FORGEJO_MERGE_TOKEN`,
+ * the token of a SECOND Forgejo account, an admin of each repository whose grants merge, held by the worker alone
+ * (`WORKER_ONLY_SECRET_VARS`). `{ token }`, or null when unset, and every Forgejo grant in `merge` mode is then left
+ * `merge-identity-missing`. It must not be the jobs' own token: that account opened the pull request, and Forgejo refuses
+ * an author's approval, so an identity that could approve would be one person approving their own work. Its account is
+ * read at first use (`GET /user`, so the token needs `read:user` beside `write:repository`) and refused there when it is
+ * the jobs' account.
+ */
+export function loadForgejoMergeIdentity(env) {
+	const token = (env.FORGEJO_MERGE_TOKEN ?? "").trim();
+	if (token === "") return null;
+	if (token === (env.FORGEJO_TOKEN ?? "").trim()) throw configError("FORGEJO_MERGE_TOKEN is the jobs' own FORGEJO_TOKEN: the merge identity must be a second Forgejo account, so no job's token can approve its own pull request");
+	return { token };
 }
 
 /**

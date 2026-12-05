@@ -14,8 +14,10 @@
  *   selfId()          the jobs' identity on that forge, which opened the pull request.
  *
  * GitHub is the first adapter, today's code: its reads (merge-gate-reads.mjs), its readiness (rulesets, and a classic
- * rule read with the merge identity), and `mergeGrantedPullRequest` handed in by start.mjs.
+ * rule read with the merge identity), and `mergeGrantedPullRequest` handed in by start.mjs. Forgejo is the second
+ * (merge-gate-forgejo-reads.mjs, and `mergeGrantedForgejoPullRequest` handed in by start.mjs).
  */
+import * as forgejoReads from "./merge-gate-forgejo-reads.mjs";
 import * as githubReads from "./merge-gate-reads.mjs";
 import { strictestRequirements } from "./merge-gate-reads.mjs";
 
@@ -39,6 +41,41 @@ export function githubGateAdapter({ reads, read = githubReads, mergeAccess = asy
 			// The classic rule needs Administration read, which only the merge identity holds (merge mode alone).
 			if (access !== null && access !== undefined) requirements = strictestRequirements(requirements, await read.classicProtectionOf({ request: access.request, repo, branch }));
 			return { word: branchWord(requirements), requiredChecks: requirements?.checks ?? null };
+		},
+	});
+}
+
+/**
+ * Forgejo's readiness word: an approving review required, stale approvals dismissed (or ignored), and status checks
+ * required. Whether stale approvals are dismissed only a repository admin reads: unread is `unknown`.
+ */
+export function forgejoBranchWord(requirements) {
+	if (requirements === null || requirements === undefined || requirements.approvals === null) return "unknown";
+	if (requirements.approvals < 1) return "no-review";
+	if (requirements.dismissStale === null || requirements.dismissStale === undefined) return "unknown";
+	if (requirements.dismissStale !== true) return "stale-kept";
+	if (requirements.statusChecks !== true) return "no-checks";
+	return "ready";
+}
+
+/**
+ * Forgejo's adapter. `admin(repo)` is the merge identity's `{ request }` for one repository, or null where none is set
+ * up: on Forgejo it is a repository admin, and only an admin reads an issue author's permission and which rule protects
+ * a branch, so the gate asks it for those reads in shadow mode too (reads only: nothing is written outside merge mode).
+ * `remoteUrl(repo)` is the tokenless clone URL the host's git reads the change set from.
+ */
+export function forgejoGateAdapter({ reads, read = forgejoReads, admin = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId = () => null, remoteUrl }) {
+	const adminRequestOf = async (repo) => (await admin(repo))?.request ?? null;
+	const forgeRead = Object.freeze({
+		...read,
+		issueAuthorCanWrite: async (args) => read.issueAuthorCanWrite({ ...args, admin: await adminRequestOf(args.repo) }),
+		readChangeSet: (args) => read.readChangeSet({ ...args, remoteUrl: remoteUrl(args.repo) }),
+	});
+	return Object.freeze({
+		kind: "forgejo", reads, read: forgeRead, mergeAccess: admin, merge, selfId,
+		async readiness({ request, access, repo, branch }) {
+			const requirements = await read.branchRequirementsOf({ request, admin: access?.request ?? (await adminRequestOf(repo)), repo, branch });
+			return { word: forgejoBranchWord(requirements), requiredChecks: requirements?.checks ?? null };
 		},
 	});
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { forwardEnvList, loadMergeIdentity, WORKER_ONLY_SECRET_VARS } from "../src/config.mjs";
+import { forwardEnvList, loadForgejoMergeIdentity, loadMergeIdentity, WORKER_ONLY_SECRET_VARS } from "../src/config.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 
 // Issue #834: the merge identity, a second GitHub App only the worker holds.
@@ -51,7 +51,7 @@ test("doctor: the identity as the worker loads it, its key kept private, and eve
 	assert.ok(same.some((c) => c.ok === false && c.label.includes("must be a second App")));
 	assert.deepEqual(mergeGrantChecks({ env: {}, grants: [], fileExists: exists }), [], "no grant and no identity: no line at all");
 	const parsed = parseTriggers(JSON.stringify({ version: 17, triggers: [{ on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", task: "x", mergeGrant: { mode: "merge", paths: ["docs/**"], maxFiles: 1, maxLines: 1 } } }] }), "t");
-	assert.deepEqual(mergeGrantsOf(parsed, (t) => `cron "${t.on.id}"`), [{ label: "cron \"docs\"", mode: "merge", repo: "acme/web" }]);
+	assert.deepEqual(mergeGrantsOf(parsed, (t) => `cron "${t.on.id}"`), [{ label: "cron \"docs\"", kind: "github", mode: "merge", from: ["cron"], repo: "acme/web" }]);
 });
 
 test("start hands the gate merge access only with an identity and App jobs, a token scoped to one repository, and the one merging file", async () => {
@@ -94,6 +94,10 @@ test("doctor reads GitHub with the merge identity: installed, the branch ready, 
 	const lines = await run([{ label: "cron \"docs\"", mode: "merge", repo: "acme/web" }, { label: "cron \"b\"", mode: "merge", repo: "acme/docs" }, { label: "cron \"c\"", mode: "merge", repo: "acme/nope" }, { label: "cron \"s\"", mode: "shadow", repo: "acme/shadow" }], ["acme/api", "acme/web", "acme/slow"]);
 	const about = (repo) => lines.find((l) => l.label.includes(repo));
 	assert.equal(about("acme/web").ok, true, "a merge-mode grant's ready branch");
+	// Issue #1231: a Forgejo grant's repository is never read with GitHub's merge identity.
+	minted.length = 0;
+	assert.deepEqual(await run([{ label: "cron \"f\"", kind: "forgejo", mode: "merge", repo: "acme/forge" }], []), []);
+	assert.deepEqual(minted, []);
 	assert.match(about("acme/web").label, /installed on acme\/web, and acme\/web's main is ready/);
 	assert.equal(about("acme/docs").ok, false, "a merge-mode grant's branch with no named checks fails");
 	assert.match(about("acme/docs").label, /names no required checks.*branch-not-ready/);
@@ -119,4 +123,79 @@ test("doctor reads GitHub with the merge identity: installed, the branch ready, 
 	const down = await run([{ label: "x", mode: "merge", repo: "acme/web" }], [], { makeAuth: async () => { throw new Error("offline"); } });
 	assert.equal(down.length, 1);
 	assert.match(down[0].label, /could not be reached/);
+});
+
+// -- Forgejo's merge identity (issue #1231) ------------------------------------------------------------------------------
+
+test("Forgejo's merge identity: FORGEJO_MERGE_TOKEN, never the jobs' token, never a job's", async () => {
+	assert.equal(loadForgejoMergeIdentity({}), null);
+	assert.equal(loadForgejoMergeIdentity({ FORGEJO_MERGE_TOKEN: "  " }), null);
+	assert.deepEqual(loadForgejoMergeIdentity({ FORGEJO_MERGE_TOKEN: " m3rge ", FORGEJO_TOKEN: "j0bs" }), { token: "m3rge" });
+	assert.throws(() => loadForgejoMergeIdentity({ FORGEJO_MERGE_TOKEN: "same", FORGEJO_TOKEN: "same" }), /must be a second Forgejo account/);
+	assert.ok(WORKER_ONLY_SECRET_VARS.has("FORGEJO_MERGE_TOKEN"));
+	assert.throws(() => forwardEnvList("FORGEJO_MERGE_TOKEN"), /approves and merges pull requests/);
+	const file = JSON.stringify({ version: 17, triggers: [{ on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "forgejo", repository: "acme/web", flow: "fix", task: "x", secrets: { FORGEJO_MERGE_TOKEN: "op://v/i/f" } } }] });
+	assert.throws(() => parseTriggers(file, "t"), /FORGEJO_MERGE_TOKEN/);
+	const { ownForgeVariables } = await import("../src/resident-credentials.mjs");
+	assert.ok(ownForgeVariables({}).has("FORGEJO_MERGE_TOKEN"));
+	const { readFileSync } = await import("node:fs");
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(start, /\n\t+merge: mergeGrantedForgejoPullRequest,\n/, "Forgejo's adapter carries its one merging file");
+	assert.match(start, /if \(forgejoMergeSelf === null \|\| forgejoMergeSelf === \(forges\.forgejo\?\.auth\?\.selfId \?\? null\)\) return null;/, "an account unread, or the jobs' own, is no identity");
+});
+
+test("doctor: a Forgejo merge-mode grant needs FORGEJO_MERGE_TOKEN, and a Forgejo label grant needs it in shadow too", async () => {
+	const { mergeGrantChecks } = await import("../src/merge-doctor.mjs");
+	const grants = [{ label: "cron \"docs\"", kind: "forgejo", mode: "merge", from: ["cron"], repo: "acme/web" }, { label: "label trigger #1", kind: "forgejo", mode: "shadow", from: ["label"], repo: null }];
+	const none = mergeGrantChecks({ env: { GITHUB_AUTH_SOURCE: "app" }, grants, fileExists: exists });
+	assert.ok(none.some((c) => c.ok === false && !c.warn && c.label.includes("FORGEJO_MERGE_TOKEN is unset")), JSON.stringify(none));
+	assert.ok(none.some((c) => c.warn === true && c.label.includes("label grant reads its issue author's permission")));
+	assert.ok(!none.some((c) => c.label.includes("no merge identity is set up")), "GitHub's identity is not Forgejo's");
+	const set = mergeGrantChecks({ env: { FORGEJO_MERGE_TOKEN: "m", FORGEJO_TOKEN: "j" }, grants, fileExists: exists });
+	assert.ok(set.every((c) => c.ok), JSON.stringify(set));
+	const same = mergeGrantChecks({ env: { FORGEJO_MERGE_TOKEN: "j", FORGEJO_TOKEN: "j" }, grants, fileExists: exists });
+	assert.ok(same.some((c) => c.ok === false && c.label.includes("refuses to start")));
+});
+
+test("doctor reads Forgejo with FORGEJO_MERGE_TOKEN: its account, its admin role, the branch, bounded and never thrown", async () => {
+	const { forgejoMergeNetworkChecks } = await import("../src/merge-doctor.mjs");
+	const env = { FORGEJO_URL: "http://forgejo.test", FORGEJO_TOKEN: "j", FORGEJO_MERGE_TOKEN: "m", FORGEJO_BOT_ID: "2" };
+	const grant = (repo, mode = "merge") => ({ label: repo, kind: "forgejo", mode, from: ["cron"], repo });
+	const branch = { protected: true, required_approvals: 1, enable_status_check: true, status_check_contexts: ["test"], effective_branch_protection_name: "main" };
+	const forgejoAt = (over = {}) => {
+		const seen = [];
+		const answers = { "/user": { id: 3, login: "merger" }, "/repos/acme/web": { default_branch: "main", permissions: { admin: true } }, "/repos/acme/web/branches/main": branch, "/repos/acme/web/branch_protections/main": { dismiss_stale_approvals: true }, "/repos/acme/docs": { default_branch: "main", permissions: { admin: false } }, ...over };
+		const fetchFn = async (url, init) => {
+			const path = url.replace("http://forgejo.test/api/v1", "");
+			seen.push({ path, method: init.method, auth: init.headers.Authorization });
+			const key = path === "/user" && init.headers.Authorization === "token j" ? "/user:jobs" : path;
+			if (!Object.hasOwn(answers, key)) return { ok: false, status: key === "/user:jobs" ? 403 : 404, text: async () => "{}" };
+			const a = answers[key];
+			if (a === "hang") return new Promise(() => {});
+			return typeof a === "number" ? { ok: false, status: a, text: async () => "{}" } : { ok: true, status: 200, text: async () => JSON.stringify(a) };
+		};
+		return { fetchFn, seen };
+	};
+	const run = (grants, over, more = {}) => { const f = forgejoAt(over); return forgejoMergeNetworkChecks({ env, grants, fetchFn: f.fetchFn, deadlineMs: 50, ...more }).then((lines) => ({ lines, seen: f.seen })); };
+	const good = await run([grant("acme/web")]);
+	assert.ok(good.lines.every((c) => c.ok), JSON.stringify(good.lines));
+	assert.ok(good.lines.some((c) => c.label.includes("an admin of acme/web, and acme/web's main is ready")));
+	assert.ok(good.seen.every((c) => c.method === "GET" && c.auth === "token m"), "reads only, with the identity's token");
+	assert.ok((await run([grant("acme/docs")])).lines.some((c) => c.ok === false && c.label.includes("not an admin of acme/docs")));
+	assert.ok((await run([grant("acme/web")], { "/repos/acme/web/branch_protections/main": { dismiss_stale_approvals: false } })).lines.some((c) => c.ok === false && c.label.includes("keeps approvals after a push")));
+	assert.ok((await run([grant("acme/web")], { "/user": 403 })).lines.some((c) => c.ok === false && c.label.includes("could not be read (GET /user answered 403)")));
+	assert.ok((await run([grant("acme/web")], { "/user": { id: 2, login: "pibot" } })).lines.some((c) => c.ok === false && c.label.includes("the jobs' own account")));
+	// FORGEJO_BOT_ID unset: the jobs' account is FORGEJO_TOKEN's own, read as the worker reads it.
+	const unsetBot = (over) => { const f = forgejoAt(over); return forgejoMergeNetworkChecks({ env: { ...env, FORGEJO_BOT_ID: "" }, grants: [grant("acme/web")], fetchFn: f.fetchFn, deadlineMs: 50 }); };
+	assert.ok((await unsetBot({ "/user:jobs": { id: 2 } })).every((c) => c.ok), "another account than the jobs'");
+	assert.ok((await unsetBot({ "/user:jobs": { id: 3 } })).some((c) => c.ok === false && !c.warn && c.label.includes("the jobs' own account")), "two tokens of one account");
+	assert.ok((await unsetBot({})).some((c) => c.warn === true && c.label.includes("could not be read to tell them apart")), "never said to differ unread");
+	assert.ok((await run([grant("acme/gone")])).lines.some((c) => c.ok === false && c.label.includes("acme/gone could not be read")));
+	assert.ok((await run([grant("acme/web")], { "/repos/acme/web": "hang" })).lines.some((c) => c.warn === true && c.label.includes("did not answer within")));
+	assert.deepEqual((await run([grant("acme/web", "shadow")])).lines, [], "shadow grants are not read");
+	assert.deepEqual((await run([{ ...grant("acme/web"), kind: "github" }])).lines, [], "GitHub's grants are GitHub's checks'");
+	const many = await run(Array.from({ length: 7 }, (_, i) => grant(`acme/r${i}`)), {}, { limit: 5 });
+	assert.equal(many.lines.length, 1 + 5 + 1);
+	assert.ok(many.lines.at(-1).label.includes("2 more repositories not checked"));
+	assert.deepEqual(await forgejoMergeNetworkChecks({ env: { ...env, FORGEJO_MERGE_TOKEN: "" }, grants: [grant("acme/web")], fetchFn: async () => { throw new Error("no read without an identity"); } }), []);
 });

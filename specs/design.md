@@ -8545,6 +8545,20 @@ decision model is still refused under a cap as `unboundable`.
   `worker/src/merge-gate-forges.mjs`, chosen by the subject's forge; the gate's own rules are written once. GitHub is
   the first adapter, its code moved unchanged. A forge with no adapter is never judged (`unknown`). The scan's
   exemption is a list of one merging file per forge, each added by the pull request that builds its forge.
+- **Forgejo, the second adapter (#1231).** Its reads (`worker/src/merge-gate-forgejo-reads.mjs`) answer in GitHub's
+  shape from what Forgejo 14.0.5 was measured to give (`INT-MERGE-GATE-STATE`, "Forgejo's fields"). The jobs' token
+  reads the pull request, its changes and checks; the merge identity, `FORGEJO_MERGE_TOKEN`, an admin of the repository,
+  reads what Forgejo answers an admin only (the rule protecting the branch, an issue author's permission), in shadow mode
+  too, since those are reads. Readiness is the rule's approvals of at least one, stale approvals dismissed or ignored,
+  and status checks on; contexts written as patterns count every reported check. The merging file
+  (`worker/src/merge-gate-forgejo.mjs`) approves with `commit_id`, merges with `head_commit_id` and never forces a
+  merge, so the rule's approvals and checks still decide; Forgejo's "try again later" (it is still checking
+  mergeability) is asked again, 4 times at most, 3 s apart. The identity's account is read at first use and refused
+  while unread or the jobs' own. The review's host fetch uses the jobs' `FORGEJO_TOKEN`, Forgejo having no narrower
+  token. The stored merge base counts only where a live compare from the default branch agrees with it, since Forgejo
+  recomputes it after a push in the background, and every list is read to an empty page. Rejected: the receiver's
+  `FORGEJO_PERMISSION_TOKEN` for the author read (it is the receiver's alone), and the base/head lookup for the run's
+  pull request (it answers an older merged one).
 - **The pin, the stop, doctor (#1228).** The pin is the branch's tip read when the run's record is written, after its
   container exited: what the run pushed, read from GitHub, never from the job's workspace (gone by then, and the
   agent's). The stop is a Valkey key every worker reads, so it needs no restart and no file edit; it fails closed, since
@@ -23191,6 +23205,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, Forgejo) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Forgejo, the second adapter": its reads, readiness, the admin merge identity and its one merging file, as measured on Forgejo 14.0.5. |
 | 2026-12-05 (#1245) | **`DES-FLEET-CHAT` AMENDED**, "The harness's own pi runtime": why the harness on a subscription never sees the subscription's variables, and how its models, its key check, each call's token and a Claude transport reach it instead. |
 | 2026-12-05 (#1231, forge adapters) | **`DES-DELEGATED-MERGE` AMENDED**: one adapter per forge for the gate's reads, readiness, merge identity and merging function, GitHub's moved unchanged; the scan's exemption a list of one file per forge. Behavior UNCHANGED, checked: every gate test passes as it was. |
 | 2026-12-05 (#1228) | **`DES-DELEGATED-MERGE` AMENDED**: the pin at the run's push, the stop every worker reads, doctor's bounded reads; rejected: the job's own report of its push, a stop in the triggers file. **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**: `dispatch_merge_stop`. |

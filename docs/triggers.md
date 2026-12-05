@@ -683,8 +683,9 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
 
 - `"mergeGrant": { ... }` grants this trigger's runs a merge gate (issue #834): after each run, the worker checks the
   pull request it opened and records whether it would merge it, or why it leaves it for a person. In shadow mode
-  nothing merges; in `merge` mode the worker merges it with a second GitHub App once every condition holds. GitHub only, on a cron trigger on a repository, a label trigger or an issue trigger, and never
-  beside `mayMerge`. See [merge-grant.md](merge-grant.md).
+  nothing merges; in `merge` mode the worker merges it with its merge identity once every condition holds. GitHub and
+  Forgejo, on a cron trigger on a repository, a label trigger or an issue trigger, and never beside `mayMerge`. See
+  [merge-grant.md](merge-grant.md).
 
 - `"secrets": { "STRIPE_KEY": "op://ci-vault/stripe/api-key" }` names vault references this trigger's
   jobs receive as environment variables. Use `"secretsProfile"` to choose which of your declared

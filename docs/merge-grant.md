@@ -28,9 +28,9 @@ the worker's own code at the pull request's exact head commit. No model decides 
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
 | `review` | Optional: `{ "flow": "review", "maxCostUsd": "0.30" }` has a second agent review the change ([below](#a-second-agents-review)). None when absent. |
 
-- **Where it is allowed.** GitHub only. A grant works on a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository),
+- **Where it is allowed.** GitHub and Forgejo ([below](#on-forgejo)). A grant works on a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository),
   a label trigger or an issue trigger. It is refused on a comment or pull request trigger, beside `mayMerge`, beside
-  `command` or `replicas`, and on any other forge.
+  `command` or `replicas`, and on GitLab and Azure DevOps.
 - **Who can write it.** Only a person, in the reviewed file. No `dispatch_*` tool and nothing in a repository can set
   it. The console offers a person one switch, its mode ([below](#merging-for-real)); every other field is the file's.
 
@@ -52,8 +52,8 @@ After each completed run of the trigger, the worker checks, in this order:
 2. **The issue's author can write.** This applies to a label or issue run only. A cron run's task is the file's.
 3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report.
 4. **The pull request is the run's own.** It is open and not a draft, has the run's branch as its head, was opened by
-   this worker's GitHub identity, and targets the default branch. Its head is pinned at what the run pushed, read from
-   GitHub the moment the run's record is written: if anything pushes to the branch after that, the run is left as
+   this worker's forge identity, and targets the default branch. Its head is pinned at what the run pushed, read from
+   the forge the moment the run's record is written: if anything pushes to the branch after that, the run is left as
    `head-moved`. Where that read fails, the head is pinned at the gate's first look instead, which shadow mode accepts
    and merge mode never merges on (`unknown`).
 5. **Every change is inside the paths,** off the floor, and within the file and line limits, and there is at least one.
@@ -162,6 +162,37 @@ warning for any repository the triggers file names, where the identity is instal
 approving review at all, grant or not. It reads at most 5 repositories, 10 seconds each. A label or issue grant takes its repository from each event, so
 doctor reads only the repositories the file names; the gate reads the rest before every merge, and each run's page
 shows what it read.
+
+## On Forgejo
+
+A grant on a Forgejo trigger (`"kind": "forgejo"`, issue #1231) is checked by the same gate, condition for condition.
+What differs is who reads what, measured on Forgejo 14.0.5:
+
+- **The merge identity is `FORGEJO_MERGE_TOKEN`:** the token of a second Forgejo account, never the jobs' own, with the
+  scopes `write:repository` and `read:user`. Make that account an **admin** collaborator of each repository whose grants
+  merge. Forgejo answers two of the gate's reads to a repository admin only: which rule protects a branch (and so
+  whether it dismisses stale approvals), and an issue author's permission. The worker reads the account (`GET /user`) at
+  first use and refuses it while it cannot, or while it is the jobs' account. The token is the worker's alone: it is
+  refused in `PI_FORWARD_ENV`, a trigger's secrets and a resident's environment.
+- **Shadow mode reads with both.** The jobs' token reads the pull request, its changes and its checks. The identity, when
+  set, reads the rule and the author. Without it, a branch is recorded as not known, and every label or issue run is
+  left `unknown`, since its author cannot be read. A cron grant in shadow mode works without it.
+- **What the default branch must hold:** a protection rule with at least one required approval, stale approvals
+  dismissed (or ignored, which counts the same), and status checks enabled with at least one context. Contexts written
+  as patterns (`ci/*`) cannot be named one by one, so the gate then counts every reported check, and a pass counts only
+  when two looks agree. A Forgejo status counts as passed only when it is `success`: `warning`, `error` and `failure`
+  fail. Keep the jobs' account a write collaborator: an admin's token could merge past the rule.
+- **Merging,** in `worker/src/merge-gate-forgejo.mjs` and nothing else: it reads the pull request again (open, not a
+  draft, at the judged head) and the stop, approves that commit (`commit_id`), and merges with `head_commit_id` set to
+  it and the grant's `method` (or the repository's default merge style). It never asks for a forced merge, so the rule's
+  approvals and checks still decide. Forgejo answers "Please try again later" while it checks whether a pull request can
+  merge: that one answer is asked again, up to 4 times, 3 seconds apart. Any other refusal is `merge-refused`, a moved
+  head (`head out of date`) is `head-moved`, and the approval is dismissed at once.
+- **A second agent's review** fetches the head on the host with the jobs' `FORGEJO_TOKEN`: Forgejo has no narrower token
+  to mint. It never enters the review's container.
+- **Doctor** fails a Forgejo grant in merge mode with no `FORGEJO_MERGE_TOKEN`, warns on a Forgejo label or issue grant
+  without it, and reads Forgejo with it: the account (never the jobs'), its admin role on each repository a merge-mode
+  grant names, and whether that default branch is ready. It reads at most 5 repositories, 10 seconds each.
 
 ## Reading it
 
