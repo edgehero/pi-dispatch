@@ -550,11 +550,22 @@ The measurements, and the designs that were set aside, are in `DES-PRIVATE-ENDPO
 ## Residents
 
 A [resident](residents.md) is held to less than a job. From its own network the proxy admits a CONNECT to port 443 of
-a host its entry's `egress` lists, and the private endpoints its entry names, and nothing else: no plain HTTP, no other
-port, and no other host, even one the allowlist holds for jobs. A job's reach is not changed by this: measured with the
+a host its entry's `egress` lists, the private endpoints its entry names, and the [model endpoints](#local-model-servers)
+its listed models dial through the overlay, and nothing else: no plain HTTP, no other port, and no other host, even one
+the allowlist holds for jobs. A job's reach is not changed by this: measured with the
 pinned proxy image on Docker 27.5, a job's network still reached an allowlisted host on 443 and on port 80 beside a
 narrowed resident. What does change for every deployment, once its include is rendered again, is that the grant helper
 is asked on every request a job makes (below).
+
+A resident on a local model server (Ollama on `host.docker.internal:11434`, say) reaches it the way a job does: declare
+the server in `model-endpoints.json`, point the provider's `baseUrl` at it in the overlay's `models.json`, list the
+model in the resident's `models`, then run `pi-dispatch egress render` and the reload it prints. The render writes a
+line for each model endpoint into the private include, before the residents' lines, that admits a CONNECT only from a
+network whose grant lists that endpoint's id, and the worker lists the ids of the endpoints a resident's models dial in
+its grant. A resident whose model dials a port other than 443 that no endpoint covers is refused before it starts
+(`model-endpoint-undeclared`), and one whose proxy still mounts an include rendered before that line is refused too
+(`egress-not-ready`, logged `resident_model_endpoint_not_rendered`) until the render and the reload. A resident takes no
+`slots` lease on the endpoint: its turns run one at a time, and a job's lease does not count it.
 
 How: the rendered private include ends with a few static lines, the same in every deployment. They define a second
 external ACL over the grant helper, `pi_resident` (`%>la %DST`), and deny, from a resident's network, a request that is

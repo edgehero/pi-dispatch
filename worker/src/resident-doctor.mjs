@@ -55,6 +55,8 @@ const REFUSAL_FIX = Object.freeze({
 	"forge-resolver-unreachable": "the renewable profile's resolver did not answer (exit 1, a timeout or a spawn fault); the worker asks again",
 	"forge-token-refused": "run the renewable resolver by hand with the resident's name: it must print one JSON object, an installation token (ghs_) of your own App and an expiresAt at most 65 minutes ahead; the worker's log line resident_forge_refused says which rule refused it",
 	"credential-expired": "the writer's token could not be renewed before it ran out: run the renewable resolver by hand; the worker starts it again once a start's resolve answers",
+	"model-endpoint-undeclared": "a listed model's server (its overlay baseUrl) is on a port other than 443 and neither model-endpoints.json nor a private endpoint the entry names covers it: declare it in model-endpoints.json, then `pi-dispatch egress render` and the reload it prints",
+	"egress-grant-too-long": "its hosts, private endpoints and the model endpoints its models dial come to more than the 14 lines its egress grant holds: list fewer",
 });
 
 /**

@@ -15,6 +15,7 @@ import {
 	residentFolderRefusal,
 	residentPaths,
 	residentStartRefusal,
+	RESIDENT_GRANT_ENTRIES_MAX,
 	residentsBlockVersion,
 	validateResidents,
 } from "../src/residents.mjs";
@@ -446,4 +447,22 @@ test("console: true makes the entry the fleet chat: a model side with /fleet-cha
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: { chat: chat() } }), 16);
 	assert.throws(() => parseTriggersDocument(doc({ chat: chat() }, 15), "/t.json"), /16|newer/, "a file stamped 15 holding it is refused");
 	assert.equal(parseTriggersDocument(doc({ chat: chat() }, 16), "/t.json").residents.chat.console, true);
+});
+
+test("residentStartRefusal: a model whose overlay baseUrl dials a port other than 443 needs a declared endpoint there, and the grant must fit the helper's 16 lines (#1219)", () => {
+	const facts = { credentialsBuilt: true, allowlist: [".github.com", "api.anthropic.com"], privateEndpoints: ["lab"], dayCapMicros: 10_000_000, maxMemMiB: 4096, maxCpuCenti: 200, projects: ["acme"] };
+	const local = (over = {}) => ({ ref: "ollama/qwen3:8b", host: "host.docker.internal", port: 11434, modelEndpoint: null, privateEndpoint: null, ...over });
+	const e = one({ models: ["ollama/qwen3:8b"], dayHoldUsd: "1" });
+	assert.deepEqual(residentStartRefusal(e, { ...facts, modelDials: [local()] }), { reason: "model-endpoint-undeclared", field: "models" });
+	assert.equal(residentStartRefusal(e, { ...facts, modelDials: [local({ modelEndpoint: "ollama" })] }), null, "a declared model endpoint at that host and port");
+	assert.equal(residentStartRefusal(e, { ...facts, modelDials: [local({ privateEndpoint: "lab" })] }), null, "a private endpoint the entry names there");
+	assert.equal(residentStartRefusal(e, { ...facts, modelDials: [local({ port: 443, host: "llm.example.com" })] }), null, "443 is the entry's egress, judged as before");
+	assert.equal(residentStartRefusal(e, { ...facts, modelDials: [] }), null, "no overlay baseUrl, nothing to judge");
+	const hosts = ["a.github.com", "b.github.com", "c.github.com", "d.github.com", "e.github.com", "f.github.com", "g.github.com", "h.github.com"];
+	const wide = one({ models: ["ollama/qwen3:8b"], dayHoldUsd: "1", egress: hosts, privateEndpoints: ["lab"] });
+	const many = ["m1", "m2", "m3", "m4", "m5"].map((id) => local({ modelEndpoint: id, host: `${id}.lan` }));
+	assert.equal(RESIDENT_GRANT_ENTRIES_MAX, 14);
+	assert.equal(residentStartRefusal(wide, { ...facts, modelDials: many }), null, "8 hosts, 1 private and 5 model endpoints is 14");
+	assert.deepEqual(residentStartRefusal(wide, { ...facts, modelDials: [...many, local({ modelEndpoint: "m6", host: "m6.lan" })] }), { reason: "egress-grant-too-long", field: "models" });
+	for (const reason of ["model-endpoint-undeclared", "egress-grant-too-long"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
 });

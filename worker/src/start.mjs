@@ -94,7 +94,7 @@ import { createSandboxPreparer } from "./sandbox-prepare.mjs";
 import { checkSandboxWorkspace } from "./sandbox-workspace-guard.mjs";
 import { checkResidentFolders, makeResidentDirectories } from "./resident-folder-guard.mjs";
 import { RESIDENT_CGROUP_PARENT, makeResidentRunner } from "./resident-container.mjs";
-import { makeResidentModelStart, residentModelAdmission } from "./resident-models.mjs";
+import { makeResidentModelStart, residentModelAdmission, residentModelDials, residentModelEndpointIds } from "./resident-models.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
@@ -3621,9 +3621,23 @@ export async function startWorker(
 			return kept?.info ? { podman: true, rootless: kept.info.rootless, version: kept.info.version } : undefined;
 		},
 	};
+	// Issue #1219: what each model-side entry's models dial through the overlay, and the model endpoints among them, which
+	// its grant lists and its start's refusals judge. An overlay that cannot be read dials nothing here: the model
+	// admission refuses it first (`model-overlay-unreadable`).
+	const residentDialsOf = (entry) => {
+		if (entry?.side !== "model") return [];
+		let overlay = null;
+		try {
+			overlay = readOverlayModels(config.globalPiDir);
+		} catch {
+			return [];
+		}
+		return residentModelDials(entry, { overlay, modelEndpoints: modelEndpoints.current ?? [], privateEndpoints: privateEndpoints.current ?? [] });
+	};
 	const residentEgress = makeResidentEgress({
 		armed: config.egress,
 		proxy: config.egressProxy,
+		modelEndpointIdsOf: (entry) => residentModelEndpointIds(residentDialsOf(entry)),
 		venues: Object.fromEntries(Object.values(residentVenues).map((v) => [v.venue, { bin: v.bin, grantsDir: grantsDirOf(process.cwd(), v.bin), readRuntime: residentRuntimes[v.venue] }])),
 		now,
 		log,
@@ -3646,6 +3660,7 @@ export async function startWorker(
 			allowlist: readEgressAllowlist(),
 			providerHosts: [],
 			privateEndpoints: (privateEndpoints.current ?? []).map((e) => e.id),
+			modelDials: residentDialsOf(entry),
 			dayCapMicros: optionalUsdMicros(config.dailyCostUsd, "PI_DAILY_COST_USD"),
 			maxMemMiB: config.residentMax.memMiB,
 			maxCpuCenti: config.residentMax.cpuCenti,

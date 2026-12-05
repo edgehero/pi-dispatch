@@ -117,6 +117,8 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "forge-resolver-unreachable": "Declare forge.profile in PI_RENEWABLE_PROFILES and run its resolver by hand with the resident's name",
   "forge-token-refused": "Declare forge.profile in PI_RENEWABLE_PROFILES and run its resolver by hand with the resident's name",
   "credential-expired": "The writer's token could not be renewed in time: run its resolver by hand",
+  "model-endpoint-undeclared": "A listed model's server (its overlay baseUrl) is on a port other than 443: declare it in model-endpoints.json, then pi-dispatch egress render and the reload it prints",
+  "egress-grant-too-long": "Its hosts, private endpoints and model endpoints come to more than 14: list fewer",
 });
 
 /** A refused resident's sentence for a viewer, who reads no reason code: what holds it, and that its worker tries again. */

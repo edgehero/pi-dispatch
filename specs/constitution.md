@@ -66,7 +66,8 @@ passing, on the record — issue #80.)
   Statement, not a carve-out. Its terms: one trust population (what its entry's `reads` lists), one kind of credential
   (a model key, a forge write credential, or neither, never both), mounts that are all per resident and none host-wide,
   its own `--internal` network with the proxy, CONNECT to port 443 of its own hosts plus the private endpoints its entry
-  grants, nothing to steer it, and the job's isolation flags. Every restart is a fresh container, and no job ever runs
+  grants (AMENDED 2026-12-05, #1219: and the declared model endpoints its listed models dial, as a job reaches a local
+  model server), nothing to steer it, and the job's isolation flags. Every restart is a fresh container, and no job ever runs
   in one. The supervisor's build landed the shape for a resident that holds no credential (`worker/src/resident-supervisor.mjs`,
   `worker/src/resident-container.mjs`); the spend and credentials build (2026-11-30) lands the model side
   (`worker/src/resident-segments.mjs`, `worker/src/resident-models.mjs`) and the writer side
@@ -431,7 +432,8 @@ passing, on the record — issue #80.)
   none host-wide (no run-record, jobs, sessions or logs directory and no third resident's folder); its name is
   `pi-resident-<name>` and its entry's name contains no `pi-`, so no reaper's substring filter for `pi-job-` or
   `pi-sandbox-` returns it; its network is its own `--internal` one whose only other member is the proxy, which admits
-  from it only a CONNECT to port 443 of a host its entry lists or a private endpoint its entry grants; its environment
+  from it only a CONNECT to port 443 of a host its entry lists, a private endpoint its entry grants, or (AMENDED
+  2026-12-05, #1219) a declared model endpoint one of its listed models dials; its environment
   carries a provider key or a forge token, never both; each restart is a new container; and the job boot reaper never
   removes it, while the resident boot sweep lists only its own prefix and never removes a `pi-job-` or `pi-sandbox-`
   container.
@@ -606,7 +608,8 @@ passing, on the record — issue #80.)
   `PI_DISPATCH_ENDPOINT_*` pairs.
   **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136)**: given a resident on `local` or `podman`, its grant file names its
   granted private endpoints, its marker line and the hosts its entry lists, and reads back before its container
-  starts; the proxy admits from its network only a CONNECT to port 443 of a listed host or a granted endpoint; only its
+  starts; the proxy admits from its network only a CONNECT to port 443 of a listed host, a granted endpoint, or (AMENDED
+  2026-12-05, #1219) a model endpoint its listed models dial, which its grant lists by id; only its
   entry in the reviewed triggers file produces the list; and given `PI_EGRESS=0`, or a running proxy configuration
   without the static resident lines, the resident is refused before it starts and nothing is spent.
 
@@ -1857,6 +1860,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1219) | **`CONST-ISOLATION-CONTAINER-PER-JOB` AMENDED**, the resident's terms and its Acceptance clause: from its own network the proxy also admits a CONNECT to a declared model endpoint one of its listed models dials, which its grant lists by id, the way a job reaches a local model server; nothing else widens. **`CONST-EGRESS-POLICY-IN-THE-ARGV` AMENDED**, its 2026-11-29 Acceptance passage, to match. The rule is still data in the resident's grant and static lines in the rendered include. **Code evidence**: worker/src/private-endpoints.mjs -> renderPrivateInclude; worker/src/resident-egress.mjs. |
 | 2026-12-05 (#834, merging for real) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a person's grant in `merge` mode lets the worker approve and merge one pull request at its exact head with a host-only merge identity, every condition of `REQ-DELEGATED-MERGE` held; its Acceptance names the one exempt file. **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**: the host's merge credential is no container credential. **`CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked**: a job still neither merges nor deviates, and the prompts keep their never-merge paragraph. |
 | 2026-12-05 (#834, the review) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its "Merge review" clause: the review is a stage of an admitted run with no new target and no forge token. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: the review writes no approval and calls no merge API, and the `no automatic merge` scan passes on the whole tree unnarrowed. |
 | 2026-12-05 (#834, the grant and the shadow gate) | **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: the merge gate in shadow mode reads the forge and records a decision; it calls no merge or approval API and enables no automatic landing, and the `no automatic merge` scan passes on the whole tree unnarrowed. |

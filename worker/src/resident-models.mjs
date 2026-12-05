@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { declaredKeyFields } from "./answerer-runtime.mjs";
 import { declaredProviderKey, providerKeyCandidates, resolveProviderCredential } from "./env-allowlist.mjs";
 import { builtinClassifier, builtinModel, checkModelsKnown, isBuiltinModel, isOverlayModel } from "./model-catalog.mjs";
+import { baseUrlTarget, endpointsAt } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { failoverModelStatus, runnerPricesApi } from "./model-status.mjs";
 import { isOAuthTokenValue, nonApiKeyKind } from "./provider-key.mjs";
@@ -114,6 +115,38 @@ export function residentModelAdmission(entry, { readOverlay = () => null, lookup
 		}
 	}
 	return { ok: true, sessionModel };
+}
+
+/**
+ * What each of `entry`'s models dials through the overlay (issue #1219): `[{ ref, host, port, modelEndpoint, privateEndpoint }]`
+ * for every listed model whose effective baseUrl the overlay's `models.json` sets (its own, else its provider's), each with
+ * the declared model endpoint at that host and port (`endpointsAt`, the one match the job path and doctor use) or null,
+ * and the id of a private endpoint the ENTRY names at that host and port or null. A model with no overlay baseUrl dials
+ * its provider's built-in host on 443, which the entry's `egress` covers, and is left out.
+ */
+export function residentModelDials(entry, { overlay = null, modelEndpoints = [], privateEndpoints = [] } = {}) {
+	const out = [];
+	const named = new Set(entry?.privateEndpoints ?? []);
+	for (const ref of entry?.models ?? []) {
+		const { provider, model } = splitModelEntry(ref);
+		if (typeof provider !== "string") continue;
+		const providers = overlay?.providers;
+		const prov = providers !== null && typeof providers === "object" && Object.hasOwn(providers, provider) ? providers[provider] : null;
+		if (prov === null || typeof prov !== "object") continue;
+		const own = Array.isArray(prov.models) ? prov.models.find((m) => m?.id === model) : null;
+		const baseUrl = typeof own?.baseUrl === "string" ? own.baseUrl : prov.baseUrl;
+		const target = baseUrlTarget(baseUrl);
+		if (target === null) continue;
+		const modelEndpoint = endpointsAt(baseUrl, modelEndpoints)[0]?.id ?? null;
+		const privateEndpoint = (privateEndpoints ?? []).find((e) => named.has(e.id) && e.host === target.host && e.port === target.port)?.id ?? null;
+		out.push({ ref, host: target.host, port: target.port, modelEndpoint, privateEndpoint });
+	}
+	return out;
+}
+
+/** The model endpoint ids a resident's grant lists (issue #1219): those its models dial, each once, sorted. */
+export function residentModelEndpointIds(dials) {
+	return [...new Set((dials ?? []).map((d) => d.modelEndpoint).filter((id) => typeof id === "string"))].sort();
 }
 
 /**

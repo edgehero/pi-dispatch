@@ -42,8 +42,9 @@ answers to its own questions, when its entry says so: no published port, no term
 carries only the exit key, then closes, as a job's does.
 
 It reaches the network only through the egress proxy, and from its own network the proxy admits a CONNECT to port 443
-of a host its entry lists, and nothing else: no plain HTTP, no other port, no other host, even one the allowlist holds
-for jobs ([egress](egress.md#residents)). A host it lists must still be on the allowlist.
+of a host its entry lists, the private endpoints it names, and the declared model endpoints its listed models dial (a
+local model server, [egress](egress.md#local-model-servers)), and nothing else: no plain HTTP, no other port, no other
+host, even one the allowlist holds for jobs ([egress](egress.md#residents)). A host it lists must still be on the allowlist.
 
 Its size is its own: `memory` and `cpus` (default `1g` and `0.5`, at most `PI_RESIDENT_MAX_MEMORY` and
 `PI_RESIDENT_MAX_CPUS`), a hard `--cpus` under its own parent cgroup `piresident.slice`. The host budget sets it aside:
@@ -524,6 +525,8 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `dollar-windows-too-many` | A defect: a resident's dollar windows always fit its hold's record. Report it with the `resident_reserve_too_wide` log line |
 | `forge-profile-unknown`, `forge-resolver-unreachable`, `forge-token-refused` | Declare `forge.profile` in `PI_RENEWABLE_PROFILES` and run its resolver by hand with the resident's name |
 | `credential-expired` | The writer's token could not be renewed in time: run its resolver by hand |
+| `model-endpoint-undeclared` | A listed model's server (its overlay `baseUrl`) is on a port other than 443: declare it in `model-endpoints.json`, then `pi-dispatch egress render` and the reload it prints |
+| `egress-grant-too-long` | Its hosts, private endpoints and model endpoints come to more than 14: list fewer |
 
 A job whose folder is, holds or lies inside a resident's folder or exchange directory is refused before anything is
 spent (`resident-folder`). Residents never take the folder lock.
