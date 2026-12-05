@@ -540,8 +540,8 @@ needs version 10; `maxSubscriptionUsd` needs version 11; `weights` in a `modelSe
 or `secretsProfile` on an answer rule or on the `zeroTouch` section, need version 12; `"awaitInput": true` without
 `"resume": true` (a fresh-mode question) needs version 13; a `residents` block, even an empty one, needs version 14;
 a resident entry that lists more than four models, or has `pages`, needs version 15; a resident entry with
-`console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository)
-needs version 17.
+`console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
+or a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), needs version 17.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.

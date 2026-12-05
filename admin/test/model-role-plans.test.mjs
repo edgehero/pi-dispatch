@@ -270,3 +270,22 @@ test("person-only checks happen before private reads for direct planners and act
   const out = await previewAction({ deps: { actionDeps: { modelRoles: service } }, session: { role: "agent", id: "a" }, body, json: (status, body) => ({ status, body }) }, action);
   assert.equal(out.status, 403); assert.equal(reads, 0);
 });
+
+test("a role edited into candidates: the model first, the others after it, written as one ordered list the file stamps 17, and never with fallbacks (issue #1193)", async () => {
+  const f = fixture();
+  const planned = await preview(f, { ...body, candidates: ["anthropic/new", "openai/backup"] });
+  assert.deepEqual(await f.service.apply(planned, operator), { ok: true });
+  const after = f.read();
+  assert.deepEqual(after.modelRoles.default.editor, { candidates: ["openai/new", "anthropic/new", "openai/backup"] });
+  assert.equal(after.version, 17, "a role of candidates needs version 17");
+  const refused = async (params, words) => {
+    const out = await f.service.preview(params, operator);
+    assert.equal(out.plan, undefined, JSON.stringify(out));
+    assert.match(out.refusal, words);
+  };
+  await refused({ ...body, candidates: ["anthropic/new"], fallbackModels: ["openai/backup"] }, /fallbacks or candidates, not both/);
+  await refused({ ...body, candidates: ["openai/new"] }, /at most 8 candidates, the model first, none twice/);
+  await refused({ ...body, candidates: Array.from({ length: 8 }, (_, i) => `openai/m${i}`) }, /at most 8 candidates/);
+  await refused({ ...body, candidates: ["role:other"] }, /provider\/model references/);
+  await refused({ ...body, candidates: ["nobody/unknown"] }, /unknown to the pinned catalog/);
+});

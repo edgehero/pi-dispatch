@@ -1,4 +1,5 @@
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
+import { makeRoleHolds } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
@@ -1483,9 +1484,27 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
 				// line, so a role edit names the jobs this refuses by the reason this records.
-				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
+				// Issue #1193: a role of candidates takes the first one this host holds (role-holds.mjs), asked only when the
+				// scope lists one. An overlay this build cannot use refuses as the failover walk does.
+				const roleHolds = makeRoleHolds({
+					job: job.data,
+					models: () => {
+						try { return overlayModels(); }
+						catch (error) {
+							if (error?.piDispatchConfig || error?.overlayLink || error?.overlayNotAFile || (typeof error?.code === "string" && !isTransientOverlayRead(error.code))) error.modelSelectionRefused = true;
+							throw error;
+						}
+					},
+					endpoints: modelEndpoints?.() ?? [],
+					credential: deps?.checkProviderCredential,
+					subscriptionCheck: deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null,
+					lookup: deps?.builtinModel,
+				});
+				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				let effective = roleStep.job;
+				// Issue #1193: which candidate each role took on this host, and which roles this job left out (its class).
+				if (effective.roleChoice) deps?.log?.("model_roles_chosen", { jobId: job.id, ...effective.roleChoice });
 				selectedEffective = effective;
 				// Taken here, before a recovery pins the checkpoint's model below: the primary is the model the trigger, the
 				// deployment default or a model role names, which the job's data alone does not say (`provider` is absent when

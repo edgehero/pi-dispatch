@@ -1796,6 +1796,12 @@ Refused: the requested model role is not declared in the reviewed role map. Noth
 
 What to do: Add or correct the role in triggers.json modelRoles, then run the trigger again.
 
+### model-role-unheld
+
+Refused: this host holds none of the requested model role's candidates (no key, sign-in or local server for any of them, or none the catalog prices). Nothing was spent.
+
+What to do: Add a key or a sign-in for one of the role's candidates on this host, or list a model it holds among the role's candidates in triggers.json modelRoles, then run the trigger again.
+
 ### model-role-provider-conflict
 
 Refused: the trigger's provider conflicts with its mapped role provider. Nothing was spent.

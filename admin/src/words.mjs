@@ -431,6 +431,7 @@ export function refusedJobWords(row) {
 export const MODEL_ROLE_REFUSAL_WHY = Object.freeze({
   "model-role-unknown": "a role undeclared in its scope",
   "model-role-provider-conflict": "a provider that conflicts with its role model",
+  "model-role-unheld": "a role none of whose candidates its host holds",
   "model-roles-invalid": "fallbacks on both its role and its trigger, or more than 16 models",
 });
 
