@@ -18,7 +18,10 @@
  *   - the log draws the person's bubble, the streamed text, the tool's row waiting and the card;
  *   - Review asks the preview with `x-pi-dispatch-asked-by: chat=<conv>`, Confirm is armed a second later, and its
  *     answer leaves the card saying it was confirmed and posts the note, with no reload;
- *   - the refused message leaves the log, and the page says why.
+ *   - the refused message leaves the log, and the page says why;
+ *   - the chat's bundle, served by the console's own `answerStatic` (issue #1220), is asked again on the next page
+ *     with its ETag and answered 304 with no body, or kept, never sent whole twice. The result names the bytes the
+ *     browser took for it on the first page and on the next.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -28,13 +31,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
-import { CHAT_SCRIPT } from "../../admin/src/console/chat-assets.generated.mjs";
 import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
 import { PERSON_HEADER } from "../../admin/src/console/session-ends.mjs";
-import { CONSOLE_SCRIPT } from "../../admin/src/console/script.mjs";
-import { CONSOLE_CSS } from "../../admin/src/console/style.mjs";
+import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
 import { CHAT_DRAW } from "../../admin/test/helpers/chat-goldens.mjs";
 
 const CONV = "c9e1d2c3b4a5f6e7d8c9";
@@ -61,8 +62,10 @@ async function listen(handler) {
 		req.on("data", (c) => chunks.push(c));
 		req.on("end", () => {
 			const body = Buffer.concat(chunks).toString("utf8");
-			requests.push({ method: req.method, path: req.url, body, asked: req.headers[ASKED_BY_HEADER] ?? null, person: req.headers[PERSON_HEADER] ?? null });
+			const entry = { method: req.method, path: req.url, body, asked: req.headers[ASKED_BY_HEADER] ?? null, person: req.headers[PERSON_HEADER] ?? null, inm: req.headers["if-none-match"] ?? null };
+			requests.push(entry);
 			handler(req, res, body);
+			entry.status = res.statusCode;
 		});
 	});
 	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -98,18 +101,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			if (url.pathname === "/api/chat/state") return json(200, { state: { running: true, state: "running", name: "fleet-chat" } });
 			// A long conversation, thirty exchanges, the newest last: the dock must scroll its log, not the page.
 			if (url.pathname === "/api/chat/conversation") return json(200, { conversation: { id: CONV, title: "how many park?", outsideSince: null, messages: [...Array.from({ length: 30 }, (_, i) => [{ id: `uq${i}`, role: "user", parts: [{ type: "text", text: `question ${i}` }] }, { id: `ma${i}`, role: "assistant", parts: [{ type: "text", text: `answer ${i}, with enough words to wrap across a line or two in the dock's column.` }] }]).flat(), { id: "u1", role: "user", parts: [{ type: "text", text: "how many park?" }] }, { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two runs park." }] }] } });
-			if (url.pathname === "/static/console.css") {
-				res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
-				return res.end(CONSOLE_CSS);
-			}
-			if (url.pathname === "/static/console.js") {
-				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
-				return res.end(CONSOLE_SCRIPT);
-			}
-			if (url.pathname === "/static/chat.js") {
-				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
-				return res.end(CHAT_SCRIPT);
-			}
+			// The console's own static answer (issue #1220): an ETag of the bytes, no-cache, 304 to a copy that matches.
+			if (Object.hasOwn(STATIC_ASSETS, url.pathname) && req.method === "GET") return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 			if (url.pathname === "/api/chat" && req.method === "POST") {
 				sent += 1;
 				if (sent === 2) return json(400, { error: "That looked like a key or a token, so the console did not send it. Use the key form on Connections.", state: "held" });
@@ -179,6 +172,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await loaded;
 		await until("typeof window.piDispatchChat === 'function'", "the chat's bundle");
 		await new Promise((resolve) => setTimeout(resolve, 300));
+		const bundleBytes = async () => evaluate(`(performance.getEntriesByName(location.origin + "/static/chat.js").at(-1) || {}).transferSize ?? null`);
+		const firstBundleBytes = await bundleBytes();
 		// A mark the page keeps for as long as it is not loaded again: any reload clears it.
 		await evaluate("window.__mark = 'kept'");
 		assert.ok(await evaluate(`!!document.querySelector("[data-chat-convs-empty]")`), "a new page says it has no conversations yet");
@@ -228,6 +223,16 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await tab.send("Page.navigate", { url: `${server.origin}/triggers/check` });
 		await docks;
 		await until(`(document.querySelector("#fc-dock [data-chat-log]") || {}).innerText && document.querySelector("#fc-dock [data-chat-log]").innerText.includes("Two runs park.")`, "the dock's latest conversation");
+		// Issue #1220: the next page did not take the bundle whole again. Chrome either asked with the ETag and got a
+		// 304 with no body, or used its copy without asking; the bytes it took for the bundle say which, and both pass.
+		const againBundleBytes = await bundleBytes();
+		const bundleAsks = server.requests.filter((r) => r.path === "/static/chat.js");
+		assert.equal(bundleAsks[0]?.status, 200, "the first page takes the bundle whole");
+		for (const ask of bundleAsks.slice(1)) {
+			assert.equal(ask.inm, STATIC_ASSETS["/static/chat.js"].etag, "a later page asks with the bundle's ETag");
+			assert.equal(ask.status, 304, "and is answered 304 with no body");
+		}
+		assert.ok(typeof againBundleBytes === "number" && againBundleBytes < 1024, `the next page took ${againBundleBytes} bytes for the bundle, not its ${STATIC_ASSETS["/static/chat.js"].body.length}`);
 		// The dock is the window's height on the right, its log scrolled to the newest message, the page not grown by it.
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		const place = await evaluate(`(() => { const d = document.getElementById("fc-dock").getBoundingClientRect(); const log = document.querySelector("#fc-dock [data-chat-log]"); const box = document.querySelector("#fc-dock textarea").getBoundingClientRect(); return { top: d.top, bottom: d.bottom, h: innerHeight, page: document.scrollingElement.scrollHeight, atEnd: log.scrollTop + log.clientHeight >= log.scrollHeight - 4, box: box.bottom }; })()`);
@@ -282,7 +287,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.deepEqual(seenDock, [], `no CSP violation and no page error on a docked page: ${JSON.stringify(seenDock)}`);
 		const seen = await evaluate("window.__seen");
 		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
-		return { ok: true, requests: server.requests.map((r) => `${r.method} ${r.path}`) };
+		return { ok: true, chatBundle: { bytes: STATIC_ASSETS["/static/chat.js"].body.length, firstPage: firstBundleBytes, nextPage: againBundleBytes, asks: server.requests.filter((r) => r.path === "/static/chat.js").map((r) => r.status) }, requests: server.requests.map((r) => `${r.method} ${r.path}`) };
 	} finally {
 		if (tab) await tab.close().catch(() => {});
 		if (browser) {

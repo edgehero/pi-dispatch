@@ -2057,7 +2057,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     403; each such refusal appends an audit row with `action: "refused"`. Test: `admin/test/console-server.test.mjs`.
   - (e) **The headers on every response.** Given any route in the route table (the test iterates the table, not a
     hand list), and given a 404, a 405, a 421, a 403 and a 401, the response carries the CSP, `nosniff`,
-    `no-referrer`, both cross-origin policies, `no-store` and the `Permissions-Policy` of `DES-OPERATOR-CONSOLE`; no
+    `no-referrer`, both cross-origin policies, `no-store` and the `Permissions-Policy` of `DES-OPERATOR-CONSOLE`
+    (AMENDED 2026-12-05, #1220: a static file's own answer carries `no-cache` and an ETag of its bytes in place of
+    `no-store`, and a 304 with no body to a copy that matches; every other header is the same); no
     page carries an inline script; every rendered value is escaped after the control-byte scrub. Tests:
     `admin/test/console-headers.test.mjs`, `admin/test/console-html.test.mjs`, `admin/test/console-server.test.mjs`.
     **UNCHANGED, checked (2026-10-23, #737 PR 1)**: the CSP is the same string (`headers.mjs` is untouched). The
@@ -11086,6 +11088,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1220) | **`REQ-CONSOLE-SECURITY` AMENDED**, clause (e): the console's static files are kept by the browser and asked for again with their ETag (`no-cache`, a 304 to a copy that matches) in place of `no-store`; every other header and every other route is unchanged. **Code evidence**: admin/src/console/static-assets.mjs; admin/test/console-server.test.mjs. |
 | 2026-12-05 (#834, the grant's mode on the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `merge-grant-on` and `merge-grant-shadow`, a person's, changing a grant's mode alone; `merge-grant-on` joins the destructive actions. |
 | 2026-12-05 (#834, merging for real) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED**: `merge` mode, its conditions (the merge identity, a ready branch), the approve-and-merge at the exact head, the `merged` outcome. **`REQ-BRANCH-PROTECTION-PRECONDITION` AMENDED**: tightened for a grant in merge mode. |
 | 2026-12-05 (#834, the review) | **`REQ-DELEGATED-MERGE` AMENDED**: a second agent's review as one optional condition per grant, asked once per head after every earlier condition held, read only and with no forge token, its verdict accepted only for that head. |
