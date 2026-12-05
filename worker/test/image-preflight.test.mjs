@@ -636,3 +636,16 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	assert.equal((await withDesk(deskJob)).ok, true);
 	assert.equal((await noSub({ ...subscribed, resident: { ...subscribed.resident, subscribed: undefined } })).ok, true, "a resident on a key needs none of it");
 });
+
+test("issue #789 (#1226's read): a workflow step needs dispatcherWorkflow with watch and exitAuth, refused before spend without any of them", async () => {
+	const label = (caps) => `sha256:abc${FIELD_SEP}1.8.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
+	const row = CAPABILITY_GATES.find((gate) => gate.token === "dispatcherWorkflow");
+	assert.deepEqual([...row.also], ["watch", "exitAuth"]);
+	const step = { kind: "local", workflowStep: { dispatcherId: "release-watch", wfId: "a".repeat(32), step: 1, attempt: 0 } };
+	for (const declared of [["dispatcherWorkflow"], ["dispatcherWorkflow", "watch"], ["dispatcherWorkflow", "exitAuth"], ["watch", "exitAuth"]]) {
+		const preflight = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
+		assert.deepEqual(await preflight(step), { dispatcherWorkflowUnsupported: "i", declared }, declared.join(","));
+	}
+	const whole = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label("dispatcherWorkflow,watch,exitAuth")) });
+	assert.equal((await whole(step)).ok, true);
+});

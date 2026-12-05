@@ -6635,6 +6635,15 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   const undo = edit.confirm.json().change.inverse;
   assert.equal((await c.both(undo.action, undo.body)).confirm.status, 200);
   assert.equal(JSON.parse(read(paths.triggersPath)).residents["triage-desk"].dayHoldUsd, "0.30");
+  // #1226's read: an edit that adds a field (a credential grant here) is undone whole: its Undo removes what it added.
+  const before = JSON.parse(read(paths.triggersPath)).residents["triage-desk"];
+  const grant = await c.both("resident-edit", { name: "triage-desk", secrets: { ANTHROPIC_API_KEY: "op://ops/anthropic/key" }, expectedDigest: residentEntryDigestOf(before) });
+  assert.equal(grant.confirm.status, 200, grant.confirm.text);
+  const ungrant = grant.confirm.json().change.inverse;
+  assert.deepEqual(ungrant.body.unset, ["secrets"]);
+  assert.equal((await c.both(ungrant.action, ungrant.body)).confirm.status, 200);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents["triage-desk"], before, "the entry as it was before the edit");
+  assert.equal((await c.act("resident-edit", { name: "triage-desk", purpose: "x", unset: ["purpose"] })).status, 400, "a field set and unset at once");
   const removed = await c.both("resident-delete", { name: "triage-desk" });
   assert.equal(removed.confirm.status, 200, removed.confirm.text);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents, {});

@@ -62,3 +62,12 @@ test("issue #1097: a local job that names no folder skips the folder gate, and a
 	const container = readFileSync(new URL("../src/run-container.mjs", import.meta.url), "utf8");
 	assert.match(container, /job\.dispatcherDecision && job\.dispatcherDecisionModel \? \{ secondaryProvider: job\.dispatcherDecisionModel\.provider \}/, "the container gets that provider's key");
 });
+
+test("#1226's read: a decision's and a workflow step's collect give a hold back only when no container can have run, and a resident's unreadable binding is taken as bound at the image check", () => {
+	const processor = readFileSync(new URL("../src/processor.mjs", import.meta.url), "utf8");
+	assert.match(processor, /containerAsked = true;\n\t\tconst \{ canaryLoad: canaryLoadOfRun/, "set before the container is asked for");
+	assert.match(processor, /provedNotStarted = isNeverStartedRetry\(e\) \|\| \(e\?\.piDispatchConfig === true && !containerRan\);/);
+	assert.equal((processor.match(/containerRan: containerRan \|\| \(containerAsked && !provedNotStarted\)/g) ?? []).length, 2, "both collects");
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(start, /residentBoundProviders\(entry\)\.catch\(\(\) => null\)\)\?\.length === 0 \? entry : \{ \.\.\.entry, subscribed: true \}/);
+});

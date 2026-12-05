@@ -7763,7 +7763,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `forges` (required, with one forge, when its trigger names action words) and `trigger`. `run` holds only `kind`
   (`{{forge}}`, or `local` for a schedule), `flow` (one of its skills), `task` (required on a schedule), `skillsDir`
   (`{{skillsDir}}`), `model` (`role:strong`, `role:cheap` or `role:explorer`), `maxTurns`, `maxCostUsd`, `folder`
-  (`{{folder}}`), `repository` (`{{repo}}`), `github`, `progress`, `statusComment` and `awaitInput`. A schedule runs on
+  (`{{folder}}`), `repository` (`{{repo}}`), `progress`, `statusComment` and `awaitInput` (**AMENDED 2026-12-05, #1226's read**: no longer `github`, which on a schedule on the folder made its job hold the operator's GitHub token). A schedule runs on
   the folder (kind local, where folder) or, since #834, on the GitHub repository (kind `{{forge}}`, `repository`, where
   repo, `forges: ["github"]`, with no folder, `github`, `awaitInput` or `statusComment`). It leaves out `on.id`: the
   apply makes it `<starter>_<key>` (`cronIdOf`), which both a folder schedule's and a repository schedule's id rule take.
@@ -7779,12 +7779,16 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 ## INT-STARTER-LEDGER
 
 - **Status**: **LANDED** (2026-12-05, #1193). `<deployment>/starters/<name>/applied.json`, mode 0600, written by the
-  console alone: `{ version: 1, name, state, at, source, body, triggers, residents, project?, limit? }`. `state` is
-  `applying` from the folder's exclusive creation until the triggers are written, then `applied`; `partial` when a write
-  after the first was refused and taking the earlier ones back was refused too. `triggers` holds the sha256 of each
-  added entry over its keys sorted, `residents` each desk's, `project` and `limit` the digest of each as written.
-  Undo removes an entry only while its digest still matches, the limit row by its scope with the row as the file holds
-  it, the project only while no kept desk or limit uses it, and the folder only while no kept entry names it.
+  console alone: `{ version: 1, name, state, at, source, body, projectId?, triggers, residents, project?, limit? }`.
+  `state` is `applying` from the folder's exclusive creation until the triggers are written, then `applied`; `partial`
+  when a write after the first was refused and taking the earlier ones back was refused too. **AMENDED 2026-12-05
+  (#1226's read)**: the whole record is written while `applying`, so a failure or a crash before the last write never
+  leaves an entry Undo cannot match; `body` is this starter's own slice of the Confirm, so the Undo of its undo applies it
+  alone; `projectId` names the project it runs in, its siblings' too. `triggers` holds the sha256 of each added entry over
+  its keys sorted, `residents` each desk's, `project` and `limit` the digest of each as written (on the starter that made
+  them). Undo removes an entry only while its digest still matches, the limit row by its scope with the row as the file
+  holds it; the project and its limit stay while another applied starter names the project or a kept desk runs in it
+  (before, the limit went first); the folder stays while a kept entry names it.
 - **Read by the worker**: never the ledger; `starters/<name>/skills` through a trigger's `skillsDir`, and
   `starters/<name>/desk` mounted at `/starter` for a desk (`INT-RESIDENTS-BLOCK`).
 
@@ -8060,14 +8064,16 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `dispatcher:pause:<id>`: `{ by, at }` while a person has paused the dispatcher, no TTL. A workflow dispatcher's
     pause starts no workflow and defers every queued step (issue #789).
 - **Workflows** (AMENDED 2026-12-05, issue #789, LANDED; `DES-DISPATCHER-WORKFLOWS`), prefix `dispatcher:wf`:
-  - `dispatcher:wf:<id>:<wfId>`: one workflow's record, JSON, at most 32 KiB, 15 days after its last write: `v` 1, `id`,
+  - `dispatcher:wf:<id>:<wfId>`: one workflow's record, JSON, at most 32 KiB, kept while the workflow is open (stopped
+    for a person included, so it never loses its place or its cancel) and 15 days after it ends: `v` 1, `id`, `attempt`,
     `wfId`, `gen`, `phase`, `step`, `startedAt`, `updatedAt`, `configDigest`, `pending` (at most 8 events, each the rule,
     its source, the watch id, the count, the time and the bounded projection), `wakeEvents`, `wakeAt`, `wokenBy`,
     `wakes` (the last 12 wake times), `heldMicros`, `spentMicros`, `steps` (the last 24: `n`, `endedAt`, `next`,
     `reason`, `costMicros`, `minutes`), `checkpointStep`, `reason`.
   - `dispatcher:wf:ckpt:<id>:<wfId>`: the checkpoint, `{ notes?, facts? }` as JSON, at most `checkpoint.maxBytes`, the
     record's TTL. Read by the next step's pickup alone; the console reads its length (`STRLEN`), never its bytes.
-  - `dispatcher:wf:active:<id>`: the dispatcher's open workflows, a set, for `maxActive`.
+  - `dispatcher:wf:active:<id>`: the dispatcher's open workflows, a set, for `maxActive`; a member whose record is gone
+    leaves it before a create counts it.
   - `dispatcher:wf:recent:<id>`: its last 50 workflows by their last write, a sorted set, for the console.
   - `dispatcher:wf:due`: every waiting workflow, `<id>:<wfId>` scored by its wake time.
 - **Phases**: `admitted` (journaled, its reference queued) and `dispatching` (its hold taken) are open; `answered`,
@@ -18587,6 +18593,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1226's read) | **`INT-STARTER-LEDGER` AMENDED**: the whole record while applying, `body` its own slice, `projectId`, and a shared project and its cap kept while another starter uses them. **`INT-STARTER-FORMAT` AMENDED**: no `run.github`. **`INT-DISPATCHER-STATE` AMENDED**: an open workflow's record is kept until it ends, its `attempt`, and an open set pruned of records that are gone. |
 | 2026-12-05 (#1218, the Model login line) | **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**, "Keys": `resident:status:<name>` gains an optional `login`, `{ providers, notional }`, for a segment on a subscription, read by doctor's model login line and the resident page's Model login row; an older reader drops it. |
 | 2026-12-05 (#1219, what a real worker found) | **`INT-CONTAINER-JOB-INPUTS` CORRECTED**, the file secret placement: a workspace the worker makes beneath the attempt's own job directory is allowed for every kind, so a dispatcher decision and a workflow step start. |
 | 2026-12-05 (#789) | **NEW `INT-DISPATCHER-WAIT-FILE`**: `/job/workflow.json`, the `dispatcher_wait` tool, `/outbox/wait.json` and its signed `waitDigest`. **`INT-DISPATCHERS-BLOCK` AMENDED**: `mode: "workflow"` and its `workflow` block, and the value version 17 for a block that declares one. **`INT-DISPATCHER-STATE` AMENDED**, NEW bullet "Workflows": the `dispatcher:wf:*` keys. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `waitDigest`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: three action names. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason enum gains the eleven `workflow-*` reasons and `job-image-dispatcher-workflow-unsupported`. |

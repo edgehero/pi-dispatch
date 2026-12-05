@@ -2355,6 +2355,17 @@ test("a subscription session: judged before the hold, a notional one reserves no
 	assert.deepEqual(h.statusWrites.at(-1).login, { providers: ["anthropic"], notional: true });
 });
 
+test("#1226's read: a check that found no paid extra usage, then a lease that bills (extra usage came on between them), holds the day again through the dollar windows before it runs (#1218)", async () => {
+	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ prepare: () => ({ ok: true, snapshots: [{ ...SNAPSHOT, notional: undefined }] }) }) });
+	await h.sup.boot();
+	const opens = h.calls.filter((c) => c[0] === "spend-open").map((c) => c.slice(2));
+	assert.deepEqual(opens, [["notional"], []], "first held in no window, then again through the windows");
+	assert.ok(h.calls.some((c) => c[0] === "spend-release"), "the notional hold given back first");
+	assert.ok(h.logs.some(([event]) => event === "resident_subscription_billing_changed"));
+	assert.equal(h.runArgs.at(-1).subscription.allowanceMicros, null, "no allowance: its calls count against the cap and the windows");
+	assert.equal(h.sup.snapshot()[0].state, "running");
+});
+
 test("a subscription session waits for a quota or reserve reset with nothing reserved, refuses by the subscription's own reason, and gives its hold back when the lease is refused (#1218)", async () => {
 	const waiting = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ check: () => ({ ok: false, managed: true, wait: "subscription-quota", until: T0 + 3_600_000 }) }) });
 	await waiting.sup.boot();

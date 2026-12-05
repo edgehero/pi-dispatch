@@ -267,7 +267,8 @@ job does (#1218):
   model caps stay free for paid work, and its calls are bounded by the hold at list price
   (`PI_SUBSCRIPTION_ALLOWANCE_MICROS`). Reaching it ends the segment as its hold spent, and the rest of the day is
   keyless. On a connection with paid extra usage the hold counts against the dollar windows as a key's does, and must
-  fit the connection's credit (`auth-credit-cap-required`).
+  fit the connection's credit (`auth-credit-cap-required`). Paid extra usage switched on between the check before the
+  hold and the lease is caught there: the day is held again through the dollar windows before anything runs.
 - **Its image** declares `residentSubscription` with `subscriptionLease` and `credentialRefresh`, or the start is
   refused (`image-capability`).
 - **Where to see it.** Its page in the console has a **Model login** row under What it gets, and doctor a line: the
