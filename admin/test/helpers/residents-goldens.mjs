@@ -68,6 +68,15 @@ export const RESIDENTS_READ = Object.freeze({
  * Triage holding its key: segment 41 ended on a restart and settled $1.20, so segment 42 reserved the rest of the day
  * hold, $1.96, which is held, not spent; nothing is left to reserve, and the day is not marked spent.
  */
+/** Issue #1218: triage's running segment on a Claude subscription with no paid extra usage: its calls notional. */
+const SUBSCRIBED_READ = Object.freeze({
+  residents: [
+    { ...RESIDENTS_READ.residents[0], status: status({ exchange: "labeler", credentials: [], login: { providers: ["anthropic"], notional: true } }) },
+    RESIDENTS_READ.residents[1],
+  ],
+  unreadable: null,
+});
+
 const KEYED_READ = Object.freeze({
   residents: [
     { ...RESIDENTS_READ.residents[0], status: status({ exchange: "labeler", credentials: ["OPENAI_API_KEY", "OPENROUTER_API_KEY"] }), segments: [{ ...TRIAGE_SEGMENTS[0], reason: "restart", settledMicros: 1_200_000 }, ...TRIAGE_SEGMENTS.slice(1)], spend: { day: DAY, settledMicros: 2_040_000, heldMicros: 1_960_000, spent: false } },
@@ -321,6 +330,7 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident-elsewhere.operator": () => draw("resident", { selfHost: "mini1" }),
   // A running segment that holds its key: the rest of the day hold is held for it, never drawn as spent.
   "resident-keyed.operator": () => draw("resident", { read: KEYED_READ }),
+  "resident-subscribed.operator": () => draw("resident", { read: SUBSCRIBED_READ }),
   // Valkey answered the status and not the rest: the lease, the pause and the closed segments are not known.
   "resident-unknown.operator": () => draw("resident", { read: PART_READ }),
   // A status past its worker's write cadence, its lease gone: what its worker last said; and a name with segments and no word.

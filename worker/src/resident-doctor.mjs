@@ -47,7 +47,7 @@ const REFUSAL_FIX = Object.freeze({
 	"secret-name-reserved": "a key the entry declares is on PI_FORWARD_ENV, so the deployment already sets it: remove one of the two",
 	"secret-unresolved": "run the profile's resolver by hand against each reference the entry declares: it refused one or printed nothing",
 	"secret-resolver-unreachable": "the profile's resolver could not reach its store just now; the worker asks again",
-	"provider-unconfigured": "declare the provider's API key in the entry's secrets, or set it in the worker's environment: a resident never takes a subscription login",
+	"provider-unconfigured": "declare the provider's API key in the entry's secrets or the worker's environment, or sign its provider's subscription in on this host (the console's sign-in, or `pi-dispatch auth login <connection>`)",
 	"dollar-cap": "a dollar window would not take the segment's reservation: wait for the window, or raise PI_DAILY_COST_USD, the folder's scoped row, its project's row or the model's row",
 	"budget-unreadable": "the worker could not reserve the segment's hold in Valkey; it starts nothing until it can",
 	"dollar-windows-too-many": "the segment's hold would cover more dollar windows than a hold's record keeps; a resident's own windows always fit, so report it with the worker's resident_reserve_too_wide log line",
@@ -128,6 +128,13 @@ const usd = (micros) => `$${formatMicros(micros)}`;
  * its day hold, what its segments settled and what the running one holds. A ledger that could not be read is said, never
  * guessed.
  */
+/** Issue #1218: what a model side's running segment signs in with, from its status's `login`. */
+function loginLine(entry, status) {
+	const login = status.login;
+	if (!login) return { ok: true, label: `Resident ${entry.name}: model login, an API key or a local model (no subscription sign-in in this segment)` };
+	return { ok: true, label: `Resident ${entry.name}: model login, the ${login.providers.join(", ")} subscription, ${login.notional ? "included in the subscription (counted at list price against its day hold, never billed)" : "with paid extra usage (calls past what the subscription includes are billed, within its day hold)"}` };
+}
+
 function spendLine(entry, spend) {
 	const head = `Resident ${entry.name}`;
 	const hold = Number.isSafeInteger(entry.dayHoldMicros) ? entry.dayHoldMicros : 0;
@@ -185,6 +192,7 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		if (egressLost !== null) checks.push(egressLost);
 		const egressUnread = egressUnreadLine(entry, status);
 		if (egressUnread !== null) checks.push(egressUnread);
+		if (entry.side === "model" && status.segment) checks.push(loginLine(entry, status));
 		if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
 	}
 	if (egress) {

@@ -207,6 +207,12 @@ test("a model-side resident gets one more line: today's hold, what its segments 
 	const unread = residentDoctorChecks({ entries: model, workerName: "mini2", read: read({ triage: { day: "2026-11-30", unreadable: "ETIMEDOUT" } }), egress: null });
 	assert.equal(unread[1].label, "Resident triage: today's spend against its $4.00 day hold could not be read");
 	assert.equal(unread[1].warn, true);
+	// Issue #1218: a running segment says what it signs in with, before its day line.
+	const segment = { number: 3, startedAt: "2026-11-30T09:00:00.000Z" };
+	const withLogin = (login) => residentDoctorChecks({ entries: model, workerName: "mini2", read: { residents: [{ name: "triage", paused: null, status: status({ state: "running", segment, ...(login ? { login } : {}) }) }], unreadable: null, spend: { triage: { day: "2026-11-30", settledMicros: 0, heldMicros: 0 } } }, egress: null }).map((l) => l.label);
+	assert.equal(withLogin({ providers: ["anthropic"], notional: true })[1], "Resident triage: model login, the anthropic subscription, included in the subscription (counted at list price against its day hold, never billed)");
+	assert.equal(withLogin({ providers: ["openai-codex"], notional: false })[1], "Resident triage: model login, the openai-codex subscription, with paid extra usage (calls past what the subscription includes are billed, within its day hold)");
+	assert.equal(withLogin(null)[1], "Resident triage: model login, an API key or a local model (no subscription sign-in in this segment)");
 	const none = residentDoctorChecks({ entries: model, workerName: "mini2", read: { residents: [], unreadable: null }, egress: null });
 	assert.equal(none.filter((l) => l.label.startsWith("Resident triage")).length, 2, "with no status from its worker, still its spend line");
 });

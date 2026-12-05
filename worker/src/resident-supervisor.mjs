@@ -1088,7 +1088,9 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			await abandon();
 			return refuse(slot, "history-unwritable", t);
 		}
-		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null, egressUnread: null, subscription: subscription !== null, notional: subscription?.notional === true, secretValues: [...Object.values(money?.keys ?? {}), ...(subscription?.snapshots ?? []).flatMap((s) => Object.values(s.env ?? {}))].filter((value) => typeof value === "string") };
+		// Issue #1218: the segment's subscription login, published on its status for doctor and the console.
+		const login = subscription && Array.isArray(subscription.snapshots) && subscription.snapshots.length > 0 ? { providers: [...new Set(subscription.snapshots.map((snap) => snap.provider).filter((p) => typeof p === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p)))].slice(0, 4), notional: subscription.notional === true } : null;
+		const run = { venue: entry.venue, segment: record.segment, startedAt: t, segmentEnd, digest: slot.digest, login: login?.providers.length ? login : null, handle: null, exited: null, stopping: null, hold: money?.hold ?? null, keyless: money?.keyless === true, names: money?.names ?? forge?.names ?? [], credentialExpired: false, egressLost: null, egressUnread: null, subscription: subscription !== null, notional: subscription?.notional === true, secretValues: [...Object.values(money?.keys ?? {}), ...(subscription?.snapshots ?? []).flatMap((s) => Object.values(s.env ?? {}))].filter((value) => typeof value === "string") };
 		try {
 			// A keyless container (after a spent hold, or nothing of the day hold left) is told so (PI_RESIDENT_KEYLESS): its runner
 			// refuses a model call and goes on, rather than end the segment on it.
@@ -1489,6 +1491,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			egress: run?.egressLost ? { lost: run.egressLost } : null,
 			// Issue #1158: since when no check could read the proxy, where none has read it since.
 			egressUnread: run?.egressUnread ?? null,
+			// Issue #1218: the running segment's subscription login, where it has one.
+			login: run?.login ?? null,
 		});
 		if (!out.ok && out.fenced) slot.leaseLost = true;
 	};

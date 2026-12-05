@@ -294,6 +294,8 @@ export function residentsForRole(view, role) {
       elsewhere: row.elsewhere ? { host: row.elsewhere.host, why: row.elsewhere.why } : null,
       egressLost: egressLostOf(s?.egress?.lost, operator),
       egressUnread: egressUnreadOf(s?.egressUnread),
+      // Issue #1218: the running segment's subscription login (its providers, and whether every call is notional), or null.
+      login: s?.login && Array.isArray(s.login.providers) ? { providers: s.login.providers.filter((p) => word(p) !== null).slice(0, 4), notional: s.login.notional === true } : null,
       spend: spendOf(row),
       models: (e.models ?? []).map((m) => ({ ref: m.ref, decision: m.decision })),
       ...(operator ? { credentials: [...(e.keys ?? []), ...(e.secretsProfile ? [e.secretsProfile] : []), ...(e.forge ? [e.forge.profile] : [])], forge: e.forge ? { profile: e.forge.profile, host: e.forge.host } : null, egress: [...(e.egress ?? [])] } : { forge: e.forge ? { host: e.forge.host } : null }),
