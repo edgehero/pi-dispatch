@@ -97,6 +97,9 @@ export function makePrepareWorkspace({
 	// so a test can refuse it; null stages nothing, and every job then runs as it did before the feature. start.mjs passes
 	// null only when both readers of the file are off (PI_LIVE_TRANSCRIPTS=0 and PI_RUN_PROGRESS=0, issue #644).
 	stageLive = stageLiveFile,
+	// Issue #834: a merge grant's review prepares its own folder: the pull request's head, the base's `.pi/`, its input.
+	// Null prepares none, and a review job is then refused before its container.
+	mergeReview = null,
 }) {
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
@@ -132,6 +135,7 @@ export function makePrepareWorkspace({
 		if (job.modelPoolCheck) return prepareModelPoolCheck(job, { jobDir });
 		// Issue #1097: a dispatcher decision, an empty workspace and the watch decision gate.
 		if (job.dispatcherDecision) return prepareDispatcherDecision(job, { jobDir });
+		if (job.purpose === "merge-review") return mergeReview ? discardOnPolicy(await mergeReview.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "merge-review-invalid", budgetReserved: false }, jobDir);
 		// The trigger's injected skills (REQ-PER-TRIGGER-SKILLS, issue #60), COPIED here rather than
 		// mounted, and copied ONCE for every job kind because this is where local and forge converge.
 		//

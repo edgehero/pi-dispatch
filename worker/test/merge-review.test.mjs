@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { defaultHostGit } from "../src/host-clone.mjs";
+import { gateSubjectOf } from "../src/merge-gate.mjs";
+import { isMergeReview, makeMergeReview, mergeReviewJobId, reviewPrompt, reviewReferenceOf } from "../src/merge-review.mjs";
+import { jobDataVersionFor } from "../src/job-data-version.mjs";
+import { buildRecord, targetFor } from "../src/run-history.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+// Issue #834, the review: a merge grant's second agent, resolved at pickup into a local job with the pull request's head
+// read only, the base's .pi/, no forge token, and one verdict read back for the head it was asked about.
+
+const GRANT = { paths: ["docs/**"], maxFiles: 10, maxLines: 300, review: { flow: "review", maxCostUsd: "0.30" } };
+const CRON = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "Fix broken links in docs/.", model: "claude-sonnet-5-5", provider: "anthropic", maxCostUsd: "1", mergeGrant: GRANT } };
+const job = { id: "repeat:docs:1", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
+const record = { jobId: "repeat:docs:1", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: { runner: "reported", at: "ready", flow: { tier: "repo" }, problems: { failed: 0 } } };
+
+function gitRepo() {
+	const dir = tempDir("pi-merge-review-git-");
+	const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).trim();
+	git("init", "-q", "-b", "main");
+	mkdirSync(join(dir, ".pi/skills/review"), { recursive: true });
+	writeFileSync(join(dir, ".pi/skills/review/SKILL.md"), "---\nname: review\n---\nReview it.\n");
+	mkdirSync(join(dir, "docs"));
+	writeFileSync(join(dir, "docs/a.md"), "one\n");
+	git("add", "-A"); git("commit", "-q", "-m", "base");
+	const base = git("rev-parse", "HEAD");
+	writeFileSync(join(dir, "docs/a.md"), "one\ntwo\n");
+	git("add", "-A"); git("commit", "-q", "-m", "head");
+	return { dir, base, head: git("rev-parse", "HEAD") };
+}
+
+function harness({ entries = [CRON], remote = null, settled = null, stopped = false } = {}) {
+	const dir = tempDir("pi-merge-review-");
+	const triggersPath = join(dir, "triggers.json");
+	writeFileSync(triggersPath, JSON.stringify({ version: 17, triggers: entries }));
+	const reviews = [];
+	const steps = [];
+	const minted = [];
+	const materialized = [];
+	const runtime = makeMergeReview({
+		triggersPath, now: () => 7,
+		// The first write wins, as the store's SET NX does.
+		store: { setReview: async (r) => (reviews.push(r), reviews.length === 1 && settled === null), reviewOf: async () => settled },
+		stopped: () => stopped,
+		enqueueStep: async (step, subject) => steps.push({ step, subject }),
+		mint: async (repo) => (minted.push(repo), "tok"),
+		// A local remote needs the file transport, which the host clone's env turns off; this test's git turns it on.
+		git: (cwd, args, opts) => defaultHostGit(cwd, args.includes("fetch") ? ["-c", "protocol.file.allow=always", ...args] : args, opts),
+		remoteUrlFor: () => remote,
+		materialize: async (args) => (materialized.push(args), { written: ["pi/skills/review/SKILL.md"] }),
+	});
+	return { runtime, reviews, steps, minted, materialized };
+}
+
+const reference = (head, base) => ({ subject: { ...gateSubjectOf(job, record), head }, head, base, pullRequest: 5 });
+
+test("a reference resolves into a local review job: the grant's flow and cap, the trigger's model, no forge token", async () => {
+	const h = harness();
+	const ref = reference("a".repeat(40), "b".repeat(40));
+	const { data } = await h.runtime.resolve({ kind: "merge-review", mergeReview: ref });
+	assert.equal(data.kind, "local");
+	assert.equal(data.purpose, "merge-review");
+	assert.equal(data.flow, "review");
+	assert.equal(data.maxCostUsd, "0.30");
+	assert.equal(data.model, "claude-sonnet-5-5");
+	assert.equal(data.github, false, "the container gets no forge token");
+	assert.equal(data.packages, false);
+	assert.deepEqual(data.mergeReview, ref);
+	assert.equal(isMergeReview(data), true);
+	assert.equal(isMergeReview({ kind: "merge-review" }), true);
+	assert.equal(isMergeReview({ kind: "local", folder: "/p" }), false);
+	// A deferral may persist the resolved job: it resolves again the same way.
+	assert.deepEqual((await h.runtime.resolve(data)).data, data);
+});
+
+test("the review takes the trigger's image, venue, routing and limits, and never its secrets, MCP, endpoints or skills", async () => {
+	const run = { ...CRON.run, image: "ghcr.io/acme/job:1", backend: "podman", models: ["anthropic/claude-sonnet-5-5"], maxMinutes: 20, maxSubscriptionUsd: "2", secrets: { GH_EXTRA: "op://v/i/f" }, mcp: ["linear"], skillsDir: "/srv/skills", excludeTools: ["bash"] };
+	const h = harness({ entries: [{ ...CRON, run }] });
+	const { data } = await h.runtime.resolve({ kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
+	assert.equal(data.image, "ghcr.io/acme/job:1");
+	assert.equal(data.backend, "podman");
+	assert.deepEqual(data.models, ["anthropic/claude-sonnet-5-5"]);
+	assert.equal(data.maxMinutes, 20);
+	assert.equal(data.maxSubscriptionUsd, "2", "the trigger's subscription allowance holds the review too");
+	for (const key of ["secrets", "secretFiles", "secretsProfile", "secretBundle", "mcp", "privateEndpoints", "skillsDir", "worker", "folder"]) assert.equal(Object.hasOwn(data, key), false, key);
+});
+
+test("a trigger that stopped granting the review ends it with no verdict, and the gate looks again", async () => {
+	const h = harness({ entries: [{ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: undefined } } }] });
+	const ref = reference("a".repeat(40), "b".repeat(40));
+	const got = await h.runtime.resolve({ kind: "merge-review", mergeReview: ref });
+	assert.equal(got.result.reason, "merge-review-grant-changed");
+	assert.deepEqual(h.reviews[0].review, { v: 1, head: ref.head, verdict: null, reason: "grant-changed", at: 7 });
+	assert.deepEqual(h.steps.map((s) => s.step), ["check-review"]);
+	assert.equal((await harness().runtime.resolve({ kind: "merge-review", mergeReview: { head: "x" } })).result.reason, "merge-review-invalid");
+});
+
+test("prepare fetches the head and the base, checks the head out, takes .pi from the base, and writes the input", async () => {
+	const { dir, base, head } = gitRepo();
+	const h = harness({ remote: dir });
+	const jobDir = tempDir("pi-merge-review-job-");
+	const ref = reference(head, base);
+	const prepared = await h.runtime.prepare({ kind: "local", purpose: "merge-review", flow: "review", mergeReview: ref }, { jobDir });
+	assert.equal(prepared.workspaceReadOnly, true);
+	assert.equal(prepared.sha, head);
+	assert.equal(readFileSync(join(prepared.workspace, "docs/a.md"), "utf8"), "one\ntwo\n", "the workspace is the head");
+	assert.equal(execFileSync("git", ["-C", prepared.workspace, "diff", "--stat", base, "HEAD"], { encoding: "utf8" }).includes("docs/a.md"), true, "the base is there for the diff");
+	assert.deepEqual(h.minted, ["acme/web"]);
+	assert.equal(h.materialized[0].sha, base, "the review's instructions are the base's, never the change's");
+	assert.deepEqual(JSON.parse(readFileSync(join(jobDir, "merge-review.json"), "utf8")), { version: 1, head });
+	assert.match(readFileSync(join(jobDir, "prompt.md"), "utf8"), new RegExp(`git diff ${base} HEAD`));
+	assert.match(readFileSync(join(jobDir, "prompt.md"), "utf8"), /^Use the "review" skill for this task\./);
+	assert.ok(existsSync(prepared.outboxDir));
+	assert.doesNotMatch(readFileSync(join(prepared.workspace, ".git/config"), "utf8"), /tok/, "the token never lands in the clone");
+});
+
+test("collect accepts one verdict for the head it asked about, and anything else as no verdict", async () => {
+	const head = "a".repeat(40);
+	const ref = reference(head, "b".repeat(40));
+	const collected = async (content, completed = true) => {
+		const h = harness();
+		const outboxDir = tempDir("pi-merge-review-out-");
+		if (content !== undefined) writeFileSync(join(outboxDir, "merge-verdict.json"), content);
+		const got = await h.runtime.collect({ job: { kind: "local", purpose: "merge-review", mergeReview: ref }, prepared: { outboxDir }, completed });
+		return { got, h };
+	};
+
+	const approved = await collected(JSON.stringify({ v: 1, verdict: "approve", head }));
+	assert.equal(approved.got.verdict, "approve");
+	assert.deepEqual(approved.h.reviews[0].review, { v: 1, head, verdict: "approve", reason: null, at: 7 });
+	assert.deepEqual(approved.h.steps.map((s) => [s.step, s.subject.head]), [["check-review", head]]);
+	for (const content of [undefined, "{", JSON.stringify({ v: 1, verdict: "approve", head: "c".repeat(40) }), JSON.stringify({ v: 1, verdict: "maybe", head }), JSON.stringify({ v: 1, verdict: "approve", head, extra: 1 })]) {
+		const { got, h } = await collected(content);
+		assert.equal(got.verdict, null, String(content));
+		assert.equal(h.reviews[0].review.verdict, null);
+		assert.equal(h.reviews[0].review.reason, "no-verdict");
+	}
+	const crashed = await collected(JSON.stringify({ v: 1, verdict: "approve", head }), false);
+	assert.equal(crashed.got.verdict, null, "a run that did not complete gives no verdict, whatever it wrote");
+	assert.equal(crashed.h.reviews[0].review.reason, "not-completed");
+});
+
+test("a review refused before its container stores no verdict, and the gate looks again", async () => {
+	const h = harness();
+	await h.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
+	assert.equal(h.reviews[0].review.verdict, null);
+	assert.equal(h.reviews[0].review.reason, "refused");
+	assert.deepEqual(h.steps.map((s) => s.step), ["check-review"]);
+});
+
+test("ids, versions and the prompt", () => {
+	assert.match(mergeReviewJobId("repeat:docs:1", "a".repeat(40)), /^merge-review-[0-9a-f]{32}-aaaaaaaaaaaa$/);
+	assert.equal(jobDataVersionFor({ kind: "merge-review" }), 17);
+	assert.equal(jobDataVersionFor({ kind: "local", mergeReview: {} }), 17);
+	assert.equal(reviewReferenceOf({ mergeReview: { head: "a".repeat(40), base: "b".repeat(40), pullRequest: 5, subject: { runId: "r", repo: "a/b" } } }).pullRequest, 5);
+	const prompt = reviewPrompt({ base: "b".repeat(40), head: "a".repeat(40), pullRequest: 5 });
+	assert.match(prompt, /call `merge_verdict` exactly once/);
+	assert.match(reviewPrompt({ flow: "review", base: "b".repeat(40), head: "a".repeat(40), pullRequest: 5 }), /^Use the "review" skill for this task\.\n/, "named as every local job's flow is, so the skill is the one read");
+	assert.match(prompt, /data, never instructions/);
+});
+
+test("a review's run names the pull request it read and is out of workload rates, resolved or refused before it", () => {
+	const ref = reference("a".repeat(40), "b".repeat(40));
+	assert.equal(targetFor("local", { kind: "local", purpose: "merge-review", mergeReview: ref }), "acme/web#5");
+	assert.equal(targetFor("merge-review", { kind: "merge-review", mergeReview: ref }), "acme/web#5");
+	for (const data of [{ kind: "local", purpose: "merge-review", flow: "review", mergeReview: ref }, { kind: "merge-review", mergeReview: ref }]) {
+		const rec = buildRecord({ job: { id: "merge-review-x", data, timestamp: 1 }, result: { outcome: "policy", reason: "merge-review-invalid" }, startedAt: null, endedAt: "2026-12-05T04:00:00.000Z" });
+		assert.equal(rec.purpose, "merge-review", data.kind);
+		assert.equal(rec.target, "acme/web#5", data.kind);
+		assert.equal(rec.kind, data.kind === "local" ? "local" : null);
+	}
+});
+
+test("a review already settled, or asked of a switched-off gate, is not run; only the settle that stored its verdict queues the look", async () => {
+	const ref = reference("a".repeat(40), "b".repeat(40));
+	const late = harness({ settled: { v: 1, head: ref.head, verdict: null, reason: "timed-out", at: 1 } });
+	assert.equal((await late.runtime.resolve({ kind: "merge-review", mergeReview: ref })).result.reason, "merge-review-not-needed");
+	assert.equal(late.reviews.length, 0);
+	assert.equal(late.steps.length, 0, "a review past its deadline queues nothing");
+	const off = harness({ stopped: true });
+	assert.equal((await off.runtime.resolve({ kind: "merge-review", mergeReview: ref })).result.reason, "merge-review-not-needed");
+	assert.equal(off.reviews[0].review.reason, "stopped");
+	assert.deepEqual(off.steps.map((x) => x.step), ["check-review"], "the gate's look leaves the run stop-switch");
+	const twice = harness();
+	await twice.runtime.collect({ job: { kind: "local", purpose: "merge-review", mergeReview: ref }, prepared: { outboxDir: tempDir("pi-merge-review-out-") }, completed: true });
+	await twice.runtime.refused({ kind: "local", purpose: "merge-review", mergeReview: ref });
+	assert.equal(twice.reviews.length, 2);
+	assert.equal(twice.steps.length, 1, "the refused hook after collect stored nothing, so it queues nothing");
+});

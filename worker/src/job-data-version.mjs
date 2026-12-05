@@ -44,8 +44,10 @@ export const JOB_DATA_VERSION = 17;
  * it was queued to carry and without claiming its question, so the answer could start a second run.
  * `cron` (issue #834), at 16: a cron run on a repository, a forge job with no issue or pull request. An older worker
  * reads it as a webhook job, finds no target, and refuses it after a schedule tick it cannot run.
+ * `mergeReview` (issue #834), at 17: a merge grant's review, resolved to a local job with no folder. An older worker
+ * would run it as a folder job with none, or run its prompt with no verdict tool and no review behind it.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,
@@ -61,7 +63,7 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 13 : 1,
 	// Issue #834: a merge gate step, at 17. An older worker reads the unknown kind as a forge it has no credentials for
 	// and records a refused run of a job that was never a run; stamped, it waits for a worker that runs the gate.
-	kind: (kind) => kind === "merge-gate" ? 17 : 1,
+	kind: (kind) => kind === "merge-gate" || kind === "merge-review" ? 17 : 1,
 });
 
 /** The field that carries the version. */

@@ -1011,7 +1011,7 @@ const ARTIFACTS_KEPT = Object.freeze({
 // Issue #942: a run whose two files mini2 kept, read from mini2 as `artifacts` answers in `state` (and `why`).
 const artifactsOnMini2 = (artifacts) => ({ rec: record({ jobId: "gh-pulse", host: "mini2", artifacts: { kept: 2, bytes: 190_437, dropped: {} } }), artifacts: { host: "mini2", counts: { kept: 2, bytes: 190_437, dropped: {} }, ...artifacts } });
 // Issue #834: a cron run on a repository whose trigger holds a merge grant, and the gate's decision on its pull request.
-const GATE_FACTS = Object.freeze({ grant: "held", author: "file", clean: "clean", pullRequest: "job", branch: "ready", files: { state: "read", files: 3, lines: 41 }, checks: "passed", stop: "clear" });
+const GATE_FACTS = Object.freeze({ grant: "held", author: "file", clean: "clean", pullRequest: "job", branch: "ready", files: { state: "read", files: 3, lines: 41 }, review: "approve", checks: "passed", stop: "clear" });
 const GATE_RUN = () => record({ jobId: "repeat:docs:1764903600000", kind: "github", target: "acme/web", flow: "tidy-docs" });
 const RUN_CARD_STATES = {
   "run-merge-gate-would.operator": () => runCard({ rec: GATE_RUN(), mergeGate: { v: 1, runId: "repeat:docs:1764903600000", at: NOW - 30 * MIN, digest: "e".repeat(64), mode: "shadow", head: "7e2c19a5b0d4c3e2f1a09b8c7d6e5f4a3b2c1d0e", pullRequest: 512, outcome: "would-merge", reason: null, facts: GATE_FACTS, agreement: { person: "merged", at: NOW - 5 * MIN } } }),

@@ -50,6 +50,8 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "file-off-paths": "A change is outside the grant's paths",
   "too-many-files": "More files changed than the grant allows",
   "too-many-lines": "More lines changed than the grant allows",
+  "review-rejected": "The second agent's review rejected the change",
+  "review-missing": "No verdict came back from the second agent's review",
   "checks-pending": "The checks were still running when the grant's wait ended",
   "checks-failed": "A check failed on the head commit",
   "checks-none": "No check ran on the head commit",
@@ -65,6 +67,7 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
   checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
   stop: { clear: "Off", set: "On: the gate is stopped" },
+  review: { approve: "Approved", reject: "Rejected", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", none: "None in this grant" },
   branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", unknown: "Not readable from its rulesets" },
 });
 
@@ -82,6 +85,7 @@ export function mergeGateRows(decision) {
     ["The run finished clean", word("clean", f.clean), f.clean === undefined ? null : f.clean === "clean"],
     ["The pull request is the run's", word("pullRequest", f.pullRequest), f.pullRequest === undefined ? null : f.pullRequest === "job"],
     ["Every file is inside its paths", filesWord, files === undefined ? null : files.state === "read"],
+    ["A second agent reviewed it", word("review", f.review), f.review === undefined ? null : f.review === "approve" || f.review === "none"],
     ["The checks passed", word("checks", f.checks), f.checks === undefined ? null : f.checks === "passed"],
     ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
   ];

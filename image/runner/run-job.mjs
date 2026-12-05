@@ -43,6 +43,7 @@ import { createResidentPins } from "./src/resident-pins.mjs";
 import { createFleetChatCommand, FLEET_CHAT_COMMAND, FLEET_CHAT_ENV, FLEET_CHAT_STATE_DIR, readFleetChatMode } from "./src/fleet-chat.mjs";
 import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
+import { createMergeVerdict, readMergeReview } from "./src/merge-verdict.mjs";
 import {
 	capExitMessage,
 	captureTerminal,
@@ -301,6 +302,9 @@ async function main() {
 	// extension loads. Only the worker's read-only job input selects this floor; neither a prompt nor a replayed
 	// transcript can turn a default job into a permitted one.
 	const mayMerge = readMergePolicy();
+	// Issue #834: a merge review, armed by the worker's own input; null for every other job, which gets no verdict tool.
+	const mergeReview = readMergeReview();
+	if (mergeReview && mayMerge) throw configError("a merge review cannot carry merge permission");
 	if (mayMerge && cfg.command !== null) throw configError("a command job cannot carry merge permission");
 	// Diagnose the shared mount boundary before inspecting optional watch or role files.
 	const watchReadOnly = readWatchMode();
@@ -620,6 +624,7 @@ async function main() {
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	const reportProgress = cfg.reportProgress ? createReportProgress() : null;
+	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
 	const sessionExclusions = [...cfg.excludeTools, ...cfg.excludeExtensionTools];
@@ -686,7 +691,7 @@ async function main() {
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? [])];
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(fleetChat?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
 	if (answerTools && !await answerTools.initialize()) {
