@@ -20,6 +20,7 @@ import { makeCheckModelSelectionPolicy } from "./model-selection-policy.mjs";
 import { decideQuestionPickup, isAnswerCandidate, makeCheckQuestionPolicy } from "./question-runtime.mjs";
 import { makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew } from "./triggers-file.mjs";
 import { parseTriggers as loaderParseTriggers } from "./triggers.mjs";
+import { cronJobId } from "./trigger-identity.mjs";
 
 // The digests a parked record is held to (a question's `configDigest`, an approval request's), for the preview's counts
 // of the open questions an edit withdraws and the parked approvals it cancels: the checks' own functions, never copies.
@@ -182,7 +183,7 @@ export function makePickupFileGates({ triggersPath, fs = nodeFs, allowedModels, 
  */
 export async function isTriggersJob(jobData, { index, cronId = null, approvalStore = null } = {}) {
 	const matched = jobData?.trigger?.matched;
-	const own = matched !== undefined ? matched?.index === index : cronId !== null && jobData?.kind === "local" && jobData?.trigger?.id === cronId;
+	const own = matched !== undefined ? matched?.index === index : cronId !== null && cronJobId(jobData) === cronId;
 	if (own || typeof jobData?.approvalRequestId !== "string") return own;
 	if (typeof approvalStore?.read !== "function") return null;
 	const got = await approvalStore.read(jobData.approvalRequestId);

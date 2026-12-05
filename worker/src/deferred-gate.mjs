@@ -34,6 +34,7 @@
 
 import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, datedStartOf, deferredStartBeyondMaxComment, deferredStartOf, isDateLabel, labelsMatchRequires, withoutDeferredKeyPart } from "./deferred-start.mjs";
 import { semanticItemOfId } from "./forges.mjs";
+import { cronJobId } from "./trigger-identity.mjs";
 import { semanticWindowKeyOf } from "./bullmq-internals.mjs";
 import { waitBackoffMs } from "./wait-for.mjs";
 
@@ -120,8 +121,8 @@ export function undatedLabelJob(data) {
 	return matched?.type === "label" || (matched?.type === "pull_request" && (matched.action === "labeled" || matched.action === "label_updated"));
 }
 
-/** Whether a job is a cron trigger fired by hand (a local job naming its trigger), whose date re-reads the trigger. */
-const cronFireOf = (data) => data?.kind === "local" && typeof data?.trigger?.id === "string" && data.trigger.id !== "";
+/** Whether a job is a cron trigger fired by hand (a job naming its cron trigger, issue #834's repository runs too), whose date re-reads the trigger. */
+const cronFireOf = (data) => cronJobId(data) !== null && data.trigger.id !== "";
 
 /**
  * Whether the item's labels (`names`) still match the rule that fired a label request. `requires`, the rule's selectors

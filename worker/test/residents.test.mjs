@@ -52,7 +52,7 @@ test("a minimal entry normalizes with its defaults, frozen, on no side, and its 
 });
 
 test("the block is stamped 14: a file holding it, even empty, needs version 14, and a file without it keeps its version (#1136)", () => {
-	assert.equal(TRIGGERS_FILE_VERSION, 16, "issue #1191: an entry with console needs 16; issue #1163: an entry listing more than four models needs 15");
+	assert.equal(TRIGGERS_FILE_VERSION, 17, "issue #834: a cron run on a repository needs 17; issue #1191: an entry with console needs 16; issue #1163: an entry listing more than four models needs 15");
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: {} }), 14);
 	assert.equal(triggersFileVersionFor({ triggers: [] }), 1, "no existing file moves");
 	assert.deepEqual(parseTriggersDocument(doc({}), "/t.json").residents, {});

@@ -2075,6 +2075,10 @@ refactor apart.
   exit `0` without the tools it was written for.
 - **`/job/event.json` — both shapes.** Written for **every** job, `0o444` like everything under `/job`,
   one file per concern — trigger context lives here, never merged into the prompt file.
+  - AMENDED 2026-12-05 (#834): a **cron run on a repository** gets `{ event: "schedule", repository: { full_name },
+    schedule: { id, pattern } }` and nothing else: it has no delivery, issue, sender or match. Its `prompt.md` is the
+    schedule envelope (`buildSchedulePrompt`): the branch `pi/cron-<id>`, the check-first pull request, the file's
+    task as the operator's, the never-merge paragraph last before the skill, and no data region.
   - A **github** job gets the webhook payload subset — an `issue` OR a `pull_request` body per the target
     discriminator (`INT-WEBHOOK-PAYLOAD-SUBSET`) — plus four additions. `comment: { body,
     author_association }`, comment-triggered jobs only: the invoking comment, carried on the job's
@@ -5846,6 +5850,19 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 
 ## INT-TRIGGERS-FILE-CONTRACT
 
+**Cron on a repository (AMENDED 2026-12-05, #834, LANDED for GitHub).** A `cron` entry may take `run.kind: "github"`
+with `run.repository` (a GitHub `owner/name`), `run.flow` (the skill charset) and `run.task` (non-empty), normalized
+by `normalizeCronForge`. Its `on.id` matches `CRON_FORGE_ID_RE` (1 to 64 letters, digits, dash and underscore, starting
+and ending with a letter or digit) and shares the cron id namespace with folder entries. It accepts the forge
+execution fields (`run.worker`, models, caps, limits, `run.packages`, `run.image`, `run.backend`, `run.skillsDir`,
+secrets, tool and extension exclusions, `run.mcp`, `run.privateEndpoints`, `run.progress`, `run.steer`) and refuses by
+name `run.folder`, `run.github`, `run.command`, `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`,
+`run.recover`, `run.replicas`, `run.waitFor` and `run.instructions`; approval gates are refused as on any run that
+does not resume, and `run.mayMerge` as on any cron entry. Other forges are refused naming `"local"` or `"github"`.
+`TRIGGER_VALUE_VERSIONS.run` answers 17 for a GitHub-kind `run` holding `run.repository` (no GitHub event trigger
+accepts that key), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
+version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
+
 **Dispatchers (AMENDED 2026-12-04, #1097, LANDED).** A new top-level `dispatchers` block (`INT-DISPATCHERS-BLOCK`), with
 no `TRIGGERS_BLOCK_VERSIONS` row: an older build ignores the block and so decides nothing and spends nothing, where an
 ignored `residents` block left containers unsupervised. The loader refuses a near miss of its name, as it refuses one of
@@ -6193,7 +6210,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   through the shared `parseTriggers`), its message naming the entry's index and the id's length, never the id, and
   why: each run's job id, `repeat:<id>:<up to 16 digits>`, must stay within the 200 characters the readers take; the
   setup wizard's first-trigger dialog refuses it too, without echoing it.
-- **The on × run matrix**: `cron ⟹ run.kind:"local"`; event types (`label`, `comment`,
+- **The on × run matrix**: `cron ⟹ run.kind:"local"`, or `"github"` with `run.repository` (#834); event types (`label`, `comment`,
   `pull_request`, `issue`) select an ordinary forge job or an explicitly reviewed local command (#911).
   `sourceForgeOf` reads `on.forge` for that local listener and the existing `run.kind` for a forge job.
   Source authentication and author gates remain mandatory for both executions. Cron cannot supply a forge
@@ -8236,7 +8253,7 @@ record's (`INT-QUESTION-STATE-CONTRACT`), never this record's outcome.
    home falls back to <OS temp>/pi-dispatch/logs and `pi-dispatch doctor` says so in one line.)
   { "jobId":   "<raw job id: delivery id | local-<hex> | repeat:<sched>:<millis>>",
     "kind":    "github" | "gitlab" | "forgejo" | "azure" | "local" | null,   // RUN_KINDS, worker/src/forges.mjs
-    "target":  "<repo>#<issue>"  |  "<project>!<iid>"  |  "local:<basename>" | null,
+    "target":  "<repo>#<issue>"  |  "<project>!<iid>"  |  "local:<basename>" | "<owner>/<repo>" | null,  // the last: a cron run on a repository (#834)
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
@@ -18367,6 +18384,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, cron runs on a repository) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a cron entry on a GitHub repository, its fields, its refusals, its id rule, the version 17 stamp and the job's `cron` field at 16; the matrix line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: its `event.json` and prompt. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: its `target` is the repository. |
 | 2026-12-04 (#1191, the dock) | **`INT-CONSOLE-CHAT-API` AMENDED**: the dock on every page (the top bar's button and the aside, for an operator where a fleet chat is declared; its three modes; the `pd_chat_dock` cookie naming the person; the page as context), and `GET /api/chat/state`. |
 | 2026-12-04 (#1191, the chat page) | **`INT-CONSOLE-CHAT-API` AMENDED**: the page (`/chat`, its four panels, its reads), the browser bundle (`/static/chat.js`, the AI SDK's chat state, zod jitless), a proposal's card asking the preview as `chat=<conv>`, and `POST /api/chat/note`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `asked` is `fleet-chat:<conv>` on a confirm a card asked for. |
 | 2026-12-04 (#1191, the console's chat API) | **NEW `INT-CONSOLE-CHAT-API`**: the fleet chat's two routes and the person's four, each its own role; the fleet chat's sign-in by its kept entry; a person's message held back when key-shaped, refused with a state while the fleet chat does not run, and answered as the AI SDK UI message stream from `chat:out:<turn>` with a stream slot and the session judged on each look; conversations per person in `chat:convs:`, `chat:meta:`, `chat:msgs:`; a tool call judged by the marks and the outside-text rule. **`INT-FLEET-CHAT-RELAY` AMENDED**: LANDED, the console's side with it. **`INT-CONSOLE-TOKENS-FILE-CONTRACT` AMENDED**: the `fleet-chat` role signs in. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: an optional `for` on a `write` row the fleet chat made alone, after `asked`; an older verifier reads past it. |

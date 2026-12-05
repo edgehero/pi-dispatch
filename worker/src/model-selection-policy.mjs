@@ -2,7 +2,7 @@ import * as nodeFs from "node:fs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
 import { modelSelectionProblem, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 import { DISARMED_TYPE, parseTriggersDocument } from "./triggers.mjs";
-import { isForgeTriggerOf } from "./trigger-identity.mjs";
+import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 
 const changed = () => ({ refused: "model-selection-policy-changed" });
 const samePool = (a, b) => a.length === b.length && a.every((ref) => b.includes(ref));
@@ -14,7 +14,7 @@ export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = nu
 		if (modelSelectionProblem(job.modelSelection) !== null) return changed();
 		const matched = job.trigger?.matched;
 		const hasMatched = matched !== undefined;
-		const cronId = job.kind === "local" && typeof job.trigger?.id === "string" ? job.trigger.id : null;
+		const cronId = cronJobId(job);
 		// CLI and outbox children have no live trigger identity. Their producer's reviewed policy is
 		// immutable job input; candidate admission still enforces its effective ceiling before spending.
 		if (!hasMatched && cronId === null) return { ok: true };
@@ -45,7 +45,7 @@ export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = nu
 			// only to a flow the receiver could have routed it to (a forge trigger's in the file), no longer to any flow.
 			if (!isForgeTriggerOf(entries, entry, job)) return changed();
 		} else {
-			entry = entries.find((candidate) => candidate.on.type === "cron" && candidate.on.id === cronId && ["folder", "flow", "command", "task"].every((key) => candidate.run[key] === job[key]));
+			entry = entries.find((candidate) => isCronTriggerOf(candidate, job));
 		}
 		if (modelSelectionProblem(entry?.run?.modelSelection) !== null || !samePool(entry.run.modelSelection.candidates, job.modelSelection.candidates)) return changed();
 		const ceiling = entry.run.models ?? allowedModels;

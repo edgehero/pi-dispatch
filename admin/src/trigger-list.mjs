@@ -65,7 +65,9 @@ function chipsOf(t, packagesAvailable) {
   if (t.secrets > 0) add("reaches", `${t.secrets} secret variables${t.secretsProfile ? ` via ${t.secretsProfile}` : ""}`);
   if (t.github === true) add("reaches", "GitHub access");
   if (t.resume === true) add("writes", "keeps a session");
-  if (t.type === "cron" || t.runKind === "local") add("writes", "edits its local folder");
+  // Issue #834: a cron run on a repository works on a branch of that repository, never on a folder of this host.
+  if ((t.type === "cron" && !t.forge) || t.runKind === "local") add("writes", "edits its local folder");
+  if (t.type === "cron" && t.forge && t.repository) add("writes", `opens a pull request on ${t.repository}`);
   if (t.runKind === "local") add("narrows", `${t.debounceSeconds ?? 10}s debounce, one pending follow-up`);
   if (t.portfolio === true) add("writes", "budget split");
   if (t.instructions) add("writes", "standing instructions");

@@ -1454,6 +1454,10 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 - **Decision**: Scheduled triggers use BullMQ **Job Schedulers** (`upsertJobScheduler`). We do not build a
   cron, and we do not use the deprecated `repeat:` API. **A schedule is a trigger, not a job kind** — it
   produces an ordinary job aimed at either a GitHub repo or a local folder.
+  AMENDED 2026-12-05 (#834): the GitHub half is built. A cron entry with `run.kind: "github"` and `run.repository`
+  is scheduled on its owner's queue like a folder entry, with the forge job (`cron: true`, the repository as `repo`,
+  the entry's `trigger: { id, pattern }`) as its template, so its runs keep a cron run's `repeat:<id>:<millis>` ids,
+  retention and stall guard. With no folder to be placed by, it is this host's alone and `run.worker`'s on a fleet.
 - **Why**: pi has no cron (`DES-TRIGGER-OUTSIDE-PI`), and hand-rolling one means reimplementing cron
   parsing, persistence, missed-tick policy and overlap control — four mechanisms, the exact drowning
   `DES-QUEUE-BULLMQ-OVER-CUSTOM` refused. BullMQ's scheduler is a **Redis object, not a JS timer**
@@ -1671,6 +1675,14 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   identically wherever it is read.
   The shared module lives in the worker package because `receiver` and `admin` already depend on it (today
   `@edgehero/pi-dispatch`); the dependency is one-way, so no cycle.
+- **Cron on a repository (AMENDED 2026-12-05, #834).** The matrix gains `cron ↔ github` when the entry names
+  `run.repository`. Its trust argument is the cron one, not the webhook one: no delivery, number, title or body
+  exists for it, so its prompt is the reviewed file's task and nothing a forge user wrote. Every key that needs an
+  issue, a lineage, a folder or a second prompt is refused by name (`run.folder`, `run.github`, `run.command`,
+  `run.portfolio`, `run.resume`, `run.awaitInput`, `run.statusComment`, `run.recover`, `run.replicas`, `run.waitFor`,
+  `run.instructions`, approval gates), and `run.mayMerge` stays refused on every cron entry. Its `on.id` is held to
+  what a branch name carries whole (`CRON_FORGE_ID_RE`), since its work goes on `pi/cron-<id>`. Relaxing the old
+  refusal is the loud direction this entry describes, so a file holding one is stamped 17 and an older loader defers.
 - **There are THREE readers, and the third holds a FROZEN COPY.** This entry said "one validator, run by
   both … the two cannot drift", which was true when there were two. `admin` is the third, and it does not
   resolve the validator at runtime: `admin/build.mjs` runs esbuild with `bundle: true` and the worker is not
@@ -22961,6 +22973,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#834, cron runs on a repository) | **`DES-CRON-VIA-BULLMQ-SCHEDULER` AMENDED**: the GitHub half built, scheduled on its owner's queue, placed by `run.worker` on a fleet. **`DES-TRIGGERS-UNIFIED-FILE` AMENDED**: `cron ↔ github` with `run.repository`, its trust argument, the keys it refuses, its id rule and the version 17 stamp. |
 | 2026-12-04 (#1191, the dock) | **`DES-FLEET-CHAT` AMENDED**: the dock on every page (drawn only where declared, its mode in a cookie naming the person, the shell's aside). |
 | 2026-12-04 (#1191, the chat page) | **`DES-FLEET-CHAT` AMENDED**: the page (the AI SDK's chat state in a bundle the console serves, one module of values for both renderers, kept nodes and remembered cards, the console's own ask for a proposal). |
 | 2026-12-04 (#1191, the console's chat API) | **`DES-FLEET-CHAT` AMENDED**: the console's side (the fleet chat's own role reaching its two routes alone, the outside-text rule judged by the console, proposals confirmed in the person's session, answers polled by the console's held client and kept by the console, key-shaped messages held back). |

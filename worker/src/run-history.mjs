@@ -1895,6 +1895,8 @@ function dollarsOf(d) {
 export function targetFor(kind, data) {
 	if (kind === "watch") return typeof data.watch?.ruleId === "string" && WATCH_ID_RE.test(data.watch.ruleId) ? `watch:${data.watch.ruleId}` : null;
 	if (kind === "local") return `local:${basename(data.folder ?? "")}`;
+	// Issue #834: a cron run on a repository has no issue or pull request, so its target is the repository alone.
+	if (isForgeKind(kind) && data.cron === true) return typeof data.repo === "string" ? data.repo : null;
 	if (isForgeKind(kind)) return `${data.repo}${targetSeparator(kind, data.target?.type)}${data.target?.number}`;
 	return null;
 }

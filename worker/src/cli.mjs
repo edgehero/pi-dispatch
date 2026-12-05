@@ -587,7 +587,8 @@ async function runTrigger(values, positionals, env, { write, valkeyRefusal, now 
 	if (schedule.unserved) return fail(`cron trigger "${id}" runs on another host: its folder is not on this machine. Run this command on the host that has the folder. Nothing was queued.`);
 	// The worker's folder rule, `run <folder>`'s check (issue #524): `.git` at the folder and a commit at HEAD, or the job
 	// is refused at pickup. Uncommitted changes stay allowed, as they are for every scheduled tick.
-	const notARepo = localRepoProblem(schedule.data.folder);
+	// Issue #834: a cron run on a repository has no folder; its job clones the repository like any forge job.
+	const notARepo = schedule.data.kind === "local" ? localRepoProblem(schedule.data.folder) : null;
 	if (notARepo) return fail(`cron trigger "${id}": ${notARepo} Nothing was queued.`);
 
 	const { cliValkeyUrl, parseConnection } = await import("./connection.mjs");

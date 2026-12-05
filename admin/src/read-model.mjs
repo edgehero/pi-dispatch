@@ -4228,6 +4228,8 @@ export function normalizeTriggerForDisplay(entry) {
         id: typeof on.id === "string" ? on.id : null,
         pattern: typeof on.pattern === "string" ? on.pattern : null,
         folder: typeof run.folder === "string" ? run.folder : null,
+        // Issue #834: a cron run on a repository names its forge here, and its repository through `modelRef` above.
+        ...(typeof run.kind === "string" && run.kind !== "local" && { forge: run.kind }),
         flow,
         command,
         // Optional per-cron model override (passthrough into job.data); null when the entry resolves the
