@@ -347,7 +347,7 @@ def engine_page():
         [(code("dispatch_overview"), ""), ("Reads Overview: needs, waiting, running, spend", ""), (line("ok", "done", "none: a read"), "")],
         [(code("dispatch_run"), ""), ("Reads a run: state, outcome, question, cost", ""), (line("ok", "done", "none: a read"), "")],
         [(code("dispatch_resident_resume"), ""), ("Resumes a stopped resident", ""), (line("attention", "attention", "you confirm"), "")],
-        [(code("ask_choice"), ""), ("Asks you to pick, as buttons in the chat", ""), (line("idle", "info", "you answer"), "")],
+        [(code("dispatch_ask_choice"), ""), ("Asks you to pick, as buttons in the chat", ""), (line("idle", "info", "you answer"), "")],
         [(code("starter_apply"), ""), ("Applies a starter with your models", ""), (line("attention", "attention", "you confirm"), "")],
         [(code("parked_answer"), ""), ("Not a tool: a person answers on Parked", ""), (line("idle", "info", "a person only"), "")],
     ], caption="Fleet chat tools", stack=True)
@@ -576,7 +576,7 @@ README = {
 **How a person uses it.**
 - **Overlay** in the chat's mode switch, or a long answer's "open larger". Close or Escape returns to the sidebar.
 - **A setup in the chat**: "add a nightly check that acme/web's docs still match the code".
-  - The chat finds the flow, then **asks** when it should run, as buttons (`ask_choice`); the person's answer shows under them.
+  - The chat finds the flow, then **asks** when it should run, as buttons (`dispatch_ask_choice`); the person's answer shows under them.
   - **The approval**: the triggers file diff and the console's own preview for `trigger-add`, with *Asked by the fleet chat* on top. Add the trigger writes it in the person's session; Cancel tells the chat no.
 - On a phone the overlay takes the whole screen.
 

@@ -90,7 +90,9 @@ pickup the worker asks, for each candidate in order, whether this host has it:
 - **A subscription.** The provider is bound to a ChatGPT or Claude sign-in on this host ([subscription
   sign-in](subscription-auth.md)). Such a candidate counts as had whatever its quota or sign-in says. When the
   subscription has run out, the job waits for it, or is refused with the sign-in's own reason; it never moves on to
-  a paid candidate.
+  a paid candidate. The one exception is a model the sign-in never offers: a ChatGPT sign-in reaches only the models
+  of its Codex catalog ([which ones](subscription-auth.md#which-models-a-chatgpt-sign-in-reaches)), so a candidate it
+  does not offer is not had (`auth-model-not-offered`) and the role goes on to its next candidate.
 - **A key**, a keyless local server, or a pi login: the provider's credential on this host, a model the catalog or
   your overlay knows, and one it can price.
 - Anything else is not had, and the role goes on to its next candidate.
@@ -100,7 +102,9 @@ spent. Every other role then takes its first candidate of the same kind of billi
 roles stay on subscriptions, a key job's on keys, and a free local model (a declared keyless endpoint that costs
 nothing) can sit beside either. A role with no candidate of that kind is left out of that job, so a subagent asking for
 it is told the role is unknown and the job goes on. One job is therefore never billed to a subscription and a key at
-once. Only the chosen models join the job's allowed list. The worker logs each choice as `model_roles_chosen`.
+once. Only the chosen models join the job's allowed list. The worker logs each choice as `model_roles_chosen`, and the
+run record keeps it as `roleChoice`: the job's own model and its billing, each role's model and the roles left out,
+shown on the run page's Model roles row, so two hosts' runs of one trigger say why their costs differ.
 
 A role lists at most 8 candidates, never another role and never the same model twice. Candidates take the place of a
 role's `model` and `fallbackModels`, and a trigger whose role lists candidates cannot also declare `fallbackModels`. A

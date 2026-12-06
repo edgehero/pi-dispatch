@@ -10795,6 +10795,16 @@ instead of drifting.
   `DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
   `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `INT-SUBSCRIPTION-QUOTA-KEY`.
 
+
+**Extension (#1252): the models a ChatGPT sign-in reaches.** A ChatGPT sign-in reaches only the models of its account's
+Codex catalog, which pi ships as `openai-codex`. A job naming a model that catalog does not list, for a provider bound
+to such a connection, a job whose allowed list holds one (a role's own model joins the allowed list of every job in its
+scope) and a resident naming one are refused before anything starts or is spent, `auth-model-not-offered`, never at
+the first call; a role's candidate it does not offer is passed over for the role's next one, and a random pool draws
+another of its candidates, while a spent subscription or a sign-in to redo still keeps its candidate.
+`pi-dispatch doctor` names each such model and where it is named, the console's previews of a trigger, a resident's
+entry and a role say it, setup suggests models the catalog offers, and the fleet chat's failure for such a refusal
+says so in its own words.
 ## REQ-DISPATCHERS
 
 - **CORRECTED 2026-11-29 (#1136), stale citations**: this entry cited `REQ-JOB-TIMEOUT-30M` as the bound on every job
@@ -11265,10 +11275,20 @@ instead of drifting.
   message leaves the log and the page says why; a viewer is refused. Tests: `admin/test/console-chat-page.test.mjs`, the
   panel goldens (`helpers/chat-goldens.mjs`), the ledgers, and `.github/scripts/console-chat-browser.mjs` in Chrome.
 
+
+**Extension (#1235): form cards.** The fleet chat may ask a person with a card instead of words:
+`dispatch_ask_choice` (a question and 2 to 8 answers as buttons, several allowed when it says so) and
+`dispatch_ask_roles` (a choice of model for each of 1 to 4 roles, among the models the person holds on the console's
+host, filled by the console, never by the model). Both write nothing. The person's answer is their next message,
+judged by the console against the card its own tool made (kept beside the conversation), never the copy the fleet
+chat streamed back; writing instead also answers it, and a newer card replaces an older one. A
+roles card's answer offers each role's own role edit preview in the person's session, with no fleet chat mark,
+since every value in it is the console's and the person's.
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1252, #1235) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW "Extension (#1252)": a model a ChatGPT sign-in's Codex catalog does not list is refused before anything starts, a candidate passed over, and doctor, the previews, setup and the chat say so. **`REQ-FLEET-CHAT` AMENDED**, NEW "Extension (#1235)": the form cards `dispatch_ask_choice` and `dispatch_ask_roles`, which write nothing, answered as the person's next message. |
 | 2026-12-06 (#1238) | **`REQ-AWAIT-INPUT` AMENDED**, NEW "Extension (#1238)" paragraph: the six request fields under `PI_REQUEST_FIELDS`, judged in the tool (one refusal naming every broken bound, the run calls again), read behind a signed digest, judged again against the job's forge, scrubbed with held-back counts, kept privately; the run record gains the priority and four counts; an older runner parks as before. **`REQ-APPROVAL-GATES` AMENDED**, a dated bullet after the statement, "A request that explains itself": `approval.json` and its signed digest, the private scrubbed summary and fields, named choices answered by `/choose <key>` or a button as a `question` decision with no authority, the park comment naming `/choose` only where choices are offered. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): an approval's choices reach an operator's load alone, escaped. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `parked-answer` takes an approval's named choice, sent as `/choose <key>`, reserving no raise. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question's options, answers and record states are as #1165 left them; its effects ride the new `request` field), `REQ-PARKED-ANSWERER` (the answerer reads none of the fields), `CONST-ISSUE-TEXT-IS-DATA` (the fields are model text, scrubbed and private), `CONST-MERGE-NEVER-AUTOMATIC` (a choice grants nothing; merge and approve stay refused gate declarations), `CONST-BUDGET-BEFORE-TOKENS` (a choice reserves the trigger's own cap). **Code evidence**: worker/src/request-contract.mjs -> requestFieldProblems, forgeRefKind, pickRequestFields, requestWireProblems, parseApprovalFile, requestCounts; image/runner/src/request-approval.mjs -> createRequestApproval, writeApprovalFile; image/runner/src/await-input.mjs -> createAwaitInput, parametersFor; image/runner/src/config.mjs -> parseRequestFields; worker/src/request-fields.mjs -> requestForgeOf, scrubRequest, readApprovalHandoff; worker/src/approval-policy.mjs -> approvalReply; worker/src/approval-state.mjs -> approvalChoicesOf; worker/src/processor.mjs -> runJobInner; worker/src/run-history.mjs -> requestRecordOf, parseExitApprovalDigest; admin/src/job-actions.mjs -> planParkedAnswer; admin/src/console/kit.mjs -> approvalForms. |
 | 2026-12-05 (#1231, Azure DevOps) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on an Azure DevOps cron trigger in shadow mode; merge mode, and label and issue grants, refused at load until a live lab (#1253). |
 | 2026-12-05 (#1231, GitLab) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on a GitLab trigger in shadow mode, checked by the same conditions; merge mode on GitLab is refused when the file loads until a live lab (#1250). Azure DevOps stays refused. |
