@@ -4,6 +4,7 @@ import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { LAYOUT, LAYOUT_ENV, layoutName } from "./layout.mjs";
 import { AWAIT_INPUT_ENV_VALUES, QUESTION_MODES } from "./question-contract.mjs";
+import { requestForge } from "./request-contract.mjs";
 import { configError } from "./outcome.mjs";
 
 /**
@@ -98,6 +99,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1165: whether await_human_input also offers the `choice` option. `false` (no variable) keeps the tool's
 		// schema and words byte for byte what they were before the option.
 		questionChoice: parseQuestionChoice(env, "PI_QUESTION_CHOICE", parseAskMode(env, "PI_AWAIT_INPUT")),
+		// Issue #1238: the forge the request fields are judged against, `{ kind, base, repo }`, or null when the worker did
+		// not write PI_REQUEST_FIELDS. Null keeps both request tools' schemas and words byte for byte what they were.
+		requestForge: parseRequestFields(env, "PI_REQUEST_FIELDS", parseAskMode(env, "PI_AWAIT_INPUT"), env.PI_QUESTION_CHOICE === "1"),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -293,6 +297,30 @@ function parseQuestionChoice(env, name, askMode) {
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer the choice option of await_human_input, or leave it unset)`);
 	if (askMode === null) throw configError(`${name} is set but PI_AWAIT_INPUT is not: a job not armed to ask has no question to offer choices in`);
 	return true;
+}
+
+// env-internal PI_REQUEST_FIELDS: the worker's own per-job input (issue #1238), the forge the job serves as JSON
+// `{ kind, base, repo }`, or absent. A runner offers the request fields (priority, blocks, choices with their effect, a
+// recommendation, details and links) on request_approval and await_human_input only then: an older worker's question file
+// parser refuses a field it does not know, so a request sent to it would be a question nobody sees, and the forge is what
+// a block's ref and a link are judged against. Strict for parseAskMode's reason: a value outside the shape is a hand-run
+// container or a worker regression. Refused without PI_AWAIT_INPUT (gates arm it too) and without PI_QUESTION_CHOICE, which
+// every worker that writes this one writes beside it, so a choice's effect always has a choice to sit on.
+function parseRequestFields(env, name, askMode, questionChoice) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return null;
+	let forge = null;
+	try {
+		const parsed = JSON.parse(raw);
+		forge = requestForge(parsed);
+		if (forge !== null && JSON.stringify(forge) !== JSON.stringify(parsed)) forge = null;
+	} catch {
+		forge = null;
+	}
+	if (forge === null) throw configError(`invalid ${name}: want the forge this job serves as JSON { kind, base, repo }, or leave it unset`);
+	if (askMode === null) throw configError(`${name} is set but PI_AWAIT_INPUT is not: a job not armed to ask has no request to offer the fields on`);
+	if (!questionChoice) throw configError(`${name} is set but PI_QUESTION_CHOICE is not: a worker that reads the request fields reads choices too`);
+	return forge;
 }
 
 // env-internal PI_REPORT_PROGRESS: the worker's own per-job input (issue #644), "1" or absent. Strict for

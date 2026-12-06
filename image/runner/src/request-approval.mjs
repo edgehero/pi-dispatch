@@ -1,9 +1,12 @@
 // env-internal PI_APPROVAL_GATES: validated worker declarations, never a host setting.
 // env-internal PI_APPROVAL_DECISION: the host-owned durable decision for this staged session.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { configError } from "./outcome.mjs";
 import { registerExact } from "./exact-arguments.mjs";
+import { askDigestOf } from "./question-contract.mjs";
+import { APPROVAL_FILE, approvalFileText, pickRequestFields, requestFieldProblems } from "./request-contract.mjs";
+import { REQUEST_FIELD_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const APPROVAL_TOOL = "request_approval";
 export const APPROVAL_FACTORY = "job-request-approval";
@@ -24,16 +27,44 @@ export function parseApprovalEnv(env) {
 	}
 }
 
-export function createRequestApproval(gates) {
-	const state = { called: false, approval: null };
+/** The tool's words before issue #1238, and still without PI_REQUEST_FIELDS. A test pins both, word for word. */
+export const APPROVAL_DESCRIPTION = "Ask a person to approve a declared action. First post the summary on the issue. Call this tool alone; the run ends and resumes with the person's decision as this tool's result. External actions remain advisory to your skill.";
+/**
+ * Issue #1238: the words with the request fields. The summary explains the request on its own (an operator reads it as
+ * the request's "In short"), and a named choice says it approves nothing: it comes back as a `question` decision whose
+ * text names it, as any reply that is not /approve or /decline does.
+ */
+export const APPROVAL_REQUEST_DESCRIPTION = [
+	"Ask a person to decide on a declared action. Write the summary so it explains the request on its own.",
+	REQUEST_FIELD_WORDS,
+	"First post the summary on the issue. Call this tool alone; the run ends and resumes with the decision as this tool's result.",
+	"Approve and decline are the person's own answers. A named choice comes back as decision question with the text Chosen: <key> (<label>), and approves nothing.",
+	"External actions remain advisory to your skill.",
+].join(" ");
+
+/**
+ * The factory and the state run-job reads at exit. `request` (issue #1238) is the forge the request fields are judged
+ * against, from PI_REQUEST_FIELDS, or null: null keeps the tool's schema and words byte for byte what they were.
+ * `state.summary` and `state.request` are read only by `writeApprovalFile`, at a completed `awaiting-approval` exit.
+ */
+export function createRequestApproval(gates, { request = null } = {}) {
+	const state = { called: false, approval: null, summary: null, request: null };
+	const parameters = { type: "object", properties: { action: { type: "string", enum: gates }, summary: { type: "string", maxLength: 16384 }, ...(request !== null ? requestProperties({ kind: "approval" }) : {}) }, required: ["action", "summary"], additionalProperties: false };
 	return { state, factories: [{ name: APPROVAL_FACTORY, factory(api) {
 		registerExact(api, {
 			name: APPROVAL_TOOL,
 			label: "request approval",
-			description: "Ask a person to approve a declared action. First post the summary on the issue. Call this tool alone; the run ends and resumes with the person's decision as this tool's result. External actions remain advisory to your skill.",
-			parameters: { type: "object", properties: { action: { type: "string", enum: gates }, summary: { type: "string", maxLength: 16384 } }, required: ["action", "summary"], additionalProperties: false },
+			description: request !== null ? APPROVAL_REQUEST_DESCRIPTION : APPROVAL_DESCRIPTION,
+			parameters,
 			async execute(toolCallId, args) {
 				if (!args || !gates.includes(args.action) || typeof args.summary !== "string" || args.summary.length > 16384 || typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return { content: [{ type: "text", text: "The requested action is not a declared approval gate." }], isError: true };
+				// Issue #1238: every broken bound at once, and nothing parks; the run can call again.
+				if (request !== null) {
+					const problems = requestFieldProblems(args, { kind: "approval", forge: request });
+					if (problems.length > 0) return { content: [{ type: "text", text: requestRefusalText(problems) }], isError: true };
+					state.summary = args.summary;
+					state.request = pickRequestFields(args, { kind: "approval" });
+				}
 				state.called = true;
 				state.approval = { action: args.action, toolCallId };
 				return { content: [{ type: "text", text: "Approval pending. This run ends here and resumes with the person's decision." }], details: { approval: state.approval }, terminate: true };
@@ -43,6 +74,27 @@ export function createRequestApproval(gates) {
 			if (event.toolName === APPROVAL_TOOL && approvalShadow(api.getAllTools())) return { block: true, reason: "request_approval is reserved for the job" };
 		});
 	} }] };
+}
+
+/**
+ * Issue #1238, at a COMPLETED `awaiting-approval` exit only: write `approval.json` beside the session file (the action,
+ * the call, the summary and the request fields, if any) and answer its digest for the signed exit line, `approvalDigest`;
+ * null when there is nothing to hand over (no approval, or a tool offered without the request fields). The summary and
+ * the fields are model text, so they never ride the exit line: the worker reads this file only behind the signed digest,
+ * scrubs it with the job's secret redactor and keeps it privately. Any file at the path is removed first and the new one
+ * created exclusively (`wx`), as `writeQuestionFile` does, so a link the agent planted there is never written through.
+ */
+export function writeApprovalFile({ sessionFile, state, approval, writeFile = writeFileSync, unlink = unlinkSync } = {}) {
+	if (!sessionFile || !approval || typeof state?.summary !== "string" || state.approval?.toolCallId !== approval.toolCallId) return null;
+	const text = approvalFileText({ action: approval.action, toolCallId: approval.toolCallId, summary: state.summary, request: state.request });
+	const path = join(dirname(sessionFile), APPROVAL_FILE);
+	try {
+		unlink(path);
+	} catch (error) {
+		if (error?.code !== "ENOENT") throw error;
+	}
+	writeFile(path, text, { mode: 0o600, flag: "wx" });
+	return askDigestOf(text);
 }
 
 export function approvalShadow(tools) {

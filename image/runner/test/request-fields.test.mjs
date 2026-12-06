@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { AWAIT_INPUT_CHOICE_DESCRIPTIONS, AWAIT_INPUT_REQUEST_DESCRIPTIONS, AWAIT_INPUT_TOOL, createAwaitInput, parametersFor, writeQuestionFile } from "../src/await-input.mjs";
+import { parseRunnerEnv } from "../src/config.mjs";
+import { createJobModelRuntime } from "../src/model-runtime.mjs";
+import { EXIT_POLICY } from "../src/outcome.mjs";
+import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
+import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
+import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
+import { REQUEST_FIELD_WORDS, requestRefusalText } from "../src/request-fields.mjs";
+import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
+
+/**
+ * Issue #1238, the container's half: the request fields request_approval and await_human_input offer where the worker
+ * wrote PI_REQUEST_FIELDS, one refusal naming every broken bound, and the files that hand the fields over. The
+ * real-session tests drive a scripted offline model through the pinned pi: a call that breaks three bounds reaches the
+ * tool's own judgement (pi's schema check does not answer first), its refusal reaches the model word for word, and the
+ * model's second call parks. They skip like await-input.test.mjs where pi cannot load, and fail instead under
+ * PI_DISPATCH_REQUIRE_LOADER_TESTS=1.
+ */
+let loaderModule;
+let pi;
+let piAi;
+let importError;
+try {
+	loaderModule = await import("../src/loader.mjs");
+	pi = await import("@earendil-works/pi-coding-agent");
+	trackPiRefreshes(pi.ModelRuntime);
+	piAi = await import("@earendil-works/pi-ai");
+} catch (error) {
+	importError = error;
+}
+if (!pi && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") throw new Error(`request-fields tests are REQUIRED here but pi could not be imported.\n${importError}`);
+const skip = pi ? false : `pi not installed (node ${process.version}); CI runs these`;
+
+const BASE = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5-20250929", PI_MAX_TURNS: "10" };
+const FORGE = { kind: "github", base: "https://github.com", repo: "acme/web" };
+const FLAG = JSON.stringify(FORGE);
+
+function fakeApi() {
+	const tools = [];
+	return { tools, registerTool: (tool) => tools.push({ ...tool, sourceInfo: { path: "<inline:test>" } }), on() {}, getAllTools: () => tools };
+}
+
+const CARD_CALL = {
+	action: "budget-raise",
+	summary: "Raise this run's cap from $2.00 to $6.00 to finish the browser tests.",
+	priority: "high",
+	blocks: [{ ref: "acme/web#415", why: "The fix is half done: 2 commits on pi/issue-415." }],
+	choices: [{ key: "ship-what-works", label: "Ship what works", effect: "Opens the pull request with the 2 commits and files checkout on its own." }],
+	recommendation: { choice: "approve", sure: "likely", why: "The suite stopped at 3 of 4 browser jobs when the cap ran out.", change: "If checkout is flaky, ship what works and file the flake." },
+	details: [{ title: "What ran out", body: "The unit suite passed in 4 minutes.\nThe browser suite stopped at job 3." }],
+	links: [{ label: "Failing browser job", url: "https://ci.acme.dev/runs/8812/jobs/4" }],
+};
+const THREE_BROKEN = { ...CARD_CALL, priority: "urgent", choices: [{ key: "decline", label: "Decline it" }], links: [{ label: "Failing job", url: "http://ci.acme.dev/runs/8812" }] };
+const THREE_SENTENCES = ["priority is one of blocking, high, normal, low.", "choices[0].key is taken: approve and decline are the gate's own.", "links[0] is not https."];
+
+test("PI_REQUEST_FIELDS: absent is off, the forge as JSON beside both question flags is on, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1" };
+	assert.equal(parseRunnerEnv(armed).requestForge, null);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_FIELDS: "" }).requestForge, null);
+	assert.deepEqual(parseRunnerEnv({ ...armed, PI_REQUEST_FIELDS: FLAG }).requestForge, FORGE);
+	assert.deepEqual(parseRunnerEnv({ ...armed, PI_AWAIT_INPUT: "fresh", PI_REQUEST_FIELDS: FLAG }).requestForge, FORGE, "fresh mode too");
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message), JSON.stringify(env.PI_REQUEST_FIELDS));
+	for (const bad of ["1", "{}", "null", "[]", JSON.stringify({ ...FORGE, base: "https://github.com/" }), JSON.stringify({ ...FORGE, kind: "bitbucket" }), JSON.stringify({ ...FORGE, token: "x" }), "{not json"]) refused({ ...armed, PI_REQUEST_FIELDS: bad }, /invalid PI_REQUEST_FIELDS/);
+	refused({ ...BASE, PI_REQUEST_FIELDS: FLAG }, /PI_AWAIT_INPUT is not/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_REQUEST_FIELDS: FLAG }, /PI_QUESTION_CHOICE is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_FIELDS"), "a resident never parks a request");
+});
+
+test("without the flag both tools are what they were; with it each says the fields and takes them, types only", () => {
+	for (const mode of ["resume", "fresh"]) {
+		const before = createAwaitInput({ mode, choice: true });
+		const api = fakeApi();
+		before.factories[0].factory(api);
+		assert.equal(api.tools[0].description, AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode]);
+		assert.deepEqual(api.tools[0].parameters, parametersFor(mode, { choice: true }));
+		const after = createAwaitInput({ mode, choice: true, request: FORGE });
+		const api2 = fakeApi();
+		after.factories[0].factory(api2);
+		assert.equal(api2.tools[0].description, AWAIT_INPUT_REQUEST_DESCRIPTIONS[mode]);
+		assert.ok(AWAIT_INPUT_REQUEST_DESCRIPTIONS[mode].startsWith(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode]), "the earlier words stand, the request words follow");
+		assert.ok(AWAIT_INPUT_REQUEST_DESCRIPTIONS[mode].endsWith(REQUEST_FIELD_WORDS));
+		const params = api2.tools[0].parameters;
+		assert.deepEqual(Object.keys(params.properties), ["questionCommentId", "key", "cue", "options", "choices", "priority", "blocks", "recommendation", "details", "links", "question"]);
+		assert.equal(params.additionalProperties, false);
+		// The new fields' bounds are judged in execute, so the schema holds no length, count, pattern or enum for them.
+		const newFields = JSON.stringify(["choices", "priority", "blocks", "recommendation", "details", "links"].map((k) => params.properties[k]));
+		assert.doesNotMatch(newFields, /"(?:minLength|maxLength|minItems|maxItems|pattern|enum|required|additionalProperties)"/);
+		assert.deepEqual(params.properties.choices.items.properties, { key: { type: "string" }, label: { type: "string" }, effect: { type: "string" } });
+	}
+	// A request offered without choice is no request: the worker writes PI_REQUEST_FIELDS only beside PI_QUESTION_CHOICE.
+	const lone = createAwaitInput({ mode: "resume", choice: false, request: FORGE });
+	const api3 = fakeApi();
+	lone.factories[0].factory(api3);
+	assert.deepEqual(api3.tools[0].parameters, parametersFor("resume"));
+
+	const gate = createRequestApproval(["budget-raise"]);
+	const g1 = fakeApi();
+	gate.factories[0].factory(g1);
+	assert.equal(g1.tools[0].description, APPROVAL_DESCRIPTION);
+	assert.equal(JSON.stringify(g1.tools[0].parameters), '{"type":"object","properties":{"action":{"type":"string","enum":["budget-raise"]},"summary":{"type":"string","maxLength":16384}},"required":["action","summary"],"additionalProperties":false}', "byte for byte the tool before #1238");
+	const gated = createRequestApproval(["budget-raise"], { request: FORGE });
+	const g2 = fakeApi();
+	gated.factories[0].factory(g2);
+	assert.equal(g2.tools[0].description, APPROVAL_REQUEST_DESCRIPTION);
+	assert.match(APPROVAL_REQUEST_DESCRIPTION, /^Ask a person to decide on a declared action\. Write the summary so it explains the request on its own\./);
+	assert.match(APPROVAL_REQUEST_DESCRIPTION, /A named choice comes back as decision question with the text Chosen: <key> \(<label>\), and approves nothing\./);
+	assert.doesNotMatch(APPROVAL_REQUEST_DESCRIPTION, /council/, "no council until #1240 builds one");
+	assert.deepEqual(Object.keys(g2.tools[0].parameters.properties), ["action", "summary", "priority", "blocks", "choices", "recommendation", "details", "links"]);
+});
+
+test("request_approval: a call that breaks three bounds is refused whole and parks nothing; the card's call parks with its fields", async () => {
+	const gate = createRequestApproval(["budget-raise"], { request: FORGE });
+	const api = fakeApi();
+	gate.factories[0].factory(api);
+	const refused = await api.tools[0].execute("call1", THREE_BROKEN);
+	assert.equal(refused.isError, true);
+	assert.notEqual(refused.terminate, true, "the run goes on and can call again");
+	assert.equal(refused.content[0].text, requestRefusalText(THREE_SENTENCES));
+	assert.equal(refused.content[0].text, "The call is refused, and nothing waits: priority is one of blocking, high, normal, low. choices[0].key is taken: approve and decline are the gate's own. links[0] is not https. Correct every one and call again.");
+	assert.equal(gate.state.called, false);
+	assert.equal(gate.state.summary, null);
+	const parked = await api.tools[0].execute("call2", CARD_CALL);
+	assert.equal(parked.terminate, true);
+	assert.deepEqual(parked.details, { approval: { action: "budget-raise", toolCallId: "call2" } }, "the result's details carry no model text");
+	assert.equal(gate.state.summary, CARD_CALL.summary);
+	assert.deepEqual(gate.state.request, { priority: "high", blocks: CARD_CALL.blocks, choices: CARD_CALL.choices, recommendation: CARD_CALL.recommendation, details: CARD_CALL.details, links: CARD_CALL.links });
+});
+
+test("approval.json: written exclusively at a parked approval, its digest the file's, and parsed back against the forge", async () => {
+	const dir = tempDir("request-fields-approval-");
+	const sessionFile = join(dir, "current.jsonl");
+	writeFileSync(join(dir, APPROVAL_FILE), "planted");
+	const gate = createRequestApproval(["budget-raise"], { request: FORGE });
+	const api = fakeApi();
+	gate.factories[0].factory(api);
+	const result = await api.tools[0].execute("call2", CARD_CALL);
+	const approval = approvalTerminal({ role: "toolResult", toolName: APPROVAL_TOOL, toolCallId: "call2", ...result }, gate.state);
+	const digest = writeApprovalFile({ sessionFile, state: gate.state, approval });
+	const text = readFileSync(join(dir, APPROVAL_FILE), "utf8");
+	assert.equal(digest, askDigestOf(text));
+	assert.deepEqual(parseApprovalFile(text, { forge: FORGE }), { version: 1, action: "budget-raise", toolCallId: "call2", summary: CARD_CALL.summary, request: gate.state.request });
+	assert.equal(parseApprovalFile(text), null, "fields with no forge to judge them by are refused");
+	// A call without the fields still hands over the summary; a tool offered without the flag hands over nothing.
+	const plain = createRequestApproval(["budget-raise"], { request: FORGE });
+	const api2 = fakeApi();
+	plain.factories[0].factory(api2);
+	const r2 = await api2.tools[0].execute("call3", { action: "budget-raise", summary: "only a summary" });
+	const a2 = approvalTerminal({ role: "toolResult", toolName: APPROVAL_TOOL, toolCallId: "call3", ...r2 }, plain.state);
+	assert.ok(writeApprovalFile({ sessionFile, state: plain.state, approval: a2 }));
+	assert.deepEqual(parseApprovalFile(readFileSync(join(dir, APPROVAL_FILE), "utf8")), { version: 1, action: "budget-raise", toolCallId: "call3", summary: "only a summary" });
+	const off = createRequestApproval(["budget-raise"]);
+	const api3 = fakeApi();
+	off.factories[0].factory(api3);
+	const r3 = await api3.tools[0].execute("call4", { action: "budget-raise", summary: "no flag" });
+	assert.equal(writeApprovalFile({ sessionFile, state: off.state, approval: approvalTerminal({ role: "toolResult", toolName: APPROVAL_TOOL, toolCallId: "call4", ...r3 }, off.state) }), null);
+	assert.equal(writeApprovalFile({ sessionFile, state: gate.state, approval: null }), null, "nothing without the approval it ended on");
+});
+
+test("await_human_input: every broken bound at once, then an ask whose request rides question.json", async () => {
+	const dir = tempDir("request-fields-question-");
+	const sessionFile = join(dir, "current.jsonl");
+	const tool = createAwaitInput({ sessionFile, mode: "resume", choice: true, request: FORGE });
+	const api = fakeApi();
+	tool.factories[0].factory(api);
+	const ask = api.tools[0];
+	const choices = [{ key: "per-key", label: "Per API key", effect: "Each key gets its own limit." }, { key: "per-account", label: "Per account" }];
+	const broken = await ask.execute("q1", { key: "scope", cue: "decision", options: "choice", choices: [{ key: "per-key", label: "l".repeat(41) }], priority: "now", recommendation: { choice: "approve", sure: "sure", why: "x" }, question: "Which scope?" });
+	assert.equal(broken.isError, true);
+	assert.equal(broken.content[0].text, requestRefusalText(["priority is one of blocking, high, normal, low.", "choices holds 2 to 4.", "choices[0].label is longer than 40 characters.", "recommendation.choice names no choice."]));
+	assert.equal(tool.state.called, false);
+	const ok = await ask.execute("q2", { key: "scope", cue: "decision", options: "choice", choices, priority: "blocking", blocks: [{ ref: "#131", why: "The fix cannot start until the scope is known." }], recommendation: { choice: "per-key", sure: "likely", why: "The docs say per key." }, question: "Which scope?" });
+	assert.equal(ok.terminate, true);
+	assert.deepEqual(tool.state.ask, { key: "scope", cue: "decision", options: "choice", choices: choices.map(({ key, label }) => ({ key, label })), question: "Which scope?", request: { priority: "blocking", blocks: [{ ref: "#131", why: "The fix cannot start until the scope is known." }], effects: { "per-key": "Each key gets its own limit." }, recommendation: { choice: "per-key", sure: "likely", why: "The docs say per key." } } });
+	const digest = writeQuestionFile({ sessionFile, state: tool.state, parked: true });
+	const text = readFileSync(join(dir, "question.json"), "utf8");
+	assert.equal(digest, askDigestOf(text));
+	assert.deepEqual(parseQuestionFile(text, { forge: FORGE }).ask, tool.state.ask);
+	// A plain ask under the flag carries no request, so its file is what it always was.
+	const plain = createAwaitInput({ sessionFile, mode: "resume", choice: true, request: FORGE });
+	const api2 = fakeApi();
+	plain.factories[0].factory(api2);
+	await api2.tools[0].execute("q3", { key: "scope", question: "Which scope?" });
+	assert.deepEqual(plain.state.ask, { key: "scope", cue: "input", options: "free-text", question: "Which scope?" });
+});
+
+test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {
+	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
+	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null \}\) : null;/);
+	assert.match(src, /if \(requestApproval && approval && outcome\.code === 0 && outcome\.reason === "awaiting-approval"\) \{\n\t\ttry \{\n\t\t\tapprovalDigest = writeApprovalFile\(\{ sessionFile: cfg\.sessionFile, state: requestApproval\.state, approval \}\);/);
+	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), replaySafe,/);
+});
+
+// --- a real session through the pinned pi ---
+
+const PROVIDER = "pi-dispatch-request-fake";
+const MODEL_ID = "fake-1";
+const USAGE = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+
+async function scriptedSession(factories, api, script) {
+	const root = tempDir("request-fields-session-");
+	const workspace = join(root, "workspace");
+	const jobPi = join(root, "job", "pi");
+	mkdirSync(workspace, { recursive: true });
+	mkdirSync(join(jobPi, "skills"), { recursive: true });
+	writeFileSync(join(root, "HARD_RULES.md"), "## Operating rules\n");
+	writeFileSync(join(root, "OUTBOX_PROTOCOL.md"), "## Outbox\n");
+	const agentDir = join(root, "agent");
+	mkdirSync(agentDir, { recursive: true });
+	const modelsPath = join(agentDir, "models.json");
+	const definition = { id: MODEL_ID, name: "fake", api, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 4096 };
+	writeFileSync(modelsPath, `${JSON.stringify({ providers: { [PROVIDER]: { apiKey: "pi-dispatch-request-fake-key", baseUrl: "http://127.0.0.1:1", api, models: [definition] } } })}\n`);
+	const modelRuntime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, agentDir, modelsPath });
+	const contexts = [];
+	modelRuntime.registerProvider(PROVIDER, {
+		api,
+		streamSimple(model, context) {
+			contexts.push(context.messages);
+			const content = script[Math.min(contexts.length - 1, script.length - 1)];
+			const stopReason = content.some((part) => part.type === "toolCall") ? "toolUse" : "stop";
+			const stream = piAi.createAssistantMessageEventStream();
+			queueMicrotask(() => stream.push({ type: "done", reason: stopReason, message: { role: "assistant", content, api: model.api, provider: model.provider, model: model.id, usage: USAGE, stopReason, timestamp: Date.now() } }));
+			return stream;
+		},
+	});
+	await modelRuntime.refresh({ allowNetwork: false });
+	const loader = await loaderModule.buildLoadedResourceLoader({ cwd: workspace, jobPiDir: jobPi, guardrailsPath: join(root, "HARD_RULES.md"), outboxProtocolPath: join(root, "OUTBOX_PROTOCOL.md"), packagePaths: [], extensionFactories: factories });
+	const sessionManager = pi.SessionManager.create(workspace, join(root, "sessions"));
+	const { session } = await pi.createAgentSession({ cwd: workspace, agentDir, modelRuntime, model: modelRuntime.getModel(PROVIDER, MODEL_ID), settingsManager: pi.SettingsManager.inMemory({}), sessionManager, resourceLoader: loader, noTools: "builtin" });
+	return { session, sessionManager, contexts };
+}
+
+const toolCall = (name, id, args) => ({ type: "toolCall", id, name, arguments: args });
+const results = (sessionManager) => readFileSync(sessionManager.getSessionFile(), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((e) => e.type === "message" && e.message.role === "toolResult").map((e) => e.message);
+
+test("a real session: request_approval refuses three broken bounds in its own words, the model reads them and calls again, and the run parks", { skip }, async () => {
+	const gate = createRequestApproval(["budget-raise"], { request: FORGE });
+	// One detail over 2,000 characters too: pi's schema check would answer a length first, if the schema held one.
+	const broken = { ...THREE_BROKEN, details: [{ title: "Log", body: "x".repeat(2001) }] };
+	const script = [[toolCall(APPROVAL_TOOL, "a1", broken)], [toolCall(APPROVAL_TOOL, "a2", CARD_CALL)], [{ type: "text", text: "unreachable" }]];
+	const { session, sessionManager, contexts } = await scriptedSession(gate.factories, "pi-dispatch-request-api-1", script);
+	try {
+		await session.prompt("raise the cap");
+		assert.equal(contexts.length, 2, "the refusal let the loop ask again; the second call ended it");
+		const [first, second] = results(sessionManager);
+		const expected = requestRefusalText([...THREE_SENTENCES.slice(0, 2), "details[0].body is longer than 2,000 characters.", THREE_SENTENCES[2]]);
+		assert.equal(first.isError, true);
+		assert.equal(first.content[0].text, expected, "the tool judged the call, not pi's schema check");
+		const seen = contexts[1].at(-1);
+		assert.equal(seen.role, "toolResult");
+		assert.equal(seen.content[0].text, expected, "the model read the refusal word for word");
+		assert.equal(second.isError, false);
+		assert.deepEqual(second.details, { approval: { action: "budget-raise", toolCallId: "a2" } });
+		assert.equal(gate.state.called, true);
+		assert.equal(gate.state.request.priority, "high");
+	} finally {
+		session.dispose();
+	}
+});
+
+test("a real session: await_human_input refuses in its own words, then parks with its request", { skip }, async () => {
+	const tool = createAwaitInput({ mode: "resume", choice: true, request: FORGE });
+	const bad = { key: "scope", options: "free-text", blocks: [{ ref: "https://example.com/acme/web/issues/1", why: "x" }], links: [{ label: "x", url: "ftp://x" }], question: "Which scope?" };
+	const good = { key: "scope", options: "free-text", priority: "low", details: [{ title: "Context", body: "Two readings of the docs." }], question: "Which scope?" };
+	const script = [[toolCall(AWAIT_INPUT_TOOL, "q1", bad)], [toolCall(AWAIT_INPUT_TOOL, "q2", good)], [{ type: "text", text: "unreachable" }]];
+	const { session, sessionManager, contexts } = await scriptedSession(tool.factories, "pi-dispatch-request-api-2", script);
+	try {
+		await session.prompt("ask about the scope");
+		assert.equal(contexts.length, 2);
+		const [first, second] = results(sessionManager);
+		assert.equal(first.content[0].text, requestRefusalText(["blocks[0].ref is not an item on this forge.", "links[0] is not https."]));
+		assert.equal(second.isError, false);
+		assert.deepEqual(tool.state.ask.request, { priority: "low", details: [{ title: "Context", body: "Two readings of the docs." }] });
+	} finally {
+		session.dispose();
+	}
+});

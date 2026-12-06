@@ -35,6 +35,8 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { registerExact } from "./exact-arguments.mjs";
 import { askDigestOf, normalizeAsk, QUESTION_CHOICE_KEY_RE, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN, QUESTION_CUES, QUESTION_FILE, QUESTION_KEY_RE, QUESTION_OPTIONS, QUESTION_TEXT_MAX, QUESTION_WITHDRAW_MAX, questionFileText } from "./question-contract.mjs";
+import { pickRequestFields, REQUEST_FIELDS, requestFieldProblems } from "./request-contract.mjs";
+import { REQUEST_FIELD_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const AWAIT_INPUT_TOOL = "await_human_input";
 export const WITHDRAW_QUESTION_TOOL = "withdraw_question";
@@ -97,6 +99,16 @@ export const AWAIT_INPUT_CHOICE_DESCRIPTIONS = Object.freeze({
 	resume: [HEAD, MODE_WORDS.resume, SHARED_CHOICE].join(" "),
 	fresh: [HEAD, MODE_WORDS.fresh, SHARED_CHOICE].join(" "),
 });
+/**
+ * The same per mode when the request fields are offered too (issue #1238, PI_REQUEST_FIELDS, which a worker writes only
+ * beside PI_QUESTION_CHOICE): the question explains itself, and the fields say how urgent it is, what it blocks, what
+ * each choice does and which answer the agent recommends.
+ */
+const ON_ITS_OWN = "Write the question so it explains the request on its own.";
+export const AWAIT_INPUT_REQUEST_DESCRIPTIONS = Object.freeze({
+	resume: [HEAD, MODE_WORDS.resume, SHARED_CHOICE, ON_ITS_OWN, REQUEST_FIELD_WORDS].join(" "),
+	fresh: [HEAD, MODE_WORDS.fresh, SHARED_CHOICE, ON_ITS_OWN, REQUEST_FIELD_WORDS].join(" "),
+});
 
 export const WITHDRAW_QUESTION_DESCRIPTION = [
 	"Say that this issue or pull request no longer needs a question an earlier run asked with await_human_input under",
@@ -108,8 +120,17 @@ export const WITHDRAW_QUESTION_DESCRIPTION = [
 /** The options the tool offers: every one, or every one but `choice` when the worker does not read it (issue #1165). */
 const offeredOptions = (choice) => QUESTION_OPTIONS.filter((option) => choice || option !== "choice");
 
-/** The tool's parameters. Exported so a test compares them, byte for byte, with and without the `choice` option. */
-export function parametersFor(mode, { choice = false } = {}) {
+/**
+ * The tool's parameters. Exported so a test compares them, byte for byte, with and without the `choice` option. With the
+ * request fields (issue #1238, which come only with `choice`) the six fields join, and `choices` takes their form: types
+ * only, an effect beside each label, every bound judged in `execute` so a refusal names them all.
+ */
+export function parametersFor(mode, { choice = false, request = false } = {}) {
+	if (request === true) {
+		const base = parametersFor(mode, { choice: true });
+		const { question, ...rest } = base.properties;
+		return { ...base, properties: { ...rest, ...requestProperties({ kind: "question" }), question } };
+	}
 	return {
 		type: "object",
 		properties: {
@@ -147,7 +168,9 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, writeFile = writeFileSync } = {}) {
+	// Issue #1238: `request` is the forge the request fields are judged against, offered only beside `choice`.
+	const forge = request !== null && choice === true ? request : null;
 	const offered = offeredOptions(choice === true);
 	const state = { called: false, questionRefDigest: null, ask: null, withdraw: [] };
 	const factories = [
@@ -157,10 +180,21 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: (choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume,
+					description: (forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume,
 					promptSnippet: "end the run and wait for a person's answer to a question you posted",
-					parameters: parametersFor(mode, { choice: choice === true }),
+					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null }),
 					async execute(_id, args = {}) {
+						// Issue #1238: every bound of the request fields at once, a choice's own bounds among them, before anything
+						// else is judged; then the ask without them (its choices as `{ key, label }`, the rule older readers hold).
+						let fields = null;
+						if (forge !== null && args !== null && typeof args === "object" && !Array.isArray(args)) {
+							const problems = requestFieldProblems(args, { kind: "question", options: args.options ?? "free-text", forge });
+							if (problems.length > 0) return refusal(requestRefusalText(problems));
+							fields = pickRequestFields(args, { kind: "question" });
+							const plain = Object.fromEntries(Object.entries(args).filter(([key]) => !REQUEST_FIELDS.includes(key) || key === "choices"));
+							if (Array.isArray(plain.choices)) plain.choices = plain.choices.map(({ key, label }) => ({ key, label }));
+							args = plain;
+						}
 						const normalized = normalizeAsk(args ?? {}, { requireQuestion: mode === "fresh" });
 						// An option the worker does not read is refused as any option outside the list is (issue #1165).
 						const ask = normalized !== null && offered.includes(normalized.options) ? normalized : null;
@@ -177,7 +211,7 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 							writeFile(join(dirname(sessionFile), "question-ref.json"), ref, { mode: 0o600 });
 							state.questionRefDigest = createHash("sha256").update(ref).digest("hex");
 						}
-						state.ask = ask;
+						state.ask = fields !== null ? { ...ask, request: fields } : ask;
 						state.called = true;
 						return {
 							content: [{ type: "text", text: mode === "fresh" ? "The run ends here. A new run of this flow starts with the question and the person's answer." : "The run ends here. The next run continues from this point with the reply." }],

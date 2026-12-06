@@ -323,3 +323,39 @@ export function requestCounts(request, { choices = 0 } = {}) {
 	const n = (list) => (Array.isArray(list) ? list.length : 0);
 	return { priority: REQUEST_PRIORITIES.includes(request?.priority) ? request.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(request?.blocks), choices: Math.max(n(request?.choices), choices), details: n(request?.details), links: n(request?.links) };
 }
+
+/**
+ * The file an approval's runner writes beside its session file at a completed `awaiting-approval` exit (issue #1238):
+ * `{ version, action, toolCallId, summary, request? }`, the private copy of the summary and the request fields in their
+ * wire form. Only its digest (`approvalDigest`, sha256 of its exact bytes, as `askDigestOf` makes it) rides the SIGNED exit
+ * line, so the worker reads the file only when the runner it started wrote it. It is written only where the worker wrote
+ * PI_REQUEST_FIELDS, so no older worker meets it.
+ */
+export const APPROVAL_FILE = "approval.json";
+export const APPROVAL_FILE_VERSION = 1;
+export const APPROVAL_FILE_MAX_BYTES = 262144;
+const APPROVAL_ACTION_RE = /^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/;
+const APPROVAL_CALL_ID_RE = /^[A-Za-z0-9_.:|/-]{1,256}$/;
+
+/** The file's text. `request` is omitted when the call sent none. */
+export function approvalFileText({ action, toolCallId, summary, request = null }) {
+	return JSON.stringify({ version: APPROVAL_FILE_VERSION, action, toolCallId, summary, ...(request ? { request } : {}) });
+}
+
+/**
+ * The file, parsed and held to the contract, or null for anything else: a newer version, an unknown field, an action or
+ * call id outside the gate grammar, a summary over its bound, or request fields that break a bound against `forge`.
+ */
+export function parseApprovalFile(text, { forge = null } = {}) {
+	let doc;
+	try {
+		doc = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!isObject(doc) || doc.version !== APPROVAL_FILE_VERSION || unknownKeys(doc, ["version", "action", "toolCallId", "summary", "request"])) return null;
+	if (typeof doc.action !== "string" || doc.action.length > 80 || !APPROVAL_ACTION_RE.test(doc.action) || typeof doc.toolCallId !== "string" || !APPROVAL_CALL_ID_RE.test(doc.toolCallId)) return null;
+	if (typeof doc.summary !== "string" || doc.summary.length > REQUEST_SUMMARY_MAX || !wellFormed(doc.summary)) return null;
+	if (doc.request !== undefined && (forge === null || requestWireProblems(doc.request, { kind: "approval", forge }).length > 0)) return null;
+	return { version: APPROVAL_FILE_VERSION, action: doc.action, toolCallId: doc.toolCallId, summary: doc.summary, ...(doc.request !== undefined ? { request: doc.request } : {}) };
+}

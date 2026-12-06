@@ -56,10 +56,14 @@ export const QUESTION_WITHDRAW_MAX = 8;
 export const QUESTION_MODES = Object.freeze(["resume", "fresh"]);
 export const AWAIT_INPUT_ENV_VALUES = Object.freeze({ resume: "1", fresh: "fresh" });
 
-/** The file the runner writes beside its session file at a completed exit, and the most bytes the worker reads of it. */
+/**
+ * The file the runner writes beside its session file at a completed exit, and the most bytes the worker reads of it.
+ * Issue #1238 raised the bound from 65,536 to fit an ask's request fields (up to some 32,000 characters of model text);
+ * only a worker that reads them is sent them (PI_REQUEST_FIELDS), so no older worker meets a larger file.
+ */
 export const QUESTION_FILE = "question.json";
 export const QUESTION_FILE_VERSION = 1;
-export const QUESTION_FILE_MAX_BYTES = 65536;
+export const QUESTION_FILE_MAX_BYTES = 262144;
 
 const COMMENT_ID_RE = /^(?:[1-9][0-9]{0,19}|[a-fA-F0-9-]{36})$/;
 // A label is one line a button shows: no control character, no line or paragraph separator, no bidirectional override.

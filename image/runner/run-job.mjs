@@ -76,7 +76,7 @@ import { assertThinkingLevel, openForkSessionManager, recordForkSettings } from 
 import { attachTokenBudget } from "./src/token-budget.mjs";
 import { assertExcludeToolsKnown, excludableToolNames } from "./src/tools.mjs";
 import { createJobMcp, mcpExcludableNames, mcpShadow, readJobMcp } from "./src/mcp.mjs";
-import { applyApprovalDecision, approvalDecisionFromEvent, approvalShadow, approvalTerminal, createRequestApproval } from "./src/request-approval.mjs";
+import { applyApprovalDecision, approvalDecisionFromEvent, approvalShadow, approvalTerminal, createRequestApproval, writeApprovalFile } from "./src/request-approval.mjs";
 import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile } from "./src/await-input.mjs";
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
@@ -627,8 +627,9 @@ async function main() {
 	if (jobMcp) stopMcp = () => jobMcp.lifecycle.stop();
 	// The tool a job armed with run.awaitInput may end on (issue #625). Null otherwise, so an unarmed job's loader
 	// options are byte-identical to before the feature. Issue #917: in the mode the worker armed (`resume` or `fresh`).
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true }) : null;
-	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates) : null;
+	// Issue #1238: `requestForge` (PI_REQUEST_FIELDS) offers the request fields on both tools, judged against that forge.
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null }) : null;
+	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	const reportProgress = cfg.reportProgress ? createReportProgress() : null;
 	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head }) : null;
@@ -1261,6 +1262,18 @@ async function main() {
 			log("question_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
 		}
 	}
+	// Issue #1238: a parked approval's private copy of its summary and request fields, beside the session file, and its
+	// digest for this signed line, on the completed `awaiting-approval` exit alone. A tool offered without the fields writes
+	// nothing (`writeApprovalFile` answers null), so that exit line stays byte for byte what it was. A file that cannot be
+	// written hands over nothing, logged, and the approval parks as an older runner's does.
+	let approvalDigest = null;
+	if (requestApproval && approval && outcome.code === 0 && outcome.reason === "awaiting-approval") {
+		try {
+			approvalDigest = writeApprovalFile({ sessionFile: cfg.sessionFile, state: requestApproval.state, approval });
+		} catch (error) {
+			log("approval_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
 	// Issue #505: a read-only look at /outbox/priorities.json, logged as enum tokens so the job's log says what the host
 	// is likely to make of the plan. Its result is DISCARDED and it never throws: the host decides after exit, and nothing
 	// a plan file holds may change this exit code or this exit line.
@@ -1269,7 +1282,7 @@ async function main() {
 	} catch {}
 	// capExitMessage: a provider's error body is unbounded, and the worker reads this line from a bounded
 	// tail, so an uncapped message can push `code` and `reason` out of what the host ever sees.
-	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField() });
+	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField() });
 	return outcome.code;
 }
 
