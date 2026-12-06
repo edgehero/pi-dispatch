@@ -347,7 +347,8 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	// version 2 reader refuses, so widening any of them needs its own rule (a version 3), never an edit here alone.
 	assert.deepEqual([QUESTION_CHOICES_MIN, QUESTION_CHOICES_MAX, QUESTION_CHOICE_LABEL_MAX, QUESTION_CHOICE_KEY_RE.source], [2, 4, 40, "^[a-z][a-z0-9-]{0,23}$"]);
 	// The runner's question file stays at 1: a runner offers `choice` only where its worker wrote PI_QUESTION_CHOICE,
-	// which a worker that reads it alone writes, so no older worker meets the option there.
+	// which a worker that reads it alone writes, so no older worker meets the option there. Issue #1238's `request` in an
+	// ask follows the same rule: a runner sends it only where its worker wrote PI_REQUEST_FIELDS.
 	assert.equal(QUESTION_FILE_VERSION, 1);
 });
 

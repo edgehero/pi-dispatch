@@ -5,7 +5,8 @@
  * TWO COPIES, BYTE FOR BYTE: `worker/src/question-contract.mjs` and `image/runner/src/question-contract.mjs`. The worker
  * and the runner live on different hosts at run time and neither can import the other, so the copy is forced; a test
  * (`worker/test/question-contract.test.mjs`) holds the two files identical, the job layout's rule. A leaf on purpose: it
- * imports nothing but `node:crypto`, so both trees can carry it as it is, and the console reads the cue words from it.
+ * imports nothing but `node:crypto` and the request contract (`./request-contract.mjs`, a leaf both trees carry too), so
+ * both trees can carry it as it is, and the console reads the cue words from it.
  *
  * WHY CLOSED WORDS. What the console shows for a question (its cue, "Awaiting owner decision") is fixed per cue here, so
  * no model text ever reaches a console surface: a skill picks one of four cues, never a sentence. The question itself is
@@ -13,6 +14,7 @@
  * and so is a choice's label (issue #1165: an operator's buttons and run page show it escaped, a viewer never).
  */
 import { createHash } from "node:crypto";
+import { requestWireProblems } from "./request-contract.mjs";
 
 /** The dedup key a skill names its question by: one record per item, flow and key. */
 export const QUESTION_KEY_RE = /^[a-z][a-z0-9-]{0,47}$/;
@@ -101,13 +103,18 @@ export function normalizeChoices(list) {
 }
 
 /**
- * One ask, normalized: `{ key, cue, options, choices?, question?, questionCommentId? }` with each default filled in, or
- * null when any field is outside the contract or an unknown field is present. `question` is required when
+ * One ask, normalized: `{ key, cue, options, choices?, question?, questionCommentId?, request? }` with each default filled
+ * in, or null when any field is outside the contract or an unknown field is present. `question` is required when
  * `requireQuestion`. `choices` comes with `options: "choice"` and only with it (issue #1165).
+ *
+ * Issue #1238: `request` is the ask's request fields in the request contract's wire form (priority, blocks, each
+ * choice's effect, a recommendation, details and links), offered only to a runner whose worker wrote
+ * `PI_REQUEST_FIELDS`, so no older worker meets it. It is judged against the forge the job serves, `forge`
+ * (`{ kind, base, repo }`): an ask that carries one with no forge to judge it by is refused.
  */
-export function normalizeAsk(ask, { requireQuestion = false } = {}) {
+export function normalizeAsk(ask, { requireQuestion = false, forge = null } = {}) {
 	if (ask === null || typeof ask !== "object" || Array.isArray(ask)) return null;
-	if (Object.keys(ask).some((key) => !["key", "cue", "options", "choices", "question", "questionCommentId"].includes(key))) return null;
+	if (Object.keys(ask).some((key) => !["key", "cue", "options", "choices", "question", "questionCommentId", "request"].includes(key))) return null;
 	const key = ask.key ?? QUESTION_DEFAULT_KEY;
 	const cue = ask.cue ?? QUESTION_DEFAULT_CUE;
 	const options = ask.options ?? QUESTION_DEFAULT_OPTIONS;
@@ -117,7 +124,8 @@ export function normalizeAsk(ask, { requireQuestion = false } = {}) {
 	if (ask.question !== undefined && !questionTextValid(ask.question)) return null;
 	if (requireQuestion && ask.question === undefined) return null;
 	if (ask.questionCommentId !== undefined && (typeof ask.questionCommentId !== "string" || !COMMENT_ID_RE.test(ask.questionCommentId))) return null;
-	return { key, cue, options, ...(choices !== null ? { choices } : {}), ...(ask.question !== undefined ? { question: ask.question } : {}), ...(ask.questionCommentId !== undefined ? { questionCommentId: ask.questionCommentId } : {}) };
+	if (ask.request !== undefined && (forge === null || requestWireProblems(ask.request, { kind: "question", options, choices: choices ?? [], forge }).length > 0)) return null;
+	return { key, cue, options, ...(choices !== null ? { choices } : {}), ...(ask.question !== undefined ? { question: ask.question } : {}), ...(ask.questionCommentId !== undefined ? { questionCommentId: ask.questionCommentId } : {}), ...(ask.request !== undefined ? { request: ask.request } : {}) };
 }
 
 /** The withdraw list, normalized (distinct, each a key, at most QUESTION_WITHDRAW_MAX), or null when it is not one. */
@@ -141,9 +149,10 @@ export function askDigestOf(bytes) {
 /**
  * The file, parsed and held to the contract: `{ version, ask?, withdraw }`, or null for anything else (a newer version,
  * an unknown field, an ask outside the contract, a list that is not one). The worker reads it only after a verified
- * completed exit whose `askDigest` matches these bytes.
+ * completed exit whose `askDigest` matches these bytes, and hands the job's `forge` to judge an ask's request fields by
+ * (issue #1238).
  */
-export function parseQuestionFile(text) {
+export function parseQuestionFile(text, { forge = null } = {}) {
 	let doc;
 	try {
 		doc = JSON.parse(text);
@@ -152,7 +161,7 @@ export function parseQuestionFile(text) {
 	}
 	if (doc === null || typeof doc !== "object" || Array.isArray(doc) || doc.version !== QUESTION_FILE_VERSION) return null;
 	if (Object.keys(doc).some((key) => !["version", "ask", "withdraw"].includes(key))) return null;
-	const ask = doc.ask === undefined ? null : normalizeAsk(doc.ask);
+	const ask = doc.ask === undefined ? null : normalizeAsk(doc.ask, { forge });
 	if (doc.ask !== undefined && ask === null) return null;
 	const withdraw = normalizeWithdraw(doc.withdraw ?? []);
 	if (withdraw === null || (ask !== null && withdraw.includes(ask.key))) return null;
