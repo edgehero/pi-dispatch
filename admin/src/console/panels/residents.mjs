@@ -140,6 +140,7 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "auth-model-unverified": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-capability-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-endpoint-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
+  "auth-model-not-offered": "It names a model its ChatGPT sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them)",
   "auth-venue-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-route-unbounded": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-mixed-billing": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",

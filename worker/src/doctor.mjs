@@ -73,6 +73,7 @@ import { EMPTY_USD_FINGERPRINT, usdFingerprint } from "./dollar-fingerprint.mjs"
 import { failoverListUsable, modelSelectionShares, modelSelectionWeight, modelShareText, providerIdProblem, splitModelEntry } from "./model-ref.mjs";
 import { notionalConnection } from "./reserve-estimate.mjs";
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
+import { subscriptionCatalogChecks } from "./subscription-catalog-doctor.mjs";
 import { resolveConfiguredModelRuns as resolveDoctorModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "./model-observation.mjs";
 import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./output-cap.mjs";
 import { GRANT_HELPER_TARGET, PRIVATE_DIR_TARGET, PRIVATE_ENDPOINTS_FILE_NAME, PRIVATE_INCLUDE_TARGET, endpointsOverlap, loadPrivateEndpoints, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths, renderPrivateInclude } from "./private-endpoints.mjs";
@@ -4445,6 +4446,13 @@ export async function collectChecks(shellVars, seams) {
 		// does, so those lines are said before the catalog loads and also when it does not. A malformed PI_ALLOWED_MODELS is
 		// its own line above (the worker refuses to boot on it), so `roleEnvList` is null then.
 		const subjects = modelSubjects({ runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: triggerModelRoles, projects: modelRoleProjects });
+		// Issue #1252: every model named for a provider this host binds to a ChatGPT sign-in that its Codex catalog does not
+		// offer, wherever the file names it, before a job or a resident fails at its first call.
+		try {
+			checks.push(...subscriptionCatalogChecks({ connections: await subscriptionCredentials.status?.(), runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: parseError ? {} : triggerModelRoles, residents: parseError ? {} : triggerResidents }));
+		} catch {
+			// The connection status read failing is the subscription lines' own to say.
+		}
 		const subscriptionChecks = new Map();
 		for (const subjectProvider of new Set(subjects.flatMap((subject) => [subject.main.provider, ...subject.list.map((ref) => ref.provider)]))) {
 			const result = await subscriptionCredentials.check(subjectProvider);

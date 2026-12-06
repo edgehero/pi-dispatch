@@ -17,6 +17,17 @@ export const ROLE_SUGGESTIONS = Object.freeze({
 	deepseek: Object.freeze({ strong: "deepseek/deepseek-v4-pro", cheap: "deepseek/deepseek-flash" }),
 });
 
+/**
+ * Issue #1252: what a provider held as a SUBSCRIPTION is suggested, where its sign-in reaches fewer models than its key
+ * would. A ChatGPT sign-in reaches only its Codex catalog (subscription-catalog.mjs), and `openai/gpt-5.5` and
+ * `openai/gpt-5.4-mini` above are not in it at pi 1.8.0: a fleet chat set up on them started and failed every message.
+ * Chosen from the offered models by the catalog's own facts: the newest sol model for `strong`, the cheapest for `cheap`.
+ * A test holds each entry offered, so a pi bump that drops one fails here.
+ */
+export const SUBSCRIPTION_SUGGESTIONS = Object.freeze({
+	openai: Object.freeze({ strong: "openai/gpt-6.2-sol", cheap: "openai/gpt-6-luna" }),
+});
+
 /** The roles a starter may name, and the one each falls back to when a person maps none. */
 export const STARTER_ROLES = Object.freeze({ strong: null, cheap: null, explorer: "cheap" });
 
@@ -29,7 +40,8 @@ export const STARTER_ROLES = Object.freeze({ strong: null, cheap: null, explorer
 export function suggestRoleCandidates(role, { held = [], local = [] } = {}) {
 	const pick = role === "explorer" ? "cheap" : role;
 	if (!["strong", "cheap"].includes(pick)) return [];
-	const of = (kind) => held.filter((h) => h?.kind === kind && Object.hasOwn(ROLE_SUGGESTIONS, h.provider)).map((h) => ROLE_SUGGESTIONS[h.provider][pick]);
+	const table = (kind, provider) => (kind === "subscription" && Object.hasOwn(SUBSCRIPTION_SUGGESTIONS, provider) ? SUBSCRIPTION_SUGGESTIONS : Object.hasOwn(ROLE_SUGGESTIONS, provider) ? ROLE_SUGGESTIONS : null);
+	const of = (kind) => held.filter((h) => h?.kind === kind && table(kind, h.provider) !== null).map((h) => table(kind, h.provider)[h.provider][pick]);
 	const order = pick === "strong" ? [...of("subscription"), ...of("key"), ...local] : [...local, ...of("subscription"), ...of("key")];
 	return [...new Set(order.filter((ref) => typeof ref === "string"))].slice(0, 8);
 }

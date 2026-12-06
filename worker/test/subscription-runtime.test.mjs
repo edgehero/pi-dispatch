@@ -323,3 +323,26 @@ test("auxiliary snapshots stay on the independently admitted binding across prep
 	auth.prepareSnapshot = async provider => ({ ok: true, snapshot: { ...(provider === "openai" ? other : connection), generation: 3 } });
 	assert.equal((await runtime.prepare(panel)).ok, true, "refreshing the same admitted connection remains valid");
 });
+
+// Issue #1252: the connection check refuses a model a ChatGPT sign-in does not offer, and the runtime passes that on as
+// the record's refusal before any quota, trial or refresh, through the real connection service.
+test("a model a ChatGPT sign-in does not offer is refused before quota, trial or refresh, as auth-model-not-offered (#1252)", async () => {
+	const { createAuthService } = await import("../src/auth-connections.mjs");
+	const { createAuthStore } = await import("../src/auth-store.mjs");
+	const { tempDir } = await import("./helpers/temp-dir.mjs");
+	const { join } = await import("node:path");
+	const policy = { version: 1, connections: [{ id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "host-a" }], bindings: { openai: "chatgpt" } };
+	const store = createAuthStore({ dir: join(tempDir("subscription-not-offered-"), "private") });
+	const auth = createAuthService({ policy, host: "host-a", now: () => instant, store, adapters: { "openai-chatgpt": { async login() { return { access: "a-secret", refresh: "r-secret", expires: instant + 3_600_000 }; }, async refresh() { throw new Error("no refresh"); }, async validate() {} } } });
+	await auth.login("chatgpt");
+	const calls = [];
+	const quota = { admit: async () => (calls.push("admit"), { ok: true }), record: async () => (calls.push("record"), { ok: true }), read: async () => ({ state: "unknown" }) };
+	const runtime = makeSubscriptionRuntime({ auth, quota, now: () => instant, lookup: () => ({ api: "openai-responses", baseUrl: "https://api.openai.com/v1" }) });
+	const refused = await runtime.check({ provider: "openai", model: "gpt-5.4-mini", models: ["openai/gpt-5.4-mini"], maxCostMicros: 500_000 });
+	assert.deepEqual([refused.ok, refused.managed, refused.reason], [false, true, "auth-model-not-offered"]);
+	assert.equal((await runtime.prepare({ provider: "openai", model: "gpt-5.4-mini", models: ["openai/gpt-5.4-mini"], maxCostMicros: 500_000 }, { deadlineAt: instant + 1_800_000 })).reason, "auth-model-not-offered");
+	assert.deepEqual(calls, [], "no quota read, no trial, no refresh");
+	// A listed model it does not offer refuses the job as the main one does: the job could call it.
+	assert.equal((await runtime.check({ provider: "openai", model: "gpt-5.6-luna", models: ["openai/gpt-5.6-luna", "openai/gpt-5.4-mini"], maxCostMicros: 500_000 })).reason, "auth-model-not-offered");
+	assert.equal((await runtime.check({ provider: "openai", model: "gpt-5.6-luna", models: ["openai/gpt-5.6-luna"], maxCostMicros: 500_000 })).ok, true);
+});
