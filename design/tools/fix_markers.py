@@ -7,13 +7,13 @@ from playwright.sync_api import sync_playwright
 
 from paths import COMPONENTS as ROOT
 GROUPS = {
-    "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneyAnswer", "JourneyFailure", "JourneySetup"],
+    "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneyAnswer", "JourneyFailure", "JourneySetup", "ConsoleMap", "ConsoleNav"],
     "Overview": ["OverviewScreen", "OverviewAllClear", "OverviewResidents", "OverviewPins", "SetupScreen", "SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "RoadmapElsewhere"],
     "Runs": ["SandboxesScreen", "SandboxTerminal", "SandboxGatewaySignIn", "SandboxGatewayStates", "SandboxWorkbench", "RunWorkspace", "RunWorkspaceStates", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates", "RunLoaded", "LoadedStates", "SandboxTerminalRun", "SandboxWatch", "RunsScreen", "RunLive", "RunEnded", "RunRefused", "RunParked", "RunRecovered", "RunSandboxed", "RunChatStates", "RunViewer", "ForkRun", "ApprovalRequest", "ParkedRequests", "RequestAnatomy", "RequestElsewhere", "CouncilRun", "RequestTool", "RequestStates", "ZeroTouchScreen", "ZeroTouchViewer", "ParkedAnswerer", "ParkedDraftViewer", "RunMergeGate", "RoadmapUpdate"],
     "Fleet": ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "FleetViewer", "ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsCompact", "ResidentPage", "ResidentPageStates", "ResidentPageFlow", "FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatEngine", "FleetChatConfirm", "FleetChatStates", "FleetRoadmap"],
     "Spend": ["ModelsScreen", "ModelPoolChecks", "SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen"],
-    "Triggers": ["TriggersScreen", "TriggerDetail", "TriggerEnvironment", "TriggerEnvironmentChange", "TriggerEditor", "TriggersViewer", "WatchScreen", "WatchBoard", "TriggerMergeGrant", "DispatcherShadow", "DispatcherWorkflow"],
-    "Configuration": ["ConfigScreen", "SecretsScreen", "ConnectionsScreen", "ProjectDetail", "ProjectLoads", "UpdatesScreen", "DevicesScreen", "StarterGallery", "StarterApply", "ProjectCouncil", "RoadmapPage", "RoadmapGantt", "RoadmapSettings", "RoadmapContract", "RoadmapStates"],
+    "Triggers": ["TriggersScreen", "TriggerDetail", "TriggerEnvironment", "TriggerEnvironmentChange", "TriggerEditor", "TriggersViewer", "WatchScreen", "WatchBoard", "TriggerMergeGrant", "DispatcherShadow", "DispatcherWorkflow", "AutomationScreen"],
+    "Configuration": ["ConfigScreen", "SecretsScreen", "ConnectionsScreen", "ProjectDetail", "ProjectLoads", "UpdatesScreen", "DevicesScreen", "StarterGallery", "StarterApply", "ProjectCouncil", "RoadmapPage", "RoadmapGantt", "RoadmapSettings", "RoadmapContract", "RoadmapStates", "ProjectsScreen", "ProjectHome"],
     "Access and audit": ["SignIn", "AccessStates", "AuditScreen", "ErrorPage"],
     "Phone": ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
               "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "ParkedRequestsPhone", "RoadmapPhone"],
@@ -64,6 +64,11 @@ STATUS = {
     **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval. Built instead as Setup's Setting up panel and each starter's page.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},
     **{n: (BUILT, "Built by #1193: nine starters, applied in one Confirm and undone in one, from this release, a folder or a pinned repository.") for n in ["StarterGallery", "StarterApply"]},
     "DispatcherShadow": (BUILT, "Built by #1097. Watch rules in, a fresh decision per admitted event, a journal with proof; shadow mode, nothing started."),
+    "ConsoleMap": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
+    "ConsoleNav": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
+    "ProjectsScreen": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
+    "ProjectHome": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
+    "AutomationScreen": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
     "RoadmapGantt": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
     "FleetRoadmap": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
     "RoadmapPage": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
