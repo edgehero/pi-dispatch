@@ -1,0 +1,68 @@
+/**
+ * A project's open items on Azure DevOps, for a roadmap (issue #1254, `INT-ROADMAP-ITEMS`). A work item belongs to the
+ * Azure project, not to a repository, so a member `azure:proj/repo` reads its project's open work items (a WIQL query,
+ * then the items with their relations, at most 200 a call) and its repository's active pull requests. Every work item
+ * of one project is referenced by the project (`azure:proj#77`), so two repositories of one project keep each item once.
+ *
+ * A work item's links are its relations: `System.LinkTypes.Dependency-Reverse` (a predecessor: it is blocked by that
+ * one), `-Forward` (a successor: it blocks that one), `System.LinkTypes.Hierarchy-Reverse` (its parent) and `-Forward`
+ * (its children); the other end is the number at the end of the relation's url. A work item is open while its state is
+ * none of the closed ones the query names. A relation's url names no project, so a link to another project's work item is
+ * named by this one's; a pull request's change time is its creation, which is all the list says.
+ *
+ * Fields as Azure DevOps' REST API (7.1) documents them, faked in the tests and not yet measured against a live
+ * organisation (a lab is a follow-up). Reads only.
+ */
+import { azureScope } from "./merge-gate-azure-reads.mjs";
+
+const API = "7.1";
+/** The most work item ids one read asks the items of, in one call (Azure's own limit is 200). */
+export const AZURE_ITEMS_BATCH = 200;
+/** The work item states a roadmap counts as closed. */
+export const AZURE_CLOSED_STATES = Object.freeze(["Closed", "Done", "Removed", "Resolved", "Completed"]);
+
+const withVersion = (path) => `${path}${path.includes("?") ? "&" : "?"}api-version=${API}`;
+const otherEnd = (url) => Number(/\/workItems\/(\d+)$/i.exec(String(url ?? ""))?.[1]);
+
+/**
+ * A reader for `readRoadmapItems`: `request` is a `makeAzureRequest` request with a PAT that may read the project. The
+ * read's `context` remembers each Azure project whose work items a member already read, so a second repository of the
+ * same project reads its pull requests alone and its budget is not spent on the same work items again.
+ */
+export function azureRoadmapReader({ request }) {
+	return async function read(repo, { limit, context = { azureProjects: new Set() } }) {
+		const scope = azureScope(repo);
+		if (scope === null) throw Object.assign(new Error("not an azure project/repository"), { status: 404 });
+		const projectName = decodeURIComponent(scope.project);
+		const items = [];
+		let cut = false;
+		const key = projectName.toLowerCase();
+		if (!context.azureProjects.has(key)) {
+			context.azureProjects.add(key);
+			// One batch of work items at most (Azure's own bound), asked for one more than it keeps to tell a cut.
+			const top = Math.max(1, Math.min(limit, AZURE_ITEMS_BATCH));
+			const states = AZURE_CLOSED_STATES.map((st) => `'${st}'`).join(", ");
+			const wiql = await request("POST", withVersion(`/${scope.project}/_apis/wit/wiql?$top=${top + 1}`), { query: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] NOT IN (${states}) ORDER BY [System.ChangedDate] DESC` });
+			if (!Array.isArray(wiql?.workItems)) throw Object.assign(new Error("azure answered no work items"), { status: null });
+			const ids = wiql.workItems.map((w) => Number(w?.id)).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, Math.min(top, limit));
+			if (wiql.workItems.length > ids.length) cut = true;
+			if (ids.length > 0) {
+				// errorPolicy=omit: an item deleted between the query and this read is left out, not a refused batch.
+				const got = await request("GET", withVersion(`/${scope.project}/_apis/wit/workitems?ids=${ids.join(",")}&$expand=relations&errorPolicy=omit`));
+				for (const w of Array.isArray(got?.value) ? got.value : []) {
+					if (w === null || typeof w !== "object") continue;
+					const f = w.fields ?? {};
+					const rel = (name) => (Array.isArray(w.relations) ? w.relations : []).filter((r) => r?.rel === name).map((r) => ({ path: projectName, number: otherEnd(r.url) }));
+					const parent = rel("System.LinkTypes.Hierarchy-Reverse")[0] ?? null;
+					items.push({ kind: "issue", path: projectName, number: w.id, title: f["System.Title"], updatedAt: f["System.ChangedDate"], draft: false, author: f["System.CreatedBy"]?.uniqueName ?? null, blockedBy: rel("System.LinkTypes.Dependency-Reverse"), blocks: rel("System.LinkTypes.Dependency-Forward"), parent, children: rel("System.LinkTypes.Hierarchy-Forward") });
+				}
+			}
+		}
+		const left = Math.max(0, limit - items.length);
+		if (left === 0) return { items, cut: true };
+		const prs = await request("GET", withVersion(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests?searchCriteria.status=active&$top=${left + 1}`));
+		if (!Array.isArray(prs?.value)) throw Object.assign(new Error("azure answered no pull requests"), { status: null });
+		for (const pr of prs.value.slice(0, left)) items.push({ kind: "pr", number: pr?.pullRequestId, title: pr?.title, updatedAt: pr?.creationDate, draft: pr?.isDraft === true, author: pr?.createdBy?.uniqueName ?? null });
+		return { items, cut: cut || prs.value.length > left || typeof prs.continuationToken === "string" };
+	};
+}
