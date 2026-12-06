@@ -132,7 +132,7 @@ To sign in, or to add another browser:
 | On a server | Forward a port, and make the link on the server ([how](#set-up-a-host)) |
 | On Windows | One time links do not work there, so paste a token ([how](docs/console.md#create-the-first-token)) |
 
-**A browser you no longer use?** **Remembered browsers**, linked from Configuration in the console, lists every browser that stays
+**A browser you no longer use?** **Remembered browsers**, the Access tab of Settings in the console, lists every browser that stays
 signed in, and removes one. Signing out in a browser also forgets it.
 
 **The page does not load?** The console may have stopped. `./node_modules/.bin/pi-dispatch service status --console` says whether
@@ -886,7 +886,7 @@ reads as idle ([`docs/sizing.md`](docs/sizing.md), [`docs/insights.md`](docs/ins
 </picture>
 
 The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.md), an [audit log](docs/console.md#the-audit-log)
-of every write, and Configuration. Each write is a preview and a confirm, and paid and destructive ones look different.
+of every write, and Settings. Each write is a preview and a confirm, and paid and destructive ones look different.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-11-05">

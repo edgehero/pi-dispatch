@@ -258,9 +258,11 @@ export function scopeCss(prefix, css) {
  *   window's width in CSS pixels can be fractional (browser zoom, a display scaled by 125%), and a width of 760.5 px
  *   matched neither a `max-width: 760px` nor a `min-width: 761px` block, so it drew the bundle's bare row (issue #737's
  *   third review). The ranges inside the desktop (the navigation's break below) are nested in that same query.
- * - `navBreakMax`: below 1060 px the seven full-size navigation pills always break after Fleet. Adding Triggers
- *   made the previous 940 px unbroken row depend on the Parked count: three digits pushed More onto a third row.
- * - `oneRowMin`: 1600 px leaves the seven-pill navigation, fixed end controls and longest live word their full
+ * - `navBreakMax`: below 1180 px the eight full-size navigation pills always break after the fourth. Adding Triggers
+ *   made the previous 940 px unbroken row depend on the Parked count: three digits pushed More onto a third row. The
+ *   eight sections (#1259) did the same at the previous 1060 px: on CI's font a count of 12,345 pushed the row to a
+ *   third line there, and the row fitted at 1180, the next width the sweep measures.
+ * - `oneRowMin`: 1600 px leaves the eight-pill navigation (seven and a More menu before #1259), fixed end controls and longest live word their full
  *   size. Below it the navigation owns its second row. The previous 1440 px threshold let the avatar overlap Sign out.
  * - `oneRowReadOnlyMin`: 1760 px also reserves the read-only chip. Its previous 1600 px threshold had the same overlap.
  * - `searchRoom`: Search needs its 48 px control and 8 px gap beyond each tight threshold. Only the name may ellipsize;
@@ -268,7 +270,7 @@ export function scopeCss(prefix, css) {
  *   states, both roles, read-only mode, long names and fractional breakpoint neighbors, including More without JS.
 
  */
-export const TOP_BAR = Object.freeze({ phoneMax: 760, navBreakMax: 1059, oneRowMin: 1600, oneRowReadOnlyMin: 1760, searchRoom: 56 });
+export const TOP_BAR = Object.freeze({ phoneMax: 760, navBreakMax: 1179, oneRowMin: 1600, oneRowReadOnlyMin: 1760, searchRoom: 56 });
 
 /**
  * What the shell draws that `bundle.css` has no rule for, or draws in a way the console cannot use:
@@ -310,17 +312,7 @@ export const TOP_BAR = Object.freeze({ phoneMax: 760, navBreakMax: 1059, oneRowM
  *   was before the button and the signed-in name never has less room than it had at a breakpoint; bundle.css leaves it
  *   off a phone's bar (`hide-phone`);
  * - the Parked count is a panel inside its nav pill: drawn inline, and gone with no gap when it has nothing to count;
- * - the More menu (Audit, for operators) is a `<details class="more">` at the end of the navigation: its summary is a
- *   round nav pill. Above a phone the details is the list's containing block and CSS alone opens the list under its
- *   button, right edges aligned, 6 px below it, so it is right with no script. On a phone the navigation scrolls, and a
- *   scroll box clips every descendant positioned against itself or anything inside it, so there `.top` is the list's
- *   containing block (`position:relative` there, `position:static` on the `details`) and the list escapes the clip;
- *   CSS opens it below the whole bar at its right edge, and the script, on every opening, first scrolls the button
- *   whole into view (ring included), then moves the list under it, and closes it only when a later scroll of the
- *   navigation (or a resize) leaves no part of the button in view (`script.mjs`, which reads the details' computed
- *   position to know which case holds). When the current page is one of its links the summary takes the current
- *   pill's look, so the bar always shows where the reader is, and the link itself reads in ink on its pale ground (the
- *   nav's current-pill colour is white text, which could not be read there);
+ * - since issue #1259 there is no More menu: every page is a section's tab, so the bar holds the eight pills alone;
  * - THE LIVE PILL (the LiveStates card): only Live pulses. bundle.css pulses every `.live .dot` whatever its state (and
  *   only under `prefers-reduced-motion: no-preference`, which stays so); Reconnecting and Not live hold still here.
  *   Above a phone the pill is the card's: the dot and the word, and Signed out draws the sign-out glyph in place of the
@@ -440,15 +432,6 @@ main:focus{outline:none}
 .top__end>.who{flex:0 1 auto;min-width:0}
 .who>span:first-child{flex:0 1 auto;min-width:0;max-width:160px}
 .who b,.who small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-details.more{position:relative;flex:none}
-details.more>summary{display:inline-flex;align-items:center;justify-content:center;width:var(--control-h);height:var(--control-h);padding:0;border-radius:var(--radius-pill);background:var(--surface);color:var(--ink-muted);list-style:none;cursor:pointer}
-details.more>summary::-webkit-details-marker{display:none}
-details.more>summary:hover,details.more[open]>summary{color:var(--ink)}
-details.more>:not(summary){position:absolute;top:calc(100% + 6px);right:0;z-index:5;display:grid;gap:2px;min-width:180px;padding:6px;border-radius:var(--radius-md);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.14)}
-details.more a{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-weight:600;text-decoration:none;white-space:nowrap}
-details.more a:hover{background:var(--surface-2)}
-details.more:has(a[aria-current="page"])>summary{background:var(--primary);color:var(--on-primary)}
-details.more a[aria-current="page"]{background:var(--surface-2);color:var(--ink)}
 .live>.ic{display:none}
 .live--out>.dot{display:none}
 .live--out>.live__out{display:block}
@@ -504,7 +487,7 @@ section[data-panel]>.held{margin:0 0 var(--space-3)}
 @media ${DESKTOP}{@media not all and (min-width: ${TOP_BAR.phoneMax + 1 + TOP_BAR.searchRoom}px){.top--ro .top__search{display:none}}}
 @media (min-width: ${TOP_BAR.oneRowMin}px){@media not all and (min-width: ${TOP_BAR.oneRowMin + TOP_BAR.searchRoom}px){.top:not(.top--ro) .top__search{display:none}}}
 @media (min-width: ${TOP_BAR.oneRowReadOnlyMin}px){@media not all and (min-width: ${TOP_BAR.oneRowReadOnlyMin + TOP_BAR.searchRoom}px){.top--ro .top__search{display:none}}}
-@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.titlebar__end>.drawn{flex-basis:100%}.titlebar__end>.drawn+.btn--ghost{margin-left:-10px}.pillnav{flex:0 0 auto;margin:-4px calc(var(--space-4) * -1);padding:4px var(--space-4);overflow-y:hidden}.pillnav::-webkit-scrollbar{display:none}details.more{position:static}details.more>summary{width:40px;height:40px}.top__end{flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end;gap:6px}.top__end .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.top__end .live>.ic{width:16px;height:16px}.top__end .live--retry>.dot,.top__end .live--off>.dot{display:none}.top__end .live--retry>.live__retry,.top__end .live--off:not(.live--out)>.live__off{display:block}.top__end .live [data-live-word]{${VISUALLY_HIDDEN}}.top__end .live>.dot{animation-name:live-phone}}
+@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.titlebar__end>.drawn{flex-basis:100%}.titlebar__end>.drawn+.btn--ghost{margin-left:-10px}.pillnav{flex:0 0 auto;margin:-4px calc(var(--space-4) * -1);padding:4px var(--space-4);overflow-y:hidden}.pillnav::-webkit-scrollbar{display:none}.top__end{flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end;gap:6px}.top__end .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.top__end .live>.ic{width:16px;height:16px}.top__end .live--retry>.dot,.top__end .live--off>.dot{display:none}.top__end .live--retry>.live__retry,.top__end .live--off:not(.live--out)>.live__off{display:block}.top__end .live [data-live-word]{${VISUALLY_HIDDEN}}.top__end .live>.dot{animation-name:live-phone}}
 `.trim();
 
 /**

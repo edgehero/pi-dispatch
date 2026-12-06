@@ -415,7 +415,7 @@ the reason on the sign-in page, also after a restart. Every other rule on this p
   the audit log; a token's box at the limit is not remembered, and the next page says to remove one.
 - **Seeing and undoing it.** The top bar says **remembered** beside your role, and puts a ring round your avatar,
   which is what a phone shows. **Remembered browsers**
-  (`/settings/access`, linked from Configuration) shows this browser, every remembered browser (a viewer sees their own)
+  (`/settings/access`, the Access tab of Settings) shows this browser, every remembered browser (a viewer sees their own)
   and, for an operator, **Remove** on each and **Sign everyone out**, each with a preview. Sign everyone out ends every
   session, forgets every remembered browser and stops every sign-in link not opened yet, viewer invitations included;
   every token still works, so you sign in again with yours or with `./pi-dispatch console` on the host. A remembered
@@ -723,7 +723,7 @@ it does not prevent one, since whoever can write the file can rewrite every line
 `serve` writes are also copied to the Valkey list `console:audit` (the newest 500), best effort; the file is the
 record.
 
-**The audit page** (`/settings/audit`, operators only, under More) shows the log newest first, 50 rows a page, with Newest and
+**The audit page** (`/settings/audit`, operators only, a tab of Settings) shows the log newest first, 50 rows a page, with Newest and
 Older to move through it. Above the rows a banner says how far the chain is verified: "Chain verified through row
 1204", or, when an older month was reaped by the retention sweep, from which row (a reaped start and a removed one
 look alike, and the banner says so). When a row is damaged it says "Chain verified through row 6. Line 8 of
@@ -828,13 +828,18 @@ folder path on the insights page (an operator can ask for those with `?paths=ful
 forms that change something ([Actions](#actions)) are shown to operators only, and not at all on a read only
 console.
 
-Every page has the same bar along the top: the navigation (Overview, Runs, Parked, Fleet, Spend, Triggers and Configuration; Watch is a tab of Triggers), a
+Every page has the same bar along the top: the navigation, eight sections that each answer one question (Home: what
+needs me; Parked: what waits for a person; Runs; Projects: what each project works toward; Automation: what starts work
+on its own; Fleet: where work runs; Spend; Settings), a
 round **Search** button, which opens the runs page with its search field ready to type in
 ([Finding runs](#finding-runs)), the live pill on the pages that update themselves ([Live updates](#live-updates)), the
 theme button ([Look and theme](#look-and-theme)), a "Read-only console" chip when `PI_CONSOLE_READ_ONLY=1` is set, who
-is signed in, and Sign out. Spend opens `/spend`, with five linked views. Parked shows how many parked runs are waiting for an answer,
+is signed in, and Sign out. Each section's pages are tabs under the page's title (Spend's five views and Models;
+Settings' Secrets, Connections, Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers,
+residents and starters), and every page is in exactly one section; the fleet chat is a button, not a section. Parked
+shows how many parked runs are waiting for an answer,
 kept current on the pages that update themselves; it shows no number when none is waiting or the count could not be
-read. **More** holds Models first, followed by the audit log for operators. Viewers and agents see Models alone. The first thing the keyboard
+read. There is no More menu: Models is a tab of Spend, and the audit log a tab of Settings for operators. The first thing the keyboard
 reaches is a "Skip to content" link, which jumps past the bar. A read-only console also says so in a banner under every
 screen's title ("This console is read-only"): every change is refused. The event checker remains available because it only reads.
 
@@ -846,7 +851,7 @@ JavaScript, stays an empty gap), so showing it moves nothing either.
 - On a wide window (1600 pixels or more, 1760 on a read-only console) the bar is one row: pi-dispatch, the
   navigation, then the rest.
 - On a narrower desktop window it is two rows: pi-dispatch with the rest of the bar, then the navigation across the
-  whole width with every pill in view (below 1060 pixels it breaks after Fleet onto a second line). Where the first row
+  whole width with every pill in view (below 1060 pixels it breaks after Projects onto a second line). Where the first row
   is short of room the signed-in name and role give way, cut with an ellipsis; the tooltip over who is signed in
   holds both whole ("ops, Operator").
 - On a phone (760 pixels or less) the navigation is a row of its own that scrolls sideways. The page you are on is
@@ -858,11 +863,8 @@ JavaScript, stays an empty gap), so showing it moves nothing either.
   without it. It is a plain link to `/runs#q`: without JavaScript the runs page opens scrolled to the field, and with it
   the field takes the keyboard's focus.
 
-More opens its list right under its own button. It closes on Escape, on a click outside it and when the keyboard's
-focus leaves it. On a phone, opening it (a tap, a click or a screen reader's activation) first scrolls its button
-wholly into view, and it closes when you then scroll the navigation (or turn the phone) so far that its button is
-wholly out of view. On a phone the live pill is one small mark whose shape says the state, its word kept for screen
-readers ([Live updates](#live-updates)).
+On a phone the live pill is one small mark whose shape says the state, its word kept for screen readers ([Live
+updates](#live-updates)).
 
 Each page lives at the address of the section it belongs to: what starts work on its own under `/automation`, a
 project's settings under `/projects/<id>`, what it costs under `/spend` and how the console is set up under
@@ -889,6 +891,7 @@ opens the page it pointed at.
 | `/automation/residents/<name>` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when (their words whole within the panel's share, past it cut with a link to `?question=<id>`, which draws that one whole), then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the title bar. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
 | `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, orphan cleanup guidance, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
+| `/automation` | Automation's All: everything that starts work on its own in one list (the triggers, the watch rules, the merge grants, the residents and the dispatchers), each with what starts it and its state and a link to its page; how many of each kind, and Check an event; what is in shadow or paused, and the kill switch on Fleet that stops them all. |
 | `/automation/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules, Watch and Dispatchers. |
 | `/automation/check` | Which rule a hypothetical event would start, read only. |
 | `/automation/triggers/<row>` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
@@ -900,11 +903,14 @@ opens the page it pointed at.
 | `/settings` | The triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
 | `/settings/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
 | `/settings/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
+| `/projects` | Every project: its members, what of it is parked and what waits in line, each linked to its Overview; across projects, what is parked, what waits and what is parked with no project ([Projects](projects.md)). |
+| `/projects/<id>` | One project's Overview: what of it waits for a person (decided on Parked), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Runs and Settings. |
+| `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
-| `/settings/audit` | The console's audit log, newest first. Operator only, under More in the navigation. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
+| `/settings/audit` | The console's audit log, newest first. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [fleet chat](fleet-chat.md), operators only, where a fleet chat is declared opened from the top bar's chat button too (which also docks the chat beside every page): your conversations, the one open (its messages, each tool call it made, text it read from outside labelled, and a card for each change waiting for your confirm, which opens the console's own preview), what this conversation did alone and whether its changes wait for you, and the fleet chat's state as a resident. A viewer is refused it. |
 | `/automation/starters` | The [starters](starters.md): the nine this release ships, each with what it does, its day cap and a typical day, its roles and where it works; the ones applied on this computer, with Undo for an operator; and a starter from a folder or a GitHub repository at one commit, an operator's alone. Under Configuration. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its flow, its role and its cap per run, and its desk), its files, and for an operator the form whose preview shows every file the Confirm writes. |
@@ -997,17 +1003,15 @@ its slot, another such host gone from the registry with a job left in its queue,
 Scheduled, and a long doctor result), and the preview bar under the Hosts card with the longest names in it (Resume
 fleet with two such hosts' queues paused, which its lines and its Undo name, and one such queue's Pause, which its
 lines, its Undo and its Confirm button name). The top bar is checked too, at 320 and 375
-pixels as mobile-emulated windows and at 759, 760, 761, 800, 940, 1024, 1058, 1059, 1060, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761, for an operator, a viewer, a read-only
+pixels as mobile-emulated windows and at 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761, for an operator, a viewer, a read-only
 console and the longest name a token can have, with the bar read in every combination of the live pill's states,
 the theme button shown and hidden, and the Parked count as drawn, emptied and five digits long. In each of those
 reads no two of its parts overlap and the page does not scroll sideways; above a phone's width every pill of the
 navigation is wholly in view, focus ring included; at every width, a phone's too, the bar keeps its height through
 all of those reads; from 1600 pixels the bar of a console that is not read-only is one row, as the design draws it; a
 name or role that is cut ends in an ellipsis and its tooltip holds it whole, and the longest name is always cut where
-the bar shows it; and More, opened by a click (on a phone with its button left half scrolled out of the navigation and
-nothing focused, as a screen reader's activation is), opens inside the window right under its button, its button
-whole. One more run opens More with the page's script switched off and fails unless it opens under its button all the
-same (and unless the script really was off, and the run was made at all). Each run first checks two top bars built to
+the bar shows it. One more run loads the overview with the page's script switched off and holds it to the same width
+rule (and fails unless the script really was off, and the run was made at all). Each run first checks two top bars built to
 fail, one built to break nine of its rules and a phone's bar built to break four (a jump with the last live word and
 one with its Parked count emptied, a page that scrolls sideways only while the count is emptied, and a More that shuts
 itself when opened with its button cut), and fails unless each fails with exactly those, so a check that stopped
@@ -1015,8 +1019,7 @@ seeing one of those thirteen could not pass in silence. The other rules are held
 
 The console works in Chrome or Edge 88, Safari 14 and Firefox 78, or newer. In an older browser parts of the look are
 lost. A few details need a newer browser. Without one, some spacing and the focus ring fall back to
-the browser's own. Where `:has()` is missing (before Chrome and Edge 105, Safari 15.4 and Firefox 121) the More pill is not
-marked as the page you are on while you read the audit log (Audit inside the menu still is), and on a phone a wide
+the browser's own. Where `:has()` is missing (before Chrome and Edge 105, Safari 15.4 and Firefox 121), on a phone a wide
 table on a page not yet redrawn is squeezed into the screen instead of scrolling in its box. Where
 `overflow-wrap: anywhere` is missing (Safari 14 to 15.3) a long id does not break inside itself: in a panel it wraps
 less neatly, and a page titled with a very long unbroken run id can scroll sideways.
@@ -2651,7 +2654,7 @@ read the panel says so rather than guess.
 
 ### Updates
 
-**Updates** (`/settings/updates`, linked from Configuration) says which pi and which extensions your jobs run, what is newer, and what you can do about it. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
+**Updates** (`/settings/updates`, a tab of Settings) says which pi and which extensions your jobs run, what is newer, and what you can do about it. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
 
 **The look is off until you turn it on.** Set `PI_UPDATES_LOOK=1` on a worker host, and it looks a minute after it starts and then once a day: the newest pi and the newest version of each staged extension from the npm registry, and this project's public checks on its bump pull request. It runs on the host and never in a job, changes nothing and spends nothing. It does send your staged package names to the registry, so set `PI_UPDATES_REGISTRY` to a private mirror if those names are private, and `PI_UPDATES_PROXY` to send its requests through a proxy with no direct fallback. A read that fails says **unknown**, never that all is well, and a look older than two days says so.
 
@@ -3716,7 +3719,7 @@ A successful send followed by a refused adoption remains a successful send with 
 
 ## Models
 
-Open **More → Models** for roles, fallbacks, configured cooldowns, model-window spend, doctor proposals and
+Open **Spend → Models** for roles, fallbacks, configured cooldowns, model-window spend, doctor proposals and
 retained canary comparisons. The page is not live and says when it was drawn; Reload refreshes its evidence.
 Its candidate forecasts are conditional, not reservations. Unreadable, expired or partial evidence stays
 unknown. A no-fallback job starts on its primary; trigger-owned fallbacks are shown separately.

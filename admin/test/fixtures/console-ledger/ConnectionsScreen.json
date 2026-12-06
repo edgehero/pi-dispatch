@@ -42,6 +42,6 @@
     {"el":"A GITHUB_INGEST the receiver refuses leads the problems in the missing secret's place","kind":"state","status":"new","panel":"p-connection-problems","source":"admin/src/connections-view.mjs#connectionsProblems","holds":"GITHUB_INGEST is not webhook, poll or both","golden":["panels/connections-github-ingest-refused.operator"],"shows":"GITHUB_INGEST is not webhook, poll or both"},
     {"el":"For GitHub, the GITHUB_INGEST word","kind":"provides","status":"new","source":"admin/src/connections-view.mjs#modelConnections","holds":"\"inferred\""},
     {"el":"An armed forge whose live receivers report but none serves it is told a restart takes its webhooks","kind":"state","status":"new","panel":"p-forges","source":"admin/src/console/panels/connections.mjs#RESTART_TO_SERVE","golden":["panels/connections-receiver-restart.operator"],"shows":["Live receivers do not serve github yet","Restart the receiver service to take its webhooks."]},
-    {"el":"Settings' tab row: Secrets, Connections, Access, Audit log and Updates, Connections current","kind":"readme","status":"illustrative","reason":"#1257 gave Settings these tabs; the console's pages have none until #1259"}
+    {"el":"Settings' tab row: Secrets, Connections, Access, Audit log and Updates, Connections current","kind":"readme","status":"real","source":"admin/src/console/panels/section-tabs.mjs#settingsTabs","golden":["connections.operator"],"shows":["aria-label=\"Settings views\"","aria-current=\"page\">Connections</a>"]}
   ]
 }

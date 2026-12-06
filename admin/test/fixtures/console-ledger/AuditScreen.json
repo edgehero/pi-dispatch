@@ -29,6 +29,6 @@
     {"el":"The role none (no session) finds the rows written without a session, which show none under the name anonymous","kind":"readme","status":"new","panel":"p-audit-filter","source":"admin/src/console/audit-view.mjs#AUDIT_ACTOR_ROLES","holds":"\"none\"","golden":["audit.operator"],"shows":"<option value=\"none\">Role: none (no session)</option>","reason":"issue #808: the list offered anonymous, the name of the actor without a session, which no row carries as its role; none is the role the server writes and the row shows"},
     {"el":"The About card beside the log, with a row count","kind":"readme","status":"illustrative","reason":"the page puts it under the log, where the narrow column does not squeeze the table"},
     {"el":"Filter pills","kind":"readme","status":"illustrative","reason":"the page uses labelled selects and Filter, which work without the script"},
-    {"el":"Settings' tab row: Secrets, Connections, Access, Audit log and Updates, Audit log current","kind":"readme","status":"illustrative","reason":"#1257 gave Settings these tabs; the console's pages have none until #1259"}
+    {"el":"Settings' tab row: Secrets, Connections, Access, Audit log and Updates, Audit log current","kind":"readme","status":"real","source":"admin/src/console/panels/section-tabs.mjs#settingsTabs","golden":["audit.operator"],"shows":["aria-label=\"Settings views\"","aria-current=\"page\">Audit log</a>"]}
   ]
 }

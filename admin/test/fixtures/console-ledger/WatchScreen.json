@@ -7,13 +7,13 @@
     {"el":"Sources: signatures, latest delivery, refusal counters and explicitly unknown credential health","kind":"readme","status":"real","panel":"p-watch","source":"admin/src/console/watch.mjs#watchPanel","holds":"Credential health is unknown","golden":["watch.operator","watch.viewer"],"shows":"Credential health is unknown here"},
     {"el":"Rules show source, reviewed flow, mode and daily cap","kind":"readme","status":"real","panel":"p-watch","source":"admin/src/console/watch.mjs#watchPanel","golden":["watch.operator","watch.viewer"],"shows":"at most 4 findings per day"},
     {"el":"Findings: outcome, count and cooldown left","kind":"readme","status":"real","panel":"p-watch","source":"admin/src/console/watch.mjs#cooldownLeft","golden":["watch.operator","watch.viewer"],"shows":"Cooldown"},
-    {"el":"Open Watch from its tab on Automation","kind":"readme","status":"real","source":"admin/src/console/panels/triggers.mjs#triggersNavigation","holds":"watch","golden":["triggers.operator","triggers.viewer"],"shows":"href=\"/automation/watch\"","reason":"the Watch tab of the console's Triggers views, which #1259 makes Automation's tabs (#1257)"},
+    {"el":"Open Watch from its tab on Automation","kind":"readme","status":"real","source":"admin/src/console/sections.mjs#SECTIONS","holds":"Watch","golden":["triggers.operator","triggers.viewer"],"shows":"href=\"/automation/watch\""},
     {"el":"The terminal panel's z key opens Watch findings and outcome counters","kind":"readme","status":"real","source":"admin/src/dashboard.ts#makeDashboard","holds":"\"z\""},
     {"el":"Watch configuration is hand written; the trigger editor does not author it","kind":"readme","status":"real","panel":"p-watch","source":"admin/src/console/watch.mjs#watchPanel","golden":["watch.operator","watch.viewer"],"shows":"written by hand in triggers.json"},
     {"el":"Sources and rules, retained findings and counters","kind":"provides","status":"real","source":"admin/src/console/watch.mjs#loadWatchData"},
     {"el":"The earlier multi panel live dashboard","kind":"readme","status":"illustrative","reason":"the card's future design, which it says is not delivered: the page is static and Reload reads again"},
     {"el":"Counts and timestamps","kind":"sample","status":"illustrative","reason":"Sample values: production uses real records and catalog words, and the card's sample values are not runtime contracts."},
-    {"el":"Automation active in the navigation, on its Watch tab","kind":"readme","status":"illustrative","reason":"#1257 put Watch under Automation; the console lights Triggers, whose tab Watch is, until #1259"},
+    {"el":"Automation active in the navigation, on its Watch tab","kind":"readme","status":"real","source":"admin/src/console/sections.mjs#SECTIONS","holds":"watch","golden":["watch.operator"],"shows":["href=\"/automation\" aria-current=\"page\""]},
     {"el":"Times as words","kind":"readme","status":"illustrative","reason":"the page prints the instant in full, as the retained record holds it"}
   ]
 }

@@ -527,7 +527,7 @@ jobs:
       # required check. The goldens it loads are the ones the suite above pins byte for byte, so this sees
       # exactly what the console serves. Then the top bar, the part that changes with the window: every page
       # drawn for an operator, a viewer, a read-only console and the longest token name, at 320 and 375 px
-      # as a phone and at 759, 760, 761, 800, 940, 1024, 1058, 1059, 1060, 1180, 1280, 1440,
+      # as a phone and at 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440,
       # 1599, 1600, 1601, 1759, 1760 and 1761 px, read with each live word, the
       # theme button shown and hidden, and the Parked count as drawn, emptied and five digits long, fails on
       # a page that scrolls sideways in any of those, any two parts of the bar that overlap, a navigation
@@ -564,7 +564,7 @@ jobs:
       # gives its bounded run 3 minutes for the pinned Chrome download, verification and unzip,
       # while a wait nothing ends still frees the job long before its overall deadline.
       # Quoted: unquoted, YAML reads " #737)" as a comment and the step is named "...(issue".
-      - name: "The console under its CSP at two phone widths and eighteen desktop widths (issue #737)"
+      - name: "The console under its CSP at two phone widths and nineteen desktop widths (issue #737)"
         if: (success() || failure()) && steps.install.outcome == 'success'
         timeout-minutes: 27
         run: |

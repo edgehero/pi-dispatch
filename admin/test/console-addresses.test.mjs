@@ -21,7 +21,7 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The four pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["project", "resident", "starter", "trigger"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["project", "project-home", "project-runs", "resident", "starter", "trigger"]);
 });
 
 test("a trigger's address is its row number, its index plus one, and reads back as the index", () => {
@@ -56,7 +56,8 @@ test("a fixed path wins over a pattern, and a subject that is not one, or one th
   assert.equal(lookupRoute("GET", "/automation/triggers/new").route.page, "trigger-add");
   assert.equal(lookupRoute("GET", "/automation/triggers/3").route.page, "trigger");
   assert.equal(lookupRoute("HEAD", "/projects/billing/settings").route.page, "project");
-  assert.equal(lookupRoute("GET", "/projects/billing"), null, "a project's Overview is not built yet");
+  assert.equal(lookupRoute("GET", "/projects/billing").route.page, "project-home");
+  assert.equal(lookupRoute("GET", "/projects/billing/runs").route.page, "project-runs");
   for (const path of ["/automation/triggers/0", "/automation/triggers/01", "/automation/triggers/x"]) assert.ok(pageOfPath(path).refusal, path);
   assert.match(pageOfPath("/automation/triggers/3", new URLSearchParams("index=1")).refusal, /already names the index/);
   assert.match(pageOfPath("/projects/billing/settings", new URLSearchParams("id=web")).refusal, /already names the id/);

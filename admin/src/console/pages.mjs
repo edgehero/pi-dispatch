@@ -74,7 +74,10 @@ import { HEADLINE_ID, NAV_PARKED_ID, navParkedHtml, shellHtml } from "./shell.mj
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
-import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendDescription } from "./panels/spend.mjs";
+import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
+import { automationTabs, fleetSectionTabs, projectTabs, settingsTabs } from "./panels/section-tabs.mjs";
+import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
+import { automationAll, automationHeld, automationKinds } from "./panels/automation.mjs";
 import { fleetTabs, residentGets, residentLivingPage, residentMore, residentPagesCard, residentSegments, residentStatus, residentTabs, residentTitleEnd, residentsList, residentsNeeds, residentsStates, residentsSummary, residentsTabs, residentsViewer } from "./panels/residents.mjs";
 import { RESIDENTS_COMMAND_MS, readResidentLocal, residentNameRefusal, residentPageQuestionsView, residentPageView } from "../residents-view.mjs";
 import { errorPage, forbiddenContent, peopleOnlyContent } from "./error-pages.mjs";
@@ -155,7 +158,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
 import { overviewAgentWrites } from "./panels/agent-writes.mjs";
 import { mirrorStateOf } from "../mirror-words.mjs";
-import { BECAUSE_RUN_PAGES, PAGE_PATHS, matchPagePath, newAddressOf, OLD_ADDRESSES } from "./addresses.mjs";
+import { BECAUSE_RUN_PAGES, PAGE_PATHS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES } from "./addresses.mjs";
 
 /**
  * The screens. `path` is the route, `auth` the least role that may open it, `live` whether the page opens the event
@@ -170,53 +173,86 @@ import { BECAUSE_RUN_PAGES, PAGE_PATHS, matchPagePath, newAddressOf, OLD_ADDRESS
  * searches for its children.
  */
 export const PAGES = Object.freeze({
-  setup: Object.freeze({ path: PAGE_PATHS["setup"], auth: "viewer", live: true, title: "Set up pi-dispatch", nav: null, icon: "home" }),
-  models: Object.freeze({ path: PAGE_PATHS["models"], auth: "viewer", live: false, title: "Models", nav: "Models", icon: "spend" }),
-  overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home" }),
-  runs: Object.freeze({ path: PAGE_PATHS["runs"], auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs" }),
-  sandboxes: Object.freeze({ path: PAGE_PATHS["sandboxes"], auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box" }),
-  "zero-touch": Object.freeze({ path: PAGE_PATHS["zero-touch"], auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag" }),
-  run: Object.freeze({ path: PAGE_PATHS["run"], auth: "viewer", live: true, title: "Run", nav: null, icon: "runs" }),
+  setup: Object.freeze({ path: PAGE_PATHS["setup"], auth: "viewer", live: true, title: "Set up pi-dispatch", nav: null, icon: "home", section: "home" }),
+  models: Object.freeze({ path: PAGE_PATHS["models"], auth: "viewer", live: false, title: "Models", nav: null, icon: "spend", section: "spend" }),
+  overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home", section: "home" }),
+  runs: Object.freeze({ path: PAGE_PATHS["runs"], auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs", section: "runs" }),
+  sandboxes: Object.freeze({ path: PAGE_PATHS["sandboxes"], auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box", section: "runs" }),
+  "zero-touch": Object.freeze({ path: PAGE_PATHS["zero-touch"], auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag", section: "runs" }),
+  run: Object.freeze({ path: PAGE_PATHS["run"], auth: "viewer", live: true, title: "Run", nav: null, icon: "runs", section: "runs" }),
   // Issue #1192: one kept file inside the console, a run's or a resident's, in the frame `/api/artifact/frame` fills.
-  artifact: Object.freeze({ path: PAGE_PATHS["artifact"], auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs" }),
-  parked: Object.freeze({ path: PAGE_PATHS["parked"], auth: "viewer", live: true, title: "Parked inbox", nav: "Parked", icon: "parked" }),
-  "answer-rules": Object.freeze({ path: PAGE_PATHS["answer-rules"], auth: "operator", live: false, title: "Answer rules", nav: null, icon: "parked" }),
-  insights: Object.freeze({ path: PAGE_PATHS["insights"], auth: "viewer", live: false, title: SPEND_TITLE, nav: SPEND_TITLE, icon: "spend" }),
-  "insights-budget-split": Object.freeze({ path: PAGE_PATHS["insights-budget-split"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  "insights-capacity": Object.freeze({ path: PAGE_PATHS["insights-capacity"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  "insights-breakdown": Object.freeze({ path: PAGE_PATHS["insights-breakdown"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  "insights-flows": Object.freeze({ path: PAGE_PATHS["insights-flows"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  fleet: Object.freeze({ path: PAGE_PATHS["fleet"], auth: "viewer", live: true, title: "Fleet", nav: "Fleet", icon: "fleet" }),
-  host: Object.freeze({ path: PAGE_PATHS["host"], auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet" }),
-  venue: Object.freeze({ path: PAGE_PATHS["venue"], auth: "viewer", live: false, title: VENUE_LABEL, nav: null, icon: "fleet" }),
+  artifact: Object.freeze({ path: PAGE_PATHS["artifact"], auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs", section: "runs" }),
+  parked: Object.freeze({ path: PAGE_PATHS["parked"], auth: "viewer", live: true, title: "Parked inbox", nav: "Parked", icon: "parked", section: "parked" }),
+  "answer-rules": Object.freeze({ path: PAGE_PATHS["answer-rules"], auth: "operator", live: false, title: "Answer rules", nav: null, icon: "parked", section: "parked" }),
+  insights: Object.freeze({ path: PAGE_PATHS["insights"], auth: "viewer", live: false, title: SPEND_TITLE, nav: SPEND_TITLE, icon: "spend", section: "spend" }),
+  "insights-budget-split": Object.freeze({ path: PAGE_PATHS["insights-budget-split"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
+  "insights-capacity": Object.freeze({ path: PAGE_PATHS["insights-capacity"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
+  "insights-breakdown": Object.freeze({ path: PAGE_PATHS["insights-breakdown"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
+  "insights-flows": Object.freeze({ path: PAGE_PATHS["insights-flows"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend", section: "spend" }),
+  fleet: Object.freeze({ path: PAGE_PATHS["fleet"], auth: "viewer", live: true, title: "Fleet", nav: "Fleet", icon: "fleet", section: "fleet" }),
+  host: Object.freeze({ path: PAGE_PATHS["host"], auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet", section: "fleet" }),
+  venue: Object.freeze({ path: PAGE_PATHS["venue"], auth: "viewer", live: false, title: VENUE_LABEL, nav: null, icon: "fleet", section: "fleet" }),
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
-  residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet" }),
-  resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet" }),
-  trigger: Object.freeze({ path: PAGE_PATHS["trigger"], auth: "viewer", live: false, title: "Trigger", nav: null, icon: "config" }),
-  triggers: Object.freeze({ path: PAGE_PATHS["triggers"], auth: "viewer", live: false, title: "Triggers", nav: "Triggers", icon: "bolt" }),
-  "trigger-check": Object.freeze({ path: PAGE_PATHS["trigger-check"], auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt" }),
-  "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config" }),
-  config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Configuration", nav: "Configuration", icon: "config" }),
-  secrets: Object.freeze({ path: PAGE_PATHS["secrets"], auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config" }),
-  connections: Object.freeze({ path: PAGE_PATHS["connections"], auth: "viewer", live: false, title: "Connections", nav: null, icon: "config" }),
-  updates: Object.freeze({ path: PAGE_PATHS["updates"], auth: "viewer", live: false, title: "Updates", nav: null, icon: "config" }),
-  devices: Object.freeze({ path: PAGE_PATHS["devices"], auth: "viewer", live: false, title: "Remembered browsers", nav: null, icon: "config" }),
-  project: Object.freeze({ path: PAGE_PATHS["project"], auth: "viewer", live: false, title: "Project", nav: null, icon: "config" }),
-  watch: Object.freeze({ path: PAGE_PATHS["watch"], auth: "viewer", live: false, title: "Watch", nav: null, icon: "bolt" }),
-  "watch-board": Object.freeze({ path: PAGE_PATHS["watch-board"], auth: "viewer", live: false, title: "Watch board", nav: null, icon: "bolt" }),
+  residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet", section: "automation" }),
+  resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet", section: "automation" }),
+  trigger: Object.freeze({ path: PAGE_PATHS["trigger"], auth: "viewer", live: false, title: "Trigger", nav: null, icon: "config", section: "automation" }),
+  triggers: Object.freeze({ path: PAGE_PATHS["triggers"], auth: "viewer", live: false, title: "Triggers", nav: null, icon: "bolt", section: "automation" }),
+  "trigger-check": Object.freeze({ path: PAGE_PATHS["trigger-check"], auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt", section: "automation" }),
+  "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config", section: "automation" }),
+  config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Settings", nav: "Settings", icon: "config", section: "settings" }),
+  secrets: Object.freeze({ path: PAGE_PATHS["secrets"], auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config", section: "settings" }),
+  connections: Object.freeze({ path: PAGE_PATHS["connections"], auth: "viewer", live: false, title: "Connections", nav: null, icon: "config", section: "settings" }),
+  updates: Object.freeze({ path: PAGE_PATHS["updates"], auth: "viewer", live: false, title: "Updates", nav: null, icon: "config", section: "settings" }),
+  devices: Object.freeze({ path: PAGE_PATHS["devices"], auth: "viewer", live: false, title: "Remembered browsers", nav: null, icon: "config", section: "settings" }),
+  project: Object.freeze({ path: PAGE_PATHS["project"], auth: "viewer", live: false, title: "Project", nav: null, icon: "config", section: "projects" }),
+  watch: Object.freeze({ path: PAGE_PATHS["watch"], auth: "viewer", live: false, title: "Watch", nav: null, icon: "bolt", section: "automation" }),
+  "watch-board": Object.freeze({ path: PAGE_PATHS["watch-board"], auth: "viewer", live: false, title: "Watch board", nav: null, icon: "bolt", section: "automation" }),
   // Issue #1097: one dispatcher's page in shadow mode, the first the triggers file declares unless `id` names another.
-  dispatchers: Object.freeze({ path: PAGE_PATHS["dispatchers"], auth: "viewer", live: false, title: "Dispatchers", nav: null, icon: "flows" }),
-  audit: Object.freeze({ path: PAGE_PATHS["audit"], auth: "operator", live: false, title: "Audit log", nav: "Audit", icon: "audit" }),
+  dispatchers: Object.freeze({ path: PAGE_PATHS["dispatchers"], auth: "viewer", live: false, title: "Dispatchers", nav: null, icon: "flows", section: "automation" }),
+  audit: Object.freeze({ path: PAGE_PATHS["audit"], auth: "operator", live: false, title: "Audit log", nav: null, icon: "audit", section: "settings" }),
   // Issue #1191: the fleet chat, operators only; the answer streams from its own route, so the page is drawn once.
-  chat: Object.freeze({ path: PAGE_PATHS["chat"], auth: "operator", live: false, title: "Fleet chat", nav: null, icon: "comment" }),
+  chat: Object.freeze({ path: PAGE_PATHS["chat"], auth: "operator", live: false, title: "Fleet chat", nav: null, icon: "comment", section: null }),
   // Issue #1193: the starters, and one starter's README, parts, files and apply form.
-  starters: Object.freeze({ path: PAGE_PATHS["starters"], auth: "viewer", live: false, title: "Starters", nav: null, icon: "flows" }),
-  starter: Object.freeze({ path: PAGE_PATHS["starter"], auth: "viewer", live: false, title: "Starter", nav: null, icon: "flows" }),
+  starters: Object.freeze({ path: PAGE_PATHS["starters"], auth: "viewer", live: false, title: "Starters", nav: null, icon: "flows", section: "automation" }),
+  starter: Object.freeze({ path: PAGE_PATHS["starter"], auth: "viewer", live: false, title: "Starter", nav: null, icon: "flows", section: "automation" }),
+  // Issue #1259: the Projects section: every project, and one project's Overview and its runs (its settings are `project`).
+  projects: Object.freeze({ path: PAGE_PATHS["projects"], auth: "viewer", live: false, title: "Projects", nav: "Projects", icon: "folder", section: "projects" }),
+  "project-home": Object.freeze({ path: PAGE_PATHS["project-home"], auth: "viewer", live: false, title: "Project", nav: null, icon: "folder", section: "projects" }),
+  "project-runs": Object.freeze({ path: PAGE_PATHS["project-runs"], auth: "viewer", live: false, title: "Project runs", nav: null, icon: "folder", section: "projects" }),
+  // Issue #1259: the Automation section's All: everything that starts work on its own, in one list.
+  automation: Object.freeze({ path: PAGE_PATHS["automation"], auth: "viewer", live: false, title: "Automation", nav: "Automation", icon: "bolt", section: "automation" }),
 });
 
 // Issue #1259: every page takes its path from the address table, and the table names no page the console lacks.
 for (const name of Object.keys(PAGE_PATHS)) if (!Object.hasOwn(PAGES, name)) throw new Error(`pages: the address table names ${name}, which is no page`);
 for (const [name, spec] of Object.entries(PAGES)) if (spec.path !== PAGE_PATHS[name]) throw new Error(`pages: ${name}'s path is not the address table's`);
+
+/**
+ * Issue #1259: whether a project's runs name a project the projects file, read whole, does not hold: its Runs tab is then
+ * the same 404 as its Overview. A file that could not be read says nothing, so the tab draws what the history holds.
+ */
+function projectAbsent(snapshot, id) {
+  const v = snapshot?.projects;
+  if (!v || v.unreadable || v.invalid || !Array.isArray(v.projects)) return false;
+  return !v.projects.some((p) => p?.id === id);
+}
+
+/**
+ * Issue #1259: the tab row a page draws under its title, from its section (`sections.mjs`, the ConsoleNav card): Runs'
+ * on the runs pages, Spend's (with Models) on Spend's views and Models, Settings' on its pages, Automation's on the
+ * pages that have no row of their own panel (Triggers and the residents' pages keep theirs, `p-tr-tabs`, `p-rs-tabs`,
+ * `p-rd-tabs`), and a project's on its three pages. Settings itself draws its section pills and links instead (the
+ * ConfigScreen card); Fleet's row is its `p-fleet-tabs` panel.
+ */
+function tabRowOf(name, view) {
+  if (["runs", "zero-touch", "sandboxes"].includes(name)) return zeroTouchTabs(view);
+  if (name.startsWith("insights")) return spendTabs(view);
+  if (name === "models") return spendTabsRow(view);
+  if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
+  if (["automation", "watch", "watch-board", "dispatchers", "starters", "starter"].includes(name)) return automationTabs(view);
+  if (["project", "project-home", "project-runs"].includes(name)) return projectTabs(view);
+  return null;
+}
 
 /** Each screen's panels, in page order: `[id, renderer]`. An id is `p-<panel>`, unique within its screen. */
 const PAGE_PANELS = Object.freeze({
@@ -231,6 +267,12 @@ const PAGE_PANELS = Object.freeze({
   project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
   triggers: [["p-tr-tabs", triggersNavigation], ["p-tr-viewer", triggersViewer], ["p-tr-count", triggersCount], ["p-tr-next", triggersNext], ["p-tr-spend", triggersSpend], ["p-tr-filters", triggersFilters], ["p-tr-week", triggersWeek], ["p-tr-schedule", triggersSchedules], ["p-tr-github", triggersGithub], ["p-tr-gitlab", triggersGitlab], ["p-tr-forgejo", triggersForgejo], ["p-tr-azure", triggersAzure], ["p-tr-unknown", triggersUnknown], ["p-tr-check", triggersCheck]],
   "trigger-check": [["p-tr-check", triggerCheckPage]],
+  // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
+  projects: [["p-projects-list", projectsList], ["p-projects-stuck", projectsStuck]],
+  "project-home": [["p-project-waiting", projectWaiting], ["p-project-spend", projectSpend], ["p-project-runs", projectRecent], ["p-project-settings-sum", projectSettingsSummary]],
+  // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
+  "project-runs": [["p-runs", runsTable]],
+  automation: [["p-auto-all", automationAll], ["p-auto-kinds", automationKinds], ["p-auto-held", automationHeld]],
   // Issue #737: the first run's checklist (empty once the deployment runs), then what needs a person first, what waits,
   // what runs and what it costs, the timeline and the caps, then the waitlists and the hosts. Every one of the eleven is
   // on the page in both states (`panels/overview.mjs`'s header), so the stream moves a first run to the overview by
@@ -243,7 +285,7 @@ const PAGE_PANELS = Object.freeze({
   parked: [["p-questions", parkedQuestions]],
   "answer-rules": [["p-questions", parkedQuestions]],
   ...SPEND_PANELS,
-  fleet: [["p-fleet-tabs", () => fleetTabs("fleet")], ["p-fleetbar", fleetBar], ["p-queues", fleetQueues], ["p-active", fleetActive], ["p-held", fleetHeld], ["p-failed", fleetFailed], ["p-delayed", fleetDelayed], ["p-schedules", fleetSchedulers], ["p-hosts", fleetHosts], ["p-doctor", fleetDoctor], ["p-venues", fleetVenues]],
+  fleet: [["p-fleet-tabs", fleetSectionTabs], ["p-fleetbar", fleetBar], ["p-queues", fleetQueues], ["p-active", fleetActive], ["p-held", fleetHeld], ["p-failed", fleetFailed], ["p-delayed", fleetDelayed], ["p-schedules", fleetSchedulers], ["p-hosts", fleetHosts], ["p-doctor", fleetDoctor], ["p-venues", fleetVenues]],
   // Issue #1136: the Residents tab, and one resident's page (`panels/residents.mjs`).
   // Issue #1167: one summary line in place of four number cards, and one status line on a resident's page; its living
   // page first (issue #1164, #1166), what it gets one line per kind, its pages (issue #1162), and the rest folded.
@@ -325,6 +367,10 @@ const PAGE_LAYOUT = Object.freeze({
   starters: [{ cls: "stack", items: ["p-starters-applied", "p-starters-gallery", "p-starters-outside"] }],
   starter: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-starter-readme"] }, { cls: "stack", items: ["p-starter-parts", "p-starter-apply", "p-starter-files"] }] }],
   "trigger-add": [{ cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["p-trigger-add"] }, { cls: "stack", items: ["p-kinds", "p-forge-words", "p-refusals"] }] }],
+  // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
+  projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck"] }] }],
+  "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-spend", "p-project-settings-sum"] }] }],
+  automation: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-auto-all"] }, { cls: "stack", items: ["p-auto-kinds", "p-auto-held"] }] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
   // cards, never between Needs a look and the card it resumes.
@@ -403,6 +449,11 @@ const PAGE_PARAMS = Object.freeze({
   updates: [],
   devices: [],
   project: ["id"],
+  // Issue #1259: the Projects section.
+  projects: [],
+  "project-home": ["id"],
+  "project-runs": ["id", "before"],
+  automation: [],
   trigger: ["index"],
   triggers: ["kind"],
   "trigger-check": [],
@@ -595,6 +646,16 @@ export function parsePageQuery(name, searchParams) {
       }
       return { query: Object.freeze({ filter: touched ? Object.freeze({ ...f.filter, ...(missingProject ? { project: "~" } : {}), touched, days, ...(scope ? { scope } : {}) }) : f.filter, before }) };
     }
+    case "project-home":
+    case "project-runs": {
+      // Issue #1259: a project's Overview and its runs take its id as its settings page does, and its runs a cursor too.
+      const id = one("id");
+      if (id === null || !PROJECT_ID_RE.test(id)) return { refusal: "id must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
+      if (name === "project-home") return { query: Object.freeze({ id }) };
+      const raw = one("before");
+      if (raw !== null && (!RUNS_BEFORE_RE.test(raw) || !Number.isSafeInteger(Number(raw)))) return { refusal: "before must be a whole number of milliseconds" };
+      return { query: Object.freeze({ id, filter: Object.freeze({ project: id }), before: raw === null ? null : Number(raw) }) };
+    }
     case "project": {
       const id = one("id");
       if (id === null) return { refusal: "the project page needs ?id= with a project id" };
@@ -688,11 +749,15 @@ export function pageQueryString(name, query) {
   if (name === "triggers" && q.kind && q.kind !== "all") p.set("kind", q.kind);
   if (name === "watch" || name === "watch-board") {
     for (const k of ["rule", "finding"]) if (q[k]) p.set(k, q[k]);
+  } else if (name === "project-runs") {
+    // Issue #1259: a project's runs keep their project and their cursor, so Reload on an older page stays there.
+    if (q.id) p.set("id", q.id);
+    if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
   } else if (name === "runs") {
     for (const k of [...RUN_FILTER_FIELDS, "touched", "days", "scope"]) if (q.filter?.[k] !== undefined) p.set(k, q.filter[k]);
     if (q.before !== null && q.before !== undefined) p.set("before", String(q.before));
   } else if ((name === "host" || name === "venue" || name === "resident" || name === "starter") && q.name) p.set("name", q.name);
-  else if ((name === "run" || name === "project") && q.id) p.set("id", q.id);
+  else if (["run", "project", "project-home", "project-runs"].includes(name) && q.id) p.set("id", q.id);
   else if (name === "chat" && q.conv) p.set("conv", q.conv);
   else if (name === "dispatchers") {
     if (q.id) p.set("id", q.id);
@@ -775,7 +840,8 @@ export function returnPathOf(raw) {
  * `?index=` before the page moved, and the query may not name it a second time.
  */
 export function pageOfPath(pathname, searchParams = new URLSearchParams()) {
-  const exact = Object.keys(PAGES).find((k) => PAGES[k].path === pathname);
+  // A path template (`/projects/:id/settings`) is no address: only a filled one is.
+  const exact = Object.keys(PAGES).find((k) => PAGES[k].path === pathname && !pathname.includes("/:"));
   if (exact !== undefined) return { name: exact, searchParams };
   const m = matchPagePath(pathname);
   if (m === null) return null;
@@ -824,6 +890,12 @@ export const PAGE_READS = Object.freeze({
   updates: ["snapshot", "updates"],
   devices: ["devices", "parkedCount"],
   project: ["snapshot", "waiting", "project"],
+  // Issue #1259: every project from the snapshot; a project's Overview reads what its settings page reads; its runs the
+  // runs page's reads, filtered to it; Automation's All the triggers file, the residents and the dispatchers.
+  projects: ["snapshot", "waiting"],
+  "project-home": ["snapshot", "waiting", "project"],
+  "project-runs": ["snapshot", "runsPage", "subscriptions"],
+  automation: ["snapshot"],
   trigger: ["snapshot", "waiting", "hostLoads"],
   triggers: ["snapshot", "waiting"],
   "trigger-check": ["parkedCount"],
@@ -1173,13 +1245,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1097: the dispatcher's declaration and its state; an operator's read keeps each event's fields and a shortened
   // response id, every other role's leaves them out (dispatchers-view.mjs).
   const dispatchersRead = async () => {
-    if (name !== "dispatchers") return;
+    // Issue #1259: Automation's All lists them too, by the same read, without one's journal.
+    if (name !== "dispatchers" && name !== "automation") return;
     const role = who?.role === "operator" && who?.live !== true ? "operator" : "viewer";
     data.dispatchers = await askedOr(async () => {
       if (!deps.dispatchers) return { unavailable: true };
       const list = await deps.dispatchers.list(role);
       const id = typeof q.id === "string" && q.id !== "" ? q.id : list.rows?.[0]?.id ?? null;
       const wf = typeof q.wf === "string" && q.wf !== "" ? q.wf : null;
+      if (name === "automation") return { list, one: null };
       return { list, one: id === null ? null : await deps.dispatchers.one(id, role, { wf }) };
     }, { unavailable: true });
   };
@@ -2090,7 +2164,7 @@ export async function renderPage(name, ctx) {
   if (places !== null && !places.shown && places.unread.length === 0) {
     return errorPage({ kind: "no-run", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme, runId: typeof ctx?.query?.id === "string" ? ctx.query.id : null });
   }
-  if (name === "project" && ctx?.data?.projectView?.state === "missing") {
+  if (((name === "project" || name === "project-home") && ctx?.data?.projectView?.state === "missing") || (name === "project-runs" && projectAbsent(ctx?.data?.snapshot, ctx?.query?.id))) {
     return errorPage({ kind: "no-project", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme });
   }
   // Issue #1136: a name the triggers file's residents block does not hold, the file read and loaded, is the page's own 404.
@@ -2109,13 +2183,13 @@ export async function renderPage(name, ctx) {
   const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "triggers" ? { description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${triggersDescription(viewOf(name, ctx))} ${noChangeText(viewOf(name, ctx))}` : triggersDescription(viewOf(name, ctx)), end: changesOffered(viewOf(name, ctx)) ? html`<a class="btn btn--primary" href="${PAGES["trigger-add"].path}">Add a trigger</a>` : null } : name === "trigger-check" ? { description: "Describe a hypothetical event. Nothing is sent or spent.", end: html`<a class="btn" href="${PAGES.triggers.path}">Back to Triggers</a>` } : null;
-  const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : null;
+  const configOptions = name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { description: "Everything that starts work on its own: the triggers, the watch rules, the merge grants, the residents and the dispatchers." } : null;
   const titleOptions = configOptions ?? triggerListOptions ?? (name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : name === "trigger" ? { title: triggerTitle(viewOf(name, ctx)), end: ctx?.data?.triggerDetail?.trigger?.runKind === "local" && localEventFilterValue(ctx.data.triggerDetail.trigger) === null ? null : html`<a class="btn" href="${`/runs?trigger=${encodeURIComponent(String(ctx?.data?.triggerDetail?.trigger?.runKind === "local" ? localEventFilterValue(ctx.data.triggerDetail.trigger) : ctx?.data?.triggerDetail?.trigger?.type === "cron" ? ctx.data.triggerDetail.trigger.id : ctx?.query?.index))}`}">Open in Runs</a>` } : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Long-running services you reviewed, each supervised by its worker outside the job slots, with one kind of credential." } : name === "resident" ? { description: residentDescription(viewOf(name, ctx)), end: residentTitleEnd(viewOf(name, ctx)) } : name === "dispatchers" ? { description: "What each dispatcher does with the events its watch rules admit. In shadow mode it decides each one and writes its journal, starting nothing; in workflow mode it follows each one in fresh step jobs, waiting on the host between them.", end: dispatcherTitleEnd(viewOf(name, ctx)) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;
-  const body = shellHtml(name, ctx, html`${["runs", "zero-touch", "sandboxes"].includes(name) ? zeroTouchTabs(viewOf(name, ctx)) : name.startsWith("insights") ? spendTabs(viewOf(name, ctx)) : null}${ctx?.query?.becauseRun ? html`<p class="note">Configuration fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero.", end: zeroTouchControls(viewOf(name, ctx)) } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }) });
+  const body = shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero.", end: zeroTouchControls(viewOf(name, ctx)) } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
-  const status = name === "project" && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;
+  const status = (name === "project" || name === "project-home") && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;
   return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "resident", "artifact"].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null }) };
 }
