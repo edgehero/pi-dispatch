@@ -307,7 +307,7 @@ def parked_page():
             + request_card(B, "p-parked-b"))
     side = now_card() + settled_card() + ladder_card()
     inner = f'<div class="cols rq-two"><div class="stack">{main}</div><div class="stack">{side}</div></div>'
-    return shell("Parked", inner, "Parked", sub="What the council could not settle, and what it did", end=SEG, parked=2)
+    return shell_next("Parked", inner, "Parked", sub="What the council could not settle, and what it did", parked=2, tabs_html=section_tabs("Parked views", ["Requests", "With the council", "Settled", "Answer rules"], "Requests"))
 
 
 # ---------------------------------------------------------------- RequestAnatomy
@@ -337,7 +337,7 @@ def anatomy_page():
   <li>Operators read the text. Viewers, <span class="code">/api/state</span> and agent reads get the priority, counts and the council&#39;s outcome.</li>
 </ul>""", id_="p-anatomy-safe")
     inner = f'<div class="cols rq-two"><div class="stack">{main}</div><div class="stack">{legend}{safe}</div></div>'
-    return shell("Parked", inner, "A request, every part open", sub="gh-2f6a on acme/api#131, as an operator reads it", parked=2)
+    return shell_next("Parked", inner, "A request, every part open", sub="gh-2f6a on acme/api#131, as an operator reads it", back="Parked", parked=2)
 
 
 # ---------------------------------------------------------------- RequestElsewhere
@@ -382,7 +382,7 @@ def elsewhere_page():
                              ("Parked", "15:29 UTC, after 31m"), ("Spent", "$1.98 of $2.00")], 1), id_="p-elsewhere-facts")
     side = needs_card() + chat_panel() + run
     inner = f'<div class="cols rq-two"><div class="stack">{hero}</div><div class="stack">{side}</div></div>'
-    return shell("Runs", inner, 'Run <span class="rt-id">gh-7b21</span>',
+    return shell_next("Runs", inner, 'Run <span class="rt-id">gh-7b21</span>',
                  sub=f'<span class="rq-meta">{tag("web")}<a href="#">acme/web#415</a>{badge("awaiting")}<span class="faint">parked 15:29 UTC</span></span>',
                  back="Runs", parked=2)
 
@@ -404,7 +404,7 @@ SEG_PHONE = ('<div class="seg" role="group" aria-label="Show"><button aria-press
 
 def phone_page():
     inner = request_card(A, "p-phone-a") + row_card(B, "p-phone-b")
-    return shell("Parked", f'{SEG_PHONE}{inner}', "Parked", sub="What the council could not settle", parked=2)
+    return shell_next("Parked", inner, "Parked", sub="What the council could not settle", parked=2, tabs_html=section_tabs("Parked views", ["Requests", "With the council", "Settled", "Answer rules"], "Requests"))
 
 
 # ---------------------------------------------------------------- CouncilRun
@@ -475,7 +475,7 @@ def council_page():
   <blockquote class="rq-quote rq-quote--sm rq-gap">Keep API behaviour stable and documented. Ask me about anything customers pay for. A budget raise under $5 is fine when tests are the reason.</blockquote>
   <p class="rq-note">Your decision notes, as the members read them. Each member then said whether this was enough to decide.</p>""", id_="p-council-knew")
     inner = f'<div class="cols rq-two"><div class="stack">{req}{votes}{count}</div><div class="stack">{knew}{facts_}</div></div>' + allouts
-    return shell("Runs", inner, 'Run <span class="rt-id">gh-c41e</span>', sub="The council for gh-2f6a&#39;s request on acme/api#131: sent to a person.", back="Runs", parked=2)
+    return shell_next("Runs", inner, 'Run <span class="rt-id">gh-c41e</span>', sub="The council for gh-2f6a&#39;s request on acme/api#131: sent to a person.", back="Runs", parked=2)
 
 
 # ---------------------------------------------------------------- ProjectCouncil
@@ -570,8 +570,9 @@ def project_page():
     floor = card("Never decided by a council", '<ul class="rq-floor">' + "".join(f"<li>{sm('shield')}<span>{x}</span></li>" for x in FLOOR) + "</ul>"
                  + '<p class="rq-note">The floor is code: no page, file or tool, the fleet chat included, puts it in a mandate.</p>', id_="p-project-council-floor")
     inner = f'<div class="cols rq-two"><div class="stack">{p_council}{mandate_card()}{knows}{p_on}</div><div class="stack">{shadow}{p_chat}{floor}</div></div>'
-    sub = f'<span class="rq-meta">{tag("api")}<span class="muted">its council, in shadow</span></span>'
-    return shell("Configuration", inner, "api", sub=sub, back="Configuration", parked=2)
+    sub = f'<span class="rq-meta">{tag("api")}<span class="muted">acme/api and acme/sdk-js</span></span>'
+    return shell_next("Projects", inner, "api", sub=sub, back="Projects", parked=2,
+                      tabs_html=section_tabs("Project views", PROJECT_TABS, "Council"))
 
 
 # ---------------------------------------------------------------- RequestTool
@@ -631,7 +632,7 @@ def tool_page():
     desc = card("The tool&#39;s description, as the agent reads it", '<blockquote class="rq-quote">Ask a person, or the council, to decide. Write the summary so it explains the request on its own. Say how urgent it is and what it blocks, name your choices and what each one does, and say which you recommend, how sure you are and what would change your mind. Put longer findings in details and sources in links. First post the summary on the issue. Call this tool alone; the run ends and resumes with the decision as this tool&#39;s result.</blockquote>',
                 id_="p-tool-desc")
     inner = f'<div class="cols rq-two"><div class="stack">{send}</div><div class="stack">{desc}</div></div><div class="stack">{back}{where}</div>'
-    return shell("Parked", inner, "How an agent writes a request", sub="request_approval and await_human_input, with the fields #1238 adds", parked=2)
+    return shell_next("Parked", inner, "How an agent writes a request", sub="request_approval and await_human_input, with the fields #1238 adds", back="Parked", parked=2)
 
 
 # ---------------------------------------------------------------- RequestStates
@@ -694,12 +695,13 @@ STATE_LIST = [
 
 def states_page():
     cells = "".join(state(t, tone, g, body, f"p-state-{i}") for i, (t, tone, g, body) in enumerate(STATE_LIST, 1))
-    return shell("Parked", f'<div class="rq-grid">{cells}</div>', "Request states", sub="Every state a request can be in, as its card shows it", parked=2)
+    return shell_next("Parked", f'<div class="rq-grid">{cells}</div>', "Request states", sub="Every state a request can be in, as its card shows it", back="Parked", parked=2)
 
 
 # ---------------------------------------------------------------- style
 CSS = COMMON_CSS + """
 .rt-id { font-family: var(--font-mono); font-weight: 700; letter-spacing: -0.04em; }
+.section-tabs { margin-bottom: var(--space-4); }
 .rq-two { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
 .rq { display: grid; gap: var(--space-4); }
 .rq-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
@@ -846,6 +848,7 @@ CSS = COMMON_CSS + """
 .rq .code, #p-council-run .code, #p-project-council .code, .confirm__list .code { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .rq-two { grid-template-columns: minmax(0, 1fr); } .rq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
+  .section-tabs { flex-wrap: nowrap; overflow-x: auto; }
   .rq-head { grid-template-columns: auto minmax(0, 1fr); }
   .rq-head__end { grid-column: 1 / -1; justify-content: flex-start; }
   .rq-head h2 { font-size: 17px; line-height: 24px; }
@@ -944,7 +947,7 @@ README = {
 
 {planned("#1239", "it")}
 
-**How a person uses it.** The first card is the whole request, stacked: priority and wait, In short, why it came to you, what it blocks, the recommendation, the choices as full-width rows with their effects and the recommended one picked, and the accordions closed. **Open the request** opens the next one. The tabs switch between Needs you, the council's and what it settled.
+**How a person uses it.** The first card is the whole request, stacked: priority and wait, In short, why it came to you, what it blocks, the recommendation, the choices as full-width rows with their effects and the recommended one picked, and the accordions closed. **Open the request** opens the next one. The tabs switch between Requests, With the council, Settled and Answer rules.
 
 **Panels.** `p-phone-a`, `p-phone-b`.
 
@@ -1048,7 +1051,7 @@ CARDS = [
     ("RequestElsewhere", "Runs", 2000, 1440, "An approval on its run page with its preview, on Overview and in the fleet chat", "Run gh-7b21, its request", elsewhere_page),
     ("ParkedRequestsPhone", "Screens, phone", 2400, 390, "Parked on a phone: the most urgent request in full, the next as a row", "Parked on a phone, requests", phone_page),
     ("CouncilRun", "Runs", 1900, 1440, "A council's run: the request, each member's vote and reason, and the count worker code makes", "Run gh-c41e, a council", council_page),
-    ("ProjectCouncil", "Configuration", 2000, 1440, "A project's council: what it may decide (also from the fleet chat), what it knows about you, the shadow record and switching to decide", "Project api, council", project_page),
+    ("ProjectCouncil", "Projects", 2000, 1440, "A project's council: what it may decide (also from the fleet chat), what it knows about you, the shadow record and switching to decide", "Project api, council", project_page),
     ("RequestTool", "Runs", 1500, 1440, "What an agent sends with a request, the bounds it is held to, and where each part goes", "How an agent writes a request", tool_page),
     ("RequestStates", "Runs", 1300, 1440, "Every state a request can be in, from with the council to expired", "Request states", states_page),
 ]

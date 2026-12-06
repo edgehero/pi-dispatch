@@ -762,10 +762,11 @@ test("docs/console.md's actions table has the card's action, by the button a per
 
 test("design/system/README.md lists what a trigger's jobs get among the screens that are built, as its card's status says", () => {
   const readme = read("design/system/README.md");
-  const row = (name) => readme.split("\n").find((line) => line.startsWith(`| ${name} |`));
-  assert.match(row("Triggers"), /what a trigger's jobs get on each host, changed in place, and its preview \(#800/);
-  assert.doesNotMatch(row("Triggers"), /\bproposed\b|\bplanned\b/i, "the row holds what is built");
-  assert.doesNotMatch(row("Planned and proposed"), /what a trigger's jobs get/);
+  // The groups table is written by design/tools/fix_markers.py: | Group | Answers | Built | Planned, proposed or waiting |.
+  const cells = (name) => readme.split("\n").find((line) => line.startsWith(`| ${name} |`)).split(" | ");
+  const [, , built, others] = cells("Automation");
+  assert.match(built, /Trigger 3, what its jobs get/);
+  assert.doesNotMatch(others, /what its jobs get/, "the built card is not among the planned ones");
   const markers = read("design/tools/fix_markers.py");
   assert.match(markers, /\*\*\{n: \(BUILT, "Built by #800, parts 2 and 3: what a trigger's jobs get/);
 });

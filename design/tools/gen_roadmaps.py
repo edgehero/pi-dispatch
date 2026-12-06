@@ -34,9 +34,7 @@ def line(tone, glyph, text_):
 
 
 def project_tabs(active):
-    tabs = ["Overview", "Roadmap", "Council", "Settings"]
-    return ('<nav class="tabs rm-tabs" aria-label="Project views">'
-            + "".join(f'<a href="#"{" aria-current=\"page\"" if t == active else ""}>{t}</a>' for t in tabs) + "</nav>")
+    return section_tabs("Project views", PROJECT_TABS, active).replace('class="tabs section-tabs"', 'class="tabs section-tabs rm-tabs"')
 
 
 LEGEND = (f'<p class="rm-legend"><span><b>Title</b>: from the issue</span><span class="rm-why">{sm("edit")}the flow&#39;s reason</span>'
@@ -142,7 +140,7 @@ def roadmap_page():
     side = waiting_card() + changes_card() + drive_card()
     inner = project_tabs("Roadmap") + f'<div class="cols rm-two"><div class="stack">{main}</div><div class="stack">{side}</div></div>'
     sub = f'<span class="rq-meta">{tag("api")}<span class="muted">acme/api and acme/sdk-js</span></span>'
-    return shell("Configuration", inner, "api", sub=sub, back="Configuration", parked=2)
+    return shell_next("Projects", inner, "api", sub=sub, back="Projects", parked=2)
 
 
 # ---------------------------------------------------------------- RoadmapUpdate
@@ -184,7 +182,7 @@ def update_page():
                              ("Powers", "reads the forge, writes only the pinned Roadmap issue, starts nothing"),
                              ("Took", "06:10 to 06:12 UTC, 1m 52s"), ("Cost", "$0.07 of its $0.30 cap")], 1), id_="p-update-run")
     inner = f'<div class="cols rm-two"><div class="stack">{read}{res}{judge}</div><div class="stack">{run}</div></div>'
-    return shell("Runs", inner, 'Run <span class="rt-id">gh-r7a1</span>', sub="api&#39;s roadmap update: 3 changes applied, 2 requests, 1 refused.", back="Runs", parked=2)
+    return shell_next("Runs", inner, 'Run <span class="rt-id">gh-r7a1</span>', sub="api&#39;s roadmap update: 3 changes applied, 2 requests, 1 refused.", back="Runs", parked=2)
 
 
 # ---------------------------------------------------------------- RoadmapSettings
@@ -236,7 +234,7 @@ def settings_page():
         ("parked", "Widens what the flow may do alone, or turns drive on, only on your confirm")]) + "</ul>", id_="p-rset-chat")
     inner = project_tabs("Settings") + f'<div class="cols rm-two"><div class="stack">{mode}{goals}{may}{run}</div><div class="stack">{shadow}{chat}{never}</div></div>'
     sub = f'<span class="rq-meta">{tag("api")}<span class="muted">its roadmap settings</span></span>'
-    return shell("Configuration", inner, "api", sub=sub, back="Configuration", parked=2)
+    return shell_next("Projects", inner, "api", sub=sub, back="Projects", parked=2)
 
 
 # ---------------------------------------------------------------- RoadmapContract
@@ -324,7 +322,7 @@ def contract_page():
     mirror = card("On the forge", MIRROR.replace("{issue}", sm("issue")) + '<p class="rq-note">The flow writes this one issue with its report token, as the portfolio manager writes its report. pi-dispatch&#39;s store stays the truth; the issue is a copy anyone on the forge can read.</p>',
                   sub="the pinned issue", id_="p-rc-mirror")
     inner = f'<div class="cols rm-two"><div class="stack">{snap}{plan}</div><div class="stack">{mirror}</div></div><div class="stack">{rules}{outs}</div>'
-    return shell("Configuration", inner, "How a roadmap flow works", sub="The contract between the flow and pi-dispatch, from #1254", back="Configuration", parked=2)
+    return shell_next("Projects", inner, "How a roadmap flow works", sub="The contract between the flow and pi-dispatch, from #1254", back="Projects", parked=2)
 
 
 # ---------------------------------------------------------------- RoadmapElsewhere
@@ -339,7 +337,7 @@ def overview_card():
     rows = "".join(f'<li class="rm-ov"><span class="rm-ov__p">{tag(p)}<a class="link" href="#">Roadmap</a></span><ul>'
                    + "".join(f'<li>{code(r)}{line(t, g, w)}</li>' for r, t, g, w in its) + "</ul></li>" for p, its in NOW_ALL)
     return card("Now on each project", f'<ul class="rm-ovs">{rows}</ul><p class="rq-note">From each project&#39;s roadmap. 2 roadmap requests wait for you on Parked.</p>',
-                sub="on Overview", id_="p-rel-overview")
+                sub="on Home", id_="p-rel-overview")
 
 
 def chat_card():
@@ -365,7 +363,7 @@ def chat_card():
 
 def elsewhere_page():
     inner = f'<div class="cols rm-two"><div class="stack">{chat_card()}</div><div class="stack">{overview_card()}</div></div>'
-    return shell("Overview", inner, "Roadmaps elsewhere", sub="Now per project on Overview, and the fleet chat reading and changing a roadmap", parked=2)
+    return shell_next("Home", inner, "Roadmaps elsewhere", sub="Now per project on Home, and the fleet chat reading and changing a roadmap", parked=2)
 
 
 # ---------------------------------------------------------------- RoadmapPhone
@@ -377,7 +375,7 @@ def phone_page():
              f'<div class="rq-acc__b"><ol class="rm-items">{"".join(item(i, False) for i in LATER)}</ol></div></details>')
     board = card("Roadmap", f'{now}<div class="rm-pstack">{nxt}{later}</div>', sub="keep, 06:12 UTC", id_="p-rphone-lanes")
     inner = project_tabs("Roadmap") + waiting_card("p-rphone-waiting") + board
-    return shell("Configuration", inner, "api", sub=f'<span class="rq-meta">{tag("api")}<span class="muted">roadmap</span></span>', back="Configuration", parked=2)
+    return shell_next("Projects", inner, "api", sub=f'<span class="rq-meta">{tag("api")}<span class="muted">roadmap</span></span>', back="Projects", parked=2)
 
 
 # ---------------------------------------------------------------- RoadmapStates
@@ -416,7 +414,7 @@ STATES = [
 
 def states_page():
     cells = "".join(state(t, tone, g, body, f"p-rstate-{i}") for i, (t, tone, g, body) in enumerate(STATES, 1))
-    return shell("Configuration", f'<div class="rq-grid">{cells}</div>', "Roadmap states", sub="Every state a roadmap can be in", back="Configuration", parked=2)
+    return shell_next("Projects", f'<div class="rq-grid">{cells}</div>', "Roadmap states", sub="Every state a roadmap can be in", back="Projects", parked=2)
 
 
 # ---------------------------------------------------------------- the timeline (Gantt)
@@ -629,26 +627,20 @@ def gantt_page():
     inner = (project_tabs("Roadmap") + board
              + f'<div class="gt-row3">{parked}{path_card("p-gantt-path")}{goals_card("p-gantt-goals")}</div>')
     sub = f'<span class="rq-meta">{tag("api")}<span class="muted">acme/api and acme/sdk-js</span></span>'
-    return shell("Configuration", inner, "api", sub=sub, back="Configuration", parked=2)
+    return shell_next("Projects", inner, "api", sub=sub, back="Projects", parked=2)
 
 
-def fleet_tabs3():
-    items = [("Fleet", "fleet"), ("Residents", "box"), ("Roadmaps", "flows")]
-    return '<nav class="tabs" aria-label="Fleet views">' + "".join(
-        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == "Roadmaps" else ""}>{ic(i, "ic ic--sm")}{n}</a>' for n, i in items) + "</nav>"
-
-
-def fleet_page():
+def timeline_page():
     projects = ('<div class="seg" role="group" aria-label="Projects"><button aria-pressed="true">All 4 projects</button><button aria-pressed="false">api</button>'
                 '<button aria-pressed="false">web</button><button aria-pressed="false">billing</button><button aria-pressed="false">docs</button></div>')
     only = '<label class="gt-only"><input type="checkbox"> Only what is blocked or parked</label>'
-    chart = gantt(FLEET_ROWS, "gt-fleet", "Every project's roadmap as one timeline, 30 Nov to 31 Jan", title_len=24)
+    chart = gantt(FLEET_ROWS, "gt-timeline", "Every project's roadmap as one timeline, 30 Nov to 31 Jan", title_len=24)
     board = card("Every roadmap", f'<div class="rm-bar">{projects}{only}</div>{chart}{GT_LEGEND}'
                  '<p class="rq-note">Each project&#39;s Now and Next from its roadmap, with dependencies across projects. Later is left out here; open a project for it.</p>',
-                 sub="4 projects, updated 06:12 UTC", id_="p-fleetmap-chart")
-    inner = (f'<section id="p-fleetmap-tabs" data-panel>{fleet_tabs3()}</section>' + board
-             + f'<div class="gt-row3">{parked_fleet_card("p-fleetmap-parked")}{blocked_fleet_card("p-fleetmap-blocked")}{path_card("p-fleetmap-path")}</div>')
-    return shell("Fleet", inner, "Roadmaps", sub="What every project works on, what waits on what, and what is stuck", parked=3)
+                 sub="4 projects, updated 06:12 UTC", id_="p-timeline-chart")
+    inner = (board + f'<div class="gt-row3">{parked_fleet_card("p-timeline-parked")}{blocked_fleet_card("p-timeline-blocked")}{path_card("p-timeline-path")}</div>')
+    return shell_next("Projects", inner, "Projects", sub="What every project works on, what waits on what, and what is stuck", parked=3,
+                      tabs_html=section_tabs("Projects views", ["Projects", "Timeline"], "Timeline").replace('class="tabs section-tabs"', 'class="tabs section-tabs rm-tabs"'))
 
 
 GT_CSS = """
@@ -871,7 +863,7 @@ README = {
 
 **Fixture note.** As RoadmapPage. Every date and forecast is sample data.
 """,
-"FleetRoadmap": f"""Every project's roadmap on one timeline (#1254, asked for on 6 Dec): Fleet's Roadmaps tab.
+"ProjectsTimeline": f"""Every project's roadmap on one timeline (#1254, asked for on 6 Dec): the Timeline tab of Projects (#1257).
 
 {PROPOSED}
 
@@ -881,7 +873,7 @@ README = {
 - **Blocked**: every item stuck behind a parked or failed one, and for how long.
 - **Path to the billing launch**: the chain across projects to a goal date, and its slack.
 
-**Panels.** `p-fleetmap-tabs`, `p-fleetmap-chart`, `p-fleetmap-parked`, `p-fleetmap-blocked`, `p-fleetmap-path`.
+**Panels.** `p-timeline-chart`, `p-timeline-parked`, `p-timeline-blocked`, `p-timeline-path`.
 
 **The server provides.** Every project's roadmap in force with its forecasts and dependency links, the parked requests and what they hold up, computed from the links.
 
@@ -943,12 +935,12 @@ README = {
 
 **Fixture note.** The snapshot, the plan and the refusal sentences are sample data.
 """,
-"RoadmapElsewhere": f"""Roadmaps outside their page (#1254): Now per project on Overview, and the fleet chat reading and changing a roadmap.
+"RoadmapElsewhere": f"""Roadmaps outside their page (#1254): Now per project on Home, and the fleet chat reading and changing a roadmap.
 
 {PROPOSED}
 
 **How a person uses it.**
-- **Overview** lists each project's Now items with their status, and links its roadmap.
+- **Home** lists each project's Now items with their status, and links its roadmap.
 - **The fleet chat** says what is next and why, moves or pins an item as the person's change (at once, with Undo), and turns drive on only through a confirm, in shadow first.
 
 **Panels.** `p-rel-chat`, `p-rel-overview`.
@@ -982,11 +974,11 @@ README = {
 CARDS = [
     ("RoadmapPage", "Configuration", 2100, 1440, "A project's roadmap: goals, Now, Next and Later kept by an AI flow, what changed and why, what waits for you", "Project api, roadmap", roadmap_page),
     ("RoadmapGantt", "Configuration", 1500, 1440, "A project's roadmap as a timeline: forecasts, dependencies, what is blocked and parked, the path to a goal date", "Project api, roadmap timeline", gantt_page),
-    ("FleetRoadmap", "Fleet", 1500, 1440, "Every project's roadmap on one timeline: dependencies across projects, what is parked and what it holds up, what is blocked", "Fleet, roadmaps", fleet_page),
+    ("ProjectsTimeline", "Projects", 1500, 1440, "Every project's roadmap on one timeline: dependencies across projects, what is parked and what it holds up, what is blocked", "Projects, timeline", timeline_page),
     ("RoadmapUpdate", "Runs", 1500, 1440, "A roadmap update: what the flow read, its plan change by change, and the judge's checks", "Run gh-r7a1, a roadmap update", update_page),
     ("RoadmapSettings", "Configuration", 1900, 1440, "A project's roadmap settings: mode, goals, what the flow may change alone, cadence, drive", "Project api, roadmap settings", settings_page),
     ("RoadmapContract", "Configuration", 1900, 1440, "The roadmap flow's contract: the snapshot, the plan, bounds, outcomes and the pinned issue", "How a roadmap flow works", contract_page),
-    ("RoadmapElsewhere", "Overview", 1500, 1440, "Now per project on Overview, and the fleet chat reading and changing a roadmap", "Roadmaps elsewhere", elsewhere_page),
+    ("RoadmapElsewhere", "Overview", 1500, 1440, "Now per project on Home, and the fleet chat reading and changing a roadmap", "Roadmaps elsewhere", elsewhere_page),
     ("RoadmapPhone", "Phone", 2200, 390, "A roadmap on a phone: what waits for you, Now in full, Next and Later folded", "Project api, roadmap on a phone", phone_page),
     ("RoadmapStates", "Configuration", 1300, 1440, "Every state a roadmap can be in", "Roadmap states", states_page),
 ]
