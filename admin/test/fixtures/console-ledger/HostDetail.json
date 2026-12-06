@@ -1,7 +1,7 @@
 {
   "card": "HostDetail",
   "pr": 6,
-  "words": "32ac1fa2f6ec04bedbe3b769f62c71a1b26931ad20c48caad2044a3b64a9046c",
+  "words": "f2e36bc2955bf85a7952c20e22c34256562f23cb741645b9da8ace2aa6557292",
   "elements": [
     {"el":"p-hoststate","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostState","golden":["panels/host-stale.operator"],"shows":["class=\"hd-state\"","Stale: no beat"]},
     {"el":"p-hostjobs","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostJobs","golden":["panels/host-fresh.operator"],"shows":["Project and job","Size","Running"]},

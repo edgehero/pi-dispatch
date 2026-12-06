@@ -399,7 +399,7 @@ def secrets():
 </ul>"""
     p_help = card("What a run gets", help_body, id_="p-secret-help")
     inner = '<section id="p-secret-problems" data-panel>' + top + '</section>' + p_prof + p_bund + p_add + p_help
-    return shell("Configuration", inner, "Secrets", sub="Names and states only. 2 problems: one profile declared twice, one outside the resolver roots.", back="Configuration")
+    return shell("Settings", settings_tabs("Secrets") + inner, "Secrets", sub="Names and states only. 2 problems: one profile declared twice, one outside the resolver roots.", back="Settings")
 
 SE_CSS = COMMON_CSS + """
 .btn { position: relative; }
@@ -540,7 +540,7 @@ def connections():
     p_pkgs = card("Staged pi packages", pkgs, id_="p-packages", sub="2")
 
     inner = '<section id="p-connection-problems" data-panel>' + top + '</section>' + f'<div class="cols"><div class="stack">{provider_keys_card()}{p_forges}{p_egress}{p_ep}{p_pep}{subscription_auth_card()}</div><div class="stack">{p_notify}{p_mcp}{p_env}{p_pkgs}</div></div>'
-    return shell("Configuration", inner, "Connections", sub="Where jobs come from, what they may reach, and who hears about failures. Names and hosts only.", back="Configuration")
+    return shell("Settings", settings_tabs("Connections") + inner, "Connections", sub="Where jobs come from, what they may reach, and who hears about failures. Names and hosts only.", back="Settings")
 
 CO_CSS = COMMON_CSS + PROVIDER_KEYS_CSS + SUBSCRIPTION_AUTH_CSS + SUBSCRIPTION_REFERENCE_CSS + """
 @media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
@@ -687,7 +687,7 @@ def project():
     inner = kpis + f'<div class="cols"><div class="stack">{p_members}{p_size}{p_runs}</div><div class="stack">{p_alloc}{p_lim}{p_bund}{p_trg}{p_del}</div></div>'
     title = 'billing'
     sub = f'<span class="c2-lead">{tag("billing")}<span class="muted">2 members · id</span><span class="code">billing</span><span class="muted">in</span><span class="code">…/deploy/projects.json</span></span>'
-    return shell("Configuration", inner, title, sub=sub, end=btn("Open in Runs", "", "runs", sm=False), back="Configuration")
+    return shell("Projects", section_tabs("Project views", PROJECT_TABS, "Settings") + inner, title, sub=sub, end=btn("Open in Runs", "", "runs", sm=False), back="Projects")
 
 PR_CSS = COMMON_CSS + """
 #p-proj-members .rowpill { min-width: 0; flex-wrap: wrap; }

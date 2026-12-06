@@ -250,7 +250,7 @@ readme("FleetScreen", """
 Fleet is where an operator keeps the fleet healthy and unsticks the queue: the kill switch, queues, active, held and failed jobs, hosts, doctor results, venues and schedules.
 
 **How a person uses it.**
-- **The tabs.** Fleet and Residents, two server-rendered links; Fleet is current. Residents is a page of its own (ResidentsScreen).
+- **The tabs.** Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation); Hosts is current. Residents is Automation's tab now (ResidentsScreen).
 - **The fleet bar.** It says in one line whether the fleet runs and how many jobs wait, run, are delayed, held or await retry. *Pause the fleet* is the kill switch. It is outlined in red, and its preview opens under it, naming every queue, what keeps running, the Valkey address and the undo ("Resume the fleet"), with a ticket that expires in 5 minutes. Only the confirm button is filled red.
 - **Queues.** Each queue's state with waiting, active, delayed, paused and failed counts, and a Pause per queue.
 - **Active jobs.** Every running job with its project, target, host, start, run time and progress (phases or turns where reported, stripes where the worker reports none). An orphaned hold such as gh-4a7e is flagged in yellow with what it costs ("build3 runs 1 job where it could run 2") and *Free the slot*.
@@ -382,7 +382,7 @@ Fleet as a viewer sees it: whether the fleet runs, what is in its queues, what r
 
 **How a person uses it.**
 - **The fleet bar** says the fleet is running, with the waiting, active, delayed, held and awaiting-retry counts. There is no *Pause the fleet*.
-- **The tabs**, Fleet and Residents, as on the operator's page.
+- **The tabs**, Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation), as on the operator's page.
 - **Active jobs**, **Queues**, **Held**, **Failed jobs**, **Schedules**, **Hosts**, **Doctor** and **Venues**, read as on the operator's page, with the bar's line that the kill switch covers the residents too and mini2's residents' reservation.
 - One line under the bar says what is the operator's.
 
@@ -482,7 +482,7 @@ readme("FleetPhone", """
 Fleet on a phone. The question on a phone is "is it running, and is anything stuck", so the kill switch and the counts come first, and every list is one tap away.
 
 **How a person uses it.**
-- **The tabs**, Fleet and Residents, as on desktop.
+- **The tabs**, Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation), as on desktop.
 - **The fleet bar**: whether the fleet runs, the waiting, active, delayed, held and retry counts, that the kill switch covers the residents too, and *Pause the fleet* as the one action, outlined red as on desktop. Its preview opens under it, as on desktop.
 - **Hosts** as compact rows: the lamp, the venues, the slots as dots, and the heartbeat age. A late heartbeat says so in words.
 - **Active jobs**: each run's id, project, host and time running, with the orphaned hold flagged.
@@ -500,8 +500,8 @@ Fleet on a phone. The question on a phone is "is it running, and is anything stu
 # =====================================================================================
 SECTIONS = [("Settings", "13"), ("Pause windows", "1"), ("Scoped limits", "6"), ("Projects", "4"),
             ("MCP servers", "1"), ("pi packages", "0")]
-PAGES = [("Triggers", "what starts a job"), ("Secrets", "profiles and bundles"), ("Connections", "forges, egress, endpoints"), ("Remembered browsers", "who stays signed in")]
-TABS = '<nav class="tabs cf-tabs" aria-label="Sections on this page, and the other Configuration pages">' + "".join(
+PAGES = [("Secrets", "profiles and bundles"), ("Connections", "forges, egress, endpoints"), ("Access", "who signs in, and the browsers that stay signed in"), ("Audit log", "every write"), ("Updates", "pi and extensions")]
+TABS = '<nav class="tabs cf-tabs" aria-label="Sections on this page, and the other Settings pages">' + "".join(
     f'<a href="#cf-{n.lower().replace(" ", "-")}"{" aria-current=" + chr(34) + "page" + chr(34) if n == "Settings" else ""}>{n}<span class="count">{c}</span></a>' for n, c in SECTIONS) + \
     '<span class="cf-tabs__sep" aria-hidden="true"></span>' + "".join(
     f'<a href="#" class="cf-tabs__page" title="{s}">{n}{ic("chev-r", "ic ic--sm")}</a>' for n, s in PAGES) + "</nav>"
@@ -615,14 +615,14 @@ CONFIG_CSS = """
 def config():
     sub = 'Settings in <span class="code">~/.pi-dispatch/settings.json</span>; triggers in <span class="code">…/deploy/triggers.json</span>.'
     inner = SAVED + TABS + f'<div class="cols config-layout"><div class="stack">{SETTINGS}{TRIGGERS}{PAUSE}{LIMITS}{PROJECTS}</div><div class="stack">{UNSET}{MCP}{EMPTIES}</div></div>'
-    return shell("Configuration", inner, "Configuration", sub=sub)
+    return shell("Settings", inner, "Settings", sub=sub)
 
 CONFIG_CSS += CONFIG_CONTROLS_CSS
 
 write("ConfigScreen", card_marker("Screens", 2400, 1440, "Configuration: a setting's edit with its diff preview and confirm bar open, triggers with row actions, a refused key"),
       "Configuration", config(), CONFIG_CSS)
 readme("ConfigScreen", """
-Configuration shows the nine sections of the deployment's settings as readable tables, each with an editor whose every change previews as a diff before Confirm.
+Settings (named Configuration before #1257) shows the nine sections of the deployment's settings as readable tables, each with an editor whose every change previews as a diff before Confirm.
 
 **How a person uses it.**
 - **Where it lives.** The title bar says where the files are (`~/.pi-dispatch/settings.json`, outside the deployment folder, and the triggers file), so nobody has to preview a change to find out.
@@ -723,7 +723,7 @@ AUDIT_CSS = """
 
 def audit():
     inner = CHAIN + AUDIT_FILTERS + f'<div class="cols"><div class="stack">{AUDIT_TABLE}</div><div class="stack">{AUDIT_SIDE}</div></div>'
-    return shell("Audit", inner, "Audit log", sub="Hash-chained. Every write, who made it and what came of it.")
+    return shell("Settings", settings_tabs("Audit log") + inner, "Audit log", sub="Hash-chained. Every write, who made it and what came of it.")
 
 write("AuditScreen", card_marker("Screens", 1100, 1440, "Audit log: the hash chain's state first, then every write and sign-in, with a damaged row flagged"),
       "Audit log", audit(), AUDIT_CSS)

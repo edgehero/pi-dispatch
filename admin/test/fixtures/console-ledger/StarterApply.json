@@ -1,7 +1,7 @@
 {
   "card": "StarterApply",
   "pr": 1193,
-  "words": "eb2b4bb2ee108952b461b68d69796ec339184fb17b3b854acce141307783b8b7",
+  "words": "cf648e849d9b18e1ef1a6832035643ab5aaf77725a4108dacc67130115d7f95f",
   "elements": [
     {
       "el": "p-starter-readme", "kind": "panel", "status": "new", "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS", "golden": [

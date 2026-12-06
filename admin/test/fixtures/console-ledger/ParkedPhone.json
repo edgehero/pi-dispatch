@@ -1,7 +1,7 @@
 {
   "card": "ParkedPhone",
   "pr": 4,
-  "words": "7880e2d348e3ad62d3e414f58eee1f5bfad094af313f8d94dd75483cbcf57576",
+  "words": "b56d882af5cbcf8438cdaf7ffaa205d7b1c7b286f7ff899ed9b09912db6e65b9",
   "elements": [
     {"el":"p-questions","kind":"panel","status":"new","source":"admin/src/console/panels/parked.mjs#parkedQuestions","golden":["parked.operator","parked.viewer","panels/parked-answerable.operator","panels/parked-empty.viewer"],"reason":"the parked page's panel was p-parked; it takes the card's id, and holds the tab, the cards and, on a wide screen, the side column"},
     {"el":"p-approvals","kind":"panel","status":"illustrative","reason":"the console keeps one panel for the inbox: a person reads questions and approvals together in p-questions (panels/parked-approval)"},

@@ -2,7 +2,7 @@ Fleet as a viewer sees it: whether the fleet runs, what is in its queues, what r
 
 **How a person uses it.**
 - **The fleet bar** says the fleet is running, with the waiting, active, delayed, held and awaiting-retry counts. There is no *Pause the fleet*.
-- **The tabs**, Fleet and Residents, as on the operator's page.
+- **The tabs**, Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation), as on the operator's page.
 - **Active jobs**, **Queues**, **Held**, **Failed jobs**, **Schedules**, **Hosts**, **Doctor** and **Venues**, read as on the operator's page, with the bar's line that the kill switch covers the residents too and mini2's residents' reservation.
 - One line under the bar says what is the operator's.
 

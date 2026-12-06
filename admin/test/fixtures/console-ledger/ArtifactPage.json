@@ -1,7 +1,7 @@
 {
   "card": "ArtifactPage",
   "pr": 1192,
-  "words": "5f9038464c7724bbe0fb0309aad7075223ba1223b0e159e5c0d19f81e994b2cb",
+  "words": "7d45e9fea4c0e144ab3577f9f597abc3844fc1464902a5676b4b8be9e7a056a0",
   "elements": [
     {"el":"A kept HTML page opened inside the console: the console's header and title around it, the page in a sealed frame where its scripts run.","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#PAGES","holds":"\"artifact\":{\"path\":\"/artifact\",\"auth\":\"viewer\"","golden":["panels/artifact.operator"],"shows":"its own look, in a sealed frame"},
     {"el":"Open from a pin, a run's Artifacts or a resident's Pages. The title is the file's name; the line under it says whose it is, its host, when it was updated and its size. Back returns to the resident or run.","kind":"readme","status":"new","source":"admin/src/console/panels/artifact.mjs#artifactDescription","holds":"updated","golden":["panels/artifact.operator"],"shows":["<h1>decisions.html</h1>","triage's page on mini2"],"reason":"A run's Artifacts and a resident's Pages open it now; an Overview pin opens it once #1192's pins are built."},

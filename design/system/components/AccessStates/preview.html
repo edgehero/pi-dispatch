@@ -1,4 +1,4 @@
-<!-- @dsCard group="Settings" height=2460 width=1440 subtitle="The one-time link page in its five states, the sign-in code beside it, operator, viewer and read-only side by side, and the restart banner" -->
+<!-- @dsCard group="Settings" height=2480 width=1440 subtitle="The one-time link page in its five states, the sign-in code beside it, operator, viewer and read-only side by side, and the restart banner" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -109,7 +109,7 @@ or type this sign-in code at http://pi-dispatch.localhost:4790/login within 5 mi
 <div class="cards-3 ac-roles"><section class="card ac-col" id="p-role-operator" data-panel aria-labelledby="ac-operator">
   <div class="card__head"><h2 id="ac-operator">Operator</h2></div>
   <p class="cmp-l">Top bar</p><div class="ac-who"><span class="who"><span><b>ops</b><small>Operator</small></span><span class="avatar">op</span></span></div>
-  <p class="cmp-l">Navigation</p><p class="ac-nav">Overview · Runs · Parked · Triggers · Fleet · Spend · Configuration · Models · Audit</p>
+  <p class="cmp-l">Navigation</p><p class="ac-nav">Home · Parked · Runs · Projects · Automation · Fleet · Spend · Settings</p><p class="muted ac-small">Settings with the Audit log.</p>
   <p class="cmp-l">A failed job on Fleet</p><div class="ac-row"><p><span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg>Failed</span> <span><span class="code">gh-f0c2</span> on <span class="code">pi-jobs@mini1</span>, 2 attempts</span></p>
 <details class="ac-why" open><summary>Why it failed</summary><p class="code">container exited 1 before the runner started: docker: Error response from daemon…</p></details>
 <div class="ac-btns"><a class="btn btn--sm btn--paid" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Retry</a><a class="btn btn--sm btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-cancel"/></svg>Remove</a></div></div>
@@ -119,7 +119,7 @@ or type this sign-in code at http://pi-dispatch.localhost:4790/login within 5 mi
 </section><section class="card ac-col" id="p-role-viewer" data-panel aria-labelledby="ac-viewer">
   <div class="card__head"><h2 id="ac-viewer">Viewer</h2></div>
   <p class="cmp-l">Top bar</p><div class="ac-who"><span class="who"><span><b>watcher</b><small>Viewer</small></span><span class="avatar">wa</span></span></div>
-  <p class="cmp-l">Navigation</p><p class="ac-nav">Overview · Runs · Parked · Triggers · Fleet · Spend · Configuration · Models</p>
+  <p class="cmp-l">Navigation</p><p class="ac-nav">Home · Parked · Runs · Projects · Automation · Fleet · Spend · Settings</p><p class="muted ac-small">Settings without the Audit log.</p>
   <p class="cmp-l">A failed job on Fleet</p><div class="ac-row"><p><span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg>Failed</span> <span><span class="code">gh-f0c2</span> on <span class="code">pi-jobs@mini1</span>, 2 attempts</span></p><p class="ac-hide"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>Failure reasons are shown to operators only.</p></div>
   <p class="cmp-l">A live run</p><div class="ac-row"><p><span class="badge tone-running"><svg class="ic" aria-hidden="true"><use href="#i-running"/></svg>Running</span> <span><span class="code">gh-b3d7</span> · phase 2 of 4</span></p>
 <p class="ac-hide"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>Phase names and the run's note are shown to operators only.</p>
@@ -128,7 +128,7 @@ or type this sign-in code at http://pi-dispatch.localhost:4790/login within 5 mi
 </section><section class="card ac-col" id="p-role-read-only" data-panel aria-labelledby="ac-read-only">
   <div class="card__head"><h2 id="ac-read-only">Read-only console</h2></div>
   <p class="cmp-l">Top bar</p><div class="ac-who"><span class="chip tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Read-only console</span><span class="who"><span><b>ops</b><small>Operator</small></span><span class="avatar">op</span></span></div>
-  <p class="cmp-l">Navigation</p><p class="ac-nav">Overview · Runs · Parked · Triggers · Fleet · Spend · Configuration · Models · Audit</p>
+  <p class="cmp-l">Navigation</p><p class="ac-nav">Home · Parked · Runs · Projects · Automation · Fleet · Spend · Settings</p><p class="muted ac-small">Settings with the Audit log.</p>
   <p class="cmp-l">A failed job on Fleet</p><div class="ac-row"><p><span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"/></svg>Failed</span> <span><span class="code">gh-f0c2</span> on <span class="code">pi-jobs@mini1</span>, 2 attempts</span></p>
 <details class="ac-why"><summary>Why it failed</summary><p class="code">container exited 1 before the runner started…</p></details>
 <p class="ac-hide"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg>Every change is refused here, so there is no Retry or Remove.</p></div>

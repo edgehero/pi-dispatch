@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=1830 width=1440 subtitle="One project: spend against its share, members with an edit preview, the size suggestion and its exact call, allocation, limits, bundle" -->
+<!-- @dsCard group="Projects" height=1890 width=1440 subtitle="One project: spend against its share, members with an edit preview, the size suggestion and its exact call, allocation, limits, bundle" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -127,7 +127,7 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 <main id="main" class="page">
 <header class="top">
   <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Triggers</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Configuration</a><a href="#" class="pillnav__more" aria-label="More: Models, Audit"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></a></nav>
+  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Automation</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav>
   <div class="top__end">
     <button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
     <span class="live" role="status"><span class="dot"></span>Live</span>
@@ -137,10 +137,10 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 </header>
 
 <div class="titlebar">
-  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Configuration</a><h1>billing</h1><p class="titlebar__sub"><span class="c2-lead"><span class="ptag">billing</span><span class="muted">2 members · id</span><span class="code">billing</span><span class="muted">in</span><span class="code">…/deploy/projects.json</span></span></p></div>
+  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Projects</a><h1>billing</h1><p class="titlebar__sub"><span class="c2-lead"><span class="ptag">billing</span><span class="muted">2 members · id</span><span class="code">billing</span><span class="muted">in</span><span class="code">…/deploy/projects.json</span></span></p></div>
   <div class="titlebar__end"><a class="btn" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg>Open in Runs</a></div>
 </div>
-<div class="cards-3">
+<nav class="tabs section-tabs" aria-label="Project views"><a href="#">Overview</a><a href="#">Roadmap</a><a href="#">Runs</a><a href="#">Council</a><a href="#" aria-current="page">Settings</a></nav><div class="cards-3">
   <section class="card" id="p-proj-spend" data-panel><div class="card__head"><h2>Spend this week</h2></div>
     <div class="c2-kv"><b>$6.10</b><span>+ $2.00 held, of a $25.00 share</span></div>
     <div class="meterrow"><span class="meterrow__l">Allocation share<small>this week</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="32" aria-valuemax="100" aria-label="Allocation share this week: $8.10 of $25.00"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="32.4%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">$8.10 <span>/ $25.00</span></span></div></section>

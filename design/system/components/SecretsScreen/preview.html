@@ -1,4 +1,4 @@
-<!-- @dsCard group="Settings" height=2340 width=1440 subtitle="Secret profiles and bundles, names only: source, resolver roots, users, last resolve, hosts, a removal preview and a refused path" -->
+<!-- @dsCard group="Settings" height=2400 width=1440 subtitle="Secret profiles and bundles, names only: source, resolver roots, users, last resolve, hosts, a removal preview and a refused path" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -120,7 +120,7 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 <main id="main" class="page">
 <header class="top">
   <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Triggers</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Configuration</a><a href="#" class="pillnav__more" aria-label="More: Models, Audit"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></a></nav>
+  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Automation</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav>
   <div class="top__end">
     <button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
     <span class="live" role="status"><span class="dot"></span>Live</span>
@@ -130,10 +130,10 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 </header>
 
 <div class="titlebar">
-  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Configuration</a><h1>Secrets</h1><p class="titlebar__sub">Names and states only. 2 problems: one profile declared twice, one outside the resolver roots.</p></div>
+  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Settings</a><h1>Secrets</h1><p class="titlebar__sub">Names and states only. 2 problems: one profile declared twice, one outside the resolver roots.</p></div>
   
 </div>
-<section id="p-secret-problems" data-panel><div class="banner tone-failed" role="status">
+<nav class="tabs section-tabs" aria-label="Settings views"><a href="#" aria-current="page">Secrets</a><a href="#">Connections</a><a href="#">Access</a><a href="#">Audit log</a><a href="#">Updates</a></nav><section id="p-secret-problems" data-panel><div class="banner tone-failed" role="status">
   <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-refused"/></svg></span>
   <div><p class="banner__t">Refused: stripe is declared twice</p><p class="banner__s">It is in <span class="code">PI_SECRET_PROFILES</span> and in the settings overlay, so the worker refuses every job that uses secrets until one goes. Remove it from one of them.</p></div>
   <div class="banner__act"><a class="btn btn--sm btn--danger" href="#">Remove from the overlay</a></div>

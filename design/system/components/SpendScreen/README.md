@@ -1,7 +1,7 @@
 Spend shows money and tokens against every cap, where they went, and what the same work would cost on another model.
 
 **How a person uses it.**
-- **Views.** A tab row under the title switches between Spend (this view), Budget split, Capacity, Breakdown and the Flows map. They are links, and the current one is filled.
+- **Views.** A tab row under the title switches between Spend (this view), Budget split, Capacity, Breakdown, the Flows map and Models (#1257 moves Models here from the More menu). They are links, and the current one is filled.
 - **Range and project.** The range (7 days, 30 days, month to date) and the project chips scope everything below.
 - **Four big numbers:** this week against its cap; today against its cap, split into metered and held; tokens today; and the average cost per run.
 - **Spend over time.** Daily settled bars against the $25.00 daily cap. Today's bar shows the money held for running jobs as a dashed top: it is released when they settle.

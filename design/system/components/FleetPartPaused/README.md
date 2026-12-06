@@ -1,7 +1,7 @@
 Fleet when it is part paused: two of four queues are paused, the console and the service read different Valkeys, and an operator works out what is stuck and what to start again.
 
 **How a person uses it.**
-- **The tabs.** Fleet and Residents, as on FleetScreen; Fleet is current.
+- **The tabs.** Hosts and Venues, as on FleetScreen; Hosts is current.
 - **The fleet bar.** It is ringed yellow and says *Part paused* with which queues start nothing new and which keep going. Its counts add *in paused queues*. Both switches are offered: *Resume the fleet* (paid, amber outline, because queued jobs start spending) and *Pause the fleet* (danger).
 - **Two Valkeys.** When `VALKEY_URL` differs between the console's environment and the deployment's `.env`, a yellow line says so in the repo's words. A pause reaches both; a resume is refused, and the refusal opens where the preview would, with the command that resumes one Valkey on purpose. Nothing was changed.
 - **Queues.** Paused rows are tinted and say *Paused* with the pause glyph. Their sub-line says the host still takes shared jobs. *Resume* on a row is paid; its preview names how many jobs wait in it and why no single reserve figure applies.

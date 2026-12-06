@@ -1,7 +1,7 @@
 {
   "card": "ConfigScreen",
   "pr": 750,
-  "words": "233ed1bb7f5b31cb66dffee8e68eead6e282b610be5ccb80d9c8786465701693",
+  "words": "0f12abffdb7852e92c88ef791329868d9104d1e1e45fa262cc32b335414acf36",
   "elements": [
     {"el":"cf-navigation","kind":"panel","status":"new","source":"admin/src/console/panels/config.mjs#configNavigation","golden":["config.operator"],"reason":"Issue #750 keeps all configuration functionality in the Pulse kit; the shared confirm slot holds previews."},
     {"el":"cf-settings","kind":"panel","status":"new","source":"admin/src/console/panels/config.mjs#configSettings","golden":["config.operator"],"reason":"Issue #750 keeps all configuration functionality in the Pulse kit; the shared confirm slot holds previews."},
@@ -31,6 +31,7 @@
     {"el":"Fixture settings, seven triggers, window, limits, projects and sample write banner","kind":"sample","status":"illustrative","reason":"The real fixture deployment supplies screen values; confirm-state goldens cover the sample write and refusal separately."},
     {"el":"cf-empty","kind":"panel","status":"illustrative","reason":"the card's sample of a section with nothing in it: the console says so inside the section's own panel"},
     {"el":"A short Triggers list","kind":"readme","status":"illustrative","reason":"the page shows the whole table, with Edit and Delete per row"},
-    {"el":"Values with their units","kind":"readme","status":"illustrative","reason":"the page shows the raw setting, which is what the file holds"}
+    {"el":"Values with their units","kind":"readme","status":"illustrative","reason":"the page shows the raw setting, which is what the file holds"},
+    {"el":"Links to the other Settings pages: Secrets, Connections, Access, Audit log and Updates","kind":"readme","status":"illustrative","reason":"#1259 builds Settings' tabs (#1257); the console's row holds this page's section pills only"}
   ]
 }

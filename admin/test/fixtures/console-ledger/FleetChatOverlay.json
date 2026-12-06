@@ -1,7 +1,7 @@
 {
   "card": "FleetChatOverlay",
   "pr": 1191,
-  "words": "4038a4932c3c67297ed591f163ae62d16f11e83c4a8fa16a16dcc3ef4af5e114",
+  "words": "3f74e3e39bcf96596fdddcee6bc7f7cdb107fe979f2811a51f76f7914ddfbcc7",
   "elements": [
     {"el":"The fleet chat over the page: larger, the page dimmed beneath it, for a longer conversation such as a setup.","kind":"readme","status":"new","source":"admin/src/console/chat-css.mjs#CHAT_DOCK_CSS","holds":".page--chat-overlay > .fc-dockbar__scrim","golden":["panels/dock-overlay.operator"],"shows":"class=\"page page--chat-overlay\""},
     {"el":"**Overlay** in the chat's mode switch, or a long answer's \"open larger\". Close or Escape returns to the sidebar.","kind":"readme","status":"new","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"if (chatDock.getAttribute(\"data-mode\") === \"overlay\") { dockMode(\"open\"); return; }","golden":["panels/dock-overlay.operator"],"shows":"aria-pressed=\"true\">Overlay</button>","reason":"No \"open larger\" on an answer; the switch opens it. Escape and the dimmed page return to the sidebar; Close leaves the rail."},
