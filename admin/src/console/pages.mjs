@@ -121,6 +121,7 @@ import {
   overviewWaitlists,
   parkedCheckRows,
   parkedChoiceIds,
+  parkedApprovalIds,
   parkedResidentIds,
   parkedQuestions,
   runChain, runHeadline, runRecord, runRest, runTranscriptState, runTerminal, runActionsPanel, runSandbox, runSecrets, runModels, runTail, runRecovery, runWhy, runHost, runViewer,
@@ -772,9 +773,9 @@ export const PAGE_READS = Object.freeze({
   "zero-touch": ["parkedCount"],
   overview: ["snapshot", "waiting", "pins"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
-  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins"],
+  run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices"],
   artifact: ["artifactEntry", "parkedCount", "pins"],
-  parked: ["snapshot", "parkedChecks", "questionChoices"],
+  parked: ["snapshot", "parkedChecks", "questionChoices", "approvalChoices"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
   "insights-budget-split": ["insights", "parkedCount"],
@@ -1621,6 +1622,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const ids = [...new Set([...parkedChoiceIds(data.snapshot), ...parkedResidentIds(data.snapshot)])];
     if (ids.length > 0) data.questionChoices = await askedOr(() => deps.fleet.questionChoices(ids), { unreachable: true });
   };
+  const approvalChoicesRead = async () => {
+    // Issue #1238: the named choices of the parked approvals a page draws an approval form for (Parked's rows, or the run
+    // page's own parked approval), with their labels and effects, for an operator's buttons alone (`formsDrawn`, the
+    // question labels' rule): model text a viewer's or a read-only console's load never holds. A read that fails draws
+    // the form without the choices, which the forge's /choose still answers.
+    if (!reads.includes("approvalChoices") || !formsDrawn(who) || typeof deps.fleet?.approvalChoices !== "function") return;
+    const ids = name === "run" ? (data.run?.record?.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(data.run.record.approval?.requestId ?? "") ? [data.run.record.approval.requestId] : []) : data.snapshot ? parkedApprovalIds(data.snapshot) : [];
+    if (ids.length > 0) data.approvalChoices = await askedOr(() => deps.fleet.approvalChoices(ids), { unreachable: true });
+  };
   const parkedCountRead = async () => {
     if (reads.includes("parkedCount")) data.parkedCount = await askedOr(() => parkedCountOf(deps), null);
   };
@@ -1644,7 +1654,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
-    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead]);
+    await together([setupRead, modelsRead, secretsRead, connectionsRead, projectRead, triggerListRead, triggerDetailRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,
@@ -1672,7 +1682,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const recordReads = async () => {
     await runRead();
     await together([
-      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead,
+      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, approvalChoicesRead,
       async () => {
         await together([runChatRead, relatedRead]);
         // The live facts of a run with no record look the job up by its id, as the chat facts just did (issue #988):

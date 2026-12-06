@@ -50,7 +50,7 @@ export {
 } from "./panels/run.mjs";
 export {
   PARKED_QUESTION_WHERE, PARKED_ELSEWHERE_TITLE, PARKED_HOW, PARKED_EMPTY, PARKED_ANSWER_HINT, PARKED_ANSWERING,
-  PARKED_CHECK_UNREAD, PARKED_CHECK_SKIPPED, PARKED_CHECKS_MAX, parkedUnreadText, parkedCheckRows, parkedChoiceIds, parkedResidentIds, parkedQuestions
+  PARKED_CHECK_UNREAD, PARKED_CHECK_SKIPPED, PARKED_CHECKS_MAX, parkedUnreadText, parkedCheckRows, parkedChoiceIds, parkedApprovalIds, approvalChoicesFor, parkedResidentIds, parkedQuestions
 } from "./panels/parked.mjs";
 export {
   INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, insightsRange, graphNodesHtml, insightsBody,

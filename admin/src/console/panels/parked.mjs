@@ -140,6 +140,26 @@ export function parkedChoiceIds(snapshot) {
 }
 
 /**
+ * Issue #1238: the parked approvals among the snapshot's rows, by request id, whose named choices an operator's load
+ * reads (`data.approvalChoices`) for the approval form's buttons. ONE rule, so the page reads choices for exactly the
+ * rows whose card draws an approval form.
+ */
+export function parkedApprovalIds(snapshot) {
+  const rows = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
+  return [...new Set(rows.filter((p) => p?.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).map((p) => p.approval.requestId))];
+}
+
+/**
+ * Issue #1238: an approval's named choices beside Approve and Decline, `[{ key, label, effect? }]`, as the operator's
+ * load read them for `requestId`, or `[]` where it read none (a request without choices, a viewer's load, a failed read).
+ * Shared with the run page's approval form.
+ */
+export function approvalChoicesFor(requestId, view) {
+  const read = view.data?.approvalChoices?.choices;
+  return typeof requestId === "string" && read !== null && typeof read === "object" && Object.hasOwn(read, requestId) && Array.isArray(read[requestId]) ? read[requestId] : [];
+}
+
+/**
  * A choice question's choices for its buttons (issue #1165): with their labels where the operator's load read them,
  * else by key alone (`choiceKeys`, which the snapshot carries); `[]` where neither is known.
  */
@@ -306,7 +326,7 @@ function answerOf(p, i, view) {
     const choices = choicesOf(p.question, view);
     return choices.length === 0 ? html`<p class="muted">${QUESTION_CHOICES_UNREAD}</p>` : ui.parkedChoiceForms({ jobId: p.jobId, choices, id: `choice-${i + 1}`, hint: PARKED_CHOICE_HINT });
   }
-  if (check?.ok === true) return p.reason === "awaiting-approval" ? ui.approvalForms({ jobId: p.jobId, id: `approval-${i + 1}` }) : ui.answerForm({ jobId: p.jobId, id: `answer-${i + 1}`, hint: PARKED_ANSWER_HINT, guarded: Boolean(view.data?.answerer?.rules?.length), runHref: hrefTo(view, "run", { id: p.jobId }) });
+  if (check?.ok === true) return p.reason === "awaiting-approval" ? ui.approvalForms({ jobId: p.jobId, id: `approval-${i + 1}`, choices: approvalChoicesFor(p.approval?.requestId, view) }) : ui.answerForm({ jobId: p.jobId, id: `answer-${i + 1}`, hint: PARKED_ANSWER_HINT, guarded: Boolean(view.data?.answerer?.rules?.length), runHref: hrefTo(view, "run", { id: p.jobId }) });
   if (typeof check?.refusal === "string") {
     const said = check.refusal.trim();
     return ui.banner({ status: "attention", title: PARKED_ELSEWHERE_TITLE, body: `${capitalised(said)}${/[.!?]$/.test(said) ? "" : "."}` });

@@ -525,6 +525,8 @@ const QUESTION_VIEW = Object.freeze({ id: QUESTION_ID, state: "open", mode: "fre
  * One label holds markup, which every surface draws as text.
  */
 const CHOICE_VIEW = Object.freeze({ cue: "decision", cueWords: "Awaiting decision", options: "choice", choiceKeys: ["fix", "review", "skip"], askCount: 1, generation: 1 });
+/** Issue #1238: an approval request's named choices beside Approve and Decline, as an operator's load reads them. */
+const APPROVAL_CHOICES = Object.freeze([{ key: "ship-what-works", label: "Ship <what> works", effect: "Opens the pull request with the 2 commits and files checkout on its own." }, { key: "wait-for-ci", label: "Wait for CI" }]);
 const CHOICE_LABELS = Object.freeze([{ key: "fix", label: "Fix it now" }, { key: "review", label: "Ask for a <review>" }, { key: "skip", label: "Leave it" }]);
 /** The fresh question's own row on the Parked page and Needs you, as `readParkedRuns` adds it. */
 const questionRow = (over = {}) => ({ jobId: "gh-pulse", kind: "github", target: "acme/web#1360", project: "web", parkedAt: NOW - 26 * MIN, ageMs: 26 * MIN, answered: false, chainCount: null, answering: false, question: { ...QUESTION_VIEW, ...over } });
@@ -542,12 +544,13 @@ const RESIDENT_QUESTION_LABELS = Object.freeze([{ key: "fix", label: "Queue a fi
 const RESIDENT_QUESTION_WORDS = Object.freeze({ text: "acme/api#140 reads as both a bug and a feature request. Which queue should it go to? <b>Not bold</b>", item: "github:acme/api#140" });
 
 /** The parked page with the stream open, over a snapshot whose `parked` list is `rows` and a planner check answering `check`. */
-async function parkedLive(rows, { check = { ok: true }, session = OPERATOR, down = false, choices = null, words = null } = {}) {
+async function parkedLive(rows, { check = { ok: true }, session = OPERATOR, down = false, choices = null, words = null, approvals = null } = {}) {
   const snapshot = { ...SNAPSHOT, parked: rows };
   // `down` (issue #844): Valkey does not answer, so neither the snapshot nor the answer store is read. `choices` (issue
   // #1165): the labels the operator's load reads for every choice question listed; `words` (issue #1166) a resident's
   // question's own words, read in the same call.
-  const fleet = down ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedAnswerCheck: async () => check, ...(choices || words ? { questionChoices: async (ids) => ({ choices: choices ? Object.fromEntries(ids.map((id) => [id, choices])) : {}, words: words ? Object.fromEntries(ids.map((id) => [id, words])) : {} }) } : {}) };
+  // `approvals` (issue #1238): the named choices the operator's load reads for every approval listed.
+  const fleet = down ? noSnapshotFleet() : { snapshot: async () => snapshot, parkedAnswerCheck: async () => check, ...(choices || words ? { questionChoices: async (ids) => ({ choices: choices ? Object.fromEntries(ids.map((id) => [id, choices])) : {}, words: words ? Object.fromEntries(ids.map((id) => [id, words])) : {} }) } : {}), ...(approvals ? { approvalChoices: async (ids) => ({ choices: Object.fromEntries(ids.map((id) => [id, approvals])) }) } : {}) };
   const data = await loadPageData("parked", {}, { fleet, now: () => NOW, ...(down ? { answerer: { read: async () => { throw new Error("Valkey does not answer"); } } } : {}) }, down ? { role: session.role } : {});
   const ctx = { query: {}, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("parked", ctx);
@@ -1031,6 +1034,9 @@ const RUN_CARD_STATES = {
   "run-chat-live.operator": () => runCard({ rec: null, chat: { state: "active", mode: "live", jobState: "active" }, transcript: { exists: false }, activeRun: { target: "acme/web#42", kind: "github", host: "mini1", project: "web", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs@mini1", startedAt: new Date(NOW - 2 * MIN).toISOString() }, inbox: { found: true, steer: true, state: "active", open: true, entries: [] } }),
   "run-chat-reply.operator": () => runCard({ rec: record({ jobId: "gh-pulse", reason: "awaiting-input", session: { resumed: false, reason: "absent", bytes: 4096 } }), chat: { state: "parked", mode: "reply", jobState: "completed" }, transcript: { exists: true, ended: true, outcome: "completed" } }),
   "run-chat-approval.operator": () => runCard({ rec: record({ jobId: "gh-pulse", reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" }, session: { resumed: false, reason: "absent", bytes: 4096 } }), chat: { state: "awaiting-approval", mode: "reply", jobState: "completed" }, chatAnswer: { ok: true }, transcript: { exists: true, ended: true, outcome: "completed" } }),
+  // Issue #1238: the same approval with its request's named choices, for an operator and for a viewer.
+  "run-approval-choice.operator": () => runCard({ rec: record({ jobId: "gh-pulse", reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" }, session: { resumed: false, reason: "absent", bytes: 4096 } }), chat: { state: "awaiting-approval", mode: "reply", jobState: "completed" }, chatAnswer: { ok: true }, transcript: { exists: true, ended: true, outcome: "completed" }, approvalChoices: { choices: { ["a".repeat(64)]: APPROVAL_CHOICES } } }),
+  "run-approval-choice.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" }, session: { resumed: false, reason: "absent", bytes: 4096 } }), chat: { state: "awaiting-approval", mode: "reply", jobState: "completed" }, chatAnswer: { ok: true }, transcript: { exists: true, ended: true, outcome: "completed" } }),
   "run-chat-expired.operator": () => runCard({ rec: record({ jobId: "gh-pulse", reason: "awaiting-input" }), chat: { state: "parked", mode: "reply", jobState: "completed" } }),
   "run-chat-fork.operator": () => runCard({ rec: record({ jobId: "gh-pulse", session: { resumed: false, reason: "absent", bytes: 4096 } }), forkPoints: { ok: true, entries: [{ id: "1a2b3c4d", parentId: null, type: "message", role: "user", positions: ["before"] }, { id: "2b3c4d5e", parentId: "1a2b3c4d", type: "message", role: "assistant", positions: ["at"] }] } }),
   "run-chat-none.operator": () => runCard({ chat: { state: "finished", mode: "none", says: "This run's trigger keeps no session (no run.resume), so there is no transcript to fork." } }),
@@ -1348,6 +1354,10 @@ const DRAW = {
   // scan could not tell, and nothing parked.
   "parked-approval.operator": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } })]),
   "parked-approval.viewer": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "b".repeat(64), action: "deploy:staging" } })], { session: VIEWER }),
+  // Issue #1238: an approval whose request offers named choices: a button each and their effects for an operator, no
+  // label or effect for a viewer. One label holds markup, which is drawn as text.
+  "parked-approval-choice.operator": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } })], { approvals: APPROVAL_CHOICES }),
+  "parked-approval-choice.viewer": async () => parkedLive([parkedRow({ reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" } })], { session: VIEWER, approvals: APPROVAL_CHOICES }),
   "parked-answerable.operator": async () => parkedLive([parkedRow({})]),
   "parked-unanswerable.operator": async () => parkedLive([parkedRow({})], { check: { refusal: "gh-2f6a parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge" } }),
   "parked-being-answered.operator": async () => parkedLive([parkedRow({ pendingScan: { jobId: "gh-3c88" } })]),

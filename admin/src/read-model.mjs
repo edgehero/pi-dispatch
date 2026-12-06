@@ -102,7 +102,7 @@ import { RUNS_INDEX, RUNS_INDEX_MAX, UNREAD_RECORD, hostsIn, mergeRuns, readMirr
 import { runMirrorMaxRunsOf } from "@edgehero/pi-dispatch/retention";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
-import { APPROVAL_DUE_KEY, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { APPROVAL_DUE_KEY, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -7066,6 +7066,29 @@ export function createFleetReader(
           if (resident !== null) words[id] = { text: resident.text, item: resident.item };
         }
         return { choices, words };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /**
+     * Issue #1238: the named choices, with their labels and effects, of the approval requests `ids` names (64-hex
+     * request ids from parked run records), for an operator's approval form on Parked and the run page: `{ choices }`,
+     * request id to `[{ key, label, effect? }]` (a request gone, unreadable or without choices is left out), or
+     * `{ unreachable: true }`. One read per request, at most OPEN_QUESTIONS_MAX. Never throws.
+     */
+    async approvalChoices(ids) {
+      const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, OPEN_QUESTIONS_MAX);
+      if (wanted.length === 0) return { choices: {} };
+      try {
+        const store = makeApprovalStore({ redis });
+        const got = await withTimeout(Promise.all(wanted.map((id) => store.read(id))), FLEET_READ_TIMEOUT_MS, null);
+        if (!Array.isArray(got)) return { unreachable: true };
+        const choices = {};
+        got.forEach((read, i) => {
+          const listed = read?.ok ? approvalChoicesOf(read.request) : null;
+          if (listed !== null) choices[wanted[i]] = listed;
+        });
+        return { choices };
       } catch {
         return { unreachable: true };
       }

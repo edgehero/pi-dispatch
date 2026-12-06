@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { PAGES } from "../src/console/pages.mjs";
-import { parkedQuestions } from "../src/console/panels/parked.mjs";
+import { parkedApprovalIds, parkedQuestions } from "../src/console/panels/parked.mjs";
 import { runChat } from "../src/console/panels/run.mjs";
 import { safeRunOf } from "../src/console/run-api.mjs";
 import { readParkedRuns } from "../src/read-model.mjs";
@@ -35,6 +35,36 @@ test("approval controls share the answer confirmation action, and viewers and re
   assert.match(draw("operator", false, "deploy:staging"), /Advisory: the worker does not enforce/);
   assert.ok(!op.includes("PRIVATE-SUMMARY"));
   for (const out of [draw("viewer"), draw("operator", true)]) assert.doesNotMatch(out, /<form|name="decision"/);
+});
+
+test("issue #1238: an approval's named choices draw one button each for an operator, with their effects, and none for a viewer", () => {
+  const [row] = readParkedRuns({ runs: [approval], now: () => AT });
+  const choices = { ["a".repeat(64)]: [{ key: "ship-what-works", label: "Ship <what> works", effect: "Opens the pull request & files checkout." }, { key: "wait", label: "Wait" }] };
+  const draw = (role, readOnly = false, read = { choices }) => String(parkedQuestions({ pages: PAGES, role, readOnly, now: AT, data: { snapshot: { parked: [{ ...row, pendingScan: { jobId: null } }] }, parkedChecks: { "gh-approval": { ok: true } }, ...(read ? { approvalChoices: read } : {}) } }));
+  const op = draw("operator");
+  assert.match(op, /name="choice" value="ship-what-works"/);
+  assert.match(op, /name="choice" value="wait"/);
+  assert.match(op, /Ship &lt;what&gt; works/, "a label is model text, escaped");
+  assert.match(op, /Opens the pull request &amp; files checkout\./);
+  assert.match(op, /A named choice resumes the run with that choice and approves nothing\./);
+  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 5, "approve, decline, two choices and the question back");
+  assert.doesNotMatch(draw("operator", false, null), /name="choice"/, "no choices read, the form it always was");
+  for (const out of [draw("viewer"), draw("operator", true)]) assert.doesNotMatch(out, /name="choice"|Ship &lt;what/);
+  assert.deepEqual(parkedApprovalIds({ parked: [row, { ...row, approval: { requestId: "bad" } }, { reason: "awaiting-input", approval: { requestId: "b".repeat(64) } }] }), ["a".repeat(64)]);
+  const run = String(runChat({ role: "operator", readOnly: false, now: AT, env: {}, query: { id: approval.jobId }, data: { chat: { mode: "reply", state: "awaiting-approval" }, chatAnswer: { ok: true }, approvalChoices: { choices }, run: { record: approval } } }));
+  assert.match(run, /name="choice" value="ship-what-works"/);
+});
+
+test("issue #1238: a choice on an approval reaches the planner alone, and its preview says it approves nothing", async () => {
+  const action = ACTIONS.find((a) => a.name === "parked-answer");
+  const seen = [];
+  const plan = { kind: "parked-answer", jobId: "gh-approval", forge: "github", queue: "pi-jobs@worker", job: { trigger: { comment: { body: "/choose ship-what-works" } } }, runFields: null, approval: { requestId: "a".repeat(64), action: "budget-raise", cap: 6, choice: { key: "ship-what-works", label: "Ship what works" } }, reserve: null };
+  const ctx = { a: { paths: {}, env: {}, rm: { planParkedAnswer: async (args) => { seen.push(args); return { plan }; } } }, session: { name: "operator" }, now: () => AT };
+  const out = await action.preview({ jobId: "gh-approval", choice: "ship-what-works" }, ctx);
+  assert.equal(seen[0].choice, "ship-what-works");
+  assert.equal(seen[0].text, "");
+  assert.match(out.summary[0], /^Choose "Ship what works" \(ship-what-works\) for approval of gh-approval/);
+  assert.equal(out.summary[1], "A named choice resumes the run with that choice and approves nothing: no permission is granted and no raise is reserved.");
 });
 
 test("typed console decisions canonicalize into the existing answer planner and preserve the authenticated actor", async () => {

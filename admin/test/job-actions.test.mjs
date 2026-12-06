@@ -712,6 +712,35 @@ for (const targetType of ["issue", "pull_request"]) {
 
 }
 
+test("issue #1238: an approval's named choice is one its request offers, sent as /choose, and reserves no raise", live, async () => {
+  const v = await freshValkey();
+  const dir = tempDir("pd-1238-approval-choice-");
+  const logsDir = join(dir, "logs");
+  const triggersPath = join(dir, "triggers.json");
+  const gateFields = { gates: ["budget-raise"], maxCostUsd: 2, gateBudgetRaiseUsd: 3.5 };
+  const now = () => Date.parse("2026-12-06T11:00:00Z");
+  try {
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, ...gateFields } }] }));
+    const shared = await v.q("pi-jobs");
+    const { jobId } = await enqueueForgeJob(shared, "github", { repo: "org/repo", target: { type: "issue", ...ISSUE }, flow: "fix", resume: true, trigger: { event: "issue_comment", action: "created", deliveryId: "approval-choice", sender: { id: 5 }, matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "@pi fix", author_association: "OWNER" } }, ...gateFields });
+    await shared.removeDeduplicationKey("org/repo#7:fix");
+    writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "completed", reason: "awaiting-approval", approval: { requestId: "c".repeat(64), action: "budget-raise" }, endedAt: "2026-12-06T10:00:00.000Z" });
+    const store = makeApprovalStore({ redis: v.redis, now });
+    const published = await store.publish({ requestId: "c".repeat(64), runId: jobId, kind: "github", repo: "org/repo", target: { type: "issue", number: ISSUE.number }, action: "budget-raise", toolCallId: "call-1", configDigest: "digest", sessionKey: "session", host: "worker", hostQueue: "pi-jobs@worker", createdAt: Date.parse("2026-12-06T10:00:00Z"), summary: "Raise the cap to finish the browser tests.", request: { priority: "high", choices: [{ key: "ship-what-works", label: "Ship what works", effect: "Opens the pull request with the 2 commits." }] } });
+    assert.equal(published.ok, true, JSON.stringify(published));
+    const got = await planParkedAnswer({ url: URL12, logsDir, jobId, text: "", choice: "ship-what-works", by: "alice", triggersPath, runsFn: async () => [], now });
+    assert.ok(got.plan, JSON.stringify(got));
+    assert.equal(got.plan.job.trigger.comment.body, "/choose ship-what-works", "the worker turns the key into the choice's words, from its own record");
+    assert.deepEqual(got.plan.approval.choice, { key: "ship-what-works", label: "Ship what works" });
+    assert.equal(got.plan.reserve.capMicros, 2_000_000, "a choice grants no raise: the trigger's own cap is reserved");
+    assert.match((await planParkedAnswer({ url: URL12, logsDir, jobId, text: "", choice: "ship-it", by: "alice", triggersPath, runsFn: async () => [], now })).refusal, /does not offer that choice \(approval-choice-invalid\)/);
+    assert.match((await planParkedAnswer({ url: URL12, logsDir, jobId, text: "/approve", choice: "ship-what-works", by: "alice", triggersPath, runsFn: async () => [], now })).refusal, /answered alone/);
+    assert.match((await planParkedAnswer({ url: URL12, logsDir, jobId, text: "", choice: "Bad Key", by: "alice", triggersPath, runsFn: async () => [], now })).refusal, /one of the question's or the approval's keys/);
+  } finally {
+    await v.done();
+  }
+});
+
 /** What each forge's receiver arm makes of a phrase-free reply on the parked issue: the real filter over the real config. */
 function receiverReply(kind, triggersPath, body) {
   const cfg = {};

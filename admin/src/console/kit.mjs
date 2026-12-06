@@ -1045,11 +1045,19 @@ export function parkedChoiceForms({ jobId, choices, hint = null, id }) {
   return html`${choiceForms({ action: "parked-answer", hidden: hiddenOf(["jobId", plainOf(jobId, "a job id", "parkedChoiceForms")]), choices, who: "parkedChoiceForms" })}${said}`;
 }
 
-/** Typed approval decisions use the existing preview, confirmation and audited answer funnel. */
-export function approvalForms({ jobId, id }) {
+/**
+ * Typed approval decisions use the existing preview, confirmation and audited answer funnel. Issue #1238: `choices`, the
+ * request's named choices beside Approve and Decline (`[{ key, label, effect? }]`, an operator's view only), each a button
+ * posting the choice's key: it resumes the run with that choice and grants no approval. Each choice's effect is listed
+ * under the buttons, its label and effect model text escaped as every value here is. None drawn without choices, so an
+ * approval without them is the form it always was.
+ */
+export function approvalForms({ jobId, id, choices = [] }) {
   const fid = idOf(id, "approvalForms");
   const hidden = hiddenOf(["jobId", plainOf(jobId, "a job id", "approvalForms")]);
-  return html`<form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "approve"])}${btn({ type: "submit", kind: "primary", icon: "done", label: "Preview approval" })}</form><form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "decline"])}<label for="${fid}">Reason for declining (optional)</label>${textarea({ id: fid, name: "text", rows: 2, maxlength: ANSWER_MAX, placeholder: "Why should the agent change course?" })}${btn({ type: "submit", kind: "danger", label: "Preview decline" })}</form>${answerForm({ jobId, id: `${fid}-question`, hint: "Ask a question back: the run resumes with your question and no approval is granted." })}`;
+  const listed = (Array.isArray(choices) ? choices : []).filter((c) => typeof c?.key === "string" && CHOICE_KEY_RE.test(c.key));
+  const named = listed.length === 0 ? null : html`${choiceForms({ action: "parked-answer", hidden, choices: listed, who: "approvalForms" })}<p class="field__hint" id="${idOf(`${fid}-choices`, "approvalForms")}">A named choice resumes the run with that choice and approves nothing.</p>${listed.some((c) => typeof c.effect === "string" && c.effect !== "") ? html`<ul class="field__hint">${listed.filter((c) => typeof c.effect === "string" && c.effect !== "").map((c) => html`<li><b>${typeof c.label === "string" && c.label !== "" ? c.label : c.key}</b>: ${c.effect}</li>`)}</ul>` : null}`;
+  return html`<form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "approve"])}${btn({ type: "submit", kind: "primary", icon: "done", label: "Preview approval" })}</form><form class="act qform" data-action="parked-answer" autocomplete="off">${hidden}${hiddenOf(["decision", "decline"])}<label for="${fid}">Reason for declining (optional)</label>${textarea({ id: fid, name: "text", rows: 2, maxlength: ANSWER_MAX, placeholder: "Why should the agent change course?" })}${btn({ type: "submit", kind: "danger", label: "Preview decline" })}</form>${named}${answerForm({ jobId, id: `${fid}-question`, hint: "Ask a question back: the run resumes with your question and no approval is granted." })}`;
 }
 
 /** A choice question's key, as the contract holds one (issue #1165). */

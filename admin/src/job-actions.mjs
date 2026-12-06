@@ -31,7 +31,7 @@ import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@edgehero/pi-dispatch/connection";
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
-import { makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
 import { makeQuestionStore, questionChoicesOf, questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
@@ -2024,7 +2024,7 @@ export async function planParkedAnswer({
   const who = from === "panel" ? PANEL_ANSWER_BY : consoleAnswerBy({ by });
   if (who === null) return { refusal: "the answer needs the console token's name (lowercase letters, digits, . _ -)" };
   if (from !== "panel" && who === PANEL_ANSWER_BY) return { refusal: `this console token is named "${PANEL_ANSWER_BY}", the name the /dispatch panel's answers are signed with, so the forge would say the panel answered; answer with a token of another name` };
-  if (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) return { refusal: "a choice is named by one of the question's keys; nothing was queued" };
+  if (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) return { refusal: "a choice is named by one of the question's or the approval's keys; nothing was queued" };
   if (choice !== null && String(text ?? "") !== "") return { refusal: "a choice is answered alone, with no decision or text; nothing was queued" };
   // A choice's reply is built once its record is read (issue #1165); any other answer is bounded now, before any read.
   let bounded = choice === null ? boundAnswerText(text) : null;
@@ -2070,8 +2070,8 @@ export async function planParkedAnswer({
       if (later) return { refusal: `${jobId} was already answered: ${String(later.jobId ?? "a later run")} ran on ${String(record.target)} after it` };
     }
     // Issue #1165: a choice question takes one of the choices its record lists now, sent as the key and its label, and
-    // only a choice question takes one.
-    if (choices !== null || choice !== null) {
+    // only a choice question takes one. Issue #1238: an approval's own choices are judged below, against its request.
+    if (record.reason !== "awaiting-approval" && (choices !== null || choice !== null)) {
       if (choices === null) return { refusal: `${jobId}'s question takes a written answer, not a choice` };
       const chosen = choices.find((c) => c.key === choice) ?? null;
       if (chosen === null) return { refusal: choice === null ? `${jobId}'s question takes one of its choices` : `${jobId}'s question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again` };
@@ -2087,10 +2087,19 @@ export async function planParkedAnswer({
     if (judged.refusal) return { refusal: judged.refusal };
     const { kind, delivery, rule } = judged;
     let approvalQueue = null;
+    let approvalChoice = null;
     if (approval) {
       const current = await within(makeApprovalStore({ redis, now }).read(record.approval.requestId), timeoutMs, () => ({ error: "timeout" }));
       if (!current.ok) return { refusal: APPROVAL_UNREAD };
       if (!current.request || current.request.state !== "pending" || current.request.runId !== jobId) return { refusal: APPROVAL_NOT_PENDING };
+      // Issue #1238: a named choice is one the request itself offers, read now from its private state, and it is sent as
+      // `/choose <key>`, which the worker turns into a question decision with the choice's words: no approval, no raise.
+      if (choice !== null) {
+        approvalChoice = (approvalChoicesOf(current.request) ?? []).find((c) => c.key === choice) ?? null;
+        if (approvalChoice === null) return { refusal: `${jobId}'s approval request does not offer that choice (approval-choice-invalid); reload it and choose again` };
+        bounded = boundAnswerText(`/choose ${approvalChoice.key}`);
+        if (bounded.refusal) return { refusal: bounded.refusal };
+      }
       // Only the worker's private request knows where its canonical session lives. A host name in a public record
       // is display data, not a routing declaration; inferring a queue from it could resume on the wrong filesystem.
       approvalQueue = current.request.hostQueue ?? null;
@@ -2130,7 +2139,7 @@ export async function planParkedAnswer({
         comment: { body: bounded.text, ...(delivery.association ? { author_association: CONSOLE_ASSOCIATION } : {}) },
       },
     };
-    return { plan: { kind: "parked-answer", jobId, forge: kind, deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, cap: rule.run.gateBudgetRaiseUsd ?? null } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && bounded.text.trim() === "/approve" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { plan: { kind: "parked-answer", jobId, forge: kind, deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && bounded.text.trim() === "/approve" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
