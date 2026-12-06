@@ -23256,6 +23256,28 @@ read the row as invalid).
   `DES-RUNTIME-SETTINGS-FILE-OVERLAY`, `DES-ONE-SHOT-DISARM-IN-THE-FILE`, `DES-WAITING-REASONS`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`
 
+## DES-ROADMAPS
+
+Issue #1254. How a roadmap stays current without giving a flow authority over it.
+
+- **The flow judges, the host decides.** A roadmap job is a folder schedule whose `run.roadmap` names one project. It
+  reads facts (`/job/roadmap.json`: references, lanes, places, pins, links, the person's goals and limits) and writes
+  one update (`/outbox/roadmap.json`). The host judges the update (`parseRoadmapPlan`: unknown keys, refs that are not
+  open items, a cycle with the forge's own links, the bounds), then decides what applies (`applyRoadmapPlan`) by the
+  project's own settings, which no job can change.
+- **The same gate as the portfolio job.** The pickup asks the live triggers file whether this job's schedule still
+  keeps the project the job names (`makeCheckRoadmapFlag`); prepare builds the snapshot before anything is written and
+  says it did (`prepared.roadmap`); the collector asks the live file again. A job that fails any of the three keeps
+  nothing, and a chained or manual run is never a roadmap job.
+- **One store, compare and set.** The roadmap is `roadmap:<project>` with its id beside it; a write takes the
+  project's lock, appends the audit row, then sets the roadmap only if the stored id is still the one the writer read
+  (one Lua script). A person's change and an update never overwrite each other: the second is `plan-stale`.
+- **Settings in projects.json at version 2.** A project's `roadmap` block is a field an older admin would drop on its
+  next write (`DES-STORE-VERSION-WHEN-NEEDED`), so it raised the file's version; both admin writers carry it whole
+  (`storedRoadmap`).
+- **Requests are stored, not yet asked.** In keep mode a change beyond `alone` becomes a request in the project's
+  proposal; asking it on Parked lands with the Roadmap tab.
+
 ## Revision History
 
 | Date | Change |
@@ -23987,3 +24009,4 @@ read the row as invalid).
 | 2026-11-25 (#1072, receipts) | **`DES-OPERATOR-CONSOLE` AMENDED**, "One audit chain": a receipt for every write that lands, every role (`auditedWrite`, `confirmBulk`), and the audit page reads a verified write intent nothing settles as "outcome unknown". The verifier's walk names such intents (`withOutcomes`), each from its own role's first receipt; the decision, why the verifier and why a cutover per role, four REJECTED alternatives (a `started` outcome, which an older console's agent count would drop every new write for; pairing on the page; one cutover for every role; a marker field) and four RESIDUALS. No new action, outcome or field. UNCHANGED, checked: `CONSOLE_AUDIT_ACTIONS`, `CONSOLE_AUDIT_OUTCOMES`, `agent-write-count.mjs`, what the verifier accepts, the audit page's filters. |
 | 2026-12-06 (#1238) | **`DES-APPROVAL-DECISION-IS-HOST-AUTHORITY` AMENDED**, NEW bullet "a named choice is a question": an approval's named choice is a `question` decision with its words and key, never a fourth value or an authority of its own, and why. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**, NEW bullet "the request fields' rows": `question.json` stays at 1 (raised bound), `approval.json` is new at 1, the question and approval records' new fields take no version (and the approval record cannot), the run record's `request` never raises its version. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH` (the record is still the one truth; `request` is one more private field of it), `DES-AWAIT-INPUT-ENDS-THE-JOB` (both tools still end the run on their own successful result). **Code evidence**: worker/src/approval-policy.mjs -> approvalReply, approvalChosenText; worker/src/approval-state.mjs -> normalized, makeApprovalStore (decide); worker/src/question-record.mjs -> normalizedAsk, questionRequestOf; worker/src/question-contract.mjs -> QUESTION_FILE_MAX_BYTES. |
 | 2026-12-06 (#1259) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "one table of addresses": the leaf `addresses.mjs` holds every page's path, a `:key` segment for the four pages that carry their subject, `fillPath`/`pageOfPath` to write and read it under the page's own query key, pattern routes after the fixed ones, `OLD_ADDRESSES` answered with a 308 before sign-in (`redirectOldAddress`), `returnPathOf` turning an old address into its new one, the becauseRun tag by path, and every drawn link built with `hrefOf` and held by `console-addresses.test.mjs`. **UNCHANGED, checked**: the live stream (keyed by page name), the agent projection (it carries no paths), the action routes. **Code evidence**: admin/src/console/addresses.mjs -> PAGE_PATHS, PAGE_PATTERNS, fillPath, hrefOf, matchPagePath, newAddressOf, BECAUSE_RUN_PATH_SOURCE; admin/src/console/kit.mjs -> pageHref; admin/src/console/server.mjs -> redirectOldAddress, lookupRoute; admin/src/console/script.mjs -> askOpenOf; worker/src/canary.mjs -> executeCanary. |
+| 2026-12-06 (#1254) | NEW **`DES-ROADMAPS`**: the flow judges and the host decides; the portfolio job's three-step gate; one store with compare and set and the audit row first; settings in projects.json at version 2; requests stored until the Roadmap tab asks them. |

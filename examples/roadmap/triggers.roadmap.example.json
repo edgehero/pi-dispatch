@@ -1,0 +1,10 @@
+{
+  "triggers": [
+    { "on": { "type": "cron", "id": "roadmap-web", "pattern": "0 6 * * *" },
+      "run": { "kind": "local", "folder": "/absolute/path/to/roadmap",
+               "flow": "roadmap-keeper", "task": "Keep the roadmap of project web. Follow the steps of the flow in order.",
+               "roadmap": { "project": "web" }, "model": "claude-haiku-5-5", "maxTurns": 20, "maxCostUsd": "0.30",
+               "excludeTools": ["edit"],
+               "secrets": { "ROADMAP_READ_TOKEN": "op://ops/roadmap-web/token" } } }
+  ]
+}

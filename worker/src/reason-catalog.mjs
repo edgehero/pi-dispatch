@@ -193,6 +193,9 @@ const ROWS = [
 	["allocation-cap", "Refused: the share of the budget split for this job's project had no room left for this run's cost limit, or is smaller than it, so no container was started and nothing was spent. Not run.", "Wait for the window to roll over or for the next priorities plan. The split sets this number, so raising a budget does not help."],
 	["envelope-mismatch", "Refused: this worker's budget envelope is missing, or differs from the one the applied budget split was made for, so no container was started and nothing was spent. Not run.", "Run `pi-dispatch doctor` on each worker and make their envelopes agree, or turn delegated allocation off on all of them."],
 	["portfolio-no-envelope", "Refused: this portfolio job writes a priorities plan, and this worker has no envelope that lets a portfolio job apply one, so it was not run and nothing was spent.", "Install the envelope with delegation on and `portfolio-job` among its writers, or remove the portfolio flag from the trigger."],
+	["roadmap-no-project", "Refused: this roadmap job's project is no longer in projects.json, so no container was started and nothing was spent. Not run.", "Put the project back, or point the trigger's run.roadmap at a project that is there."],
+	["roadmap-off", "Refused: this roadmap job's project has its roadmap off in projects.json, so no container was started and nothing was spent. Not run.", "Turn the project's roadmap on (mode advise, keep or drive), or remove the trigger."],
+	["roadmap-snapshot-oversize", "Refused: the roadmap snapshot this job would read is larger than a job may carry, so no container was started and nothing was spent. Not run.", "Keep fewer repositories in the project, or close items that are done."],
 	["portfolio-snapshot-oversize", "Refused: the portfolio snapshot this job would read is larger than a job may carry, so no container was started and nothing was spent. Not run.", "Govern fewer projects or members in the envelope, then run the job again."],
 	["scope-cap", "Refused: this repository's or folder's run cap for the window was already reached, so no container was started and nothing was spent. Not run.", "Wait for the window to roll over, or raise that row in `scoped-limits.json`."],
 	["project-cap", "Refused: this project's run cap for the window was already reached, so no container was started and nothing was spent. Not run.", "Wait for the window to roll over, or raise the project's row in `scoped-limits.json`."],
@@ -487,8 +490,28 @@ export const PLAN_REASON_TEXT = tableOf(
 	() => PLAN_ANCHOR,
 );
 
+const ROADMAP_UPDATE_ANCHOR = `${REASONS_DOC}#roadmap-update-reasons`;
+
+/** The record's `roadmapUpdate.reason` (run-history.mjs `ROADMAP_UPDATE_REASONS`, issue #1254): why a roadmap job's update did not apply. */
+const ROADMAP_UPDATE_ROWS = [
+	["plan-absent", "The roadmap job completed without writing an update, so the roadmap stays as it was.", "Check the flow's prompt; a smaller model may stop before the last step."],
+	["plan-not-roadmap", "An update was written by a job whose trigger no longer keeps this project's roadmap, so it was refused.", "Run the update from the trigger whose run.roadmap names the project."],
+	["plan-oversize", "The update file was larger than an update may be, so it was refused.", "Check the flow: an update is a small file."],
+	["plan-not-regular-file", "The update was not a regular file (a link or a folder), so it was refused.", "Check the flow: it must write the update as a plain file."],
+	["plan-unreadable", "The update file could not be read, so it was refused.", "Check the worker log for the error."],
+	["roadmap-no-project", "The project left projects.json while its roadmap job ran, so the update was refused.", "Nothing to fix if the project is gone for good."],
+	["roadmap-off", "The project's roadmap was turned off while its job ran, so the update was refused.", "Turn the roadmap on again if updates should apply."],
+	["roadmap-unreadable", "The stored roadmap could not be read, so nothing was written over it.", "Check the worker log, and the roadmap audit file for the last roadmap written."],
+	["plan-invalid", "The update broke a rule of the roadmap format, so nothing of it applied.", "The run page names the field and the rule."],
+	["plan-stale", "The roadmap changed after the update was written against it (a person moved something), so it was refused.", "Nothing to fix: the next update starts from the current roadmap."],
+	["plan-too-soon", "The update came less than 10 minutes after the last one, so it was refused.", "Nothing to fix: the next update applies."],
+	["plan-busy", "Another write to this roadmap held it at the same moment, so the update was refused.", "Run the roadmap job again if this update should still apply."],
+	["plan-collect-error", "The worker could not finish judging the update, so it wrote nothing.", "Check the worker log; the roadmap stays as it was."],
+];
+export const ROADMAP_UPDATE_REASON_TEXT = tableOf(ROADMAP_UPDATE_ROWS, () => ROADMAP_UPDATE_ANCHOR);
+
 /** The nested tables `explainReason` reads by `field`, keyed by the record's field path. */
-export const NESTED_REASONS = Object.freeze({ "session.reason": SESSION_REASON_TEXT, recoverSkipped: RECOVER_SKIPPED_TEXT, "plan.reason": PLAN_REASON_TEXT });
+export const NESTED_REASONS = Object.freeze({ "session.reason": SESSION_REASON_TEXT, recoverSkipped: RECOVER_SKIPPED_TEXT, "plan.reason": PLAN_REASON_TEXT, "roadmapUpdate.reason": ROADMAP_UPDATE_REASON_TEXT });
 
 // ── Why a run went without a feature (moved from admin/src/read-model.mjs in issue #710, which re-exports them) ───────
 // Each is a CLAUSE the surfaces print after the token ("skipped (fork): ..."), not a sentence, so they keep their shape.

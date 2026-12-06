@@ -51,7 +51,7 @@ export const LOCAL_FOLDER_HOLDS_ENVELOPE = "local-folder-holds-envelope";
  * default keeps a directly-constructed call (tests, older wiring) honest: a job with no derived
  * context is a manual run.
  */
-export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, residentDirectories = null, portfolio = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
+export async function prepareLocalWorkspace({ folder: named, task, jobDir, git = defaultGit, event = { source: "manual" }, fs = realFs, jobPaths = null, envelopeFile = null, sandboxDir = null, authStoreDir = null, residentDirectories = null, portfolio = null, roadmap = null, watch = null, watchDecisionModel = null, watchSecrets = null, localWorkspace = null, secretFilesJobsDir = null }) {
 	requirePath(fs, named, `local folder does not exist: ${named}`, "the local folder");
 	// Issue #504 part B: the folder is RESOLVED here, once, and the resolved path is the one everything below reads and the
 	// one the container mounts (`workspace`). The raw string was mounted before, so a link below a job path swapped after
@@ -140,6 +140,13 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 		snapshot = await portfolio();
 		if (snapshot?.outcome === "policy") return snapshot;
 	}
+	// Issue #1254: a confirmed roadmap job's snapshot, `{ project, build }`, the same way: before anything is written, a
+	// refusal (`roadmap-off`, `roadmap-snapshot-oversize`) or an InfraRetry leaving nothing behind.
+	let roadmapSnapshot = null;
+	if (roadmap !== null && typeof roadmap?.build === "function") {
+		roadmapSnapshot = await roadmap.build();
+		if (roadmapSnapshot?.outcome === "policy") return roadmapSnapshot;
+	}
 
 	fs.mkdirSync(jobDir, { recursive: true });
 	// The outbox is the container's only signal channel back to the worker (INT-OUTBOX-CONTRACT). It is
@@ -190,11 +197,14 @@ export async function prepareLocalWorkspace({ folder: named, task, jobDir, git =
 	// /job/portfolio.json (INT-CONTAINER-JOB-INPUTS), 0o444 beside event.json, so it reaches the container on the existing
 	// read-only /job mount with no new mount. Its presence is also what composes the portfolio persona in the runner.
 	if (typeof snapshot?.body === "string") fs.writeFileSync(join(jobDir, "portfolio.json"), snapshot.body, { mode: 0o444 });
+	// /job/roadmap.json (issue #1254, INT-ROADMAP-CONTRACT), the same way and the same mount.
+	if (typeof roadmapSnapshot?.body === "string") fs.writeFileSync(join(jobDir, "roadmap.json"), roadmapSnapshot.body, { mode: 0o444 });
 
 	// The folder itself is /workspace (rw). No clone: local jobs edit in place.
 	// `portfolio: true` only when the snapshot was written (issue #505): the plan collector requires prepare to have
 	// agreed, beside the pickup and the live file at collection, so a job that ran without the facts writes no plan.
-	return { workspace: folder, jobDir, outboxDir, sha, materialised: written, ...(typeof snapshot?.body === "string" ? { portfolio: true } : {}) };
+	// `roadmap` likewise, the project it keeps, only when its snapshot was written (issue #1254).
+	return { workspace: folder, jobDir, outboxDir, sha, materialised: written, ...(typeof snapshot?.body === "string" ? { portfolio: true } : {}), ...(typeof roadmapSnapshot?.body === "string" ? { roadmap: roadmap.project } : {}) };
 }
 
 /**

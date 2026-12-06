@@ -14,6 +14,7 @@ Both exist because getting them wrong is silent.
 | Run history | `~/.pi-dispatch/logs` | `PI_LOGS_DIR` | Every past run: the panel's history, the insights page, `dispatch_costs`, the what-if repricing, and cron's "since last run" |
 | Console audit trail | `<PI_LOGS_DIR>/console-audit/` | `PI_LOGS_DIR` (kept for `PI_CONSOLE_AUDIT_RETENTION_DAYS`) | The hash-chained record of what was done in the console. Restore whole month files: one cut short reads as a broken chain |
 | Allocation audit | `<PI_LOGS_DIR>/allocations/` | `PI_LOGS_DIR` | The record of each priorities plan applied. The plan in force is in Valkey (`alloc:plan`) |
+| Roadmap audit | `<PI_LOGS_DIR>/roadmaps/` | `PI_LOGS_DIR` | The record of each roadmap change, written before the change. The roadmap in force is in Valkey (`roadmap:<project>`) |
 | Resident records | `<PI_LOGS_DIR>/residents/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | One record and one log per resident segment (`<name>.s<n>.json` and `.log`, a model-side record with its segment's hold), and the resident audit file in `residents/audit/` (each start, stop, pause, resume, proxy re-attach, token renewal and withdrawal, by UTC month). History only: a resident runs again without them, and the newest record of each resident is never pruned, so its segments keep counting up |
 | Job lifecycle feed | `<PI_LOGS_DIR>/lifecycle/` | `PI_LOGS_DIR` (kept for `PI_LOG_RETENTION_DAYS`) | History only: one file per UTC day of what happened to each job, for a reader on this host ([lifecycle feed](lifecycle-feed.md)). Nothing needs it to restore: without it the feed starts again at the next line written |
 | Run artifacts | `~/.pi-dispatch/artifacts` | `PI_ARTIFACTS_DIR` (kept for `PI_ARTIFACTS_RETENTION_DAYS`) | The files forge jobs kept in `/artifacts` (screenshots, reports, logs), one folder per run with its `manifest.json`, which the run page lists and serves ([artifacts](artifacts.md)), and under `.residents/<name>/` each resident's pages, the latest copy of each file its `/pages` folder holds (issue #1162). Agent output: text files are cleaned of the job's or the resident's secrets, images and other files are kept as written. The run records still say how many each run kept |
@@ -262,7 +263,7 @@ SET. Stopping first is what buys the group.
    `~/.pi-dispatch/sessions`, which is what `docs/sessions.md` suggests, then copying that whole
    directory takes the transcripts with it. Decide that deliberately.
    ```bash
-   cp -a ~/.pi-dispatch/logs            /backup/run-history     # with console-audit/, allocations/, lifecycle/, residents/, touch-outbox/ and zero-touch-outcomes/
+   cp -a ~/.pi-dispatch/logs            /backup/run-history     # with console-audit/, allocations/, roadmaps/, lifecycle/, residents/, touch-outbox/ and zero-touch-outcomes/
    cp -a ~/.pi-dispatch/settings.json   /backup/settings.json
    cp -a ~/.pi-dispatch/subscription-auth /backup/subscription-auth  # secret: keep the backup encrypted
    cp -a /path/to/deployment            /backup/deployment      # includes .env, the *.pem and console-tokens.json

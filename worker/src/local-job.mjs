@@ -11,6 +11,8 @@ export function localRunData(run) {
 		].filter((key) => run[key] !== undefined).map((key) => [key, run[key]])),
 		resume: run.resume,
 		...(run.portfolio !== undefined && { portfolio: run.portfolio }),
+		// Issue #1254: the project a roadmap job keeps, at job level as `portfolio` rides, re-checked against the live file.
+		...(run.roadmap !== undefined && { roadmap: run.roadmap }),
 		...(run.progress === true && { progress: true }),
 		...(run.steer === true && { steer: true }),
 		...(run.worker !== undefined && { worker: run.worker }),

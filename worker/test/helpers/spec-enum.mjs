@@ -44,6 +44,7 @@ export function quotedUnionTokens(line, key) {
 const NESTED_OPENERS = {
 	"session.reason": '"session": { "resumed":',
 	"plan.reason": '"plan":    { "outcome":',
+	"roadmapUpdate.reason": '"roadmapUpdate"?: { "project":',
 };
 
 /**

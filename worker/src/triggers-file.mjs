@@ -724,6 +724,26 @@ export function makeCheckWaitSkew({ triggersPath, fs = nodeFs }) {
  * entry that is not the one the job came from) answers false: the job then runs as an ordinary cron job, the direction
  * that grants nothing. Never throws.
  */
+/**
+ * Issue #1254: the project a job's cron trigger still keeps the roadmap of (`run.roadmap.project`), read from the LIVE
+ * file as the portfolio flag is (`makeCheckPortfolioFlag`'s rules: found by the cron id, held to the job's folder, flow,
+ * command and task), or null for every doubt, the direction that grants nothing. Never throws.
+ */
+export function makeCheckRoadmapFlag({ triggersPath, fs = nodeFs }) {
+	return function checkRoadmapFlag(job) {
+		const id = job?.trigger?.id;
+		if (typeof triggersPath !== "string" || triggersPath === "" || typeof id !== "string") return null;
+		try {
+			const entry = parseTriggers(fs.readFileSync(triggersPath, "utf8"), triggersPath).find((t) => t.on.type === "cron" && t.on.id === id);
+			const project = entry?.run?.roadmap?.project;
+			if (typeof project !== "string") return null;
+			return ["folder", "flow", "command", "task"].every((k) => entry.run[k] === job[k]) ? project : null;
+		} catch {
+			return null;
+		}
+	};
+}
+
 export function makeCheckPortfolioFlag({ triggersPath, fs = nodeFs }) {
 	return function checkPortfolioFlag(job) {
 		const id = job?.trigger?.id;

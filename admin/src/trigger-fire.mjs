@@ -81,6 +81,8 @@ export async function planTriggerFire({
   if (schedule.data?.kind !== "local") return { refusal: "A cron run on a repository is fired by its schedule, or by a person with pi-dispatch run --trigger on its worker host. Nothing was queued." };
   if (schedule.data?.command !== undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };
   if (schedule.data?.portfolio === true) return { refusal: "A portfolio trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
+  // Issue #1254: a roadmap update the same way, until the roadmap's own Update now (a person's) lands.
+  if (schedule.data?.roadmap !== undefined) return { refusal: "A roadmap trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
   const queueName = env.PI_WORKER_NAME ? hostQueueName(env.PI_WORKER_NAME) : QUEUE;
   let queue = null;
   let already = null;
