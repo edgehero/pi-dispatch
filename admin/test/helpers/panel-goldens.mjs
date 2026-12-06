@@ -1060,6 +1060,9 @@ const RUN_CARD_STATES = {
   // Issue #761: a record a newer pi-dispatch wrote, as every admin read hands it to the page: its stable core and `v`.
   "run-newer-record.operator": () => runCard({ rec: RM.coreRecordOf({ ...record({ jobId: "gh-pulse", attempt: 2 }), lane: { name: "batch" }, v: 2 }) }),
   "run-sandbox-replica.operator": () => runCard({ rec: record({ jobId: "gh-pulse-r2", replica: 2, replicas: 3 }), siblings: [record({ jobId: "gh-pulse-r1", outcome: "failed" }), record({ jobId: "gh-pulse-r3" })] }),
+  // Issue #1233: which candidate each model role took on the host that ran it, for an operator and a viewer alike.
+  "run-role-choice.operator": () => runCard({ rec: record({ jobId: "gh-pulse", provider: "openai", model: "gpt-5.6-luna", modelRole: "strong", roleChoice: { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { strong: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] } }) }),
+  "run-role-choice.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", provider: "openai", model: "gpt-5.6-luna", modelRole: "strong", roleChoice: { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { strong: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] } }) }),
   "run-failed-no-reason.operator": () => runCard({ rec: record({ jobId: "gh-pulse", outcome: "failed", reason: null }) }),
   "run-failed-no-reason.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", outcome: "failed", reason: null }) }),
   "run-unknown-reason.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-pulse", outcome: "failed", reason: "future-refusal" }) }),

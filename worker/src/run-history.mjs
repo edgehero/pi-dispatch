@@ -16,7 +16,7 @@ import { reservedInOf } from "./dollar-budget.mjs";
 import { isForgeKind, targetSeparator } from "./forges.mjs";
 import { MODEL_REF_PATTERN as USAGE_ID_PATTERN } from "./model-ref.mjs";
 import { modelListProblem } from "./model-ref.mjs";
-import { MODEL_ROLE_RE } from "./model-roles.mjs";
+import { MODEL_ROLE_RE, ROLE_CHOICE_ROLES_MAX, ROLE_CLASSES } from "./model-roles.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { HOST_CPUS_MAX, HOST_MEMORY_MAX_MIB, HOST_SLOTS_MAX, recordedJobSize } from "./job-size.mjs";
 import { waitArmed } from "./wait-for.mjs";
@@ -386,6 +386,35 @@ export function modelRolesTelemetryOf(value) {
 	}
 	return { refusals };
 }
+/**
+ * Issue #1233: which candidate each model role took on the host that ran the job (`resolveRoleCandidates`, issue #1193),
+ * REBUILT, never copied: `main` the job's own model (`provider/model`, the requested role's pick or the model it named,
+ * null when neither), `cls` the billing class that model settled on (`ROLE_CLASSES`, null with no main), `chosen` each
+ * role's `provider/model`, and `omitted` the roles this job left out (none of their candidates was held in its class).
+ * Ids and closed words only, so it is a fact an operator, a viewer and an agent all read. Null for anything else.
+ */
+export function roleChoiceOf(value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+	const { main, cls, chosen, omitted } = value;
+	if (main !== null && (typeof main !== "string" || modelListProblem([main]) !== null)) return null;
+	if (cls !== null && !ROLE_CLASSES.includes(cls)) return null;
+	if ((main === null) !== (cls === null)) return null;
+	if (chosen === null || typeof chosen !== "object" || Array.isArray(chosen) || !Array.isArray(omitted)) return null;
+	const roles = Object.entries(chosen);
+	if (roles.length + omitted.length > ROLE_CHOICE_ROLES_MAX) return null;
+	const out = {};
+	for (const [role, ref] of roles) {
+		if (!MODEL_ROLE_RE.test(role) || typeof ref !== "string" || modelListProblem([ref]) !== null) return null;
+		Object.defineProperty(out, role, { value: ref, enumerable: true });
+	}
+	const left = [];
+	for (const role of omitted) {
+		if (typeof role !== "string" || !MODEL_ROLE_RE.test(role) || Object.hasOwn(out, role) || left.includes(role)) return null;
+		left.push(role);
+	}
+	return { main, cls, chosen: out, omitted: left };
+}
+
 export function parseExitModelRoles(text) {
 	return modelRolesTelemetryOf(decisiveExitLine(text)?.modelRoles);
 }
@@ -1412,6 +1441,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...(recordedModelSelection(source.modelSelectionInfo) ? { modelSelection: recordedModelSelection(source.modelSelectionInfo) } : {}),
 		...(providerFailureOf(source.providerFailure) ? { providerFailure: providerFailureOf(source.providerFailure) } : {}),
 		...(modelRolesTelemetryOf(source.modelRoles) ? { modelRoles: modelRolesTelemetryOf(source.modelRoles) } : {}),
+		// Issue #1233: which candidate each role took on this host, the class it settled on and the roles left out.
+		...(roleChoiceOf(source.roleChoice) ? { roleChoice: roleChoiceOf(source.roleChoice) } : {}),
 		budgetReserved: source.budgetReserved ?? null,
 		// The ATTEMPT NUMBER, 1-based: the first run of a job is 1, its retry 2 (ledger item, issue #464 round). Every
 		// record is written while the job is still processing, where BullMQ's `attemptsMade` counts the attempts FINISHED

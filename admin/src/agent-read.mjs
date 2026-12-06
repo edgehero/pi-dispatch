@@ -1,5 +1,5 @@
 import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-record";
-import { recordedMainCredential, recordedSecretFiles } from "@edgehero/pi-dispatch/run-history";
+import { recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 /** Model-facing reads are rebuilt before rendering or caching. New prose fields are withheld by default (#766). */
 import { basename } from "node:path";
 import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
@@ -129,6 +129,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));
   }
   if (key === "modelSelection") return recordedModelSelection(value);
+  // Issue #1233: which candidate each model role took, ids and closed words rebuilt (`roleChoiceOf`), or nothing.
+  if (key === "roleChoice") return roleChoiceOf(value) ?? undefined;
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
   if (key === "pins") return agentPins(value);
