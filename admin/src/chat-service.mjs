@@ -29,7 +29,7 @@ import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
 import { ACTION_AGENT_POLICIES } from "./action-policy.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
 import { AGENT_READ_PRIVATE_FIELDS } from "./agent-read.mjs";
-import { waitingKeys } from "./console/chat-parts.mjs";
+import { CHAT_ASK_ROLES_QUESTION, askNamed, askStates, waitingKeys } from "./console/chat-parts.mjs";
 import { executeToolAction, toolActionRequest, TOOL_ACTIONS } from "./tool-actions.mjs";
 import { FLEET_QUEUE, hostQueueOf } from "./residents-view.mjs";
 
@@ -49,6 +49,12 @@ export const CHAT_MSGS_PREFIX = "chat:msgs:";
  * conversation's own messages (`waitingKeys`) whenever an answer or a note is kept, so the rail reads one hash.
  */
 export const CHAT_WAITING_PREFIX = "chat:waiting:";
+/**
+ * Issue #1235: each form card the console made, `chat:ask:<person>:<conv>:<call>` (JSON `{ tool, value }`), kept as long as
+ * its conversation, so an answer is judged against the card the console made, never against the copy the fleet chat
+ * streamed back into the conversation.
+ */
+export const CHAT_ASK_PREFIX = "chat:ask:";
 /** A conversation is kept under its person's token name, which holds no `:`. */
 const PERSON_RE = TOKEN_NAME_RE;
 /** The sentence a held-back message gets (FleetChatStates): the console never sends a key to a model. */
@@ -62,7 +68,7 @@ export const FLEET_CHAT_INSTRUCTIONS = [
   "A write the console lets an agent make alone you make, and say so. When a tool answers with a proposal, the person confirms it on their own page: tell them what it does and wait. When it answers with a person-only action, describe it and give its link.",
   "Never ask for, repeat or guess a key, a token or a secret. Keep answers short and plain.",
   // Issue #1193: the fleet chat as the way in.
-  "To set a deployment up, ask three things, one at a time: what it is for, where the work lives (a repository on a forge, a folder on this computer, or both), and which of the person's models should do the strong work and which the cheap work. dispatch_models says what they hold and suggests each role's models; a ChatGPT sign-in reaches only the models dispatch_models lists as offered, so never propose another for it. dispatch_starters lists the starters. A role a starter runs on must be mapped before it applies: when one is not, say so and give the Models page (/spend/models), where the person maps it. Then propose the starters that fit with one dispatch_starter_apply, and wait for the person's confirm.",
+  "To set a deployment up, ask three things, one at a time: what it is for, where the work lives (a repository on a forge, a folder on this computer, or both), and which of the person's models should do the strong work and which the cheap work. Ask the first two with dispatch_ask_choice (the starters that fit as choices, several allowed; then the places), and the third with dispatch_ask_roles; after each ask, end your turn and wait for the answer, which comes as the person's next message. dispatch_models says what they hold and suggests each role's models; a ChatGPT sign-in reaches only the models dispatch_models lists as offered, so never propose another for it. dispatch_starters lists the starters. A role a starter runs on must be mapped before it applies: when one is not, say so and give the Models page (/spend/models), where the person maps it. Then propose the starters that fit with one dispatch_starter_apply, and wait for the person's confirm.",
   "A starter from a folder or a repository, a resident's image, egress, secrets, forge, folder, worker or venue, and the fleet chat's own entry are the person's alone: describe them and give the page, never propose them.",
 ].join("\n\n");
 
@@ -180,7 +186,117 @@ export const CHAT_TOOLS = Object.freeze([
   { name: "dispatch_resident_add", kind: "write", description: "Propose a new resident: a name, its purpose, a starter's desk command (/desk <skill>) with its starter, its models and day hold. The console sets its image, folder, worker, venue and egress. The person confirms it.", input: { type: "object", properties: { name: { type: "string" }, purpose: { type: "string" }, command: { type: "string" }, starter: { type: "string" }, models: { type: "array", maxItems: 6, items: { type: "string" } }, dayHoldUsd: { type: "string" }, project: { type: "string" } }, required: ["name", "purpose", "command", "models", "dayHoldUsd"], additionalProperties: false } },
   { name: "dispatch_resident_edit", kind: "write", description: "Propose a change to a resident's purpose, models or day hold, by its name. Never the fleet chat's own entry. The person confirms it.", input: { type: "object", properties: { name: { type: "string" }, purpose: { type: "string" }, models: { type: "array", maxItems: 6, items: { type: "string" } }, dayHoldUsd: { type: "string" } }, required: ["name"], additionalProperties: false } },
   { name: "dispatch_resident_delete", kind: "write", description: "Propose deleting a resident's entry by its name; its worker stops it. Never the fleet chat's own entry. The person confirms it.", input: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } },
+  // Issue #1235: the form cards (the design's ask_choice and ask_roles). They ask and change nothing.
+  { name: "dispatch_ask_choice", kind: "ask", description: "Ask the person one question with a button for each answer, in the chat. question: one line of at most 300 characters; choices: 2 to 8, each a key (a-z, 0-9 and -, at most 32), a label (one line, at most 60) and an optional detail (one line, at most 140); multi: true lets the person pick several. Ask, then end your turn: the answer comes as the person's next message. It changes nothing.", input: { type: "object", properties: { question: { type: "string" }, choices: { type: "array", maxItems: 8, items: { type: "object", properties: { key: { type: "string" }, label: { type: "string" }, detail: { type: "string" } }, required: ["key", "label"], additionalProperties: false } }, multi: { type: "boolean" } }, required: ["question", "choices"], additionalProperties: false }, ask: (input) => askChoiceOf(input) },
+  { name: "dispatch_ask_roles", kind: "ask", description: "Ask the person which of their models does each role's work, as a short form in the chat: one choice per role among the models they hold on this console's host (for a ChatGPT sign-in, only those it offers), the suggested one first. roles: 1 to 4 role names (strong, cheap, explorer, or a role modelRoles declares); why: one line of at most 300 characters. Ask, then end your turn: the answer comes as the person's next message, and the person maps each role on its card. It changes nothing.", input: { type: "object", properties: { roles: { type: "array", maxItems: 4, items: { type: "string" } }, why: { type: "string" } }, required: ["roles"], additionalProperties: false }, ask: (input, d) => askRolesOf(input, d) },
 ]);
+
+// ── Issue #1235: the form cards ──────────────────────────────────────────────────────────────────────────────────────
+
+export const ASK_QUESTION_MAX = 300;
+export const ASK_LABEL_MAX = 60;
+export const ASK_DETAIL_MAX = 140;
+export const ASK_ROLES_MAX = 4;
+export const ASK_ROLE_OPTIONS_MAX = 16;
+const ASK_KEY_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const ASK_ROLE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+const ASK_REF_RE = /^[A-Za-z0-9@~][A-Za-z0-9_./:@~+-]{0,299}$/;
+const ASK_CALL_RE = /^[A-Za-z0-9_][A-Za-z0-9_.:|-]{0,255}$/;
+// One line: no control, line or paragraph separator, or bidi control character, as a question's labels (#1165).
+const NOT_ONE_LINE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+const oneLine = (v, max) => typeof v === "string" && v.trim() !== "" && v.length <= max && !NOT_ONE_LINE.test(v);
+
+/** `dispatch_ask_choice`'s input judged whole: `{ value }` (the card), or `{ refusal }` naming every broken bound. */
+export function askChoiceOf(input) {
+  const problems = [];
+  if (!oneLine(input?.question, ASK_QUESTION_MAX)) problems.push(`question is one line of at most ${ASK_QUESTION_MAX} characters`);
+  const choices = Array.isArray(input?.choices) ? input.choices : [];
+  if (choices.length < 2 || choices.length > 8) problems.push("choices are 2 to 8");
+  const keys = new Set();
+  choices.forEach((c, i) => {
+    if (!ASK_KEY_RE.test(c?.key ?? "")) problems.push(`choices[${i}].key is a-z, 0-9 and -, at most 32`);
+    else if (keys.has(c.key)) problems.push(`choices[${i}].key is given twice`);
+    else keys.add(c.key);
+    if (!oneLine(c?.label, ASK_LABEL_MAX)) problems.push(`choices[${i}].label is one line of at most ${ASK_LABEL_MAX} characters`);
+    if (c?.detail !== undefined && !oneLine(c.detail, ASK_DETAIL_MAX)) problems.push(`choices[${i}].detail is one line of at most ${ASK_DETAIL_MAX} characters`);
+  });
+  if (problems.length > 0) return { refusal: `${problems.join("; ")}.` };
+  return { value: { kind: "ask", question: input.question, choices: choices.map((c) => ({ key: c.key, label: c.label, ...(c.detail !== undefined ? { detail: c.detail } : {}) })), multi: input.multi === true } };
+}
+
+/** A role's entry in the triggers file as the refs it names: a model, or its candidates. */
+const mappedRefs = (entry) => (typeof entry === "string" ? [entry] : Array.isArray(entry) ? entry : typeof entry?.model === "string" ? [entry.model] : Array.isArray(entry?.candidates) ? entry.candidates : []);
+
+/**
+ * `dispatch_ask_roles`' input judged, its options filled by the console from what the person holds here (`readHeldModels`):
+ * the role's suggestions, what it maps now, what a ChatGPT sign-in offers and the local models, at most 16. The model
+ * names the roles, never a model, so a card can offer only models the person holds.
+ */
+export async function askRolesOf(input, d) {
+  const roles = Array.isArray(input?.roles) ? input.roles : [];
+  const problems = [];
+  if (roles.length < 1 || roles.length > ASK_ROLES_MAX) problems.push(`roles are 1 to ${ASK_ROLES_MAX}`);
+  roles.forEach((role, i) => {
+    if (typeof role !== "string" || !ASK_ROLE_RE.test(role)) problems.push(`roles[${i}] is a role name (a-z, 0-9, _ and -, at most 32)`);
+    else if (roles.indexOf(role) !== i) problems.push(`roles[${i}] is given twice`);
+  });
+  if (input?.why !== undefined && !oneLine(input.why, ASK_QUESTION_MAX)) problems.push(`why is one line of at most ${ASK_QUESTION_MAX} characters`);
+  if (problems.length > 0) return { refusal: `${problems.join("; ")}.` };
+  const held = typeof d?.heldModels === "function" ? await d.heldModels() : null;
+  if (!held || typeof held !== "object") return { refusal: "what the person holds could not be read here, so no card was asked." };
+  const offered = Object.values(held.offered ?? {}).flat();
+  const local = Array.isArray(held.local) ? held.local : [];
+  // Only a model the person holds here: a local model, or one of a held provider, and for a provider whose sign-in
+  // offers a list (a ChatGPT sign-in), one on it. What a role maps now is offered only when it still is.
+  const kinds = new Map((Array.isArray(held.held) ? held.held : []).map((h) => [h?.provider, h?.kind]));
+  const holds = (ref) => {
+    if (local.includes(ref)) return true;
+    const provider = ref.slice(0, ref.indexOf("/"));
+    if (!kinds.has(provider)) return false;
+    const list = held.offered?.[provider];
+    return Array.isArray(list) ? list.includes(ref) : true;
+  };
+  const suggestedOf = (role) => (Array.isArray(held.suggested?.[role]) ? held.suggested[role] : [...(held.suggested?.strong ?? []), ...(held.suggested?.cheap ?? [])]);
+  const cards = roles.map((role) => {
+    const mapped = mappedRefs(held.mapped?.[role]);
+    const options = [...new Set([...suggestedOf(role), ...mapped, ...offered, ...local])].filter((ref) => typeof ref === "string" && ASK_REF_RE.test(ref) && ref.includes("/") && holds(ref)).slice(0, ASK_ROLE_OPTIONS_MAX);
+    return { role, options, suggested: options.includes(mapped[0]) ? mapped[0] : options[0] ?? null };
+  });
+  if (cards.some((c) => c.options.length === 0)) return { refusal: "the person holds no model on this console's host to choose from: ask them to sign in or add a key on Setup (/setup)." };
+  return { value: { kind: "ask-roles", ...(input.why !== undefined ? { why: input.why } : {}), roles: cards } };
+}
+
+/**
+ * A person's answer to a form card: `{ text, asked, data }` (what is kept as their message, what the fleet chat is told,
+ * the answer part), or `{ refusal }`. Only the newest card with no message of theirs after it takes an answer
+ * (`askStates`, over the conversation as kept), and only with what `made` offered: the card the console's own tool made
+ * (`{ tool, value }`), never the copy in the conversation, which the fleet chat streamed back.
+ */
+export function judgeAnswer(messages, answer, made = null) {
+  if (answer === null || typeof answer !== "object" || Array.isArray(answer) || typeof answer.call !== "string" || !ASK_CALL_RE.test(answer.call)) return { refusal: "an answer names the card it answers" };
+  const state = askStates(messages).get(answer.call);
+  if (!state) return { refusal: "that card is not in this conversation" };
+  if (state.state !== "open") return { refusal: "that card was answered or replaced; answer the newest one" };
+  const kept = askNamed(messages, answer.call);
+  if (made === null || typeof made !== "object" || made.tool !== kept?.name) return { refusal: "the console did not make that card" };
+  const view = askNamed([{ id: "made", role: "assistant", parts: [{ type: "dynamic-tool", toolName: made.tool, toolCallId: answer.call, state: "output-available", input: {}, output: made.value }] }], answer.call);
+  if (view?.ask) {
+    const keys = Array.isArray(answer.keys) ? answer.keys : [];
+    const offered = view.ask.choices.map((c) => c.key);
+    if (keys.length < 1 || keys.length > (view.ask.multi ? offered.length : 1) || keys.some((k) => !offered.includes(k)) || new Set(keys).size !== keys.length) return { refusal: view.ask.multi ? "pick one or more of the card's answers" : "pick one of the card's answers" };
+    const picked = view.ask.choices.filter((c) => keys.includes(c.key));
+    const labels = picked.map((c) => c.label).join(", ");
+    return { text: labels, asked: `Answer to "${view.ask.question}": ${labels} (${picked.map((c) => c.key).join(", ")})`, data: { call: answer.call, text: labels } };
+  }
+  if (view?.askRoles) {
+    const roles = answer.roles !== null && typeof answer.roles === "object" && !Array.isArray(answer.roles) ? answer.roles : null;
+    const asked = view.askRoles.roles;
+    if (roles === null || Object.keys(roles).length !== asked.length || asked.some((r) => !Object.hasOwn(roles, r.role) || !r.options.includes(roles[r.role]))) return { refusal: "choose one of the card's models for each of its roles" };
+    const line = asked.map((r) => `${r.role} ${roles[r.role]}`).join(", ");
+    return { text: line, asked: `Answer to "${CHAT_ASK_ROLES_QUESTION}": ${line}`, data: { call: answer.call, text: line, roles: Object.fromEntries(asked.map((r) => [r.role, roles[r.role]])) } };
+  }
+  return { refusal: "that card is not in this conversation" };
+}
 
 /**
  * Issue #1193: the starters as the fleet chat reads them: no README, the parts in a line each. Release text, never
@@ -206,6 +322,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
   const convsKey = (person) => `${CHAT_CONVS_PREFIX}${person}`;
   const metaKey = (person, conv) => `${CHAT_META_PREFIX}${person}:${conv}`;
   const msgsKey = (person, conv) => `${CHAT_MSGS_PREFIX}${person}:${conv}`;
+  const askKey = (person, conv, call) => `${CHAT_ASK_PREFIX}${person}:${conv}:${call}`;
   const waitingKey = (person) => `${CHAT_WAITING_PREFIX}${person}`;
   const touch = async (person, conv) => {
     const t = now();
@@ -264,11 +381,16 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       };
     },
     /** A person's message: `{ turn, conv }`, or `{ refusal, status, state? }` with the words the page shows. */
-    async startTurn({ person, conv = null, text, about = null }) {
+    async startTurn({ person, conv = null, text, about = null, answer = null }) {
       if (!PERSON_RE.test(person ?? "")) return { refusal: "the signed-in name is not one a conversation can be kept under", status: 400 };
-      if (typeof text !== "string" || text.trim() === "") return { refusal: "write a message first", status: 400 };
-      if (text.length > CHAT_TEXT_MAX) return { refusal: `a message is at most ${CHAT_TEXT_MAX / 1024} KiB`, status: 413 };
-      if (holdsTokenShape(text)) return { refusal: CHAT_HELD_KEY, status: 400, state: "held" };
+      // Issue #1235: an answer to a form card is the card's own words, judged against the conversation below, never text.
+      if (answer !== null) {
+        if (conv === null) return { refusal: "an answer belongs to a card in one of your conversations", status: 400 };
+      } else {
+        if (typeof text !== "string" || text.trim() === "") return { refusal: "write a message first", status: 400 };
+        if (text.length > CHAT_TEXT_MAX) return { refusal: `a message is at most ${CHAT_TEXT_MAX / 1024} KiB`, status: 413 };
+        if (holdsTokenShape(text)) return { refusal: CHAT_HELD_KEY, status: 400, state: "held" };
+      }
       const chat = await fleetChat();
       if (!chat.running) return { refusal: chat.sentence ?? "the fleet chat is not running", status: 503, state: chat.state ?? "stopped" };
       let id = conv;
@@ -278,14 +400,23 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
         id = newId("c");
         await redis.hset(metaKey(person, id), "title", text.trim().slice(0, 80), "createdAt", String(now()));
       }
+      let answered = null;
+      if (answer !== null) {
+        const call = typeof answer?.call === "string" && ASK_CALL_RE.test(answer.call) ? answer.call : null;
+        const made = call === null ? null : readJson((await redis.get(askKey(person, id, call))) ?? "");
+        answered = judgeAnswer(((await redis.lrange(msgsKey(person, id), 0, -1)) ?? []).map(readJson).filter(Boolean), answer, made);
+        if (answered.refusal) return { refusal: answered.refusal, status: 409 };
+      }
+      const said = answered ? answered.text : text;
       // The page the dock sent it from (`{ title, path }`, the person's to remove): said first to the fleet chat, kept beside
       // the message as its own part, and never in the title or the text the person typed.
       const page = aboutOf(about);
       if (page === false) return { refusal: "the page a message is about is its title and its address on this console", status: 400 };
-      const asked = page ? `About this page: ${page.title} (${page.path})\n\n${text}` : text;
+      const told = answered ? answered.asked : text;
+      const asked = page ? `About this page: ${page.title} (${page.path})\n\n${told}` : told;
       const turn = newId("t");
       await redis.set(`${CHAT_TURN_PREFIX}${turn}`, JSON.stringify({ person, conv: id, at: now() }), "PX", CHAT_TURN_TTL_MS);
-      await push(person, id, { id: `u${turn}`, role: "user", parts: [{ type: "text", text }, ...(page ? [{ type: "data-about", data: page }] : [])] });
+      await push(person, id, { id: `u${turn}`, role: "user", parts: [{ type: "text", text: said }, ...(answered ? [{ type: "data-console-answer", data: answered.data }] : []), ...(page ? [{ type: "data-about", data: page }] : [])] });
       await touch(person, id);
       await redis.xadd(CHAT_IN_KEY, "MAXLEN", "~", "1000", "*", "t", "turn", "turn", turn, "conv", id, "person", person, "text", asked);
       return { turn, conv: id };
@@ -377,6 +508,19 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
       if (refused) return { ok: false, error: `${spec.name}: ${refused}` };
       const { person, conv } = row;
       const meta = (await redis.hgetall(metaKey(person, conv))) ?? {};
+      // Issue #1235: a form card asks and changes nothing; its value is the card the page draws.
+      if (spec.kind === "ask") {
+        let out;
+        try {
+          out = await spec.ask(input ?? {}, deps);
+        } catch (error) {
+          return { ok: false, error: `the card could not be made: ${String(error?.message ?? error).slice(0, 300)}` };
+        }
+        if (!out?.value) return { ok: false, error: `${spec.name}: ${out?.refusal ?? "refused"}` };
+        if (typeof call !== "string" || !ASK_CALL_RE.test(call)) return { ok: false, error: `${spec.name}: a card's call id is letters, digits and _ . : | -, at most 256` };
+        await redis.set(askKey(person, conv, call), JSON.stringify({ tool: spec.name, value: out.value }), "PX", CHAT_KEEP_MS);
+        return { ok: true, value: out.value };
+      }
       if (spec.kind === "read") {
         let value;
         try {
