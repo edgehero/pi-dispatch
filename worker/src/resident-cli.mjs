@@ -37,7 +37,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { formatMicros } from "./money.mjs";
 import { makeResidentAudit, currentResidentSegment, residentLogPath } from "./resident-records.mjs";
 import { readResidentLease } from "./resident-lease.mjs";
-import { RESIDENT_EGRESS_UNREAD_TEXT, askResidentRestart, clearResidentPaused, readResidentPause, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
+import { RESIDENT_EGRESS_UNREAD_TEXT, askResidentRestart, residentPauseWords, clearResidentPaused, readResidentPause, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** The deployment keys this command reads beside the Valkey URL. */
@@ -230,7 +230,7 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 
 		if (verb === "pause") {
 			if (stored) {
-				write(`${name} is already stopped by a stored pause (${stored.kind}, by ${stored.by} at ${stored.at}); nothing was changed\n`);
+				write(`${name} is already stopped by a stored pause (${residentPauseWords(stored)} at ${stored.at}); nothing was changed\n`);
 				return 0;
 			}
 			// Set-if-absent (issue #1153): a pause stored since the read above (its worker's crash loop or exit 2) is kept, never
@@ -261,7 +261,7 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 		if (verb === "restart") {
 			// A stored pause stops a resident until a person resumes it, and a restart never clears one: its worker would drop
 			// the ask, so it is refused here, where the person can be told what does start it.
-			if (stored) return fail(`${name} is stopped by a stored pause (${stored.kind}, by ${stored.by} at ${stored.at}), so a restart would start nothing: pi-dispatch resident resume ${name} starts it; nothing was changed`);
+			if (stored) return fail(`${name} is stopped by a stored pause (${residentPauseWords(stored)} at ${stored.at}), so a restart would start nothing: pi-dispatch resident resume ${name} starts it; nothing was changed`);
 			const waiting = await readResidentRestart(redis, name);
 			if (waiting.unreadable) return fail(`Valkey at ${urlShown(url)} did not answer (${waiting.unreadable}), so nothing was changed`);
 			if (waiting.row) {
@@ -300,7 +300,7 @@ export async function runResident(args, { env = process.env, cwd = process.cwd()
 			write(`${name} has no stored pause; nothing was changed${block.residents[name] ? "" : ` (and it is not in ${block.path})`}\n`);
 			return 0;
 		}
-		write(`${name} is stopped by a stored pause: ${stored.kind}, by ${stored.by} at ${stored.at}.\nResume admits it again from the current configuration in ${block.path}: its next container starts with the entry as the file says now${block.residents[name] ? "" : " (it is not in the file, so nothing will start)"}, and it may spend again.\n`);
+		write(`${name} is stopped by a stored pause: ${residentPauseWords(stored)} at ${stored.at}.\nResume admits it again from the current configuration in ${block.path}: its next container starts with the entry as the file says now${block.residents[name] ? "" : " (it is not in the file, so nothing will start)"}, and it may spend again.\n`);
 		if (!parsed.values.yes) {
 			if (!isTTY) return fail("resume starts a resident that may spend: confirm at a terminal, or pass --yes", 2);
 			const answer = await (ask ?? defaultAsk)(`Resume ${name}? [y/N] `);

@@ -30,7 +30,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_STATUS_STALE_MS, residentEntryDigest } from "@edgehero/pi-dispatch/resident-view";
-import { killSwitchOver, residentNameRefusal, residentPauseKindWords } from "../residents-view.mjs";
+import { killSwitchOver, residentNameRefusal, residentPauseWords } from "../residents-view.mjs";
 import { utcText } from "./panels/common.mjs";
 
 /** A preview whose read of the pause hash Valkey did not answer: nothing is written at a preview, so nothing was changed. */
@@ -71,6 +71,19 @@ function entryOf(ctx, name) {
 function byOf(ctx) {
   const name = typeof ctx.session?.name === "string" ? ctx.session.name : "";
   return name !== "" && name.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : "console";
+}
+
+/**
+ * Issue #1234: how a sentence names a pause's people. The ones that named `by` before still do; whom the fleet chat acted
+ * for is left out on the tool path, where the sentence reaches a model. The sentences that named only the kind (a write
+ * refused for a pause stored since the preview, the kill switch's) keep naming no one.
+ */
+const wordsFor = (ctx) => ({ forName: ctx?.surface !== "tool" });
+
+/** Issue #1234: whom the fleet chat acted for (the tool path's `forPerson`), as a pause row's `for` takes it, or null. */
+function forOf(ctx) {
+  const name = typeof ctx.forPerson === "string" ? ctx.forPerson : "";
+  return name !== "" && name.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : null;
 }
 
 /**
@@ -141,7 +154,7 @@ export const RESIDENT_ACTIONS = [
       if (found.refusal) return found;
       const stored = await ctx.a.residents.stored(name);
       if (stored.unreadable) return { refusal: RESIDENT_PAUSE_UNREAD, status: 503, state: "valkey" };
-      if (stored.row) return { unchanged: `${name} is already paused: ${residentPauseKindWords(stored.row.kind)}, by ${stored.row.by} at ${utcText(Date.parse(stored.row.at))}; nothing was changed` };
+      if (stored.row) return { unchanged: `${name} is already paused: ${residentPauseWords(stored.row, wordsFor(ctx))} at ${utcText(Date.parse(stored.row.at))}; nothing was changed` };
       return {
         target: name,
         payload: { name },
@@ -157,11 +170,13 @@ export const RESIDENT_ACTIONS = [
       const { name } = entry.payload;
       // Set-if-absent: a pause stored since the preview (a crash loop, another person's), even one written after this
       // write's own read, is never written over with this one; the refusal names its kind.
-      const out = await ctx.a.residents.pause({ name, by: byOf(ctx) });
+      // Issue #1234: a pause the fleet chat makes on its own keeps whom it acted for, its audit row's `for`.
+      const forWhom = forOf(ctx);
+      const out = await ctx.a.residents.pause({ name, by: byOf(ctx), ...(forWhom !== null ? { for: forWhom } : {}) });
       if (out?.ok) return { ok: true };
       if (out?.exists) {
         const stored = await ctx.a.residents.stored(name);
-        return { invalid: `${name} is already paused${stored.row ? `: ${residentPauseKindWords(stored.row.kind)}, stored since the preview` : ", by a pause stored since the preview"}; nothing was changed` };
+        return { invalid: `${name} is already paused${stored.row ? `: ${residentPauseWords(stored.row, { names: false })}, stored since the preview` : ", by a pause stored since the preview"}; nothing was changed` };
       }
       // The pause was sent and not answered within its bound: it may or may not be stored.
       return { invalid: `Valkey did not answer the pause (${codeOf(out?.unreadable)}), so ${name} may or may not be paused: look at Residents before trying again`, partial: true };
@@ -189,7 +204,7 @@ export const RESIDENT_ACTIONS = [
       if (kill.unknown) return { refusal: RESIDENT_KILL_SWITCH_UNREAD, status: 503, state: "valkey" };
       if (kill.held.length > 0) {
         const queues = kill.held.join(" and ");
-        return { refusal: `${name} is held by the fleet's kill switch (${queues} ${kill.held.length === 1 ? "is" : "are"} paused)${stored.row ? `, beside a pause of its own (${residentPauseKindWords(stored.row.kind)})` : ", not by a pause of its own"}: resuming it here would start nothing. Resume ${kill.held.length === 1 ? "that queue" : "those queues"} from Fleet${stored.row ? ", then resume it here" : ""}; nothing was changed` };
+        return { refusal: `${name} is held by the fleet's kill switch (${queues} ${kill.held.length === 1 ? "is" : "are"} paused)${stored.row ? `, beside a pause of its own (${residentPauseWords(stored.row, { names: false })})` : ", not by a pause of its own"}: resuming it here would start nothing. Resume ${kill.held.length === 1 ? "that queue" : "those queues"} from Fleet${stored.row ? ", then resume it here" : ""}; nothing was changed` };
       }
       if (!stored.row) return { unchanged: `${name} has no stored pause; nothing was changed` };
       const row = stored.row;
@@ -205,7 +220,7 @@ export const RESIDENT_ACTIONS = [
         summary: [
           `Resume resident ${name}, from its entry as the triggers file reads now`,
           // The pause's time as the console writes one (date, minute, the zone named), never the stored ISO.
-          `It is stopped by a stored pause: ${residentPauseKindWords(row.kind)}, by ${row.by} at ${utcText(Date.parse(row.at))}`,
+          `It is stopped by a stored pause: ${residentPauseWords(row, wordsFor(ctx))} at ${utcText(Date.parse(row.at))}`,
           `Admits ${name} from its entry in the triggers file as it reads now (entry ${residentEntryDigest(entry).slice(0, 12)}), so an entry narrowed while it was stopped comes back narrow; its restarts count from 0`,
           how,
           `Clears only ${name}'s pause, and only if it is still the one shown here; the fleet's queues and the other residents are unchanged`,
@@ -237,7 +252,7 @@ export const RESIDENT_ACTIONS = [
       const stored = await ctx.a.residents.stored(name);
       if (stored.unreadable) return { refusal: RESIDENT_PAUSE_UNREAD, status: 503, state: "valkey" };
       // A stored pause stops it until a person resumes it, and its worker drops a restart over one: Resume is what starts it.
-      if (stored.row) return { refusal: `${name} is stopped by a stored pause (${residentPauseKindWords(stored.row.kind)}, by ${stored.row.by} at ${utcText(Date.parse(stored.row.at))}), so a restart would start nothing: Resume starts it; nothing was changed` };
+      if (stored.row) return { refusal: `${name} is stopped by a stored pause (${residentPauseWords(stored.row, wordsFor(ctx))} at ${utcText(Date.parse(stored.row.at))}), so a restart would start nothing: Resume starts it; nothing was changed` };
       const kill = await killSwitchRead(ctx, entry.worker);
       if (kill.unknown) return { refusal: RESIDENT_KILL_SWITCH_UNREAD, status: 503, state: "valkey" };
       if (kill.held.length > 0) {
