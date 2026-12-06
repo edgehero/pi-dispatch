@@ -526,6 +526,23 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
+### Unreleased: a request says how urgent it is, what it blocks, what each choice does and what the agent recommends (#1238)
+
+`request_approval` and `await_human_input` take six optional fields: a priority, what the request blocks, named choices
+with what each does (now on approvals too), a recommendation, details and links ([questions](questions.md#a-request-that-explains-itself),
+[approval gates](approval-gates.md#a-request-that-explains-itself)). An approval's named choice is answered with
+`/choose <key>` on the forge, or with its button on Parked and the run page, and approves nothing. Release the job image,
+the worker and the console together. The receiver has no change.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job environment | New `PI_REQUEST_FIELDS`, the job's forge as `{ kind, base, repo }`, beside `PI_QUESTION_CHOICE` wherever a job can ask. A runner of an earlier image ignores it and offers the tools as they were; a worker of an earlier release never writes it, so its runner sends none of the fields. |
+| Session folder | A parked approval of a runner offered the fields writes `approval.json` beside its session file (0600), its digest on the signed exit line as `approvalDigest`. `question.json` may carry the ask's `request` and grows to 256 KiB at most; it stays at version 1. Neither is promoted into the session store. |
+| Valkey keys | `run:question:q:<id>` may hold a private `request`, and `run:approval:request:<id>` a private `summary`, `request` and, in its decision, `choice`. No record version changes: a worker or console of an earlier release keeps these fields as they are and shows the request as before, without them. |
+| Run records | A parked run whose request carried fields gains `request`: its priority and how many blocks, choices, details and links it kept. A reader of an earlier release skips it. |
+| Mixed versions | A console of an earlier release draws an approval without its choice buttons; `/choose <key>` on the forge still answers it. A worker of an earlier release reads `/choose <key>` on an approval as an ordinary question, its words as sent, with no authority either way. |
+| Triggers file, files | Nothing changes. Nothing to move. |
+
 ### Unreleased: a resident's page asks up to 50 questions (#1166)
 
 A resident whose entry says `"pages": {"questions": true}` may put up to 50 `question` blocks on its `page.json`, where

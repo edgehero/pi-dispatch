@@ -55,6 +55,35 @@ or `az` return for one. A pull request review is not a comment: a skill that ask
 `questionCommentId` out. In fresh mode nothing reads it; in resume mode an answer rule reads the comment it names
 ([answer-rules.md](answer-rules.md)), and a park without one is passed to it as source unavailable.
 
+## A request that explains itself
+
+Since issue #1238 `await_human_input` also takes six optional fields, the same `request_approval` takes
+([approval gates](approval-gates.md#a-request-that-explains-itself)). The question itself (`question`) should explain the
+request on its own; the fields say how urgent it is, what it blocks, what each choice does and which answer the agent
+recommends:
+
+| Field | What the agent writes | Bounds |
+|---|---|---|
+| `priority` | How urgent it is | `blocking`, `high`, `normal` or `low`; `normal` when left out |
+| `blocks` | What the request holds up, each with one line why | up to 4; `ref` an issue, a pull or merge request, or a CI run on this forge (`#123`, `owner/repo#123`, `!12` on GitLab and Azure, or its address on the forge), at most 300 characters; `why` one line, at most 140 |
+| `choices` | Each choice's `effect`: what happens if it is chosen | `effect` one line, at most 140 (and on an approval, up to 2 named choices of their own, below) |
+| `recommendation` | The answer it would take: `choice`, how `sure` it is, `why`, and what would `change` its mind | `choice` one of the request's answers; `sure` is `sure`, `likely` or `unsure`; `why` at most 280; `change` at most 200 |
+| `details` | Longer explanations, each a `title` and a plain text `body` | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `links` | Sources, each a `label` and a `url` | up to 8; label at most 60; https, or http only on a self hosted forge's own address, with no user or password in it |
+
+A question's `recommendation` names one of its choices (`options: "choice"`), `approve` or `decline`
+(`options: "approve-decline"`); a free-text question has no choice to name. A call that breaks any bound is refused
+whole, with one sentence per broken bound, for example `blocks[1].ref is not an item on this forge.` and `links[0] is
+not https.`, and nothing waits: the run can call again. A wrong JSON type is refused first, as for every tool of the
+job.
+
+The fields are offered only where the worker writes `PI_REQUEST_FIELDS`, the job's forge, which a worker of this release
+does for every job that can ask; a job of an older worker, or on an older image, is offered the tool as it was and
+parks as before. The worker judges the fields again against the job's forge, cleans every text of the job's secrets as
+it cleans the question, holds back a link or a ref the cleaning changed, and keeps them in the question's record
+beside the private copy of the question. The run record gains only the priority and how many blocks, choices, details
+and links the request kept. The Parked page and the run page draw them in a later release (#1239).
+
 ## Asking again, and the caps
 
 One question exists per item, flow and key. A review that asks on every push updates the same question: a new

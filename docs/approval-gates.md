@@ -62,9 +62,57 @@ reply or a resume waiting on that file is deferred (`newer-release`) and an expi
 Decision metadata alone crosses the container environment. Accepted human text is read from the existing read-only event input, including on OpenShell, whose exec arguments may be logged.
 
 Public records contain request/action and decision identifiers, hashed decider IDs and time. Summaries, questions and
-human reasons stay in the private transcript/answer data and never become run-record metadata.
+human reasons stay in the private transcript/answer data and never become run-record metadata. Since issue #1238 the
+request also keeps a private copy of its summary and its fields, cleaned of the job's secrets (below); the run record
+gains only the priority and four counts.
 
 If terminal request cleanup cannot reach Valkey, the worker logs `approval_terminal_finish_failed`. Restore Valkey and retry the existing failed job before removing it; a new reply cannot take over another job's claim.
+
+## A request that explains itself
+
+Since issue #1238 `request_approval` takes six optional fields beside `action` and `summary`, the same
+`await_human_input` takes ([questions](questions.md#a-request-that-explains-itself)). Write the summary so it explains
+the request on its own: an operator reads it as the request's "In short".
+
+| Field | What the agent writes | Bounds |
+|---|---|---|
+| `priority` | How urgent it is | `blocking`, `high`, `normal` or `low`; `normal` when left out |
+| `blocks` | What the request holds up, each with one line why | up to 4; `ref` an issue, a pull or merge request, or a CI run on this forge (`#123`, `owner/repo#123`, `!12` on GitLab and Azure, or its address on the forge), at most 300 characters; `why` one line, at most 140 |
+| `choices` | Each choice's `effect`: what happens if it is chosen | `effect` one line, at most 140 (and on an approval, up to 2 named choices of their own, below) |
+| `recommendation` | The answer it would take: `choice`, how `sure` it is, `why`, and what would `change` its mind | `choice` one of the request's answers; `sure` is `sure`, `likely` or `unsure`; `why` at most 280; `change` at most 200 |
+| `details` | Longer explanations, each a `title` and a plain text `body` | up to 6; title one line, at most 60; body at most 2,000, line breaks allowed |
+| `links` | Sources, each a `label` and a `url` | up to 8; label at most 60; https, or http only on a self hosted forge's own address, with no user or password in it |
+
+On an approval, `choices` are up to 2 named choices beside Approve and Decline, each `{ key, label, effect }`: a key
+of lower case letters, digits and dashes (24 at most, never `approve` or `decline`), a label of one line (40 at most)
+and, optionally, what happens if it is chosen. The recommendation names `approve`, `decline` or one of these keys.
+
+```json
+request_approval({
+  "action": "budget-raise",
+  "summary": "Raise this run's cap from $2.00 to $6.00 to finish the browser tests.",
+  "priority": "high",
+  "blocks": [{ "ref": "acme/web#415", "why": "The fix is half done: 2 commits on pi/issue-415." }],
+  "choices": [{ "key": "ship-what-works", "label": "Ship what works", "effect": "Opens the pull request with the 2 commits and files checkout on its own." }],
+  "recommendation": { "choice": "approve", "sure": "likely", "why": "The suite stopped at 3 of 4 browser jobs when the cap ran out.", "change": "If checkout is flaky, ship what works and file the flake." },
+  "details": [{ "title": "What ran out", "body": "The unit suite passed in 4 minutes." }],
+  "links": [{ "label": "Failing browser job", "url": "https://ci.acme.dev/runs/8812/jobs/4" }]
+})
+```
+
+A named choice is answered with `/choose <key>` on the forge, the command alone (after the comment phrase on a pull
+request), or with its button on the Parked page and the run page, which an operator alone sees, each choice's effect
+under them. It resumes the run with the decision `question` and the words `Chosen: <key> (<label>)`, as any question
+does: it approves nothing, and a `budget-raise` answered with a choice keeps the trigger's own cap. A key the request
+does not offer is an ordinary question, its words as sent. The fixed comment at the park names `/choose` only when the
+request offers choices.
+
+A call that breaks any bound is refused whole, with one sentence per broken bound, and nothing parks; the run can call
+again. The fields are offered only where the worker writes `PI_REQUEST_FIELDS`; an older worker's job, or an older
+image, gets the tool as it was. At the park the runner writes `approval.json` beside its session file, and only its
+digest rides the signed exit line; the worker reads the file behind that digest, judges the fields again against the
+job's forge, cleans every text of the job's secrets, holds back a link the cleaning changed, and keeps the summary and
+the fields with the request.
 
 ## A trigger that changes
 

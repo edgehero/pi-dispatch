@@ -1798,6 +1798,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-06 (#1238), clause (l)**: an approval's named choices, their labels and their effects (model text,
+  scrubbed with the job's secret redactor) reach an operator's page load alone, read for the approval forms Parked and
+  the run page draw, and are drawn escaped; a viewer, a read-only console, `/api/state` and every agent read carry none.
+  The rest of a request's fields are stored for #1239 and drawn nowhere yet: the run record and the public shapes carry
+  their counts at most.
+
 - **AMENDED 2026-11-29 (#917), clause (l)**: the Parked page shows no question text for a question a skill asked either:
   its cue's fixed words alone. The private copy the skill handed the worker (scrubbed with the job's secret redactor) is
   shown only on the run page, to an operator, escaped, and is read into an operator's page load alone; `/api/state` and
@@ -4495,6 +4501,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `.github/scripts/console-width-check.mjs --require`.
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
+
+- **AMENDED 2026-12-06 (#1238), an approval's named choice.** `parked-answer` takes `choice` for a parked approval as it
+  does for a choice question: one of the keys the approval's request offers, read from its private state at preview
+  (`approvalChoicesOf`), else `approval-choice-invalid`; alone, never beside a decision or text. Its answer job's comment
+  is `/choose <key>`, and its preview says the choice resumes the run and approves nothing: no permission, and the
+  trigger's own cap reserved, never the raised one. Parked and the run page draw one button per choice beside Approve and
+  Decline for an operator, each choice's effect listed under them.
 
 - **AMENDED 2026-12-05 (#1228), the merge stop.** `merge-gate-stop` (policy unattended, tool `dispatch_merge_stop`:
   stopping only prevents harm) and `merge-gate-resume` (a person's alone), no fields, neither paid nor destructive. A stop
@@ -8015,6 +8028,20 @@ run that resumed the asking run's own transcript, an operator's withdraw, expiry
 trigger change) decides whether the console shows the park as waiting. A later run on the item no longer answers a park
 whose record names a question; a legacy park (no question id) keeps the later-run rule.
 
+**Extension (#1238, AMENDED 2026-12-06):** a request that explains itself. Where its worker writes `PI_REQUEST_FIELDS`
+(the job's forge as `{ kind, base, repo }`, beside `PI_QUESTION_CHOICE`), `await_human_input` and `request_approval`
+take six optional fields (`INT-REQUEST-FIELDS-CONTRACT`): `priority` (blocking, high, normal or low; normal when left
+out), `blocks` (up to 4 items on this forge, an issue, a pull or merge request or a CI run, each with one line why),
+`choices` (each choice's `effect`, and on an approval up to 2 named choices beside Approve and Decline), a
+`recommendation` (which answer, how sure, why, what would change its mind), `details` (up to 6 plain text sections) and
+`links` (up to 8, https, or http on a self hosted forge's own address). The runner judges a call in the tool, not in its
+schema: a call that breaks any bound is refused whole, one sentence per broken bound, nothing waits, and the run can
+call again. The worker reads the fields only behind the signed digest of the file they ride in (`question.json`'s ask,
+or `approval.json`), judges them again against the job's own forge, scrubs every text with the job's secret redactor,
+holds back a link or ref the redactor changed (counted), and keeps them in the request's private state; the run record
+gains only the priority and four counts. A runner without the flag sends none and parks as before; an older worker
+never writes the flag, so its runner offers the tools as they were.
+
 - **Statement**: A forge trigger may set `run.awaitInput: true` beside `run.resume: true`. Its jobs are then offered
   one tool, `await_human_input`, with which the agent, after posting a question on the issue or pull request itself,
   ends the run to wait for a person's answer. Such a run shall end as a **completed** run with the reason
@@ -10513,6 +10540,16 @@ instead of drifting.
   call ends its container with exit 0 and `awaiting-approval`; a completed session is promoted before a durable
   request is published. No container stays alive while a human decides. The summary is model output, kept in the
   private transcript and posted by the agent on the forge, never in runner exit metadata or run records.
+- **A request that explains itself (AMENDED 2026-12-06, issue #1238)**: under `PI_REQUEST_FIELDS` the tool also takes
+  the request fields (`REQ-AWAIT-INPUT`'s #1238 extension, `INT-REQUEST-FIELDS-CONTRACT`), and at a completed
+  `awaiting-approval` exit the runner writes `approval.json` (the action, the call, the summary and the fields) whose
+  digest rides the signed line. The worker keeps a scrubbed PRIVATE copy of the summary and the fields in the request's
+  state (`INT-APPROVAL-STATE-CONTRACT`), for the person who decides; the summary still never enters the exit metadata or
+  the run record. A named choice (at most 2, never `approve` or `decline`) is answered on the forge by `/choose <key>`
+  alone, or by its button for an operator: it is a `question` decision whose words are `Chosen: <key> (<label>)`, so it
+  resumes the run with that choice and grants nothing (no permission, no raise), as any question does; a key the request
+  does not offer stays an ordinary question with the words as sent. Approve and Decline keep the host's authority, and
+  the park's fixed comment names `/choose` only for a request that offers choices. `PI_APPROVAL_DECISION` is unchanged.
 - **Declarations**: `run.resume: true` is required and gates arm `awaitInput` internally. Commands, cron, replicas,
   recovery and fork jobs are unsupported. `run.awaitInput: false` beside gates is refused. At most 32 distinct action
   tokens, each at most 80 characters, match the shared gate grammar. `budget-raise` requires a base `maxCostUsd` and
@@ -11231,6 +11268,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1238) | **`REQ-AWAIT-INPUT` AMENDED**, NEW "Extension (#1238)" paragraph: the six request fields under `PI_REQUEST_FIELDS`, judged in the tool (one refusal naming every broken bound, the run calls again), read behind a signed digest, judged again against the job's forge, scrubbed with held-back counts, kept privately; the run record gains the priority and four counts; an older runner parks as before. **`REQ-APPROVAL-GATES` AMENDED**, a dated bullet after the statement, "A request that explains itself": `approval.json` and its signed digest, the private scrubbed summary and fields, named choices answered by `/choose <key>` or a button as a `question` decision with no authority, the park comment naming `/choose` only where choices are offered. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): an approval's choices reach an operator's load alone, escaped. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `parked-answer` takes an approval's named choice, sent as `/choose <key>`, reserving no raise. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question's options, answers and record states are as #1165 left them; its effects ride the new `request` field), `REQ-PARKED-ANSWERER` (the answerer reads none of the fields), `CONST-ISSUE-TEXT-IS-DATA` (the fields are model text, scrubbed and private), `CONST-MERGE-NEVER-AUTOMATIC` (a choice grants nothing; merge and approve stay refused gate declarations), `CONST-BUDGET-BEFORE-TOKENS` (a choice reserves the trigger's own cap). **Code evidence**: worker/src/request-contract.mjs -> requestFieldProblems, forgeRefKind, pickRequestFields, requestWireProblems, parseApprovalFile, requestCounts; image/runner/src/request-approval.mjs -> createRequestApproval, writeApprovalFile; image/runner/src/await-input.mjs -> createAwaitInput, parametersFor; image/runner/src/config.mjs -> parseRequestFields; worker/src/request-fields.mjs -> requestForgeOf, scrubRequest, readApprovalHandoff; worker/src/approval-policy.mjs -> approvalReply; worker/src/approval-state.mjs -> approvalChoicesOf; worker/src/processor.mjs -> runJobInner; worker/src/run-history.mjs -> requestRecordOf, parseExitApprovalDigest; admin/src/job-actions.mjs -> planParkedAnswer; admin/src/console/kit.mjs -> approvalForms. |
 | 2026-12-05 (#1231, Azure DevOps) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on an Azure DevOps cron trigger in shadow mode; merge mode, and label and issue grants, refused at load until a live lab (#1253). |
 | 2026-12-05 (#1231, GitLab) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on a GitLab trigger in shadow mode, checked by the same conditions; merge mode on GitLab is refused when the file loads until a live lab (#1250). Azure DevOps stays refused. |
 | 2026-12-05 (#1231, Forgejo) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on a Forgejo trigger, in shadow and merge mode, checked by the same conditions; Forgejo's merge identity is `FORGEJO_MERGE_TOKEN`, a second account that is an admin of the repository, which also reads the rule protecting a branch and an issue author's permission (Forgejo answers both to an admin only), so a Forgejo label or issue grant needs it in shadow mode too. GitLab and Azure DevOps stay refused. |
