@@ -330,3 +330,9 @@ test("a page drawn by the server carries the fleet chat for an operator where on
   const op2 = await plain.login(OP);
   assert.doesNotMatch((await plain.send("GET", "/chat", { cookie: op2 })).text, /top__chat/, "none declared: no button");
 });
+
+test("a turn OpenAI refused for a model the ChatGPT sign-in does not offer has its own words; an unknown reason keeps the general ones (#1252)", async () => {
+  const { CHAT_FAIL_REASONS } = await import("../../image/runner/src/fleet-chat.mjs");
+  assert.match(CHAT_FAIL_WORDS["model-not-offered"], /^The fleet chat's model is not one its ChatGPT sign-in offers\. Change its entry on Residents/);
+  for (const reason of CHAT_FAIL_REASONS) assert.equal(typeof CHAT_FAIL_WORDS[reason], "string", `${reason} has words`);
+});
