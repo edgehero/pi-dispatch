@@ -63,7 +63,7 @@ const MATCHED_KEYS = Object.freeze(["index", "type", "action", "label", "phrase"
  * of event, and whether it finished clean. Null for a run no grant could cover.
  */
 /** The forges a grant's gate covers (issue #1231): each has an adapter in merge-gate-forges.mjs and a merging file. */
-export const MERGE_GATE_FORGES = Object.freeze(["github", "forgejo"]);
+export const MERGE_GATE_FORGES = Object.freeze(["github", "forgejo", "gitlab"]);
 
 export function gateSubjectOf(job, record) {
 	const data = job?.data;
@@ -270,12 +270,12 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 				}
 			}
 			const required = readiness.requiredChecks;
-			const checks = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required });
+			const checks = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required, pullRequest: pr.number });
 			let state = checks.state;
 			// Merge mode counts every check reported on the head, required or not: a failing scan the branch does not
 			// require still stops a merge, and one still running is waited for.
 			if (grant.mode === "merge" && required !== null && state !== "failed" && state !== "unreadable") {
-				const every = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required: null });
+				const every = await f.read.checksStateOf({ request, repo: subject.repo, sha: head, required: null, pullRequest: pr.number });
 				if (every.state === "failed" || every.state === "unreadable") state = every.state;
 				else if (every.state === "pending" && state === "passed") state = "pending";
 			}

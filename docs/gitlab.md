@@ -307,6 +307,12 @@ edit, a label change, a description tweak and a push all arrive as `update`, and
 there is no positive-selector requirement to narrow it, so `replicas: 2` on `action: ["update"]` multiplies
 every edit rather than every push. See [`docs/replicas.md`](replicas.md) for the budget arithmetic.
 
+## A merge grant, in shadow mode
+
+A [merge grant](merge-grant.md) works on a GitLab cron, label or issue trigger in shadow mode (issue #1231): the worker
+records whether it would merge each run's merge request, and a person merges. Merge mode on GitLab is refused when the
+file loads until it has been checked against a live GitLab (#1250). See [merge-grant.md, On GitLab](merge-grant.md#on-gitlab).
+
 ## What is not supported
 
 - **Group-level webhooks.** Untested, and nothing refuses one: verification reads only the delivery's

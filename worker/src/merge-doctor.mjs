@@ -54,7 +54,7 @@ export function mergeGrantChecks({ env, grants, fileExists, modeOf = () => null 
 			if (Number.isSafeInteger(mode) && (mode & 0o077) !== 0) checks.push({ ok: false, warn: true, label: `merge identity key ${identity.privateKeyPath} is readable by other local users (mode ${(mode & 0o777).toString(8)}): it approves and merges wherever that App is installed`, fix: `chmod 600 ${identity.privateKeyPath}` });
 		}
 	}
-	const merging = grants.filter((g) => g.mode === "merge" && g.kind !== "forgejo");
+	const merging = grants.filter((g) => g.mode === "merge" && (g.kind ?? "github") === "github");
 	for (const g of merging) {
 		if (refused === null && identity === null) checks.push({ ok: false, label: `${g.label}: its merge grant is in merge mode, and no merge identity is set up -- every run is left merge-identity-missing`, fix });
 		else if ((env.GITHUB_AUTH_SOURCE ?? "gh") !== "app") checks.push({ ok: false, label: `${g.label}: its merge grant is in merge mode, and the jobs do not run as a GitHub App (GITHUB_AUTH_SOURCE is not app) -- every run is left merge-identity-missing`, fix: "set GITHUB_AUTH_SOURCE=app (`pi-dispatch setup github`), so a pull request is the jobs' App's and the merge identity's approval is another identity's" });
@@ -162,7 +162,7 @@ export async function mergeGrantNetworkChecks({ env, grants, repositories = [], 
 	let identity = null;
 	try { identity = loadMergeIdentity(env, fileExists); } catch { return []; }
 	if (identity === null) return [];
-	const merging = new Set(grants.filter((g) => g.mode === "merge" && g.kind !== "forgejo" && typeof g.repo === "string").map((g) => g.repo));
+	const merging = new Set(grants.filter((g) => g.mode === "merge" && (g.kind ?? "github") === "github" && typeof g.repo === "string").map((g) => g.repo));
 	// A merge-mode grant's repository first, then the others the file names, each once.
 	const all = [...merging, ...repositories.filter((r) => !merging.has(r))].filter((r, i, list) => typeof r === "string" && list.indexOf(r) === i);
 	if (all.length === 0) return [];

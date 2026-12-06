@@ -940,9 +940,10 @@ passing, on the record — issue #80.)
 - **Traces to**: `REQ-JOB-STATUS-COMMENTS`, `REQ-TRIGGER-MERGE-POLICY`, `DES-TRIGGER-MERGE-POLICY`, `REQ-DELEGATED-MERGE`,
   `DES-DELEGATED-MERGE`
 - **Acceptance**: No harness code path outside the delegated merge gate's one file per forge,
-  `worker/src/merge-gate-github.mjs` and `worker/src/merge-gate-forgejo.mjs`, calls a merge or approval API; the `no
-  automatic merge` scan exempts those files by their paths and nothing else, and only `worker/src/start.mjs` imports
-  them. No job holds a merge identity: its key or token is a worker-only secret, refused as
+  `worker/src/merge-gate-github.mjs`, `worker/src/merge-gate-forgejo.mjs` and `worker/src/merge-gate-gitlab.mjs`, calls a
+  merge or approval API; the `no automatic merge` scan exempts those files by their paths and nothing else, and only
+  `worker/src/start.mjs` imports them. GitLab's is built and unreachable: its grants are refused merge mode at load
+  until a live lab (#1250). No job holds a merge identity: its key or token is a worker-only secret, refused as
   a forwarded variable, a trigger's secret and a resident's environment. Given a trigger with no grant, a job's pull
   request is never merged by the harness; given a grant, a change touching one file off its paths or on the floor is
   left for a person, with the reason on its record. Otherwise no harness code path calls a merge API: not GitHub's `PUT /pulls/{n}/merge`, GitLab's
@@ -1866,6 +1867,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, GitLab) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its Acceptance: a third exempt file, `worker/src/merge-gate-gitlab.mjs`, built and unreachable while GitLab grants are refused merge mode at load (#1250). |
 | 2026-12-05 (#1231, Forgejo) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a Forgejo trigger may hold a grant too, with Forgejo's host-only merge identity (`FORGEJO_MERGE_TOKEN`); its Acceptance names one exempt file per forge, `worker/src/merge-gate-forgejo.mjs` beside GitHub's. **`CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked**: Forgejo's merge token is the worker's, never a container's. |
 | 2026-12-05 (#789) | **UNCHANGED, checked** for workflow dispatchers: `CONST-ISOLATION-CONTAINER-PER-JOB` (each step is its own fresh container; the host, not a container, waits between steps), `CONST-BUDGET-BEFORE-TOKENS` (a step's cap is held against its workflow's bound before every reserve, and an unproven step keeps its whole cap spent), `CONST-ISSUE-TEXT-IS-DATA` (events and checkpoints are fenced below the task as data, and an event reaches a step only as its bounded projection), `CONST-RETRY-INFRA-ONLY` (a step runs one attempt and a lost one is never replayed). |
 | 2026-12-05 (#1193, the desk) | **`CONST-PI-VERSION-PINNED` AMENDED**: pi-durable and chord pinned with pi; pi-images left to pi-durable's own pin. **Code evidence**: image/runner/package.json; package.json overrides; .github/scripts/pi-pin-check.mjs -> PI_OWN_VERSIONED; .github/scripts/pi-bump.mjs -> PI_PIN_SITES, lockedPiNames. |

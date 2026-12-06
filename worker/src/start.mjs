@@ -61,7 +61,7 @@ import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
 import { makeGitLabAuth } from "./gitlab-auth.mjs";
-import { makeGitLabHost } from "./gitlab-host.mjs";
+import { gitlabRemoteUrl, makeGitLabHost } from "./gitlab-host.mjs";
 import { makeForgejoAuth } from "./forgejo-auth.mjs";
 import { makeForgejoHost } from "./forgejo-host.mjs";
 import { makeAzureAuth } from "./azure-auth.mjs";
@@ -158,9 +158,11 @@ import * as mergeGateReads from "./merge-gate-reads.mjs";
 import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gate-forgejo.mjs";
 import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
+import { mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
+import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
 import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
-import { forgejoGateAdapter, githubGateAdapter } from "./merge-gate-forges.mjs";
+import { forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -2485,7 +2487,7 @@ export async function startWorker(
 			if (!auth) throw new InfraRetry(`${kind} auth is unavailable for the merge review`, { reason: "container-never-started" });
 			return kind === "github" ? auth.mintToken({ kind, repo, permissions: { contents: "read", metadata: "read" } }) : auth.mintToken({ kind, repo });
 		},
-		remoteUrlFor: (repo, kind = "github") => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : `https://github.com/${repo}.git`),
+		remoteUrlFor: (repo, kind = "github") => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : `https://github.com/${repo}.git`),
 		now, log,
 	});
 	mergeGate = makeMergeGate({
@@ -2547,6 +2549,21 @@ export async function startWorker(
 					},
 					merge: mergeGrantedForgejoPullRequest,
 					remoteUrl: (repo) => forgejoRemoteUrl(config.forgejo.apiUrl, repo),
+				}),
+			}),
+			// GitLab's (issue #1231), shadow mode until its lab (#1250): the jobs' token for every read. The merging file is
+			// handed in, and no grant reaches it while the loader refuses merge mode on GitLab.
+			...(config.gitlab && {
+				gitlab: gitlabGateAdapter({
+					reads: async (repo) => {
+						const auth = await ensureAuth("gitlab");
+						if (!auth) throw new InfraRetry("gitlab auth is unavailable for the merge gate");
+						const token = await auth.mintToken({ kind: "gitlab", repo });
+						return { request: makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token }), token };
+					},
+					selfId: () => forges.gitlab?.auth?.selfId ?? null,
+					merge: mergeGrantedGitLabMergeRequest,
+					remoteUrl: (repo) => gitlabRemoteUrl(config.gitlab.apiUrl, repo),
 				}),
 			}),
 		},

@@ -15,9 +15,12 @@
  *
  * GitHub is the first adapter, today's code: its reads (merge-gate-reads.mjs), its readiness (rulesets, and a classic
  * rule read with the merge identity), and `mergeGrantedPullRequest` handed in by start.mjs. Forgejo is the second
- * (merge-gate-forgejo-reads.mjs, and `mergeGrantedForgejoPullRequest` handed in by start.mjs).
+ * (merge-gate-forgejo-reads.mjs, and `mergeGrantedForgejoPullRequest` handed in by start.mjs). GitLab is the third, in
+ * shadow mode until its lab (#1250): merge-gate-gitlab-reads.mjs, and `mergeGrantedGitLabMergeRequest`, built and handed
+ * in by start.mjs, which no grant reaches while the loader refuses merge mode there.
  */
 import * as forgejoReads from "./merge-gate-forgejo-reads.mjs";
+import * as gitlabReads from "./merge-gate-gitlab-reads.mjs";
 import * as githubReads from "./merge-gate-reads.mjs";
 import { strictestRequirements } from "./merge-gate-reads.mjs";
 
@@ -76,6 +79,37 @@ export function forgejoGateAdapter({ reads, read = forgejoReads, admin = async (
 		async readiness({ request, access, repo, branch }) {
 			const requirements = await read.branchRequirementsOf({ request, admin: access?.request ?? (await adminRequestOf(repo)), repo, branch });
 			return { word: forgejoBranchWord(requirements), requiredChecks: requirements?.checks ?? null };
+		},
+	});
+}
+
+/**
+ * GitLab's readiness word. GitLab Free has no required approvals, so a branch is ready when only the merge identity can
+ * land a change there and pipelines must succeed: protected, with no merge or push entry the jobs' account meets, and
+ * the project's `only_allow_merge_if_pipeline_succeeds`.
+ */
+export function gitlabBranchWord(requirements) {
+	if (requirements === null || requirements === undefined) return "unknown";
+	if (requirements.jobsCanLand === true) return "jobs-can-merge";
+	if (requirements.jobsCanLand !== false || requirements.pipelines === null || requirements.pipelines === undefined) return "unknown";
+	if (requirements.pipelines !== true) return "no-checks";
+	return "ready";
+}
+
+/**
+ * GitLab's adapter. `selfId()` is the jobs' account, which readiness checks against the branch's rules. GitLab names
+ * no required checks, so readiness gives none and every pipeline of the head counts. `remoteUrl(repo)` is the tokenless
+ * clone URL the host's git reads the change set from. No merge identity is wired until the lab (#1250).
+ */
+export function gitlabGateAdapter({ reads, read = gitlabReads, merge = async () => ({ merged: false, reason: "unknown" }), selfId = () => null, remoteUrl }) {
+	const forgeRead = Object.freeze({
+		...read,
+		readChangeSet: (args) => read.readChangeSet({ ...args, remoteUrl: remoteUrl(args.repo) }),
+	});
+	return Object.freeze({
+		kind: "gitlab", reads, read: forgeRead, mergeAccess: async () => null, merge, selfId,
+		async readiness({ request, repo, branch }) {
+			return { word: gitlabBranchWord(await read.branchRequirementsOf({ request, repo, branch, selfId: selfId() })), requiredChecks: null };
 		},
 	});
 }
