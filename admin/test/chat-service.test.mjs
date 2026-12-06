@@ -44,7 +44,7 @@ const person = () => {
 };
 const RUNNING = async () => ({ running: true, state: "running", name: "fleet-chat" });
 
-async function service({ fleetChat = RUNNING, reads = {}, execute = async () => ({ applied: true }), readOnly = false, lifecycleFeed = null, extra = {} } = {}) {
+async function service({ fleetChat = RUNNING, reads = {}, execute = async () => ({ applied: true }), readOnly = false, lifecycleFeed = null, extra = {}, now = null } = {}) {
   const r = await client();
   const executed = [];
   const deps = {
@@ -58,7 +58,7 @@ async function service({ fleetChat = RUNNING, reads = {}, execute = async () => 
     ...(lifecycleFeed ? { lifecycleFeed } : {}),
     ...extra,
   };
-  const chat = makeChatService({ redis: r, fleetChat, deps, skill: () => "# operate", execute: async (...args) => (executed.push(args), execute(...args)) });
+  const chat = makeChatService({ redis: r, fleetChat, deps, skill: () => "# operate", execute: async (...args) => (executed.push(args), execute(...args)), ...(now !== null && { now }) });
   return { chat, executed, r };
 }
 
@@ -246,7 +246,10 @@ test("the fleet chat's state for the console: none declared, paused, quiet, the 
 
 test("past the newest fifty conversations, the oldest go with their keys; an ended turn takes no tool call; the console's own lifecycle feed is used for a write (#1191)", { skip }, async () => {
   const feed = { tag: "console feed" };
-  const { chat, r, executed } = await service({ lifecycleFeed: feed });
+  // A clock that always moves: fifty-one conversations started in one millisecond would tie in the sorted set, which
+  // then orders them by their random ids, so which one is the oldest would be chance.
+  let tick = Date.now();
+  const { chat, r, executed } = await service({ lifecycleFeed: feed, now: () => (tick += 1) });
   const who = person();
   const first = await chat.startTurn({ person: who, text: "the first" });
   turns.push(first.turn);
