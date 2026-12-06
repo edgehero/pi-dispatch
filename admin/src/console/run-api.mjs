@@ -31,7 +31,7 @@ import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { SESSION_NOT_SAVED } from "@edgehero/pi-dispatch/record-reason";
-import { modelRolesTelemetryOf, approvalRecordOf, questionRecordOf, recordedEgressProxy, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, questionRecordOf, recordedEgressProxy, recordedMainCredential, recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { chatModeOf, pendingFactsOf, runStateOf } from "@edgehero/pi-dispatch/chat-mode";
 import { repoOfTarget } from "../costs.mjs";
@@ -152,6 +152,8 @@ function safeRunFields(id, record) {
     model: str(r.model, RUN_MODEL_RE),
     ...(typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? { modelRole: r.modelRole } : {}),
     ...(modelRolesTelemetryOf(r.modelRoles) ? { modelRoles: modelRolesTelemetryOf(r.modelRoles) } : {}),
+    // Issue #1233: which candidate each role took, rebuilt.
+    ...(roleChoiceOf(r.roleChoice) ? { roleChoice: roleChoiceOf(r.roleChoice) } : {}),
     ...(MODEL_WHY.includes(r.modelWhy) ? { modelWhy: r.modelWhy } : {}),
     ...(providerFailureOf(r.providerFailure) ? { providerFailure: providerFailureOf(r.providerFailure) } : {}),
     // Issue #998: where the main model's credential came from, the worker's closed word and, for a declared key, its
