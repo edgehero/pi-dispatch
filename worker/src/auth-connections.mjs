@@ -1,6 +1,7 @@
 /** Explicit subscription bindings. A configured connection owns its provider, including on failure. */
 import { randomUUID, createHash } from "node:crypto";
 import { authError, createAuthStore, validateAuthCredential } from "./auth-store.mjs";
+import { SUBSCRIPTION_MODEL_NOT_OFFERED, subscriptionModelOffered } from "./subscription-catalog.mjs";
 import { createDefaultAuthAdapters } from "./community-auth-adapters.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
 
@@ -56,6 +57,9 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			await validate(row);
 			if (requested.api && requested.api !== (provider === "openai" ? "openai-responses" : "anthropic-messages")) throw authError("auth-capability-unsupported");
 			if (requested.baseUrl && requested.baseUrl.replace(/\/$/, "") !== (provider === "openai" ? "https://api.openai.com/v1" : "https://api.anthropic.com")) throw authError("auth-endpoint-unsupported");
+			// Issue #1252: a model the connection's own catalog does not list (a ChatGPT sign-in reaches only its Codex
+			// catalog) fails at its first call whatever the sign-in or the quota says, so it is refused here, before both.
+			if (typeof requested.model === "string" && subscriptionModelOffered(row.adapter, requested.model) === false) throw authError(SUBSCRIPTION_MODEL_NOT_OFFERED);
 			const judge = async (saved) => {
 				if (!matching(row, saved) || !saved.credential || saved.state !== "connected") throw authError(saved?.state === "refresh-uncertain" ? "auth-refresh-uncertain" : "auth-reauth-required");
 				const publicRow = safe(row, saved, true);
