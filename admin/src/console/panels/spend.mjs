@@ -177,9 +177,16 @@ function link(v, path, over = {}) {
       p.set(k, String(value));
   return `${path}?${p}`;
 }
-export function spendTabs(v) {
+/**
+ * Spend's tab row: its five views, each keeping the window and project it can take, and since issue #1259 Models (#1257
+ * moved it here from the More menu), which takes neither.
+ */
+export function spendTabsRow(v) {
   const icons = ["spend", "pie", "slot", "runs", "flows"];
-  return html`<nav class="tabs sp-tabs spend-tabs" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], index) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[index], { size: "sm" })}${label}</a>`)}</nav>${note(`Spend window: ${spendWindowLabel(v.query?.range ?? "30d")}. ${v.page === "insights-flows" ? "Map window: the last 30 days of run records. " : ""}Series are bounded by log retention and the 92-day scan cap.`)}${v.role !== "operator" && v.query?.paths === "full" ? note("Full local paths are shown to operators only; folder labels show folder names.") : null}`;
+  return html`<nav class="tabs sp-tabs spend-tabs" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], index) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[index], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${v.page === "models" ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
+}
+export function spendTabs(v) {
+  return html`${spendTabsRow(v)}${note(`Spend window: ${spendWindowLabel(v.query?.range ?? "30d")}. ${v.page === "insights-flows" ? "Map window: the last 30 days of run records. " : ""}Series are bounded by log retention and the 92-day scan cap.`)}${v.role !== "operator" && v.query?.paths === "full" ? note("Full local paths are shown to operators only; folder labels show folder names.") : null}`;
 }
 
 export function spendControls(v) {
@@ -761,7 +768,7 @@ const splitChanges = (v) => changesOffered(v) && allocation(v)?.kind !== "unreac
 const ENVELOPE_WORDS = Object.freeze({
   absent: Object.freeze({ title: "The envelope file does not exist", body: "The envelope file does not exist. Check PI_ENVELOPE_FILE." }),
   unreadable: Object.freeze({ title: "The envelope file could not be read", body: "The envelope file could not be read. Check PI_ENVELOPE_FILE and who may read it." }),
-  refused: Object.freeze({ title: "The envelope does not load", body: "The envelope does not load. Check its fields in Configuration." }),
+  refused: Object.freeze({ title: "The envelope does not load", body: "The envelope does not load. Check its fields in Settings." }),
 });
 export const SPLIT_UNREAD_TEXT =
   "The budget split could not be read: the queue is not answering. Whether a split is in force is not known.";
@@ -1698,7 +1705,7 @@ export function flowsMap(v) {
     return card(
       "Flows",
       html`${raw(bannersHtml(sc.norm))}${note(
-        "Configuration says where the triggers file should be. Nothing is drawn until it loads.",
+        "Settings says where the triggers file should be. Nothing is drawn until it loads.",
       )}`,
     );
   const toggles = ui.seg(

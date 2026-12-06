@@ -58,13 +58,13 @@ test("the script posts the code and next, and lands only where both the server a
   assert.deepEqual(run.replaced, ["/run?id=gh-1"]);
 
   // Issue #1259: a page whose path carries its subject lands too, with or without a query.
-  for (const to of ["/automation/triggers/3", "/automation/residents/triage?question=" + "a".repeat(64), "/automation/starters/dev-team", "/projects/billing/settings"]) {
+  for (const to of ["/automation/triggers/3", "/automation/residents/triage?question=" + "a".repeat(64), "/automation/starters/dev-team", "/projects/billing/settings", "/projects/billing", "/projects/billing/runs"]) {
     const r = await signIn(`#${code}&next=${encodeURIComponent(to)}`, { ok: true, next: to });
     assert.deepEqual(r.replaced, [to], to);
   }
 
   // Whatever the server answered, a destination off this console's pages is the overview.
-  for (const evil of ["//evil.example", "https://evil.example/", "/\\evil.example", "/login", "/nope", "/runs#x", "/automation/residents/a/b", "/projects/billing", 7, null]) {
+  for (const evil of ["//evil.example", "https://evil.example/", "/\\evil.example", "/login", "/nope", "/runs#x", "/automation/residents/a/b", "/projects/billing/nope", 7, null]) {
     const r = await signIn(`#${code}&next=/runs`, { ok: true, next: evil });
     assert.deepEqual(r.replaced, ["/"], JSON.stringify(evil));
   }

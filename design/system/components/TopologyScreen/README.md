@@ -14,7 +14,7 @@ The Flows map shows which trigger starts which flow, what chains to what, and wh
 - **Selecting a chip** fills it, outlines its flow and dims the rest. The side card shows the chip's details: schedule, flow, folder, runs and the last outcome, next fire, spend, whether it can chain, what it chains to, and loops in the skill.
 - **Moving around.** Map or List view, zoom buttons, drag to pan. Tab reaches every chip and Enter selects it; Escape clears.
 - **Not on the map** counts what is missing from it: unattributed runs, refused chain requests and labels moved into tooltips. When the triggers file is missing or invalid, a red banner says so and nothing is drawn.
-- The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map, Models) is shared by the Spend views and Models; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, `/models`) and on a phone the row scrolls inside itself.
+- The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map, Models) is shared by the Spend views and Models; the current one is filled. They are server-rendered links (`/spend`, `/spend/budget-split`, `/spend/capacity`, `/spend/breakdown`, `/spend/flows`, `/spend/models`) and on a phone the row scrolls inside itself.
 
 **Viewers** see the same map; full local paths are an operator opt-in.
 

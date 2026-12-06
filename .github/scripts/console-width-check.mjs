@@ -193,7 +193,7 @@ export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761,
  * breakpoint and both adjacent pixels are included; the worker test holds the sweep to `page-css.mjs` `TOP_BAR`.
  */
 export const SHELL_WIDTHS = Object.freeze([...new Set([
-	320, 375, 761, 800, 940, 1024, 1180, 1280, 1440, 1600,
+	320, 375, 761, 800, 940, 1024, 1059, 1060, 1180, 1280, 1440, 1600,
 	...[TOP_BAR.phoneMax, TOP_BAR.navBreakMax, TOP_BAR.oneRowMin, TOP_BAR.oneRowReadOnlyMin]
 		.flatMap((width) => [width - 1, width, width + 1]),
 ])].sort((a, b) => a - b));
@@ -1251,8 +1251,9 @@ export function noScriptVerdict({ width, measured, more, emulation, themeHidden 
 	if (measured.clientWidth !== width) notes.push(`the layout viewport is ${measured.clientWidth} px, not ${width}`);
 	const w = widthVerdict(measured, width);
 	if (!w.ok) failures.push(...widthLines(w));
-	if (more === null) failures.push("the page has no More menu to open without its script");
-	else failures.push(...moreVerdict(shellMetrics({ more }).more).problems);
+	// Issue #1259: the bar has no More menu (every page is a section's tab), so most bars have nothing to open; one that
+	// still draws one is held to its rule.
+	if (more !== null) failures.push(...moreVerdict(shellMetrics({ more }).more).problems);
 	return { failures, notes };
 }
 

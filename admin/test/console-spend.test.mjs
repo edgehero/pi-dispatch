@@ -253,7 +253,7 @@ test("the budget split says the envelope file's state in the word of its case, o
   const WORDS = {
     absent: ["The envelope file does not exist", "The envelope file does not exist. Check PI_ENVELOPE_FILE."],
     unreadable: ["The envelope file could not be read", "The envelope file could not be read. Check PI_ENVELOPE_FILE and who may read it."],
-    refused: ["The envelope does not load", "The envelope does not load. Check its fields in Configuration."],
+    refused: ["The envelope does not load", "The envelope does not load. Check its fields in Settings."],
   };
   for (const [envelopeCase, [title, body]] of Object.entries(WORDS)) {
     const v = view({ data: { insights: { graph, allocation: { problem: "the envelope file: a reader's own words", envelopeCase } } } });

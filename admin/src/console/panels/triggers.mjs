@@ -16,6 +16,7 @@ import { html as escapedHtml } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { timeHtml, ageText, plural, shownPath, runLink, unreadAfter, unreadCauseOf, unreadLead, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { automationTabs } from "./section-tabs.mjs";
 const html = (strings, ...values) =>
   escapedHtml(
     strings.map((s) => s.replace(/[ \t]*\n[ \t]*/g, "\n")),
@@ -89,23 +90,8 @@ export function triggersDescription(v) {
     ? "What starts a job, in plain words. Rules from the triggers file."
     : `What starts a job, in plain words. Rules in ${v.data?.configLocations?.triggers ?? "the triggers file"}.`;
 }
-export function triggersNavigation(v) {
-  const counts = modelOf(v)?.counts;
-  return html`<nav class="tabs tr-tabs" aria-label="Triggers views">
-    <a
-      href="${hrefOf("triggers")}"
-      aria-current="${v.page === "trigger-check" ? "false" : "page"}"
-      >${ui.icon("runs", { size: "sm" })}Rules
-      <span class="count">${counts?.all ?? "?"}</span></a
-    ><a href="${ui.pageHref(v.pages, "watch") ?? hrefOf("watch")}"
-      >${ui.icon("eye", { size: "sm" })}Watch
-      <span class="count">${counts?.watch ?? "?"}</span></a
-    ><a href="${ui.pageHref(v.pages, "dispatchers") ?? hrefOf("dispatchers")}"
-      >${ui.icon("flows", { size: "sm" })}Dispatchers
-      <span class="count">shadow</span></a
-    >
-  </nav>`;
-}
+/** Issue #1259: Triggers is a tab of Automation (#1257), so its row is Automation's, Triggers current (`section-tabs.mjs`). */
+export const triggersNavigation = (v) => automationTabs(v);
 export function triggersViewer(v) {
   return v.role === "viewer"
     ? html`<p class="collapsed tr-viewer">

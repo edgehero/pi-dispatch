@@ -1,0 +1,36 @@
+/**
+ * The console's eight sections (issue #1257, decided 6 Dec; built in #1259): the bar, in its order, and each section's
+ * tabs. Each section answers one question, and every page is in exactly one (`PAGES[name].section`), so "where is it?"
+ * has one answer: what waits for a person is in Parked, what starts work on its own is in Automation, what a project
+ * works toward is in Projects.
+ *
+ * A LEAF, imported by the shell (the bar) and by the panels that draw a section's tab row (`panels/section-tabs.mjs`).
+ * A section's `page` is the page its pill opens; a tab is `[page, label, role?]`, the role `operator` on a tab whose page
+ * is an operator's (Sandboxes, the audit log), so a viewer's row leaves it out; `section-tabs.test` holds the mark to
+ * `PAGES[page].auth`. The fleet chat is a button on
+ * every page, never a section, and the sign-in and error pages are in none.
+ *
+ * Tabs the designs draw that are not built yet are left out here, not drawn dead: Parked's With the council and Settled
+ * (#1240, #1241), Runs' Kept pages, Projects' Timeline and a project's Roadmap (#1254) and Council (#1242). Each joins its
+ * row with the page that holds it.
+ */
+
+/** The bar: `{ id, label, icon, page, tabs }`, in its order. */
+export const SECTIONS = Object.freeze([
+  Object.freeze({ id: "home", label: "Home", icon: "home", page: "overview", tabs: Object.freeze([]) }),
+  Object.freeze({ id: "parked", label: "Parked", icon: "parked", page: "parked", tabs: Object.freeze([]) }),
+  Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["sandboxes", "Sandboxes", "operator"], ["zero-touch", "Zero touch"]]) }),
+  Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([]) }),
+  Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["triggers", "Triggers"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Residents"], ["starters", "Starters"]]) }),
+  Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Hosts"], ["fleet#p-venues", "Venues"]]) }),
+  Object.freeze({ id: "spend", label: "Spend", icon: "spend", page: "insights", tabs: Object.freeze([["insights", "Spend"], ["insights-budget-split", "Budget split"], ["insights-capacity", "Capacity"], ["insights-breakdown", "Breakdown"], ["insights-flows", "Flows map"], ["models", "Models"]]) }),
+  Object.freeze({ id: "settings", label: "Settings", icon: "config", page: "config", tabs: Object.freeze([["secrets", "Secrets"], ["connections", "Connections"], ["devices", "Access"], ["audit", "Audit log", "operator"], ["updates", "Updates"]]) }),
+]);
+
+/** A project's own tabs, on each of its pages: its Overview, its runs, and its settings (today's project page). */
+export const PROJECT_TABS = Object.freeze([["project-home", "Overview"], ["project-runs", "Runs"], ["project", "Settings"]]);
+
+/** The section `id` names, or null. */
+export function sectionOf(id) {
+  return SECTIONS.find((s) => s.id === id) ?? null;
+}

@@ -83,7 +83,8 @@ test("the static pages say what their card says: who is signed in only where a s
     const html = pages[shot].html;
     assert.ok(html.includes('<nav class="pillnav" aria-label="Console screens">') && html.includes('id="logout"'), `${shot}: the navigation and sign-out`);
     assert.ok(!html.includes('aria-current="page"'), `${shot}: no screen marked current`);
-    assert.equal(html.includes('href="/settings/audit"'), shot.endsWith(".operator"), `${shot}: the audit link is the operator's`);
+    // Issue #1259: no More menu, so the bar holds no audit link for either role; the audit log is a tab of Settings.
+    assert.ok(!html.includes('href="/settings/audit"') && html.includes('href="/settings"'), `${shot}: Settings in the bar, the audit log a tab of it`);
   }
   assert.ok(pages["error-404.operator"].html.includes(">Go to Runs</a>") && pages["error-404.operator"].html.includes(">Go to Overview</a>"), "404: Runs and Overview");
   // The 400 says the parser's own refusal, which names the parameter and never its value, and leads back to the page.
@@ -230,7 +231,8 @@ test("the run-id 404: where the console looked, the runs search holding the aske
     assert.ok(page.includes(`<title>pi-dispatch console: Run not found</title>`) && page.includes("<h1>Run not found</h1>"));
     // It counts as Runs in the navigation, as the run page it stands in for does.
     assert.deepEqual([...page.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], `${role}: Runs current`);
-    assert.equal(page.includes('href="/settings/audit"'), role === "operator", `${role}: the role's own navigation`);
+    // Issue #1259: the bar is the eight sections for every role; the audit log is a tab of Settings, not in the bar.
+    assert.ok(page.includes('href="/settings"') && !page.includes('href="/settings/audit"'), `${role}: the eight sections, no More`);
   }
   // Only an id the runs search takes is shown, as it is; any other (markup, a quote, a control byte, past 200
   // characters, a space at an end) leaves the field empty rather than cut or cleaned into one it takes. Every id the

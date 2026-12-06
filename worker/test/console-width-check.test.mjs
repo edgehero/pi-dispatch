@@ -732,7 +732,8 @@ test("the run without page scripts: More opened by a real click, placed under it
 	const placedByScript = { ...more, snap: at.snap.map((s, i) => (i === at.roles.menu ? { ...s, rect: box(844, 1024, 118, 170) } : s)) };
 	assert.deepEqual(noScriptVerdict({ ...off, more: placedByScript }).failures, ["the open More menu's right edge is 276.0 px right of its button's (it opens under its button, right edges aligned)"], "a list the script would have moved, left where the bar's own box puts it");
 	assert.deepEqual(noScriptVerdict({ ...off, more: { ...more, opened: false } }).failures, ["a click on More did not open its menu"]);
-	assert.deepEqual(noScriptVerdict({ ...off, more: null }).failures, ["the page has no More menu to open without its script"]);
+	// Issue #1259: no More menu to open is a bar without one, as every bar is since the console's eight sections.
+	assert.deepEqual(noScriptVerdict({ ...off, more: null }).failures, []);
 	assert.deepEqual(noScriptVerdict({ ...off, emulation: PHONE }).failures, emulationProblems(PHONE, false), "a desktop's window");
 	// The proof the run was made with scripts off (the same run with scripts on passed before): the
 	// script reveals the theme button on load, so a button still hidden is a page whose script never ran.
@@ -922,7 +923,7 @@ test("the shell sweep signs in as an operator, a viewer, a read-only console and
 	assert.deepEqual(contexts.map((c) => [c.id, c.session.role, c.readOnly, c.longest]), [["operator", "operator", false, false], ["viewer", "viewer", false, false], ["read-only", "operator", true, false], ["longest-name", "operator", true, true]], "the longest name is the one whose name must be cut off");
 	assert.equal(contexts[3].session.name, longest);
 	for (const c of contexts) assert.ok(TOKEN_NAME_RE.test(c.session.name), `${c.id} signs in with a name a token can have`);
-	assert.deepEqual([...SHELL_WIDTHS], [320, 375, 759, 760, 761, 800, 940, 1024, 1058, 1059, 1060, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760, 1761], "the narrowest phone, the usual one, the desktop widths the reviews measured the bar failing at, and the layout's tightest places");
+	assert.deepEqual([...SHELL_WIDTHS], [320, 375, 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760, 1761], "the narrowest phone, the usual one, the desktop widths the reviews measured the bar failing at, and the layout's tightest places");
 	assert.ok(SHELL_WIDTHS.includes(VIEWPORT.width), "the phone is one of them");
 	assert.ok(SHELL_WIDTHS.includes(CONTROL_WIDTH) && CONTROL_WIDTH > PHONE_MAX, "the first control is drawn at a desktop width the sweep loads, where its nine rules apply");
 	assert.ok(SHELL_WIDTHS.includes(PHONE_CONTROL_WIDTH) && PHONE_CONTROL_WIDTH <= VIEWPORT.width, "the phone's control at a phone width the sweep loads, emulated as a phone");
@@ -1544,9 +1545,10 @@ test("the glue: every golden (the sign-in pages' and the panel goldens among the
 	assert.match(run.html, new RegExp(`<b\\b[^>]*>m{32}</b>`), "the top bar names the longest name");
 	assert.match(handed.shellDocs.find((d) => d.id === "shell.operator.overview").html, new RegExp(`id="p-nav-parked" data-panel><span class="count[^<]*(?:<span[^>]*>)?${PARKED_SHOWN}<`), "the Parked pill carries its count");
 	const viewerShell = handed.shellDocs.find((d) => d.id === "shell.viewer.overview").html;
-	assert.match(viewerShell, /details class="more"/, "a viewer's More holds Models");
-	assert.match(viewerShell, /href="\/spend\/models"/, "Models is a viewer read");
-	assert.doesNotMatch(viewerShell, /href="\/settings\/audit"/, "Audit stays operator-only");
+	// Issue #1259: the eight sections for every role, and no More menu; Models and the audit log are tabs of Spend and Settings.
+	assert.doesNotMatch(viewerShell, /details class="more"/, "no More menu");
+	assert.match(viewerShell, /href="\/automation"/, "the eight sections");
+	assert.doesNotMatch(viewerShell, /href="\/settings\/audit"/, "Audit stays out of the bar");
 	assert.deepEqual(handed.liveStates.map((s) => s.word), ["Not live", "Live", "Reconnecting", "Signed out"], "each distinct live word, once");
 	assert.equal(handed.heads.dark.schemeMeta, '<meta name="color-scheme" content="dark">');
 	assert.equal(handed.chrome, "/opt/chrome");

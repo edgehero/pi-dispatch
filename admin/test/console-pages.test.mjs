@@ -171,10 +171,11 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   const overview = first["overview.operator"].html;
   assert.match(overview, /<h1>Overview<\/h1>/);
   assert.match(overview, /<body data-page="overview" data-live="overview" data-query="">/);
-  assert.match(overview, /<a href="\/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"><\/use><\/svg>Overview<\/a>/);
+  assert.match(overview, /<a href="\/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"><\/use><\/svg>Home<\/a>/);
   assert.match(first["overview.viewer"].html, /<nav class="pillnav" aria-label="Console screens">/);
   assert.ok(!first["overview.viewer"].html.includes('href="/settings/audit"'), "a viewer's nav has no audit link");
-  assert.ok(overview.includes('<details class="more">') && overview.includes('href="/settings/audit"'), "an operator's has, under More");
+  // Issue #1259: no More menu; the audit log is a tab of Settings, which the bar holds for every role.
+  assert.ok(!overview.includes('<details class="more">') && !overview.includes('href="/settings/audit"') && overview.includes('href="/settings"'), "an operator's bar has Settings, and no More");
   // Issue #737: the overview in the Pulse markup, its title's headline a panel, and its jobs in line the worker's own
   // (the harness's WAITING_SEEDS, deferred through BullMQ and `makeDeferTo`), read by the real `readWaiting`: each kind
   // of wait counted, each row's sentence the worker's (`DEFER_WHYS`), and each row's one action.
@@ -291,7 +292,7 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
 test("parsePageQuery: each screen takes only its own parameters, bounded and charset-checked, and refuses without echoing", async () => {
   const { PAGES, QUERY_LIMITS, pageQueryString, parsePageQuery } = await import("../src/console/pages.mjs");
   const q = (name, qs) => parsePageQuery(name, new URLSearchParams(qs));
-  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "runs", "sandboxes", "zero-touch", "run", "artifact", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "fleet", "host", "venue", "residents", "resident", "trigger", "triggers", "trigger-check", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter"]);
+  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "runs", "sandboxes", "zero-touch", "run", "artifact", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows", "fleet", "host", "venue", "residents", "resident", "trigger", "triggers", "trigger-check", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "project-home", "project-runs", "automation"]);
   assert.ok(Object.isFrozen(PAGES) && Object.values(PAGES).every(Object.isFrozen));
   assert.equal(PAGES.audit.auth, "operator");
   assert.ok(Object.values(PAGES).filter((p) => p.auth !== "operator").every((p) => p.auth === "viewer"));
@@ -454,14 +455,14 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
       env: { GITLAB_URL: "https://gl.example", GITHUB_TOKEN: "ghp_secret", VALKEY_URL: "redis://x" },
       now: () => 1234,
     };
-    const query = parsePageQuery(name, name === "project" ? "id=billing" : name === "run" ? "id=gh-1" : name === "host" ? "name=build3" : name === "venue" ? "name=local" : name === "resident" ? "name=triage" : name === "trigger" ? "index=0" : name === "artifact" ? "id=gh-1&name=report.html" : name === "starter" ? "name=dev-team" : "").query;
+    const query = parsePageQuery(name, ["project", "project-home", "project-runs"].includes(name) ? "id=billing" : name === "run" ? "id=gh-1" : name === "host" ? "name=build3" : name === "venue" ? "name=local" : name === "resident" ? "name=triage" : name === "trigger" ? "index=0" : name === "artifact" ? "id=gh-1&name=report.html" : name === "starter" ? "name=dev-team" : "").query;
     const data = await loadPageData(name, query, deps, name === "chat" ? { role: "operator", person: "alice" } : {});
     assert.equal(data.now, 1234, `${name}: the clock is read once, into the data`);
     assert.deepEqual(data.env, { GITLAB_URL: "https://gl.example" }, `${name}: only forge host variables are kept`);
     assert.ok(calls.snapshot <= 1, `${name}: snapshot at most once`);
     // Issue #737: a screen that reads no snapshot reads the navigation's Parked count, once; one that does takes it from
     // the snapshot, so no screen reads both.
-    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"] }[name];
+    const expected = name.startsWith("insights") ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], parked: ["snapshot"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], trigger: ["snapshot", "waiting"], triggers: ["snapshot", "waiting"], "trigger-check": ["parkedCount"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], artifact: ["parkedCount"], projects: ["snapshot", "waiting"], "project-home": ["snapshot", "waiting"], "project-runs": ["snapshot", "runsPage", "subscriptions"], automation: ["snapshot"] }[name];
     assert.deepEqual(Object.keys(calls).filter((k) => calls[k] > 0).sort(), [...expected].sort(), `${name} reads ${expected.join(", ")}`);
     assert.ok(calls.parkedCount <= 1, `${name}: the count at most once`);
     assert.equal(data.parkedCount, expected.includes("parkedCount") ? 2 : undefined, `${name}: the count is in the data where it was read`);

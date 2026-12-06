@@ -276,7 +276,7 @@ CSS = RM_CSS + GT_CSS + """
 }
 """
 
-PROPOSED_NOTE = "**Planned:** #1259 builds it. Decided on #1257, 6 Dec."
+PROPOSED_NOTE = "**Built:** #1259 built it. Decided on #1257, 6 Dec."
 
 README = {
 "ConsoleMap": f"""The console today beside the proposed structure (#1257), and every page that moves, with its address.

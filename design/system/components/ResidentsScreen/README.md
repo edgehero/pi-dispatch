@@ -1,4 +1,4 @@
-Residents, a tab of Automation since #1257 (`/fleet/residents` until #1259 moves it). A resident is a long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. The page says what is there in one line, then what needs a look, then each resident as one supervised thing.
+Residents, a tab of Automation since #1257 (`/automation/residents`). A resident is a long-running service an operator reviewed: their own code in one container, which its worker starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. The page says what is there in one line, then what needs a look, then each resident as one supervised thing.
 
 **Built (#1136; calmer since #1167).** The console draws it from the snapshot's `residents` (`INT-CONSOLE-STATE-API`, "Residents and the lifecycle feed"): the names of the triggers file's `residents` block, each joined with what its worker last said in Valkey.
 

@@ -237,7 +237,7 @@ test("/settings with no snapshot: counts and read-only cards from the files, no 
   // No file views at all: every card says it could not be read, and no tab draws a count.
   const data = await loadPageData("config", {}, { now: () => NOW, fleet: { snapshot: async () => { throw new Error("down"); } } });
   const bare = String((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data, theme: null })).html);
-  const nav = bare.slice(bare.indexOf('aria-label="Configuration sections"'), bare.indexOf("config-divider"));
+  const nav = bare.slice(bare.indexOf('aria-label="Settings sections"'), bare.indexOf("config-divider"));
   assert.ok(nav.includes("Triggers") && !/<b>\d+<\/b>/.test(nav), "no count on any tab");
   assert.equal(wordsOf(bare).split("The deployment's Valkey could not be read. Reload to try again.").length - 1, 11);
 });
@@ -334,7 +334,7 @@ test("/settings over a read snapshot: the tab of a file that cannot be read or d
   const nav = async (over) => {
     const snapshot = { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), ...over };
     const page = String((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot }, theme: null })).html);
-    return wordsOf(page.slice(page.indexOf('aria-label="Configuration sections"'), page.indexOf('<span class="config-divider"'))).replace(/^.*?Settings/, "Settings").trim();
+    return wordsOf(page.slice(page.indexOf('aria-label="Settings sections"'), page.indexOf('<span class="config-divider"'))).replace(/^.*?sections">\s*/, "").trim();
   };
   assert.equal(await nav({}), "Settings 2 Triggers 2 Pause windows 1 Scoped limits 1 Projects 1 Files 2 Unset 0 MCP servers 0", "the control: every file read");
   const broken = await nav({ settings: { path: "/srv/deployment/settings.json", invalid: "not JSON" }, triggers: { unreadable: "EACCES" }, pauseWindows: { invalid: "bad zone" }, scopedLimits: { invalid: "newer", newer: true }, projects: { unreadable: true }, overlayMcp: { servers: [], refused: [], unreadable: "EACCES" } });
