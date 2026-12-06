@@ -28,6 +28,8 @@ const BASES = {
 	azure: { ...common, AZURE_TOKEN: "t", AZURE_ORG_URL: "https://dev.azure.com/o", AZURE_WEBHOOK_SECRET: "a", AZURE_WEBHOOK_MODE: "header", AZURE_WEBHOOK_HEADER: "X-A" },
 	app: { ...common, GITHUB_AUTH_SOURCE: "app", GITHUB_APP_ID: "1", GITHUB_APP_INSTALLATION_ID: "2", GITHUB_APP_PRIVATE_KEY_PATH: "/k.pem" },
 	pat: { ...common, GITHUB_AUTH_SOURCE: "pat", GITHUB_PAT: "p" },
+	// Issue #1248: the merge identity, so each MERGE_APP_* key is read by the worker's loader (`loadMergeIdentity`).
+	merge: { ...common, GITHUB_AUTH_SOURCE: "app", GITHUB_APP_ID: "1", GITHUB_APP_INSTALLATION_ID: "2", GITHUB_APP_PRIVATE_KEY_PATH: "/k.pem", MERGE_APP_ID: "5", MERGE_APP_INSTALLATION_ID: "6", MERGE_APP_PRIVATE_KEY_PATH: "/m.pem" },
 };
 
 const outcome = (load, env) => {
