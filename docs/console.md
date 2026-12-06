@@ -904,8 +904,9 @@ opens the page it pointed at.
 | `/settings/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
 | `/settings/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
 | `/projects` | Every project: its members, what of it is parked and what waits in line, each linked to its Overview; across projects, what is parked, what waits and what is parked with no project ([Projects](projects.md)). |
-| `/projects/<id>` | One project's Overview: what of it waits for a person (decided on Parked), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Runs and Settings. |
+| `/projects/<id>` | One project's Overview: what of it waits for a person (decided on Parked), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs and Settings. |
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
+| `/projects/<id>/roadmap` | One project's roadmap (#1254): the lanes Now, Next, Later and Not planned with pins, what waits for a person (a proposal, or requests to apply or keep as is), the goals and settings, and what changed. Viewers see references, lanes and facts; the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |

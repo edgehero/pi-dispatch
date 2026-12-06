@@ -1,0 +1,94 @@
+{
+  "card": "RoadmapPage",
+  "pr": 1254,
+  "words": "0a3e12dee0b07bfb191c02e7523e26bb6c0e6a813ebf1e32e30a8bdcd742d612",
+  "elements": [
+    {
+      "el": "p-roadmap-goals",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapGoals",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ],
+      "shows": "Goals"
+    },
+    {
+      "el": "p-roadmap-lanes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapLanes",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ],
+      "shows": "Lanes"
+    },
+    {
+      "el": "p-roadmap-waiting",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ],
+      "shows": "Waiting for you"
+    },
+    {
+      "el": "p-roadmap-changes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapChanges",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ],
+      "shows": "What changed"
+    },
+    {
+      "el": "p-roadmap-drive",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "drive comes with a later part of #1254, after its shadow record"
+    },
+    {
+      "el": "Waiting for you: roadmap changes the flow may not make alone, as requests on Parked",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-parked-roadmap",
+      "source": "admin/src/console/panels/roadmap.mjs#parkedRoadmap",
+      "golden": [
+        "parked.operator",
+        "parked.viewer"
+      ],
+      "shows": "Decide on its roadmap",
+      "reason": "Parked lists each project whose roadmap waits, linked to its tab, where each request is applied or kept as is; a question record a council can settle comes with #1242"
+    },
+    {
+      "el": "Each item's title from the issue",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "the roadmap's store keeps no issue text, so an item is drawn by its reference; a live title read for operators comes later"
+    },
+    {
+      "el": "pi-dispatch's facts per item: spent so far, what similar runs cost",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "an item's spend and its similar runs join with the timeline, a later part of #1254"
+    },
+    {
+      "el": "Lanes or Timeline switches to the Gantt view",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "the timeline is a later part of #1254"
+    },
+    {
+      "el": "Update now runs the flow at once",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "Update now comes with the cadence, a later part of #1254"
+    }
+  ]
+}

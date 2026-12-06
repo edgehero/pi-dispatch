@@ -2384,7 +2384,7 @@ test("integration: every real page renders through the server, and a real live s
 
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await send({ path, headers: { cookie: op } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 300)}`);
     assert.match(res.text, /<link rel="stylesheet" href="\/static\/console.css">|href="\/static\/console.css"/, `${path} links the stylesheet`);

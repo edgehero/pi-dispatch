@@ -19,6 +19,7 @@ import { makeConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/cons
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
 import { enqueueForgeJob, forgeDeliveryJobId, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { buildRecord, makeRecordWriter, sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
 import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
@@ -353,6 +354,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
+    "roadmap-move": "roadmap-move", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-settings": "roadmap-settings",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -436,6 +438,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
+    "roadmap-move": ["project", "ref", "lane"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"],
+    "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
@@ -447,7 +451,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 87 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 93 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -529,6 +533,16 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
+    // Issue #1254: a person's changes to a roadmap.
+    ["roadmap-move", { payload: { project: "api", change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Move", "Moved github:acme/api#12 to Now"],
+    ["roadmap-move", { payload: { project: "api", change: { ref: "github:acme/api#12", from: null, to: "later" } } }, twice("Move github:acme/api#12 off the roadmap's lanes by hand"), null, "Move", "Moved github:acme/api#12 to Later"],
+    ["roadmap-pin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "roadmap-unpin", body: { project: "api", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now"],
+    ["roadmap-unpin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "roadmap-pin", body: { project: "api", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12"],
+    ["roadmap-apply", { payload: { project: "api", request: null } }, twice("Move items back one by one from the Roadmap tab; the log lists what changed"), null, "Apply the proposal", "Applied the proposal to api's roadmap"],
+    ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Apply the request", "Applied request 2"],
+    ["roadmap-dismiss", { payload: { project: "api", request: null } }, twice("Nothing to put back: the roadmap did not change, and the next update may ask again"), null, "Keep as is", "Dropped the proposal; the roadmap is as it was"],
+    ["roadmap-settings", { plan: { project: "api", before: { mode: "advise", goals: null, nowLimit: 2, movesPerUpdate: 3, hour: null, alone: ["reorder", "next-later", "add-later"] } } }, twice("Set api's roadmap settings back to what they said"), { action: "roadmap-settings", body: { project: "api", mode: "advise", clearGoals: true, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"] } }, "Confirm", "Changed api's roadmap settings"],
+    ["roadmap-settings", { plan: { project: "api", before: null } }, twice("Turn api's roadmap off again"), { action: "roadmap-settings", body: { project: "api", mode: "off" } }, "Confirm", "Changed api's roadmap settings"],
     ["run-enqueue", { reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Start run for up to $2.00", "Queued the local run"],
     ["standing-answer-add", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt standing answer", "Adopted the standing answer"],
     ["answer-draft-drop", {}, twice("Write your own answer on the run page. Dropping a draft never changes the parked question."), null, "Drop draft", "Dropped the draft; the question still waits for you"],
@@ -5897,7 +5911,7 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   }
   assert.equal(asked, 0, "refused before the refusal's record is read");
   // Every other configuration action changes a file alone, and takes it.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 19);
+  assert.equal(CONFIG_FIX_ACTIONS.length, 20);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -6246,6 +6260,125 @@ for (const [name, body, field] of [
     assert.equal(read(target), before);
   });
 }
+
+/** A roadmap service over plain state (roadmap-view.mjs's shape): the store's compare and set, and its proposal edit. */
+function roadmapFake(state) {
+  const by = [];
+  return {
+    by,
+    read: async () => (state.down ? { unreadable: "error" } : structuredClone({ current: state.current, proposal: state.proposal, pins: state.pins, last: null, log: state.log, facts: state.facts })),
+    write: async (_p, { roadmap, expectedId, by: who, row }) => {
+      if (state.down) return { unreadable: "error" };
+      if ((state.current?.id ?? null) !== expectedId) return { outcome: "stale" };
+      state.current = { id: roadmapId(roadmap), roadmap };
+      state.log.unshift({ ...row, writer: { kind: "person", by: who } });
+      by.push(who);
+      return { outcome: "applied", id: state.current.id };
+    },
+    pin: async (_p, ref, lane) => (state.down ? { unreadable: "error" } : ((state.pins[ref] = lane), { ok: true })),
+    unpin: async (_p, ref) => (state.down ? { unreadable: "error" } : (delete state.pins[ref], { ok: true })),
+    editProposal: async (_p, change) => {
+      if (state.down) return { unreadable: "error" };
+      const next = change(state.proposal);
+      if (next === state.proposal) return { outcome: "unchanged" };
+      state.proposal = next ?? null;
+      return { outcome: "applied" };
+    },
+  };
+}
+
+test("issue #1254: a person moves, pins, applies and keeps as is through the real pipeline, each judged against the roadmap as it is, and only a person", async () => {
+  const { paths } = deployment();
+  const ref = (n) => `github:acme/web#${n}`;
+  const roadmap = { version: 1, project: "web", lanes: { now: [ref(1)], next: [ref(2), ref(3)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const state = {
+    current: { id: roadmapId(roadmap), roadmap },
+    proposal: { basis: roadmapId(roadmap), roadmap: null, requests: [{ kind: "into-now", ref: ref(3), from: "next", to: "now", why: "it unblocks the release" }], changes: [], at: "2026-12-06T09:00:00.000Z" },
+    pins: {},
+    log: [],
+    facts: { at: "2026-12-06T09:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read", count: 3 }], items: [1, 2, 3].map((n) => ({ ref: ref(n), kind: "issue", blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) },
+    down: false,
+  };
+  const fake = roadmapFake(state);
+  const c = await start({ paths, a: { roadmap: fake } });
+  const move = { project: "web", ref: ref(2), lane: "now" };
+  assert.equal((await c.act("roadmap-move", move, await c.cookieFor(VIEW_TOKEN))).status, 403, "a viewer cannot move");
+  assert.equal((await c.act("roadmap-move", move, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  const p = await c.act("roadmap-move", move);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(state.current.roadmap.lanes.now.length, 1, "the preview writes nothing");
+  assert.equal(p.json().summary[0], "Move github:acme/web#2 from Next to Now on web's roadmap");
+  assert.doesNotMatch(p.json().html, /->|\u2192/);
+  const moved = await c.both("roadmap-move", move);
+  assert.equal(moved.confirm.status, 200, moved.confirm.text);
+  assert.equal(lastWrite(c).kind, "roadmap-move");
+  assert.deepEqual(state.current.roadmap.lanes.now, [ref(1), ref(2)]);
+  assert.deepEqual(moved.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(2), lane: "next" } });
+  assert.equal(fake.by.at(-1), "alice", "the person as the session names them");
+  // A roadmap that moved between the preview and the confirm is never written over.
+  const before = await c.act("roadmap-move", { project: "web", ref: ref(1), lane: "later" });
+  state.current = { id: "0".repeat(16), roadmap: state.current.roadmap };
+  const stale = await c.confirm("roadmap-move", before.json().ticket);
+  assert.equal(stale.status, 409, stale.text);
+  assert.match(stale.json().error, /the roadmap changed since this preview/);
+  state.current = { id: roadmapId(state.current.roadmap), roadmap: state.current.roadmap };
+  assert.match((await c.act("roadmap-move", { project: "web", ref: "github:acme/web#99", lane: "now" })).json().error, /not an open item of web as last read/);
+  // A pin, and a request about the pinned item refused until it comes off.
+  assert.equal((await c.both("roadmap-pin", { project: "web", ref: ref(3) })).confirm.status, 200);
+  assert.equal(state.pins[ref(3)], "next");
+  assert.match((await c.act("roadmap-apply", { project: "web", request: 1 })).json().error, /is pinned to Next; take its pin off first/);
+  assert.equal((await c.both("roadmap-unpin", { project: "web", ref: ref(3) })).confirm.status, 200);
+  assert.equal(state.pins[ref(3)], undefined);
+  // The request applies, and is then settled.
+  const applied = await c.both("roadmap-apply", { project: "web", request: 1 });
+  assert.equal(applied.confirm.status, 200, applied.confirm.text);
+  assert.equal(lastWrite(c).kind, "roadmap-apply");
+  assert.ok(state.current.roadmap.lanes.now.includes(ref(3)));
+  assert.equal(state.proposal, null, "its one request settled, nothing is left of it");
+  // An advise-mode proposal made on another roadmap is refused; one made on this one is kept as is with Keep as is.
+  state.proposal = { basis: "f".repeat(16), roadmap: { ...roadmap }, changes: [], at: "2026-12-06T10:00:00.000Z" };
+  assert.match((await c.act("roadmap-apply", { project: "web" })).json().error, /the roadmap changed since this proposal was made/);
+  const kept = await c.both("roadmap-dismiss", { project: "web" });
+  assert.equal(kept.confirm.status, 200, kept.confirm.text);
+  assert.equal(lastWrite(c).kind, "roadmap-dismiss");
+  assert.equal(state.proposal, null);
+  assert.equal((await c.act("roadmap-dismiss", { project: "web" })).json().unchanged, true, "nothing waits: nothing to confirm");
+  // The settings are projects.json's: drive is refused, and keep with narrower changes alone is written.
+  assert.match((await c.act("roadmap-settings", { project: "web", mode: "drive" })).json().error, /drive starts runs/);
+  const set = await c.both("roadmap-settings", { project: "web", mode: "keep", goals: "Ship the checkout", aloneSet: "1", "alone-reorder": true });
+  assert.equal(set.confirm.status, 200, set.confirm.text);
+  const file = JSON.parse(readFileSync(paths.projectsFile, "utf8"));
+  assert.equal(file.version, 2, "a roadmap block needs version 2");
+  assert.deepEqual(file.projects[0].roadmap, { mode: "keep", goals: "Ship the checkout", nowLimit: 2, movesPerUpdate: 3, alone: ["reorder"] });
+  // Settled by what it is, never by its number: a dismiss previewed on #2 removes that request after another person
+  // dismissed #1 in between, and an Apply of a request settled since is refused.
+  const req = (n, to) => ({ kind: "next-later", ref: ref(n), from: "next", to });
+  state.current = { id: roadmapId(roadmap), roadmap };
+  state.proposal = { basis: state.current.id, roadmap: null, requests: [req(1, "later"), req(2, "later"), req(3, "later")], changes: [], at: "2026-12-06T11:00:00.000Z" };
+  const second = await c.act("roadmap-dismiss", { project: "web", request: 2 });
+  assert.equal((await c.both("roadmap-dismiss", { project: "web", request: 1 })).confirm.status, 200);
+  assert.equal((await c.confirm("roadmap-dismiss", second.json().ticket)).status, 200);
+  assert.deepEqual(state.proposal.requests.map((r) => r.ref), [ref(3)], "the second request went, the third stayed");
+  const third = await c.act("roadmap-apply", { project: "web", request: 1 });
+  state.proposal = { ...state.proposal, requests: [] };
+  const gone = await c.confirm("roadmap-apply", third.json().ticket);
+  assert.equal(gone.status, 409, gone.text);
+  assert.match(gone.json().error, /settled or replaced since the preview/);
+  // An advise proposal applied whole leaves its proposed goals for the person, as a goals request.
+  state.current = { id: roadmapId(roadmap), roadmap };
+  state.proposal = { basis: state.current.id, roadmap: { ...roadmap, lanes: { ...roadmap.lanes, now: [ref(2)], next: [ref(1), ref(3)] } }, goalsProposal: "Ship the checkout first", changes: [], at: "2026-12-06T12:00:00.000Z" };
+  assert.equal((await c.both("roadmap-apply", { project: "web" })).confirm.status, 200);
+  assert.deepEqual(state.proposal.requests, [{ kind: "goals", text: "Ship the checkout first" }]);
+  // A project set to drive by hand keeps it, and its limits still change from the console.
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "drive", nowLimit: 2 } }] }));
+  const limits = await c.act("roadmap-settings", { project: "web", mode: "drive", nowLimit: "3" });
+  assert.equal(limits.status, 200, limits.text);
+  // A Valkey that does not answer the preview's read changes nothing, and says so.
+  state.down = true;
+  const down = await c.act("roadmap-pin", { project: "web", ref: ref(1) });
+  assert.equal(down.status, 503, down.text);
+  assert.match(down.json().error, /did not answer the read of this roadmap/);
+});
 
 test("issue #1228: anyone stops all merging through the real pipeline, a person alone resumes it, each audited, and a Valkey that does not answer changes nothing", async () => {
   const { paths } = deployment();

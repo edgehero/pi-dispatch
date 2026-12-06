@@ -1,0 +1,79 @@
+/**
+ * A project's roadmap as the console reads and changes it (issue #1254, the Roadmap tab, `INT-ROADMAP-STATE`). The reads
+ * are the store's own (`roadmap-store.mjs`): the roadmap in force, the proposal waiting for a person, the pins, the last
+ * update's outcome, the newest log rows and the last read's facts. The writes are a person's (`roadmap-person.mjs`),
+ * through the store's one write: the lock, the audit row in `PI_LOGS_DIR/roadmaps/` first, the compare and set.
+ *
+ * Every answer is an object: `{ unreadable }` where Valkey did not answer (a page says so; never read as "no roadmap"),
+ * and a write's `{ outcome: "stale" }` or `{ outcome: "busy" }` passed on for the action to say.
+ */
+import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
+
+/** How many of the newest log rows a Roadmap page lists. */
+export const ROADMAP_LOG_ROWS = 10;
+/** The most projects one read of what waits (Parked) asks about. */
+export const ROADMAP_WAITING_MAX = 64;
+
+const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
+
+export function makeRoadmapService({ redis, logsDir, fs, host = "console", now = () => Date.now() }) {
+  // A console with no logs directory reads the roadmap and refuses every write: an unrecorded change never applies.
+  const audit = typeof logsDir === "string" && logsDir !== "" ? makeRoadmapAudit({ logsDir, ...(fs ? { fs } : {}) }) : { append() { throw Object.assign(new Error("no logs directory"), { code: "no-logs-dir" }); } };
+  const store = makeRoadmapStore({ redis, audit, host });
+  const guarded = async (fn) => {
+    try {
+      return await fn();
+    } catch (error) {
+      return { unreadable: codeOf(error) };
+    }
+  };
+  return {
+    store,
+    /** Everything a Roadmap page draws for one project. */
+    read(project) {
+      return guarded(async () => {
+        const [current, proposal, pins, last, log, facts] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project)]);
+        return { current, proposal, pins: pins ?? {}, last, log, facts };
+      });
+    },
+    /**
+     * What waits for a person, project by project (Parked's roadmap group): `{ rows: [{ project, requests, proposal }] }`
+     * for each project with a proposal stored, in the order asked.
+     */
+    waiting(projects) {
+      return guarded(async () => {
+        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
+        const got = await Promise.all(ids.map((p) => store.proposal(p)));
+        return {
+          rows: ids.flatMap((project, i) => {
+            const p = got[i];
+            if (!p || p.corrupt) return [];
+            const requests = Array.isArray(p.requests) ? p.requests.length : 0;
+            const whole = p.roadmap ? 1 : 0;
+            return requests + whole + (typeof p.goalsProposal === "string" ? 1 : 0) > 0 ? [{ project, requests, proposal: whole === 1, goals: typeof p.goalsProposal === "string", at: typeof p.at === "string" ? p.at : null }] : [];
+          }),
+        };
+      });
+    },
+    /** Write a person's roadmap over the one whose id was `expectedId`: the store's outcome, or `{ unreadable }`. */
+    write(project, { roadmap, expectedId, by, row }) {
+      return guarded(() => store.write(project, { roadmap, expectedId, writer: { kind: "person", by }, row, now: now() }));
+    },
+    pin(project, ref, lane, by) {
+      return guarded(async () => {
+        await store.pin(project, ref, lane, { by, now: now() });
+        return { ok: true };
+      });
+    },
+    unpin(project, ref, by) {
+      return guarded(async () => {
+        await store.unpin(project, ref, { by, now: now() });
+        return { ok: true };
+      });
+    },
+    /** Change the proposal under the lock (`editProposal`), its audit row first. */
+    editProposal(project, change, row) {
+      return guarded(() => store.editProposal(project, change, { row, now: now() }));
+    },
+  };
+}

@@ -26,7 +26,7 @@ export function sectionTabs(view, id, current = COUNTS_AS[view?.page] ?? view?.p
   return ui.tabs(items, { label: `${section.label} views` });
 }
 
-/** A project's tab row: its Overview, its runs and its settings, for the project the page's query names. */
+/** A project's tab row: its Overview, its roadmap (issue #1254), its runs and its settings, for the project the page's query names. */
 export function projectTabs(view) {
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return null;

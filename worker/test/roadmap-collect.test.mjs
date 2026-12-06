@@ -30,7 +30,9 @@ function memoryStore() {
       return { outcome: "applied", id: s.current.id };
     },
     setProposal: async (p, v) => { s.proposal = v; },
+    clearProposal: async () => { s.proposal = null; },
     setLast: async (p, v) => { s.last = v; },
+    setItems: async (p, v) => { s.facts = v; },
   };
 }
 
@@ -80,6 +82,91 @@ test("keep mode: what applies alone is written over the roadmap it read, the res
   assert.equal(again.reason, "plan-too-soon");
   const stale = await makeCollectRoadmap({ store, projects: projects("keep"), readItems: async () => ({ items }), checkRoadmapFlag: () => "web", now: () => Date.parse("2026-12-06T13:00:00Z") })({ job, prepared: { outboxDir: outbox(plan) }, project: "web" });
   assert.equal(stale.reason, "plan-stale");
+});
+
+test("the Roadmap tab's facts: each read kept without title or author, the mirror the update wrote kept in last and never an item again, and a keep update that asks nothing clears the last requests (#1254)", async () => {
+  const store = memoryStore();
+  const at = (h) => () => Date.parse(`2026-12-06T${h}:00:00Z`);
+  const read = { items: [...items, { ...items[0], ref: R(9), number: 9 }], repos: [{ member: "github:acme/web", state: "read", count: 5 }], cut: false };
+  const collect = (h) => makeCollectRoadmap({ store, projects: projects("keep"), readItems: async () => read, checkRoadmapFlag: () => "web", now: at(h) });
+  const update = { version: 1, basis: null, lanes: { now: [R(1)], next: [R(2)], later: [R(3), R(4)] }, mirror: { ref: R(9), outcome: "failed" } };
+  const first = await collect("12")({ job, prepared: { outboxDir: outbox(update) }, project: "web" });
+  assert.equal(first.outcome, "applied");
+  assert.equal(store.s.facts.items.length, 4, "the mirror the update reports is no fact");
+  assert.ok(store.s.facts.items.every((i) => !("title" in i) && !("author" in i)), "facts only");
+  assert.deepEqual(store.s.facts.repos, [{ member: "github:acme/web", state: "read" }]);
+  assert.deepEqual(store.s.last.mirror, { ref: R(9), outcome: "failed" });
+  assert.equal(store.s.proposal.requests.length, 1, "into Now waits for a person");
+  // The mirror is the roadmap's copy on the forge: the next update may not place it, and its snapshot does not list it.
+  const placed = await collect("13")({ job, prepared: { outboxDir: outbox({ version: 1, basis: store.s.current.id, lanes: { later: [R(9)] } }) }, project: "web" });
+  assert.equal(placed.reason, "plan-invalid");
+  assert.equal(placed.field, "lanes.later");
+  const snap = await makeRoadmapSnapshot({ projects: projects("keep"), store: { ...store, current: async () => store.s.current, pins: async () => ({}), last: async () => store.s.last }, readItems: async () => read, now: at("13") })(job, "web");
+  const body = JSON.parse(snap.body);
+  assert.equal(body.mirror, R(9));
+  assert.ok(!body.items.some((i) => i.ref === R(9)));
+  // An update that asks nothing clears the requests the last one left, since the flow no longer asks them.
+  const quiet = await collect("14")({ job, prepared: { outboxDir: outbox({ version: 1, basis: store.s.current.id, lanes: { next: [R(2)], later: [R(4), R(3)] } }) }, project: "web" });
+  assert.equal(quiet.outcome, "applied", JSON.stringify(quiet));
+  assert.equal(store.s.proposal, null);
+  // An update's mirror of another shape is refused by its field and rule, never applied.
+  for (const [mirror, field, rule] of [[{ ref: R(9) }, "mirror.outcome", "missing"], [{ ref: "not a ref", outcome: "written" }, "mirror.ref", "type"], [{ ref: null, outcome: "written", extra: 1 }, "mirror", "unknown-key"]]) {
+    const got = await collect("15")({ job, prepared: { outboxDir: outbox({ version: 1, basis: store.s.current.id, lanes: {}, mirror }) }, project: "web" });
+    assert.deepEqual([got.reason, got.field, got.rule], ["plan-invalid", field, rule], JSON.stringify(mirror));
+  }
+});
+
+test("the code check's cases: a mirror that names an item is refused, the first update's own mirror is never an item, a refused update keeps its mirror, and a failed one keeps the last ref (#1254)", async () => {
+  const at = (h) => () => Date.parse(`2026-12-07T${h}:00:00Z`);
+  const read = { items: [...items, { ...items[0], ref: R(9), number: 9 }], repos: [{ member: "github:acme/web", state: "read", count: 5 }], cut: false };
+  // Calling a stored, pinned item the mirror would take it off every lane: refused, and nothing of it kept as the mirror.
+  const store = memoryStore();
+  const roadmap = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [], later: [R(2)], notPlanned: [] } };
+  store.s.current = { id: roadmapId(roadmap), roadmap };
+  store.s.pins = { [R(1)]: "now" };
+  const collect = (h, s = store, mode = "keep") => makeCollectRoadmap({ store: s, projects: projects(mode), readItems: async () => read, checkRoadmapFlag: () => "web", now: at(h) });
+  for (const ref of [R(1), R(2)]) {
+    const got = await collect("10")({ job, prepared: { outboxDir: outbox({ version: 1, basis: store.s.current.id, lanes: {}, mirror: { ref, outcome: "written" } }) }, project: "web" });
+    assert.deepEqual([got.reason, got.field, got.rule], ["plan-invalid", "mirror.ref", "range"], ref);
+    assert.equal(store.s.last.mirror, undefined, "a mirror that names an item is never kept");
+  }
+  assert.deepEqual(store.s.current.roadmap.lanes.now, [R(1)]);
+  // The first update opens its mirror: that issue is read as an open item, and is still never placed or kept as one.
+  const fresh = memoryStore();
+  const first = await collect("11", fresh)({ job, prepared: { outboxDir: outbox({ version: 1, basis: null, lanes: { next: [R(2)] }, mirror: { ref: R(9), outcome: "written" } }) }, project: "web" });
+  assert.equal(first.outcome, "applied", JSON.stringify(first));
+  assert.ok(!Object.values(fresh.s.current.roadmap.lanes).flat().some((e) => (e?.ref ?? e) === R(9)), "the mirror joins no lane");
+  assert.ok(!fresh.s.facts.items.some((i) => i.ref === R(9)), "and is no fact a person may move");
+  assert.deepEqual(fresh.s.last.mirror, { ref: R(9), outcome: "written" });
+  // A refused update still says what became of the issue; a failed write with no ref keeps the ref the last one had.
+  const invalid = await collect("12", fresh)({ job, prepared: { outboxDir: outbox({ version: 1, basis: fresh.s.current.id, lanes: { now: ["nope"] }, mirror: { ref: R(9), outcome: "unchanged" } }) }, project: "web" });
+  assert.equal(invalid.reason, "plan-invalid");
+  assert.deepEqual(fresh.s.last.mirror, { ref: R(9), outcome: "unchanged" });
+  await collect("13", fresh)({ job, prepared: { outboxDir: outbox({ version: 1, basis: fresh.s.current.id, lanes: {}, mirror: { ref: null, outcome: "failed" } }) }, project: "web" });
+  assert.deepEqual(fresh.s.last.mirror, { ref: R(9), outcome: "failed" });
+  // An advise proposal that a person's edit holds the lock on is refused as busy, never written past it.
+  const busy = memoryStore();
+  busy.setProposal = async () => ({ outcome: "busy" });
+  assert.equal((await collect("14", busy, "advise")({ job, prepared: { outboxDir: outbox({ version: 1, basis: null, lanes: { next: [R(2)] } }) }, project: "web" })).reason, "plan-busy");
+});
+
+test("a new item the flow may not add alone stays off the lanes, and its request names where it is, so a person's Apply finds it (#1254)", async () => {
+  const { applyRoadmapPlan, parseRoadmapPlan } = await import("../src/roadmap-plan.mjs");
+  const { planRequestApply } = await import("../src/roadmap-person.mjs");
+  const current = { ...emptyRoadmap("web"), lanes: { now: [], next: [R(1)], later: [], notPlanned: [] } };
+  const into = parseRoadmapPlan(JSON.stringify({ version: 1, basis: roadmapId(current), lanes: { now: [R(7)], next: [R(1)] } }), { project: "web", items: [...items, { ...items[0], ref: R(7) }], current }).plan;
+  // Adding to Later applies alone: the new item waits in Later, and its into-Now request says so.
+  const alone = applyRoadmapPlan({ plan: into, current, items: [...items, { ...items[0], ref: R(7) }], settings: { mode: "keep", alone: ["reorder", "next-later", "add-later"] } });
+  assert.ok(alone.roadmap.lanes.later.includes(R(7)));
+  assert.deepEqual(alone.requests.map((r) => [r.kind, r.from, r.to]), [["into-now", "later", "now"]]);
+  const stored = { id: roadmapId(alone.roadmap), roadmap: alone.roadmap };
+  assert.deepEqual(planRequestApply({ project: "web", current: stored, proposal: { requests: alone.requests }, index: 0, facts: null }).roadmap.lanes.now, [R(7)]);
+  // It does not: the new item joins no lane, its request is from no lane, and Apply places it.
+  const waits = applyRoadmapPlan({ plan: into, current, items: [...items, { ...items[0], ref: R(7) }], settings: { mode: "keep", alone: ["reorder"] } });
+  assert.ok(!Object.values(waits.roadmap.lanes).flat().includes(R(7)));
+  assert.deepEqual(waits.requests.map((r) => [r.kind, r.from, r.to]), [["into-now", null, "now"]]);
+  const facts = { cut: false, repos: [], items: [...items, { ...items[0], ref: R(7) }] };
+  assert.deepEqual(planRequestApply({ project: "web", current: { id: roadmapId(waits.roadmap), roadmap: waits.roadmap }, proposal: { requests: waits.requests }, index: 0, facts }).roadmap.lanes.now, [R(7)]);
 });
 
 test("advise mode keeps the plan as a proposal and changes nothing; each refusal names its rung and nothing of the plan", async () => {

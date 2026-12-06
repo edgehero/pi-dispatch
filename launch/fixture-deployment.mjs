@@ -114,11 +114,12 @@ export function writeDeployment(dir, { git = false } = {}) {
 	const json = (p, v) => writeFileSync(p, `${JSON.stringify(v, null, 2)}\n`);
 	json(paths.settings, { model: "claude-sonnet-5-5", provider: "anthropic", maxTurns: 30, maxTokens: 400000, dailyCap: 40, weeklyCap: 200, monthlyCap: 600, dailyTokenCap: 8000000, concurrency: 4, softHoldPct: 80, maxCostUsd: "2", dailyCostUsd: "25", weeklyCostUsd: "120" });
 	json(paths.projects, {
-		version: 1,
+		// Version 2: billing keeps a roadmap (issue #1254), which an older worker would not read.
+		version: 2,
 		projects: [
 			{ id: "web", members: ["github:acme/web"] },
 			{ id: "api", members: ["github:acme/api"] },
-			{ id: "billing", members: ["github:acme/billing", "gitlab:acme/billing-ui"] },
+			{ id: "billing", members: ["github:acme/billing", "gitlab:acme/billing-ui"], roadmap: { mode: "keep", goals: "Ship invoicing v2 before the October close.\nKeep the public API stable.", nowLimit: 2, movesPerUpdate: 3 } },
 			{ id: "ops", members: [paths.site, paths.pm] },
 		],
 	});

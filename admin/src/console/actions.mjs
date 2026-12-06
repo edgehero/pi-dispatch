@@ -99,6 +99,7 @@ import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions
 // Issue #1097: a dispatcher's pause and resume, a person's.
 import { DISPATCHER_ACTIONS, DISPATCHER_WRITE_RULES } from "./dispatcher-actions.mjs";
 import { MERGE_GATE_ACTIONS, MERGE_GATE_WRITE_RULES } from "./merge-gate-actions.mjs";
+import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
@@ -844,6 +845,37 @@ const writeLimitsOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeScopedLimits({ .
 const writeProjectsOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeProjects({ ...p.writeArgs, fs, expect });
 
 /** The members a project form sends: a list, or one name per line or comma. */
+/** The roadmap settings form's checkboxes, one per change the flow may make alone. */
+const ROADMAP_ALONE_BOXES = Object.freeze({ "alone-reorder": "reorder", "alone-next-later": "next-later", "alone-add-later": "add-later" });
+/**
+ * Issue #1254: a `roadmap-settings` body as planRoadmapSettings' params. A form sends the alone checkboxes with
+ * `aloneSet` (an unticked box sends nothing) and `clearGoals` to clear the goals (a blank control sends nothing); an
+ * inverse or a tool sends `alone` as a list.
+ */
+function roadmapSettingsOf(body) {
+  // Every key is read before any is judged, so a body is held to the whole list at once.
+  const { clearGoals, goals, alone, aloneSet, nowLimit, movesPerUpdate, hour } = body;
+  const numbers = { nowLimit, movesPerUpdate, hour };
+  const boxes = Object.fromEntries(Object.keys(ROADMAP_ALONE_BOXES).map((box) => [box, body[box]]));
+  const params = { id: str(body, "project", { required: true, max: 64 }) };
+  const mode = str(body, "mode");
+  if (mode !== undefined) params.mode = mode;
+  if (clearGoals === true) params.goals = null;
+  else if (goals !== undefined) {
+    if (typeof goals !== "string") throw new BadRequest("goals must be text");
+    params.goals = goals.replace(/\r\n?/g, "\n");
+  }
+  for (const key of ["nowLimit", "movesPerUpdate", "hour"]) {
+    if (numbers[key] === undefined || numbers[key] === "") continue;
+    const n = typeof numbers[key] === "string" ? Number(numbers[key]) : numbers[key];
+    if (!Number.isSafeInteger(n)) throw new BadRequest(`${key} must be a whole number`);
+    params[key] = n;
+  }
+  if (Array.isArray(alone)) params.alone = alone;
+  else if (aloneSet === true || aloneSet === "1") params.alone = Object.entries(ROADMAP_ALONE_BOXES).filter(([box]) => boxes[box] === true).map(([, change]) => change);
+  return params;
+}
+
 function membersOf(body, required) {
   const v = body.members;
   if (v === undefined || v === null || v === "") {
@@ -1003,6 +1035,14 @@ const configActions = [
       const name = body.name === "" ? "" : str(body, "name");
       return ctx.a.plans.planProjectEdit({ params: { id: str(body, "id", { required: true, max: 64 }), ...(name !== undefined ? { name } : {}), ...(membersOf(body, false) ? { members: membersOf(body, false) } : {}) }, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
     },
+    target: (ctx) => ctx.a.paths.projectsFile,
+    write: writeProjectsOf,
+  }),
+  // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings).
+  fileAction({
+    name: "roadmap-settings",
+    kind: "roadmap-settings",
+    build: (body, ctx) => ctx.a.plans.planRoadmapSettings({ params: roadmapSettingsOf(body), paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
   }),
@@ -2573,6 +2613,19 @@ const WRITE_RULES = {
   ...POOL_CHECK_WRITE_RULES,
   ...DISPATCHER_WRITE_RULES,
   ...MERGE_GATE_WRITE_RULES,
+  ...ROADMAP_WRITE_RULES,
+  "roadmap-settings": {
+    fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
+    danger: false,
+    undo: (out) => (out.plan.before ? `Set ${out.plan.project}'s roadmap settings back to what they said` : `Turn ${out.plan.project}'s roadmap off again`),
+    inverse: (out) => {
+      const b = out.plan.before;
+      if (!b) return { action: "roadmap-settings", body: { project: out.plan.project, mode: "off" } };
+      return { action: "roadmap-settings", body: { project: out.plan.project, mode: b.mode, ...(typeof b.goals === "string" ? { goals: b.goals } : { clearGoals: true }), nowLimit: b.nowLimit, movesPerUpdate: b.movesPerUpdate, ...(Number.isSafeInteger(b.hour) ? { hour: b.hour } : {}), alone: [...b.alone] } };
+    },
+    confirmLabel: confirmWord,
+    done: (out) => `Changed ${out.plan.project}'s roadmap settings`,
+  },
   "package-canary": {
     fields: ["index", "name", "version"], danger: false, atConfirm: true,
     undo: (out, body, result) => (result === undefined ? UNDO_SENTENCES.rerunBefore : rerunCancel(result) ? `Cancel ${result.jobId} before it starts` : UNDO_SENTENCES.rerunUnnamed),
@@ -3220,7 +3273,7 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose

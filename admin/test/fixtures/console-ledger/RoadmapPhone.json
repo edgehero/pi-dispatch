@@ -1,0 +1,29 @@
+{
+  "card": "RoadmapPhone",
+  "pr": 1254,
+  "words": "b5f840027323c5cc53b9437514e2a75d748ef565ab1b38f268f56c350837a6b3",
+  "elements": [
+    {
+      "el": "p-rphone-waiting",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-waiting",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ]
+    },
+    {
+      "el": "p-rphone-lanes",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-lanes",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapLanes",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 A project's roadmap (#1254): your goals, the Now, Next and Later lanes kept by an AI flow, what changed this morning and why, what waits for you, and drive's state.
 
-**Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is.
+**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits for you, the goals and settings. Drive, Update now and the timeline come with its later parts.
 
 **How a person uses it.**
 - **Goals** are yours: a few lines the flow steers by. It may only propose a change, as a request.

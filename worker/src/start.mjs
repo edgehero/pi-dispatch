@@ -2682,7 +2682,7 @@ export async function startWorker(
 	const ROADMAP_READERS = { github: githubRoadmapReader, forgejo: forgejoRoadmapReader, gitlab: gitlabRoadmapReader, azure: azureRoadmapReader };
 	const roadmapReaderFor = (kind) => (kind === "github" || config[kind] ? async (repo, options) => ROADMAP_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, options) : null);
 	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor });
-	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow });
+	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, log });
 
 	// REQ-GLOBAL-PI-OVERLAY staged packages: read the operator's stage manifest at EACH job start, like

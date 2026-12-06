@@ -116,6 +116,11 @@ export const SHOTS = Object.freeze([
   ["projects", "projects", ""],
   ["project-home", "project-home", "id=billing"],
   ["project-runs", "project-runs", "id=billing"],
+  // Issue #1254: billing's roadmap (its lanes, a pin, its requests, a failed mirror, a closed item), one repository of it,
+  // and api's, which has none.
+  ["project-roadmap", "project-roadmap", "id=billing"],
+  ["project-roadmap-repo", "project-roadmap", "id=billing&repo=gitlab%3Aacme%2Fbilling-ui"],
+  ["project-roadmap-none", "project-roadmap", "id=api"],
   ["automation", "automation", ""],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
@@ -148,6 +153,27 @@ const STATIC_SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", r
  * are). The project modules are imported here, never at the top of this file, which the child also runs: there they
  * must load after its clock is frozen.
  */
+/**
+ * Issue #1254: billing's roadmap, through the worker's own store (a kept update with a change of each kind, a pin, the
+ * requests it left, the forge mirror that failed, and the facts of its last read, which miss one item: closed).
+ */
+async function seedRoadmap(redis, logsDir, NOW_MS) {
+  const { makeRoadmapAudit, makeRoadmapStore } = await import("../../../worker/src/roadmap-store.mjs");
+  const store = makeRoadmapStore({ redis, audit: makeRoadmapAudit({ logsDir }), host: "build3" });
+  const gh = (n) => `github:acme/billing#${n}`;
+  const gl = (n) => `gitlab:acme/billing-ui#${n}`;
+  const at = (minutes) => NOW_MS - minutes * 60_000;
+  const first = { version: 1, project: "billing", lanes: { now: [gh(41)], next: [gh(38), gl(7), gh(44)], later: [gh(52), "gitlab:acme/billing-ui!12"], notPlanned: [{ ref: gh(19), why: "superseded by the invoice rewrite" }] }, why: { [gh(41)]: "invoices fail to post for EU customers", [gh(38)]: "the tax table the rewrite reads", [gl(7)]: "the checkout form the release waits on" }, forecast: { [gh(41)]: { start: "2026-10-07", days: 3 } }, dependsOn: {} };
+  const kept = await store.write("billing", { roadmap: first, expectedId: null, writer: { kind: "roadmap-job", jobId: "local-3c9e1d" }, row: { outcome: "applied", applied: 2, clamped: 0, requests: 2, changes: [{ ref: gh(44), from: null, to: "next", kind: "next-later", outcome: "applied" }, { ref: gh(52), from: "next", to: "later", kind: "next-later", outcome: "applied" }, { ref: gl(7), from: "next", to: "now", kind: "into-now", outcome: "request" }] }, now: at(90) });
+  const moved = { ...first, lanes: { ...first.lanes, next: [gh(38), gl(7)], later: [gh(44), gh(52), "gitlab:acme/billing-ui!12"] } };
+  await store.write("billing", { roadmap: moved, expectedId: kept.id, writer: { kind: "person", by: "alice" }, row: { outcome: "applied", kind: "person-move", ref: gh(44), from: "next", to: "later" }, now: at(30) });
+  await store.pin("billing", gh(38), "next", { by: "alice", now: at(29) });
+  await store.setProposal("billing", { basis: kept.id, roadmap: null, requests: [{ kind: "into-now", ref: gl(7), from: "next", to: "now", why: "the checkout form the release waits on" }, { kind: "goals", text: "Ship invoicing v2 before the October close.\nKeep the public API stable.\nRetire the legacy CSV export." }], changes: [], at: new Date(at(90)).toISOString(), jobId: "local-3c9e1d" });
+  await store.setLast("billing", { at: new Date(at(90)).toISOString(), outcome: "applied", reason: null, jobId: "local-3c9e1d", keptAt: new Date(at(90)).toISOString(), mirror: { ref: gh(60), outcome: "failed" } });
+  const item = (ref, extra = {}) => ({ ref, member: ref.startsWith("gitlab:") ? "gitlab:acme/billing-ui" : "github:acme/billing", kind: ref.includes("!") ? "pr" : "issue", draft: false, updatedAt: at(120), blockedBy: [], blocks: [], parent: null, children: [], closes: [], ...extra });
+  await store.setItems("billing", { at: new Date(at(90)).toISOString(), cut: false, repos: [{ member: "github:acme/billing", state: "read" }, { member: "gitlab:acme/billing-ui", state: "read" }], items: [item(gh(41), { blockedBy: [gl(7)] }), item(gh(38)), item(gl(7), { blocks: [gh(41)] }), item(gh(44)), item("gitlab:acme/billing-ui!12", { draft: true }), item(gh(19)), item(gh(60))] });
+}
+
 export async function renderStatic() {
   const { parsePageQuery } = await import("../../src/console/pages.mjs");
   const { loginCodePage, loginPage } = await import("../../src/console/shell.mjs");
@@ -384,6 +410,7 @@ async function renderInChild() {
     Object.assign(process.env, env);
     // Issue #712: records naming a real venue, so the goldens are a normal local run's pages.
     await seedDeployment({ url, paths, mods: { W, RM, DW, version }, venue: "local" });
+    await seedRoadmap(admin, paths.logs, NOW);
     // Issue #737: the jobs in line, through BullMQ and the worker's own deferral.
     await seedWaiting({ url, W, NOW });
 
@@ -463,6 +490,8 @@ async function renderInChild() {
       connections: (snapshot) => readConnections({ snapshot, env, deploymentDir: deployment, paths: fleetPaths, now: NOW, redis: admin }),
       updates: async () => readUpdates({ redis: admin, staged: readStaged({ globalPiDir: fleetPaths.globalPiDir }), triggersDocument: readTriggersDocument({ triggersPath: fleetPaths.triggersPath }), records: [], audit: [], pinned: pricing.piAiVersion(), now: NOW }),
       projectView: (id, snapshot) => readProjectView({ id, snapshot, env, paths: fleetPaths, now: NOW, fleet: reader, pricing }),
+      // Issue #1254: billing's roadmap, from the store seeded above, as serve hands it (`fleet.roadmap`).
+      roadmap: reader.roadmap,
       paths: fleetPaths,
       // Issue #1193: the release's starters, with dev-light applied on this computer from it.
       starters: () => starterGalleryView({ builtins: builtinStarters(), applied: [{ name: "dev-light", state: "applied", at: "2026-10-08T09:00:00.000Z", source: "builtin" }] }),

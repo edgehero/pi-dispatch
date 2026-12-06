@@ -812,11 +812,13 @@ CSS = COMMON_CSS + """
 """
 
 PROPOSED = "**Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is."
+# The Roadmap tab (#1254, its third part) built these four: the lanes, pins, what waits for you, the goals and settings.
+BUILT_R3 = "**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits for you, the goals and settings. Drive, Update now and the timeline come with its later parts."
 
 README = {
 "RoadmapPage": f"""A project's roadmap (#1254): your goals, the Now, Next and Later lanes kept by an AI flow, what changed this morning and why, what waits for you, and drive's state.
 
-{PROPOSED}
+{BUILT_R3}
 
 **How a person uses it.**
 - **Goals** are yours: a few lines the flow steers by. It may only propose a change, as a request.
@@ -899,7 +901,7 @@ README = {
 """,
 "RoadmapSettings": f"""A project's roadmap settings (#1254): the mode, your goals, what the flow may change alone, when it runs, the forge mirror, drive's shadow record, and what never happens.
 
-{PROPOSED}
+{BUILT_R3}
 
 **How a person uses it.**
 - **Mode**: off, advise (you apply each proposal), keep (updates apply within the limits; bigger changes become requests), drive (keep, and start runs for Now items). Drive opens after its shadow bar.
@@ -951,7 +953,7 @@ README = {
 """,
 "RoadmapPhone": f"""A roadmap at 390px (#1254): what waits for you, the Now lane in full, Next and Later folded.
 
-{PROPOSED}
+{BUILT_R3}
 
 **Panels.** `p-rphone-waiting`, `p-rphone-lanes`.
 
@@ -959,7 +961,7 @@ README = {
 """,
 "RoadmapStates": f"""Every state a roadmap can be in (#1254), as its page shows it.
 
-{PROPOSED}
+{BUILT_R3}
 
 **The states.** No roadmap yet (start from the starter), first update running, a proposal to apply (advise), clamped, a stale plan, no plan, drive in shadow, drive holding on a spent allocation, the forge mirror failed, an item closed on the forge, as a viewer, and on a console that takes no changes.
 

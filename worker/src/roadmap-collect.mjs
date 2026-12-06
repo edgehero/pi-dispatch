@@ -18,7 +18,7 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { readOutboxFile } from "./outbox-plan.mjs";
-import { ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, parseRoadmapPlan, positionsOf, roadmapId, roadmapRefusal } from "./roadmap-plan.mjs";
+import { ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, mirrorReported, parseRoadmapPlan, positionsOf, roadmapId, roadmapRefusal } from "./roadmap-plan.mjs";
 import { ROADMAP_UPDATE_REASONS } from "./run-history.mjs";
 
 export const ROADMAP_FILE = "roadmap.json";
@@ -29,6 +29,41 @@ export const ROADMAP_COLLECT_REASONS = ROADMAP_UPDATE_REASONS;
 const INCOMPLETE_STATES = new Set(["unread", "skipped", "no-reader"]);
 export function readIsIncomplete(read) {
 	return read?.cut === true || (read?.repos ?? []).some((r) => INCOMPLETE_STATES.has(r.state) || r.cut === true);
+}
+
+/**
+ * What `roadmap:<p>:items` keeps of a read (`INT-ROADMAP-STATE`): when, whether it was cut, each repository's state, and
+ * each item's facts. No title, no author and no text, as the snapshot holds none: the Roadmap page marks an item closed,
+ * blocked or a draft by them, and a person's change is judged against them (`itemsToJudge`, as the collector's is).
+ */
+export function roadmapFactsOf(read, at) {
+	const links = (list) => (Array.isArray(list) ? list.filter((ref) => typeof ref === "string") : []);
+	return {
+		at: new Date(at).toISOString(),
+		cut: read?.cut === true,
+		repos: (read?.repos ?? []).map((r) => ({ member: r.member, state: r.state, ...(r.cut === true && { cut: true }) })),
+		items: (Array.isArray(read?.items) ? read.items : []).map((i) => ({
+			ref: i.ref,
+			member: typeof i.member === "string" ? i.member : null,
+			kind: i.kind,
+			draft: i.draft === true,
+			updatedAt: Number.isFinite(i.updatedAt) ? i.updatedAt : null,
+			blockedBy: links(i.blockedBy),
+			blocks: links(i.blocks),
+			parent: typeof i.parent === "string" ? i.parent : null,
+			children: links(i.children),
+			closes: links(i.closes),
+		})),
+	};
+}
+
+/** Keep a read's facts for the Roadmap page; a store that does not answer leaves the last ones, and says so in the log. */
+export async function keepRoadmapFacts(store, project, read, at, log = () => {}) {
+	try {
+		await store.setItems(project, roadmapFactsOf(read, at));
+	} catch (error) {
+		log("roadmap_facts_unwritten", { project, code: typeof error?.code === "string" ? error.code : "error" });
+	}
 }
 
 /**
@@ -57,11 +92,20 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 		// `keptAt` is when an update was last kept (applied or proposed): the too-soon gap counts from it, and a refusal in
 		// between carries it over rather than resetting the gap.
 		let keptAt = null;
+		// The forge mirror the update says it wrote (or failed to): kept in `last` whatever the update's own outcome, since the
+		// flow wrote it before the judge ran. An update that says nothing of it keeps the last one's, as `keptAt` is kept.
+		let mirror = null;
+		let lastRead;
 		const done = async (outcome, reason, extra = {}) => {
 			log("roadmap_collected", { jobId, project, outcome, reason });
 			try {
-				const kept = outcome === "applied" || outcome === "proposed" ? new Date(at).toISOString() : (keptAt ?? (await store.last(project).catch(() => null))?.keptAt ?? null);
-				await store.setLast(project, { at: new Date(at).toISOString(), outcome, reason, jobId, ...(typeof kept === "string" && { keptAt: kept }) });
+				const before = lastRead !== undefined ? lastRead : await store.last(project).then((l) => (l && !l.corrupt ? l : null)).catch(() => null);
+				const kept = outcome === "applied" || outcome === "proposed" ? new Date(at).toISOString() : (keptAt ?? before?.keptAt ?? null);
+				// A report with no ref (a write that failed before the issue existed) keeps the ref the last one had, so the flow
+				// writes that issue again rather than opening a second.
+				const prior = before?.mirror && typeof before.mirror === "object" ? before.mirror : null;
+				const mirrorKept = mirror ? { ref: mirror.ref ?? prior?.ref ?? null, outcome: mirror.outcome } : prior;
+				await store.setLast(project, { at: new Date(at).toISOString(), outcome, reason, jobId, ...(typeof kept === "string" && { keptAt: kept }), ...(mirrorKept !== null && { mirror: mirrorKept }) });
 			} catch {
 				log("roadmap_last_unwritten", { jobId, project });
 			}
@@ -82,11 +126,19 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const settings = entry.roadmap;
 			if (!settings || settings.mode === "off") return await done("refused", "roadmap-off");
 			const [stored, last, pins] = await Promise.all([store.current(project), store.last(project), store.pins(project)]);
+			lastRead = last && !last.corrupt ? last : null;
 			if (!last?.corrupt && typeof last?.keptAt === "string") keptAt = last.keptAt;
+			const mirrorRef = !last?.corrupt && typeof last?.mirror?.ref === "string" ? last.mirror.ref : null;
 			if (stored?.corrupt) return await done("refused", "roadmap-unreadable");
 			const current = stored?.roadmap ?? null;
-			const items = itemsToJudge(await readItems(entry.members), current);
-			const parsed = parseRoadmapPlan(text, { project, items, current });
+			// What the update says of its mirror, read before the judge: kept whatever the judge decides, and never an item.
+			mirror = mirrorReported(text, { current, pins });
+			const notItems = new Set([mirrorRef, mirror?.ref].filter((ref) => typeof ref === "string"));
+			const raw = await readItems(entry.members);
+			const read = { ...raw, items: (Array.isArray(raw?.items) ? raw.items : []).filter((i) => !notItems.has(i.ref)) };
+			await keepRoadmapFacts(store, project, read, at, log);
+			const items = itemsToJudge(read, current);
+			const parsed = parseRoadmapPlan(text, { project, items, current, pins });
 			if (!parsed.ok) return await done("refused", parsed.reason, { field: parsed.field, rule: parsed.rule });
 			const ladder = roadmapRefusal({ plan: parsed.plan, current, lastAt: Date.parse(keptAt ?? ""), now: at });
 			if (ladder !== null) return await done("refused", ladder.reason);
@@ -94,13 +146,20 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const applied = applyRoadmapPlan({ plan: parsed.plan, current, items, pins, settings: { mode, alone: settings.alone, movesPerUpdate: settings.movesPerUpdate } });
 			const counts = { applied: applied.changes.filter((c) => c.outcome === "applied").length, clamped: applied.clamped, requests: applied.requests.length };
 			if (mode === "advise") {
-				await store.setProposal(project, { basis: current ? roadmapId(current) : null, roadmap: parsed.plan.roadmap, goalsProposal: parsed.plan.goalsProposal, changes: applied.changes, at: new Date(at).toISOString(), jobId });
+				const kept = await store.setProposal(project, { basis: current ? roadmapId(current) : null, roadmap: parsed.plan.roadmap, goalsProposal: parsed.plan.goalsProposal, changes: applied.changes, at: new Date(at).toISOString(), jobId });
+				if (kept?.outcome === "busy") return await done("refused", "plan-busy");
 				return await done("proposed", null, { proposed: applied.changes.length, requests: applied.requests.length });
 			}
-			const write = await store.write(project, { roadmap: applied.roadmap, expectedId: stored?.id ?? null, writer: { kind: "roadmap-job", jobId }, row: { outcome: "applied", ...counts }, now: at });
+			// The log row names each change and its outcome (references, lanes and kinds, never a reason), for the tab's What changed.
+			const changed = applied.changes.slice(0, 40).map(({ ref, from, to, kind, outcome }) => ({ ref, from, to, kind, outcome }));
+			const write = await store.write(project, { roadmap: applied.roadmap, expectedId: stored?.id ?? null, writer: { kind: "roadmap-job", jobId }, row: { outcome: "applied", ...counts, changes: changed }, now: at });
 			if (write.outcome === "stale") return await done("refused", "plan-stale");
 			if (write.outcome === "busy") return await done("refused", "plan-busy");
-			if (applied.requests.length > 0) await store.setProposal(project, { basis: write.id, roadmap: null, requests: applied.requests, changes: applied.changes.filter((c) => c.outcome === "request"), at: new Date(at).toISOString(), jobId });
+			// This update's requests replace the last one's; an update that asks nothing clears them, since the flow that asked
+			// them no longer does, judged on a newer roadmap.
+			const settled = applied.requests.length > 0 ? await store.setProposal(project, { basis: write.id, roadmap: null, requests: applied.requests, changes: applied.changes.filter((c) => c.outcome === "request"), at: new Date(at).toISOString(), jobId }) : await store.clearProposal(project);
+			// A person's edit held the lock: the roadmap is kept, and the requests wait for the next update.
+			if (settled?.outcome === "busy") log("roadmap_proposal_busy", { jobId, project });
 			return await done("applied", null, { id: write.id, ...counts });
 		} catch (error) {
 			log("roadmap_collect_failed", { jobId, project, code: typeof error?.code === "string" ? error.code : "error" });

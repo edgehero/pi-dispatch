@@ -76,6 +76,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // resuming lets every merge-mode grant merge again, a person's alone.
   "merge-gate-stop": rule("unattended", "A stop prevents every merge and spends nothing.", "dispatch_merge_stop"),
   "merge-gate-resume": rule("person", "Resuming lets every merge-mode grant merge again; only a person resumes."),
+  // Issue #1254: a project's roadmap. The goals are the person's, and what is worked next is a person's to decide; the
+  // fleet chat's moves and pins come with their own tools later.
+  "roadmap-settings": rule("person", "The goals are the person's, and widening what a roadmap flow may change alone is a person's to confirm."),
+  "roadmap-move": rule("person", "Moving an item decides what is worked next, which is a person's."),
+  "roadmap-pin": rule("person", "A pin is a person's last word on an item."),
+  "roadmap-unpin": rule("person", "Taking a pin off lets the flow move an item a person fixed."),
+  "roadmap-apply": rule("person", "Applying a roadmap proposal or request settles what the flow could not change alone."),
+  "roadmap-dismiss": rule("person", "Keeping a roadmap as it is settles what the flow asked."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),

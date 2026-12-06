@@ -1,0 +1,356 @@
+/**
+ * A person's changes to a project's roadmap (issue #1254, the Roadmap tab, `INT-ROADMAP-STATE`): entries of the console's
+ * one action table, previewed and confirmed through its one pipeline (`actions.mjs`), each confirm through
+ * `auditedWrite`; and each store write through `roadmap-person.mjs`, so the roadmap a preview was made on is the one its
+ * confirm writes over (a roadmap that moved in between is refused, `stale`).
+ *
+ *   roadmap-move     a person's own move of an item into a lane (its pin, if any, goes with it).
+ *   roadmap-pin      pin an item where it is: no update moves it until its pin comes off.
+ *   roadmap-unpin    take an item's pin off.
+ *   roadmap-apply    apply an advise-mode proposal whole, or one keep-mode request (`request`, from 1).
+ *   roadmap-dismiss  keep the roadmap as it is: drop the proposal, or one request.
+ *
+ * A person's alone (policy `person`): an agent's token is refused at the preview. The goals and the mode are projects.json's
+ * (`roadmap-settings`, a file action in actions.mjs).
+ */
+import { ROADMAP_LANE_NAMES, planPersonMove, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
+import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
+
+const NEEDS = Object.freeze(["roadmap"]);
+const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** A preview whose read Valkey did not answer: nothing is written at a preview, so nothing was changed. */
+export const ROADMAP_UNREAD = "the deployment's Valkey did not answer the read of this roadmap, so this could not be previewed; nothing was changed; try again";
+
+const laneName = (lane) => (lane === null || lane === undefined ? "no lane" : (ROADMAP_LANE_NAMES[lane] ?? String(lane)));
+
+class Refused extends Error {}
+
+/** What a request is, so a confirm settles that request and never the one now at its number. */
+const requestKeyOf = (r) => ({ kind: r?.kind ?? null, ref: r?.ref ?? null, from: r?.from ?? null, to: r?.to ?? null, text: typeof r?.text === "string" ? r.text : null });
+const sameRequest = (r, key) => (r?.kind ?? null) === key.kind && (r?.ref ?? null) === key.ref && (r?.from ?? null) === key.from && (r?.to ?? null) === key.to && (typeof r?.text === "string" ? r.text : null) === key.text;
+/** The index of the request `key` names in `proposal`, or -1 when it was settled or replaced since. */
+export function requestIndexOf(proposal, key) {
+  return (Array.isArray(proposal?.requests) ? proposal.requests : []).findIndex((r) => sameRequest(r, key));
+}
+/**
+ * What is left of an advise proposal once applied whole: its proposed goals, as a goals request (the goals are the
+ * person's to save), or nothing.
+ */
+export function afterProposalApplied(proposal) {
+  if (typeof proposal?.goalsProposal !== "string") return null;
+  return { basis: proposal.basis ?? null, roadmap: null, requests: [{ kind: "goals", text: proposal.goalsProposal }], changes: [], at: proposal.at ?? null, jobId: proposal.jobId ?? null };
+}
+
+function projectOf(body) {
+  const p = body?.project;
+  if (typeof p !== "string" || !PROJECT_RE.test(p)) throw new Refused("project must name a project by its id");
+  return p;
+}
+function refOf(body) {
+  const r = body?.ref;
+  if (typeof r !== "string" || !ROADMAP_REF_RE.test(r)) throw new Refused("ref must name an item as the roadmap spells it, such as github:acme/web#12");
+  return r;
+}
+function laneOf(body) {
+  const l = body?.lane;
+  if (!ROADMAP_LANES.includes(l)) throw new Refused("lane must be one of now, next, later and notPlanned");
+  return l;
+}
+/** A request's number as people see it (from 1), as the index the store keeps (from 0); absent for the whole proposal. */
+function requestOf(body) {
+  if (body?.request === undefined || body.request === null || body.request === "") return null;
+  const n = Number(body.request);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 1000) throw new Refused("request must be a request's number, from 1");
+  return n - 1;
+}
+
+/** Who the console says did it: the session's name, or the console's word. */
+function byOf(ctx) {
+  const name = typeof ctx.session?.name === "string" ? ctx.session.name : "";
+  return name !== "" && name.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? name : "console";
+}
+
+/** The settings projects.json holds for `project`'s roadmap, or null for a project with none. */
+function settingsOf(ctx, project) {
+  try {
+    const got = ctx.a.rm?.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
+    return (Array.isArray(got?.projects) ? got.projects : []).find((p) => p.id === project)?.roadmap ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** A preview's read: `{ read }` or the refusal it answers. */
+async function readFor(ctx, project) {
+  const read = await ctx.a.roadmap.read(project);
+  if (read.unreadable) return { refusal: ROADMAP_UNREAD, status: 503, state: "valkey" };
+  if (read.current?.corrupt) return { refusal: `${project}'s stored roadmap does not decode; nothing was changed: look at it with pi-dispatch doctor` };
+  return { read };
+}
+
+const writeOutcome = (out, what) => {
+  if (out?.unreadable) return { invalid: `Valkey did not answer the write (${out.unreadable}), so ${what} may or may not have applied: reload the Roadmap tab before trying again`, partial: true };
+  if (out?.outcome === "stale") return { invalid: `the roadmap changed since this preview, so ${what} was not applied: preview it again` };
+  if (out?.outcome === "busy") return { invalid: `another change to this roadmap was being written, so ${what} was not applied: try again in a moment` };
+  if (out?.outcome === "applied") return { ok: true };
+  return { invalid: `${what} was not applied (${String(out?.outcome ?? "unknown")})` };
+};
+
+const guard = (fn) => async (body, ctx) => {
+  try {
+    return await fn(body, ctx);
+  } catch (error) {
+    if (error instanceof Refused) return { refusal: error.message };
+    throw error;
+  }
+};
+
+export const ROADMAP_ACTIONS = [
+  {
+    name: "roadmap-move",
+    kind: "roadmap-move",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const { project: p0, ref: r0, lane: l0 } = body;
+      const project = projectOf({ project: p0 });
+      const ref = refOf({ ref: r0 });
+      const lane = laneOf({ lane: l0 });
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      const { read } = got;
+      const settings = settingsOf(ctx, project);
+      const planned = planPersonMove({ project, current: read.current, facts: read.facts, pins: read.pins, ref, lane, nowLimit: settings?.nowLimit ?? null });
+      if (planned.refusal) return { refusal: planned.refusal };
+      if (planned.unchanged) return { unchanged: planned.unchanged };
+      return {
+        target: `roadmap:${project}`,
+        payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, change: planned.change, pinTo: planned.pinTo },
+        summary: [
+          `Move ${ref} from ${laneName(planned.change.from)} to ${laneName(lane)} on ${project}'s roadmap`,
+          ...(planned.pinTo ? [`Its pin goes with it: pinned to ${laneName(lane)}`] : []),
+          ...(planned.overNow !== null ? [`Now then holds ${planned.overNow} items, over the project's limit of ${settings.nowLimit}: the flow asks to move one out`] : []),
+          "The next update starts from this roadmap; a pinned item stays where a person put it",
+          "Audited as roadmap-move, and in the roadmap's own log",
+        ],
+      };
+    }),
+    async apply(entry, ctx) {
+      const p = entry.payload;
+      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), row: { outcome: "applied", kind: "person-move", ref: p.change.ref, from: p.change.from, to: p.change.to } });
+      const said = writeOutcome(out, "the move");
+      if (said.ok && p.pinTo) {
+        const pinned = await ctx.a.roadmap.pin(p.project, p.change.ref, p.pinTo, byOf(ctx));
+        if (pinned?.unreadable) return { invalid: `the move applied, but Valkey did not answer moving its pin (${pinned.unreadable}): pin ${p.change.ref} again from the Roadmap tab`, partial: true };
+      }
+      return said;
+    },
+  },
+  {
+    name: "roadmap-pin",
+    kind: "roadmap-pin",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const project = projectOf(body);
+      const ref = refOf(body);
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      const lane = positionsOf(got.read.current?.roadmap ?? null).get(ref)?.lane ?? null;
+      if (lane === null) return { refusal: `${ref} is on no lane of ${project}'s roadmap; move it into one first` };
+      if (got.read.pins?.[ref] === lane) return { unchanged: `${ref} is already pinned to ${laneName(lane)}; nothing was changed` };
+      return {
+        target: `roadmap:${project}:pins`,
+        payload: { project, ref, lane },
+        summary: [`Pin ${ref} to ${laneName(lane)} on ${project}'s roadmap`, "No update moves it, and a request about it waits until its pin comes off", "Audited as roadmap-pin, and in the roadmap's own log"],
+      };
+    }),
+    async apply(entry, ctx) {
+      const p = entry.payload;
+      const read = await ctx.a.roadmap.read(p.project);
+      if (read.unreadable) return { invalid: `Valkey did not answer the read of the roadmap (${read.unreadable}); nothing was changed: try again` };
+      const lane = positionsOf(read.current?.roadmap ?? null).get(p.ref)?.lane ?? null;
+      if (lane !== p.lane) return { invalid: `${p.ref} moved since this preview (it is in ${laneName(lane)}); nothing was changed: preview the pin again` };
+      const out = await ctx.a.roadmap.pin(p.project, p.ref, p.lane, byOf(ctx));
+      return out?.ok ? { ok: true } : { invalid: `Valkey did not answer the pin (${String(out?.unreadable ?? "error")}), so it may or may not be set: reload the Roadmap tab`, partial: true };
+    },
+  },
+  {
+    name: "roadmap-unpin",
+    kind: "roadmap-unpin",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const project = projectOf(body);
+      const ref = refOf(body);
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      const lane = got.read.pins?.[ref];
+      if (lane === undefined) return { unchanged: `${ref} is not pinned; nothing was changed` };
+      return {
+        target: `roadmap:${project}:pins`,
+        payload: { project, ref, lane },
+        summary: [`Take the pin off ${ref} (pinned to ${laneName(lane)}) on ${project}'s roadmap`, "The next update may move it as the project's settings allow", "Audited as roadmap-unpin, and in the roadmap's own log"],
+      };
+    }),
+    async apply(entry, ctx) {
+      const p = entry.payload;
+      const out = await ctx.a.roadmap.unpin(p.project, p.ref, byOf(ctx));
+      return out?.ok ? { ok: true } : { invalid: `Valkey did not answer taking the pin off (${String(out?.unreadable ?? "error")}), so it may or may not be off: reload the Roadmap tab`, partial: true };
+    },
+  },
+  {
+    name: "roadmap-apply",
+    kind: "roadmap-apply",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const { project: p0, request: q0 } = body;
+      const project = projectOf({ project: p0 });
+      const index = requestOf({ request: q0 });
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      const { read } = got;
+      if (index === null) {
+        const planned = planProposalApply({ project, current: read.current, proposal: read.proposal, facts: read.facts, pins: read.pins });
+        if (planned.refusal) return { refusal: planned.refusal };
+        const moved = planned.changes.filter((c) => c.outcome === "applied");
+        const pinned = planned.changes.filter((c) => c.outcome === "pinned");
+        return {
+          target: `roadmap:${project}`,
+          payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, request: null, at: read.proposal.at ?? null, counts: { applied: moved.length, pinned: pinned.length } },
+          summary: [
+            `Apply the proposal to ${project}'s roadmap: ${moved.length} change${moved.length === 1 ? "" : "s"}`,
+            ...moved.slice(0, 12).map((c) => (c.ref === null ? `Reorder ${laneName(c.from)}` : `${c.ref}: ${laneName(c.from)} to ${laneName(c.to)}`)),
+            ...(moved.length > 12 ? [`and ${moved.length - 12} more`] : []),
+            ...(pinned.length > 0 ? [`${pinned.length} pinned item${pinned.length === 1 ? " stays" : "s stay"} where a person put ${pinned.length === 1 ? "it" : "them"}`] : []),
+            "The proposal is then settled; the goals it proposes, if any, stay for you to save or keep as they are",
+            "Audited as roadmap-apply, and in the roadmap's own log",
+          ],
+        };
+      }
+      const planned = planRequestApply({ project, current: read.current, proposal: read.proposal, index, facts: read.facts, pins: read.pins });
+      if (planned.refusal) return { refusal: planned.refusal };
+      if (planned.goals !== undefined) return { refusal: "a goals request is saved with the goals form (Use these goals), since the goals are projects.json's; nothing was changed" };
+      return {
+        target: `roadmap:${project}`,
+        payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, request: index, at: read.proposal.at ?? null, key: requestKeyOf(read.proposal.requests[index]), change: planned.change },
+        summary: [`Apply request ${index + 1} to ${project}'s roadmap: ${planned.change.ref} from ${laneName(planned.change.from)} to ${laneName(planned.change.to)}`, "The request is then settled", "Audited as roadmap-apply, and in the roadmap's own log"],
+      };
+    }),
+    async apply(entry, ctx) {
+      const p = entry.payload;
+      const by = byOf(ctx);
+      // A request settled or replaced since the preview is never applied: its number may name another one now.
+      if (p.request !== null) {
+        const now = await ctx.a.roadmap.read(p.project);
+        if (now.unreadable) return { invalid: `Valkey did not answer the read of the roadmap (${now.unreadable}); nothing was changed: try again` };
+        if (requestIndexOf(now.proposal, p.key) < 0) return { invalid: "this request was settled or replaced since the preview; nothing was applied: look at the Roadmap tab again" };
+      }
+      const row = p.request === null ? { outcome: "applied", kind: "apply-proposal", ...p.counts } : { outcome: "applied", kind: "apply-request", ref: p.change.ref, from: p.change.from, to: p.change.to };
+      const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by, row });
+      const said = writeOutcome(out, p.request === null ? "the proposal" : `request ${p.request + 1}`);
+      if (!said.ok) return said;
+      // A proposal a newer update put in place since the preview is that update's: it stays as it is.
+      const settled = await ctx.a.roadmap.editProposal(p.project, (proposal) => {
+        if (!proposal || proposal.corrupt || (proposal.at ?? null) !== p.at) return proposal;
+        if (p.request === null) return afterProposalApplied(proposal);
+        const at = requestIndexOf(proposal, p.key);
+        return at < 0 ? proposal : withoutRequest(proposal, at);
+      }, null);
+      if (settled?.unreadable || settled?.outcome === "busy") return { invalid: "the roadmap was written, but its proposal could not be marked settled: dismiss it from the Roadmap tab", partial: true };
+      return { ok: true };
+    },
+  },
+  {
+    name: "roadmap-dismiss",
+    kind: "roadmap-dismiss",
+    paid: false,
+    bulk: false,
+    needs: NEEDS,
+    preview: guard(async (body, ctx) => {
+      const { project: p0, request: q0 } = body;
+      const project = projectOf({ project: p0 });
+      const index = requestOf({ request: q0 });
+      const got = await readFor(ctx, project);
+      if (!got.read) return got;
+      const proposal = got.read.proposal;
+      if (!proposal || proposal.corrupt) return { unchanged: `${project} has no proposal waiting; nothing was changed` };
+      const requests = Array.isArray(proposal.requests) ? proposal.requests : [];
+      if (index !== null && !requests[index]) return { refusal: `there is no request ${index + 1} (${project} has ${requests.length}); nothing was changed` };
+      const request = index === null ? null : requests[index];
+      return {
+        target: `roadmap:${project}:proposal`,
+        payload: { project, request: index, at: typeof proposal.at === "string" ? proposal.at : null, ref: request?.ref ?? null, kind: request?.kind ?? null, key: request ? requestKeyOf(request) : null },
+        summary: [
+          index === null ? `Keep ${project}'s roadmap as it is: drop the proposal of ${proposal.at ?? "the last update"}` : `Keep ${project}'s roadmap as it is: drop request ${index + 1} (${request.kind === "goals" ? "new goals" : `${request.ref}: ${laneName(request.from)} to ${laneName(request.to)}`})`,
+          "The roadmap does not change; the next update may ask again",
+          "Audited as roadmap-dismiss, and in the roadmap's own log",
+        ],
+      };
+    }),
+    async apply(entry, ctx) {
+      const p = entry.payload;
+      // A proposal replaced since the preview is a new update's, never dismissed by this confirm: handed back as it is,
+      // the store neither writes it nor audits (`unchanged`).
+      const out = await ctx.a.roadmap.editProposal(p.project, (proposal) => {
+        if (!proposal || proposal.corrupt || (proposal.at ?? null) !== p.at) return proposal;
+        if (p.request === null) return null;
+        const at = requestIndexOf(proposal, p.key);
+        return at < 0 ? proposal : withoutRequest(proposal, at);
+      }, { outcome: "dismissed", kind: p.request === null ? "proposal" : "request", ref: p.ref, request: p.kind, writer: { kind: "person", by: byOf(ctx) } });
+      if (out?.unreadable) return { invalid: `Valkey did not answer (${out.unreadable}), so the proposal may or may not be dropped: reload the Roadmap tab`, partial: true };
+      if (out?.outcome === "busy") return { invalid: "another change to this roadmap was being written; nothing was changed: try again in a moment" };
+      if (out?.outcome === "unchanged") return { invalid: "this was settled, or a newer update replaced it, since the preview; nothing was dropped: look at the Roadmap tab again" };
+      return { ok: true };
+    },
+  },
+];
+
+export const ROADMAP_WRITE_RULES = {
+  "roadmap-move": {
+    fields: ["project", "ref", "lane"],
+    danger: false,
+    undo: (out) => (out.payload.change.from ? `Move ${out.payload.change.ref} back to ${laneName(out.payload.change.from)}` : `Move ${out.payload.change.ref} off the roadmap's lanes by hand`),
+    inverse: (out) => (out.payload.change.from ? { action: "roadmap-move", body: { project: out.payload.project, ref: out.payload.change.ref, lane: out.payload.change.from } } : null),
+    confirmLabel: () => "Move",
+    done: (out) => `Moved ${out.payload.change.ref} to ${laneName(out.payload.change.to)}`,
+  },
+  "roadmap-pin": {
+    fields: ["project", "ref"],
+    danger: false,
+    undo: (out) => `Take the pin off ${out.payload.ref}`,
+    inverse: (out) => ({ action: "roadmap-unpin", body: { project: out.payload.project, ref: out.payload.ref } }),
+    confirmLabel: () => "Pin",
+    done: (out) => `Pinned ${out.payload.ref} to ${laneName(out.payload.lane)}`,
+  },
+  "roadmap-unpin": {
+    fields: ["project", "ref"],
+    danger: false,
+    undo: (out) => `Pin ${out.payload.ref} again`,
+    inverse: (out) => ({ action: "roadmap-pin", body: { project: out.payload.project, ref: out.payload.ref } }),
+    confirmLabel: () => "Take the pin off",
+    done: (out) => `Took the pin off ${out.payload.ref}`,
+  },
+  "roadmap-apply": {
+    fields: ["project", "request"],
+    danger: false,
+    undo: (out) => (out.payload.request === null ? "Move items back one by one from the Roadmap tab; the log lists what changed" : `Move ${out.payload.change.ref} back to ${laneName(out.payload.change.from)}`),
+    inverse: (out) => (out.payload.request !== null && out.payload.change.from ? { action: "roadmap-move", body: { project: out.payload.project, ref: out.payload.change.ref, lane: out.payload.change.from } } : null),
+    confirmLabel: (out) => (out.payload.request === null ? "Apply the proposal" : "Apply the request"),
+    done: (out) => (out.payload.request === null ? `Applied the proposal to ${out.payload.project}'s roadmap` : `Applied request ${out.payload.request + 1}`),
+  },
+  "roadmap-dismiss": {
+    fields: ["project", "request"],
+    danger: false,
+    undo: () => "Nothing to put back: the roadmap did not change, and the next update may ask again",
+    inverse: () => null,
+    confirmLabel: () => "Keep as is",
+    done: (out) => (out.payload.request === null ? "Dropped the proposal; the roadmap is as it was" : `Dropped request ${out.payload.request + 1}; the roadmap is as it was`),
+  },
+};

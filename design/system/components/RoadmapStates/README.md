@@ -1,6 +1,6 @@
 Every state a roadmap can be in (#1254), as its page shows it.
 
-**Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is.
+**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits for you, the goals and settings. Drive, Update now and the timeline come with its later parts.
 
 **The states.** No roadmap yet (start from the starter), first update running, a proposal to apply (advise), clamped, a stale plan, no plan, drive in shadow, drive holding on a spent allocation, the forge mirror failed, an item closed on the forge, as a viewer, and on a console that takes no changes.
 

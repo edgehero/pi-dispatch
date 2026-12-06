@@ -1,0 +1,127 @@
+{
+  "card": "RoadmapStates",
+  "pr": 1254,
+  "words": "266a6d3aa90698de70df704a26bfff1071006e1c78b62b179a138c992000af56",
+  "elements": [
+    {
+      "el": "p-rstate-1",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-2",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-3",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-4",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-5",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-6",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-7",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-8",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-9",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-10",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-11",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    },
+    {
+      "el": "p-rstate-12",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-state",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "golden": [
+        "project-roadmap.operator"
+      ]
+    }
+  ]
+}

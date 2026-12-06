@@ -65,3 +65,47 @@ test("no project id's keys meet another's: the lock lives outside the roadmap pr
   const all = names.flatMap((p) => Object.values(roadmapKeys(p)));
   assert.equal(new Set(all).size, all.length, "every key of every project is its own");
 });
+
+test("a person's pin and the proposal's edit are audited first, an edit handed back the proposal it read writes nothing, and the facts survive the store (live Valkey, #1254)", { skip, timeout: 30_000 }, async (t) => {
+  const { makeRedisClient } = await import("../src/connection.mjs");
+  const p = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const redis = makeRedisClient(url, {});
+  t.after(async () => {
+    await redis.del(...Object.values(roadmapKeys(p)));
+    redis.disconnect();
+  });
+  const rows = [];
+  let failing = false;
+  const audit = { append: (row) => { if (failing) throw new Error("disk full"); rows.push(row); } };
+  const store = makeRoadmapStore({ redis, audit, host: "console" });
+  const now = Date.parse("2026-12-06T12:00:00Z");
+  await store.pin(p, "github:acme/web#1", "now", { by: "alice", now });
+  assert.deepEqual(await store.pins(p), { "github:acme/web#1": "now" });
+  assert.deepEqual(rows.at(-1), { at: "2026-12-06T12:00:00.000Z", project: p, outcome: "pinned", ref: "github:acme/web#1", lane: "now", writer: { kind: "person", by: "alice" } });
+  // A pin whose row cannot be written is not set.
+  failing = true;
+  await assert.rejects(store.unpin(p, "github:acme/web#1", { by: "alice", now }), /disk full/);
+  assert.deepEqual(await store.pins(p), { "github:acme/web#1": "now" });
+  failing = false;
+  await store.unpin(p, "github:acme/web#1", { by: "alice", now });
+  assert.deepEqual(await store.pins(p), {});
+  // The proposal's edit: kept, cleared, and left as it is (nothing written, nothing audited).
+  await store.setProposal(p, { basis: null, roadmap: null, requests: [{ kind: "drop", ref: "github:acme/web#2", from: "later", to: "notPlanned" }], at: "2026-12-06T11:00:00.000Z" });
+  const audited = rows.length;
+  assert.equal((await store.editProposal(p, (held) => held, { row: { outcome: "dismissed" }, now })).outcome, "unchanged");
+  assert.equal(rows.length, audited, "an edit that changes nothing is not audited");
+  assert.equal((await store.editProposal(p, () => null, { row: { outcome: "dismissed", kind: "proposal" }, now })).outcome, "applied");
+  assert.equal(await store.proposal(p), null);
+  assert.equal(rows.at(-1).outcome, "dismissed");
+  // Another write holding the lock: the edit is busy, and nothing changes.
+  await redis.set(roadmapKeys(p).lock, "someone", "PX", 5_000);
+  assert.equal((await store.editProposal(p, () => ({ x: 1 }))).outcome, "busy");
+  // The collector's own proposal writes take the same lock, so they never land between a person's read and write.
+  assert.equal((await store.setProposal(p, { x: 1 })).outcome, "busy");
+  assert.equal((await store.clearProposal(p)).outcome, "busy");
+  await redis.del(roadmapKeys(p).lock);
+  assert.equal(await store.proposal(p), null);
+  const facts = { at: "2026-12-06T12:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read" }], items: [{ ref: "github:acme/web#1", kind: "issue", blockedBy: [] }] };
+  await store.setItems(p, facts);
+  assert.deepEqual(await store.items(p), facts);
+});
