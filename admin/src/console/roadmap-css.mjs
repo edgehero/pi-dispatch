@@ -29,7 +29,24 @@ export const ROADMAP_CSS = `
 .rm-alone>legend{padding:0;font-weight:600}
 .rm-none{margin:0}
 .rm-log>li{overflow-wrap:anywhere}
+.rm-chart{margin:var(--space-2) 0 var(--space-3)}
+.rm-chart [data-roadmap-chart]{min-height:160px}
+.rm-chart .vis-timeline{border:1px solid var(--line);border-radius:var(--radius-md);font-family:inherit;background:var(--surface);color:var(--ink)}
+.rm-chart .vis-panel{border-color:var(--line)}
+.rm-chart .vis-panel.vis-left,.rm-chart .vis-panel.vis-top{background:var(--surface)}
+.rm-chart .vis-labelset .vis-label,.rm-chart .vis-foreground .vis-group{border-color:var(--line)}
+.rm-chart .vis-labelset .vis-label{color:var(--ink)}
+.rm-chart .vis-time-axis .vis-text{font-size:11px;color:var(--ink-faint)}
+.rm-chart .vis-time-axis .vis-grid.vis-minor,.rm-chart .vis-time-axis .vis-grid.vis-major{border-color:var(--line)}
+.rm-chart .vis-item.rm-bar{background:var(--surface-3);border-color:var(--line-strong);color:var(--ink)}
+.rm-chart .vis-item.rm-bar--pinned{border-color:var(--attention-ink)}
+.rm-chart .vis-item.rm-bar--closed{opacity:.55}
+.rm-chart .vis-item.rm-bar--after .rm-bar__after{color:var(--ink-muted)}
+.rm-chart .vis-custom-time{background:var(--focus)}
+.rm-chart .vis-item .vis-item-overflow{overflow:visible}
+.rm-bar__ref{font-family:var(--font-mono)}
 @media (max-width:760px){
+.rm-chart{display:none}
 .rm-lanes{grid-template-columns:1fr}
 .rm-acts .select{max-width:100%}
 }

@@ -67,7 +67,7 @@ STATUS = {
     "ProjectsScreen": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),
     "ProjectHome": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),
     "AutomationScreen": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),
-    "RoadmapGantt": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
+    "RoadmapGantt": (BUILT, "Built by #1254, the Timeline view: each forecast and what it waits on, drawn with the console's timeline library; the stuck list and a goal date's path come later."),
     "ProjectsTimeline": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
     "RoadmapPage": (BUILT, "Built by #1254, the Roadmap tab: the lanes, pins, what waits for you, the goals and settings; drive, Update now and the timeline come with its later parts."),
     "RoadmapUpdate": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),

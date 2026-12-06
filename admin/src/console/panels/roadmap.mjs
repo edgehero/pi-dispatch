@@ -67,7 +67,8 @@ export function roadmapModel(view) {
   }
   const closed = ROADMAP_LANE_ORDER.flatMap((lane) => lanes[lane].filter((i) => i.closed).map((i) => i.ref));
   const act = operator && view?.readOnly !== true;
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, lanes, closed };
+  const timeline = view?.query?.view === "timeline";
+  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, lanes, closed, timeline };
   if (view) models.set(view, model);
   return model;
 }
@@ -126,16 +127,64 @@ function laneHtml(m, lane) {
   return html`<section class="rm-lane rm-lane--${lane}">${head}${list}</section>`;
 }
 
+/** Lanes or Timeline: the same roadmap, as its lanes or as its forecasts on a timeline (`?view=timeline`). */
+function viewSwitch(m) {
+  const at = (timeline) => hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), ...(timeline ? { view: "timeline" } : {}) });
+  return ui.seg([{ label: "Lanes", href: at(false), on: !m.timeline }, { label: "Timeline", href: at(true), on: m.timeline }], { label: "Roadmap view" });
+}
+
 /** `p-roadmap-lanes`: Now, Next, Later and (folded) Not planned, with the repository filter. */
 export function roadmapLanes(view) {
   const m = roadmapModel(view);
-  if (m.project === null || m.unreadable) return null;
+  if (m.project === null || m.unreadable || m.timeline) return null;
   // Update now: a person starts the project's roadmap trigger once (a paid run, with its own preview), where one keeps it.
   const now = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
   if (m.roadmap === null) return ui.card({ title: "Lanes", end: now, body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
   const filter = m.members.length > 1 ? ui.chipRow([null, ...m.members].map((member) => ui.fpill({ label: member ?? "Every repository", href: hrefOf("project-roadmap", { id: m.id, ...(member ? { repo: member } : {}) }), on: member === m.repo })), { label: "Repositories" }) : null;
   const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
-  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}</div>` });
+  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${viewSwitch(m)}${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}</div>` });
+}
+
+const DAY_MS = 86_400_000;
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * The timeline's rows: each item on Now, Next or Later with a forecast, as references, lanes and dates alone (what the
+ * flow wrote and the forge's links), never a reason or any text, so the browser's chart and its fallback table are the
+ * same facts for every role. `after` is what the item waits on: the flow's dependencies and the forge's blocked-by.
+ */
+export function roadmapTimelineRows(m) {
+  const rows = [];
+  for (const lane of ["now", "next", "later"]) {
+    for (const item of m.lanes[lane]) {
+      const f = item.forecast;
+      const start = f ? Date.parse(`${f.start}T00:00:00Z`) : NaN;
+      const after = [...new Set([...(m.roadmap?.dependsOn?.[item.ref] ?? []), ...item.blockers])];
+      rows.push({ ref: item.ref, lane, start: Number.isFinite(start) ? start : null, end: Number.isFinite(start) ? start + f.days * DAY_MS : null, days: f?.days ?? null, after, pinned: item.pinned !== null, closed: item.closed });
+    }
+  }
+  return rows;
+}
+
+/** `p-roadmap-timeline`: the forecasts on a timeline, drawn in the browser by the console's timeline library, over a table that is always there. */
+export function roadmapTimeline(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable || !m.timeline) return null;
+  if (m.roadmap === null) return ui.card({ title: "Timeline", body: html`${viewSwitch(m)}${ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The timeline appears after the first update is kept." })}` });
+  const rows = roadmapTimelineRows(m);
+  const dated = rows.filter((r) => r.start !== null);
+  const now = Number.isFinite(view?.data?.now) ? view.data.now : Date.parse(m.stored?.at ?? "") || 0;
+  const seed = { now, rows: dated.map(({ ref, lane, start, end, after, pinned, closed }) => ({ ref, lane, start, end, after, pinned, closed })) };
+  const table = ui.tbl({
+    label: "Forecasts",
+    stack: true,
+    heads: ["Item", "Lane", "From", "Days", "Until", "After"],
+    rows: rows.map((r) => [html`<span class="code">${r.ref}</span>${r.pinned ? " (pinned)" : ""}${r.closed ? " (closed on the forge)" : ""}`, laneLabel(r.lane), r.start === null ? "no forecast" : isoDay(r.start), r.days === null ? "-" : String(r.days), r.end === null ? "-" : isoDay(r.end), r.after.length === 0 ? "-" : html`${r.after.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`]),
+    empty: "Nothing on Now, Next or Later.",
+  });
+  const chart = dated.length === 0 ? null : html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div></div></div>`;
+  const note = dated.length === rows.length ? null : html`<p class="muted">${rows.length - dated.length} item${rows.length - dated.length === 1 ? " has" : "s have"} no forecast yet; the flow adds one when it can.</p>`;
+  return ui.card({ title: "Timeline", sub: `${dated.length} forecast${dated.length === 1 ? "" : "s"}`, body: html`${viewSwitch(m)}${chart}${note}${table}<p class="muted">A forecast is the flow's estimate, never a promise.</p>` });
 }
 
 /** One request a keep-mode update left for a person, with the two answers and what each does (#1238's fields). */

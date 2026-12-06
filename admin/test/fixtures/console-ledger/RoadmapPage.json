@@ -81,8 +81,15 @@
     {
       "el": "Lanes or Timeline switches to the Gantt view",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "the timeline is a later part of #1254"
+      "status": "new",
+      "panel": "p-roadmap-lanes",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapLanes",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ],
+      "shows": "Timeline",
+      "reason": "the Timeline view is drawn with the console's timeline library rather than a hand-drawn Gantt"
     },
     {
       "el": "Update now runs the flow at once",

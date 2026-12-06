@@ -23321,6 +23321,13 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   the one the snapshot already makes. The daily due is marked fired in `roadmap-daily`, since a due refused before the
   collector ran leaves `last` as it was and would otherwise fire every minute. Rejected: firing from the run record
   itself, which would start an update while the run's own items are still settling.
+- **The timeline is the console's own timeline library (AMENDED 2026-12-07).** The owner asked for a proven library.
+  The console already bundles vis-timeline for the run timeline (#907), from its ES module build with its stylesheet
+  served separately, so no `<style>` is injected and its CSP held in the real browser; the roadmap's chart is a second
+  mount in that bundle (`timeline-client.mjs`), loaded only on the Timeline view and not on a phone. Weighed: Frappe
+  Gantt (MIT, 64 KB, dependency arrows) would have needed three `style` attributes patched and a second bundle;
+  vis-timeline's standalone build injects a `<style>` element. vis-timeline draws no arrows, so what an item waits on
+  is named on its bar and in the table. The seed carries no reason or text, so one drawing serves every role.
 - **Update now is Fire now, a person's.** It plans the roadmap trigger through Fire now's own planner with
   `allowRoadmap`, which only its ticket carries, so the confirm checks it again as a roadmap's and Fire now's own ticket
   never fires a roadmap trigger.
@@ -23332,6 +23339,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, the timeline) | **`DES-ROADMAPS` AMENDED**: the timeline as a second mount of the console's vis-timeline bundle, why it and not Frappe Gantt or vis-timeline's standalone build, and no arrows. |
 | 2026-12-07 (#1254, the cadence) | **`DES-ROADMAPS` AMENDED**: the cadence in one sorted set, closed items found by a bounded read, the daily marker, and Update now as Fire now with `allowRoadmap`. |
 | 2026-12-06 (#1233, #1252) | **`DES-MODEL-ROLES` AMENDED**: the role choice is on the run record and the run page; a candidate a ChatGPT sign-in does not offer is not held, the one exception to a subscription candidate staying held. |
 | 2026-12-06 (#1254, the Roadmap tab) | **`DES-ROADMAPS` AMENDED**: requests settled on the tab and listed on Parked (a question record per request rejected for now, with why); a person's change through the store's one write, judged against the last read's facts; no title on the tab; the mirror reported, never read back. |

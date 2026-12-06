@@ -814,6 +814,8 @@ CSS = COMMON_CSS + """
 PROPOSED = "**Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is."
 # The Roadmap tab (#1254, its third part) built these four: the lanes, pins, what waits for you, the goals and settings.
 BUILT_R3 = "**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits for you, the goals and settings. Drive, Update now and the timeline come with its later parts."
+# The timeline (#1254, its fourth part): a project's forecasts, drawn with the console's timeline library.
+BUILT_R4 = "**Built:** #1254 built the Timeline view of the Roadmap tab: each forecast and what it waits on. The stuck list, the path to a goal date and other projects' rows come with its later parts."
 
 README = {
 "RoadmapPage": f"""A project's roadmap (#1254): your goals, the Now, Next and Later lanes kept by an AI flow, what changed this morning and why, what waits for you, and drive's state.
@@ -844,7 +846,7 @@ README = {
 """,
 "RoadmapGantt": f"""A project's roadmap as a timeline (#1254, asked for on 6 Dec): forecasts, dependencies, what is blocked and parked, and the path to a goal date.
 
-{PROPOSED}
+{BUILT_R4}
 
 **How a person uses it.**
 - **The chart** is a Gantt per lane: done and running bars to today, forecasts after it. A parked item is a solid bar up to today and a dashed one after, stalled until a person answers. An item blocked by a parked or failed one is hatched. Arrows are dependencies: solid from the forge (blocked by, sub-issues), dashed when the flow proposed them; amber when they come from a stuck item. Bars with a dark outline are on the path to a goal date, drawn as a diamond with its slack.
@@ -861,7 +863,7 @@ README = {
 **Why it works this way.**
 - A forecast is a claim: the flow's estimate, bounded by the contract, never a promise. Done and running bars are facts.
 - "Blocked" means stuck behind a parked or failed item, not merely later than planned work, so it stays rare enough to act on.
-- The chart is drawn on the server as SVG: no script, so the console's CSP holds; it scrolls sideways on a phone.
+- The chart is drawn by the console's own timeline library (vis-timeline, served by the console and never a CDN), so the console's CSP holds; a phone, or a page whose script did not load, shows the same forecasts as a table.
 
 **Fixture note.** As RoadmapPage. Every date and forecast is sample data.
 """,

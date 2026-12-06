@@ -11323,8 +11323,9 @@ since every value in it is the console's and the person's.
   applied proposals and requests, and Keep as is; the settings written from the console (`roadmap-settings`); each
   project whose roadmap waits listed on Parked; the pinned issue the flow mirrors to, said on the tab. LANDED (the
   cadence, AMENDED 2026-12-07): an update 15 minutes after an event on the project and daily at its hour, and a
-  person's Update now. The rest lands in its own pull requests, each amending this entry: the timeline, and drive; and
-  a request as a question record a council can settle, with #1242.
+  person's Update now. LANDED (the timeline, AMENDED 2026-12-07): the Roadmap tab's Timeline view. The rest lands in
+  its own pull requests, each amending this entry: drive, the fleet's timeline, a goal date's path; and a request as a
+  question record a council can settle, with #1242.
 - **Purpose**: a roadmap per project that stays current without a person keeping it: which open issues and pull
   requests are worked on now, next, later, or not at all, and why. A flow keeps it; pi-dispatch judges each update,
   keeps the roadmap, and decides what of an update applies alone and what waits for a person.
@@ -11357,6 +11358,11 @@ since every value in it is the console's and the person's.
   trigger's own job, and a due that could not be fired stays due; a roadmap job's end is never an event; Update now is
   a person's alone, a paid run with Fire now's preview and confirm, and Fire now and a tool still never start a
   roadmap job.
+- **Acceptance (the timeline)**: the Roadmap tab's Timeline view (`?view=timeline`) draws each forecast on Now, Next and
+  Later with what it waits on (the flow's dependencies and the forge's blocked-by) and today marked, under the
+  console's CSP and with the console's own timeline library, never a CDN; its seed holds references, lanes and dates
+  alone, so it is the same for every role; the same facts are a table that is always drawn, the view on a phone and
+  when the script does not load; an item with no forecast is listed in the table.
 - **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
   flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
@@ -11367,6 +11373,7 @@ since every value in it is the console's and the person's.
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, the timeline) | **`REQ-ROADMAPS` AMENDED**: Status (the Timeline view landed), NEW "Acceptance (the timeline)": forecasts and what each waits on, drawn with the console's timeline library under its CSP, over a table that is always drawn. |
 | 2026-12-07 (#1254, the cadence) | **`REQ-ROADMAPS` AMENDED**: Status (the cadence and Update now landed), NEW "Acceptance (the cadence)": an update 15 minutes after an event and daily at the project's hour, each due fired once by the host that serves it, and a person's Update now. |
 | 2026-12-06 (#1252, #1235) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW "Extension (#1252)": a model a ChatGPT sign-in's Codex catalog does not list is refused before anything starts, a candidate passed over, and doctor, the previews, setup and the chat say so. **`REQ-FLEET-CHAT` AMENDED**, NEW "Extension (#1235)": the form cards `dispatch_ask_choice` and `dispatch_ask_roles`, which write nothing, answered as the person's next message. |
 | 2026-12-06 (#1254, the Roadmap tab) | **`REQ-ROADMAPS` AMENDED**: Status (the Roadmap tab landed), NEW "Acceptance (the Roadmap tab)": a person's moves, pins, applied proposals and requests and Keep as is, each judged against the roadmap in force; the settings from the console; requests listed on Parked; what a viewer sees. |
