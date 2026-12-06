@@ -10545,7 +10545,8 @@ instead of drifting.
   `awaiting-approval` exit the runner writes `approval.json` (the action, the call, the summary and the fields) whose
   digest rides the signed line. The worker keeps a scrubbed PRIVATE copy of the summary and the fields in the request's
   state (`INT-APPROVAL-STATE-CONTRACT`), for the person who decides; the summary still never enters the exit metadata or
-  the run record. A named choice (at most 2, never `approve` or `decline`) is answered on the forge by `/choose <key>`
+  the run record. The tool asks the agent to name each choice's key in the summary it posts. A named choice (at most 2,
+  never `approve` or `decline`) is answered on the forge by `/choose <key>`
   alone, or by its button for an operator: it is a `question` decision whose words are `Chosen: <key> (<label>)`, so it
   resumes the run with that choice and grants nothing (no permission, no raise), as any question does; a key the request
   does not offer stays an ordinary question with the words as sent. Approve and Decline keep the host's authority, and

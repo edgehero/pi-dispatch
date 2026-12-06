@@ -110,6 +110,7 @@ test("without the flag both tools are what they were; with it each says the fiel
 	assert.equal(g2.tools[0].description, APPROVAL_REQUEST_DESCRIPTION);
 	assert.match(APPROVAL_REQUEST_DESCRIPTION, /^Ask a person to decide on a declared action\. Write the summary so it explains the request on its own\./);
 	assert.match(APPROVAL_REQUEST_DESCRIPTION, /A named choice comes back as decision question with the text Chosen: <key> \(<label>\), and approves nothing\./);
+	assert.match(APPROVAL_REQUEST_DESCRIPTION, /A person picks a named choice with \/choose and its key, so name each choice's key in the summary you post\./, "a person on the forge reads the keys in the summary alone");
 	assert.doesNotMatch(APPROVAL_REQUEST_DESCRIPTION, /council/, "no council until #1240 builds one");
 	assert.deepEqual(Object.keys(g2.tools[0].parameters.properties), ["action", "summary", "priority", "blocks", "choices", "recommendation", "details", "links"]);
 });
@@ -125,6 +126,9 @@ test("request_approval: a call that breaks three bounds is refused whole and par
 	assert.equal(refused.content[0].text, "The call is refused, and nothing waits: priority is one of blocking, high, normal, low. choices[0].key is taken: approve and decline are the gate's own. links[0] is not https. Correct every one and call again.");
 	assert.equal(gate.state.called, false);
 	assert.equal(gate.state.summary, null);
+	// A summary the worker could not keep is refused here, beside the fields' sentences, never dropped at the park.
+	const lone = await api.tools[0].execute("call1", { ...CARD_CALL, summary: "half a pair \ud800", priority: "now" });
+	assert.equal(lone.content[0].text, requestRefusalText(["summary is not well formed.", "priority is one of blocking, high, normal, low."]));
 	const parked = await api.tools[0].execute("call2", CARD_CALL);
 	assert.equal(parked.terminate, true);
 	assert.deepEqual(parked.details, { approval: { action: "budget-raise", toolCallId: "call2" } }, "the result's details carry no model text");

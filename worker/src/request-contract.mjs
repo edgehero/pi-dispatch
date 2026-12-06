@@ -82,12 +82,13 @@ const wellFormed = (text) => typeof text.isWellFormed !== "function" || text.isW
  * The problem with one text, as a sentence, or null. `required` texts may not be missing or blank; `body` texts may
  * break lines. Lengths count UTF-16 units, as every bound in the question contract does.
  */
-function textProblem(path, value, { max, required = true, body = false }) {
+function textProblem(path, value, { max, required = true, body = false, trim = false }) {
 	if (value === undefined) return required ? `${path} is missing.` : null;
 	if (typeof value !== "string") return `${path} is text.`;
 	if (value.trim() === "") return `${path} is empty.`;
 	if (!wellFormed(value)) return `${path} is not well formed.`;
-	if (value.length > max) return `${path} is longer than ${count(max)} characters.`;
+	// A choice's label is judged trimmed, as the question contract's `questionChoiceLabel` judges it, and kept trimmed.
+	if ((trim ? value.trim() : value).length > max) return `${path} is longer than ${count(max)} characters.`;
 	if ((body ? BODY_REFUSED_RE : ONE_LINE_REFUSED_RE).test(value)) return body ? `${path} holds a control character.` : `${path} is one line, with no control characters.`;
 	return null;
 }
@@ -98,7 +99,9 @@ const shape = (keys) => `{ ${keys.join(", ")} }`;
 /** The forge context, normalized: `{ kind, base, repo }` with `base` an http(s) address and no trailing slash, or null. */
 export function requestForge(forge) {
 	if (!isObject(forge) || unknownKeys(forge, ["kind", "base", "repo"]) || !REQUEST_FORGE_KINDS.includes(forge.kind)) return null;
-	if (typeof forge.repo !== "string" || !new RegExp(`^${SEGMENT}(?:/${SEGMENT}){1,19}$`).test(forge.repo)) return null;
+	// The repository as the job names it, for the reader: never judged against a ref (a short ref names any repository
+	// path of the same forge), and an Azure project's or repository's name may hold a space, so any one line will do.
+	if (typeof forge.repo !== "string" || forge.repo.trim() === "" || forge.repo.length > 300 || ONE_LINE_REFUSED_RE.test(forge.repo)) return null;
 	if (typeof forge.base !== "string" || forge.base.length > 512) return null;
 	let url;
 	try {
@@ -196,7 +199,9 @@ export function requestFieldProblems(args, ctx = {}) {
 			if (args.blocks.length > REQUEST_BLOCKS_MAX) out.push(`blocks holds at most ${REQUEST_BLOCKS_MAX}.`);
 			args.blocks.slice(0, REQUEST_BLOCKS_MAX).forEach((block, i) => {
 				if (!isObject(block) || unknownKeys(block, ["ref", "why"])) return void out.push(`blocks[${i}] is ${shape(["ref", "why"])}.`);
-				if (typeof block.ref === "string" && block.ref.length > REQUEST_REF_MAX) out.push(`blocks[${i}].ref is longer than ${REQUEST_REF_MAX} characters.`);
+				if (block.ref === undefined) out.push(`blocks[${i}].ref is missing.`);
+				else if (typeof block.ref !== "string") out.push(`blocks[${i}].ref is text.`);
+				else if (block.ref.length > REQUEST_REF_MAX) out.push(`blocks[${i}].ref is longer than ${REQUEST_REF_MAX} characters.`);
 				else if (forgeRefKind(block.ref, forge) === null) out.push(`blocks[${i}].ref is not an item on this forge.`);
 				const why = textProblem(`blocks[${i}].why`, block.why, { max: REQUEST_WHY_MAX });
 				if (why) out.push(why);
@@ -217,7 +222,7 @@ export function requestFieldProblems(args, ctx = {}) {
 				else if (approval && REQUEST_APPROVAL_OWN.includes(choice.key)) out.push(`choices[${i}].key is taken: approve and decline are the gate's own.`);
 				else if (keys.includes(choice.key)) out.push(`choices[${i}].key repeats an earlier key.`);
 				else keys.push(choice.key);
-				const label = textProblem(`choices[${i}].label`, choice.label, { max: REQUEST_CHOICE_LABEL_MAX });
+				const label = textProblem(`choices[${i}].label`, choice.label, { max: REQUEST_CHOICE_LABEL_MAX, trim: true });
 				if (label) out.push(label);
 				const effect = textProblem(`choices[${i}].effect`, choice.effect, { max: REQUEST_EFFECT_MAX, required: false });
 				if (effect) out.push(effect);
@@ -307,6 +312,10 @@ export function requestWireProblems(request, ctx = {}) {
 	const kind = ctx.kind === "approval" ? "approval" : "question";
 	if (!isObject(request) || Object.keys(request).length === 0) return ["request holds no field."];
 	if (unknownKeys(request, WIRE_KEYS[kind])) return [`request is ${shape(WIRE_KEYS[kind])}.`];
+	// The wire form leaves an empty list out (`pickRequestFields`), so one read back is not one a runner of this contract
+	// wrote; the stores' scripts would re-encode it as an object, too.
+	const empty = ["blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
+	if (empty.length > 0) return empty.map((field) => `request.${field} is empty.`);
 	if (kind === "approval") return requestFieldProblems(request, { ...ctx, kind });
 	const choices = Array.isArray(ctx.choices) ? ctx.choices : [];
 	const { effects, ...rest } = request;

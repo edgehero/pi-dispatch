@@ -41,6 +41,7 @@ test("the forge a request is judged against: GitHub's own base, the configured i
 	assert.deepEqual(requestForgeOf({ kind: "gitlab", repo: "acme/platform/api" }, hosts), { kind: "gitlab", base: "https://gitlab.example.com", repo: "acme/platform/api" });
 	assert.deepEqual(requestForgeOf({ kind: "forgejo", repo: "acme/web" }, hosts), { kind: "forgejo", base: "http://forge.lan:3000", repo: "acme/web" });
 	assert.deepEqual(requestForgeOf({ kind: "azure", repo: "Web/web" }, hosts), { kind: "azure", base: "https://dev.azure.com/acme", repo: "Web/web" });
+	assert.deepEqual(requestForgeOf({ kind: "azure", repo: "Fabrikam Fiber/Fabrikam Web" }, hosts), { kind: "azure", base: "https://dev.azure.com/acme", repo: "Fabrikam Fiber/Fabrikam Web" }, "a name with a space still gets the fields");
 	assert.equal(requestForgeOf({ kind: "local", repo: "x/y" }, hosts), null);
 	assert.equal(requestForgeOf({ kind: "gitlab", repo: "acme/api" }, {}), null, "an instance not configured judges nothing");
 	assert.equal(requestForgeOf({ kind: "github" }, hosts), null);
@@ -255,6 +256,11 @@ test("the approval record keeps its summary and fields privately through decide,
 	const published = await store.publish({ ...request, summary: "Raise the cap.", request: fields });
 	assert.equal(published.request.summary, "Raise the cap.");
 	assert.deepEqual(published.request.request, fields);
+	// The identity a second publish is held to is the request's identity alone: the private text is stored once.
+	const raw = JSON.parse(await (await client()).get(`run:approval:request:${id}`));
+	assert.equal(raw.identity.includes("Raise the cap."), false);
+	assert.deepEqual(await store.publish({ ...request, summary: "Raise the cap.", request: fields }), await store.read(id), "the same request again is the same request");
+	assert.deepEqual(await store.publish({ ...request, action: "deploy:staging", summary: "Raise the cap." }), { refused: "request-conflict" });
 	assert.deepEqual(await store.decide({ requestId: id, decisionId: "reply-1", decision: "approved", actor: { kind: "forge", id: "1" }, choice: "ship-what-works" }), { refused: "decision-invalid" }, "a choice never rides an approval");
 	assert.deepEqual(await store.decide({ requestId: id, decisionId: "reply-1", decision: "question", actor: { kind: "forge", id: "1" }, choice: "Bad Key" }), { refused: "decision-invalid" });
 	const decided = await store.decide({ requestId: id, decisionId: "reply-1", decision: "question", actor: { kind: "forge", id: "1" }, text: "Chosen: ship-what-works (Ship what works)", choice: "ship-what-works" });
@@ -291,6 +297,10 @@ test("a question record keeps its open generation's request, privately, and a re
 	const first = await store.publish({ ...ask, request });
 	assert.equal(first.record.version, 1, "no version for a field an older reader skips");
 	assert.deepEqual(questionRequestOf(first.record), request);
+	assert.equal(first.record.request.askedRunId, "run-1", "the fields carry the run that asked");
+	// A worker of an earlier release re-asking copies only its own fields: the earlier ask's are left on the record, and
+	// read as none, since another run asked since.
+	assert.equal(questionRequestOf({ ...first.record, askedRunId: "run-older-worker", generation: 2 }), null);
 	assert.equal(JSON.stringify(publicQuestion(first.record)).includes("Two readings"), false, "the public shape never carries it");
 	assert.equal("request" in publicQuestion(first.record), false);
 	const again = await store.publish({ ...ask, runId: "run-2" });

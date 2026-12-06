@@ -87,11 +87,11 @@ const PUBLISH = `local prior = redis.call('GET', KEYS[1])
 if prior then
  local valid, r = pcall(cjson.decode, prior)
  if not valid or type(r) ~= 'table' or r.version ~= 1 then return {'refused', 'state-invalid'} end
- if r.identity ~= ARGV[1] then return {'refused', 'request-conflict'} end
+ if r.identity ~= ARGV[2] then return {'refused', 'request-conflict'} end
  return {'ok', prior}
 end
 if redis.call('EXISTS', KEYS[2]) == 1 then return {'refused', 'target-pending'} end
-local r = cjson.decode(ARGV[1]); r.state = 'pending'; r.identity = ARGV[1]
+local r = cjson.decode(ARGV[1]); r.state = 'pending'; r.identity = ARGV[2]
 local raw = cjson.encode(r)
 redis.call('SET', KEYS[1], raw); redis.call('SET', KEYS[2], r.requestId)
 if r.expiresAt then redis.call('ZADD', KEYS[3], r.expiresAt, r.requestId); redis.call('ZADD', KEYS[4], r.expiresAt, r.requestId) end
@@ -175,7 +175,11 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 		publish: (request) => safe(async () => {
 			const r = normalized(request);
 			if (!r) return { refused: "request-invalid" };
-			return decode(await redis.eval(PUBLISH, 4, key(r.requestId), approvalTargetKey(r), APPROVAL_DUE_KEY, approvalDueKey(r.host), JSON.stringify(r)));
+			// Issue #1238: the identity a second publish is compared with is the request's identity alone, never its private
+			// summary and fields, so the record holds that text once; for a request without them it is the whole record's
+			// JSON, byte for byte what it always was.
+			const { summary: _summary, request: _fields, ...identity } = r;
+			return decode(await redis.eval(PUBLISH, 4, key(r.requestId), approvalTargetKey(r), APPROVAL_DUE_KEY, approvalDueKey(r.host), JSON.stringify(r), JSON.stringify(identity)));
 		}),
 		read,
 		find: (job) => safe(async () => {
