@@ -1,0 +1,325 @@
+/**
+ * The request contract (issue #1238, epic #1232): the six optional fields an agent may send with `request_approval` or
+ * `await_human_input` (priority, what the request blocks, named choices with what each does, a recommendation, details
+ * and links), their bounds, and the sentence the agent reads for each bound it breaks.
+ *
+ * TWO COPIES, BYTE FOR BYTE: `worker/src/request-contract.mjs` and `image/runner/src/request-contract.mjs`, the question
+ * contract's rule (`worker/test/request-contract.test.mjs` holds them identical). A leaf on purpose: it imports nothing,
+ * so both trees carry it as it is, the question contract imports it, and the console reads the bounds from it.
+ *
+ * WHY EVERY BROKEN BOUND AT ONCE. The runner judges a call here, in the tool's `execute`, and never in the tool's JSON
+ * Schema: pi holds a schema's lengths and patterns before `execute` runs and answers in its own words, one at a time. A
+ * call that breaks any bound is refused whole, with one sentence per broken bound, and the run can call again; nothing
+ * parks until a call passes. A field dropped silently would hide part of what the agent meant.
+ *
+ * WHY THE FORGE. A block names an item on the job's own forge (an issue, a pull or merge request, or a CI run), and a
+ * link is https, or http only on a self hosted forge's own address. The worker hands the runner the forge it serves as
+ * `{ kind, base, repo }` (`PI_REQUEST_FIELDS`), and judges the stored fields again with the same context before it keeps
+ * them, so a ref can never point the reader somewhere the job's forge is not.
+ *
+ * Every text is model text: the worker scrubs it with the job's secret redactor and keeps it in the request's private
+ * state, never in the run record, which gains only the priority and four counts (`requestCounts`).
+ */
+
+/** The fields this contract adds, in the order a refusal names them. */
+export const REQUEST_FIELDS = Object.freeze(["priority", "blocks", "choices", "recommendation", "details", "links"]);
+
+/** How urgent a request is. `normal` when left out. */
+export const REQUEST_PRIORITIES = Object.freeze(["blocking", "high", "normal", "low"]);
+export const REQUEST_DEFAULT_PRIORITY = "normal";
+
+/** What the request holds up: items on this forge, each with one line why. */
+export const REQUEST_BLOCKS_MAX = 4;
+export const REQUEST_REF_MAX = 300;
+export const REQUEST_WHY_MAX = 140;
+
+/**
+ * Named choices. A question offers 2 to 4 (the question contract's own bounds, `options: "choice"` only); an approval up
+ * to 2 beside its own Approve and Decline, which keep the host's authority. The key and label rules are the question
+ * contract's (`QUESTION_CHOICE_KEY_RE`, `QUESTION_CHOICE_LABEL_MAX`), restated here because a leaf imports nothing.
+ */
+export const REQUEST_CHOICE_KEY_RE = /^[a-z][a-z0-9-]{0,23}$/;
+export const REQUEST_CHOICE_LABEL_MAX = 40;
+export const REQUEST_EFFECT_MAX = 140;
+export const REQUEST_QUESTION_CHOICES_MIN = 2;
+export const REQUEST_QUESTION_CHOICES_MAX = 4;
+export const REQUEST_APPROVAL_CHOICES_MAX = 2;
+/** The two answers an approval always has. No extra choice may take either key. */
+export const REQUEST_APPROVAL_OWN = Object.freeze(["approve", "decline"]);
+
+/** The agent's recommendation: which choice, how sure, why, and what would change its mind. */
+export const REQUEST_SURE = Object.freeze(["sure", "likely", "unsure"]);
+export const REQUEST_RECOMMENDATION_WHY_MAX = 280;
+export const REQUEST_RECOMMENDATION_CHANGE_MAX = 200;
+
+/** Longer sections, shown folded. The body is plain text: it may break lines, and holds no markup a reader renders. */
+export const REQUEST_DETAILS_MAX = 6;
+export const REQUEST_DETAIL_TITLE_MAX = 60;
+export const REQUEST_DETAIL_BODY_MAX = 2000;
+
+/** Sources. The console never fetches one; it shows each with its host beside the label. */
+export const REQUEST_LINKS_MAX = 8;
+export const REQUEST_LINK_LABEL_MAX = 60;
+export const REQUEST_LINK_URL_MAX = 2048;
+
+/** An approval's summary, the private copy the worker keeps (the tool's own bound since issue #649). */
+export const REQUEST_SUMMARY_MAX = 16384;
+
+/** The forges a ref is judged for: the worker's `FORGE_KINDS`, restated for the leaf's reason. */
+export const REQUEST_FORGE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
+
+// One line: no control character, no line or paragraph separator, no bidirectional override (the question contract's
+// label rule). A body may also hold a line break and a tab.
+const ONE_LINE_REFUSED_RE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
+const BODY_REFUSED_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
+const NUMBER = "[1-9][0-9]{0,9}";
+const SEGMENT = "[A-Za-z0-9_.-]{1,100}";
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const count = (n) => n.toLocaleString("en-US");
+const wellFormed = (text) => typeof text.isWellFormed !== "function" || text.isWellFormed();
+
+/**
+ * The problem with one text, as a sentence, or null. `required` texts may not be missing or blank; `body` texts may
+ * break lines. Lengths count UTF-16 units, as every bound in the question contract does.
+ */
+function textProblem(path, value, { max, required = true, body = false }) {
+	if (value === undefined) return required ? `${path} is missing.` : null;
+	if (typeof value !== "string") return `${path} is text.`;
+	if (value.trim() === "") return `${path} is empty.`;
+	if (!wellFormed(value)) return `${path} is not well formed.`;
+	if (value.length > max) return `${path} is longer than ${count(max)} characters.`;
+	if ((body ? BODY_REFUSED_RE : ONE_LINE_REFUSED_RE).test(value)) return body ? `${path} holds a control character.` : `${path} is one line, with no control characters.`;
+	return null;
+}
+
+const unknownKeys = (value, keys) => Object.keys(value).some((key) => !keys.includes(key));
+const shape = (keys) => `{ ${keys.join(", ")} }`;
+
+/** The forge context, normalized: `{ kind, base, repo }` with `base` an http(s) address and no trailing slash, or null. */
+export function requestForge(forge) {
+	if (!isObject(forge) || unknownKeys(forge, ["kind", "base", "repo"]) || !REQUEST_FORGE_KINDS.includes(forge.kind)) return null;
+	if (typeof forge.repo !== "string" || !new RegExp(`^${SEGMENT}(?:/${SEGMENT}){1,19}$`).test(forge.repo)) return null;
+	if (typeof forge.base !== "string" || forge.base.length > 512) return null;
+	let url;
+	try {
+		url = new URL(forge.base);
+	} catch {
+		return null;
+	}
+	if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || url.search || url.hash) return null;
+	return { kind: forge.kind, base: `${url.origin}${url.pathname.replace(/\/+$/, "")}`, repo: forge.repo };
+}
+
+/**
+ * What a ref names on the forge, `issue`, `pull`, `run` or `item` (an issue or a pull request, on a forge that numbers
+ * both from one sequence), or null when it names nothing there. A short ref is `#N`, or `!N` where the forge numbers
+ * merge or pull requests apart (GitLab, Azure), optionally after a repository path of the same forge (`owner/repo#N`;
+ * Azure's work items are numbered per organization, so `#N` alone). An address must sit on the forge's own base, and its
+ * path must be an issue, a pull or merge request, or a CI run.
+ */
+export function forgeRefKind(ref, forge) {
+	const f = requestForge(forge);
+	if (!f || typeof ref !== "string" || ref.length === 0 || ref.length > REQUEST_REF_MAX || ONE_LINE_REFUSED_RE.test(ref) || /\s/.test(ref)) return null;
+	const bang = f.kind === "gitlab" || f.kind === "azure";
+	const repoPath = f.kind === "gitlab" ? `${SEGMENT}(?:/${SEGMENT}){1,19}` : `${SEGMENT}/${SEGMENT}`;
+	const short = ref.match(new RegExp(`^(?:(${repoPath}))?([#!])(${NUMBER})$`));
+	if (short) {
+		const [, path, sep] = short;
+		if (sep === "!") return bang ? "pull" : null;
+		if (f.kind === "azure" && path !== undefined) return null;
+		// GitHub and Forgejo number issues and pull requests from one sequence, so `#N` names one of either: an item.
+		return bang ? "issue" : "item";
+	}
+	let url;
+	try {
+		url = new URL(ref);
+	} catch {
+		return null;
+	}
+	const base = new URL(f.base);
+	if (url.origin !== base.origin || url.username || url.password || !/^(?:#[A-Za-z0-9_-]{1,100})?$/.test(url.hash)) return null;
+	const prefix = base.pathname.replace(/\/+$/, "");
+	if (!url.pathname.startsWith(`${prefix}/`)) return null;
+	const rest = url.pathname.slice(prefix.length).replace(/\/+$/, "");
+	const query = url.search;
+	const routes = {
+		github: [[`^/${SEGMENT}/${SEGMENT}/issues/${NUMBER}$`, "issue"], [`^/${SEGMENT}/${SEGMENT}/pulls?/${NUMBER}(?:/[a-z-]{1,20})?$`, "pull"], [`^/${SEGMENT}/${SEGMENT}/actions/runs/${NUMBER}(?:/(?:job|jobs|attempts)/${NUMBER})?$`, "run"]],
+		forgejo: [[`^/${SEGMENT}/${SEGMENT}/issues/${NUMBER}$`, "issue"], [`^/${SEGMENT}/${SEGMENT}/pulls?/${NUMBER}(?:/[a-z-]{1,20})?$`, "pull"], [`^/${SEGMENT}/${SEGMENT}/actions/runs/${NUMBER}(?:/(?:job|jobs)/${NUMBER})?$`, "run"]],
+		gitlab: [[`^/${SEGMENT}(?:/${SEGMENT}){1,19}/-/(?:issues|work_items)/${NUMBER}$`, "issue"], [`^/${SEGMENT}(?:/${SEGMENT}){1,19}/-/merge_requests/${NUMBER}(?:/[a-z-]{1,20})?$`, "pull"], [`^/${SEGMENT}(?:/${SEGMENT}){1,19}/-/(?:pipelines|jobs)/${NUMBER}$`, "run"]],
+		azure: [[`^/[^/?#]{1,200}/_workitems/edit/${NUMBER}$`, "issue"], [`^/[^/?#]{1,200}/_git/[^/?#]{1,200}/pullrequest/${NUMBER}$`, "pull"], [`^/[^/?#]{1,200}/_build/results$`, "run"]],
+	}[f.kind];
+	for (const [pattern, kind] of routes) {
+		if (!new RegExp(pattern).test(rest)) continue;
+		if (kind === "run" && f.kind === "azure") return new RegExp(`^\\?buildId=${NUMBER}(?:&[A-Za-z]+=[A-Za-z0-9_.-]{1,64}){0,4}$`).test(query) ? "run" : null;
+		return query === "" ? kind : null;
+	}
+	return null;
+}
+
+/** The problem with one link's address, as a sentence for `links[i]`, or null. */
+function linkUrlProblem(path, value, forge) {
+	if (value === undefined) return `${path}.url is missing.`;
+	if (typeof value !== "string") return `${path}.url is text.`;
+	if (value.length > REQUEST_LINK_URL_MAX) return `${path}.url is longer than ${count(REQUEST_LINK_URL_MAX)} characters.`;
+	if (value.trim() === "" || /\s/.test(value) || ONE_LINE_REFUSED_RE.test(value) || !wellFormed(value)) return `${path}.url holds a space or control character.`;
+	let url;
+	try {
+		url = new URL(value);
+	} catch {
+		return `${path}.url is not an address.`;
+	}
+	const f = requestForge(forge);
+	const httpForge = f !== null && new URL(f.base).protocol === "http:" ? new URL(f.base).origin : null;
+	if (!(url.protocol === "https:" || (url.protocol === "http:" && httpForge !== null && url.origin === httpForge))) return `${path} is not https.`;
+	if (url.username || url.password) return `${path}.url holds a user or password.`;
+	return null;
+}
+
+/**
+ * Every bound the request fields of `args` break, as the sentences the agent reads, in field order; an empty list when
+ * none is broken. `ctx` is `{ kind: "question" | "approval", options, forge }`: a question's `options` decide whether it
+ * may name choices, and `forge` is the worker's `{ kind, base, repo }`. Fields this contract does not add are not judged
+ * here (the tool's schema and the question contract judge those).
+ */
+export function requestFieldProblems(args, ctx = {}) {
+	const out = [];
+	if (!isObject(args)) return ["The arguments are an object."];
+	const approval = ctx.kind === "approval";
+	const options = ctx.options ?? "free-text";
+	const forge = ctx.forge ?? null;
+
+	if (args.priority !== undefined && !REQUEST_PRIORITIES.includes(args.priority)) out.push(`priority is one of ${REQUEST_PRIORITIES.join(", ")}.`);
+
+	if (args.blocks !== undefined) {
+		if (!Array.isArray(args.blocks)) out.push("blocks is a list.");
+		else {
+			if (args.blocks.length > REQUEST_BLOCKS_MAX) out.push(`blocks holds at most ${REQUEST_BLOCKS_MAX}.`);
+			args.blocks.slice(0, REQUEST_BLOCKS_MAX).forEach((block, i) => {
+				if (!isObject(block) || unknownKeys(block, ["ref", "why"])) return void out.push(`blocks[${i}] is ${shape(["ref", "why"])}.`);
+				if (typeof block.ref === "string" && block.ref.length > REQUEST_REF_MAX) out.push(`blocks[${i}].ref is longer than ${REQUEST_REF_MAX} characters.`);
+				else if (forgeRefKind(block.ref, forge) === null) out.push(`blocks[${i}].ref is not an item on this forge.`);
+				const why = textProblem(`blocks[${i}].why`, block.why, { max: REQUEST_WHY_MAX });
+				if (why) out.push(why);
+			});
+		}
+	}
+
+	const keys = [];
+	if (args.choices !== undefined) {
+		if (!Array.isArray(args.choices)) out.push("choices is a list.");
+		else {
+			if (approval && args.choices.length > REQUEST_APPROVAL_CHOICES_MAX) out.push(`choices holds at most ${REQUEST_APPROVAL_CHOICES_MAX} beside approve and decline.`);
+			if (!approval && options !== "choice") out.push("choices comes with options choice, and only with it.");
+			else if (!approval && (args.choices.length < REQUEST_QUESTION_CHOICES_MIN || args.choices.length > REQUEST_QUESTION_CHOICES_MAX)) out.push(`choices holds ${REQUEST_QUESTION_CHOICES_MIN} to ${REQUEST_QUESTION_CHOICES_MAX}.`);
+			args.choices.slice(0, REQUEST_QUESTION_CHOICES_MAX).forEach((choice, i) => {
+				if (!isObject(choice) || unknownKeys(choice, ["key", "label", "effect"])) return void out.push(`choices[${i}] is ${shape(["key", "label", "effect"])}.`);
+				if (typeof choice.key !== "string" || !REQUEST_CHOICE_KEY_RE.test(choice.key)) out.push(`choices[${i}].key is lower case letters, digits and dashes, starting with a letter, 24 at most.`);
+				else if (approval && REQUEST_APPROVAL_OWN.includes(choice.key)) out.push(`choices[${i}].key is taken: approve and decline are the gate's own.`);
+				else if (keys.includes(choice.key)) out.push(`choices[${i}].key repeats an earlier key.`);
+				else keys.push(choice.key);
+				const label = textProblem(`choices[${i}].label`, choice.label, { max: REQUEST_CHOICE_LABEL_MAX });
+				if (label) out.push(label);
+				const effect = textProblem(`choices[${i}].effect`, choice.effect, { max: REQUEST_EFFECT_MAX, required: false });
+				if (effect) out.push(effect);
+			});
+		}
+	} else if (!approval && options === "choice") out.push(`choices holds ${REQUEST_QUESTION_CHOICES_MIN} to ${REQUEST_QUESTION_CHOICES_MAX}.`);
+
+	if (args.recommendation !== undefined) {
+		const r = args.recommendation;
+		if (!isObject(r) || unknownKeys(r, ["choice", "sure", "why", "change"])) out.push(`recommendation is ${shape(["choice", "sure", "why", "change"])}.`);
+		else {
+			const named = approval ? [...REQUEST_APPROVAL_OWN, ...keys] : options === "choice" ? keys : options === "approve-decline" ? [...REQUEST_APPROVAL_OWN] : [];
+			if (!approval && options === "free-text") out.push("recommendation.choice names no choice: a free-text question has none.");
+			else if (typeof r.choice !== "string" || !named.includes(r.choice)) out.push("recommendation.choice names no choice.");
+			if (!REQUEST_SURE.includes(r.sure)) out.push(`recommendation.sure is one of ${REQUEST_SURE.join(", ")}.`);
+			const why = textProblem("recommendation.why", r.why, { max: REQUEST_RECOMMENDATION_WHY_MAX });
+			if (why) out.push(why);
+			const change = textProblem("recommendation.change", r.change, { max: REQUEST_RECOMMENDATION_CHANGE_MAX, required: false });
+			if (change) out.push(change);
+		}
+	}
+
+	if (args.details !== undefined) {
+		if (!Array.isArray(args.details)) out.push("details is a list.");
+		else {
+			if (args.details.length > REQUEST_DETAILS_MAX) out.push(`details holds at most ${REQUEST_DETAILS_MAX}.`);
+			args.details.slice(0, REQUEST_DETAILS_MAX).forEach((detail, i) => {
+				if (!isObject(detail) || unknownKeys(detail, ["title", "body"])) return void out.push(`details[${i}] is ${shape(["title", "body"])}.`);
+				const title = textProblem(`details[${i}].title`, detail.title, { max: REQUEST_DETAIL_TITLE_MAX });
+				if (title) out.push(title);
+				const body = textProblem(`details[${i}].body`, detail.body, { max: REQUEST_DETAIL_BODY_MAX, body: true });
+				if (body) out.push(body);
+			});
+		}
+	}
+
+	if (args.links !== undefined) {
+		if (!Array.isArray(args.links)) out.push("links is a list.");
+		else {
+			if (args.links.length > REQUEST_LINKS_MAX) out.push(`links holds at most ${REQUEST_LINKS_MAX}.`);
+			args.links.slice(0, REQUEST_LINKS_MAX).forEach((link, i) => {
+				if (!isObject(link) || unknownKeys(link, ["label", "url"])) return void out.push(`links[${i}] is ${shape(["label", "url"])}.`);
+				const label = textProblem(`links[${i}].label`, link.label, { max: REQUEST_LINK_LABEL_MAX });
+				if (label) out.push(label);
+				const url = linkUrlProblem(`links[${i}]`, link.url, forge);
+				if (url) out.push(url);
+			});
+		}
+	}
+	return out;
+}
+
+/**
+ * The request fields of a call, as the runner hands them over (the "wire form"), or null when the call sent none. Only
+ * the fields sent appear, and an empty list counts as not sent. An approval keeps its `choices` (`{ key, label, effect? }`);
+ * a question's choices already travel in its ask as `{ key, label }`, the rule every older reader holds, so its wire form
+ * carries only what is new about them: `effects`, each choice's effect by its key. Judge the call with
+ * `requestFieldProblems` first; this picks, it does not judge.
+ */
+export function pickRequestFields(args, { kind } = {}) {
+	if (!isObject(args)) return null;
+	const out = {};
+	if (args.priority !== undefined) out.priority = args.priority;
+	if (Array.isArray(args.blocks) && args.blocks.length > 0) out.blocks = args.blocks.map((b) => ({ ref: b.ref, why: b.why }));
+	if (Array.isArray(args.choices) && args.choices.length > 0) {
+		if (kind === "approval") out.choices = args.choices.map((c) => ({ key: c.key, label: c.label.trim(), ...(c.effect !== undefined ? { effect: c.effect } : {}) }));
+		else {
+			const effects = Object.fromEntries(args.choices.filter((c) => c.effect !== undefined).map((c) => [c.key, c.effect]));
+			if (Object.keys(effects).length > 0) out.effects = effects;
+		}
+	}
+	if (args.recommendation !== undefined) out.recommendation = { choice: args.recommendation.choice, sure: args.recommendation.sure, why: args.recommendation.why, ...(args.recommendation.change !== undefined ? { change: args.recommendation.change } : {}) };
+	if (Array.isArray(args.details) && args.details.length > 0) out.details = args.details.map((d) => ({ title: d.title, body: d.body }));
+	if (Array.isArray(args.links) && args.links.length > 0) out.links = args.links.map((l) => ({ label: l.label, url: l.url }));
+	return Object.keys(out).length > 0 ? out : null;
+}
+
+const WIRE_KEYS = Object.freeze({ question: ["priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
+
+/**
+ * Every bound a wire form read back from a file breaks (the worker's check of what a runner handed over), as
+ * `requestFieldProblems` words it; an empty list when it holds. `ctx` is the call's `{ kind, options, forge }`, and for a
+ * question its ask's `choices` (`{ key, label }`), which the effects must name. A wire form with nothing in it, or with a
+ * field this kind does not carry, is refused.
+ */
+export function requestWireProblems(request, ctx = {}) {
+	const kind = ctx.kind === "approval" ? "approval" : "question";
+	if (!isObject(request) || Object.keys(request).length === 0) return ["request holds no field."];
+	if (unknownKeys(request, WIRE_KEYS[kind])) return [`request is ${shape(WIRE_KEYS[kind])}.`];
+	if (kind === "approval") return requestFieldProblems(request, { ...ctx, kind });
+	const choices = Array.isArray(ctx.choices) ? ctx.choices : [];
+	const { effects, ...rest } = request;
+	if (effects !== undefined && (!isObject(effects) || Object.keys(effects).length === 0 || Object.keys(effects).some((key) => !choices.some((c) => c.key === key)))) return ["request.effects names a choice the question does not offer."];
+	const merged = { ...rest, ...(choices.length > 0 ? { choices: choices.map((c) => ({ key: c.key, label: c.label, ...(effects && Object.hasOwn(effects, c.key) ? { effect: effects[c.key] } : {}) })) } : {}) };
+	return requestFieldProblems(merged, { ...ctx, kind });
+}
+
+/**
+ * The run record's whole share of a request (INT-RUN-HISTORY-FILE-CONTRACT): its priority and how many blocks, choices,
+ * details and links it carries. No text, no key, no address.
+ */
+export function requestCounts(request, { choices = 0 } = {}) {
+	const n = (list) => (Array.isArray(list) ? list.length : 0);
+	return { priority: REQUEST_PRIORITIES.includes(request?.priority) ? request.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(request?.blocks), choices: Math.max(n(request?.choices), choices), details: n(request?.details), links: n(request?.links) };
+}

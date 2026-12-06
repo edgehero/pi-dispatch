@@ -119,6 +119,7 @@
     "./approval-policy": "./src/approval-policy.mjs",
     "./approval-state": "./src/approval-state.mjs",
     "./question-contract": "./src/question-contract.mjs",
+    "./request-contract": "./src/request-contract.mjs",
     "./question-record": "./src/question-record.mjs",
     "./connection": "./src/connection.mjs",
     "./valkey-auth": "./src/valkey-auth.mjs",

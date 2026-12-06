@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import * as runner from "../../image/runner/src/request-contract.mjs";
+import * as worker from "../src/request-contract.mjs";
+import { forgeRefKind, pickRequestFields, requestCounts, requestFieldProblems, requestForge, requestWireProblems } from "../src/request-contract.mjs";
+import { normalizeAsk, parseQuestionFile, questionFileText } from "../src/question-contract.mjs";
+
+/**
+ * Issue #1238: the request contract. Its two copies are one file, every bound an agent can break has the one sentence
+ * the agent reads for it, a call that breaks several is refused with every sentence at once, and a ref or a link is
+ * judged against the forge the job serves.
+ */
+
+const GITHUB = { kind: "github", base: "https://github.com", repo: "acme/web" };
+const GITLAB = { kind: "gitlab", base: "https://gitlab.example.com", repo: "acme/platform/api" };
+const FORGEJO = { kind: "forgejo", base: "http://forge.lan:3000", repo: "acme/web" };
+const AZURE = { kind: "azure", base: "https://dev.azure.com/acme", repo: "Web/web" };
+const approval = (args, forge = GITHUB) => requestFieldProblems(args, { kind: "approval", forge });
+const question = (args, options = "free-text", forge = GITHUB) => requestFieldProblems(args, { kind: "question", options, forge });
+
+test("the runner's copy of the request contract is the worker's, byte for byte, and the package exports it", () => {
+	const a = readFileSync(new URL("../src/request-contract.mjs", import.meta.url));
+	const b = readFileSync(new URL("../../image/runner/src/request-contract.mjs", import.meta.url));
+	assert.ok(a.equals(b), "worker/src/request-contract.mjs and image/runner/src/request-contract.mjs differ");
+	assert.deepEqual(Object.keys(runner).sort(), Object.keys(worker).sort());
+	const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+	assert.equal(pkg.exports["./request-contract"], "./src/request-contract.mjs");
+	// A leaf: it imports nothing, so both trees and the console carry it as it is.
+	assert.doesNotMatch(a.toString("utf8"), /^import /m);
+	// The text rules are escapes, never the characters themselves (a literal line separator ends a regular expression).
+	assert.doesNotMatch(a.toString("utf8"), /[^\x00-\x7f]/);
+});
+
+test("the bounds are the ones issue #1238 decided, and the choice rule is the question contract's", async () => {
+	const q = await import("../src/question-contract.mjs");
+	assert.deepEqual([...worker.REQUEST_PRIORITIES], ["blocking", "high", "normal", "low"]);
+	assert.equal(worker.REQUEST_DEFAULT_PRIORITY, "normal");
+	assert.deepEqual([worker.REQUEST_BLOCKS_MAX, worker.REQUEST_WHY_MAX, worker.REQUEST_EFFECT_MAX, worker.REQUEST_APPROVAL_CHOICES_MAX], [4, 140, 140, 2]);
+	assert.deepEqual([...worker.REQUEST_SURE], ["sure", "likely", "unsure"]);
+	assert.deepEqual([worker.REQUEST_RECOMMENDATION_WHY_MAX, worker.REQUEST_RECOMMENDATION_CHANGE_MAX], [280, 200]);
+	assert.deepEqual([worker.REQUEST_DETAILS_MAX, worker.REQUEST_DETAIL_TITLE_MAX, worker.REQUEST_DETAIL_BODY_MAX], [6, 60, 2000]);
+	assert.deepEqual([worker.REQUEST_LINKS_MAX, worker.REQUEST_LINK_LABEL_MAX], [8, 60]);
+	assert.equal(worker.REQUEST_CHOICE_KEY_RE.source, q.QUESTION_CHOICE_KEY_RE.source);
+	assert.equal(worker.REQUEST_CHOICE_LABEL_MAX, q.QUESTION_CHOICE_LABEL_MAX);
+	assert.deepEqual([worker.REQUEST_QUESTION_CHOICES_MIN, worker.REQUEST_QUESTION_CHOICES_MAX], [q.QUESTION_CHOICES_MIN, q.QUESTION_CHOICES_MAX]);
+	const forges = await import("../src/forges.mjs");
+	assert.deepEqual([...worker.REQUEST_FORGE_KINDS], [...forges.FORGE_KINDS], "a forge added to the table needs its refs here");
+});
+
+// One row per bound: the call that breaks it and the one sentence the agent reads.
+const BOUNDS = [
+	["priority outside the list", { priority: "urgent" }, "priority is one of blocking, high, normal, low."],
+	["blocks not a list", { blocks: { ref: "#4", why: "x" } }, "blocks is a list."],
+	["more than 4 blocks", { blocks: Array.from({ length: 5 }, (_, i) => ({ ref: `#${i + 1}`, why: "holds it up" })) }, "blocks holds at most 4."],
+	["a block of another shape", { blocks: [{ ref: "#4", why: "x", url: "y" }] }, "blocks[0] is { ref, why }."],
+	["a ref off this forge", { blocks: [{ ref: "#4", why: "x" }, { ref: "https://example.com/acme/web/issues/4", why: "x" }] }, "blocks[1].ref is not an item on this forge."],
+	["a ref over 300 characters", { blocks: [{ ref: `https://github.com/acme/web/issues/${"1".repeat(300)}`, why: "x" }] }, "blocks[0].ref is longer than 300 characters."],
+	["a block with no why", { blocks: [{ ref: "#4" }] }, "blocks[0].why is missing."],
+	["a why over 140", { blocks: [{ ref: "#4", why: "w".repeat(141) }] }, "blocks[0].why is longer than 140 characters."],
+	["a why on two lines", { blocks: [{ ref: "#4", why: "one\ntwo" }] }, "blocks[0].why is one line, with no control characters."],
+	["choices not a list", { choices: "ship" }, "choices is a list."],
+	["three extra choices on an approval", { choices: ["a", "b", "c"].map((key) => ({ key, label: key })) }, "choices holds at most 2 beside approve and decline."],
+	["a choice of another shape", { choices: [{ key: "ship", label: "Ship", note: "x" }] }, "choices[0] is { key, label, effect }."],
+	["a choice key outside the pattern", { choices: [{ key: "Ship_it", label: "Ship" }] }, "choices[0].key is lower case letters, digits and dashes, starting with a letter, 24 at most."],
+	["an approval choice named approve", { choices: [{ key: "approve", label: "Yes" }] }, "choices[0].key is taken: approve and decline are the gate's own."],
+	["a repeated choice key", { choices: [{ key: "ship", label: "Ship" }, { key: "ship", label: "Ship again" }] }, "choices[1].key repeats an earlier key."],
+	["a choice label over 40", { choices: [{ key: "ship", label: "l".repeat(41) }] }, "choices[0].label is longer than 40 characters."],
+	["a blank choice label", { choices: [{ key: "ship", label: "  " }] }, "choices[0].label is empty."],
+	["an effect over 140", { choices: [{ key: "ship", label: "Ship", effect: "e".repeat(141) }] }, "choices[0].effect is longer than 140 characters."],
+	["a recommendation of another shape", { recommendation: { choice: "approve", sure: "sure", why: "x", because: "y" } }, "recommendation is { choice, sure, why, change }."],
+	["a recommendation naming no choice", { recommendation: { choice: "ship", sure: "sure", why: "x" } }, "recommendation.choice names no choice."],
+	["a recommendation's sure outside the list", { recommendation: { choice: "approve", sure: "certain", why: "x" } }, "recommendation.sure is one of sure, likely, unsure."],
+	["a recommendation with no why", { recommendation: { choice: "approve", sure: "sure" } }, "recommendation.why is missing."],
+	["a recommendation's why over 280", { recommendation: { choice: "approve", sure: "sure", why: "w".repeat(281) } }, "recommendation.why is longer than 280 characters."],
+	["a recommendation's change over 200", { recommendation: { choice: "approve", sure: "sure", why: "x", change: "c".repeat(201) } }, "recommendation.change is longer than 200 characters."],
+	["details not a list", { details: "x" }, "details is a list."],
+	["more than 6 details", { details: Array.from({ length: 7 }, () => ({ title: "t", body: "b" })) }, "details holds at most 6."],
+	["a detail of another shape", { details: [{ title: "t", body: "b", html: "<b>" }] }, "details[0] is { title, body }."],
+	["a detail title over 60", { details: [{ title: "t".repeat(61), body: "b" }] }, "details[0].title is longer than 60 characters."],
+	["a detail body over 2,000", { details: [{ title: "a", body: "b" }, { title: "b", body: "b" }, { title: "c", body: "b" }, { title: "d", body: "b".repeat(2001) }] }, "details[3].body is longer than 2,000 characters."],
+	["a detail body with a control character", { details: [{ title: "t", body: "a\u0007b" }] }, "details[0].body holds a control character."],
+	["links not a list", { links: "https://ci.acme.dev" }, "links is a list."],
+	["more than 8 links", { links: Array.from({ length: 9 }, (_, i) => ({ label: `l${i}`, url: "https://ci.acme.dev/" })) }, "links holds at most 8."],
+	["a link of another shape", { links: [{ label: "l", url: "https://ci.acme.dev/", title: "x" }] }, "links[0] is { label, url }."],
+	["a link label over 60", { links: [{ label: "l".repeat(61), url: "https://ci.acme.dev/" }] }, "links[0].label is longer than 60 characters."],
+	["a link that is not https", { links: [{ label: "CI", url: "http://ci.acme.dev/runs/1" }] }, "links[0] is not https."],
+	["a link with a user and password", { links: [{ label: "CI", url: "https://me:pw@ci.acme.dev/" }] }, "links[0].url holds a user or password."],
+	["a link that is no address", { links: [{ label: "CI", url: "ci.acme.dev/runs/1" }] }, "links[0].url is not an address."],
+	["a link with a space", { links: [{ label: "CI", url: "https://ci.acme.dev/a b" }] }, "links[0].url holds a space or control character."],
+	["a link over 2,048", { links: [{ label: "CI", url: `https://ci.acme.dev/${"a".repeat(2048)}` }] }, "links[0].url is longer than 2,048 characters."],
+];
+
+test("each bound has its one refusal sentence", () => {
+	for (const [name, args, sentence] of BOUNDS) assert.deepEqual(approval(args), [sentence], name);
+});
+
+test("a call that breaks three bounds at once is refused with all three, in field order", () => {
+	const args = {
+		priority: "urgent",
+		choices: [{ key: "decline", label: "Decline it" }],
+		links: [{ label: "Failing job", url: "http://ci.acme.dev/runs/8812" }],
+	};
+	assert.deepEqual(approval(args), ["priority is one of blocking, high, normal, low.", "choices[0].key is taken: approve and decline are the gate's own.", "links[0] is not https."]);
+});
+
+test("the card's call passes, and a call with none of the fields is judged as nothing", () => {
+	const card = {
+		action: "budget-raise",
+		summary: "Raise this run's cap from $2.00 to $6.00 to finish the browser tests.",
+		priority: "high",
+		blocks: [{ ref: "acme/web#415", why: "The fix is half done: 2 commits on pi/issue-415." }],
+		choices: [{ key: "ship-what-works", label: "Ship what works", effect: "Opens the pull request with the 2 commits and files checkout on its own." }],
+		recommendation: { choice: "approve", sure: "likely", why: "The suite stopped at 3 of 4 browser jobs when the cap ran out.", change: "If checkout is flaky, ship what works and file the flake." },
+		details: [{ title: "What ran out", body: "The unit suite passed in 4 minutes.\nThe browser suite stopped at job 3." }],
+		links: [{ label: "Failing browser job", url: "https://ci.acme.dev/runs/8812/jobs/4" }],
+	};
+	assert.deepEqual(approval(card), []);
+	assert.deepEqual(approval({ action: "budget-raise", summary: "x" }), []);
+	assert.equal(pickRequestFields({ action: "budget-raise", summary: "x" }, { kind: "approval" }), null);
+	assert.deepEqual(pickRequestFields(card, { kind: "approval" }), {
+		priority: "high",
+		blocks: card.blocks,
+		choices: card.choices,
+		recommendation: card.recommendation,
+		details: card.details,
+		links: card.links,
+	});
+	assert.deepEqual(requestCounts(pickRequestFields(card, { kind: "approval" })), { priority: "high", blocks: 1, choices: 1, details: 1, links: 1 });
+	assert.deepEqual(requestCounts({}), { priority: "normal", blocks: 0, choices: 0, details: 0, links: 0 });
+	// An approval's own answers stay what they are: a recommendation may name either, or an extra choice.
+	assert.deepEqual(approval({ choices: [{ key: "ship", label: "Ship" }], recommendation: { choice: "ship", sure: "unsure", why: "x" } }), []);
+	assert.deepEqual(approval({ recommendation: { choice: "decline", sure: "sure", why: "x" } }), []);
+});
+
+test("a question's choices follow its options, and its recommendation names one of its answers", () => {
+	const three = [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account", effect: "Counts every key of an account together." }, { key: "both", label: "Both" }];
+	assert.deepEqual(question({ choices: three }, "choice"), []);
+	assert.deepEqual(question({ choices: three.slice(0, 1) }, "choice"), ["choices holds 2 to 4."]);
+	assert.deepEqual(question({}, "choice"), ["choices holds 2 to 4."]);
+	assert.deepEqual(question({ choices: three }, "free-text"), ["choices comes with options choice, and only with it."]);
+	assert.deepEqual(question({ choices: three, recommendation: { choice: "per-key", sure: "likely", why: "x" } }, "choice"), []);
+	assert.deepEqual(question({ choices: three, recommendation: { choice: "approve", sure: "likely", why: "x" } }, "choice"), ["recommendation.choice names no choice."]);
+	assert.deepEqual(question({ recommendation: { choice: "approve", sure: "likely", why: "x" } }, "approve-decline"), []);
+	assert.deepEqual(question({ recommendation: { choice: "approve", sure: "likely", why: "x" } }, "free-text"), ["recommendation.choice names no choice: a free-text question has none."]);
+	// A question may name approve and decline as its own keys: only an approval's are reserved.
+	assert.deepEqual(question({ choices: [{ key: "approve", label: "Go" }, { key: "decline", label: "Stop" }] }, "choice"), []);
+	// Its wire form carries only what is new about its choices: the effects, by key.
+	assert.deepEqual(pickRequestFields({ choices: three, priority: "blocking" }, { kind: "question" }), { priority: "blocking", effects: { "per-account": "Counts every key of an account together." } });
+	assert.equal(pickRequestFields({ choices: three.map(({ key, label }) => ({ key, label })) }, { kind: "question" }), null, "today's choices alone are no request");
+});
+
+test("a ref names an issue, a pull or merge request, or a CI run on the job's own forge", () => {
+	const yes = [
+		[GITHUB, "#415", "item"], [GITHUB, "acme/api#7", "item"], [GITHUB, "https://github.com/acme/web/issues/415", "issue"],
+		[GITHUB, "https://github.com/acme/web/pull/416", "pull"], [GITHUB, "https://github.com/acme/web/pull/416/files", "pull"],
+		[GITHUB, "https://github.com/acme/web/actions/runs/8812", "run"], [GITHUB, "https://github.com/acme/web/actions/runs/8812/job/4", "run"],
+		[GITHUB, "https://github.com/acme/web/issues/415#issuecomment-1", "issue"],
+		[GITLAB, "#5", "issue"], [GITLAB, "!5", "pull"], [GITLAB, "acme/platform/api!5", "pull"],
+		[GITLAB, "https://gitlab.example.com/acme/platform/api/-/merge_requests/5", "pull"], [GITLAB, "https://gitlab.example.com/acme/platform/api/-/pipelines/90", "run"],
+		[GITLAB, "https://gitlab.example.com/acme/platform/api/-/jobs/91", "run"], [GITLAB, "https://gitlab.example.com/acme/api/-/issues/5", "issue"],
+		[FORGEJO, "#3", "item"], [FORGEJO, "http://forge.lan:3000/acme/web/pulls/3", "pull"], [FORGEJO, "http://forge.lan:3000/acme/web/actions/runs/12/jobs/1", "run"],
+		[AZURE, "#120", "issue"], [AZURE, "!44", "pull"], [AZURE, "Web/web!44", "pull"],
+		[AZURE, "https://dev.azure.com/acme/Web/_workitems/edit/120", "issue"], [AZURE, "https://dev.azure.com/acme/Web/_git/web/pullrequest/44", "pull"],
+		[AZURE, "https://dev.azure.com/acme/Web/_build/results?buildId=77", "run"], [AZURE, "https://dev.azure.com/acme/Web/_build/results?buildId=77&view=logs", "run"],
+	];
+	for (const [forge, ref, kind] of yes) assert.equal(forgeRefKind(ref, forge), kind, `${forge.kind} ${ref}`);
+	const no = [
+		[GITHUB, "!5"], [GITHUB, "415"], [GITHUB, "#0"], [GITHUB, "# 4"], [GITHUB, "acme/web/x#4"], [GITHUB, "https://gitlab.com/acme/web/issues/4"],
+		[GITHUB, "https://github.com.evil.example/acme/web/issues/4"], [GITHUB, "http://github.com/acme/web/issues/4"], [GITHUB, "https://github.com/acme/web/wiki"],
+		[GITHUB, "https://github.com/acme/web/issues/4?x=1"], [GITHUB, "https://u:p@github.com/acme/web/issues/4"], [GITHUB, "https://github.com/acme"],
+		[GITLAB, "https://gitlab.example.com/acme/api/issues/5"], [GITLAB, "https://gitlab.example.com/-/merge_requests/5"],
+		[FORGEJO, "https://forge.lan:3000/acme/web/pulls/3"], [FORGEJO, "http://forge.lan:3001/acme/web/pulls/3"],
+		[AZURE, "Web/web#120"], [AZURE, "https://dev.azure.com/other/Web/_workitems/edit/120"], [AZURE, "https://dev.azure.com/acme/Web/_build/results"],
+		[GITHUB, null], [GITHUB, 4], [GITHUB, ""],
+	];
+	for (const [forge, ref] of no) assert.equal(forgeRefKind(ref, forge), null, `${forge.kind} ${ref}`);
+	// With no forge to judge by, nothing names an item: a block is refused rather than trusted.
+	assert.equal(forgeRefKind("#4", null), null);
+	assert.deepEqual(approval({ blocks: [{ ref: "#4", why: "x" }] }, null), ["blocks[0].ref is not an item on this forge."]);
+});
+
+test("a link is https, or http only on a self hosted forge's own address", () => {
+	assert.deepEqual(approval({ links: [{ label: "PR", url: "http://forge.lan:3000/acme/web/pulls/3" }] }, FORGEJO), []);
+	assert.deepEqual(approval({ links: [{ label: "CI", url: "http://ci.lan/runs/3" }] }, FORGEJO), ["links[0] is not https."]);
+	assert.deepEqual(approval({ links: [{ label: "CI", url: "javascript:alert(1)" }] }), ["links[0] is not https."]);
+	assert.deepEqual(approval({ links: [{ label: "Docs", url: "https://docs.acme.dev/limits#per-key" }] }), []);
+});
+
+test("the forge context is held to its shape", () => {
+	assert.deepEqual(requestForge(GITLAB), GITLAB);
+	assert.deepEqual(requestForge({ ...AZURE, base: "https://dev.azure.com/acme/" }), AZURE);
+	for (const bad of [null, {}, { ...GITHUB, kind: "bitbucket" }, { ...GITHUB, repo: "web" }, { ...GITHUB, base: "ftp://github.com" }, { ...GITHUB, base: "https://x:y@github.com" }, { ...GITHUB, extra: 1 }]) assert.equal(requestForge(bad), null, JSON.stringify(bad));
+});
+
+test("a wire form read back is judged again, and a question's effects must name its own choices", () => {
+	const choices = [{ key: "a", label: "A" }, { key: "b", label: "B" }];
+	assert.deepEqual(requestWireProblems({ priority: "low", effects: { a: "Does A." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), []);
+	assert.deepEqual(requestWireProblems({ effects: { c: "Does C." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request.effects names a choice the question does not offer."]);
+	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { priority, blocks, effects, recommendation, details, links }."]);
+	assert.deepEqual(requestWireProblems({}, { kind: "approval", forge: GITHUB }), ["request holds no field."]);
+	assert.deepEqual(requestWireProblems({ choices: [{ key: "ship", label: "Ship" }] }, { kind: "approval", forge: GITHUB }), []);
+	assert.deepEqual(requestWireProblems({ priority: "urgent" }, { kind: "approval", forge: GITHUB }), ["priority is one of blocking, high, normal, low."]);
+});
+
+test("an ask carries its request fields only with a forge to judge them by, and the file keeps them", () => {
+	const ask = { key: "scope", cue: "decision", options: "choice", choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }], question: "Which scope?", request: { priority: "blocking", blocks: [{ ref: "#131", why: "The fix waits on it." }], effects: { a: "Limits each key." } } };
+	assert.deepEqual(normalizeAsk(ask, { forge: GITHUB }), ask);
+	assert.equal(normalizeAsk(ask), null, "no forge, no request");
+	assert.equal(normalizeAsk({ ...ask, request: { priority: "urgent" } }, { forge: GITHUB }), null);
+	const text = questionFileText({ ask });
+	assert.deepEqual(parseQuestionFile(text, { forge: GITHUB }).ask, ask);
+	assert.equal(parseQuestionFile(text), null, "a worker that judges no forge refuses the whole file");
+	assert.equal(parseQuestionFile(text, { forge: GITLAB }).ask.request.blocks[0].ref, "#131", "#131 is an issue on GitLab too");
+	assert.equal(parseQuestionFile(questionFileText({ ask: { ...ask, request: { blocks: [{ ref: "!131", why: "x" }] } } }), { forge: GITHUB }), null);
+	// An ask without a request reads exactly as before, with or without a forge.
+	const plain = { key: "scope", cue: "decision", options: "free-text", question: "Which scope?" };
+	assert.deepEqual(parseQuestionFile(questionFileText({ ask: plain })).ask, plain);
+});
