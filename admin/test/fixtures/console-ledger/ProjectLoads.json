@@ -1,7 +1,7 @@
 {
   "card": "ProjectLoads",
   "pr": 800,
-  "words": "3495f1fcd8713a0bc43a506d96dd1bc67b236ab4f542beac55f679133a3b472e",
+  "words": "5ceb2086886973b48016c9079e4274365fd6e557a79b5d8559d32d975c37cf78",
   "elements": [
     {
       "el": "p-proj-loads",
@@ -235,6 +235,12 @@
       "kind": "readme",
       "status": "new",
       "source": "admin/src/console/panels/project.mjs#projectSkillsUsedRow"
+    },
+    {
+      "el": "A project's tabs: Overview, Roadmap, Runs, Council and Settings, Settings current",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1257 makes today's project page a project's Settings tab; #1259 builds the tabs, and #1254 and #1232 the roadmap and the council behind two of them"
     }
   ]
 }

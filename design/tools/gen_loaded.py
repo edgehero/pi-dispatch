@@ -367,7 +367,7 @@ def project_page():
               f'<h3 class="ld-h3">On shop, with no record</h3>{loads_none_card()}')
     inner = lead + f'<div class="cols"><div class="stack">{loads_card()}{states}</div><div class="stack">{members}{trg}</div></div>'
     sub = f'<span class="c2-lead">{tag("billing")}<span class="muted">2 members · id</span><span class="code">billing</span><span class="muted">in</span><span class="code">…/deploy/projects.json</span></span>'
-    return shell("Configuration", inner, "billing", sub=sub, end=btn("Open in Runs", "", "runs", sm=False), back="Configuration")
+    return shell("Projects", section_tabs("Project views", PROJECT_TABS, "Settings") + inner, "billing", sub=sub, end=btn("Open in Runs", "", "runs", sm=False), back="Projects")
 
 
 # The Members rows wrap beside this card at 1440 as well as on a phone, and a pill's curve only holds one line: wrapped

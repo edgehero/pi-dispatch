@@ -272,7 +272,7 @@ G = [
         ("standing answer", "An answer an operator wrote once, which a draft may cite.", "Parked with an answer rule", "proposed, #772"),
     ]),
     ("Watch and dispatchers", [
-        ("watch rule", "A trigger that turns a finding in logs or alerts into a read-only job.", "Configuration, Watch", ""),
+        ("watch rule", "A trigger that turns a finding in logs or alerts into a read-only job.", "Automation, Watch", ""),
         ("finding", "One thing a watch rule matched in a stream, with its evidence.", "Watch", ""),
         ("board", "A page a watch rule's jobs propose changes to, and a person adopts.", "Watch board", ""),
         ("dispatcher", "A trigger that reads git changes and infra streams, and may only start listed jobs and propose triggers.", "Triggers, Dispatchers tab", "proposed"),

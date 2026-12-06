@@ -66,7 +66,8 @@ def projseg():
     return ('<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>'
             + "".join(f'<button type="button" aria-pressed="{"true" if p == "All" else "false"}">{p if p == "All" else tag(p)}</button>' for p, _ in PROJ) + "</div>")
 SPEND_TABS = [("spend", "Spend", "/insights"), ("pie", "Budget split", "/insights/budget-split"), ("slot", "Capacity", "/insights/capacity"),
-              ("runs", "Breakdown", "/insights/breakdown"), ("flows", "Flows map", "/insights/flows")]
+              ("runs", "Breakdown", "/insights/breakdown"), ("flows", "Flows map", "/insights/flows"),
+              ("layers", "Models", "/models")]
 def spend_tabs(cur="Spend"):
     """The Spend page's views. Server-rendered links; the current one carries aria-current."""
     return ('<nav class="tabs sp-tabs" aria-label="Spend views">' + "".join(
@@ -308,7 +309,7 @@ def models_page():
       <div class="cmd"><code>pi-dispatch canary --role planner --model anthropic/claude-haiku-5-5 --flow fix --cap-usd &lt;cap-usd&gt; --count 1</code></div><p class="md-foot">Replace &lt;cap-usd&gt; with the new experiment total dollar cap. Run on the host with a first-party Anthropic or OpenAI model on local Docker. Its deployment lease holds every other start. One flow, at most 10 runs.</p></div>"""
     proposals = card("Proposals and canaries", canary, sub="doctor checks per host, retained run comparisons", id_="p-proposals")
     inner = problems + '<div class="cols models-layout"><div class="stack">' + roles + pools + '</div><div class="stack">' + cooling + models + '</div></div>' + subscription_quota_card() + proposals
-    return shell("Models", inner, "Models", sub="Which model each role runs, what it falls back to, and what is cooling down.", end='<span class="card__sub">Drawn at 15:39 UTC, not live</span>' + btn("Reload", "ghost", "rerun", sm=False), live="off").replace("\n  \n", "\n\n")
+    return shell("Spend", spend_tabs("Models") + inner, "Models", sub="Which model each role runs, what it falls back to, and what is cooling down.", end='<span class="card__sub">Drawn at 15:39 UTC, not live</span>' + btn("Reload", "ghost", "rerun", sm=False), live="off").replace("\n  \n", "\n\n")
 
 MODELS_CSS = SUBSCRIPTION_AUTH_CSS + SUBSCRIPTION_REFERENCE_CSS + """
 .md-edit { min-width: 0; display: block; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
@@ -374,7 +375,7 @@ def watch_page():
     sources = card("Sources", '<ul><li class="tx__b">prod-alerts: hmac-sha256, daily cap 1000; last delivery 2026-10-08 15:39 UTC; 24 suppressed, 2 capped. Credential health is unknown here; doctor checks on the receiver host.</li></ul>')
     rules = card("Watch rules", '<p>Sources and rules are written by hand in triggers.json. Findings cannot choose a job permission.</p><ul><li><a href="#">shop-5xx</a>: prod-alerts, at most 4 findings per day, flow triage-incident, investigate</li></ul>')
     findings = card("Findings for shop-5xx", '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Finding</th><th>Severity</th><th>Count</th><th>Outcome</th><th>Cooldown</th><th>Job</th></tr></thead><tbody><tr><td><a href="#">finding-1</a></td><td>error</td><td>37</td><td>queued</td><td>360m</td><td><a href="#">local-7f21</a></td></tr></tbody></table></div>')
-    return shell("Configuration", '<div class="stack">' + sources + rules + findings + '</div>', "Watch", sub="Drawn at 2026-10-08 15:39 UTC, not live. Reload to read the current retained data.", live="off", end=btn("Reload"))
+    return shell("Automation", automation_tabs("Watch") + '<div class="stack">' + sources + rules + findings + '</div>', "Watch", sub="Drawn at 2026-10-08 15:39 UTC, not live. Reload to read the current retained data.", live="off", end=btn("Reload"))
 
 
 WATCH_CSS = """
@@ -418,7 +419,7 @@ READMES = {
 "SpendScreen": f"""Spend shows money and tokens against every cap, where they went, and what the same work would cost on another model.
 
 **How a person uses it.**
-- **Views.** A tab row under the title switches between Spend (this view), Budget split, Capacity, Breakdown and the Flows map. They are links, and the current one is filled.
+- **Views.** A tab row under the title switches between Spend (this view), Budget split, Capacity, Breakdown, the Flows map and Models (#1257 moves Models here from the More menu). They are links, and the current one is filled.
 - **Range and project.** The range (7 days, 30 days, month to date) and the project chips scope everything below.
 - **Four big numbers:** this week against its cap; today against its cap, split into metered and held; tokens today; and the average cost per run.
 - **Spend over time.** Daily settled bars against the $25.00 daily cap. Today's bar shows the money held for running jobs as a dashed top: it is released when they settle.
@@ -489,7 +490,7 @@ READMES = {
 """,
 "WatchScreen": """Watch shows configured sources and rules before the first finding, retained finding outcomes, cooldown left, and suppressed or capped counts. Built by #735.
 
-**How a person uses it.** Open Watch from its tab on Triggers, or from Configuration's Triggers section when a watch rule is configured. The compact static screen lists source signatures, latest delivery, refusal counters and explicitly unknown credential health. Doctor checks source credentials on their owning host. Rules show source, reviewed flow, mode and daily cap. Select a rule's board for retained findings and operator-only evidence. The terminal panel's z key opens Watch findings and outcome counters.
+**How a person uses it.** Open Watch from its tab on Automation. The compact static screen lists source signatures, latest delivery, refusal counters and explicitly unknown credential health. Doctor checks source credentials on their owning host. Rules show source, reviewed flow, mode and daily cap. Select a rule's board for retained findings and operator-only evidence. The terminal panel's z key opens Watch findings and outcome counters.
 
 **Panels.** The delivered console has `p-watch`, containing Sources, Watch rules and Findings.
 

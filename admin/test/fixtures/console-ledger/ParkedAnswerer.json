@@ -1,7 +1,7 @@
 {
   "card": "ParkedAnswerer",
   "pr": 779,
-  "words": "bbe1870ab26ca2c7b3d5e2ce57543543261dadeacb4bfa362234edccdcc8560d",
+  "words": "87137b720c300be545b2914725e7c69189a6bb19df13065408b7809d3be42254",
   "elements": [
     {"el":"p-yours","kind":"panel","status":"new","as":"p-questions","source":"admin/src/console/panels/answerer.mjs#answererParked","golden":["panels/answerer-populated.operator"],"shows":["Yours to answer"]},
     {"el":"p-drafted","kind":"panel","status":"new","as":"p-questions","source":"admin/src/console/panels/answerer.mjs#answererParked","golden":["panels/answerer-populated.operator"],"shows":["Drafted for you"]},

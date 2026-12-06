@@ -71,9 +71,9 @@ def page():
              + f'<section id="p-dev-this" data-panel>{this_browser()}</section>'
              + f'<section id="p-dev-list" data-panel>{list_card()}</section>'
              + f'<section id="p-dev-all" data-panel>{end_all()}</section>')
-    return shell("Configuration", inner, "Remembered browsers",
+    return shell("Settings", settings_tabs("Access") + inner, "Remembered browsers",
                  sub="Which browsers stay signed in without a token or a link. A remembered browser ends when it signs out, when it is removed here, or when its token changes.",
-                 back="Configuration")
+                 back="Settings")
 
 
 README = """

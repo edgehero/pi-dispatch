@@ -1,7 +1,7 @@
 {
   "card": "RunSandboxed",
   "pr": 5,
-  "words": "165f9c9d8bcae460ff57c37fa15ff4ee608d04acd9bdc928445530ea8d64f349",
+  "words": "4b0dce2c1a350cd9121a34c0e1f8d8ffa541bb2a61e727d5af403bbd460d8689",
   "elements": [
     {"el":"p-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runOutcome","golden":["panels/run-sandbox-openshell.operator"]},
     {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-sandbox-openshell.operator"]},

@@ -1,7 +1,7 @@
 {
   "card": "UpdatesScreen",
   "pr": 790,
-  "words": "bf86b1d7839c5a21b554330df7778bfb583b91e076fb9fb4cc323b58de98782d",
+  "words": "fade1a7c3738131c32c5944629402c21199b535d2165c2fbc54559545659cdcc",
   "elements": [
     {
       "el": "p-up-problems",
@@ -52,6 +52,12 @@
       "golden": [
         "panels/updates-recent.operator"
       ]
+    },
+    {
+      "el": "Settings' tab row: Secrets, Connections, Access, Audit log and Updates, Updates current",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1257 gave Settings these tabs; the console's pages have none until #1259"
     }
   ]
 }

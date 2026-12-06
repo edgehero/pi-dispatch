@@ -489,18 +489,17 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
   <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="2 waiting">2</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Automation</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav>
   <div class="top__end">
     <button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
-    <button class="roundbtn" type="button" aria-label="Fleet chat"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg></button>
     <span class="live" role="status"><span class="dot"></span>Live</span>
     <button class="roundbtn" type="button" aria-label="Theme: follows the system"><svg class="ic" aria-hidden="true"><use href="#i-theme"/></svg></button>
     <span class="who"><span><b>ops</b><small>Operator</small></span><span class="avatar">op</span></span>
   </div>
 </header>
+
 <div class="titlebar">
   <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Projects</a><h1>api</h1><p class="titlebar__sub"><span class="rq-meta"><span class="ptag">api</span><span class="muted">acme/api and acme/sdk-js</span></span></p></div>
   
 </div>
-<nav class="tabs section-tabs" aria-label="Project views"><a href="#">Overview</a><a href="#">Roadmap</a><a href="#">Runs</a><a href="#" aria-current="page">Council</a><a href="#">Settings</a></nav>
-<div class="cols rq-two"><div class="stack"><section class="card" id="p-project-council" data-panel>
+<nav class="tabs section-tabs" aria-label="Project views"><a href="#">Overview</a><a href="#">Roadmap</a><a href="#">Runs</a><a href="#" aria-current="page">Council</a><a href="#">Settings</a></nav><div class="cols rq-two"><div class="stack"><section class="card" id="p-project-council" data-panel>
   <div class="card__head"><h2>Council</h2></div>
   <dl class="facts facts--1"><div class="fact"><dt>Mode</dt><dd><span class="rq-st tone-idle"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg><span>Shadow: it records what it would settle, and you decide</span></span></dd></div><div class="fact"><dt>Members</dt><dd><ul class="rq-mem"><li><b>risk</b><span class="code">anthropic/claude-opus-5-5</span><span>what could go wrong, and what cannot be undone</span></li><li><b>maintainer</b><span class="code">openai/gpt-5</span><span>what the repository and earlier answers already decide</span></li><li><b>cost</b><span class="code">anthropic/claude-haiku-5-5</span><span>what each choice spends</span></li></ul></dd></div><div class="fact"><dt>Quorum</dt><dd>All members choose the same choice</dd></div><div class="fact"><dt>Rounds</dt><dd>2: in the second, each member sees the others&#39; first votes</dd></div><div class="fact"><dt>Triggers</dt><dd>every api trigger; trigger 12 (nightly docs) turns it off</dd></div><div class="fact"><dt>Caps</dt><dd>$0.30 a council, $3.00 a day for api, 5 minutes; past any of them, to you</dd></div></dl><div class="rq-act rq-gap"><a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Switch to decide</a><span class="rq-hint">Open: the shadow record meets its bar.</span></div>
 </section><section class="card" id="p-project-council-mandate" data-panel>

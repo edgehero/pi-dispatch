@@ -56,7 +56,7 @@ def browser_card():
     return card('In this browser', body, sub='optional, separate gateway', end=chip('Enabled per host','ok','shield'), id_='p-sb-browser')
 
 def page():
-    tabs = '<nav class="tabs sx-tabs" aria-label="Runs views"><a href="#">All runs</a><a href="#">Zero touch</a><a href="#" aria-current="page">Sandboxes</a></nav>'
+    tabs = runs_tabs("Sandboxes")
     main='<div class="stack">'+from_run()+without_run()+'</div>'
     side='<div class="stack">'+open_now()+kept()+browser_card()+'</div>'
     return shell('Runs',tabs+'<div class="cols">'+main+side+'</div>','Sandboxes',sub='A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.',end=btn('New sandbox','','plus',sm=False))

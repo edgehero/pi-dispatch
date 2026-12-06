@@ -11,6 +11,7 @@ Cards:
 The proposed shell draws its own bar (NAV2): pulse's NAV is the built console's, and stays until #1257 is decided."""
 from pulse import *
 from gen_config2 import table, code, COMMON_CSS
+from gen_fleet_chat import with_chat_button, CSS as FC_CSS
 from gen_roadmaps import CSS as RM_CSS, GT_CSS, gantt, FLEET_ROWS, GT_LEGEND, line, sm, path_card, goals_card
 
 
@@ -22,7 +23,7 @@ NAV2 = NAV_NEXT
 
 
 def shell2(active, inner, title, sub="", end="", back="", tabs_html=""):
-    return shell_next(active, inner, title, sub, end, back, parked=3, tabs_html=tabs_html)
+    return with_chat_button(shell_next(active, inner, title, sub, end, back, parked=3, tabs_html=tabs_html))
 
 
 def tabs(label, names, cur):
@@ -51,7 +52,7 @@ PROPOSED = [
     ("Projects", "What does each project work toward?", [("Projects", "new"), ("Timeline", "Fleet"), ("A project: Overview", "Configuration"), ("Roadmap", "Configuration"), ("Runs", "new"), ("Council", "Configuration"), ("Settings", "Configuration")]),
     ("Automation", "What starts work on its own?", [("All", "new"), ("Triggers", ""), ("Watch", "Triggers"), ("Dispatchers", "Triggers"), ("Residents", "Fleet"), ("Starters", "Configuration"), ("Check an event", "")]),
     ("Fleet", "Where does work run?", [("Hosts", ""), ("Venues", "")]),
-    ("Spend", "What does it cost?", [("Spend", ""), ("Split", ""), ("Capacity", ""), ("Breakdown", ""), ("Models", "More")]),
+    ("Spend", "What does it cost?", [("Spend", ""), ("Budget split", ""), ("Capacity", ""), ("Breakdown", ""), ("Flows map", ""), ("Models", "More")]),
     ("Settings", "How is the console set up?", [("Secrets", ""), ("Connections", ""), ("Access", ""), ("Audit log", "More"), ("Updates", "")]),
 ]
 
@@ -120,7 +121,7 @@ SECTION_TABS = [
     ("Projects", "Projects", ["Projects", "Timeline"], "A project opens on its own tabs: Overview, Roadmap, Runs, Council, Settings."),
     ("Automation", "Automation", ["All", "Triggers", "Watch", "Dispatchers", "Residents", "Starters"], "Everything that starts work on its own, and Check an event."),
     ("Fleet", "Fleet", ["Hosts", "Venues"], "Where work runs, and whether it can."),
-    ("Spend", "Spend", ["Spend", "Split", "Capacity", "Breakdown", "Models"], "What it costs, how the budget is split, and the models it pays for."),
+    ("Spend", "Spend", ["Spend", "Budget split", "Capacity", "Breakdown", "Flows map", "Models"], "What it costs, how the budget is split, what starts it, and the models it pays for."),
     ("Settings", "Settings", ["Secrets", "Connections", "Access", "Audit log", "Updates"], "How this console and deployment are set up."),
 ]
 
@@ -352,6 +353,6 @@ CARDS = [
 
 if __name__ == "__main__":
     for name, group, h, w, subtitle, title, page in CARDS:
-        write(name, card_marker(group, h, w, subtitle), title, page(), CSS)
+        write(name, card_marker(group, h, w, subtitle), title, page(), CSS + FC_CSS)
         readme(name, README[name])
     print("structure cards written")

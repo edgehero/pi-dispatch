@@ -1,7 +1,7 @@
 {
   "card": "SandboxesScreen",
   "pr": 771,
-  "words": "39bf557bedcf981a35155bc36b216aaadfa0ee976e0bb96cde2de13bb0639f24",
+  "words": "e3df015e3adfe5ce80f29e6251eca0d0a3cde17d9e5a9f30a0e182eafddc357c",
   "elements": [
     {"el":"p-sb-run","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxFromRun","golden":["panels/sandboxes-populated.operator"]},
     {"el":"p-sb-new","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxNew","golden":["panels/sandboxes-populated.operator"]},
@@ -27,6 +27,7 @@
     {"el":"A hostile page can only ask the locally configured opener to show a command that waits for Enter. No credentials or arbitrary executable string travel in the URI.","kind":"readme","status":"new","panel":"p-sb-run","source":"admin/src/console/panels/sandboxes.mjs#sandboxFromRun","golden":["panels/sandboxes-populated.operator"],"shows":"What opens"},
     {"el":"#754 / OQ-050 admits only the separately hosted, ticketed attachment. The gateway cannot start a container, choose a command or attach elsewhere. Its single-use 60-second grant stays server side; one browser attachment is admitted per sandbox incarnation, and terminal bytes are never recorded.","kind":"readme","status":"new","panel":"p-sb-browser","source":"admin/src/console/panels/sandboxes.mjs#sandboxBrowser","golden":["panels/sandboxes-browser-enabled.operator"],"shows":"one browser window"},
     {"el":"The pictured hosts, runs, paths, image tag and times are sample data.","kind":"sample","status":"illustrative","reason":"The card fixture is invented; production reads each host’s actual publication and manifest. Browser enrollment is off by default, with one sample enrolled host in this reference."},
-    {"el":"New sandbox at the right edge with a plus","kind":"readme","status":"illustrative","reason":"the page keeps it beside the subtitle"}
+    {"el":"New sandbox at the right edge with a plus","kind":"readme","status":"illustrative","reason":"the page keeps it beside the subtitle"},
+    {"el":"Runs' tab row, Sandboxes current","kind":"readme","status":"illustrative","reason":"the console's Runs views are All runs, Zero touch and, for an operator, Sandboxes; #1259 makes them Runs, Sandboxes, Zero touch and Kept pages (#1257)"}
   ]
 }

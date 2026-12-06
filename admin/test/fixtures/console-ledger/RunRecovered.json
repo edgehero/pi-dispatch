@@ -1,7 +1,7 @@
 {
   "card": "RunRecovered",
   "pr": 5,
-  "words": "ae7bbc64d98a4343cc387c46c1cbeae8471dd9b7e4d7ff3b0aeb868b30054885",
+  "words": "8df7f7fa57aadd2deca0a4f39f7375e54fd1f17b207948d919eb96d3e383d2a2",
   "elements": [
     {"el":"p-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runOutcome","golden":["panels/run-recovering.operator"]},
     {"el":"p-recovery","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runRecovery","golden":["panels/run-recovering.operator"]},

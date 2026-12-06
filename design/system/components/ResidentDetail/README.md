@@ -4,7 +4,7 @@ One resident in full (`/fleet/resident?name=`), here triage: ResidentPage's page
 
 **How a person uses it.**
 - **The title bar** gives its name, its purpose in one sentence, a way back to Residents, its state, and its actions: *Pause*, or *Resume* over a stored pause, and *Restart* while its worker runs it (#1191), which stops it and starts it again at once from its entry as the triggers file reads now, with a Confirm, counting no restart toward a crash loop.
-- **The tabs.** Fleet and Residents, neither current: this is one resident's page under them.
+- **The tabs.** Automation's, none current: this is one resident's page under them.
 - **The status line, Its page, What it gets, Segments and Pages**, as on ResidentPage.
 - **More**, opened here:
   - **Lifecycle feed.** The lines its copy holds, newest first: time, event, job and fields, ids and closed codes only, mounted read-only at /feed; each host keeps its own feed.

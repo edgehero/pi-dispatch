@@ -164,7 +164,7 @@ RUNS_STYLE = """
 """
 
 def runs_page():
-    inner = filters() + kpis() + table()
+    inner = runs_tabs("Runs") + filters() + kpis() + table()
     return shell("Runs", inner, "Runs", sub="Every run that ended, with what happened and why.",
                  end=f'<button class="fpill" type="button">Window: <b>24 hours</b>{ic("chev", "ic ic--sm")}</button>')
 

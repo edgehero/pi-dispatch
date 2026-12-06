@@ -1,7 +1,7 @@
 {
   "card": "ModelPoolChecks",
   "pr": 1108,
-  "words": "63fa92cd5b5f8a5106bfc9af7ac1067990d3599b3326e7b06c4bacc0a089e351",
+  "words": "3e98efca794f30e926fff5e329efe419a6a576d39a54240f3c8599163c73c7a9",
   "elements": [
     {"el": "**The banner** names a candidate that cannot run, the rows whose runs would draw it (each a link to its trigger), and until when.", "kind": "readme", "status": "new", "panel": "p-model-problems", "source": "admin/src/console/panels/models.mjs#modelsProblems", "holds": "poolCannotRunBanner", "golden": ["panels/models-pool-checks.operator"], "shows": "A pool candidate cannot run"},
     {"el": "**Random model pools.** One line per candidate under each pool, with how it was checked and when.", "kind": "readme", "status": "new", "panel": "p-model-pools", "source": "admin/src/console/panels/models.mjs#modelsPools", "holds": "How it was checked", "golden": ["panels/models-pool-checks.operator", "panels/models-pool-checks.viewer"], "shows": "Free key read by doctor on mini1"},
