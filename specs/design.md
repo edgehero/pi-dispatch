@@ -23312,6 +23312,18 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **No title on the tab.** Every durable store in pi-dispatch keeps references, never forge text (the run record says
   why), so the facts carry none and the tab draws an item by its reference. A live, operator-only read of titles is a
   follow-up, not a cache.
+- **The cadence (AMENDED 2026-12-07).** Due times live in one sorted set, `roadmap-due`, rather than a scheduler per
+  project: an event is one ZADD NX, which also gives "the first event decides". Only the host that serves the trigger
+  fires or drops its due, since on a fleet only that host holds the trigger's data; the job id carries the due time,
+  so two ticks queue one due once. A due is answered by an update kept within 15 minutes before it or since, and waits
+  while a run of the trigger is coming, so the cadence never pays for a second run beside one already queued. Closed items are found by reading the project's open items again every 30 minutes (at most 10 projects a
+  tick) and comparing with the last read's facts: a forge event would need a receiver path per forge, and the read is
+  the one the snapshot already makes. The daily due is marked fired in `roadmap-daily`, since a due refused before the
+  collector ran leaves `last` as it was and would otherwise fire every minute. Rejected: firing from the run record
+  itself, which would start an update while the run's own items are still settling.
+- **Update now is Fire now, a person's.** It plans the roadmap trigger through Fire now's own planner with
+  `allowRoadmap`, which only its ticket carries, so the confirm checks it again as a roadmap's and Fire now's own ticket
+  never fires a roadmap trigger.
 - **The mirror is reported, not trusted.** The flow writes the pinned forge issue with its own token and says what
   became of it (`mirror`); the host keeps that in `last`, draws a failure as a state, and never reads the issue back:
   the store stays the truth. The issue is never an item, so no update can put the roadmap's own copy on it.
@@ -23320,6 +23332,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-07 (#1254, the cadence) | **`DES-ROADMAPS` AMENDED**: the cadence in one sorted set, closed items found by a bounded read, the daily marker, and Update now as Fire now with `allowRoadmap`. |
 | 2026-12-06 (#1233, #1252) | **`DES-MODEL-ROLES` AMENDED**: the role choice is on the run record and the run page; a candidate a ChatGPT sign-in does not offer is not held, the one exception to a subscription candidate staying held. |
 | 2026-12-06 (#1254, the Roadmap tab) | **`DES-ROADMAPS` AMENDED**: requests settled on the tab and listed on Parked (a question record per request rejected for now, with why); a person's change through the store's one write, judged against the last read's facts; no title on the tab; the mirror reported, never read back. |
 | 2026-12-05 (#1231, Azure DevOps) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Azure DevOps, the fourth adapter, in shadow mode on cron runs": its reads, its policy readiness, `pullRequest` handed to `checksStateOf`, and its merging file, built and refused at load until #1253. |

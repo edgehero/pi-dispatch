@@ -336,8 +336,14 @@ test("a roadmap trigger is not fired from the console or a tool, and an agent ca
   const f = fixture();
   f.raw.run.roadmap = { project: "web" };
   f.save();
-  assert.deepEqual(await planTriggerFire(f.options), { refusal: "A roadmap trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." });
+  assert.deepEqual(await planTriggerFire(f.options), { refusal: "A roadmap trigger is updated by a person with Update now on the project's Roadmap tab, or with pi-dispatch run --trigger. Nothing was queued." });
   assert.deepEqual(f.adds, [], "nothing queued");
+  // The Roadmap tab's Update now (a person's) prepares it and marks it a roadmap's, so the confirm checks it again as one;
+  // a ticket without the mark is refused at the confirm as Fire now's would be.
+  const allowed = await planTriggerFire({ ...f.options, allowRoadmap: true });
+  assert.equal(allowed.plan?.roadmap, "web", JSON.stringify(allowed));
+  const { roadmap: _r, ...asFireNow } = allowed.plan;
+  assert.match((await enqueueTriggerFire(asFireNow, f.options)).refusal ?? "", /Update now on the project's Roadmap tab/);
   const { checkAgentRerun } = await import("../src/agent-starts.mjs");
   assert.deepEqual(await checkAgentRerun({ kind: "cron", job: { folder: f.folder, flow: "fix", roadmap: { project: "web" } } }, { rm: {}, env: {}, grantsEnv: {} }), { refusal: "Command, portfolio and roadmap runs cannot be started by an agent." });
 });

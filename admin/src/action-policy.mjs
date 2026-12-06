@@ -84,6 +84,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "roadmap-unpin": rule("person", "Taking a pin off lets the flow move an item a person fixed."),
   "roadmap-apply": rule("person", "Applying a roadmap proposal or request settles what the flow could not change alone."),
   "roadmap-dismiss": rule("person", "Keeping a roadmap as it is settles what the flow asked."),
+  "roadmap-update-now": rule("person", "Updating a roadmap by hand starts a paid run that only a person starts; the cadence starts the rest."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
   "secret-profile-add": rule("person", "Resolver declarations grant host execution."),

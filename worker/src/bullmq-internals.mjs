@@ -273,6 +273,8 @@ export const SCHEDULER_JOB_PREFIX = "repeat";
  * scheduler's does, so every reader of a cron run reads both with one grammar.
  */
 export const MANUAL_JOB_PREFIX = "manual";
+/** The job id prefix of a roadmap's due, fired by its cadence through its cron trigger (issue #1254, roadmap-cadence.mjs). */
+export const ROADMAP_DUE_JOB_PREFIX = "roadmap-due";
 
 /** The most digits a slot holds: a JavaScript Date's last instant, 8.64e15 ms, is 16 digits. */
 export const SLOT_DIGITS_MAX = 16;
@@ -295,11 +297,11 @@ export const SCHEDULER_ID_RE = /^[A-Za-z0-9._-]{1,200}$/;
 export const schedulerJobId = (schedulerId, ms) => `${SCHEDULER_JOB_PREFIX}:${schedulerId}:${ms}`;
 
 /** A cron run's job id: the prefix, the trigger's id in the loader's charset, and a slot in decimal with no leading 0. */
-const CRON_RUN_RE = /^(repeat|manual):([A-Za-z0-9._-]+):(0|[1-9][0-9]{0,15})$/;
+const CRON_RUN_RE = /^(repeat|manual|roadmap-due):([A-Za-z0-9._-]+):(0|[1-9][0-9]{0,15})$/;
 
 /**
- * A cron trigger's run, from its job id: `{ kind, id, ms }`, `kind` `"repeat"` (its scheduler minted it) or `"manual"`
- * (fired by hand), `id` the trigger's (the scheduler's) id and `ms` the slot. Null for any other id. Strict: both
+ * A cron trigger's run, from its job id: `{ kind, id, ms }`, `kind` `"repeat"` (its scheduler minted it), `"manual"`
+ * (fired by hand) or `"roadmap-due"` (a roadmap's cadence fired it, issue #1254), `id` the trigger's (the scheduler's) id and `ms` the slot. Null for any other id. Strict: both
  * writers mint the slot from a number, so it is plain digits, and the id is in the loader's charset, which has held
  * since the first release. `ms` past `Number.MAX_SAFE_INTEGER` (no Date reaches it) is not exact, so a caller that
  * makes an instant of it checks `Number.isSafeInteger`.
@@ -314,7 +316,7 @@ export function cronRunOf(jobId, { idMax = Infinity } = {}) {
 }
 
 /** The two job id prefixes of a cron trigger's runs, `repeat:<id>:` and `manual:<id>:`, for a scan by prefix. */
-export const cronRunPrefixes = (id) => [`${SCHEDULER_JOB_PREFIX}:${id}:`, `${MANUAL_JOB_PREFIX}:${id}:`];
+export const cronRunPrefixes = (id) => [`${SCHEDULER_JOB_PREFIX}:${id}:`, `${MANUAL_JOB_PREFIX}:${id}:`, `${ROADMAP_DUE_JOB_PREFIX}:${id}:`];
 
 /**
  * Whether a job id is in a scheduler's namespace (`repeat:`), whether or not the rest parses: the stall guard counts

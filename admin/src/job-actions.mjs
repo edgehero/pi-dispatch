@@ -1199,6 +1199,11 @@ export const ALREADY_MATCH = Object.freeze({
   local: ({ folder, flow }) => (job, state) => job?.data?.kind === "local" && job.data.folder === folder && job.data.flow === flow && !(state === "delayed" && cronRunOf(job.id)?.kind === SCHEDULER_JOB_PREFIX),
   /** A hand-fired run of this cron trigger (Fire now, a canary, `pi-dispatch run --trigger`): never its scheduler's next tick, which always waits. */
   manual: (triggerId) => (job) => typeof job?.id === "string" && job.id.startsWith(`${MANUAL_JOB_PREFIX}:${triggerId}:`),
+  /**
+   * Issue #1254: any run of a roadmap's trigger that is queued or running (by hand, by its cadence, or its schedule's
+   * tick once its time came): Update now asks for one more update, never a second beside one already coming.
+   */
+  roadmap: (triggerId) => (job, state) => typeof job?.id === "string" && cronRunOf(job.id)?.id === triggerId && !(state === "delayed" && cronRunOf(job.id)?.kind === SCHEDULER_JOB_PREFIX),
   /** A forge run of this flow on this item. */
   forge: ({ kind, repo, target, flow }) => (job) => job?.data?.kind === kind && job.data.repo === repo && job.data.flow === flow && job.data.target?.type === target?.type && job.data.target?.number === target?.number,
 });

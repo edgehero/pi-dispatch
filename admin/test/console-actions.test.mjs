@@ -354,7 +354,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
-    "roadmap-move": "roadmap-move", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-settings": "roadmap-settings",
+    "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-settings": "roadmap-settings",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -407,7 +407,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["fleet-resume", "model-pool-check", "package-canary", "parked-answer", "question-answer", "queue-resume", "rerun", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "steer", "trigger-fire", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -438,7 +438,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
-    "roadmap-move": ["project", "ref", "lane"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"],
+    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "lane"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -451,7 +451,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "board-freeze": ["rule", "expectedVersion"], "board-unfreeze": ["rule", "expectedVersion"], "board-clear": ["rule", "expectedVersion"], "board-revert": ["rule", "expectedVersion", "version"], "board-adopt": ["rule", "expectedVersion", "proposalId"],
   };
   Object.assign(FIELDS, Object.fromEntries(SETUP_ACTION_NAMES.map(name => [name, name.startsWith("setup-provider-key") ? ["provider", "value"] : name === "setup-viewer-add" ? ["name"] : name === "setup-viewer-revoke" ? ["name", "identity"] : []])));
-  assert.equal(ACTIONS.length, 93 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 94 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -580,6 +580,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["remove-all-failed", bulk([null, null], { queue: "pi-jobs" }), twice(U.removed), null, "Remove 2 jobs", "Removed failed jobs in pi-jobs: 1 of 2 done", { done: 1, count: 2 }],
     ["remove-all-failed", bulk([null]), twice(U.removed), null, "Remove 1 job", "Removed 1 failed job", { done: 1, count: 1 }],
     ["trigger-fire", { target: "daily", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Fired cron trigger daily once"],
+    ["roadmap-update-now", { target: "roadmap-web", reserve: r(2_000_000), payload: { project: "web" } }, twice(U.rerunBefore), null, "Update now for up to $2.00", "Queued an update of web's roadmap"],
     ["package-canary", { target: "pi-lint@1.4.3", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Run the canary for up to $2.00", "Queued a canary of pi-lint@1.4.3"],
     ["package-adopt", { target: "pi-lint@1.4.3", payload: { name: "pi-lint", from: "1.4.2" } }, twice("Put each host back as it was, at 1.4.2"), { action: "package-undo", body: { name: "pi-lint" } }, "Adopt pi-lint@1.4.3", "Asked every host to adopt pi-lint@1.4.3"],
     ["package-undo", { target: "pi-lint@1.4.2" }, twice("Adopt it again from the Updates page, while its canary's run is retained"), null, "Undo", "Asked every host to go back to pi-lint@1.4.2"],
@@ -673,7 +674,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "rerun", "zero-touch-instruction", "package-canary", "setup-viewer-add"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "zero-touch-instruction", "package-canary", "setup-viewer-add"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -2529,6 +2530,30 @@ test("Fire now uses paid single-use confirmation, protects the audit boundary an
   assert.equal(queued, 1, "expired ticket queues nothing");
   const ro = await start({ paths, a: { rm }, readOnly: true });
   assert.equal((await ro.act("trigger-fire", { index: 0 })).status, 403);
+});
+
+test("issue #1254: Update now fires the project's roadmap trigger once, through Fire now's planner and a paid confirm, a person's alone", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", schedule: "0 1 * * *" }, run: { kind: "local", folder: "/srv/x", flow: "fix" } }, { on: { type: "cron", id: "roadmap-web", schedule: "0 6 * * *" }, run: { kind: "local", folder: "/srv/web", flow: "roadmap-keeper", roadmap: { project: "web" } } }] }));
+  const asked = [];
+  let queued = null;
+  const rm = { ...RM,
+    planTriggerFire: async (o) => (asked.push(o), { plan: { index: o.index, schedulerId: "roadmap-web", queue: "pi-jobs", fileDigest: "a".repeat(64), roadmap: "web", reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: ["Fire cron trigger row 2 (roadmap-web) now, once"] } }),
+    enqueueTriggerFire: async (p) => ((queued = p), { ok: true, jobId: "manual:roadmap-web:1", queue: "pi-jobs" }),
+  };
+  const c = await start({ paths, a: { rm } });
+  assert.equal((await c.act("roadmap-update-now", { project: "web" }, await c.cookieFor(VIEW_TOKEN))).status, 403);
+  assert.equal((await c.act("roadmap-update-now", { project: "web" }, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  const p = await c.act("roadmap-update-now", { project: "web" });
+  assert.equal(p.status, 200, p.text);
+  assert.equal(p.json().paid, true);
+  assert.equal(p.json().summary[0], "Update web's roadmap now: its roadmap trigger runs once");
+  assert.deepEqual([asked.at(-1).index, asked.at(-1).allowRoadmap], [1, true], "the row that keeps web's roadmap, as a roadmap's");
+  assert.equal(queued, null, "the preview queues nothing");
+  assert.equal((await c.confirm("roadmap-update-now", p.json().ticket)).status, 200);
+  assert.equal(queued.roadmap, "web");
+  assert.equal(lastWrite(c).kind, "roadmap-update-now");
+  assert.match((await c.act("roadmap-update-now", { project: "api" })).json().error, /No cron trigger keeps api's roadmap/);
 });
 
 test("managed forks use single-use paid confirmation, preserve point binding and redact the message from audit", async () => {

@@ -87,8 +87,14 @@
     {
       "el": "Update now runs the flow at once",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "Update now comes with the cadence, a later part of #1254"
+      "status": "new",
+      "panel": "p-roadmap-lanes",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapLanes",
+      "golden": [
+        "panels/roadmap-kept.operator"
+      ],
+      "shows": "Update now",
+      "reason": "a paid run with its own preview (roadmap-update-now, a person's), drawn where a cron trigger keeps the roadmap"
     }
   ]
 }

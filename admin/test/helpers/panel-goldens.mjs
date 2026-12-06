@@ -21,6 +21,7 @@ import { OVERVIEW_PINS, RESIDENTS_DRAW } from "./residents-goldens.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
+import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1171,6 +1172,7 @@ const DRAW = {
     return once(out, '<p class="fc-card__s" data-chat-confirmed hidden></p></div>', `<p class="fc-card__s" data-chat-confirmed hidden></p></div>${slot}`, "the card, which the slot goes after");
   },
   ...MARKS_DRAW,
+  ...ROADMAP_DRAW,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
   "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),

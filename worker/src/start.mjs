@@ -21,7 +21,9 @@ import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mj
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
 import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
-import { enqueueAnswerDraftJob } from "./queue.mjs";
+import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
+import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
+import { SCHEDULER_JOB_PREFIX, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchIssuePublisher } from "./watch-issue.mjs";
@@ -192,7 +194,7 @@ import { parseAllowlist } from "./egress-allowlist.mjs";
 import { makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
-import { buildRecord, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
+import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
 import { makeRunMirror, mirrorWindowMs, readMirroredRecord } from "./run-mirror.mjs";
 import { makeLiveTranscriptOpener } from "./live-transcript.mjs";
 import { makeInboxRelay } from "./inbox-relay.mjs";
@@ -2306,6 +2308,9 @@ export async function startWorker(
 	let mergeAuth = null;
 	// Issue #1231: Forgejo's merge identity's own account id, read once it answers (null until then).
 	let forgejoMergeSelf = null;
+	// Issue #1254: the roadmap's cadence (`roadmap-cadence.mjs`), built with the roadmap store below; a run record that
+	// ends a project's run failed or parked makes its roadmap due 15 minutes later.
+	let roadmapCadence = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2334,6 +2339,8 @@ export async function startWorker(
 			// rounded up as the dollar windows settle it (`meteredMicros`), and what the windows were charged at its settle
 			// (`dollars.settledMicros`, which a floor can make more than the metered cost), each null when the record has none.
 			if (!retrying) {
+				// A roadmap job's own end is never an event of its roadmap: it would make every update the cause of the next.
+				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
 				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
 				markEnded(job);
 			}
@@ -2684,6 +2691,19 @@ export async function startWorker(
 	const readRoadmapItemsNow = (members) => readRoadmapItems({ members, readerFor: roadmapReaderFor });
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, log });
+	// Issue #1254: daily at a project's hour and 15 minutes after an event, each due fired through the project's roadmap
+	// trigger on the queue its schedule is installed on, by the host that serves it.
+	// A run of the trigger already queued, running or deferred answers a due, so the due waits for it (never the
+	// scheduler's next tick, which always waits in delayed). A queue that cannot be read throws, and the due stays.
+	const roadmapRunPending = async (schedule) => {
+		const prefixes = cronRunPrefixes(schedule.schedulerId);
+		const ofTrigger = (job) => typeof job?.id === "string" && prefixes.some((prefix) => job.id.startsWith(prefix));
+		const [live, delayed] = await Promise.all([cronQueue.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), cronQueue.getJobs(["delayed"], 0, 999)]);
+		return (live ?? []).some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
+	};
+	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, now, log });
+	const roadmapTicker = setInterval(() => void roadmapCadence.tick().catch(() => {}), ROADMAP_TICK_MS);
+	roadmapTicker.unref?.();
 
 	// REQ-GLOBAL-PI-OVERLAY staged packages: read the operator's stage manifest at EACH job start, like
 	// getSettings above and the pause-window ref below.
