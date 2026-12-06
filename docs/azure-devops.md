@@ -242,6 +242,13 @@ push. And the image must declare `dev.pi-dispatch.capabilities` including `repli
 variant built from an older base will be refused pre-spend with `job-image-replicas-unsupported`, and the
 fix is rebuilding it against a current base rather than editing the trigger.
 
+## A merge grant, in shadow mode
+
+A [merge grant](merge-grant.md) works on an Azure DevOps cron trigger in shadow mode (issue #1231): the worker records
+whether it would merge each run's pull request, and a person merges. Merge mode, and grants on label or issue
+triggers, are refused when the file loads until they have been checked against a live Azure DevOps (#1253). See
+[merge-grant.md, On Azure DevOps](merge-grant.md#on-azure-devops).
+
 ## What is not supported
 
 - **Azure Pipelines integration.** pi-dispatch is the trigger and the box; CI stays the project's business.

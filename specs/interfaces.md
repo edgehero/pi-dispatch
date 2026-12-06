@@ -5899,7 +5899,8 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 ## INT-TRIGGERS-FILE-CONTRACT
 
 **A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub or Forgejo (#1231) cron run on a
-repository, label or issue entry may hold `run.mergeGrant`, and a GitLab one in `shadow` mode only (#1250) (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
+repository, label or issue entry may hold `run.mergeGrant`, a GitLab one in `shadow` mode only (#1250), and an Azure
+DevOps cron entry in `shadow` mode only (#1253) (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
 `merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
 (boolean), `method` (`merge`, `squash` or `rebase`), `checksWaitMinutes` (5 to 720, 120 when absent) and `review`
@@ -7992,7 +7993,18 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Status**: **LANDED** (2026-12-05, issue #834), shadow mode (`worker/src/merge-gate.mjs`, `worker/src/merge-gate-store.mjs`,
   `worker/src/merge-gate-reads.mjs`). The grant is `INT-TRIGGERS-FILE-CONTRACT`'s `run.mergeGrant`. Forgejo since issue
   #1231 (`worker/src/merge-gate-forgejo-reads.mjs`), and GitLab in shadow mode (`worker/src/merge-gate-gitlab-reads.mjs`):
-  the subject's `kind` is `github`, `forgejo` or `gitlab`.
+  the subject's `kind` is `github`, `forgejo` or `gitlab`, and `azure` for a cron run
+  (`worker/src/merge-gate-azure-reads.mjs`).
+- **Azure DevOps' reads** (issue #1231, REST API 7.1, not yet measured: #1253): `GET .../git/repositories/{repo}/pullrequests?
+  searchCriteria.sourceRefName=refs/heads/<b>&searchCriteria.status=active` (`pullRequestId`, `lastMergeSourceCommit.commitId`,
+  `targetRefName`, `createdBy.id`, `isDraft`, `forkSource`); `GET .../refs?filter=heads/<b>` (the exact `name`'s
+  `objectId`); `GET .../commits/{head}/mergebases?otherCommitId=<tip>` (7.1-preview.1); `GET .../commits/{sha}/statuses?latestOnly=true`
+  (`state`, `context.genre`, `context.name`); `GET {project}/_apis/policy/evaluations?artifactId=vstfs:///CodeReview/
+  CodeReviewId/{projectId}/{pr}` (7.1-preview.1, `projectId` the repository's `project.id`; every blocking evaluation but
+  minimum approvers counts: `status`, `configuration.type.id`, `isEnabled`, `isBlocking`,
+  `context.isExpired`); `GET {project}/_apis/policy/configurations` (`settings.minimumApproverCount`, `creatorVoteCounts`,
+  `resetOnSourcePush`, `scope`). An answer with `x-ms-continuationtoken` holds more pages: not known. A new branch word,
+  `creator-votes`.
 - **GitLab's reads** (issue #1231, API v4, not yet measured: #1250): the project as its URL-encoded path; open merge
   requests `GET /projects/:id/merge_requests?state=opened&source_branch=<b>` with `source_project_id` equal to
   `target_project_id`, `iid`, `sha`, `target_branch`, `author.id`, `draft` or `work_in_progress`; the tip `commit.id` of
@@ -18666,6 +18678,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, Azure DevOps) | **`INT-MERGE-GATE-STATE` AMENDED**: a cron subject's `kind` may be `azure`; NEW bullet "Azure DevOps' reads"; the branch word `creator-votes`. |
 | 2026-12-05 (#1231, GitLab) | **`INT-MERGE-GATE-STATE` AMENDED**: a subject's `kind` may be `gitlab`; NEW bullet "GitLab's reads"; the branch word `jobs-can-merge`. |
 | 2026-12-05 (#1231, Forgejo, the grant) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, "A merge grant": a Forgejo entry may hold `run.mergeGrant` too. |
 | 2026-12-05 (#1231, Forgejo) | **`INT-MERGE-GATE-STATE` AMENDED**: a subject's `kind` may be `forgejo`, and NEW bullet "Forgejo's fields", each measured on Forgejo 14.0.5. |

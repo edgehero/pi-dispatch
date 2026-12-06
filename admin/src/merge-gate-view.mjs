@@ -84,9 +84,9 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   pin: { push: "The run's own push, read when its record was written", "first-look": "The gate's first look: the run's push could not be read, so merge mode merges nothing" },
   identity: { held: "Set up, and installed on this repository", missing: "Not set up, or not installed on this repository" },
   approval: { dismissed: "Its approval was taken back", standing: "Its approval is still standing: dismiss it by hand", none: "No approval was given" },
-  merge: { merged: "Merged at the judged commit", attempted: "Asked of the forge; the gate reads its answer", "merge-refused": "Refused by the forge", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "GitHub's answer could not be read" },
+  merge: { merged: "Merged at the judged commit", attempted: "Asked of the forge; the gate reads its answer", "merge-refused": "Refused by the forge", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "The forge's answer could not be read" },
   review: { approve: "Approved", reject: "Rejected", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", none: "None in this grant" },
-  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
+  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", "creator-votes": "Counts the creator's own vote, so the jobs could approve their own work", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
 });
 
 /** The condition rows of a decision, in the gate's order: `[label, word, ok]`, ok true, false or null for not reached. */
@@ -108,7 +108,7 @@ export function mergeGateRows(decision) {
     ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
     // Issue #1228: where the head was pinned. A first-look pin is no failure in shadow mode, and never merged in merge mode.
     ...(f.pin === undefined ? [] : [["Its head is pinned at", word("pin", f.pin), f.pin === "push" ? true : decision?.mode === "merge" ? false : null]]),
-    // Merge mode only (issue #834): the identity that merges, and what the forge answered (GitHub or Forgejo, issue #1231).
+    // Merge mode only (issue #834): the identity that merges, and what the forge answered (issue #1231).
     ...(f.identity === undefined ? [] : [["The merge identity", word("identity", f.identity), f.identity === "held"]]),
     ...(f.merge === undefined ? [] : [["The forge merged it", word("merge", f.merge), f.merge === "merged"]]),
     ...(f.approval === undefined ? [] : [["The merge identity's approval", word("approval", f.approval), f.approval !== "standing"]]),

@@ -28,10 +28,10 @@ the worker's own code at the pull request's exact head commit. No model decides 
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
 | `review` | Optional: `{ "flow": "review", "maxCostUsd": "0.30" }` has a second agent review the change ([below](#a-second-agents-review)). None when absent. |
 
-- **Where it is allowed.** GitHub and Forgejo ([below](#on-forgejo)), and GitLab in shadow mode only
-  ([below](#on-gitlab)). A grant works on a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository),
-  a label trigger or an issue trigger. It is refused on a comment or pull request trigger, beside `mayMerge`, beside
-  `command` or `replicas`, and on Azure DevOps.
+- **Where it is allowed.** GitHub and Forgejo ([below](#on-forgejo)), GitLab in shadow mode only
+  ([below](#on-gitlab)), and Azure DevOps in shadow mode on cron runs only ([below](#on-azure-devops)). A grant works on
+  a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository), a label trigger or an issue trigger. It
+  is refused on a comment or pull request trigger, beside `mayMerge`, and beside `command` or `replicas`.
 - **Who can write it.** Only a person, in the reviewed file. No `dispatch_*` tool and nothing in a repository can set
   it. The console offers a person one switch, its mode ([below](#merging-for-real)); every other field is the file's.
 
@@ -216,6 +216,30 @@ has been checked against a live GitLab (#1250); its merging file is built, and n
   require pipelines to succeed (`only_allow_merge_if_pipeline_succeeds`). The run page says `The jobs' account may merge
   or push there` otherwise: a job's token can land its own change on that branch today, grant or not.
 - **A second agent's review** fetches the head on the host with the jobs' `GITLAB_TOKEN`; it never enters the review's
+  container.
+
+## On Azure DevOps
+
+A grant on an Azure DevOps cron trigger (`"kind": "azure"`, `"repository": "project/repository"`, issue #1231) runs in
+**shadow mode only**. `"mode": "merge"` is refused when the file loads, and so is a grant on a label or issue trigger,
+until both have been checked against a live Azure DevOps (#1253). A work item names its author by address, and whether
+that person may write is a walk of Azure's identity graph the worker does not make yet. The merging file is built, and
+nothing reaches it.
+
+- **Every read is the jobs' token's,** following the REST API 7.1. The run's pull request is the repository's own active
+  one from the run's branch (a fork's never counts). The merge base is Azure's own, computed for the head and the
+  default branch's tip when asked; several merge bases read as not known.
+- **The checks are the head's latest statuses and the pull request's blocking policies,** the worst counting: every
+  blocking policy but the minimum number of approvers, which the merge identity's vote is to meet (a build, an external
+  status, a linked work item, resolved comments, named approvers). A build of an earlier push waits. Azure names no required checks here, so a pass counts only when two looks, 5 minutes
+  apart, agree.
+- **What the default branch must hold,** recorded in shadow mode, from the project's enabled, blocking policies that
+  scope it: a minimum of one approver, with the creator's own vote not counted and votes reset on a push, and a build or
+  status policy, and no policy naming who must approve (the merge identity is never whom it names, so it reads like
+  GitHub's code owners). A policy that counts the creator's vote reads `Counts the creator's own vote`: the jobs created
+  the pull request, so they could approve their own work. Whether the jobs' identity may bypass policies cannot be read: keep
+  that permission off it.
+- **A second agent's review** fetches the head on the host with the jobs' `AZURE_TOKEN`; it never enters the review's
   container.
 
 ## Reading it

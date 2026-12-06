@@ -48,7 +48,9 @@ test("a grant is refused where no person chose its run type, beside mayMerge, an
 	// GitLab: shadow mode loads; merge mode is refused until its lab (#1250).
 	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web" } }]), "t")[0].run.mergeGrant.mode, "shadow");
 	refuse({ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web", mergeGrant: { ...GRANT, mode: "merge" } } }, "not offered on gitlab yet");
-	refuse({ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web" } }, "built for GitHub, Forgejo and GitLab only");
+	// Azure DevOps: shadow mode on cron runs loads; merge mode, and label or issue runs, are refused until its lab (#1253).
+	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web" } }]), "t")[0].run.mergeGrant.mode, "shadow");
+	refuse({ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web", mergeGrant: { ...GRANT, mode: "merge" } } }, "not offered on azure yet");
 	refuse({ ...LABEL, run: { ...LABEL.run, mayMerge: true } }, "never on one trigger");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "land" } } }, "mode must be shadow or merge");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "Bad Flow" } } } }, "review.flow must name a skill");
@@ -56,8 +58,8 @@ test("a grant is refused where no person chose its run type, beside mayMerge, an
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: { flow: "review", maxCostUsd: "0" } } } }, "review.maxCostUsd must be");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, review: "review" } } }, "review must be an object");
 	refuse({ ...CRON, run: { ...CRON.run, maxCostUsd: "0.20", mergeGrant: { ...GRANT, review: { flow: "review", maxCostUsd: "0.30" } } } }, "review.maxCostUsd must be at most run.maxCostUsd");
-	refuse({ on: CRON.on, run: { kind: "local", folder: "/p", flow: "f", task: "t", mergeGrant: GRANT } }, "GitHub, Forgejo and GitLab only");
-	refuse({ on: { type: "label", any: ["x"] }, run: { kind: "azure", flow: "f", mergeGrant: { ...GRANT, from: ["label"] } } }, "GitHub, Forgejo and GitLab only");
+	refuse({ on: CRON.on, run: { kind: "local", folder: "/p", flow: "f", task: "t", mergeGrant: GRANT } }, "GitHub, Forgejo, GitLab and Azure DevOps only");
+	refuse({ on: { type: "label", any: ["x"] }, run: { kind: "azure", flow: "f", mergeGrant: { ...GRANT, from: ["label"] } } }, "covers cron runs only on azure");
 	refuse({ ...LABEL, run: { ...LABEL.run, command: "x", flow: undefined } }, "run.command");
 	refuse({ ...LABEL, run: { ...LABEL.run, replicas: 2 } }, "run.replicas");
 	refuse({ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, extra: 1 } } }, "run.mergeGrant.extra is not a field");
@@ -246,6 +248,13 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 	});
 	return { gate, recorded, queued, agreements, reviews, stored, merges, accessed, triggersPath };
 }
+
+test("an author or a jobs' identity that could not be read is never the run's own: null equal to null is unknown (#1231)", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), pin: "push", head: SHA };
+	const h = harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: null, draft: false }) } });
+	assert.deepEqual(await h.gate.check(subject), { outcome: "left", reason: "unknown" });
+	assert.equal(h.recorded.at(-1).decision.facts.pullRequest, "unknown");
+});
 
 test("a granted cron run is queued for its gate; an ungranted, local or failed run is not", async () => {
 	const h = harness();
