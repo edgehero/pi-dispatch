@@ -1,6 +1,6 @@
 The proposed bar and each section's own tab row (#1257).
 
-**Proposed by #1257.** Nothing here is built; the owner questions on #1257 decide the structure.
+**Planned:** #1259 builds it. Decided on #1257, 6 Dec.
 
 **How a person uses it.** The bar holds the eight sections in order of use: Home, Parked, Runs, Projects, Automation, Fleet, Spend, Settings, and the fleet chat's button. Each row below is one section's header with its tabs; the last is a project's.
 

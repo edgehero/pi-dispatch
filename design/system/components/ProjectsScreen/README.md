@@ -1,8 +1,8 @@
 The Projects section (#1257): every project at a glance, with the fleet's timeline as its second tab.
 
-**Proposed by #1257.** Nothing here is built; the owner questions on #1257 decide the structure.
+**Planned:** #1259 builds it. Decided on #1257, 6 Dec.
 
-**How a person uses it.** **Projects** lists each project with its members, how many items are Now, what is parked and blocked, this week's spend against its allocation, its roadmap and council modes, and its next goal date. **Open** goes to the project. **Across projects** sums what is stuck; **Timeline** is FleetRoadmap's chart, moved here from Fleet.
+**How a person uses it.** **Projects** lists each project with its members, how many items are Now, what is parked and blocked, this week's spend against its allocation, its roadmap and council modes, and its next goal date. **Open** goes to the project. **Across projects** sums what is stuck; **Timeline** is ProjectsTimeline: every roadmap on one Gantt.
 
 **Panels.** `p-projects-list`, `p-projects-stuck`, `p-projects-path`.
 
