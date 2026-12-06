@@ -12,7 +12,7 @@
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ASKED_LINE, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, cardKey, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
+import { CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, askStates, cardKey, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
 class PageState {
@@ -83,7 +83,7 @@ export function refusalWords(error) {
 const TOOL_TONES = { running: "running", done: "ok", waiting: "attention", failed: "attention" };
 
 /** One message as DOM: the same classes and words `panels/chat.mjs` draws. */
-export function messageNode(message, { conv, confirmed = new Set(), canConfirm = true, onConfirmed = () => {}, post = () => null } = {}) {
+export function messageNode(message, { conv, confirmed = new Set(), canConfirm = true, onConfirmed = () => {}, post = () => null, asks = new Map(), onAnswer = () => {} } = {}) {
   const view = messageView(message);
   if (view === null) return null;
   if (view.role === "user") {
@@ -112,6 +112,7 @@ export function messageNode(message, { conv, confirmed = new Set(), canConfirm =
       if (part.personOnly) node.append(el("p", "fc-note", part.personOnly.sentence));
       if (part.done) node.append(el("p", "fc-note", `Done: ${part.done.action}`));
       if (part.proposal) node.append(cardNode(part.proposal, { conv, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
+      else if (part.ask || part.askRoles) node.append(askCardNode(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm, onAnswer }));
     }
   }
   return node;
@@ -198,6 +199,116 @@ function cardNode(proposal, { conv, key, confirmed, canConfirm, onConfirmed, pos
   return card;
 }
 
+/**
+ * Issue #1235: a form card, as `panels/chat.mjs` `askCardHtml` draws it. Open: a choice answers at once, or on Send where
+ * several may be picked; a roles card sends its choices. `onAnswer(answer, text)` sends the person's message with the
+ * answer. Answered: what was picked, and on a roles card a button per role that opens the console's own role edit preview
+ * (no fleet chat mark: the person picked each model from the console's own options).
+ */
+function askCardNode(part, state, { canConfirm, onAnswer }) {
+  const card = el("div", "fc-card fc-ask");
+  // `data-chat-ask` and no `data-asked-by`: a Map button's preview opens after this card (the console's script), with no
+  // fleet chat mark, and its Confirm tells this card, which stays on the page.
+  card.setAttribute("data-chat-ask", "");
+  card.setAttribute("data-chat-ask-card", "");
+  card.setAttribute("data-chat-key", `ask:${part.id ?? ""}`);
+  card.setAttribute("data-chat-call", part.id ?? "");
+  if (part.ask) card.append(el("p", "fc-card__h", part.ask.question));
+  else {
+    card.append(el("p", "fc-card__h", CHAT_ASK_ROLES_QUESTION));
+    if (part.askRoles.why) card.append(el("p", "fc-card__s", part.askRoles.why));
+  }
+  if (state.state === "open" && part.ask) {
+    const group = el("div", "fc-ask__choices");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", part.ask.question);
+    const picked = new Set();
+    for (const c of part.ask.choices) {
+      const button = el("button", "btn btn--sm fc-ask__choice");
+      button.type = "button";
+      button.setAttribute("data-chat-choice", c.key);
+      button.append(el("span", null, c.label));
+      if (c.detail) button.append(el("span", "fc-ask__d", c.detail));
+      if (part.ask.multi) button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => {
+        if (!part.ask.multi) return onAnswer({ call: part.id, keys: [c.key] }, c.label);
+        if (picked.has(c.key)) picked.delete(c.key);
+        else picked.add(c.key);
+        button.setAttribute("aria-pressed", picked.has(c.key) ? "true" : "false");
+      });
+      group.append(button);
+    }
+    card.append(group);
+    if (part.ask.multi) {
+      const actions = el("div", "fc-card__a");
+      const send = el("button", "btn btn--confirm btn--sm", "Send");
+      send.type = "button";
+      send.setAttribute("data-chat-ask-send", "");
+      send.addEventListener("click", () => {
+        const keys = part.ask.choices.map((c) => c.key).filter((k) => picked.has(k));
+        if (keys.length > 0) onAnswer({ call: part.id, keys }, part.ask.choices.filter((c) => picked.has(c.key)).map((c) => c.label).join(", "));
+      });
+      actions.append(send);
+      card.append(actions);
+    }
+    return card;
+  }
+  if (state.state === "open") {
+    const form = el("form", "fc-ask__roles");
+    form.setAttribute("data-chat-roles", "");
+    for (const r of part.askRoles.roles) {
+      const label = el("label", "fc-ask__role");
+      const select = el("select", "select");
+      select.name = r.role;
+      for (const o of r.options) {
+        const option = el("option", null, o);
+        option.value = o;
+        if (o === r.suggested) option.selected = true;
+        select.append(option);
+      }
+      label.append(el("span", "code", r.role), select);
+      form.append(label);
+    }
+    const actions = el("div", "fc-card__a");
+    const send = el("button", "btn btn--confirm btn--sm", "Send");
+    send.type = "submit";
+    actions.append(send);
+    form.append(actions);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const roles = Object.fromEntries(part.askRoles.roles.map((r) => [r.role, form.elements.namedItem(r.role)?.value ?? r.suggested]));
+      onAnswer({ call: part.id, roles }, part.askRoles.roles.map((r) => `${r.role} ${roles[r.role]}`).join(", "));
+    });
+    card.append(form);
+    return card;
+  }
+  const said = el("p", "fc-card__s", state.state === "answered" ? `You answered: ${state.answer}` : CHAT_ASK_CLOSED_WORDS);
+  said.setAttribute("data-chat-answered", "");
+  card.append(said);
+  if (state.state === "answered" && state.roles && canConfirm) {
+    const actions = el("div", "fc-card__a");
+    let asked = null;
+    card.addEventListener("pi-dispatch-confirmed", () => {
+      if (asked === null) return;
+      asked.replaceWith(el("span", "fc-card__s", `Mapped ${asked.getAttribute("data-chat-map-role")} to ${asked.getAttribute("data-chat-map-model")}.`));
+      asked = null;
+    });
+    for (const [role, model] of Object.entries(state.roles)) {
+      const map = el("button", "btn btn--sm", `Map ${role} to ${model}`);
+      map.type = "button";
+      map.setAttribute("data-chat-map-role", role);
+      map.setAttribute("data-chat-map-model", model);
+      map.addEventListener("click", () => {
+        asked = map;
+        if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(card, "model-role-edit", { scope: "default", role, model });
+      });
+      actions.append(map);
+    }
+    card.append(actions);
+  }
+  return card;
+}
+
 export const CHAT_STILL_COMING = "An answer to your last message may still be coming; it appears here once it is kept.";
 /** How often, and how long, a page that opened on an unanswered message looks for its answer. */
 const RESUME_EVERY_MS = 5_000;
@@ -269,12 +380,15 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     drawPending = true;
     requestAnimationFrame(() => {
       drawPending = false;
+      // Issue #1235: a form card's state is the conversation's (`askStates`), so a message is drawn again when it changes.
+      const asks = askStates(chat.messages);
+      const askSig = JSON.stringify([...asks]);
       const drawn = chat.messages.map((m, i) => {
         const key = typeof m?.id === "string" && m.id !== "" ? m.id : `#${i}`;
-        const sig = JSON.stringify(m);
+        const sig = `${JSON.stringify(m)}|${askSig}`;
         const kept = nodes.get(key);
         if (kept && kept.sig === sig) return kept.node;
-        const node = messageNode(m, { conv, confirmed, canConfirm, onConfirmed: () => draw(true), post });
+        const node = messageNode(m, { conv, confirmed, canConfirm, onConfirmed: () => draw(true), post, asks, onAnswer: answerAsk });
         nodes.set(key, { sig, node });
         return node;
       }).filter(Boolean);
@@ -313,7 +427,9 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       // The page the dock is docked on, where the person kept it as context: its own field, which the console says
       // first to the fleet chat and keeps beside the message, never in the text the person typed.
       const about = aboutOf();
-      return { body: { text, ...(conv ? { conv } : {}), ...(about ? { about } : {}) } };
+      // Issue #1235: a form card's answer, which the console judges against the conversation and keeps as the message.
+      const answer = last?.metadata?.answer ?? null;
+      return { body: { text, ...(conv ? { conv } : {}), ...(about ? { about } : {}), ...(answer ? { answer } : {}) } };
     },
   });
   const chat = new ConsoleChat({
@@ -371,6 +487,20 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       }
     },
   });
+  // Issue #1235: a form card answered on this page: the person's message, its words the card's, sent as a typed one is.
+  function answerAsk(answer, text) {
+    if (chat.status === "submitted" || chat.status === "streaming" || seed.running === false) return;
+    if (resume !== null) {
+      clearTimeout(resume);
+      resume = null;
+    }
+    sentText = "";
+    taken = false;
+    stopAsked = false;
+    say(null);
+    if (chat.status === "error") chat.clearError();
+    void chat.sendMessage({ text, metadata: { answer } });
+  }
   const stopNow = async () => {
     const was = turn;
     stopAsked = false;

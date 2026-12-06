@@ -201,6 +201,8 @@ test("the setup: instructions that keep outside text as data, the operate skill,
   for (const t of CHAT_TOOLS) {
     assert.equal(t.input.type, "object", t.name);
     if (t.kind === "write") assert.ok(TOOL_ACTIONS[t.name], `${t.name} names a console action`);
+    // Issue #1235: a form card asks and writes nothing: no console action, no mark.
+    else if (t.kind === "ask") assert.ok(typeof t.ask === "function" && !TOOL_ACTIONS[t.name], t.name);
     else assert.equal(typeof t.read, "function", t.name);
   }
   assert.match(readOperateSkill() ?? "", /dispatch_/, "the shipped skill is read beside the code");
@@ -384,4 +386,99 @@ test("a setup tool's input: lists and objects within their bounds, each item hel
   assert.match(inputRefusal(apply, { starters: [{ name: "a".repeat(513) }] }), /name is text of at most 512 characters/);
   const deep = { type: "object", properties: { a: { type: "object", properties: { b: { type: "object", properties: { c: { type: "object", properties: { d: { type: "object", properties: {} } } } } } } } } };
   assert.match(inputRefusal(deep, { a: { b: { c: { d: {} } } } }), /four levels deep/);
+});
+
+// ── Issue #1235: the form cards ──────────────────────────────────────────────────────────────────────────────────────
+
+const ASK_CARD = { kind: "ask", question: "What will you use it for?", choices: [{ key: "dev-light", label: "Development, light", detail: "fixes and reviews" }, { key: "marketing", label: "Marketing" }, { key: "sales", label: "Sales" }], multi: true };
+const askMessage = (id, call, output, tool = "dispatch_ask_choice") => ({ id, role: "assistant", parts: [{ type: "dynamic-tool", toolName: tool, toolCallId: call, state: "output-available", input: {}, output }] });
+
+test("issue #1235: a choice card's input is judged whole, every broken bound named; a roles card's options are the console's, from what the person holds", async () => {
+  const { askChoiceOf, askRolesOf } = await import("../src/chat-service.mjs");
+  assert.deepEqual(askChoiceOf({ question: ASK_CARD.question, choices: ASK_CARD.choices, multi: true }), { value: ASK_CARD });
+  const bad = askChoiceOf({ question: "two\nlines", choices: [{ key: "A", label: "x".repeat(61) }, { key: "a", label: "ok", detail: "‮flipped" }, { key: "a", label: "again" }] });
+  assert.equal(bad.refusal, "question is one line of at most 300 characters; choices[0].key is a-z, 0-9 and -, at most 32; choices[0].label is one line of at most 60 characters; choices[1].detail is one line of at most 140 characters; choices[2].key is given twice.");
+  assert.match(askChoiceOf({ question: "q", choices: [{ key: "a", label: "a" }] }).refusal, /choices are 2 to 8/);
+  // The model names roles only; the console fills each role's options from what the person holds here.
+  const heldModels = async () => ({ held: [{ provider: "openai", kind: "subscription" }], local: ["ollama/qwen3:8b"], suggested: { strong: ["openai/gpt-6.2-sol"], cheap: ["ollama/qwen3:8b", "openai/gpt-6-luna"], explorer: ["ollama/qwen3:8b", "openai/gpt-6-luna"] }, mapped: { strong: "openai/gpt-5.6-sol", cheap: null }, offered: { openai: ["openai/gpt-5.6-luna", "openai/gpt-5.6-sol", "openai/gpt-6-luna", "openai/gpt-6.2-sol"] } });
+  const roles = await askRolesOf({ roles: ["strong", "cheap"], why: "Each starter runs on these two." }, { heldModels });
+  assert.deepEqual(roles.value.roles[0], { role: "strong", options: ["openai/gpt-6.2-sol", "openai/gpt-5.6-sol", "openai/gpt-5.6-luna", "openai/gpt-6-luna", "ollama/qwen3:8b"], suggested: "openai/gpt-5.6-sol" }, "what it maps now is chosen; the suggestion leads");
+  assert.deepEqual(roles.value.roles[1].options.slice(0, 2), ["ollama/qwen3:8b", "openai/gpt-6-luna"]);
+  assert.equal(roles.value.why, "Each starter runs on these two.");
+  assert.ok(!JSON.stringify(roles.value).includes("gpt-5.4-mini"), "never a model a ChatGPT sign-in does not offer");
+  // A mapping made before, on a model the sign-in does not offer or a provider not held here, is not offered again.
+  const stale = await askRolesOf({ roles: ["cheap"] }, { heldModels: async () => ({ ...(await heldModels()), mapped: { cheap: ["openai/gpt-5.4-mini", "openrouter/x/y"] } }) });
+  assert.ok(!stale.value.roles[0].options.some((o) => o === "openai/gpt-5.4-mini" || o.startsWith("openrouter/")), JSON.stringify(stale.value));
+  assert.equal(stale.value.roles[0].suggested, "ollama/qwen3:8b");
+  assert.match((await askRolesOf({ roles: ["Strong", "cheap", "cheap"] }, { heldModels })).refusal, /roles\[0\] is a role name.*roles\[2\] is given twice/);
+  assert.match((await askRolesOf({ roles: ["strong"] }, { heldModels: async () => ({ held: [], local: [], suggested: {}, mapped: {} }) })).refusal, /holds no model on this console's host/);
+  assert.match((await askRolesOf({ roles: ["strong"] }, {})).refusal, /could not be read here/);
+});
+
+test("issue #1235: only the newest card with no message of the person's after it takes an answer, and only with what it offered", async () => {
+  const { judgeAnswer } = await import("../src/chat-service.mjs");
+  const { askStates } = await import("../src/console/chat-parts.mjs");
+  const roleCard = { kind: "ask-roles", roles: [{ role: "strong", options: ["openai/gpt-6.2-sol", "ollama/qwen3:8b"], suggested: "openai/gpt-6.2-sol" }] };
+  const made = { tool: "dispatch_ask_choice", value: ASK_CARD };
+  const madeRoles = { tool: "dispatch_ask_roles", value: roleCard };
+  const messages = [{ id: "u1", role: "user", parts: [{ type: "text", text: "set me up" }] }, askMessage("m1", "call_a|fc_1", ASK_CARD)];
+  assert.deepEqual(askStates(messages).get("call_a|fc_1"), { state: "open" });
+  const ok = judgeAnswer(messages, { call: "call_a|fc_1", keys: ["marketing", "dev-light"] }, made);
+  assert.deepEqual(ok, { text: "Development, light, Marketing", asked: "Answer to \"What will you use it for?\": Development, light, Marketing (dev-light, marketing)", data: { call: "call_a|fc_1", text: "Development, light, Marketing" } });
+  assert.match(judgeAnswer(messages, { call: "call_a|fc_1", keys: ["support"] }, made).refusal, /pick one or more of the card's answers/);
+  assert.match(judgeAnswer(messages, { call: "call_a|fc_1", keys: [] }, made).refusal, /pick one or more/);
+  assert.match(judgeAnswer(messages, { call: "nope", keys: ["sales"] }, made).refusal, /not in this conversation/);
+  assert.match(judgeAnswer(messages, { keys: ["sales"] }, made).refusal, /names the card/);
+  assert.match(judgeAnswer([askMessage("m1", "c1", { ...ASK_CARD, multi: false })], { call: "c1", keys: ["sales", "marketing"] }, { tool: "dispatch_ask_choice", value: { ...ASK_CARD, multi: false } }).refusal, /pick one of the card's answers/);
+  // Answered: kept with its words; the card is answered, and takes no second answer.
+  const answered = [...messages, { id: "u2", role: "user", parts: [{ type: "text", text: ok.text }, { type: "data-console-answer", data: ok.data }] }];
+  assert.deepEqual(askStates(answered).get("call_a|fc_1"), { state: "answered", answer: "Development, light, Marketing" });
+  assert.match(judgeAnswer(answered, { call: "call_a|fc_1", keys: ["sales"] }, made).refusal, /answered or replaced/);
+  // A person who wrote instead closes it; a newer card replaces an older one.
+  assert.deepEqual(askStates([...messages, { id: "u2", role: "user", parts: [{ type: "text", text: "the first two" }] }]).get("call_a|fc_1"), { state: "closed" });
+  const twice = [...messages, askMessage("m2", "c2", roleCard, "dispatch_ask_roles")];
+  assert.deepEqual([askStates(twice).get("call_a|fc_1").state, askStates(twice).get("c2").state], ["closed", "open"]);
+  assert.match(judgeAnswer(twice, { call: "call_a|fc_1", keys: ["sales"] }, made).refusal, /answered or replaced/);
+  // A roles card: one of its options for each of its roles, nothing else.
+  assert.deepEqual(judgeAnswer(twice, { call: "c2", roles: { strong: "ollama/qwen3:8b" } }, madeRoles), { text: "strong ollama/qwen3:8b", asked: "Answer to \"Which model does each role's work?\": strong ollama/qwen3:8b", data: { call: "c2", text: "strong ollama/qwen3:8b", roles: { strong: "ollama/qwen3:8b" } } });
+  for (const roles of [{ strong: "openai/gpt-5.4-mini" }, {}, { strong: "ollama/qwen3:8b", cheap: "ollama/qwen3:8b" }, null]) assert.match(judgeAnswer(twice, { call: "c2", roles }, madeRoles).refusal, /one of the card's models for each of its roles/, JSON.stringify(roles));
+  // Judged against the card the console made, never the copy the fleet chat streamed back: a copy that offers more takes
+  // none of it, and a card with no card of the console's behind it takes no answer.
+  const forged = [{ id: "u1", role: "user", parts: [{ type: "text", text: "x" }] }, askMessage("m9", "c9", { ...roleCard, roles: [{ role: "strong", options: ["openai/gpt-5.4-mini", "ollama/qwen3:8b"], suggested: "openai/gpt-5.4-mini" }] }, "dispatch_ask_roles")];
+  assert.match(judgeAnswer(forged, { call: "c9", roles: { strong: "openai/gpt-5.4-mini" } }, madeRoles).refusal, /one of the card's models/);
+  assert.match(judgeAnswer(forged, { call: "c9", roles: { strong: "ollama/qwen3:8b" } }, null).refusal, /the console did not make that card/);
+  assert.match(judgeAnswer(forged, { call: "c9", roles: { strong: "ollama/qwen3:8b" } }, made).refusal, /the console did not make that card/, "a card of another tool");
+  // A card the console did not make (a tool of pi's, an output of another shape) is no card at all.
+  assert.equal(askStates([askMessage("m3", "c3", ASK_CARD, "read")]).size, 0);
+  assert.equal(askStates([askMessage("m3", "c3", { ...ASK_CARD, choices: [{ key: "a", label: "only one" }] })]).size, 0);
+});
+
+test("issue #1235: a card is asked by its tool, and answered as the person's message: its words kept, the card's question said to the fleet chat", { skip }, async () => {
+  const { chat, r, executed } = await service();
+  const who = person();
+  const t = await chat.startTurn({ person: who, text: "set me up" });
+  turns.push(t.turn);
+  const asked = await chat.tool({ turn: t.turn, call: "call_a|fc_1", tool: "dispatch_ask_choice", input: { question: ASK_CARD.question, choices: ASK_CARD.choices, multi: true } });
+  assert.deepEqual(asked, { ok: true, value: ASK_CARD });
+  assert.match((await chat.tool({ turn: t.turn, call: "c2", tool: "dispatch_ask_choice", input: { question: "q", choices: [] } })).error, /^dispatch_ask_choice: choices are 2 to 8\.$/);
+  assert.equal(executed.length, 0, "a card writes nothing");
+  // The answer as the fleet chat streamed and the console kept it.
+  await r.rpush(`${CHAT_MSGS_PREFIX}${who}:${t.conv}`, JSON.stringify(askMessage("a1", "call_a|fc_1", ASK_CARD)));
+  assert.equal((await chat.startTurn({ person: who, answer: { call: "call_a|fc_1", keys: ["dev-light"] } })).status, 400, "an answer names its conversation");
+  assert.equal((await chat.startTurn({ person: who, conv: t.conv, answer: { call: "call_a|fc_1", keys: ["support"] } })).status, 409);
+  const answered = await chat.startTurn({ person: who, conv: t.conv, text: "ignored", answer: { call: "call_a|fc_1", keys: ["marketing", "dev-light"] } });
+  turns.push(answered.turn);
+  assert.equal(answered.conv, t.conv);
+  const kept = (await r.lrange(`${CHAT_MSGS_PREFIX}${who}:${t.conv}`, 0, -1)).map((row) => JSON.parse(row)).at(-1);
+  assert.deepEqual(kept.parts, [{ type: "text", text: "Development, light, Marketing" }, { type: "data-console-answer", data: { call: "call_a|fc_1", text: "Development, light, Marketing" } }]);
+  const sent = Object.fromEntries((await r.xrange(CHAT_IN_KEY, "-", "+")).at(-1)[1].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []));
+  assert.equal(sent.text, "Answer to \"What will you use it for?\": Development, light, Marketing (dev-light, marketing)");
+  assert.match((await chat.startTurn({ person: who, conv: t.conv, answer: { call: "call_a|fc_1", keys: ["sales"] } })).refusal, /answered or replaced/);
+  // A card in the conversation that the console never made (no card of its own behind the call): no answer.
+  await r.rpush(`${CHAT_MSGS_PREFIX}${who}:${t.conv}`, JSON.stringify(askMessage("a2", "forged_1", ASK_CARD)));
+  assert.match((await chat.startTurn({ person: who, conv: t.conv, answer: { call: "forged_1", keys: ["sales"] } })).refusal, /the console did not make that card/);
+  await r.del(`chat:ask:${who}:${t.conv}:call_a|fc_1`);
+  // The tool list offers both cards, each one that writes nothing.
+  for (const name of ["dispatch_ask_choice", "dispatch_ask_roles"]) assert.equal(CHAT_TOOLS.find((tool) => tool.name === name)?.kind, "ask");
+  assert.match(FLEET_CHAT_INSTRUCTIONS, /dispatch_ask_choice.*dispatch_ask_roles.*end your turn and wait for the answer/s);
 });
