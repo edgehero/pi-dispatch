@@ -607,6 +607,11 @@ Evidence convention as in `constitution.md`.
 
 ## INT-RUNNER-EXIT-CODE-PROTOCOL
 
+- **AMENDED 2026-12-06 (#1238)**: a completed `awaiting-approval` line of a runner offered the request fields
+  (`PI_REQUEST_FIELDS`) carries `approvalDigest`, the 64-hex sha256 of the `approval.json` it wrote
+  (`INT-REQUEST-FIELDS-CONTRACT`), and no other line does. The worker reads it only off a keyed, verified line of a job
+  that declared gates (`parseExitApprovalDigest`), as it reads `askDigest`; an unverified line hands nothing over.
+
 - **AMENDED 2026-12-04 (#1108)**: a model pool check's mode (`/job/model-pool-check.json`): an answer exits 0, `stop`;
   its call's failure exits as any job's last message is read (`classifyStopReason`, with `providerFailure`); and
   `2` / `model-pool-check-refused` where its input, its model or its cost cap cannot be used, before any call.
@@ -1795,6 +1800,13 @@ refactor apart.
   expiring credential keeps the 30-minute wall clock.
 
 ## INT-CONTAINER-JOB-INPUTS
+
+- **AMENDED 2026-12-06 (#1238)**: `PI_REQUEST_FIELDS`, the job's forge as JSON `{ kind, base, repo }`, written beside
+  `PI_AWAIT_INPUT` and `PI_QUESTION_CHOICE` wherever a job is armed to ask (gates arm it) and the worker can name its
+  forge; absent otherwise. It offers the request fields on `request_approval` and `await_human_input`
+  (`INT-REQUEST-FIELDS-CONTRACT`). The runner refuses it strictly: a value outside the shape, or one without both
+  question flags, is a config error; a resident refuses it. Reserved from `run.secrets` and `PI_FORWARD_ENV`, and
+  non-secret (it rides openshell's `--env`). An older runner ignores it, so no image capability gates it.
 
 - **AMENDED 2026-12-04 (#1108)**: `/job/model-pool-check.json`, `{ version: 1, model: { provider, id } }` and nothing else,
   at most 1 KiB, a regular file: a model pool check's one call (`INT-MODEL-POOL-CHECK-JOB`). Its own mode, refused beside
@@ -8438,6 +8450,12 @@ validator rather than a second copy of it.
   could not be read; a leftover after an hour. **Acceptance**: `worker/test/resident-pages.test.mjs`.
 
 ## INT-RUN-HISTORY-FILE-CONTRACT
+
+**Request facts (AMENDED 2026-12-06, #1238).** A run that parked with a request carrying fields
+(`INT-REQUEST-FIELDS-CONTRACT`) gains `request: { priority, blocks, choices, details, links }`, rebuilt by
+`requestRecordOf`: the priority a closed word, each count an integer within the contract's bounds, of what the worker
+kept after the scrub (a link held back is not counted). Conditional, `approval`'s and `question`'s rule: every other
+record is byte for byte what it was, and no text, key or address of the request is ever here.
 
 **Resident segments (AMENDED 2026-11-29, #1136, LANDED 2026-11-29 but for `hold` and the renewal and withdrawal rows,
 LANDED 2026-11-30 with them: `closeSegment` in `worker/src/resident-supervisor.mjs`, `makeResidentCredentials` in
@@ -17464,8 +17482,16 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   operator's read (`residentQuestionWordsOf`) adds those. Every reader of the open, due and check indexes branches on
   it: `openForItemName` skips it, the sweep judges it by `checkResidentPolicy` only (no continuation, no item read, no
   comment), and the console's readers draw it by its resident.
+- **A question's request fields (AMENDED 2026-12-06, #1238)**: an ask may carry `request`, the request fields' wire form
+  for a question (`priority`, `blocks`, `effects`, `recommendation`, `details`, `links`; `INT-REQUEST-FIELDS-CONTRACT`),
+  only from a runner whose worker wrote `PI_REQUEST_FIELDS`. `normalizeAsk` and `parseQuestionFile` take the job's
+  `forge` and refuse an ask carrying a request with no forge to judge it by, or one that breaks a bound against it, as any
+  ask outside the contract. `QUESTION_FILE_MAX_BYTES` is 262,144 (it was 65,536); the file stays at version 1. The record
+  keeps the scrubbed request as the PRIVATE `request` (at most `QUESTION_REQUEST_MAX_BYTES`, 196,608, as JSON), set or
+  cleared by every `publish` so it is always its open generation's, read by `questionRequestOf` for an operator alone;
+  `publicQuestion` never carries it. No record version (`DES-STORE-VERSION-WHEN-NEEDED`).
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
-  `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`.
+  `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-REQUEST-FIELDS-CONTRACT`.
 
 ## INT-APPROVAL-STATE-CONTRACT
 
@@ -17509,9 +17535,68 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   minute, including overdue declines left by enqueue failure. A deterministic queue ID prevents repeated sweeps
   making multiple continuations. The comment marker is a private NX key retained for 32 days; failure to post remains the existing
   adapter's named failure. A later policy refusal finishes the request without granting authority to another job.
+- **The request's private copy and its named choices (AMENDED 2026-12-06, #1238)**: a request a runner handed
+  `approval.json` for (`INT-REQUEST-FIELDS-CONTRACT`) also stores the PRIVATE `summary` (scrubbed, at most 16,384
+  characters) and `request` (the scrubbed fields, at most `APPROVAL_REQUEST_MAX_BYTES`, 196,608, as JSON), each to its own
+  bound beside the identity's unchanged 128 KiB; a request without the file stores neither, as before. Still version 1:
+  every reader refuses a higher one, and the scripts keep fields they do not know. A decision may carry `choice`, a key
+  of the request's `request.choices`, only beside `question`; `/choose <key>` with an offered key decides `question`
+  with the words `Chosen: <key> (<label>)` (`approvalReply`, `approvalChosenText`). `approvalChoicesOf` reads the choices
+  for an operator alone. Container input, the public record and expiry are unchanged: `PI_APPROVAL_DECISION` stays
+  `{ requestId, action, toolCallId, decision }`, the record's `approval` carries no choice.
 - **Traces to**: `REQ-APPROVAL-GATES`, `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`,
   `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
-  `INT-SESSION-STORE-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`.
+  `INT-SESSION-STORE-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-REQUEST-FIELDS-CONTRACT`.
+
+## INT-REQUEST-FIELDS-CONTRACT
+
+- **Status**: issue #1238, epic #1232; `REQ-AWAIT-INPUT` (its #1238 extension), `REQ-APPROVAL-GATES`.
+- **The contract leaf**: `@edgehero/pi-dispatch/request-contract` (`worker/src/request-contract.mjs`, importing nothing,
+  carried byte for byte by the runner as `image/runner/src/request-contract.mjs`; `worker/test/request-contract.test.mjs`
+  holds the copies identical). The fields, every one optional: `priority`, one of `REQUEST_PRIORITIES` (blocking, high,
+  normal, low; normal when left out); `blocks`, up to 4 `{ ref, why }`, `ref` at most 300 characters naming an item on the
+  job's forge (`forgeRefKind`: `#N`; `!N` where the forge numbers merge or pull requests apart, GitLab and Azure; a
+  repository path of the same forge before either, never on Azure's `#N`; or an address on the forge's own base whose
+  path is an issue, a pull or merge request or a CI run, by forge), `why` one line of at most 140; `choices`, each
+  `{ key, label, effect? }` (the key `^[a-z][a-z0-9-]{0,23}$`, distinct, the label one line of at most 40, the effect one
+  line of at most 140): a question's 2 to 4 with `options: "choice"` only, an approval's up to 2 beside Approve and
+  Decline, never keyed `approve` or `decline`; `recommendation`, `{ choice, sure, why, change? }` (`choice` an answer the
+  request has: approve, decline or an extra key on an approval, a key on a choice question, approve or decline on an
+  approve-decline question, none on a free-text one; `sure` one of sure, likely, unsure; `why` at most 280; `change` at
+  most 200); `details`, up to 6 `{ title, body }` (one line of at most 60, plain text of at most 2,000 that may break
+  lines); `links`, up to 8 `{ label, url }` (at most 60; at most 2,048, https, or http only when the forge's own base is
+  http and the address is on it, with no user or password). Characters are UTF-16 units; one line has no control,
+  separator or bidirectional character; every text is well formed.
+- **One refusal, every bound**: `requestFieldProblems(args, { kind, options, forge })` answers one sentence per broken
+  bound, in field order (`priority is one of blocking, high, normal, low.`, `blocks[1].ref is not an item on this
+  forge.`, `choices[0].key is taken: approve and decline are the gate's own.`, `recommendation.choice names no choice.`,
+  `details[3].body is longer than 2,000 characters.`, `links[0] is not https.`, and the rest). The runner's tool refuses
+  with all of them at once, `isError` and no `terminate`, so nothing waits and the run can call again. The tools' schemas
+  hold the six fields' types alone (each bound in its description), because pi judges a schema's lengths, counts,
+  patterns and required keys before the tool runs, one at a time and in its own words; a wrong JSON type is still
+  refused first, as for every job tool (#796).
+- **The forge** (`PI_REQUEST_FIELDS`, `INT-CONTAINER-JOB-INPUTS`): `{ kind, base, repo }` (`requestForge`), the base the
+  forge's own pages live under (GitHub's `https://github.com`, the configured instance for the others), from the worker
+  (`requestForgeOf`). The worker judges every handed-over field again against the same forge.
+- **The wire form** (`pickRequestFields`): the fields as sent, only those sent, an empty list as none. A question's
+  choices stay `{ key, label }` in its ask, the rule every older reader holds, so its wire form carries `effects`, each
+  choice's effect by key, in their place; an approval's carries its `choices`. `requestWireProblems` judges a wire form
+  read back from a file.
+- **The handoff**: a question's in its ask's `request` in `question.json` (`INT-QUESTION-STATE-CONTRACT`); an
+  approval's in `approval.json` beside the session file, `{ version: 1, action, toolCallId, summary, request? }`
+  (`APPROVAL_FILE`, at most `APPROVAL_FILE_MAX_BYTES`, 262,144; `approvalFileText`, `parseApprovalFile`), written at a
+  completed `awaiting-approval` exit only, unlink then exclusive create at 0600, its sha256 the signed line's
+  `approvalDigest` (`INT-RUNNER-EXIT-CODE-PROTOCOL`). The worker reads either only behind its verified digest,
+  `O_NOFOLLOW` and bounded, and refuses one of another call.
+- **What is stored** (`worker/src/request-fields.mjs`): every text scrubbed with the job's secret redactor and the
+  answer scrub, then held to its bound (never cut inside a surrogate pair); a link whose address, or a block whose ref,
+  the redactor changed is held back; `held: { secrets, links, blocks? }` counts the redactor's marks and what was held
+  back, present only when any was. Each block keeps the `kind` its ref names. A label the scrub leaves outside the label
+  rule shows its key.
+- **The run record's share** (`requestCounts`, `INT-RUN-HISTORY-FILE-CONTRACT`): the priority and the counts of blocks,
+  choices, details and links that were kept. No text, key or address.
+- **Traces to**: `REQ-AWAIT-INPUT`, `REQ-APPROVAL-GATES`, `INT-QUESTION-STATE-CONTRACT`, `INT-APPROVAL-STATE-CONTRACT`,
+  `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`.
 
 ## INT-MODEL-COOLDOWN-KEY
 
@@ -19329,3 +19414,4 @@ is said before a run draws it.
 | 2026-11-25 (#1072) | **`INT-ZERO-TOUCH-FIXES` CORRECTED**, the first bullet: index entries did not expire with the history's retention, which it said they did. Every add renewed the whole index and a mark gave its record a new retention, so an expired record's entry stayed and the read counted it as a missing row, and the page said "Fix history is incomplete" for good. A mark now writes `SET ... KEEPTTL XX` (the stage's expiry kept, an expired record never made again, the mark answering false then), an add trims the entries past the retention by score in its transaction and then adds its entry `NX` (a second stage of the same id keeps the first stage's time, which its record's expiry counts from), and `publicSnapshot` and `settleable` read only entries newer than the retention less `FIX_CLOCK_SKEW_MS` (one hour). A record that exists and does not read, or that is gone inside that window, is still a missing row. The named residuals: a clock skew past the hour, consoles with different `PI_LOG_RETENTION_DAYS` sharing the index, and an older console, which says "incomplete" of an expired record until a newer console's add trims its entry. The record's keys, `validFix`, the private record, the index's name and its 5,000-row bound, and the read's answer shape UNCHANGED, checked. **`INT-TOUCH-INDEX` UNCHANGED, checked**: the touch index has its own store and expiry. |
 | 2026-11-25 (#1072) | **`INT-ZERO-TOUCH-FIXES` AMENDED**, the second bullet: the outcome of a change. NEW file contract `<PI_LOGS_DIR>/zero-touch-outcomes/<fixId>.json`, `{ v: 1, outcome: "applied" or "refused", at }` (written whole by a rename, folder 0700, file 0600, package export `@edgehero/pi-dispatch/zero-touch-outcomes`), written by the console before a row's commit or refusal, and after a stage that threw and may land (`refused`, under `fixIdOf`), removed once the mark is answered. `settleable` takes `outcomeOf` and answers `{ ready, refused, closed }`, the outcome before the bytes; `repair` refuses `refused`, calls `forget` and answers `{ settled, refused }`; the read's `waiting.refused`, `fixesOpen` without them, the settle preview's line and `settle.refused`, the confirm's `settled.refused`; the worker's reaper `zero_touch_outcomes`. A row with no file keeps the byte rule (`DES-OPERATOR-CONSOLE`, the residual narrowed). The record's keys and `validFix`, the private record's two shapes, the index and every Valkey key UNCHANGED, checked: an older console reads every row as before. **`INT-TOUCH-INDEX` UNCHANGED, checked**: the touch outbox, its folder and its settle are as they were. **`INT-CONSOLE-STATE-API` UNCHANGED, checked**: the settle's statuses and its refusal are as #1076 set them. |
 | 2026-11-25 (#1072) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW bullet "Receipts for every write" before #766's: every write that lands appends `write-applied` for every role; `verifyConsoleAudit({ withOutcomes: true })` adds `unsettled` (and `unsettledMore` past `UNSETTLED_MAX`, 1,000) to the intact shape, the write intents nothing settles from their role's first receipt; the page's "outcome unknown"; across versions, and the Updates page's "Recently adopted" now listing a person's adoption. The verifier passage names the option. UNCHANGED, checked: the action, outcome and role lists, the row's fields, the chain and the verifier's checks. |
+| 2026-12-06 (#1238) | NEW **`INT-REQUEST-FIELDS-CONTRACT`**: the request contract leaf (two copies), its six fields and bounds, one refusal naming every broken bound with the tool's schema holding types alone, the forge context, the wire form, the two handoffs (`question.json`'s ask, `approval.json` and its signed digest), the scrub and held-back counts, the record's share. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, NEW bullet "A question's request fields": the ask's `request`, judged against the job's forge, the file bound 262,144 at version 1, the record's private `request` per generation, no version. **`INT-APPROVAL-STATE-CONTRACT` AMENDED**, NEW bullet "The request's private copy and its named choices": `summary` and `request` stored privately to their own bounds, `decision.choice` beside `question` only, `/choose` with the choice's words, still version 1, container input and public record unchanged. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `approvalDigest` on a completed `awaiting-approval` line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_FIELDS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, NEW paragraph "Request facts": `request` with the priority and four counts. **UNCHANGED, checked**: `INT-SESSION-STORE-CONTRACT` (the files sit beside the session file and are never promoted), `INT-CONSOLE-AUDIT-LOG` (a choice is audited as `parked-answer`, its answer's digest as before). **Code evidence**: worker/src/request-contract.mjs -> requestFieldProblems, forgeRefKind, requestForge, pickRequestFields, requestWireProblems, approvalFileText, parseApprovalFile, requestCounts; worker/src/question-contract.mjs -> normalizeAsk, parseQuestionFile; worker/src/request-fields.mjs -> requestForgeOf, scrubRequest, scrubSummary, readApprovalHandoff; worker/src/question-record.mjs -> questionRequestOf; worker/src/approval-state.mjs -> approvalChoicesOf; worker/src/run-history.mjs -> parseExitApprovalDigest, requestRecordOf; worker/src/env-allowlist.mjs -> buildContainerEnvAndSource; image/runner/src/config.mjs -> parseRequestFields. |

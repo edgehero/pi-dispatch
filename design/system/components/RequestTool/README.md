@@ -1,6 +1,6 @@
 How an agent writes a request (#1232): the fields `request_approval` and `await_human_input` gain, the bounds and refusals, and where each part goes.
 
-**Planned:** #1238 builds it. Decided on #1232, 5 Dec.
+**Built:** by #1238: the runner judges a call (`image/runner/src/request-fields.mjs`, over the shared contract `worker/src/request-contract.mjs`), and the worker scrubs the fields and keeps them in the request's private state. The cards that draw them are #1239's. Decided on #1232, 5 Dec.
 
 **How a person uses it.** It is the contract a flow or skill author reads. **What the agent sends** is one call with every field. **What it gets back** lists each bound and the sentence the agent reads when it breaks one. **Where each part goes** says which reader sees which part.
 

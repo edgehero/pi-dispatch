@@ -374,6 +374,13 @@ its first call. Neither probe calls a provider. The worker separately owns the r
 (`job-image-questions-unsupported`): an older runner refuses `fresh` as a config error, and the digest is trusted only
 on a signed line. `verify-image.sh` checks the baked runner carries the withdraw tool, the fresh mode and the digest.
 
+The request fields (issue #1238) need no capability of their own: the runner offers them on `await_human_input` and
+`request_approval` only when its worker writes `PI_REQUEST_FIELDS` (the job's forge as `{ kind, base, repo }`, refused
+without `PI_AWAIT_INPUT` and `PI_QUESTION_CHOICE`), and an older runner ignores the variable and offers the tools as
+they were. With it, the tools' schemas carry the fields' types and the tool judges every bound itself, one refusal
+naming them all ([approval gates](approval-gates.md#a-request-that-explains-itself)); a parked approval writes
+`approval.json` beside its session file and its digest (`approvalDigest`) on the signed exit line.
+
 ## Model pool checks
 
 `modelPoolCheck` (issue #1108) declares the one-call mode of a paid model pool check

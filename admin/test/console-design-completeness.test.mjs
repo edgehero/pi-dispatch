@@ -44,7 +44,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ParkedRequestsPhone: "Planned by #1239: the Parked page's requests at phone width; its ledger arrives when it is built.",
   CouncilRun: "Planned by #1240: a council's run page with its context, votes and count; its ledger arrives when it is built.",
   ProjectCouncil: "Planned by #1242: a project's council, its mandate and decision notes, and switching it to decide; its ledger arrives when it is built.",
-  RequestTool: "Planned by #1238: the fields an agent sends with a request; its ledger arrives when it is built.",
+  RequestTool: "Built by #1238: the contract of request_approval and await_human_input, checked by image/runner/test/request-fields.test.mjs and worker/test/request-contract.test.mjs; not a console route.",
   RequestStates: "Planned by #1239: every state a request can be in; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.

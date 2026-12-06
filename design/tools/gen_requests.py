@@ -628,7 +628,7 @@ def tool_page():
     wt = table([("Part", ""), ("Operators", ""), ("Viewers", ""), ("/api/state, agent reads", ""), ("The forge", "")],
                [[(p, ""), (o, ""), (v, ""), (a, ""), (f, "")] for p, o, v, a, f in WHERE], caption="Where each part goes", stack=True)
     where = card("Where each part goes", wt, flush=True, id_="p-tool-where")
-    desc = card("The tool&#39;s description, as the agent reads it", '<blockquote class="rq-quote">Ask a person, or the council, to decide. Write the summary so it explains the request on its own. Say how urgent it is and what it blocks, name your choices and what each one does, and say which you recommend, how sure you are and what would change your mind. Put longer findings in details and sources in links. First post the summary on the issue. Call this tool alone; the run ends and resumes with the decision as this tool&#39;s result.</blockquote>',
+    desc = card("The tool&#39;s description, as the agent reads it", '<blockquote class="rq-quote">Ask a person to decide on a declared action. Write the summary so it explains the request on its own. Say how urgent it is in priority and what it holds up in blocks, give each choice what happens if it is chosen in effect, and say which answer you recommend in recommendation, how sure you are and what would change your mind. Put longer explanations in details and sources in links. Every field is optional. A call that breaks a bound is refused with every broken bound named, nothing waits, and you can call again. First post the summary on the issue. Call this tool alone; the run ends and resumes with the decision as this tool&#39;s result. Approve and decline are the person&#39;s own answers. A named choice comes back as decision question with the text Chosen: &lt;key&gt; (&lt;label&gt;), and approves nothing. External actions remain advisory to your skill.</blockquote>',
                 id_="p-tool-desc")
     inner = f'<div class="cols rq-two"><div class="stack">{send}</div><div class="stack">{desc}</div></div><div class="stack">{back}{where}</div>'
     return shell("Parked", inner, "How an agent writes a request", sub="request_approval and await_human_input, with the fields #1238 adds", parked=2)
@@ -1009,7 +1009,7 @@ README = {
 """,
 "RequestTool": f"""How an agent writes a request (#1232): the fields `request_approval` and `await_human_input` gain, the bounds and refusals, and where each part goes.
 
-{planned("#1238", "it")}
+**Built:** by #1238: the runner judges a call (`image/runner/src/request-fields.mjs`, over the shared contract `worker/src/request-contract.mjs`), and the worker scrubs the fields and keeps them in the request's private state. The cards that draw them are #1239's. Decided on #1232, 5 Dec.
 
 **How a person uses it.** It is the contract a flow or skill author reads. **What the agent sends** is one call with every field. **What it gets back** lists each bound and the sentence the agent reads when it breaks one. **Where each part goes** says which reader sees which part.
 
