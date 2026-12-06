@@ -30,6 +30,6 @@
     {"el":"Card sample names, amounts, runs and counts","kind":"sample","status":"illustrative","reason":"The published card uses illustrative data; the production fixture and behavioral counterexamples verify actual source semantics, not these sample values."},
     {"el":"Completed chips in green","kind":"readme","status":"illustrative","reason":"a completed run is not a state that needs attention, so the page keeps them grey"},
     {"el":"p-proj-loads","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectLoads","golden":["panels/project-populated.operator","panels/project-populated.viewer"],"reason":"What its runs load is ProjectLoads' card, drawn first in this page's main stack (#800)."},
-    {"el":"A project's tabs: Overview, Roadmap, Runs, Council and Settings, Settings current","kind":"readme","status":"illustrative","reason":"#1257 makes today's project page a project's Settings tab; #1259 builds the tabs, and #1254 and #1232 the roadmap and the council behind two of them"}
+    {"el":"A project's tabs: Overview, Roadmap, Runs, Council and Settings, Settings current","kind":"readme","status":"real","source":"admin/src/console/panels/section-tabs.mjs#projectTabs","golden":["project.operator"],"shows":["aria-label=\"Project views\"","href=\"/projects/billing/settings\" aria-current=\"page\""],"reason":"Roadmap and Council join the row with the roadmap (#1254) and the council (#1242)"}
   ]
 }

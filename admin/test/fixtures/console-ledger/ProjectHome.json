@@ -1,0 +1,16 @@
+{
+  "card": "ProjectHome",
+  "pr": 1259,
+  "words": "b1e39012c4ff37c3ad7660cc35bc8268f7fd4e173396a36d3062c01ffd0df349",
+  "elements": [
+    {"el":"p-project-goals","kind":"panel","status":"illustrative","reason":"a project's goals come with the roadmap (#1254)"},
+    {"el":"p-project-now","kind":"panel","status":"illustrative","reason":"Now comes with the roadmap (#1254)"},
+    {"el":"p-project-waiting","kind":"panel","status":"new","source":"admin/src/console/panels/projects.mjs#projectWaiting","golden":["project-home.operator","project-home.viewer"],"shows":"What waits for you"},
+    {"el":"p-project-runs","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectRecent","golden":["project-home.operator","project-home.viewer"],"shows":"Recent runs"},
+    {"el":"p-project-path","kind":"panel","status":"illustrative","reason":"the path to a goal date comes with the roadmap's timeline (#1254)"},
+    {"el":"p-project-spend","kind":"panel","status":"new","source":"admin/src/console/panels/project.mjs#projectSpend","golden":["project-home.operator","project-home.viewer"]},
+    {"el":"p-project-council-sum","kind":"panel","status":"illustrative","reason":"a project's council comes with #1242"},
+    {"el":"p-project-settings-sum","kind":"panel","status":"new","source":"admin/src/console/panels/projects.mjs#projectSettingsSummary","golden":["project-home.operator","project-home.viewer"],"shows":"Open its settings"},
+    {"el":"A project's tabs: Overview, Runs and Settings, Overview current","kind":"readme","status":"new","source":"admin/src/console/panels/section-tabs.mjs#projectTabs","golden":["project-home.operator"],"shows":["aria-label=\"Project views\"","href=\"/projects/billing\" aria-current=\"page\""],"reason":"Roadmap and Council join the row with the roadmap (#1254) and the council (#1242)"}
+  ]
+}

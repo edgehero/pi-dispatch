@@ -25,6 +25,7 @@ import {
 import * as ui from "../kit.mjs";
 import { KNOWN_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { hrefOf } from "../addresses.mjs";
+import { sectionOf } from "../sections.mjs";
 
 // ---- configuration ---------------------------------------------------------------------------------------------------
 
@@ -70,7 +71,7 @@ export function fileTrouble(v, what, s = null) {
 export const fileRefused = (v, what, s = null) => (v?.doesNotLoad === true ? doctorReason(s, what) : null);
 
 /** A trigger's selector, in the triggers file's own words. */
-function triggerOn(t) {
+export function triggerOn(t) {
   const list = (name, v) =>
     Array.isArray(v) && v.length > 0 ? `${name} ${v.join(", ")}` : null;
   switch (t.type) {
@@ -591,22 +592,12 @@ export function configNavigation(v) {
     ["unset", "Unset", s ? 0 : null],
     ["mcp-servers", "MCP servers", s?.overlayMcp?.unreadable ? null : fileCount(null, s?.overlayMcp?.servers)],
   ];
-  return html`<nav class="config-sections" aria-label="Configuration sections">
+  // Issue #1259: then the other Settings pages, as Settings' tabs name them (#1257): the audit log an operator's alone.
+  const others = (sectionOf("settings")?.tabs ?? []).filter(([, , only]) => only !== "operator" || v.role === "operator");
+  return html`<nav class="config-sections" aria-label="Settings sections">
     ${sections.map(([id, label, count]) =>
       ui.fpill({ label, count, href: `#cf-${id}` }),
-    )}<span class="config-divider" aria-hidden="true"></span>${ui.btn({
-      label: "Secrets",
-      href: ui.pageHref(v.pages, "secrets") ?? hrefOf("config"),
-      kind: "sm",
-    })}${ui.btn({
-      label: "Connections",
-      href: ui.pageHref(v.pages, "connections") ?? hrefOf("config"),
-      kind: "sm",
-    })}${ui.btn({
-      label: "Remembered browsers",
-      href: ui.pageHref(v.pages, "devices") ?? hrefOf("config"),
-      kind: "sm",
-    })}
+    )}<span class="config-divider" aria-hidden="true"></span>${others.map(([page, label]) => ui.btn({ label, href: hrefOf(page), kind: "sm" }))}
   </nav>`;
 }
 export const configFiles = fromSnapshot(

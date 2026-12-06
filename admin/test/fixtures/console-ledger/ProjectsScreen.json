@@ -1,0 +1,11 @@
+{
+  "card": "ProjectsScreen",
+  "pr": 1259,
+  "words": "6b0bdf2cf237389fe5c0069f673e7f92f890957ca365cf28a2b3bb73a0ed9ccc",
+  "elements": [
+    {"el":"p-projects-list","kind":"panel","status":"new","source":"admin/src/console/panels/projects.mjs#projectsList","golden":["projects.operator","projects.viewer"],"shows":"Every project"},
+    {"el":"p-projects-stuck","kind":"panel","status":"new","source":"admin/src/console/panels/projects.mjs#projectsStuck","golden":["projects.operator","projects.viewer"],"shows":"Across projects"},
+    {"el":"p-projects-path","kind":"panel","status":"illustrative","reason":"the path to each goal date comes with the roadmap's timeline (#1254)"},
+    {"el":"Each project's items in Now, what is blocked, its roadmap and council modes and its next goal date","kind":"readme","status":"illustrative","reason":"they come with the roadmap (#1254) and the council (#1242); the list says what is parked and what waits in line until then"}
+  ]
+}

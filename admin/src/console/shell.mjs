@@ -11,7 +11,7 @@
  *
  * WHAT THE SCRIPT RELIES ON, kept by every page: `#logout` (sign-out), `#live-status` with its `[data-live-word]`
  * (the live pill, on live pages only), `[data-theme-toggle]` (drawn `hidden`; the script reveals it where it can set
- * the cookie, the sign-in pages included), `details.more` (Escape, a click elsewhere and focus leaving it close it),
+ * the cookie, the sign-in pages included), `details.more` where a bar still draws one (none since issue #1259),
  * `nav.pillnav` with its `aria-current="page"` pill (scrolled into view once on load where the navigation scrolls, on a
  * phone) and `#main` (the skip link's target, focusable with `tabindex="-1"`). The Search button (PR 4) is a plain
  * link to the runs page's search field (`SEARCH_HREF`), which the script focuses there.
@@ -57,15 +57,22 @@ import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
 import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
 import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
+import { SECTIONS } from "./sections.mjs";
 
 /**
- * The navigation, in its order: the screens a person works in, then Configuration. Watch stays in Triggers; Models is first in More. Every name is a `PAGES` key with a `nav` label; the shell test holds `NAV` and
- * `NAV_MORE` together to exactly those pages.
+ * The navigation (issue #1259, the bar #1257 decided): the eight sections in their order, each pill the page its section
+ * opens on (`sections.mjs`). Every page is in one section (`PAGES[name].section`) and lights its pill; there is no More
+ * menu, since Models is a tab of Spend and the audit log one of Settings. The shell test holds `NAV` to the pages with a
+ * `nav` label.
  */
-export const NAV = Object.freeze(["overview", "runs", "parked", "fleet", "insights", "triggers", "config"]);
+export const NAV = Object.freeze(SECTIONS.map((s) => s.page));
 
-/** Models is readable by every signed-in role; Audit follows it for operators. */
-export const NAV_MORE = Object.freeze(["models", "audit"]);
+/** The section a page lights, by its page name: a resident's kept file is the resident's, so it lights Automation. */
+function sectionPageOf(name, query) {
+  if (name === "artifact" && typeof query?.resident === "string") return SECTIONS.find((s) => s.id === "automation").page;
+  const id = PAGES[name]?.section ?? null;
+  return id === null ? null : SECTIONS.find((s) => s.id === id)?.page ?? null;
+}
 
 /** The Parked count's panel id (see the header). */
 export const NAV_PARKED_ID = "p-nav-parked";
@@ -241,7 +248,9 @@ function initialsOf(name) {
 /** One navigation pill: its icon and label, `aria-current` on the screen shown, the Parked pill with its count panel. */
 function navLink(name, here, parked) {
   const p = PAGES[name];
-  return html`<a href="${p.path}"${name === here ? html` aria-current="page"` : null}>${ui.icon(p.icon)}${p.nav}${name === "parked" ? parked : null}</a>`;
+  // Issue #1259: a pill reads its section's name (Home opens Overview).
+  const label = SECTIONS.find((s) => s.page === name)?.label ?? p.nav;
+  return html`<a href="${p.path}"${name === here ? html` aria-current="page"` : null}>${ui.icon(p.icon)}${label}${name === "parked" ? parked : null}</a>`;
 }
 
 /**
@@ -275,13 +284,9 @@ function brandPill() {
   return html`<a class="brandpill" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>`;
 }
 
-/** The navigation: the pills, then the More menu with what the role may open of `NAV_MORE` (none: no menu). */
+/** The navigation: the eight sections' pills, each section's page every role may open. */
 function navHtml(here, role, parked) {
-  const more = NAV_MORE.filter((n) => mayOpen(n, role));
-  const menu = more.length === 0
-    ? null
-    : html`<details class="more"><summary${more.includes(here) ? html` aria-current="page"` : null} aria-label="${`More: ${more.map((n) => PAGES[n].nav).join(", ")}`}" title="More">${ui.icon("more")}</summary><div>${more.map((n) => navLink(n, here, null))}</div></details>`;
-  return html`<nav class="pillnav" aria-label="Console screens">${NAV.filter((n) => mayOpen(n, role)).map((n) => navLink(n, here, parked))}${menu}</nav>`;
+  return html`<nav class="pillnav" aria-label="Console screens">${NAV.filter((n) => mayOpen(n, role)).map((n) => navLink(n, here, parked))}</nav>`;
 }
 
 /** The signed-in top bar: the pill, the navigation (`here` the current screen, or none), the end, by the session. */
@@ -359,15 +364,16 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
-  // Issue #1191: the fleet chat's page is none of the pills, so it marks none.
-  const here = !mayOpen(name, role) || name === "chat" ? null : name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project", "starters", "starter"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes"].includes(name) ? "runs" : name === "artifact" ? (typeof ctx?.query?.resident === "string" ? "fleet" : "runs") : ["host", "venue", "residents", "resident"].includes(name) ? "fleet" : ["watch", "watch-board", "dispatchers", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
+  // Issue #1259: each page lights its section's pill (`PAGES[name].section`); the fleet chat's page is in none, a button
+  // and not a section (issue #1191), so it marks none.
+  const here = !mayOpen(name, role) ? null : sectionPageOf(name, ctx?.query);
   // Drawn on a live page always, so the stream has a panel to fill; elsewhere only when there is a count to show.
   const count = navParkedHtml(ctx?.data);
   const parked = meta.live || String(count) !== "" ? html`<span id="${NAV_PARKED_ID}" data-panel>${count}</span>` : null;
   const start = LIVE_STATES.start;
   const glyphs = Object.entries(LIVE_GLYPHS).map(([state, glyph]) => liveGlyph(state, glyph));
   const liveHtml = meta.live ? html`<span id="live-status" class="${start.cls}" role="status" aria-live="polite" title="${start.title}"${dataUnread(ctx?.data, name, role) ? html` data-unread` : null}><span class="dot"></span>${glyphs}<span data-live-word>${start.word}</span></span>` : null;
-  const back = ["secrets", "connections", "updates", "devices", "project"].includes(name) ? html`<a class="back" href="${PAGES.config.path}">${ui.icon("chev-l", { size: "sm" })}Configuration</a>` : name === "run" ? html`<a class="back" href="${PAGES.runs.path}">${ui.icon("chev-l", { size: "sm" })}${PAGES.runs.nav}</a>` : ["host", "venue"].includes(name) ? html`<a class="back" href="${PAGES.fleet.path}">${ui.icon("chev-l", { size: "sm" })}Fleet</a>` : name === "resident" ? html`<a class="back" href="${PAGES.residents.path}">${ui.icon("chev-l", { size: "sm" })}Residents</a>` : name === "artifact" ? artifactBack(ctx?.query) : null;
+  const back = ["secrets", "connections", "updates", "devices", "audit"].includes(name) ? html`<a class="back" href="${PAGES.config.path}">${ui.icon("chev-l", { size: "sm" })}Settings</a>` : ["project", "project-home", "project-runs"].includes(name) ? html`<a class="back" href="${PAGES.projects.path}">${ui.icon("chev-l", { size: "sm" })}Projects</a>` : name === "run" ? html`<a class="back" href="${PAGES.runs.path}">${ui.icon("chev-l", { size: "sm" })}${PAGES.runs.nav}</a>` : ["host", "venue"].includes(name) ? html`<a class="back" href="${PAGES.fleet.path}">${ui.icon("chev-l", { size: "sm" })}Fleet</a>` : name === "resident" ? html`<a class="back" href="${PAGES.residents.path}">${ui.icon("chev-l", { size: "sm" })}Residents</a>` : name === "artifact" ? artifactBack(ctx?.query) : null;
   const heading = title ?? (name === "run" && typeof ctx?.query?.id === "string" && ctx.query.id !== "" ? html`${ctx.query.id}` : ["host", "venue", "resident"].includes(name) && typeof ctx?.query?.name === "string" ? html`${ctx.query.name}` : meta.title);
   const reload = mayOpen(name, role) ? selfHref(name, ctx?.query) : null;
   const drawn = !meta.live && reload !== null ? drawnHtml(ctx?.data?.now, reload, end) : end;

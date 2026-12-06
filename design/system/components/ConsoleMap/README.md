@@ -1,6 +1,6 @@
 The console today beside the proposed structure (#1257), and every page that moves, with its address.
 
-**Planned:** #1259 builds it. Decided on #1257, 6 Dec.
+**Built:** #1259 built it. Decided on #1257, 6 Dec.
 
 **How a person uses it.** **Today** lists each section of the bar with its pages: solid in the bar, dashed reached only through a link, dotted designed but not built. **Proposed** lists the eight sections, each with the question it answers and its pages: what stays, what moves there (and from where), what is new. **What moves, and its address** gives each moving page its old and new address. **What the audit found** says why.
 

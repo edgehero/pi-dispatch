@@ -28,6 +28,6 @@
     {"el":"#754 / OQ-050 admits only the separately hosted, ticketed attachment. The gateway cannot start a container, choose a command or attach elsewhere. Its single-use 60-second grant stays server side; one browser attachment is admitted per sandbox incarnation, and terminal bytes are never recorded.","kind":"readme","status":"new","panel":"p-sb-browser","source":"admin/src/console/panels/sandboxes.mjs#sandboxBrowser","golden":["panels/sandboxes-browser-enabled.operator"],"shows":"one browser window"},
     {"el":"The pictured hosts, runs, paths, image tag and times are sample data.","kind":"sample","status":"illustrative","reason":"The card fixture is invented; production reads each host’s actual publication and manifest. Browser enrollment is off by default, with one sample enrolled host in this reference."},
     {"el":"New sandbox at the right edge with a plus","kind":"readme","status":"illustrative","reason":"the page keeps it beside the subtitle"},
-    {"el":"Runs' tab row, Sandboxes current","kind":"readme","status":"illustrative","reason":"the console's Runs views are All runs, Zero touch and, for an operator, Sandboxes; #1259 makes them Runs, Sandboxes, Zero touch and Kept pages (#1257)"}
+    {"el":"Runs' tab row, Sandboxes current","kind":"readme","status":"real","source":"admin/src/console/panels/section-tabs.mjs#runsTabs","golden":["sandboxes.operator"],"shows":["aria-current=\"page\">Sandboxes</a>"]}
   ]
 }

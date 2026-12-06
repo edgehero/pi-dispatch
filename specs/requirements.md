@@ -2452,8 +2452,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
   GET or HEAD with a 308 to the page's address now, its query kept, before any sign-in, so a bookmark, a link in an
   issue comment, a stored canary report or a sign-in link's `next` still opens the page it pointed at; a sign-in's
   `next` naming an old address shall return to the page that moved. Every link the console draws shall name a page's
-  address now, never an old one. The navigation, its order and its More menu are unchanged here; #1259's second part
-  changes them.
+  address now, never an old one.
+- **AMENDED 2026-12-06 (#1259), eight sections**: the navigation shall be the eight sections #1257 decided, in this
+  order: Home (Overview, Set up), Parked, Runs, Projects, Automation, Fleet, Spend and Settings, each pill opening its
+  section's page, with no More menu. Every page shall be in exactly one section and light its pill; the fleet chat is a
+  button on every page and in none. Each section's pages shall be tabs under the page's title: Runs (Runs, Sandboxes for
+  an operator, Zero touch), Automation (All, Triggers, Watch, Dispatchers, Residents, Starters), Fleet (Hosts, Venues),
+  Spend (its five views and Models) and Settings (Secrets, Connections, Access, the audit log for an operator, Updates),
+  and a project's pages shall carry its own tabs (Overview, Runs, Settings). Projects (`/projects`, viewer, not live)
+  shall list every project with its members and what of it is parked and waits in line; a project's Overview
+  (`/projects/<id>`, viewer, not live) shall show what of it waits for a person, its recent runs, its spend and its
+  settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automation's All (`/automation`,
+  viewer, not live) shall list everything that starts work on its own (the triggers file's rules, a watch rule and a
+  merge grant named as such, the residents and the dispatchers) with what starts each and its state, how many of each
+  kind, and what of them is in shadow or paused. Kept pages (#1271), the timeline and a project's roadmap (#1254) and
+  council (#1242) join their rows when built.
 - **Starters (2026-12-05, #1193)**: `/automation/starters` (the StarterGallery card: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
@@ -4314,7 +4327,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     fails the run), empty since PR 1. And given every page in `PAGES` drawn by `renderPage`, with its data empty but for
     a Parked count and the run page titled with a 120-character unbroken run id, for an operator, a viewer, an operator
     on a read-only console and the longest name `TOKEN_NAME_RE` allows (32 characters) on a read-only console, at 320
-    and 375 (as a phone) and 759, 760, 761, 800, 940, 1024, 1058, 1059, 1060, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761 CSS pixels, the bar read in every
+    and 375 (as a phone) and 759, 760, 761, 800, 940, 1024, 1059, 1060, 1178, 1179, 1180, 1280, 1440, 1599, 1600, 1601, 1759, 1760 and 1761 CSS pixels, the bar read in every
     combination of each live word, the theme button shown and hidden, and the Parked count as drawn, emptied and five
     digits long: then the window is the one asked for (a phone's emulation read back from the page, not trusted from the
     call that set it); the page never scrolls sideways (the same element rule, at the window's width, and its
@@ -4325,12 +4338,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     focus ring included; at every width, a phone's included, the bar's height is the same in all of those reads; every
     live word was read, and no two words are drawn with the same classes; from 1440 px the bar of a console that is not
     read-only is one row; a signed-in name or role word cut off ends in an ellipsis and the title a reader gets there
-    holds it whole, and the longest name is cut off; the More menu, opened by a click on its button (on a phone with the
-    button cut in half at the navigation's edge, nothing focused and a click that moves no focus, the button never
-    scrolled into view by the check), opens with its button whole, focus ring included, shows whole inside the viewport,
-    covers no part of its button and, where the button shows, opens under it (right edges within 1 px, its top 4 to 8 px
-    below the button); and the browser reports no CSP violation. And given the operator's overview at 1024 px with page
-    scripts off, then More, opened by a real mouse click, opens under its button. And given the two negative controls,
+    holds it whole, and the longest name is cut off; where a bar draws a More menu (none since #1259), the menu, opened
+    by a click on its button (on a phone with the button cut in half at the navigation's edge, nothing focused and a click
+    that moves no focus, the button never scrolled into view by the check), opens with its button whole, focus ring
+    included, shows whole inside the viewport, covers no part of its button and, where the button shows, opens under it
+    (right edges within 1 px, its top 4 to 8 px below the button); and the browser reports no CSP violation. And given the
+    operator's overview at 1024 px with page scripts off, then it holds to the width rule, and a More menu it draws opens
+    under its button to a real mouse click. And given the two negative controls,
     synthetic top bars of fixed px boxes loaded first in every run, one at 1024 px built to break nine named rules once
     each (a 60 px overlap under the navigation and a 20 px one between two parts of the end, a hidden pill, a jump with
     the live word and one with the theme button, a name cut off without an ellipsis and without a title, a More list cut
@@ -4396,12 +4410,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - (p) **The shell** (issue #737 PR 1). Given any page in `PAGES`, as either role and on a read-only console, then it
     starts with a "Skip to content" link to `<main id="main" tabindex="-1">`, carries one icon sprite, one top bar and
     one `h1`, and every id in it is unique (checked on every golden, on the hostile variants and on every screen's
-    operator page drawn on a read-only console); the navigation is Overview, Runs, Parked, Fleet, Spend (the `/spend`
-    page), Triggers and Configuration, in that order, `aria-current="page"` on the screen shown (the run detail counting as Runs),
-    and a More menu holding Models first, then Audit for operators, which opens under its button and is closed by Escape (focus
-    back on its button), by a click outside it or by focus leaving it; on a phone any opening, whether it moves focus or
-    not, first scrolls its button wholly into view, focus ring included, and it closes when a later scroll of the
-    navigation (or a resize) takes its button wholly out of view (a viewer's More holds Models alone and has no audit link); the top bar's layout
+    operator page drawn on a read-only console); the navigation is the eight sections Home, Parked, Runs, Projects,
+    Automation, Fleet, Spend and Settings, in that order (AMENDED 2026-12-06, #1259; it was Overview, Runs, Parked, Fleet,
+    Spend, Triggers and Configuration with a More menu), `aria-current="page"` on the section of the page shown, and no
+    More menu (Models is a tab of Spend, the audit log a tab of Settings that a viewer's row leaves out); the top bar's layout
     follows the viewport's width and the server's `top--ro` class for a read-only console and nothing the script
     changes, so its height holds on a phone too, and the desktop's rules apply exactly where the phone's do not (no
     fractional width matches neither): on a phone (at most 760 px)
@@ -11284,6 +11296,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1259, sections) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "eight sections": the bar is Home, Parked, Runs, Projects, Automation, Fleet, Spend and Settings with no More menu, every page in one section and lighting it, each section's pages as tabs and a project's own, Projects, a project's Overview and runs, and Automation's All; clause (p)'s navigation rewritten. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a viewer's rows leave out the operator's pages, as the bar did), the actions and their policies. **Code evidence**: admin/src/console/sections.mjs -> SECTIONS; admin/src/console/panels/section-tabs.mjs -> sectionTabs; admin/src/console/panels/projects.mjs -> projectsList, projectWaiting; admin/src/console/panels/automation.mjs -> automationAll. |
 | 2026-12-06 (#1259) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "every page at the address of its section": each screen answers on its section's address (`/automation`, `/projects/<id>/settings`, `/spend`, `/settings`, `/runs/kept`), a trigger's by its row number, a resident's and a starter's by name; every old address answers a GET or HEAD with a 308 before sign-in, its query kept, and a sign-in's `next` naming one returns to the moved page; every link the console draws names a new address. The other clauses' addresses are rewritten to the new ones, their behaviour unchanged. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a redirect names only a console path built from the address table, never the request's text; the moved pages keep their roles), the navigation and its More menu (the second part of #1259). **Code evidence**: admin/src/console/addresses.mjs -> PAGE_PATHS, hrefOf, fillPath, matchPagePath, OLD_ADDRESSES, newAddressOf, BECAUSE_RUN_PATH_SOURCE; admin/src/console/pages.mjs -> PAGES, pageOfPath, returnPathOf; admin/src/console/server.mjs -> pageRoutes, oldAddressRoutes, redirectOldAddress, lookupRoute. |
 | 2026-12-06 (#1238) | **`REQ-AWAIT-INPUT` AMENDED**, NEW "Extension (#1238)" paragraph: the six request fields under `PI_REQUEST_FIELDS`, judged in the tool (one refusal naming every broken bound, the run calls again), read behind a signed digest, judged again against the job's forge, scrubbed with held-back counts, kept privately; the run record gains the priority and four counts; an older runner parks as before. **`REQ-APPROVAL-GATES` AMENDED**, a dated bullet after the statement, "A request that explains itself": `approval.json` and its signed digest, the private scrubbed summary and fields, named choices answered by `/choose <key>` or a button as a `question` decision with no authority, the park comment naming `/choose` only where choices are offered. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): an approval's choices reach an operator's load alone, escaped. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `parked-answer` takes an approval's named choice, sent as `/choose <key>`, reserving no raise. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question's options, answers and record states are as #1165 left them; its effects ride the new `request` field), `REQ-PARKED-ANSWERER` (the answerer reads none of the fields), `CONST-ISSUE-TEXT-IS-DATA` (the fields are model text, scrubbed and private), `CONST-MERGE-NEVER-AUTOMATIC` (a choice grants nothing; merge and approve stay refused gate declarations), `CONST-BUDGET-BEFORE-TOKENS` (a choice reserves the trigger's own cap). **Code evidence**: worker/src/request-contract.mjs -> requestFieldProblems, forgeRefKind, pickRequestFields, requestWireProblems, parseApprovalFile, requestCounts; image/runner/src/request-approval.mjs -> createRequestApproval, writeApprovalFile; image/runner/src/await-input.mjs -> createAwaitInput, parametersFor; image/runner/src/config.mjs -> parseRequestFields; worker/src/request-fields.mjs -> requestForgeOf, scrubRequest, readApprovalHandoff; worker/src/approval-policy.mjs -> approvalReply; worker/src/approval-state.mjs -> approvalChoicesOf; worker/src/processor.mjs -> runJobInner; worker/src/run-history.mjs -> requestRecordOf, parseExitApprovalDigest; admin/src/job-actions.mjs -> planParkedAnswer; admin/src/console/kit.mjs -> approvalForms. |
 | 2026-12-05 (#1231, Azure DevOps) | **`REQ-DELEGATED-MERGE` AMENDED**: a grant on an Azure DevOps cron trigger in shadow mode; merge mode, and label and issue grants, refused at load until a live lab (#1253). |
@@ -11851,3 +11864,4 @@ instead of drifting.
 | 2026-11-25 (#1073) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "Through a Valkey outage", a new dated sub-bullet **A page says why it could not read, and the smaller sentences beside it**: a failed snapshot read is said by its cause on the overview, Fleet, Configuration, Secrets, `/triggers` and the no-change sentence (no answer, an error reply by its code and class with no retry over a lasting class, a read the page's deadline cut, a fault of the console's own code with its log naming the error); a trigger's skew count is not known over an incomplete check that saw none and agrees with its noun, and the waiting floor is said once; `/runs?trigger=` takes a row with its forge and type, and a row alone says it matches by row; an agent's copy keeps the mirror's "truncated" and a host's slot count; a queue's refusal by its code's class; a refused run's host with no row on a registry read in part. UNCHANGED, checked: the rule that a page with no snapshot offers no change, the pill's rule, the runs filter's other fields, `REQ-ADMIN-VIA-PI-EXTENSION` (no tool's output changes). **Code evidence**: `admin/src/console/pages.mjs` -> `snapshotFailureOf`, `faultWhere`, `loadPageData` (`snapshotFailed`); `admin/src/console/panels/common.mjs` -> `UNREAD_CAUSES`, `unreadCauseOf`, `unreadLead`, `unreadAfter`, `unreadText`, `snapshotMissingText`, `noChangeText`; `admin/src/console/panels/overview.mjs`, `fleet.mjs`, `config-ui.mjs` (`filesOnlyText`), `secrets.mjs` (`secretsFilesOnlyText`), `triggers.mjs` (`problemWords`), `trigger.mjs` (`skewText`, `SKEW_UNKNOWN_TEXT`), `runs.mjs` (`RUNS_TRIGGER_ROW_ONLY`), `run.mjs` (`hostFacts`); `admin/src/run-filter.mjs` -> `triggerIdentityOf`, `triggerFilterValueOf`, `runMatches`; `admin/src/agent-read.mjs` -> `agentReadProjection` (`snapshotFailure`, `mirror`, `concurrency`); `admin/src/console/actions.mjs` -> `queueErroredRefusal`. |
 | 2026-11-25 (#1072) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a new dated bullet after #1035's: a fleet pause or resume preview on a console whose last registry read got no answer, within 30 s, reads nothing and answers at once with "Valkey did not answer the last read of the fleet, so this preview did not wait for another"; one that does not know stops at its own registry read when that gets no answer; one whose registry answered waits 5 s (2 before), so a slow Valkey lists every queue; `dispatch_pause` reads with a reader of its own on each call (8.0 s on a stopped Valkey, as before). A first add its client refused before it left says nothing was queued, Fire now with the start used and its minute taken. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the #961 bullet "A paid start, a budget write and Adopt", by a closing sentence pointing at that bullet. UNCHANGED, checked: `REQ-ADMIN-VIA-PI-EXTENSION` (its "16 seconds measured before a pause was answered, 8 now" still holds). |
 | 2026-11-25 (#1072, receipts) | **`REQ-ADMIN-VIA-PI-EXTENSION` AMENDED**: every write that lands appends its receipt, a command's and a panel key's too; incomplete tracking is reported for an agent alone. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (h) Audit, by a dated passage: a write's receipt for every role, and a verified intent with no outcome row after it reads "outcome unknown" from its role's first receipt on, as before it, and failed as failed. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-ACTIONS` (the actions and their answers). |
+| 2026-12-06 (#1259, width) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the widths the top bar is read at: 1059, 1060, 1178, 1179 and 1180 in place of 1058, 1059, 1060 and 1180, for the navigation's break at 1180 px. |

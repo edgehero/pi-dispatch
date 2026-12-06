@@ -32,6 +32,6 @@
     {"el":"cf-empty","kind":"panel","status":"illustrative","reason":"the card's sample of a section with nothing in it: the console says so inside the section's own panel"},
     {"el":"A short Triggers list","kind":"readme","status":"illustrative","reason":"the page shows the whole table, with Edit and Delete per row"},
     {"el":"Values with their units","kind":"readme","status":"illustrative","reason":"the page shows the raw setting, which is what the file holds"},
-    {"el":"Links to the other Settings pages: Secrets, Connections, Access, Audit log and Updates","kind":"readme","status":"illustrative","reason":"#1259 builds Settings' tabs (#1257); the console's row holds this page's section pills only"}
+    {"el":"Links to the other Settings pages: Secrets, Connections, Access, Audit log and Updates","kind":"readme","status":"real","source":"admin/src/console/panels/config.mjs#configNavigation","holds":"sectionOf","golden":["config.operator"],"shows":[">Access</a>",">Audit log</a>",">Updates</a>"]}
   ]
 }

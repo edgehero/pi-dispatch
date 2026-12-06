@@ -24,6 +24,7 @@
  * the bar's own wrappers, so a test reads what a panel shows without parsing its markup, as `timeline.mjs` splits its
  * model from its drawing.
  */
+import { hrefOf } from "../addresses.mjs";
 import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { RUN_KINDS } from "@edgehero/pi-dispatch/forges";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
@@ -403,7 +404,9 @@ export function runsTableModel(view) {
   const page = view.data?.runsPage ?? null;
   const filter = view.query?.filter ?? {};
   const before = view.query?.before;
-  const newer = before !== null && before !== undefined ? runsHref(filter) : null;
+  // Issue #1259: on a project's Runs tab the pager stays on that tab, under the project's own tabs.
+  const pageHref = (extra = {}) => (view.page === "project-runs" && typeof view.query?.id === "string" ? hrefOf("project-runs", { id: view.query.id, ...extra }) : runsHref(filter, extra));
+  const newer = before !== null && before !== undefined ? pageHref() : null;
   const card = { title: "Runs", sub: "newest first", flush: true };
   if (!page || typeof page.refusal === "string") return { card, table: null, foot: [page ? page.refusal : RUNS_UNREADABLE], pager: { newer, older: null, newerLabel: "Newest" } };
   const subs = Array.isArray(view.data?.subscriptions) ? view.data.subscriptions : [];
@@ -448,7 +451,7 @@ export function runsTableModel(view) {
     card,
     table: runs.length === 0 ? null : { caption: "Runs", heads: RUNS_TABLE_HEADS, rows, stack: true },
     foot,
-    pager: { newer, older: next === null ? null : runsHref(filter, { before: next }), newerLabel: "Newest" },
+    pager: { newer, older: next === null ? null : pageHref({ before: next }), newerLabel: "Newest" },
   };
 }
 

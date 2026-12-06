@@ -10,6 +10,7 @@ import { SECURITY_HEADERS } from "../src/console/headers.mjs";
 import { STATIC_ASSETS, STATIC_CACHE_CONTROL } from "../src/console/static-assets.mjs";
 import { html, page } from "../src/console/html.mjs";
 import * as realPages from "../src/console/pages.mjs";
+import { hrefOf } from "../src/console/addresses.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { ERROR_KINDS, ERROR_SENTENCES, HOST_SHOWN_MAX, errorPage, forbiddenContent } from "../src/console/error-pages.mjs";
 import { ICON_NAMES } from "../src/console/pulse-icons.mjs";
@@ -858,7 +859,8 @@ test("every page: signed out it redirects to /login; signed in it loads its data
     const returnsTo = realPages.returnPathOf(spec.path);
     assert.equal(anon.headers.location, returnsTo === null || returnsTo === "/" ? "/login" : `/login?next=${encodeURIComponent(returnsTo)}`, spec.path);
     // `run` needs an id; every other page renders bare.
-    const path = name === "project" ? `${spec.path}?id=billing` : name === "run" ? `${spec.path}?id=job-1` : name === "watch-board" ? `${spec.path}?rule=shop` : name === "host" ? `${spec.path}?name=build3` : name === "venue" ? `${spec.path}?name=local` : name === "resident" ? `${spec.path}?name=triage` : name === "trigger" ? `${spec.path}?index=0` : name === "artifact" ? `${spec.path}?id=job-1&name=report.html` : name === "starter" ? `${spec.path}?name=dev-team` : spec.path;
+    // Issue #1259: each page at its address, a page whose path carries its subject with one.
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 200)}`);
     assert.equal(c.loads.at(-1).name, name);
@@ -874,7 +876,8 @@ test("a viewer is refused an operator page 403, and gets every viewer page", asy
   const c = await start();
   const { cookie } = await c.login(VIEW_TOKEN);
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
-    const path = name === "project" ? `${spec.path}?id=billing` : name === "run" ? `${spec.path}?id=job-1` : name === "watch-board" ? `${spec.path}?rule=shop` : name === "host" ? `${spec.path}?name=build3` : name === "venue" ? `${spec.path}?name=local` : name === "resident" ? `${spec.path}?name=triage` : name === "trigger" ? `${spec.path}?index=0` : name === "artifact" ? `${spec.path}?id=job-1&name=report.html` : name === "starter" ? `${spec.path}?name=dev-team` : spec.path;
+    // Issue #1259: each page at its address, a page whose path carries its subject with one.
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, trigger: { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, spec.auth === "operator" ? 403 : 200, path);
   }

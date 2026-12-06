@@ -11,7 +11,7 @@ const AT = Date.UTC(2026, 9, 31, 12);
 const render = async (m, { role = "operator", readOnly = false } = {}) => String((await renderPage("models", { session: { name: "test", role }, query: {}, data: { now: AT, models: m }, readOnly })).html);
 
 test("Models is a static viewer read with no caller-selected data query or live endpoint", async () => {
-  assert.deepEqual(PAGES.models, { path: "/spend/models", auth: "viewer", live: false, title: "Models", nav: "Models", icon: "spend" });
+  assert.deepEqual(PAGES.models, { path: "/spend/models", auth: "viewer", live: false, title: "Models", nav: null, icon: "spend", section: "spend" });
   for (const query of ["scope=web", "role=planner", "model=openai%2Fgpt-5", "canary=secret", "limit=1000000"]) assert.ok(parsePageQuery("models", query).refusal);
   const doc = await render(consoleModelsFixture(AT));
   assert.match(doc, /href="\/spend\/models">.*?Reload/s); assert.doesNotMatch(doc, /data-live="models"/);

@@ -61,8 +61,10 @@ test("project facts and command guidance distinguish viewer, operator and read-o
   const viewer = String((await render("project", { projectView: p }, { role: "viewer", query: { id: "billing" } })).html);
   const readonly = String((await render("project", { projectView: p }, { readOnly: true, query: { id: "billing" } })).html);
   for (const page of [operator, viewer, readonly]) {
-    assert.match(page, /href="\/settings" aria-current="page"/);
-    assert.match(page, /href="\/settings"[^>]*>.*?Configuration/s);
+    // Issue #1259: a project's settings are a tab of its own page, under Projects, with a way back to every project.
+    assert.match(page, /href="\/projects" aria-current="page"/);
+    assert.match(page, /<a class="back" href="\/projects">.*?Projects<\/a>/s);
+    assert.match(page, /<nav class="tabs" aria-label="Project views"><a href="\/projects\/billing">Overview<\/a><a href="\/projects\/billing\/runs">Runs<\/a><a href="\/projects\/billing\/settings" aria-current="page">Settings<\/a><\/nav>/);
     assert.match(page, /Job size/); assert.match(page, /8 GiB|8g|8gib/i);
     assert.match(page, /No.*|Recent runs/);
   }

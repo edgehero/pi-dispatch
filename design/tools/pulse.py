@@ -58,7 +58,7 @@ def card_marker(group, height, width, subtitle):
 
 # ---------------- shell ----------------
 # The bar #1257 decided on 6 Dec: eight sections, each answering one question, and no More menu. Every card draws it;
-# the console moves to it in #1259 (until then the console's own bar is the one ConsoleMap lists under Today).
+# the console draws it since #1259.
 NAV = [("home", "Home"), ("parked", "Parked"), ("runs", "Runs"), ("folder", "Projects"), ("bolt", "Automation"),
        ("fleet", "Fleet"), ("spend", "Spend"), ("config", "Settings")]
 # A card written before #1257 names its section the old way; the bar lights the section that holds it now.

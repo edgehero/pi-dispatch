@@ -88,7 +88,6 @@ test("the shell and configuration declarations hold no colour literal: every col
   assert.match(SHELL_CSS, /(?:^|\n)section\[data-panel\]:empty\{display:none\}/, "an empty panel is still not drawn");
   assert.match(SHELL_CSS, /(?:^|\n)\[hidden\]:not\(\[data-theme-toggle\]\)\{display:none!important\}/, "hidden wins over a component's display (the Copy button), the theme button aside");
   assert.match(SHELL_CSS, /(?:^|\n)main:focus\{outline:none\}/, "main is the skip link's target");
-  assert.match(SHELL_CSS, /details\.more>summary\{/, "the More menu");
 });
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs, parked), each served only under its own body", () => {
@@ -212,7 +211,7 @@ function mediaMatches(prelude, width) {
 
 const PHONE = "@media (max-width: 760px)";
 const DESKTOP = "@media not all and (max-width: 760px)";
-const NAV_BREAK = `${DESKTOP} @media (max-width: 1059px)`;
+const NAV_BREAK = `${DESKTOP} @media (max-width: 1179px)`;
 const ONE_ROW = "@media (min-width: 1600px)";
 const ONE_ROW_RO = "@media (min-width: 1760px)";
 /** The bands the Search button is left off a desktop bar in: just past each width where the bar's end is tightest. */
@@ -235,7 +234,7 @@ function contrast(a, b) {
 }
 
 test("the top bar's breakpoints follow the viewport and the read-only class alone: phone, two rows, one row", () => {
-  assert.deepEqual(TOP_BAR, { phoneMax: 760, navBreakMax: 1059, oneRowMin: 1600, oneRowReadOnlyMin: 1760, searchRoom: 56 });
+  assert.deepEqual(TOP_BAR, { phoneMax: 760, navBreakMax: 1179, oneRowMin: 1600, oneRowReadOnlyMin: 1760, searchRoom: 56 });
   assert.ok(Object.isFrozen(TOP_BAR));
   // The phone is bundle.css's own: its breakpoint, its scrolling row; above it bundle.css's navigation is no scroll box.
   assert.ok(PULSE_CSS.includes(`@media (max-width: ${TOP_BAR.phoneMax}px) {`));
@@ -274,7 +273,7 @@ test("above a phone the bar is a grid: the pi-dispatch pill and the end, then th
     ".top__end": { "grid-row": "1", "grid-column": "2", "min-width": "0", "margin-left": "0", "justify-content": "flex-end" },
     ".pillnav": { "grid-row": "2", "grid-column": "1/-1", "flex-wrap": "wrap" },
   });
-  // Below 1060 the navigation breaks after its fourth pill whatever the Parked count says: a count that appears cannot
+  // Below 1180 the navigation breaks after its fourth pill whatever the Parked count says: a count that appears cannot
   // push a pill onto a new line. The break is a full-width zero-height item between the two orders, 6px tall, the gap.
   assert.deepEqual(SHELL.media[NAV_BREAK], {
     ".pillnav": { "row-gap": "0" },
@@ -339,25 +338,9 @@ test("on a phone the navigation is bundle.css's own row, scrolling inside itself
   assert.deepEqual(phone[".top__end"], { flex: "0 1 auto", "min-width": "0", "flex-wrap": "wrap", "justify-content": "flex-end", gap: "6px" });
 });
 
-test("the More menu: a round button whose list opens under it, by CSS above a phone and against the bar on one", () => {
-  // The button (mutants X01, X06: its radius and its display, the whole rule pinned).
-  assert.deepEqual(SHELL.top["details.more>summary"], { display: "inline-flex", "align-items": "center", "justify-content": "center", width: "var(--control-h)", height: "var(--control-h)", padding: "0", "border-radius": "var(--radius-pill)", background: "var(--surface)", color: "var(--ink-muted)", "list-style": "none", cursor: "pointer" });
-  assert.deepEqual(SHELL.top["details.more>summary::-webkit-details-marker"], { display: "none" });
-  assert.deepEqual(SHELL.media[PHONE]["details.more>summary"], { width: "40px", height: "40px" }, "round on a phone too, the nav pills' height");
-  // Above a phone the details is the list's containing block: right edges aligned, 6px below, with no script.
-  assert.deepEqual(SHELL.top["details.more"], { position: "relative", flex: "none" });
-  assert.deepEqual(SHELL.top["details.more>:not(summary)"], { position: "absolute", top: "calc(100% + 6px)", right: "0", "z-index": "5", display: "grid", gap: "2px", "min-width": "180px", padding: "6px", "border-radius": "var(--radius-md)", background: "var(--surface)", "box-shadow": "inset 0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.14)" });
-  // On a phone the scrolling navigation would clip it: unpositioned there, so the bar is its containing block.
-  assert.deepEqual(SHELL.media[PHONE]["details.more"], { position: "static" });
-  for (const rules of [SHELL.top, ...Object.values(SHELL.media)]) {
-    for (const [sel, d] of Object.entries(rules)) assert.ok(!(sel.includes("more") && d.position === "fixed"), `${sel}: no fixed list, which floated away on a scrolled page`);
-  }
-  assert.doesNotMatch(SHELL_CSS, /112px/);
-  // The current page inside More: the button takes the current pill's look, and the link reads in ink on its ground.
-  assert.deepEqual(SHELL.top['details.more:has(a[aria-current="page"])>summary'], { background: "var(--primary)", color: "var(--on-primary)" });
-  assert.deepEqual(SHELL.top['details.more a[aria-current="page"]'], { background: "var(--surface-2)", color: "var(--ink)" });
-  for (const theme of ["light", "dark"]) assert.ok(contrast(colorOf("ink", theme), colorOf("surface-2", theme)) >= 4.5, `${theme}: ink on surface-2 reads`);
-  assert.match(PULSE_CSS, /\.pillnav a\[aria-current="page"\] \{ background: var\(--primary\); color: var\(--on-primary\); \}/, "what the link would otherwise take, white on a pale ground");
+test("no More menu: every page is one click from a section in the bar (issue #1259)", () => {
+  assert.ok(!/details\.more/.test(SHELL_CSS), "no rule for a More menu");
+  assert.equal(SHELL.top["details.more>summary"], undefined);
 });
 
 /**

@@ -740,7 +740,7 @@ test("a bad row reads the same on the page and to the action, first, middle and 
       return String((await renderPage(name, { query: parsed.query, session: { name: role, role }, data })).html);
     } };
   };
-  const BAD = "The file’s entry at this row is not a usable trigger, so this page has nothing to show or change. Return to Configuration.";
+  const BAD = "The file’s entry at this row is not a usable trigger, so this page has nothing to show or change. Return to Triggers.";
   for (const [what, list, index] of [["first", [null, good("next"), good("last")], 0], ["middle", [good("first"), null, good("last")], 1], ["last", [good("first"), good("next"), null], 2]]) {
     const { fs, draw } = drawn("trigger", `index=${index}`, list);
     for (const role of ["operator", "viewer", "agent"]) {
@@ -757,7 +757,7 @@ test("a bad row reads the same on the page and to the action, first, middle and 
   }
   // A row past the end is another thing, and the page says that one.
   const past = textOf(await drawn("trigger", "index=7", [good("first")]).draw());
-  assert.ok(past.includes("This row does not exist. Return to Configuration.") && !past.includes(BAD), past.slice(0, 200));
+  assert.ok(past.includes("This row does not exist. Return to Triggers.") && !past.includes(BAD), past.slice(0, 200));
   // A good row beside a bad one is still itself, with its own Delete.
   const beside = textOf(await drawn("trigger", "index=1", [null, good("next")]).draw());
   assert.ok(beside.includes("→ next") && beside.includes("row 2") && beside.includes("Delete row 2"), beside.slice(0, 200));

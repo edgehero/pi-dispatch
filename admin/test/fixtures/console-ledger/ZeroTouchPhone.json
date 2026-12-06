@@ -55,8 +55,7 @@
       "source": "admin/src/console/panels/zero-touch.mjs#zeroTouchTabs",
       "golden": [
         "panels/zero-touch-populated.operator"
-      ],
-      "reason": "the console's Runs views are All runs, Zero touch and, for an operator, Sandboxes; #1259 makes them Runs, Sandboxes, Zero touch and Kept pages (#1257)"
+      ]
     },
     {
       "el": "Rate with weekly trend, dashed goal, covered interval and change in words",

@@ -1,0 +1,12 @@
+{
+  "card": "AutomationScreen",
+  "pr": 1259,
+  "words": "c314326313db4f3218f50c27fa97be0a3eb23dba0eb4e38170573b800b859f86",
+  "elements": [
+    {"el":"p-auto-all","kind":"panel","status":"new","source":"admin/src/console/panels/automation.mjs#automationAll","golden":["automation.operator","automation.viewer"],"shows":"Everything that starts work on its own"},
+    {"el":"p-auto-kinds","kind":"panel","status":"new","source":"admin/src/console/panels/automation.mjs#automationKinds","golden":["automation.operator","automation.viewer"],"shows":"Check an event"},
+    {"el":"p-auto-held","kind":"panel","status":"new","source":"admin/src/console/panels/automation.mjs#automationHeld","golden":["automation.operator","automation.viewer"],"shows":"In shadow or paused"},
+    {"el":"Roadmap drive and councils among them","kind":"readme","status":"illustrative","reason":"they join the list with the roadmap (#1254) and the council (#1242)"},
+    {"el":"Each row's last start and today's spend","kind":"readme","status":"illustrative","reason":"the list draws what the page's own reads hold; each kind's page has its runs and spend"}
+  ]
+}
