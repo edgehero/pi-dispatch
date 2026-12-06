@@ -1,0 +1,63 @@
+/**
+ * The request fields on the two tools a run parks with (issue #1238): what `request_approval` and `await_human_input`
+ * add to their schemas, words and refusals when the worker wrote PI_REQUEST_FIELDS. The bounds themselves live in the
+ * request contract, which the worker shares byte for byte; this file is the runner's half alone.
+ *
+ * WHY THE SCHEMA HOLDS TYPES ONLY. pi holds a plain JSON Schema's lengths, patterns, enums and required keys before the
+ * tool's `execute` runs, and answers in its own words, one at a time (exact-arguments.mjs). Each bound is said in a
+ * property's description instead and judged in `execute` by `requestFieldProblems`, so one refusal names every broken
+ * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
+ * what the schema states.
+ */
+import { REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+
+const n = (value) => value.toLocaleString("en-US");
+const text = { type: "string" };
+
+/** The six properties, types only, each bound in its description. `kind` is "question" or "approval". */
+export function requestProperties({ kind }) {
+	const approval = kind === "approval";
+	return {
+		priority: { type: "string", description: `How urgent the request is: ${REQUEST_PRIORITIES.join(", ")}. Normal when left out.` },
+		blocks: {
+			type: "array",
+			description: `What the request holds up, at most ${REQUEST_BLOCKS_MAX}: each a ref to an issue, a pull or merge request, or a CI run on this forge (#123, owner/repo#123, or its address) and one line why, ${REQUEST_WHY_MAX} characters at most.`,
+			items: { type: "object", properties: { ref: text, why: text } },
+		},
+		choices: {
+			type: "array",
+			description: approval
+				? `Up to ${REQUEST_APPROVAL_CHOICES_MAX} named choices beside approve and decline: each a key (lower case letters, digits and dashes, 24 at most, never approve or decline), a label of one line (${REQUEST_CHOICE_LABEL_MAX} characters at most) and what happens if it is chosen in effect (${REQUEST_EFFECT_MAX} at most).`
+				: `With options choice only, ${REQUEST_QUESTION_CHOICES_MIN} to ${REQUEST_QUESTION_CHOICES_MAX} named choices: each a key (lower case letters, digits and dashes, 24 at most), a label of one line (${REQUEST_CHOICE_LABEL_MAX} characters at most) and what happens if it is chosen in effect (${REQUEST_EFFECT_MAX} at most).`,
+			items: { type: "object", properties: { key: text, label: text, effect: text } },
+		},
+		recommendation: {
+			type: "object",
+			description: `The answer you recommend: choice (${approval ? "approve, decline or one of your choices' keys" : "one of the question's answers"}), how sure you are in sure (${REQUEST_SURE.join(", ")}), why (${REQUEST_RECOMMENDATION_WHY_MAX} characters at most) and what would change your mind in change (${REQUEST_RECOMMENDATION_CHANGE_MAX} at most).`,
+			properties: { choice: text, sure: text, why: text, change: text },
+		},
+		details: {
+			type: "array",
+			description: `Longer explanations, at most ${REQUEST_DETAILS_MAX}: each a title of one line (${REQUEST_DETAIL_TITLE_MAX} characters at most) and a plain text body (${n(REQUEST_DETAIL_BODY_MAX)} at most).`,
+			items: { type: "object", properties: { title: text, body: text } },
+		},
+		links: {
+			type: "array",
+			description: `Sources, at most ${REQUEST_LINKS_MAX}: each a label (${REQUEST_LINK_LABEL_MAX} characters at most) and an https address, with no user or password in it.`,
+			items: { type: "object", properties: { label: text, url: text } },
+		},
+	};
+}
+
+/** The words both tools add when the fields are offered. Exported so a test pins them, word for word. */
+export const REQUEST_FIELD_WORDS = [
+	"Say how urgent it is in priority and what it holds up in blocks, give each choice what happens if it is chosen in",
+	"effect, and say which answer you recommend in recommendation, how sure you are and what would change your mind. Put",
+	"longer explanations in details and sources in links. Every field is optional. A call that breaks a bound is refused with",
+	"every broken bound named, nothing waits, and you can call again.",
+].join(" ");
+
+/** The one refusal a call that breaks any bound gets: every sentence, in field order. */
+export function requestRefusalText(problems) {
+	return `The call is refused, and nothing waits: ${problems.join(" ")} Correct every one and call again.`;
+}
