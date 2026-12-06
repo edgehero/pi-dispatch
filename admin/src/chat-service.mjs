@@ -88,8 +88,12 @@ function aboutOf(about) {
   return { title: scrubDeep(title.trim()), path: scrubDeep(path) };
 }
 
-/** A card's key on a note (`<message id>:<tool call id>`), as the page draws it. */
-const NOTE_KEY_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
+/**
+ * A card's key on a note (`<message id>:<tool call id>`), as the page draws it. A call on OpenAI's Responses API, as pi
+ * names it, joins the call's id and its item's with `|` (`call_…|fc_…`): refused, every card a ChatGPT model made
+ * stayed waiting after its confirm (issue #1219).
+ */
+const NOTE_KEY_RE = /^[A-Za-z0-9_.:|-]{1,200}$/;
 
 /**
  * Whether `value` holds text the agent copy withholds: a field of `AGENT_READ_PRIVATE_FIELDS` (a run's text, a title, a

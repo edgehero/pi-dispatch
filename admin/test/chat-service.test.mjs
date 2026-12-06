@@ -328,6 +328,11 @@ test("the rail's count: a kept answer's proposal raises the person's waiting car
   assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "A line." }), { ok: true, waiting: 2 });
   assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed resident-resume labeler.", key: "m1:call_1" }), { ok: true, waiting: 1 }, "the confirmed card's note brings it down");
   assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed it again.", key: "m2:call_2" }), { ok: true, waiting: 0 });
+  // Issue #1219: a card a ChatGPT model made, its call named as pi names a call on OpenAI's Responses API.
+  const call = `call_${"1e87f1a5".repeat(4)}|fc_${"014c6900f4".repeat(5)}`;
+  await chat.finish({ person: who, conv: t.conv, message: proposal("mt0a1b2c3d4e5f6a7b8c9", call) });
+  assert.equal(await chat.waiting(who), 1);
+  assert.deepEqual(await chat.note({ person: who, conv: t.conv, text: "You confirmed resident-resume labeler.", key: `mt0a1b2c3d4e5f6a7b8c9:${call}` }), { ok: true, waiting: 0 }, "its confirm brings it down");
   assert.equal(await r.hexists(`${CHAT_WAITING_PREFIX}${who}`, t.conv), 0, "a conversation with none waiting holds no field");
   // Another person's cards are theirs alone.
   const other = person();

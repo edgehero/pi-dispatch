@@ -113,6 +113,10 @@ export async function postChat(ctx) {
     return sendJson(res, started.status ?? 400, { error: started.refusal, ...(started.state ? { state: started.state } : {}) });
   }
   const { turn, conv: id } = started;
+  // Issue #1219: the console names the answer, so the key a card's note carries (`<message id>:<tool call id>`) is the
+  // one the kept answer gives. The fleet chat's stream starts with no message id: a page made one up, its note matched
+  // no kept card, and on the next page the card was back, waiting, and could be confirmed a second time.
+  const messageId = `m${turn}`;
   // The service may carry shorter times (a test's); the console's own has none.
   const timing = { pollMs: CHAT_POLL_MS, pickupMs: CHAT_PICKUP_MS, stateEveryMs: CHAT_STATE_EVERY_MS, answerMaxMs: CHAT_ANSWER_MAX_MS, ...(deps.chat.timing ?? {}) };
   // While this page shows the answer the fleet chat may make a write an agent may make alone; once it goes, none.
@@ -159,9 +163,10 @@ export async function postChat(ctx) {
       for (const row of rows) {
         after = row.id;
         taken = true;
-        if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d));
+        if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d.type === "start" ? { ...row.d, messageId } : row.d));
         else if (row.k === "done") {
-          await deps.chat.finish({ person, conv: id, message: row.d?.message ?? null }).catch(() => {});
+          const message = row.d?.message;
+          await deps.chat.finish({ person, conv: id, message: message && typeof message === "object" ? { ...message, id: messageId } : null }).catch(() => {});
           ended = true;
           break;
         } else if (row.k === "fail") {

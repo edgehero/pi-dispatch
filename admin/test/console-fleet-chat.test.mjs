@@ -153,7 +153,11 @@ test("a person's message answers as the AI SDK UI message stream: the turn first
   assert.deepEqual(parts[0], { type: "data-turn", data: { turn: "t0000000001", conv: "c0000000001" }, transient: true });
   assert.deepEqual(parts.slice(1).map((p) => p.type), ["start", "text-delta"]);
   assert.deepEqual(c.chat.calls.find((x) => x[0] === "start"), ["start", "alice", null, "how many run?"], "the signed-in person's name, never one the body gives");
-  assert.equal(c.chat.calls.find((x) => x[0] === "finish")[1].message.id, "m1", "the finished answer is kept");
+  // Issue #1219: the fleet chat's stream names no message, and its kept answer names another; the console names both
+  // the same, so a card the page confirms carries the key the kept answer gives.
+  assert.deepEqual(parts[1], { type: "start", messageId: "mt0000000001" }, "the stream's start carries the console's name for the answer");
+  const kept = c.chat.calls.find((x) => x[0] === "finish")[1].message;
+  assert.deepEqual([kept.id, kept.parts], ["mt0000000001", [{ type: "text", text: "Two runs." }]], "the finished answer is kept under the same name");
   // A held-back message: JSON with its words, no stream.
   const held = await c.send("POST", "/api/chat", { cookie: op, body: { text: "sk-held" } });
   assert.deepEqual([held.status, JSON.parse(held.text)], [400, { error: "held back", state: "held" }]);
