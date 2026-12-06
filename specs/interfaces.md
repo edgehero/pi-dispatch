@@ -2594,12 +2594,12 @@ refactor apart.
   |---|---|---|---|
   | `GET /api/chat/setup` | `fleet-chat` | none | `{ instructions, skills, docs, tools }`, each tool `{ name, description, input }` (a JSON Schema) |
   | `POST /api/chat/tool` | `fleet-chat` | `{ turn, call, tool, input }` | `{ ok: true, value }` or `{ ok: false, error }` |
-  | `POST /api/chat` | `operator` | `{ text, conv?, about? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }` |
+  | `POST /api/chat` | `operator` | `{ text, conv?, about? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }`. **AMENDED 2026-12-06 (#1219)**: the stream's `start` names the answer `m<turn>`, the id the kept answer takes too, so the key a card's note carries is the kept card's; the fleet chat's stream named none, and a page that made one up posted a key no kept card matched |
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
   | `GET /api/chat/state` | `operator` | none | `{ state, waiting }`, the fleet chat's state as the chat page reads it (the dock's), and since #1221 the person's cards still waiting (a whole number, or null when it could not be read) |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
   | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
-  | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true, waiting }` (since #1221 the person's cards still waiting, or null), or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`) |
+  | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true, waiting }` (since #1221 the person's cards still waiting, or null), or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`; **AMENDED 2026-12-06 (#1219)**: a tool call id may hold `|`, as pi names a call on OpenAI's Responses API, `call_…\|fc_…`) |
 
   A route of role `fleet-chat` takes that session and no other (an operator, a viewer and an agent get 403); a session
   of that role ranks as none everywhere else, so it reaches the sign-in and sign-out and nothing more. None is a write
@@ -18772,6 +18772,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1219, what a ChatGPT model showed) | **`INT-CONSOLE-CHAT-API` AMENDED**: the console names each answer `m<turn>` in its stream's `start` and in the kept answer, so a card confirmed on the page carries the kept card's key; a card's key may hold `\|`. Before, every card a ChatGPT model made stayed waiting after its confirm (a 400 on its note), and a card confirmed with no reload came back waiting on the next page. **Code evidence**: admin/src/console/chat-api.mjs -> postChat; admin/src/chat-service.mjs -> NOTE_KEY_RE. |
 | 2026-12-05 (#1231, Azure DevOps) | **`INT-MERGE-GATE-STATE` AMENDED**: a cron subject's `kind` may be `azure`; NEW bullet "Azure DevOps' reads"; the branch word `creator-votes`. |
 | 2026-12-05 (#1231, GitLab) | **`INT-MERGE-GATE-STATE` AMENDED**: a subject's `kind` may be `gitlab`; NEW bullet "GitLab's reads"; the branch word `jobs-can-merge`. |
 | 2026-12-05 (#1231, Forgejo, the grant) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, "A merge grant": a Forgejo entry may hold `run.mergeGrant` too. |
