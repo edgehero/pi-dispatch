@@ -58,6 +58,29 @@ export const CHAT_ALONE_CONV = Object.freeze({
   ],
 });
 
+/**
+ * Issue #1235: a setup in the chat (SetupChat's questions): the starters asked as buttons and answered, then which model
+ * does what asked as a form, still open. With `answered`, the roles card answered too, its Map buttons drawn.
+ */
+const SETUP_CHOICE = { kind: "ask", question: "What will you use it for?", choices: [{ key: "dev-light", label: "Development, light", detail: "Fixes, reviews and a weekly digest" }, { key: "marketing", label: "Marketing", detail: "Drafts posts from what shipped" }, { key: "sales", label: "Sales" }], multi: true };
+const SETUP_ROLES = { kind: "ask-roles", why: "Both starters run on these two roles.", roles: [{ role: "strong", options: ["openai/gpt-6.2-sol", "openai/gpt-5.6-sol", "ollama/qwen3:8b"], suggested: "openai/gpt-6.2-sol" }, { role: "cheap", options: ["ollama/qwen3:8b", "openai/gpt-6-luna"], suggested: "ollama/qwen3:8b" }] };
+function setupConv({ answered = false } = {}) {
+  return {
+    id: answered ? "c7e3a1f9b2d4c6e8a013" : "c7e3a1f9b2d4c6e8a012",
+    title: "set me up",
+    outsideSince: null,
+    messages: [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "set me up" }] },
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Three questions, one at a time." }, { type: "tool-dispatch_ask_choice", toolCallId: "call_1", state: "output-available", input: {}, output: SETUP_CHOICE }] },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "Development, light, Marketing" }, { type: "data-console-answer", data: { call: "call_1", text: "Development, light, Marketing" } }] },
+      { id: "a2", role: "assistant", parts: [{ type: "tool-dispatch_ask_roles", toolCallId: "call_2", state: "output-available", input: {}, output: SETUP_ROLES }] },
+      ...(answered ? [{ id: "u3", role: "user", parts: [{ type: "text", text: "strong openai/gpt-6.2-sol, cheap ollama/qwen3:8b" }, { type: "data-console-answer", data: { call: "call_2", text: "strong openai/gpt-6.2-sol, cheap ollama/qwen3:8b", roles: { strong: "openai/gpt-6.2-sol", cheap: "ollama/qwen3:8b" } } }] }] : []),
+    ],
+  };
+}
+export const CHAT_SETUP_CONV = Object.freeze(setupConv());
+export const CHAT_SETUP_ANSWERED_CONV = Object.freeze(setupConv({ answered: true }));
+
 const CONVERSATIONS = Object.freeze([
   { id: CHAT_CONV.id, title: CHAT_CONV.title, at: NOW - 3 * MIN, outsideSince: CHAT_CONV.outsideSince },
   { id: CHAT_ALONE_CONV.id, title: CHAT_ALONE_CONV.title, at: NOW - 95 * MIN, outsideSince: null },
@@ -65,7 +88,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV].map((c) => [c.id, c]));
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null };
 }
 
@@ -95,6 +118,9 @@ export const CHAT_DRAW = Object.freeze({
   "chat.viewer": () => draw(`conv=${CHAT_CONV.id}`, { role: "viewer" }),
   // A clean conversation: a pause made alone, a tool call that failed, and a confirmed proposal's note.
   "chat-alone.operator": () => draw(`conv=${CHAT_ALONE_CONV.id}`),
+  // Issue #1235: the form cards, a choice answered and a roles form open; then the roles answered, a Map button per role.
+  "chat-ask-cards.operator": () => draw(`conv=${CHAT_SETUP_CONV.id}`),
+  "chat-ask-answered.operator": () => draw(`conv=${CHAT_SETUP_ANSWERED_CONV.id}`),
   // A new conversation, the first.
   "chat-new.operator": () => draw("", { chat: chatService({ conversations: [] }) }),
   // FleetChatStates: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
