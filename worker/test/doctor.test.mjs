@@ -1611,6 +1611,41 @@ test("doctor reads the inline App key as the deployment's own loader does: a quo
 	assert.match(shell.text, /✗ GITHUB_APP_PRIVATE_KEY is not a PEM private key /);
 });
 
+test("doctor from a shell reads the GitHub merge identity from the service's .env, the key file's path or the key inline, and never prints the key (issue #1248)", async () => {
+	// The worker reads MERGE_APP_* from its .env; doctor read only the keys on its list, so with the identity set there and
+	// not in this shell it said none was set up and failed every merge-mode grant, and skipped the reads made with it.
+	const cwd = scaffoldedCwd();
+	const readEnvFile = (path) => readFileSync(path, "utf8");
+	const appKey = join(cwd, "app.pem");
+	const mergeKey = join(cwd, "merge.pem");
+	writeFileSync(appKey, `-----BEGIN PRIVATE KEY-----${KEY_BODY}\n`, { mode: 0o600 });
+	writeFileSync(mergeKey, `-----BEGIN PRIVATE KEY-----${KEY_BODY}\n`, { mode: 0o600 });
+	const ids = `GITHUB_AUTH_SOURCE=app\nGITHUB_APP_ID=4242\nGITHUB_APP_INSTALLATION_ID=987654\nGITHUB_APP_PRIVATE_KEY_PATH=${appKey}\nMERGE_APP_ID=77\nMERGE_APP_INSTALLATION_ID=88\n`;
+	const run = async (envText) => {
+		writeFileSync(join(cwd, ".env"), envText);
+		const seen = [];
+		const { out, text } = capture();
+		const code = await runDoctor(imgEnv(), { ...scaffoldDeps(out, cwd), readEnvFile, mergeNetwork: async ({ env }) => (seen.push(env), []) });
+		assert.ok(!text().includes(KEY_BODY), "the key's contents never reach output");
+		return { code, text: text(), env: seen[0] };
+	};
+	const byPath = await run(`${ids}MERGE_APP_PRIVATE_KEY_PATH=${mergeKey}\n`);
+	assert.match(byPath.text, /✓ merge identity set \(MERGE_APP_ID 77\), another App than the jobs' own\n/);
+	assert.equal(byPath.env.MERGE_APP_ID, "77", "the GitHub reads made with the identity get it too");
+	assert.equal(byPath.env.MERGE_APP_PRIVATE_KEY_PATH, mergeKey);
+	const pem = `-----BEGIN RSA PRIVATE KEY-----\n${KEY_BODY}\n-----END RSA PRIVATE KEY-----`;
+	for (const line of [`MERGE_APP_PRIVATE_KEY="${pem}"`, `MERGE_APP_PRIVATE_KEY="${pem.replace(/\n/g, "\\n")}"`]) {
+		const inline = await run(`${ids}${line}\n`);
+		assert.match(inline.text, /✓ merge identity set \(MERGE_APP_ID 77\)/, `${line.slice(0, 26)}: ${inline.text}`);
+		assert.ok(inline.env.MERGE_APP_PRIVATE_KEY.includes(KEY_BODY), "the inline key is read in the forms the docs offer");
+		assert.doesNotMatch(inline.text, /MERGE_APP_PRIVATE_KEY.*(could not|not read)/, "no line says the key went unread");
+	}
+	// An empty line, as `.env.example`'s commented lines become when filled in halfway, is no identity and is not named.
+	const empty = await run(`${ids.replace("MERGE_APP_ID=77\nMERGE_APP_INSTALLATION_ID=88\n", "")}MERGE_APP_ID=\nMERGE_APP_INSTALLATION_ID=\nMERGE_APP_PRIVATE_KEY_PATH=\nMERGE_APP_PRIVATE_KEY=\n`);
+	assert.doesNotMatch(empty.text, /merge identity set/);
+	assert.doesNotMatch(empty.text, /read from [^\n]*MERGE_APP/, empty.text);
+});
+
 // The key file's mode protects it from other users on this host and does nothing at all once the file is
 // in a commit (issue #211). `setup github` writes it into the DEPLOYMENT folder, which is very often a
 // checkout, so doctor asks git. `fakeSpawn` matches by prefix and nothing else in these fixtures shells
