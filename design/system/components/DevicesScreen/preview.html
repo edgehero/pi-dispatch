@@ -1,4 +1,4 @@
-<!-- @dsCard group="Settings" height=1150 width=1440 subtitle="Remembered browsers: this browser, every browser that stays signed in, and signing everyone out" -->
+<!-- @dsCard group="Settings" height=1210 width=1440 subtitle="Remembered browsers: this browser, every browser that stays signed in, and signing everyone out" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -117,7 +117,7 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 <main id="main" class="page">
 <header class="top">
   <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Triggers</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Configuration</a><a href="#" class="pillnav__more" aria-label="More: Models, Audit"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></a></nav>
+  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Automation</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav>
   <div class="top__end">
     <button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
     <span class="live" role="status"><span class="dot"></span>Live</span>
@@ -127,10 +127,10 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 </header>
 
 <div class="titlebar">
-  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Configuration</a><h1>Remembered browsers</h1><p class="titlebar__sub">Which browsers stay signed in without a token or a link. A remembered browser ends when it signs out, when it is removed here, or when its token changes.</p></div>
+  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Settings</a><h1>Remembered browsers</h1><p class="titlebar__sub">Which browsers stay signed in without a token or a link. A remembered browser ends when it signs out, when it is removed here, or when its token changes.</p></div>
   
 </div>
-<div class="dev-offer"><div class="banner tone-idle" role="status">
+<nav class="tabs section-tabs" aria-label="Settings views"><a href="#">Secrets</a><a href="#">Connections</a><a href="#" aria-current="page">Access</a><a href="#">Audit log</a><a href="#">Updates</a></nav><div class="dev-offer"><div class="banner tone-idle" role="status">
   <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span>
   <div><p class="banner__t">Remember this browser?</p><p class="banner__s">Stay signed in here across idle time and restarts, until you sign out. Only on a browser that is yours alone.</p></div>
   <div class="banner__act"><a class="btn btn--sm btn--primary" href="#">Remember this browser</a><a class="btn btn--sm btn--ghost" href="#">Not now</a></div>

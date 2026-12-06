@@ -1,7 +1,7 @@
 {
   "card": "RunParked",
   "pr": 5,
-  "words": "cd92ed74860bfc673f0d7d9ed2dddc76f9ba795e7414b87f53da0b70a46b4fab",
+  "words": "d575e0828ae2aff35fa4f60f61cca315bbfc9291a9020aafe43f908055c8285e",
   "elements": [
     {"el":"p-chat","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runChat","golden":["panels/run-chat-reply.operator"]},
     {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-chat-reply.operator"]},

@@ -1,7 +1,7 @@
 {
   "card": "OverviewResidents",
   "pr": 1168,
-  "words": "4fa0136acb94b07dbdb487a472dfadd560b4c6babb8ff23c1dbb790b2a6b0e08",
+  "words": "d4489bb473859dc02118fad36b87b964ed4ed379b33bfe07e6a9c51fa04a9265",
   "elements": [
     {"el":"p-ov-residents","kind":"panel","status":"new","source":"admin/src/console/panels/overview.mjs#overviewResidents","golden":["panels/overview-residents-asks.operator","panels/overview-residents-many.operator","overview.operator"],"shows":["Residents","Open Residents"]},
     {"el":"p-ov-residents-viewer","kind":"panel","status":"new","as":"p-ov-residents","source":"admin/src/console/panels/overview.mjs#overviewResidents","golden":["panels/overview-residents-asks.viewer"],"shows":"2 questions","reason":"a viewer's chips, which the console draws in the same panel"},

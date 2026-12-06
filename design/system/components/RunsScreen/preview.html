@@ -1,4 +1,4 @@
-<!-- @dsCard group="Runs" height=2250 width=1440 subtitle="Runs: filters, a summary by outcome, and every run with its reason" -->
+<!-- @dsCard group="Runs" height=2310 width=1440 subtitle="Runs: filters, a summary by outcome, and every run with its reason" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -62,7 +62,7 @@
 <main id="main" class="page">
 <header class="top">
   <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Triggers</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Configuration</a><a href="#" class="pillnav__more" aria-label="More: Models, Audit"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></a></nav>
+  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Automation</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav>
   <div class="top__end">
     <button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
     <span class="live" role="status"><span class="dot"></span>Live</span>
@@ -75,7 +75,7 @@
   <div class="titlebar__lead"><h1>Runs</h1><p class="titlebar__sub">Every run that ended, with what happened and why.</p></div>
   <div class="titlebar__end"><button class="fpill" type="button">Window: <b>24 hours</b><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
 </div>
-<section class="runs-filters" id="p-filters" data-panel aria-label="Filters">
+<nav class="tabs section-tabs" aria-label="Runs views"><a href="#" aria-current="page">Runs</a><a href="#">Sandboxes</a><a href="#">Zero touch</a><a href="#">Kept pages</a></nav><section class="runs-filters" id="p-filters" data-panel aria-label="Filters">
   <div class="filterbar filterbar--collapsible">
     <label class="search runs-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">Search</span><input type="search" placeholder="Repository, target or job id"></label>
     <button class="fpill filterbar__toggle" type="button" aria-expanded="false"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Filters <b>(1)</b></button>

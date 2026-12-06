@@ -1,9 +1,9 @@
 {
   "card": "ResidentPage",
   "pr": 1167,
-  "words": "2b2806eabdb6f534a391ad5e40fe403dede6b15b2e290867081dbcf400c06c6a",
+  "words": "17bf9303d28a258f43ecb1c9581a8bcd706d423f13597cbd82f982f2e8474989",
   "elements": [
-    {"el":"p-rd-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentTabs","golden":["panels/resident-page.operator"],"shows":["Fleet views"]},
+    {"el":"p-rd-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentTabs","golden":["panels/resident-page.operator"],"shows":["Fleet views"],"reason":"the console's residents pages draw Fleet views (Fleet, Residents) until #1259; the card draws Automation's tabs, where #1257 moved Residents"},
     {"el":"p-lp-status","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentStatus","golden":["panels/resident-page.operator"],"shows":["in segment 42","settled today: spent, it runs without its model key until 00:00 UTC"]},
     {"el":"p-lp-page","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentLivingPage","golden":["panels/resident-page.operator"],"shows":["Its page","Sorting stopped at 14:52: today"]},
     {"el":"p-lp-segments","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentSegments","golden":["panels/resident-page.operator"],"shows":["Segments, newest first","Lasted"]},

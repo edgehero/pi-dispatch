@@ -1,7 +1,7 @@
 {
   "card": "ModelsScreen",
   "pr": 780,
-  "words": "31598eb540dcc06d2738cd462c1ad969f2d06ea02ee0fb9ad08fd61e84d140b9",
+  "words": "c37187662d72dbc867d85b390638eed9138a52bf8d8dab4ecdde103ff53de646",
   "elements": [
     {
       "el": "p-model-problems",
@@ -299,6 +299,12 @@
         "Earliest observed reset",
         "Reset time unknown."
       ]
+    },
+    {
+      "el": "Spend's tab row, with Models current",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1257 moved Models from the More menu to Spend; the console's Models page has no tab row until #1259"
     }
   ]
 }

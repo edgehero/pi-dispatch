@@ -1,9 +1,9 @@
 {
   "card": "ResidentsViewer",
   "pr": 1136,
-  "words": "fb75c9f49c70d172c969a698623fc0496a5beb0c80dbee8617d8d5e2d663b036",
+  "words": "434b1cf32bf07aca0d48b398e3eb7bde60a0d12a554d870b5ae67a594a0dce10",
   "elements": [
-    {"el":"p-rs-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsTabs","golden":["panels/residents.viewer"],"shows":["Fleet views","aria-current=\"page\""]},
+    {"el":"p-rs-tabs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsTabs","golden":["panels/residents.viewer"],"shows":["Fleet views","aria-current=\"page\""],"reason":"the console's residents pages draw Fleet views (Fleet, Residents) until #1259; the card draws Automation's tabs, where #1257 moved Residents"},
     {"el":"p-rs-viewer","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsViewer","golden":["panels/residents.viewer"],"shows":["Viewer."]},
     {"el":"p-rs-summary","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsSummary","golden":["panels/residents.viewer"],"shows":["residents on build3","settled today"]},
     {"el":"p-rs-needs","kind":"panel","status":"new","source":"admin/src/console/panels/residents.mjs#residentsNeeds","golden":["panels/residents-needs-more.viewer"],"shows":["Needs a look"]},

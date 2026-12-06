@@ -1,7 +1,7 @@
 {
   "card": "RunEnded",
   "pr": 5,
-  "words": "c551dbba0095b05ec92a92ff533134166b92b027935470bcf91c33cf9341be45",
+  "words": "ac47ac3acb0dbc1e4fedbef55e4083d14b9d6b3ad2b87cda2b6d35df48cfaf72",
   "elements": [
     {"el":"p-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runOutcome","golden":["panels/run-chat-fork.operator"]},
     {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-chat-fork.operator"]},

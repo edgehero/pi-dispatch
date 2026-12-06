@@ -1,4 +1,4 @@
-Configuration shows the nine sections of the deployment's settings as readable tables, each with an editor whose every change previews as a diff before Confirm.
+Settings (named Configuration before #1257) shows the nine sections of the deployment's settings as readable tables, each with an editor whose every change previews as a diff before Confirm.
 
 **How a person uses it.**
 - **Where it lives.** The title bar says where the files are (`~/.pi-dispatch/settings.json`, outside the deployment folder, and the triggers file), so nobody has to preview a change to find out.

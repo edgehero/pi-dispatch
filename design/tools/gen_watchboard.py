@@ -253,7 +253,7 @@ def page():
     history = card("Finding history", '<p><a href="#">finding-1</a>: queued, 37 events</p>')
     models = card("Decision models", '<p>Totals cover the loaded retained findings, at most 1,000.</p><p class="tx__b">openrouter/typesafe/jev-1.13: 1 decision, known spend $0.000020; 1 investigate, 0 file issue, 0 ignore.</p>')
     trace = card("Evidence and trace", '<ol><li>stream: verified</li><li>rule: matched, cooldown passed, cap passed</li><li>decide: investigate, confidence 0.82; investigate 0.82, file issue 0.15, ignore 0.03</li></ol><div class="tx__b"><h3>Samples</h3><pre>Checkout TimeoutError: pool acquire exceeded the wait limit.</pre><details><summary>query: completed</summary><pre>sum(rate(checkout_errors[5m]))</pre></details><details><summary>decide: investigate</summary><p>State: severity error, count 37.</p></details></div><p><a href="#">Download private evidence as JSON</a></p>')
-    return shell("Configuration", '<div class="stack">' + rule + board + history + models + trace + '</div>', "Watch board", sub="Drawn at 2026-10-08 15:39 UTC, not live. Reload to read the current retained data.", live="off", end=btn("Reload"))
+    return shell("Automation", automation_tabs("Watch") + '<div class="stack">' + rule + board + history + models + trace + '</div>', "Watch board", sub="Drawn at 2026-10-08 15:39 UTC, not live. Reload to read the current retained data.", live="off", end=btn("Reload"))
 
 CSS = """
 .tr-tabs { margin: var(--space-2) 0 var(--space-2); }

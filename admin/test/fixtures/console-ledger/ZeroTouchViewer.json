@@ -1,7 +1,7 @@
 {
   "card": "ZeroTouchViewer",
   "pr": 777,
-  "words": "cc88fb5bc7e201bd15cdd593f14ffa419ec51ebe3d9af66a9b3aefcc1c8207c0",
+  "words": "7cd1f51df5809c987ddcd539c5ec594ec117cdae17817cc6e6ceb1e1a5263bab",
   "elements": [
     {"el":"p-zt-rate","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchRate","golden":["panels/zero-touch-populated.viewer"]},
     {"el":"p-zt-streak","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchStreak","golden":["panels/zero-touch-populated.viewer"]},
@@ -11,7 +11,7 @@
     {"el":"p-zt-questions","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchQuestions","golden":["panels/zero-touch-populated.viewer"]},
     {"el":"p-zt-causes","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchCauses","golden":["panels/zero-touch-populated.viewer"]},
     {"el":"p-zt-fixes","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchFixes","golden":["panels/zero-touch-populated.viewer"]},
-    {"el":"Second Runs tab and selected 7/30/90-day window","kind":"readme","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchTabs","golden":["panels/zero-touch-populated.viewer"]},
+    {"el":"Second Runs tab and selected 7/30/90-day window","kind":"readme","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchTabs","golden":["panels/zero-touch-populated.viewer"],"reason":"the console's Runs views are All runs, Zero touch and, for an operator, Sandboxes; #1259 makes them Runs, Sandboxes, Zero touch and Kept pages (#1257)"},
     {"el":"Rate with weekly trend, dashed goal, covered interval and change in words","kind":"readme","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchRate","golden":["panels/zero-touch-populated.viewer"]},
     {"el":"Native project rows opening to repository and folder counts","kind":"readme","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchProjects","golden":["panels/zero-touch-populated.viewer"]},
     {"el":"Six causes, common bar scale, worded levels and count once per run","kind":"readme","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchCauses","golden":["panels/zero-touch-populated.viewer"]},

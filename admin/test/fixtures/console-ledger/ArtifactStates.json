@@ -1,7 +1,7 @@
 {
   "card": "ArtifactStates",
   "pr": 1192,
-  "words": "5a1772b54150c9be01934249e430b84179cc6062d285f57567ae6ef11d539af4",
+  "words": "85ea695ad7bb9a22ff9c7cc41280cbdf858e006b30b73f55e8b366c6666a9ec1",
   "elements": [
     {"el":"**Pin.** A preview: every console shows it, to every operator and viewer, until unpinned; a resident's page follows its latest copy; the count against the limit, shared by people, agents and residents; audited as `artifact-pin`.","kind":"readme","status":"new","source":"admin/src/console/pin-actions.mjs#PIN_EVERY_CONSOLE"},
     {"el":"**Unpin.** A preview: it leaves Overview everywhere and the file is not touched; audited as `artifact-unpin`. A person's unpin of a page its resident pinned holds it unpinned for 7 days.","kind":"readme","status":"new","source":"admin/src/console/pin-actions.mjs#unpinHoldLine","holds":"it may not pin it again for 7 days"},

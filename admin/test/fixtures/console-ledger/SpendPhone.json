@@ -1,7 +1,7 @@
 {
   "card": "SpendPhone",
   "pr": 749,
-  "words": "84bdbf64dbfcd05f9807dfe7139be2a884d785f15dfab6ea20ee8e097eb21eef",
+  "words": "596ad1999d4eb01d71dcd9f5d0b60bece452d9bba6b6898ea612dece0732cadd",
   "elements": [
     {"el":"p-week","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendWeek","golden":["panels/spend-populated.viewer"],"shows":"This week"},
     {"el":"p-today","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-populated.viewer"],"shows":"Today"},

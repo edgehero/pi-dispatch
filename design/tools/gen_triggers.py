@@ -20,10 +20,8 @@ KIND = {"cron": ("clock", "Schedule"), "label": ("tag", "Label"), "comment": ("c
         "pull_request": ("pr", "Pull request"), "issue": ("issue", "Issue closed")}
 
 def tabs(cur):
-    items = [("Rules", "runs", "7"), ("Watch", "eye", "available"), ("Dispatchers", "flows", "shadow")]
-    return '<nav class="tabs tr-tabs" aria-label="Triggers views">' + "".join(
-        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{ic(i, "ic ic--sm")}{n}<span class="count">{c}</span></a>'
-        for n, i, c in items) + "</nav>"
+    """Automation's tab row (#1257): Triggers, Watch and Dispatchers are its tabs, beside All, Residents and Starters."""
+    return automation_tabs({"Rules": "Triggers"}.get(cur, cur))
 
 def rule(n, kind, when, where, then_sub, fl, chips, status, note="", spent=False):
     icon, word = KIND[kind]
@@ -382,7 +380,7 @@ PHONE_README = """
 Triggers on a phone. Each rule is a short block that reads as a sentence, the week strip becomes a list of next fires, and the check is the one action.
 
 **How a person uses it.**
-- **Tabs** scroll in their own row: Rules, Watch and Dispatchers (proposed).
+- **Automation's tabs** scroll in their own row: All, Triggers (current), Watch, Dispatchers, Residents and Starters.
 - **At a glance**: 7 rules, the time to the next fire, and what the rules started this week.
 - **Which rule would run?** One button, *Check an event*, opens the check on its own page.
 - **Next fires**: nightly-tidy at 03:00 tomorrow (on time), pm-weekly on Monday at 06:00, and tonight's quiet hours for acme/web forge jobs.

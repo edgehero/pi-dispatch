@@ -1,7 +1,7 @@
 {
   "card": "LiveStates",
   "pr": 2,
-  "words": "412b677a4e3d8573e66d1aea98a084892f9472969b1050e38ee91ec882e29ff4",
+  "words": "3c33b7487b83d46ae8f6a555faf325dc437d555221cf8f57e2aec14952dc6ac1",
   "elements": [
     {"el":"Live, Reconnecting, Not live, Signed out","kind":"state","status":"real","source":"admin/src/console/shell.mjs#LIVE_STATES","golden":["overview.operator"],"shows":"id=\"live-status\""},
     {"el":"Reconnecting keeps the page, 2 s","kind":"state","status":"real","source":"admin/src/console/shell.mjs#LIVE_STATES","holds":"tries again every 2 seconds"},

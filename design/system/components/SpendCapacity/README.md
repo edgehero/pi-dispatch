@@ -11,7 +11,7 @@ Capacity shows how busy each host was, how full, how long jobs waited for a slot
 - **Always said:** "Jobs only: a machine busy with other work reads as idle."
 - **Truncated history** is drawn hatched and named, never drawn as idle.
 - **Right column:** how to read the chart, *Coverage* (runs counted, refused before a slot, retried, without a size, live runs not counted), and *Other states* (no time in this window yet, capacity not read, hosts not drawn past 20).
-- The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map) is shared by all five Spend views; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, proposed routes) and on a phone the row scrolls inside itself.
+- The tab row under the title (Spend, Budget split, Capacity, Breakdown, Flows map, Models) is shared by the Spend views and Models; the current one is filled. They are server-rendered links (`/insights`, `/insights/budget-split`, `/insights/capacity`, `/insights/breakdown`, `/insights/flows`, `/models`) and on a phone the row scrolls inside itself.
 
 **Viewers** see the same view; it holds no reasons and no actions.
 

@@ -1,4 +1,4 @@
-<!-- @dsCard group="Settings" height=1490 width=1440 subtitle="Updates: pi and the extensions jobs run, checked daily and tried by a canary; nothing changes until a person adopts it" -->
+<!-- @dsCard group="Settings" height=1540 width=1440 subtitle="Updates: pi and the extensions jobs run, checked daily and tried by a canary; nothing changes until a person adopts it" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -117,7 +117,7 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 <main id="main" class="page">
 <header class="top">
   <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Triggers</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Configuration</a><a href="#" class="pillnav__more" aria-label="More: Models, Audit"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></a></nav>
+  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="1 waiting">1</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Automation</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav>
   <div class="top__end">
     <button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
     <span class="live" role="status"><span class="dot"></span>Live</span>
@@ -127,10 +127,10 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 </header>
 
 <div class="titlebar">
-  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Configuration</a><h1>Updates</h1><p class="titlebar__sub">pi and the extensions jobs run, and what is newer. Nothing changes until an operator adopts it.</p></div>
+  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Settings</a><h1>Updates</h1><p class="titlebar__sub">pi and the extensions jobs run, and what is newer. Nothing changes until an operator adopts it.</p></div>
   
 </div>
-<section id="p-up-problems" data-panel><div class="banner tone-attention" role="status">
+<nav class="tabs section-tabs" aria-label="Settings views"><a href="#">Secrets</a><a href="#">Connections</a><a href="#">Access</a><a href="#">Audit log</a><a href="#" aria-current="page">Updates</a></nav><section id="p-up-problems" data-panel><div class="banner tone-attention" role="status">
   <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg></span>
   <div><p class="banner__t">pi 1.6.0 is out, and pi-dispatch’s checks on it fail</p><p class="banner__s">Jobs stay on pi 1.5.0. The bump pull request lists what broke; it ships in a pi-dispatch release once it is green.</p></div>
   <div class="banner__act"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"/></svg>Open the bump pull request</a></div>

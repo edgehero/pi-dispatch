@@ -1,7 +1,7 @@
 {
   "card": "RunChatStates",
   "pr": 5,
-  "words": "21dacb31112895b64557fef4c3652f18743bd04bd57788cc315ccad61313eebc",
+  "words": "387013408682b410f5687dce8995a5b106baeeef0e99f902926b0348903d7395",
   "elements": [
     {"el":"p-chat","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runChat","golden":["panels/run-chat-live.operator"]},
     {"el":"p-chat-none","kind":"panel","status":"new","as":"p-chat","source":"admin/src/console/panels/run.mjs#runChat","golden":["panels/run-chat-live.operator"],"reason":"A catalogue state of the fixed panel set, or the transcript status panel beside the static browser-owned box; #747 names the production mapping."},
