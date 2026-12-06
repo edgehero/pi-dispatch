@@ -81,6 +81,17 @@
       }
     ]
   },
+  "roleChoice": {
+    "main": "openai/gpt-5.6-luna",
+    "cls": "subscription",
+    "chosen": {
+      "fast": "openai/gpt-5.6-luna",
+      "cheap": "ollama/qwen3:8b"
+    },
+    "omitted": [
+      "explorer"
+    ]
+  },
   "budgetReserved": true,
   "attempt": 1,
   "parentJobId": "gh-1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a",

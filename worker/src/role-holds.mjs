@@ -23,8 +23,8 @@ import { checkFailoverCandidate } from "./model-failover.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 
-/** The billing classes a held candidate is in. A job's roles take candidates of one paid class, beside `free` ones. */
-export const ROLE_CLASSES = Object.freeze(["subscription", "api", "free"]);
+/** The billing classes a held candidate is in (model-roles.mjs holds them, for the run record's role choice too). */
+export { ROLE_CLASSES } from "./model-roles.mjs";
 
 const managedOf = (s) => s?.rootManaged ?? (s?.managed === true || (Array.isArray(s?.managed) && s.managed.length > 0));
 

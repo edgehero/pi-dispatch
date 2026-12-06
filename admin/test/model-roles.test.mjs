@@ -33,3 +33,21 @@ test("run surfaces expose validated role and physical model with hashed refusal 
     assert.equal(result.modelRoles, undefined);
   }
 });
+
+// Issue #1233: which candidate each role took reaches the run page, /api/run, dispatch_runs and an agent's copy, rebuilt.
+test("run surfaces carry the role choice rebuilt, and drop one the rule refuses whole (#1233)", async () => {
+  const { agentReadProjection } = await import("../src/agent-read.mjs");
+  const choice = { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { strong: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] };
+  const record = { jobId: "gh-1233", provider: "openai", model: "gpt-5.6-luna", modelRole: "strong", roleChoice: choice, outcome: "completed" };
+  assert.deepEqual(modelRunRecord(record).roleChoice, choice);
+  assert.deepEqual(safeRunOf("gh-1233", record).roleChoice, choice);
+  assert.deepEqual(agentReadProjection({ run: record }).run.roleChoice, choice);
+  const rendered = String(runSummary({ role: "viewer", data: { run: { record } }, query: { id: record.jobId }, env: {} }));
+  assert.match(rendered, /Model roles/);
+  assert.match(rendered, /strong openai\/gpt-5\.6-luna, cheap ollama\/qwen3:8b; left out: explorer; class: a subscription/);
+  const bad = { ...record, roleChoice: { ...choice, chosen: { strong: "<b>x</b>" } } };
+  assert.equal(modelRunRecord(bad).roleChoice, undefined);
+  assert.equal(safeRunOf("gh-1233", bad).roleChoice, undefined);
+  assert.equal(agentReadProjection({ run: bad }).run.roleChoice, undefined);
+  assert.doesNotMatch(String(runSummary({ role: "operator", data: { run: { record: bad } }, query: { id: bad.jobId }, env: {} })), /Model roles|&lt;b&gt;/);
+});

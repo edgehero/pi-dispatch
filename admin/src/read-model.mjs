@@ -46,7 +46,7 @@ import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionStateForRun, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
-import { questionRecordOf, modelRolesTelemetryOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { questionRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { FORGE_MCP_SERVER_NAME, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
@@ -10149,7 +10149,7 @@ export function modelRunRecord(record, { list = false } = {}) {
   const hasLoaded = Object.hasOwn(record, "loaded");
   const hasOpenshell = Object.hasOwn(record, "openshell");
   const hasProfile = Object.hasOwn(record, "secretsProfile");
-  const hasRoles = Object.hasOwn(record, "modelRole") || Object.hasOwn(record, "modelRoles");
+  const hasRoles = Object.hasOwn(record, "modelRole") || Object.hasOwn(record, "modelRoles") || Object.hasOwn(record, "roleChoice");
   const hasFailover = Object.hasOwn(record, "modelWhy") || Object.hasOwn(record, "providerFailure");
   const freeReason = Object.hasOwn(record, "reason") && record.reason !== null && recordReason(record) === null;
   const hasCredential = Object.hasOwn(record, "mainCredential");
@@ -10157,7 +10157,7 @@ export function modelRunRecord(record, { list = false } = {}) {
   // operator's record and worker log, and a model reads the reason and the closed `providerFailure` instead.
   const hasProviderMessage = Object.hasOwn(record, "providerMessage");
   if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage) return record;
-  const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, ...rest } = record;
+  const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, ...rest } = record;
   const out = { ...rest };
   if (hasSecretFiles) {
     const files = recordedSecretFiles(record.secretFiles);
@@ -10168,6 +10168,8 @@ export function modelRunRecord(record, { list = false } = {}) {
   if (lacked !== null) out.note = lacked;
   if (modelRolesTelemetryOf(record.modelRoles)) out.modelRoles = modelRolesTelemetryOf(record.modelRoles);
   if (typeof record.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(record.modelRole)) out.modelRole = record.modelRole;
+  // Issue #1233: rebuilt, or left out whole.
+  if (roleChoiceOf(record.roleChoice)) out.roleChoice = roleChoiceOf(record.roleChoice);
   if (MODEL_WHY.includes(record.modelWhy)) out.modelWhy = record.modelWhy;
   const providerFailure = providerFailureOf(record.providerFailure);
   if (providerFailure !== null) out.providerFailure = providerFailure;

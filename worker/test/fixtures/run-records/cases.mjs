@@ -181,6 +181,8 @@ export function caseInput(name) {
 					modelSelectionInfo: { strategy: "random", candidates: ["openai/gpt-5.5", "anthropic/claude-haiku-4-5"], previous: "anthropic/claude-haiku-4-5" },
 					providerFailure: { kind: "rate-limited", resetAt: ms("2026-09-14T14:30:00.000Z") },
 					modelRoles: { refusals: [{ agentHash: hex(64, "d"), reason: "unknown-role" }] },
+					// Issue #1233: which candidate each role took on this host.
+					roleChoice: { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { fast: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] },
 					budgetReserved: true,
 					chainRefused: 1,
 					session: { resumed: true, reason: "resumed", bytes: 48_213 },
