@@ -130,10 +130,12 @@ function laneHtml(m, lane) {
 export function roadmapLanes(view) {
   const m = roadmapModel(view);
   if (m.project === null || m.unreadable) return null;
-  if (m.roadmap === null) return ui.card({ title: "Lanes", body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
+  // Update now: a person starts the project's roadmap trigger once (a paid run, with its own preview), where one keeps it.
+  const now = m.act && m.trigger && m.settings && m.settings.mode !== "off" ? ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"] }) : null;
+  if (m.roadmap === null) return ui.card({ title: "Lanes", end: now, body: ui.empty({ status: "idle", icon: "folder", title: "No roadmap kept yet", body: "The lanes appear after the first update is kept." }) });
   const filter = m.members.length > 1 ? ui.chipRow([null, ...m.members].map((member) => ui.fpill({ label: member ?? "Every repository", href: hrefOf("project-roadmap", { id: m.id, ...(member ? { repo: member } : {}) }), on: member === m.repo })), { label: "Repositories" }) : null;
   const at = typeof m.stored?.at === "string" ? `kept ${utcText(Date.parse(m.stored.at))}` : null;
-  return ui.card({ title: "Lanes", sub: at, body: html`${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}</div>` });
+  return ui.card({ title: "Lanes", sub: at, end: now, body: html`${filter}<div class="rm-lanes">${ROADMAP_LANE_ORDER.map((lane) => laneHtml(m, lane))}</div>` });
 }
 
 /** One request a keep-mode update left for a person, with the two answers and what each does (#1238's fields). */

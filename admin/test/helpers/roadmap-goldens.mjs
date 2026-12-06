@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+
+// Issue #1254: the Roadmap tab in the states no seeded deployment holds at once: a roadmap its trigger keeps (with Update
+// now), an advise proposal to apply whole, a Valkey that did not answer, and a console that takes no changes. Each is a
+// whole page drawn from the page's own data, as a load hands it.
+
+const NOW = Date.UTC(2026, 9, 8, 15, 39, 8);
+const R = (n) => `github:acme/web#${n}`;
+const ROADMAP = { version: 1, project: "web", lanes: { now: [R(12)], next: [R(15), R(9)], later: [R(21)], notPlanned: [{ ref: R(4), why: "No one asked for it since June." }] }, why: { [R(15)]: "Exports come before the launch." }, forecast: { [R(12)]: { start: "2026-10-08", days: 3 } }, dependsOn: {} };
+const FACTS = { at: "2026-10-08T14:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read" }], items: [12, 15, 9, 21, 4].map((n) => ({ ref: R(n), member: "github:acme/web", kind: "issue", draft: false, updatedAt: NOW - 3_600_000, blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) };
+const ID = "3f9a0c1d2e4b5a67";
+
+function snapshot(mode) {
+  return {
+    projects: { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode, goals: "Stable exports for the billing launch on 15 Jan.", hour: 6, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"] } }] },
+    triggers: { triggers: [{ index: 3, id: "roadmap-web", type: "cron", roadmap: "web" }] },
+    parked: [],
+  };
+}
+
+const kept = (extra = {}) => ({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: ROADMAP }, proposal: null, pins: { [R(9)]: "next" }, last: { at: "2026-10-08T14:00:00.000Z", outcome: "applied", reason: null, keptAt: "2026-10-08T14:00:00.000Z" }, log: [{ at: "2026-10-08T14:00:00.000Z", outcome: "applied", applied: 1, clamped: 0, requests: 0, changes: [{ ref: R(21), from: "next", to: "later", kind: "next-later", outcome: "applied" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759932000000" } }], facts: FACTS, ...extra });
+
+async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false }) {
+  const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web"));
+  assert.ok(parsed.query, parsed.refusal);
+  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode), roadmap, now: NOW }, readOnly, theme: null, maxStreams: 4 });
+  assert.equal(result.status, 200);
+  return String(result.html);
+}
+
+export const ROADMAP_DRAW = Object.freeze({
+  // Kept by its trigger: Update now beside the lanes, a pinned item, the flow's reason and its forecast.
+  "roadmap-kept.operator": () => draw({ roadmap: kept() }),
+  "roadmap-kept.viewer": () => draw({ roadmap: kept(), role: "viewer" }),
+  // Advise mode: the last update waits whole, with the goals it proposes.
+  "roadmap-advise-proposal.operator": () => draw({ mode: "advise", roadmap: kept({ proposal: { basis: ID, roadmap: { ...ROADMAP, lanes: { ...ROADMAP.lanes, now: [R(15)], next: [R(12), R(9)] } }, goalsProposal: "Stable exports first, then the billing launch.", changes: [{ ref: R(15), from: "next", to: "now", kind: "into-now", outcome: "proposed" }, { ref: R(12), from: "now", to: "next", kind: "out-of-now", outcome: "proposed" }], at: "2026-10-08T14:00:00.000Z", jobId: "manual:roadmap-web:1759932000000" } }) }),
+  // Valkey did not answer: said, never drawn as an empty roadmap.
+  "roadmap-unread.operator": () => draw({ roadmap: { unreadable: "timeout" } }),
+  // A console that takes no changes: the same facts, no form.
+  "roadmap-read-only.operator": () => draw({ roadmap: kept(), readOnly: true }),
+});
+
+export const ROADMAP_PANEL_STATES = Object.freeze(Object.keys(ROADMAP_DRAW));

@@ -52,7 +52,7 @@ export async function planTriggerFire({
   index, triggersPath, url, env = {}, grantsEnv = process.env, overlay = {}, modelEndpoints = null,
   builtinModel = () => null, notional = null, fs = nodeFs, queueFn = makeQueue, parseConnectionFn = parseConnection,
   loadSchedulesFn = loadSchedules, admissionFn = checkDispatchRun, now = Date.now, planTimeoutMs = PAID_PLAN_TIMEOUT_MS, lookAlready = false,
-  after = null,
+  after = null, allowRoadmap = false,
 } = {}) {
   if (!Number.isSafeInteger(index) || index < 0) return { refusal: "index must be a non-negative trigger index. Nothing was queued." };
   if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "The triggers file is not known here (PI_TRIGGERS_FILE). Nothing was queued." };
@@ -81,8 +81,9 @@ export async function planTriggerFire({
   if (schedule.data?.kind !== "local") return { refusal: "A cron run on a repository is fired by its schedule, or by a person with pi-dispatch run --trigger on its worker host. Nothing was queued." };
   if (schedule.data?.command !== undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };
   if (schedule.data?.portfolio === true) return { refusal: "A portfolio trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
-  // Issue #1254: a roadmap update the same way, until the roadmap's own Update now (a person's) lands.
-  if (schedule.data?.roadmap !== undefined) return { refusal: "A roadmap trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
+  // Issue #1254: a roadmap update is a person's to start by hand: the Roadmap tab's Update now (`allowRoadmap`, its own
+  // action, policy person), or pi-dispatch run --trigger. Fire now and a tool never start one.
+  if (schedule.data?.roadmap !== undefined && !allowRoadmap) return { refusal: "A roadmap trigger is updated by a person with Update now on the project's Roadmap tab, or with pi-dispatch run --trigger. Nothing was queued." };
   const queueName = env.PI_WORKER_NAME ? hostQueueName(env.PI_WORKER_NAME) : QUEUE;
   let queue = null;
   let already = null;
@@ -98,7 +99,7 @@ export async function planTriggerFire({
       // A hand-fired run of this trigger that is already queued or running (issue #961): said beside the plan, never
       // a refusal. By the hand fire's own id prefix, so the scheduler's next tick, which always waits, is not one.
       // Asked for by a preview alone (`lookAlready`): the trigger page and a confirm's re-plan have no use for it.
-      if (lookAlready) already = await queuedAlready([queue], ALREADY_MATCH.manual(schedule.schedulerId));
+      if (lookAlready) already = await queuedAlready([queue], (allowRoadmap ? ALREADY_MATCH.roadmap : ALREADY_MATCH.manual)(schedule.schedulerId));
     } catch {
       return { unreachable: QUEUE_UNREAD };
     } finally {
@@ -129,7 +130,7 @@ export async function planTriggerFire({
   const summary = dated
     ? [`Fire cron trigger row ${index + 1} (${schedule.schedulerId}) once, held until ${new Date(after).toISOString()}`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`, "At that moment the worker reads the trigger again and runs it as the triggers file says then; another dated fire of it moves this one"]
     : [`Fire cron trigger row ${index + 1} (${schedule.schedulerId}) now, once`, `Flow ${schedule.data.flow}, on queue ${queueName}; its schedule stays unchanged`];
-  return { plan: { index, schedulerId: schedule.schedulerId, queue: queueName, schedule, reserve, fileDigest: digest(source), title: dated ? "Fire cron trigger later" : "Fire cron trigger now", summary, message: summary.join("\n"), ...(dated ? { deferredStart: dated } : {}) }, already };
+  return { plan: { index, schedulerId: schedule.schedulerId, queue: queueName, schedule, reserve, fileDigest: digest(source), ...(allowRoadmap && typeof schedule.data?.roadmap?.project === "string" ? { roadmap: schedule.data.roadmap.project } : {}), title: dated ? "Fire cron trigger later" : "Fire cron trigger now", summary, message: summary.join("\n"), ...(dated ? { deferredStart: dated } : {}) }, already };
 }
 
 /**
@@ -148,7 +149,8 @@ export async function enqueueTriggerFire(plan, options = {}) {
   try {
     if (digest(fs.readFileSync(triggersPath, "utf8")) !== plan.fileDigest) return { refusal: changed };
   } catch { return { refusal: changed }; }
-  const fresh = await planTriggerFire({ ...options, index: plan.index });
+  // An Update now ticket is checked again as a roadmap's; any other ticket never fires a roadmap trigger.
+  const fresh = await planTriggerFire({ ...options, index: plan.index, allowRoadmap: typeof plan.roadmap === "string" });
   if (!fresh.plan) return fresh;
   const current = fresh.plan;
   if (options.packageCanary != null && current.schedule.data.modelSelection !== undefined) return { refusal: "An extension canary requires a fixed model trigger. Random model selection is not supported for canaries." };

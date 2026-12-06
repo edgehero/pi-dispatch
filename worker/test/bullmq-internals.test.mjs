@@ -287,7 +287,7 @@ test("isSchedulerNext is true only for the scheduler's CURRENT next run, never f
 	assert.equal(isSchedulerNext("manual:nightly:1761400000000", "nightly", "1761400000000"), false);
 });
 
-test("cronRunOf reads both cron run shapes, round-trips every builder, and refuses everything else", () => {
+test("cronRunOf reads the three cron run shapes, reads back every builder's id, and refuses everything else", () => {
 	const longest = "a".repeat(SCHEDULER_ID_MAX);
 	const slot16 = 1000000000000000;
 	assert.deepEqual(cronRunOf(schedulerJobId(longest, slot16)), { kind: "repeat", id: longest, ms: slot16 });
@@ -305,7 +305,10 @@ test("cronRunOf reads both cron run shapes, round-trips every builder, and refus
 		const run = cronRunOf(id);
 		assert.ok(cronRunPrefixes(run.id).some((prefix) => id === `${prefix}${run.ms}`), `${id}: a prefix scan finds it`);
 	}
-	assert.deepEqual(cronRunPrefixes("nightly"), ["repeat:nightly:", "manual:nightly:"]);
+	assert.deepEqual(cronRunPrefixes("nightly"), ["repeat:nightly:", "manual:nightly:", "roadmap-due:nightly:"]);
+	// Issue #1254: a roadmap's due, fired by its cadence through its cron trigger, is a run of that trigger too.
+	assert.deepEqual(cronRunOf("roadmap-due:roadmap-web:1765000000000"), { kind: "roadmap-due", id: "roadmap-web", ms: 1765000000000 });
+	for (const bad of ["roadmap-due::1", "roadmap-due:a:01", "Roadmap-due:a:1", "roadmap:a:1"]) assert.equal(cronRunOf(bad), null, bad);
 	// A middle `:`, an empty id or slot, a leading zero, a space, a fourth part, a foreign prefix, 17 digits, non-strings.
 	for (const bad of ["repeat::1", "repeat:a:", "repeat:a:01", "repeat:a b:1", "repeat:a:1:2", "repeat:a:b:1", "repeat:1", "foo:a:1", "Repeat:a:1", "manual:a:-1", "manual:a:1.5", "manual:a:1e3", `repeat:a:${"1".repeat(SLOT_DIGITS_MAX + 1)}`, " repeat:a:1", "repeat:a:1\n", "repeat:aé:1", 1, null, undefined, {}, ["repeat:a:1"]]) {
 		assert.equal(cronRunOf(bad), null, JSON.stringify(bad));

@@ -869,6 +869,21 @@ const writeLimitsOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeScopedLimits({ .
 const writeProjectsOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeProjects({ ...p.writeArgs, fs, expect });
 
 /** The members a project form sends: a list, or one name per line or comma. */
+/**
+ * Issue #1254: the row of the cron trigger that keeps `project`'s roadmap (`run.roadmap.project`), the first one the
+ * triggers file holds, or a refusal that says what to add.
+ */
+function roadmapTriggerRow(ctx, project) {
+  let triggers;
+  try {
+    triggers = JSON.parse(ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8"))?.triggers;
+  } catch {
+    return { refusal: "The triggers file could not be read, so Update now could not be previewed. Nothing was changed." };
+  }
+  const index = (Array.isArray(triggers) ? triggers : []).findIndex((t) => t?.on?.type === "cron" && t?.run?.roadmap?.project === project);
+  return index < 0 ? { refusal: `No cron trigger keeps ${project}'s roadmap (run.roadmap with this project); add one, as examples/roadmap does. Nothing was changed.` } : { index };
+}
+
 /** The roadmap settings form's checkboxes, one per change the flow may make alone. */
 const ROADMAP_ALONE_BOXES = Object.freeze({ "alone-reorder": "reorder", "alone-next-later": "next-later", "alone-add-later": "add-later" });
 /**
@@ -1658,6 +1673,31 @@ const jobActions = [
         const grants = paidStartEnvironment(ctx.a.env, ctx.a.grantsEnv);
         if (grants.refusal) return { invalid: grants.refusal };
       }
+      const res = await ctx.a.rm.enqueueTriggerFire(entry.payload.plan, { triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...reserveInputs(ctx), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now });
+      return funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
+    },
+  },
+  // Issue #1254: a project's roadmap updated now, by a person: its roadmap trigger fired once through Fire now's own
+  // planner (`allowRoadmap`), a paid run with the same preview, reserve and confirm.
+  {
+    name: "roadmap-update-now",
+    kind: "roadmap-update-now",
+    paid: true,
+    bulk: false,
+    needs: JOB_NEEDS,
+    async preview(body, ctx) {
+      const project = str(body, "project", { required: true, max: 64 });
+      const row = roadmapTriggerRow(ctx, project);
+      if (row.refusal) return row;
+      const result = await ctx.a.rm.planTriggerFire({ index: row.index, triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...(await reserveInputsLive(ctx)), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now, lookAlready: true, allowRoadmap: true });
+      if (result.unreachable) return { refusal: "The deployment's queue could not be read, so Update now could not be previewed. Nothing was changed." };
+      const got = planned(result);
+      if (!got.plan) return got;
+      const p = got.plan;
+      const already = alreadyLine(ctx, "a hand-started update of this roadmap", result.already, true);
+      return { target: p.schedulerId, payload: { plan: p, project }, reserve: p.reserve, beforeDigest: p.fileDigest, summary: [`Update ${project}'s roadmap now: its roadmap trigger runs once`, ...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
+    },
+    async apply(entry, ctx) {
       const res = await ctx.a.rm.enqueueTriggerFire(entry.payload.plan, { triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...reserveInputs(ctx), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now });
       return funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
     },
@@ -2786,6 +2826,13 @@ const WRITE_RULES = {
     inverse: (out, body, result) => (rerunCancel(result) ? { action: "cancel-queued", body: { jobId: result.jobId, queue: result.queue } } : null),
     confirmLabel: (out) => paidLabel("Fire now", out.reserve),
     done: (out) => `Fired cron trigger ${out.target} once`,
+  },
+  "roadmap-update-now": {
+    fields: ["project"], danger: false, atConfirm: true,
+    undo: (out, body, result) => (result === undefined ? UNDO_SENTENCES.rerunBefore : rerunCancel(result) ? `Cancel ${result.jobId} before it starts` : UNDO_SENTENCES.rerunUnnamed),
+    inverse: (out, body, result) => (rerunCancel(result) ? { action: "cancel-queued", body: { jobId: result.jobId, queue: result.queue } } : null),
+    confirmLabel: (out) => paidLabel("Update now", out.reserve),
+    done: (out) => `Queued an update of ${out.payload.project}'s roadmap`,
   },
   rerun: {
     fields: ["jobId", "after"],

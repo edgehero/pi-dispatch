@@ -5,7 +5,7 @@ why. A flow keeps it current; pi-dispatch checks each update, keeps the roadmap,
 on its own and what waits for you. Issue #1254.
 
 This page covers what has landed: the roadmap job, its modes, what each update becomes, and the Roadmap tab where you
-move, pin and settle what waits for you. Updates after events, Update now, the timeline and drive come in later
+move, pin and settle what waits for you, and when it updates on its own. The timeline and drive come in later
 releases.
 
 ## How it works
@@ -67,6 +67,24 @@ The run's record carries `roadmapUpdate`: `applied`, `proposed`, or `refused` wi
 - `plan-too-soon`: the update came less than 10 minutes after the last one kept.
 - `plan-invalid`: the update broke a rule of the format; the run page names the field and the rule.
 - `plan-absent`: the job completed without writing an update.
+
+## When it updates
+
+Beside its trigger's own schedule, a project's roadmap updates on its own:
+
+- **15 minutes after an event**: a run of the project that failed or ended parked, or an item on its lanes that was
+  closed or merged on the forge (pi-dispatch reads the project's open items again every 30 minutes to see this). The
+  first event counts: more events in those 15 minutes do not push the update back. A roadmap update's own run is never
+  an event.
+- **Daily at the project's `hour`** (UTC), when no update was kept since that hour today.
+- **Update now**, on the Roadmap tab: a person starts the project's roadmap trigger once, a paid run with the same
+  preview and confirm as Fire now. Fire now and a tool never start a roadmap update.
+
+Each update runs on the host that serves the project's roadmap trigger, through that trigger's own job. An update
+that is due is skipped when one was kept within the 15 minutes before it or since, and waits while a run of the
+trigger is already queued or running, so the cadence does not start a second paid run beside one that is coming. Two
+updates started by hand or by the schedule close together still both run, and the later one is refused as too soon
+when it finishes (within 10 minutes of the last one kept).
 
 ## The Roadmap tab
 
