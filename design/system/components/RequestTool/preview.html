@@ -1,4 +1,4 @@
-<!-- @dsCard group="Runs" height=1700 width=1440 subtitle="What an agent sends with a request, the bounds it is held to, and where each part goes" -->
+<!-- @dsCard group="Parked" height=1730 width=1440 subtitle="What an agent sends with a request, the bounds it is held to, and where each part goes" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -90,6 +90,7 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 @media(min-width:1000px){[data-page="trigger-add"] .config-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}[data-page="trigger-add"] .config-form h3,[data-page="trigger-add"] .config-form fieldset,[data-page="trigger-add"] .config-form>p{grid-column:1/-1}}
 
 .rt-id { font-family: var(--font-mono); font-weight: 700; letter-spacing: -0.04em; }
+.section-tabs { margin-bottom: var(--space-4); }
 .rq-two { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
 .rq { display: grid; gap: var(--space-4); }
 .rq-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
@@ -236,6 +237,7 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 .rq .code, #p-council-run .code, #p-project-council .code, .confirm__list .code { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .rq-two { grid-template-columns: minmax(0, 1fr); } .rq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
+  .section-tabs { flex-wrap: nowrap; overflow-x: auto; }
   .rq-head { grid-template-columns: auto minmax(0, 1fr); }
   .rq-head__end { grid-column: 1 / -1; justify-content: flex-start; }
   .rq-head h2 { font-size: 17px; line-height: 24px; }
@@ -274,19 +276,20 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
 <main id="main" class="page">
 <header class="top">
   <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Overview</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="2 waiting">2</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Triggers</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Configuration</a><a href="#" class="pillnav__more" aria-label="More: Models, Audit"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></a></nav>
+  <nav class="pillnav" aria-label="Console"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-parked"/></svg>Parked <span class="count tone-parked" aria-label="2 waiting">2</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Automation</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg>Fleet</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg>Settings</a></nav>
   <div class="top__end">
     <button class="roundbtn hide-phone" type="button" aria-label="Search runs"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
+    <button class="roundbtn" type="button" aria-label="Fleet chat"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg></button>
     <span class="live" role="status"><span class="dot"></span>Live</span>
     <button class="roundbtn" type="button" aria-label="Theme: follows the system"><svg class="ic" aria-hidden="true"><use href="#i-theme"/></svg></button>
     <span class="who"><span><b>ops</b><small>Operator</small></span><span class="avatar">op</span></span>
   </div>
 </header>
-
 <div class="titlebar">
-  <div class="titlebar__lead"><h1>How an agent writes a request</h1><p class="titlebar__sub">request_approval and await_human_input, with the fields #1238 adds</p></div>
+  <div class="titlebar__lead"><a class="back" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"/></svg>Parked</a><h1>How an agent writes a request</h1><p class="titlebar__sub">request_approval and await_human_input, with the fields #1238 adds</p></div>
   
 </div>
+
 <div class="cols rq-two"><div class="stack"><section class="card" id="p-tool-call" data-panel>
   <div class="card__head"><h2>What the agent sends</h2><span class="card__sub">one call, then the run ends</span></div>
   <pre class="rq-pre">request_approval({

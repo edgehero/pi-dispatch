@@ -1,6 +1,6 @@
 The Automation section (#1257): everything that starts work on its own, in one list.
 
-**Proposed by #1257.** Nothing here is built; the owner questions on #1257 decide the structure.
+**Planned:** #1259 builds it. Decided on #1257, 6 Dec.
 
 **How a person uses it.** **All** lists triggers, merge grants, watch rules, dispatchers, residents, roadmap drive and councils together: what starts each, its project, its last start, its state (on, shadow, waiting, paused) and today's spend. The tabs narrow it to one kind, each with its own page as today. **Check an event** says which of them an event would start.
 
