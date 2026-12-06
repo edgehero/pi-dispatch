@@ -51,15 +51,30 @@ export function makeCheckApprovalPolicy({ triggersPath, parseTriggers, fs = node
 	};
 }
 
-export function approvalReply(text, { phrase } = {}) {
+/**
+ * A reply to an approval, as its decision: `/approve`, `/decline [reason]`, or anything else as a question that resumes the
+ * run with the person's words and no authority. Issue #1238: `/choose <key>` (the question's grammar, #1165) names one of
+ * the request's own named choices, `choices` (the record's `request.choices`), and is a question too, whose words are
+ * `Chosen: <key> (<label>)` and whose `choice` is the key: it resumes the run with that choice and grants nothing. A key
+ * the request does not offer stays an ordinary question with the words as sent.
+ */
+export function approvalReply(text, { phrase, choices = null } = {}) {
 	let value = typeof text === "string" ? text.trim() : "";
 	if (typeof phrase === "string" && phrase.length > 0 && value.startsWith(phrase) && (value.length === phrase.length || /\s/.test(value[phrase.length]))) value = value.slice(phrase.length).trimStart();
 	if (/^\/approve\s*$/.test(value)) return { decision: "approved", text: "" };
+	const chose = /^\/choose[ \t]+([a-z][a-z0-9-]{0,23})\s*$/.exec(value);
+	const chosen = chose && Array.isArray(choices) ? choices.find((choice) => choice?.key === chose[1] && typeof choice.label === "string") : null;
+	if (chosen) return { decision: "question", choice: chosen.key, text: approvalChosenText(chosen) };
 	const declined = /^\/decline(?:\s+([\s\S]*))?$/.exec(value);
 	// The private store bounds UTF-8 bytes and refuses oversized replies. Cutting here would accept a decision whose
 	// explanation is not the one the person sent, and would hide the overflow from that validator.
 	if (declined) return { decision: "declined", text: declined[1] ?? "" };
 	return { decision: "question", text: value };
+}
+
+/** The words a named choice resumes an approval's run with: the question's own (`Chosen: <key> (<label>)`, #1165). */
+export function approvalChosenText(choice) {
+	return `Chosen: ${choice.key} (${choice.label})`;
 }
 
 export function approvalActor(job) {

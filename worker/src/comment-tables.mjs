@@ -117,6 +117,11 @@ export function parkedComment(target) {
 export const QUESTION_OPEN_COMMENT = "This run asked the question above and ended. Answer it in a comment that starts with this repository's pi-dispatch comment phrase (the next such comment is taken as the answer), or from the operator console. A new run of the same flow then starts with the question and the answer.";
 export const QUESTION_OPEN_DECISION_COMMENT = "This run asked for the decision above and ended. Reply with this repository's pi-dispatch comment phrase followed by /approve, or /decline and an optional reason, or decide from the operator console. A new run of the same flow then starts with the decision. Any other comment runs as usual.";
 export const QUESTION_OPEN_CHOICE_COMMENT = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual.";
+/**
+ * Issue #1238: the park comment of an approval whose request offers named choices beside Approve and Decline. Like the
+ * question's, it names no key and no label (model text): the request's own summary on the forge says them.
+ */
+export const APPROVAL_CHOICE_COMMENT = "Approval requested. Reply /approve, /decline followed by an optional reason, /choose and one of the keys the request names, or ask a question. A named choice continues the run with that choice and approves nothing. Only an authorized reply can continue the saved run.";
 /** The opening comment for an answer option (`free-text`, `approve-decline` or `choice`). */
 export function questionOpenComment(options) {
 	return options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;

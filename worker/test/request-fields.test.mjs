@@ -1,0 +1,321 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { approvalChosenText, approvalReply } from "../src/approval-policy.mjs";
+import { makeApprovalRuntime } from "../src/approval-runtime.mjs";
+import { APPROVAL_REQUEST_MAX_BYTES, approvalTargetKey, approvalDueKey, makeApprovalStore } from "../src/approval-state.mjs";
+import { APPROVAL_CHOICE_COMMENT } from "../src/comment-tables.mjs";
+import { runJob } from "../src/processor.mjs";
+import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
+import { makeQuestionStore, publicQuestion, questionKeys, questionRequestOf } from "../src/question-record.mjs";
+import { readQuestionHandoff } from "../src/question-runtime.mjs";
+import { makeRedactor } from "../src/redact-secrets.mjs";
+import { APPROVAL_FILE, approvalFileText } from "../src/request-contract.mjs";
+import { readApprovalHandoff, requestForgeOf, scrubRequest, scrubSummary } from "../src/request-fields.mjs";
+import { buildRecord, parseExitApprovalDigest, requestRecordOf } from "../src/run-history.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+/**
+ * Issue #1238, the worker's half: the forge a request is judged against, the scrub every text of a request goes
+ * through before it is stored, the approval file read behind its signed digest, `/choose` on an approval, both stores
+ * keeping the fields privately, and the run record holding the priority and four counts and nothing else new.
+ */
+
+const GITHUB = { kind: "github", base: "https://github.com", repo: "acme/web" };
+const SECRET = "sk-live-0123456789abcdef";
+const redact = makeRedactor({ values: [SECRET] });
+const FIELDS = {
+	priority: "high",
+	blocks: [{ ref: "acme/web#415", why: `The fix is half done; the key ${SECRET} leaked in a log.` }],
+	choices: [{ key: "ship-what-works", label: "Ship what works", effect: `Opens the pull request; token ${SECRET} rotates.` }],
+	recommendation: { choice: "approve", sure: "likely", why: `Tests stopped at 3 of 4 (${SECRET}).`, change: `If ${SECRET} is live, decline.` },
+	details: [{ title: `Log ${SECRET}`, body: `The suite printed ${SECRET}\nand stopped.` }],
+	links: [{ label: `CI ${SECRET}`, url: "https://ci.acme.dev/runs/8812/jobs/4" }, { label: "Leaky", url: `https://ci.acme.dev/runs/8812?token=${SECRET}` }],
+};
+
+test("the forge a request is judged against: GitHub's own base, the configured instance for the others, none for a local job", () => {
+	const hosts = { gitlab: "https://gitlab.example.com", forgejo: "http://forge.lan:3000/", azure: "https://dev.azure.com/acme" };
+	assert.deepEqual(requestForgeOf({ kind: "github", repo: "acme/web" }, hosts), GITHUB);
+	assert.deepEqual(requestForgeOf({ kind: "gitlab", repo: "acme/platform/api" }, hosts), { kind: "gitlab", base: "https://gitlab.example.com", repo: "acme/platform/api" });
+	assert.deepEqual(requestForgeOf({ kind: "forgejo", repo: "acme/web" }, hosts), { kind: "forgejo", base: "http://forge.lan:3000", repo: "acme/web" });
+	assert.deepEqual(requestForgeOf({ kind: "azure", repo: "Web/web" }, hosts), { kind: "azure", base: "https://dev.azure.com/acme", repo: "Web/web" });
+	assert.equal(requestForgeOf({ kind: "local", repo: "x/y" }, hosts), null);
+	assert.equal(requestForgeOf({ kind: "gitlab", repo: "acme/api" }, {}), null, "an instance not configured judges nothing");
+	assert.equal(requestForgeOf({ kind: "github" }, hosts), null);
+});
+
+test("every text of a request is scrubbed before it is stored, a link or ref the redactor changed is held back, and what was is counted", () => {
+	const out = scrubRequest(FIELDS, { redact, forge: GITHUB, kind: "approval" });
+	assert.equal(JSON.stringify(out).includes(SECRET), false, "no secret survives in any text");
+	assert.equal(out.blocks[0].why, "The fix is half done; the key [redacted] leaked in a log.");
+	assert.equal(out.blocks[0].kind, "item");
+	assert.equal(out.choices[0].effect, "Opens the pull request; token [redacted] rotates.");
+	assert.equal(out.recommendation.why, "Tests stopped at 3 of 4 ([redacted]).");
+	assert.equal(out.details[0].body, "The suite printed [redacted]\nand stopped.");
+	assert.deepEqual(out.links, [{ label: "CI [redacted]", url: "https://ci.acme.dev/runs/8812/jobs/4" }], "the link holding a secret is held back, not kept broken");
+	assert.deepEqual(out.held, { secrets: 8, links: 1 }, "seven texts and the held-back link's address");
+	// A question's effects by key, and a block whose ref held a secret.
+	const q = scrubRequest({ blocks: [{ ref: `https://github.com/acme/web/issues/1#${SECRET}`, why: "x" }], effects: { a: `Does ${SECRET}.` } }, { redact, forge: GITHUB, kind: "question" });
+	assert.deepEqual(q, { effects: { a: "Does [redacted]." }, held: { secrets: 2, links: 0, blocks: 1 } });
+	// A label the scrub pushes past its bound shows its key, as a question's does.
+	const long = scrubRequest({ choices: [{ key: "ship", label: `${SECRET}${SECRET}abcd` }] }, { redact, forge: GITHUB, kind: "approval" });
+	assert.equal(long.choices[0].label, "[redacted][redacted]abcd");
+	const tight = scrubRequest({ choices: [{ key: "ship", label: `${"a".repeat(30)}${SECRET}`.slice(0, 40) }] }, { redact: (t) => t.replace(/a{30}/, `${"b".repeat(45)}`), forge: GITHUB, kind: "approval" });
+	assert.equal(tight.choices[0].label, "b".repeat(40), "cut to its bound, never past it");
+	assert.equal(scrubRequest({ priority: "low" }, { redact, forge: GITHUB }).held, undefined, "nothing held, no held");
+	assert.equal(scrubSummary(`Raise the cap; key ${SECRET}.`, { redact }), "Raise the cap; key [redacted].");
+	assert.equal(scrubSummary("\u0007", { redact }), null);
+});
+
+function approvalFile(dir, fields = FIELDS, call = { action: "budget-raise", toolCallId: "call-2" }) {
+	const text = approvalFileText({ ...call, summary: `Raise the cap to $6.00; ${SECRET} is in the log.`, request: fields });
+	writeFileSync(join(dir, APPROVAL_FILE), text);
+	return askDigestOf(text);
+}
+
+test("the approval file is read only behind its signed digest, from the call it belongs to, and comes back scrubbed", () => {
+	const dir = tempDir("request-fields-approval-");
+	const approval = { action: "budget-raise", toolCallId: "call-2" };
+	assert.deepEqual(readApprovalHandoff({ dir, digest: "a".repeat(64), approval, forge: GITHUB, redact }), { refused: "approval-file-missing" });
+	assert.deepEqual(readApprovalHandoff({ dir, digest: "not-a-digest", approval }), { refused: "approval-file-unsigned" });
+	const digest = approvalFile(dir);
+	const read = readApprovalHandoff({ dir, digest, approval, forge: GITHUB, redact });
+	assert.equal(read.summary, "Raise the cap to $6.00; [redacted] is in the log.");
+	assert.equal(read.request.priority, "high");
+	assert.equal(JSON.stringify(read).includes(SECRET), false);
+	assert.deepEqual(readApprovalHandoff({ dir, digest: "b".repeat(64), approval, forge: GITHUB, redact }), { refused: "approval-file-mismatch" });
+	assert.deepEqual(readApprovalHandoff({ dir, digest, approval: { ...approval, toolCallId: "call-3" }, forge: GITHUB, redact }), { refused: "approval-file-other-call" });
+	assert.deepEqual(readApprovalHandoff({ dir, digest, approval, forge: { kind: "azure", base: "https://dev.azure.com/acme", repo: "Web/web" }, redact }), { refused: "approval-file-invalid" }, "a ref judged against another forge holds nothing (Azure numbers work items per organization: no owner/repo#N)");
+	assert.deepEqual(readApprovalHandoff({ dir, digest, approval, redact }), { refused: "approval-file-invalid" }, "fields with no forge to judge them by");
+	const linked = tempDir("request-fields-link-");
+	mkdirSync(join(linked, "real"));
+	const target = join(linked, "real", "x.json");
+	writeFileSync(target, "{}");
+	symlinkSync(target, join(linked, APPROVAL_FILE));
+	assert.deepEqual(readApprovalHandoff({ dir: linked, digest, approval, forge: GITHUB }), { refused: "approval-file-invalid" }, "a link is never followed");
+});
+
+test("a question's request is judged against the job's forge and scrubbed as its question is", () => {
+	const dir = tempDir("request-fields-question-");
+	const ask = { key: "scope", cue: "decision", options: "choice", choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }], question: `Which scope? ${SECRET}`, request: { priority: "blocking", effects: { a: `Limits ${SECRET}.` } } };
+	const text = questionFileText({ ask });
+	writeFileSync(join(dir, "question.json"), text);
+	const read = readQuestionHandoff({ dir, digest: askDigestOf(text), redact, forge: GITHUB });
+	assert.deepEqual(read.ask.request, { priority: "blocking", effects: { a: "Limits [redacted]." }, held: { secrets: 1, links: 0 } });
+	assert.equal(read.ask.question, "Which scope? [redacted]");
+	assert.deepEqual(readQuestionHandoff({ dir, digest: askDigestOf(text), redact }), { refused: "question-file-invalid" }, "a worker with no forge for the job reads nothing it cannot judge");
+});
+
+test("/choose names one of an approval's own choices and resumes it as a question, with the choice's words and no authority", () => {
+	const choices = [{ key: "ship-what-works", label: "Ship what works" }];
+	assert.deepEqual(approvalReply("/choose ship-what-works", { choices }), { decision: "question", choice: "ship-what-works", text: "Chosen: ship-what-works (Ship what works)" });
+	assert.equal(approvalChosenText(choices[0]), "Chosen: ship-what-works (Ship what works)");
+	assert.deepEqual(approvalReply("@pi /choose ship-what-works  ", { phrase: "@pi", choices }), { decision: "question", choice: "ship-what-works", text: "Chosen: ship-what-works (Ship what works)" });
+	assert.deepEqual(approvalReply("/choose ship-it", { choices }), { decision: "question", text: "/choose ship-it" }, "an unlisted key is the words as sent");
+	assert.deepEqual(approvalReply("/choose ship-what-works"), { decision: "question", text: "/choose ship-what-works" }, "a request without choices has none to name");
+	assert.deepEqual(approvalReply("/choose ship-what-works please", { choices }), { decision: "question", text: "/choose ship-what-works please" });
+	assert.deepEqual(approvalReply("/approve", { choices }), { decision: "approved", text: "" });
+	assert.deepEqual(approvalReply("/decline not now", { choices }), { decision: "declined", text: "not now" });
+});
+
+test("the run record holds the request's priority and four counts, and nothing else", () => {
+	assert.deepEqual(requestRecordOf({ priority: "high", blocks: 1, choices: 2, details: 3, links: 4, summary: "x", why: "y" }), { priority: "high", blocks: 1, choices: 2, details: 3, links: 4 });
+	for (const bad of [null, {}, { priority: "urgent", blocks: 0, choices: 0, details: 0, links: 0 }, { priority: "low", blocks: 5, choices: 0, details: 0, links: 0 }, { priority: "low", blocks: 0, choices: 0, details: 7, links: 0 }, { priority: "low", blocks: 0, choices: 0, details: 0, links: 9 }, { priority: "low", blocks: -1, choices: 0, details: 0, links: 0 }, { priority: "low", blocks: 0, choices: 0, details: 0 }]) assert.equal(requestRecordOf(bad), null, JSON.stringify(bad));
+	const base = { kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, provider: "anthropic", model: "m", trigger: { deliveryId: "d-1" } };
+	const at = Date.parse("2026-12-06T10:00:00Z");
+	const plain = buildRecord({ job: { id: "gh-1", data: base }, result: { outcome: "completed", reason: "awaiting-approval", exitCode: 0 }, startedAt: at, endedAt: at + 1000 });
+	const withRequest = buildRecord({ job: { id: "gh-1", data: base }, result: { outcome: "completed", reason: "awaiting-approval", exitCode: 0, request: { priority: "blocking", blocks: 1, choices: 1, details: 0, links: 2 } }, startedAt: at, endedAt: at + 1000 });
+	assert.deepEqual(withRequest.request, { priority: "blocking", blocks: 1, choices: 1, details: 0, links: 2 });
+	const { request, ...rest } = withRequest;
+	assert.deepEqual(rest, plain, "the request is the only new key");
+});
+
+test("the approval file's digest is read only off a completed awaiting-approval line", () => {
+	const d = "c".repeat(64);
+	assert.equal(parseExitApprovalDigest(`${JSON.stringify({ event: "exit", code: 0, reason: "awaiting-approval", approvalDigest: d })}\n`), d);
+	assert.equal(parseExitApprovalDigest(`${JSON.stringify({ event: "exit", code: 0, reason: "awaiting-input", approvalDigest: d })}\n`), null);
+	assert.equal(parseExitApprovalDigest(`${JSON.stringify({ event: "exit", code: 2, reason: "awaiting-approval", approvalDigest: d })}\n`), null);
+	assert.equal(parseExitApprovalDigest(`${JSON.stringify({ event: "exit", code: 0, reason: "awaiting-approval", approvalDigest: "x" })}\n`), null);
+});
+
+// --- the processor's park, with an injected container ---
+
+const AT = Date.parse("2026-12-06T12:00:00Z");
+const jobOf = (overrides = {}) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, provider: "anthropic", model: "m", maxTurns: 20, resume: true, awaitInput: true, gates: ["budget-raise"], trigger: { deliveryId: "d-415", sender: { id: 123 }, matched: { type: "label", index: 0 } }, ...overrides });
+
+function park({ dir, digest, published }) {
+	const logs = [];
+	const deps = {
+		redis: { async incr() { return 1; }, async decr() { return 0; }, async incrby() { return 1; }, async decrby() { return 0; }, async expire() {}, async get() { return null; }, async eval() { return [0, 0]; } },
+		approvalRuntime: { async before() { return { ok: true }; }, async finish() { return { ok: true }; }, async afterPark(input) { published.push(input); return { ok: true, audit: { requestId: "c".repeat(64), action: "budget-raise" } }; } },
+		queueJobId: "gh-415",
+		caps: { day: 10, week: null, month: null },
+		softHoldPct: null,
+		sessionsDir: "/sessions",
+		isParked: () => true,
+		imagePreflight: async () => ({ ok: true, piVersion: "1.8.0", capabilities: ["exitAuth", "approvalGates"] }),
+		mintToken: async () => "token",
+		isDefaultBranchProtected: async () => true,
+		prepareWorkspace: async () => ({ workspaceDir: "/workspace", jobDir: "/job", session: { key: "session-1", resume: true, hostDir: dir } }),
+		runContainer: async ({ prepared }) => {
+			Object.defineProperty(prepared, "questionRedact", { value: redact, configurable: true });
+			Object.defineProperty(prepared, "requestForge", { value: GITHUB, configurable: true });
+			return { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-approval", approval: { action: "budget-raise", toolCallId: "call-2" }, ...(digest ? { approvalDigest: digest } : {}) };
+		},
+		promoteSession: () => ({ promoted: true }),
+		collectChain: async () => ({ enqueued: 0, refused: 0 }),
+		cleanup: async () => {},
+		parkedLabel: async () => {},
+		releaseParkedWindow: async () => {},
+		takeHeldReplies: async () => null,
+		comment: async () => {},
+		log: (event, fields) => logs.push([event, fields]),
+		now: new Date(AT),
+	};
+	return { deps, logs };
+}
+
+test("a parked approval hands its scrubbed summary and fields to the request it publishes, and the result carries the counts", async () => {
+	const dir = tempDir("request-fields-park-");
+	const digest = approvalFile(dir);
+	const published = [];
+	const { deps } = park({ dir, digest, published });
+	const comments = [];
+	deps.comment = async (_job, text) => comments.push(text);
+	const out = await runJob(jobOf(), deps);
+	assert.equal(out.reason, "awaiting-approval");
+	assert.equal(published[0].handed.summary, "Raise the cap to $6.00; [redacted] is in the log.");
+	assert.equal(JSON.stringify(published[0].handed).includes(SECRET), false);
+	assert.deepEqual(out.request, { priority: "high", blocks: 1, choices: 1, details: 1, links: 1 }, "the counts are of what was kept: the link holding a secret was held back");
+	assert.ok(comments.includes(APPROVAL_CHOICE_COMMENT), "a request with named choices says how to name one, with no key or label");
+});
+
+test("an older runner's approval (no digest) parks exactly as before, and a file that does not hold parks too, said in the log", async () => {
+	const published = [];
+	const older = park({ dir: tempDir("request-fields-older-"), digest: null, published });
+	const out = await runJob(jobOf(), older.deps);
+	assert.equal(out.reason, "awaiting-approval");
+	assert.equal(published[0].handed, null);
+	assert.equal(out.request, undefined);
+	assert.equal(older.logs.some(([event]) => event === "approval_request_unread"), false);
+	assert.equal(APPROVAL_CHOICE_COMMENT.includes("ship-what-works"), false);
+	const dir = tempDir("request-fields-bad-");
+	approvalFile(dir);
+	const bad = park({ dir, digest: "e".repeat(64), published });
+	const out2 = await runJob(jobOf(), bad.deps);
+	assert.equal(out2.reason, "awaiting-approval");
+	assert.equal(published[1].handed, null);
+	assert.deepEqual(bad.logs.find(([event]) => event === "approval_request_unread"), ["approval_request_unread", { why: "approval-file-mismatch" }]);
+});
+
+// --- both stores, against the suite's Valkey ---
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("request-fields tests REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "VALKEY_TEST_URL not set; atomic transitions need real Valkey";
+const QPREFIX = `run:question-test-${randomBytes(6).toString("hex")}:`;
+const approvals = [];
+let redis;
+async function client() {
+	if (!redis) {
+		const { makeRedisClient } = await import("../src/connection.mjs");
+		const liveUrl = new URL(url);
+		liveUrl.pathname = "/0";
+		redis = makeRedisClient(liveUrl.toString());
+		redis.on("error", () => {});
+	}
+	return redis;
+}
+test.after(async () => {
+	if (!redis) return;
+	for (const r of approvals) {
+		await redis.del(`run:approval:request:${r.requestId}`, approvalTargetKey(r));
+		await redis.zrem("run:approval:due", r.requestId);
+		await redis.zrem(approvalDueKey(r.host), r.requestId);
+	}
+	let cursor = "0";
+	do {
+		const [next, found] = await redis.scan(cursor, "MATCH", `${QPREFIX}*`, "COUNT", 500);
+		if (found.length) await redis.del(...found);
+		cursor = next;
+	} while (cursor !== "0");
+	await redis.quit();
+});
+
+test("the approval record keeps its summary and fields privately through decide, claim and finish; a choice rides only a question", { skip }, async () => {
+	const store = makeApprovalStore({ redis: await client(), now: () => AT });
+	const id = `request-fields-${randomBytes(10).toString("hex")}`;
+	const request = { requestId: id, runId: "run-1", kind: "github", repo: `acme/${id}`, target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-2", configDigest: "abc", sessionKey: "session-1", host: "host-1", createdAt: AT };
+	approvals.push(request);
+	const fields = scrubRequest(FIELDS, { redact, forge: GITHUB, kind: "approval" });
+	assert.deepEqual(await store.publish({ ...request, summary: "x".repeat(16385) }), { refused: "request-invalid" });
+	assert.deepEqual(await store.publish({ ...request, request: { big: "x".repeat(APPROVAL_REQUEST_MAX_BYTES) } }), { refused: "request-invalid" });
+	const published = await store.publish({ ...request, summary: "Raise the cap.", request: fields });
+	assert.equal(published.request.summary, "Raise the cap.");
+	assert.deepEqual(published.request.request, fields);
+	assert.deepEqual(await store.decide({ requestId: id, decisionId: "reply-1", decision: "approved", actor: { kind: "forge", id: "1" }, choice: "ship-what-works" }), { refused: "decision-invalid" }, "a choice never rides an approval");
+	assert.deepEqual(await store.decide({ requestId: id, decisionId: "reply-1", decision: "question", actor: { kind: "forge", id: "1" }, choice: "Bad Key" }), { refused: "decision-invalid" });
+	const decided = await store.decide({ requestId: id, decisionId: "reply-1", decision: "question", actor: { kind: "forge", id: "1" }, text: "Chosen: ship-what-works (Ship what works)", choice: "ship-what-works" });
+	assert.equal(decided.request.decision.choice, "ship-what-works");
+	assert.equal(decided.request.decision.decision, "question");
+	await store.claim({ requestId: id, jobId: "gh-416" });
+	const finished = await store.finish({ requestId: id, jobId: "gh-416" });
+	assert.equal(finished.request.state, "finished");
+	assert.equal(finished.request.summary, "Raise the cap.");
+	assert.deepEqual(finished.request.request, fields, "the scripts re-encode the record and keep what they do not know");
+});
+
+test("a named choice answering a budget raise reserves nothing: only an approval raises the cap", { skip }, async () => {
+	const store = makeApprovalStore({ redis: await client(), now: () => AT });
+	const id = `request-fields-${randomBytes(10).toString("hex")}`;
+	const repo = `acme/${id}`;
+	const request = { requestId: id, runId: "run-1", kind: "github", repo, target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-2", configDigest: "abc", sessionKey: "session-1", host: "host-1", createdAt: AT, resumeJob: { kind: "github", repo, gates: ["budget-raise"] }, request: { choices: [{ key: "ship-what-works", label: "Ship what works" }] } };
+	approvals.push(request);
+	await store.publish(request);
+	const runtime = makeApprovalRuntime({ store, host: "host-1", checkPolicy: async () => ({ ok: true, digest: "abc" }), enqueueExpiry: async () => {} });
+	const job = { id: "gh-416", kind: "github", repo, target: { type: "issue", number: 415 }, gates: ["budget-raise"], resume: true, awaitInput: true, maxCostUsd: 2, gateBudgetRaiseUsd: 6, approvalRequestId: id, trigger: { deliveryId: "reply-1", sender: { id: 123 }, matched: { type: "comment", index: 0 }, comment: { body: "/choose ship-what-works" } } };
+	const before = await runtime.before(job);
+	assert.equal(before.ok, true);
+	assert.equal(before.decision.decision, "question");
+	assert.equal(before.decision.text, "Chosen: ship-what-works (Ship what works)");
+	assert.equal(before.budgetCapUsd, undefined, "a choice grants no raise");
+});
+
+test("a question record keeps its open generation's request, privately, and a re-ask without one clears it", { skip }, async () => {
+	const store = makeQuestionStore({ redis: await client(), now: () => AT, prefix: QPREFIX });
+	const repo = `acme/question-${randomBytes(8).toString("hex")}`;
+	const ask = { kind: "github", repo, target: { type: "issue", number: 131 }, flow: "fix", key: "scope", cue: "decision", options: "free-text", mode: "resume", runId: "run-1", at: AT, text: "Which scope?", sessionKey: "s", host: "h" };
+	const request = { priority: "blocking", details: [{ title: "Context", body: "Two readings of the docs." }], held: { secrets: 1, links: 0 } };
+	const first = await store.publish({ ...ask, request });
+	assert.equal(first.record.version, 1, "no version for a field an older reader skips");
+	assert.deepEqual(questionRequestOf(first.record), request);
+	assert.equal(JSON.stringify(publicQuestion(first.record)).includes("Two readings"), false, "the public shape never carries it");
+	assert.equal("request" in publicQuestion(first.record), false);
+	const again = await store.publish({ ...ask, runId: "run-2" });
+	assert.equal(again.role, "re-asked");
+	assert.equal(questionRequestOf(again.record), null, "the fields belong to the ask that sent them");
+	assert.deepEqual(await store.publish({ ...ask, request: { big: "x".repeat(200 * 1024) } }), { refused: "question-invalid" });
+	assert.equal(questionKeys(QPREFIX).record("x"), `${QPREFIX}q:x`);
+});
+
+test("a parked question's request reaches its record scrubbed, and the result carries its counts with the question's choices", async () => {
+	const dir = tempDir("request-fields-qpark-");
+	const ask = { key: "scope", cue: "decision", options: "choice", choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }, { key: "c", label: "C" }], question: "Which scope?", request: { priority: "blocking", blocks: [{ ref: "#131", why: `Waits on ${SECRET}.` }], links: [{ label: "Docs", url: "https://docs.acme.dev/limits" }] } };
+	const text = questionFileText({ ask });
+	writeFileSync(join(dir, "question.json"), text);
+	const handed = [];
+	const { deps } = park({ dir, digest: null, published: [] });
+	deps.questionRuntime = { async afterRun(input) { handed.push(input.handoff); return { question: { id: "a".repeat(64), generation: 1, role: "ask", mode: "resume", cue: "decision" }, opened: null, superseded: [], withdrawn: [], failed: null }; } };
+	deps.runContainer = async ({ prepared }) => {
+		Object.defineProperty(prepared, "questionRedact", { value: redact, configurable: true });
+		Object.defineProperty(prepared, "requestForge", { value: GITHUB, configurable: true });
+		return { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", askDigest: askDigestOf(text) };
+	};
+	const out = await runJob(jobOf({ gates: undefined }), deps);
+	assert.equal(out.reason, "awaiting-input");
+	assert.equal(handed[0].ask.request.blocks[0].why, "Waits on [redacted].");
+	assert.deepEqual(out.request, { priority: "blocking", blocks: 1, choices: 3, details: 0, links: 1 });
+	assert.deepEqual(out.question.id, "a".repeat(64));
+});
