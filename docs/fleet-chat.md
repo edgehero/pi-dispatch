@@ -142,8 +142,14 @@ it. On a window narrower than 1200 px the dock waits as the small button until y
 ## Setting up with it
 
 Switch it on from Setup (the model you choose, at most $2 a day), then ask it to set you up. It asks three things, one
-at a time: what the deployment is for, where the work lives (a repository on a forge, a folder on this computer, or
-both), and which of your models should do the strong work and which the cheap work. Then it proposes the
+at a time, as cards in the chat: what the deployment is for and where the work lives (a repository on a forge, a folder
+on this computer, or both) as buttons, and which of your models should do the strong work and which the cheap work as
+a choice of model for each role, among the models you hold on the console's host (for a ChatGPT sign-in, only those it
+offers). Your answer shows under its question; writing instead also answers it, and a newer card replaces an older
+one. Once you choose the roles' models, the card has a Map button for each role, which opens the console's own preview
+of the role edit in your session, right after the card: it sets the role, in the default scope, to that one model (a
+role of candidates becomes that model alone), and the preview shows the change before you confirm. The answers are
+judged against the card the console made, never the copy in the conversation. Then it proposes the
 [starters](starters.md) that fit as one card, which opens the console's own preview of `starter-apply` in your session.
 
 Its setup tools:
@@ -151,7 +157,9 @@ Its setup tools:
 | Tool | What it does |
 |---|---|
 | `dispatch_starters` | Reads the starters this release ships (what each does, its cap, its roles, where it works, its parts and desk) and those applied here. |
-| `dispatch_models` | Reads the models you hold on the console's host (keys, ChatGPT or Claude sign-ins, local models), each role's suggested models in order, and the roles mapped now. |
+| `dispatch_models` | Reads the models you hold on the console's host (keys, ChatGPT or Claude sign-ins, local models), each role's suggested models in order, the roles mapped now, and the models a ChatGPT sign-in offers. |
+| `dispatch_ask_choice` | Asks you one question with a button for each answer (2 to 8, several allowed when it says so). Changes nothing. |
+| `dispatch_ask_roles` | Asks which of your models does each role's work (1 to 4 roles), its options the console's, from what you hold. Changes nothing. |
 | `dispatch_starter_apply` | Proposes one to four built-in starters for a repository, a folder or both, each with parts left out or added and a lower cap. |
 | `dispatch_starter_undo` | Proposes undoing applied starters. |
 | `dispatch_resident_add`, `_edit`, `_delete` | Propose a resident's entry, a change to its purpose, models or day hold, or its removal. |

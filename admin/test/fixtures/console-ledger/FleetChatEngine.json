@@ -1,7 +1,7 @@
 {
   "card": "FleetChatEngine",
   "pr": 1191,
-  "words": "0a386d90ac8aa8077404daaf3cd6d5deab2731d56a5c127a907fb684b8b291d1",
+  "words": "e097fd7980d02ec7323bab20fc4a642effb5d427ca29d45fbfd6956393d4705d",
   "elements": [
     {"el":"How the fleet chat is built: an AI library on top, the pi harness underneath, and the console's tools and marks in between.","kind":"readme","status":"illustrative","reason":"docs/fleet-chat.md says how it is built; the console draws it in one line of the Fleet chat panel."},
     {"el":"**How the chat is built**, five layers, top to bottom: your browser, the console, the fleet chat resident, pi, its sandbox.","kind":"readme","status":"illustrative","reason":"docs/fleet-chat.md (How it is built, The console's side) and DES-FLEET-CHAT; no page draws the layers."},

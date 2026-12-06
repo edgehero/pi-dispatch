@@ -21577,6 +21577,13 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
 - **History**: role identity is a validated operator identifier, beside the physical provider/model. An authenticated exit may contain at most eight refusal rows with a SHA-256 agent-name hash and a fixed reason. Raw requested names appear only in tool output/transcripts, never PII-free history. This reconciles the issue's named refusal with the history boundary.
 - **Rejected**: passing unresolved aliases to pi, discovering agents repeatedly in the mutable workspace, widening a failover singleton, and enabling experimental virtual routing implicitly. Virtual-model role routing is not enabled by this change.
 
+
+**AMENDED 2026-12-06 (#1233, #1252).** Which candidate each role took, the class and the roles left out, which only the
+worker's log had (`model_roles_chosen`), is the run record's `roleChoice` and the run page's Model roles row, so two
+hosts' runs of one trigger say why their costs differ. A role's candidate on a provider bound to a ChatGPT sign-in
+whose Codex catalog does not list it is not held (`auth-model-not-offered`), and the role goes on to its next: the one
+exception to "a subscription candidate stays held whatever its quota or sign-in says", since that model never
+answers. The 5 Dec rule stands for a spent subscription and a sign-in to redo.
 ## DES-WATCH-DETERMINISTIC-PRODUCER
 
 A collector is a bounded deterministic producer, like the forge poller, never a resident decision agent. Reviewed rules and atomic Valkey admission reduce streams to one finding per digest/cooldown. The queue carries an evidence reference, not sample text. The worker resolves the current reviewed rule again before paid work. Source daily limits and per-rule fingerprint cardinality bounds are necessary because structured field values are still attacker-controlled.
@@ -23313,6 +23320,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1233, #1252) | **`DES-MODEL-ROLES` AMENDED**: the role choice is on the run record and the run page; a candidate a ChatGPT sign-in does not offer is not held, the one exception to a subscription candidate staying held. |
 | 2026-12-06 (#1254, the Roadmap tab) | **`DES-ROADMAPS` AMENDED**: requests settled on the tab and listed on Parked (a question record per request rejected for now, with why); a person's change through the store's one write, judged against the last read's facts; no title on the tab; the mirror reported, never read back. |
 | 2026-12-05 (#1231, Azure DevOps) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Azure DevOps, the fourth adapter, in shadow mode on cron runs": its reads, its policy readiness, `pullRequest` handed to `checksStateOf`, and its merging file, built and refused at load until #1253. |
 | 2026-12-05 (#1231, GitLab) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "GitLab, the third adapter, in shadow mode": its reads, readiness without required approvals, and its merging file, built and refused at load until #1250. |

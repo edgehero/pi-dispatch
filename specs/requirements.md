@@ -10823,6 +10823,16 @@ instead of drifting.
   `DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
   `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `INT-SUBSCRIPTION-QUOTA-KEY`.
 
+
+**Extension (#1252): the models a ChatGPT sign-in reaches.** A ChatGPT sign-in reaches only the models of its account's
+Codex catalog, which pi ships as `openai-codex`. A job naming a model that catalog does not list, for a provider bound
+to such a connection, a job whose allowed list holds one (a role's own model joins the allowed list of every job in its
+scope) and a resident naming one are refused before anything starts or is spent, `auth-model-not-offered`, never at
+the first call; a role's candidate it does not offer is passed over for the role's next one, and a random pool draws
+another of its candidates, while a spent subscription or a sign-in to redo still keeps its candidate.
+`pi-dispatch doctor` names each such model and where it is named, the console's previews of a trigger, a resident's
+entry and a role say it, setup suggests models the catalog offers, and the fleet chat's failure for such a refusal
+says so in its own words.
 ## REQ-DISPATCHERS
 
 - **CORRECTED 2026-11-29 (#1136), stale citations**: this entry cited `REQ-JOB-TIMEOUT-30M` as the bound on every job
@@ -11293,6 +11303,15 @@ instead of drifting.
   message leaves the log and the page says why; a viewer is refused. Tests: `admin/test/console-chat-page.test.mjs`, the
   panel goldens (`helpers/chat-goldens.mjs`), the ledgers, and `.github/scripts/console-chat-browser.mjs` in Chrome.
 
+**Extension (#1235): form cards.** The fleet chat may ask a person with a card instead of words:
+`dispatch_ask_choice` (a question and 2 to 8 answers as buttons, several allowed when it says so) and
+`dispatch_ask_roles` (a choice of model for each of 1 to 4 roles, among the models the person holds on the console's
+host, filled by the console, never by the model). Both write nothing. The person's answer is their next message,
+judged by the console against the card its own tool made (kept beside the conversation), never the copy the fleet
+chat streamed back; writing instead also answers it, and a newer card replaces an older one. A
+roles card's answer offers each role's own role edit preview in the person's session, with no fleet chat mark,
+since every value in it is the console's and the person's.
+
 ## REQ-ROADMAPS
 
 - **Status**: **LANDED in part** (2026-12-06, issue #1254). LANDED: the open items and their links on every forge
@@ -11340,6 +11359,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1252, #1235) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW "Extension (#1252)": a model a ChatGPT sign-in's Codex catalog does not list is refused before anything starts, a candidate passed over, and doctor, the previews, setup and the chat say so. **`REQ-FLEET-CHAT` AMENDED**, NEW "Extension (#1235)": the form cards `dispatch_ask_choice` and `dispatch_ask_roles`, which write nothing, answered as the person's next message. |
 | 2026-12-06 (#1254, the Roadmap tab) | **`REQ-ROADMAPS` AMENDED**: Status (the Roadmap tab landed), NEW "Acceptance (the Roadmap tab)": a person's moves, pins, applied proposals and requests and Keep as is, each judged against the roadmap in force; the settings from the console; requests listed on Parked; what a viewer sees. |
 | 2026-12-06 (#1259, sections) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "eight sections": the bar is Home, Parked, Runs, Projects, Automation, Fleet, Spend and Settings with no More menu, every page in one section and lighting it, each section's pages as tabs and a project's own, Projects, a project's Overview and runs, and Automation's All; clause (p)'s navigation rewritten. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a viewer's rows leave out the operator's pages, as the bar did), the actions and their policies. **Code evidence**: admin/src/console/sections.mjs -> SECTIONS; admin/src/console/panels/section-tabs.mjs -> sectionTabs; admin/src/console/panels/projects.mjs -> projectsList, projectWaiting; admin/src/console/panels/automation.mjs -> automationAll. |
 | 2026-12-06 (#1259) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "every page at the address of its section": each screen answers on its section's address (`/automation`, `/projects/<id>/settings`, `/spend`, `/settings`, `/runs/kept`), a trigger's by its row number, a resident's and a starter's by name; every old address answers a GET or HEAD with a 308 before sign-in, its query kept, and a sign-in's `next` naming one returns to the moved page; every link the console draws names a new address. The other clauses' addresses are rewritten to the new ones, their behaviour unchanged. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a redirect names only a console path built from the address table, never the request's text; the moved pages keep their roles), the navigation and its More menu (the second part of #1259). **Code evidence**: admin/src/console/addresses.mjs -> PAGE_PATHS, hrefOf, fillPath, matchPagePath, OLD_ADDRESSES, newAddressOf, BECAUSE_RUN_PATH_SOURCE; admin/src/console/pages.mjs -> PAGES, pageOfPath, returnPathOf; admin/src/console/server.mjs -> pageRoutes, oldAddressRoutes, redirectOldAddress, lookupRoute. |
