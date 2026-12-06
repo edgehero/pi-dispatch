@@ -85,6 +85,45 @@ def shell(active, inner, title, sub="", end="", back="", parked=1, role="operato
 {inner}
 </main>"""
 
+# ---------------- the decided structure (#1257, built by #1259) ----------------
+# NAV is the built console's bar. NAV_NEXT is the one #1257 decided on 6 Dec: proposed and planned cards draw it, and
+# every card moves to it in #1259's pull request, the same one that moves the console's pages.
+NAV_NEXT = [("home", "Home"), ("parked", "Parked"), ("runs", "Runs"), ("folder", "Projects"), ("bolt", "Automation"),
+            ("fleet", "Fleet"), ("spend", "Spend"), ("config", "Settings")]
+PROJECT_TABS = ["Overview", "Roadmap", "Runs", "Council", "Settings"]
+
+def topbar_next(active="Home", parked=1, role="operator"):
+    items = []
+    for icon, name in NAV_NEXT:
+        cur = ' aria-current="page"' if name == active else ""
+        badge = f' <span class="count tone-parked" aria-label="{parked} waiting">{parked}</span>' if name == "Parked" and parked else ""
+        items.append(f'<a href="#"{cur}>{ic(icon)}{name}{badge}</a>')
+    who = ("ops", "Operator") if role == "operator" else ("watcher", "Viewer")
+    return f"""<header class="top">
+  <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
+  <nav class="pillnav" aria-label="Console">{''.join(items)}</nav>
+  <div class="top__end">
+    <button class="roundbtn hide-phone" type="button" aria-label="Search runs">{ic('search')}</button>
+    <button class="roundbtn" type="button" aria-label="Fleet chat">{ic('fleet')}</button>
+    <span class="live" role="status"><span class="dot"></span>Live</span>
+    <button class="roundbtn" type="button" aria-label="Theme: follows the system">{ic('theme')}</button>
+    <span class="who"><span><b>{who[0]}</b><small>{who[1]}</small></span><span class="avatar">{who[0][:2]}</span></span>
+  </div>
+</header>"""
+
+def section_tabs(label, names, cur):
+    return (f'<nav class="tabs section-tabs" aria-label="{label}">'
+            + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{n}</a>' for n in names) + "</nav>")
+
+def shell_next(active, inner, title, sub="", end="", back="", parked=1, role="operator", tabs_html=""):
+    return f"""<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="page">
+{topbar_next(active, parked, role)}
+{titlebar(title, sub, end, back)}
+{tabs_html}
+{inner}
+</main>"""
+
 # ---------------- small parts ----------------
 OUT = {  # outcome: (tone, glyph, word)
     "completed": ("ok", "done", "Completed"), "failed": ("failed", "failed", "Failed"), "refused": ("refused", "refused", "Refused"),

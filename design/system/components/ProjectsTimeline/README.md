@@ -1,4 +1,4 @@
-Every project's roadmap on one timeline (#1254, asked for on 6 Dec): Fleet's Roadmaps tab.
+Every project's roadmap on one timeline (#1254, asked for on 6 Dec): the Timeline tab of Projects (#1257).
 
 **Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is.
 
@@ -8,7 +8,7 @@ Every project's roadmap on one timeline (#1254, asked for on 6 Dec): Fleet's Roa
 - **Blocked**: every item stuck behind a parked or failed one, and for how long.
 - **Path to the billing launch**: the chain across projects to a goal date, and its slack.
 
-**Panels.** `p-fleetmap-tabs`, `p-fleetmap-chart`, `p-fleetmap-parked`, `p-fleetmap-blocked`, `p-fleetmap-path`.
+**Panels.** `p-timeline-chart`, `p-timeline-parked`, `p-timeline-blocked`, `p-timeline-path`.
 
 **The server provides.** Every project's roadmap in force with its forecasts and dependency links, the parked requests and what they hold up, computed from the links.
 

@@ -18,42 +18,15 @@ def readme(name, text_):
     open(f"{ROOT}/{name}/README.md", "w").write(text_.strip() + "\n")
 
 
-NAV2 = [("home", "Home"), ("parked", "Parked"), ("runs", "Runs"), ("folder", "Projects"), ("bolt", "Automation"),
-        ("fleet", "Fleet"), ("spend", "Spend"), ("config", "Settings")]
-
-
-def topbar2(active, parked=3):
-    items = []
-    for icon, name in NAV2:
-        cur = ' aria-current="page"' if name == active else ""
-        badge_ = f' <span class="count tone-parked" aria-label="{parked} waiting">{parked}</span>' if name == "Parked" and parked else ""
-        items.append(f'<a href="#"{cur}>{ic(icon)}{name}{badge_}</a>')
-    return f"""<header class="top">
-  <a class="brandpill" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <nav class="pillnav" aria-label="Console">{''.join(items)}</nav>
-  <div class="top__end">
-    <button class="roundbtn hide-phone" type="button" aria-label="Search runs">{ic('search')}</button>
-    <button class="roundbtn" type="button" aria-label="Fleet chat">{ic('fleet')}</button>
-    <span class="live" role="status"><span class="dot"></span>Live</span>
-    <button class="roundbtn" type="button" aria-label="Theme: follows the system">{ic('theme')}</button>
-    <span class="who"><span><b>ops</b><small>Operator</small></span><span class="avatar">op</span></span>
-  </div>
-</header>"""
+NAV2 = NAV_NEXT
 
 
 def shell2(active, inner, title, sub="", end="", back="", tabs_html=""):
-    return f"""<a class="skip" href="#main">Skip to content</a>
-<main id="main" class="page">
-{topbar2(active)}
-{titlebar(title, sub, end, back)}
-{tabs_html}
-{inner}
-</main>"""
+    return shell_next(active, inner, title, sub, end, back, parked=3, tabs_html=tabs_html)
 
 
 def tabs(label, names, cur):
-    return (f'<nav class="tabs st-tabs" aria-label="{label}">'
-            + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == cur else ""}>{n}</a>' for n in names) + "</nav>")
+    return section_tabs(label, names, cur)
 
 
 # ---------------------------------------------------------------- ConsoleMap
@@ -265,7 +238,7 @@ def automation_page():
 # ---------------------------------------------------------------- style
 CSS = RM_CSS + GT_CSS + """
 .st-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.st-tabs { margin-bottom: var(--space-4); }
+.st-tabs, .section-tabs { margin-bottom: var(--space-4); }
 .st-secs { display: grid; gap: 8px; }
 .st-sec { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
 .st-sec > b { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
@@ -296,13 +269,13 @@ CSS = RM_CSS + GT_CSS + """
 @media (max-width: 1100px) { .st-two, .st-row2 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .st-run { grid-template-columns: auto minmax(0, 1fr); }
-  .st-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .st-tabs, .section-tabs { flex-wrap: nowrap; overflow-x: auto; }
   #p-map-moves .tbl--stack tr, #p-projects-list .tbl--stack tr, #p-auto-all .tbl--stack tr { grid-template-columns: minmax(0, 1fr); }
   #p-map-moves .tbl--stack td[data-l]::before, #p-projects-list .tbl--stack td[data-l]::before, #p-auto-all .tbl--stack td[data-l]::before { display: block; margin-bottom: 2px; }
 }
 """
 
-PROPOSED_NOTE = "**Proposed by #1257.** Nothing here is built; the owner questions on #1257 decide the structure."
+PROPOSED_NOTE = "**Planned:** #1259 builds it. Decided on #1257, 6 Dec."
 
 README = {
 "ConsoleMap": f"""The console today beside the proposed structure (#1257), and every page that moves, with its address.
@@ -331,7 +304,7 @@ README = {
 
 {PROPOSED_NOTE}
 
-**How a person uses it.** **Projects** lists each project with its members, how many items are Now, what is parked and blocked, this week's spend against its allocation, its roadmap and council modes, and its next goal date. **Open** goes to the project. **Across projects** sums what is stuck; **Timeline** is FleetRoadmap's chart, moved here from Fleet.
+**How a person uses it.** **Projects** lists each project with its members, how many items are Now, what is parked and blocked, this week's spend against its allocation, its roadmap and council modes, and its next goal date. **Open** goes to the project. **Across projects** sums what is stuck; **Timeline** is ProjectsTimeline: every roadmap on one Gantt.
 
 **Panels.** `p-projects-list`, `p-projects-stuck`, `p-projects-path`.
 

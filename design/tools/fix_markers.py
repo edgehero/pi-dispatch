@@ -7,19 +7,17 @@ from playwright.sync_api import sync_playwright
 
 from paths import COMPONENTS as ROOT
 GROUPS = {
-    "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneyAnswer", "JourneyFailure", "JourneySetup", "ConsoleMap", "ConsoleNav"],
-    "Overview": ["OverviewScreen", "OverviewAllClear", "OverviewResidents", "OverviewPins", "SetupScreen", "SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "RoadmapElsewhere"],
-    "Runs": ["SandboxesScreen", "SandboxTerminal", "SandboxGatewaySignIn", "SandboxGatewayStates", "SandboxWorkbench", "RunWorkspace", "RunWorkspaceStates", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates", "RunLoaded", "LoadedStates", "SandboxTerminalRun", "SandboxWatch", "RunsScreen", "RunLive", "RunEnded", "RunRefused", "RunParked", "RunRecovered", "RunSandboxed", "RunChatStates", "RunViewer", "ForkRun", "ApprovalRequest", "ParkedRequests", "RequestAnatomy", "RequestElsewhere", "CouncilRun", "RequestTool", "RequestStates", "ZeroTouchScreen", "ZeroTouchViewer", "ParkedAnswerer", "ParkedDraftViewer", "RunMergeGate", "RoadmapUpdate"],
-    "Fleet": ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "FleetViewer", "ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsCompact", "ResidentPage", "ResidentPageStates", "ResidentPageFlow", "FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatEngine", "FleetChatConfirm", "FleetChatStates", "FleetRoadmap"],
-    "Spend": ["ModelsScreen", "ModelPoolChecks", "SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen"],
-    "Triggers": ["TriggersScreen", "TriggerDetail", "TriggerEnvironment", "TriggerEnvironmentChange", "TriggerEditor", "TriggersViewer", "WatchScreen", "WatchBoard", "TriggerMergeGrant", "DispatcherShadow", "DispatcherWorkflow", "AutomationScreen"],
-    "Configuration": ["ConfigScreen", "SecretsScreen", "ConnectionsScreen", "ProjectDetail", "ProjectLoads", "UpdatesScreen", "DevicesScreen", "StarterGallery", "StarterApply", "ProjectCouncil", "RoadmapPage", "RoadmapGantt", "RoadmapSettings", "RoadmapContract", "RoadmapStates", "ProjectsScreen", "ProjectHome"],
-    "Access and audit": ["SignIn", "AccessStates", "AuditScreen", "ErrorPage"],
-    "Phone": ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone",
-              "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "ParkedRequestsPhone", "RoadmapPhone"],
-    "Planned and proposed": ["DispatchersScreen", "DispatcherScreen"],
-    "Components": ["Shell", "Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists",
-                   "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
+    "Start here": ["ConceptMap", "Glossary", "SampleStory", "JourneySetup", "JourneyAnswer", "JourneyFailure", "ConsoleMap", "ConsoleNav"],
+    "Home": ["OverviewScreen", "OverviewAllClear", "OverviewResidents", "OverviewPins", "SetupScreen", "SetupLogin", "SetupChat", "SetupQuestions", "SetupReady", "RoadmapElsewhere", "FleetChat", "FleetChatSidebar", "FleetChatOverlay", "FleetChatConfirm", "FleetChatEngine", "FleetChatStates"],
+    "Parked": ["ApprovalRequest", "ParkedAnswerer", "ParkedDraftViewer", "ParkedRequests", "RequestAnatomy", "RequestElsewhere", "RequestTool", "RequestStates"],
+    "Runs": ["RunsScreen", "RunLive", "RunEnded", "RunRefused", "RunParked", "RunRecovered", "RunSandboxed", "RunChatStates", "RunViewer", "ForkRun", "RunLoaded", "LoadedStates", "RunWorkspace", "RunWorkspaceStates", "RunMergeGate", "CouncilRun", "RoadmapUpdate", "SandboxesScreen", "SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates", "ZeroTouchScreen", "ZeroTouchViewer", "ArtifactPage", "ArtifactButtonPreview", "ArtifactStates"],
+    "Projects": ["ProjectsScreen", "ProjectsTimeline", "ProjectHome", "RoadmapPage", "RoadmapGantt", "RoadmapSettings", "RoadmapContract", "RoadmapStates", "ProjectCouncil", "ProjectDetail", "ProjectLoads"],
+    "Automation": ["AutomationScreen", "TriggersScreen", "TriggerDetail", "TriggerEnvironment", "TriggerEnvironmentChange", "TriggerEditor", "TriggersViewer", "TriggerMergeGrant", "WatchScreen", "WatchBoard", "DispatchersScreen", "DispatcherScreen", "DispatcherShadow", "DispatcherWorkflow", "ResidentsScreen", "ResidentDetail", "ResidentsViewer", "ResidentsCompact", "ResidentPage", "ResidentPageStates", "ResidentPageFlow", "StarterGallery", "StarterApply"],
+    "Fleet": ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "FleetViewer"],
+    "Spend": ["SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "TopologyScreen", "ModelsScreen", "ModelPoolChecks"],
+    "Settings": ["ConfigScreen", "SecretsScreen", "ConnectionsScreen", "UpdatesScreen", "DevicesScreen", "AuditScreen", "SignIn", "AccessStates", "ErrorPage"],
+    "Phone": ["OverviewPhone", "RunsPhone", "ParkedPhone", "SpendPhone", "RunLivePhone", "FleetPhone", "TriggersPhone", "ParkedDraftPhone", "ZeroTouchPhone", "ResidentsPhone", "ParkedRequestsPhone", "RoadmapPhone"],
+    "Components": ["Shell", "Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
 WHERE = {n: g for g, ns in GROUPS.items() for n in ns}
 
@@ -64,13 +62,13 @@ STATUS = {
     **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval. Built instead as Setup's Setting up panel and each starter's page.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},
     **{n: (BUILT, "Built by #1193: nine starters, applied in one Confirm and undone in one, from this release, a folder or a pinned repository.") for n in ["StarterGallery", "StarterApply"]},
     "DispatcherShadow": (BUILT, "Built by #1097. Watch rules in, a fresh decision per admitted event, a journal with proof; shadow mode, nothing started."),
-    "ConsoleMap": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
-    "ConsoleNav": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
-    "ProjectsScreen": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
-    "ProjectHome": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
-    "AutomationScreen": (PROPOSED, "#1257. Every page in one of eight sections; projects and automation get homes of their own."),
+    "ConsoleMap": (PLANNED, "#1259 builds it (#1257, decided 6 Dec): every page in one of eight sections."),
+    "ConsoleNav": (PLANNED, "#1259 builds it (#1257, decided 6 Dec): every page in one of eight sections."),
+    "ProjectsScreen": (PLANNED, "#1259 builds it (#1257, decided 6 Dec): every page in one of eight sections."),
+    "ProjectHome": (PLANNED, "#1259 builds it (#1257, decided 6 Dec): every page in one of eight sections."),
+    "AutomationScreen": (PLANNED, "#1259 builds it (#1257, decided 6 Dec): every page in one of eight sections."),
     "RoadmapGantt": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
-    "FleetRoadmap": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
+    "ProjectsTimeline": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
     "RoadmapPage": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
     "RoadmapUpdate": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
     "RoadmapSettings": (PROPOSED, "#1254. A roadmap per project, kept by an AI flow; pi-dispatch supplies the facts, judges the plan and can drive runs from it."),
@@ -171,3 +169,50 @@ with sync_playwright() as p:
         src.write_text(t.replace(m.group(0), f"<!-- @dsCard {a2} -->", 1))
         print(f"{WHERE[name]:<18} {name:<22} {W}x{H}")
     b.close()
+
+# The README's table of groups is derived, never written by hand (AGENTS.md: a table that restates a derivable source
+# is derived or pinned): one row per group, its question, its built screens and its others with their issue, from
+# GROUPS, STATUS and each card's <title>. It sits between two markers in design/system/README.md.
+SECTIONS = {
+    "Start here": "How does it fit together, and where does each page live?",
+    "Home": "What needs me, what is happening?",
+    "Parked": "What waits for a person?",
+    "Runs": "What ran, what runs?",
+    "Projects": "What does each project work toward?",
+    "Automation": "What starts work on its own?",
+    "Fleet": "Where does work run?",
+    "Spend": "What does it cost?",
+    "Settings": "How is the console set up?",
+    "Phone": "The screens at 390px",
+    "Components": "The parts every screen is built from",
+}
+TABLE_START, TABLE_END = "<!-- groups:start (written by design/tools/fix_markers.py) -->", "<!-- groups:end -->"
+
+def card_title(name):
+    m = re.search(r"<title>(.*?)</title>", (ROOT / name / "preview.html").read_text(), re.S)
+    return (m.group(1).strip() if m else name).replace("|", "/").replace("&#x27;", "\u2019").replace("&#39;", "\u2019").replace("&amp;", "&")
+
+def groups_table():
+    assert set(SECTIONS) == set(GROUPS), f"SECTIONS and GROUPS differ: {set(SECTIONS) ^ set(GROUPS)}"
+    rows = ["| Group | Answers | Built | Planned, proposed or waiting on a decision |", "|---|---|---|---|"]
+    for g, names in GROUPS.items():
+        built, other = [], []
+        for n in names:
+            st, note = STATUS.get(n, (BUILT, ""))
+            if st == BUILT:
+                built.append(card_title(n))
+            else:
+                issue = re.search(r"#\d+", note)
+                other.append(f"{card_title(n)} ({issue.group(0) if issue else WORD[st][2].lower()})")
+        rows.append(f"| {g} | {SECTIONS[g]} | {'; '.join(built) or 'none yet'} | {'; '.join(other) or 'none'} |")
+    return "\n".join(rows)
+
+readme = ROOT.parent / "README.md"
+text = readme.read_text()
+if TABLE_START not in text:
+    m = re.search(r"\| Group \| Screens \|\n(?:\|.*\|\n)+", text)
+    assert m, "design/system/README.md has neither the groups markers nor the old table"
+    text = text[:m.start()] + f"{TABLE_START}\n{TABLE_END}\n" + text[m.end():]
+a, b = text.index(TABLE_START) + len(TABLE_START), text.index(TABLE_END)
+readme.write_text(text[:a] + "\n" + groups_table() + "\n" + text[b:])
+print("design/system/README.md: the groups table is written")
