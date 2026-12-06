@@ -132,7 +132,7 @@ export async function checkConfigBrowser({
     async ({ evaluate }) => {
       ensure(
         await evaluate(
-          `!!document.querySelector('#cf-settings select')&&!!document.querySelector('#cf-triggers a[href^="/config/trigger?"]')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('.config-form button[type=submit]')].every(b=>b.matches(':disabled'))`,
+          `!!document.querySelector('#cf-settings select')&&!!document.querySelector('#cf-triggers a[href^="/automation/triggers/"]')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('.config-form button[type=submit]')].every(b=>b.matches(':disabled'))`,
         ),
         "Configuration facts/navigation do not survive without scripts",
       );

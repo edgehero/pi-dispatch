@@ -58,7 +58,7 @@ test("viewer has no workspace facts; read-only workspace offers selectable comma
   assert.equal(text("shared", { role: "viewer" }), "");
   const readonly = text("shared", { readOnly: true });
   assert.match(readonly, /data-copy/); assert.match(readonly, /pi-dispatch/);
-  assert.doesNotMatch(readonly, /pi-dispatch-open:|sandbox\/gateway\/launch|data-action=|href="\/triggers|Fork it with a message|Prepare from this run<\/a>/);
+  assert.doesNotMatch(readonly, /pi-dispatch-open:|sandbox\/gateway\/launch|data-action=|href="\/automation\/triggers|Fork it with a message|Prepare from this run<\/a>/);
 });
 
 test("a read-only console offers neither Steer nor Prepare; a writable one offers exactly that", () => {
@@ -85,7 +85,7 @@ test("the finding links use the current trigger chooser and the actual retained 
   f.data.run.record.triggerIndex = 42;
   f.data.forkPoints = { ok: true, entries: [{ id: "safe-point", positions: ["at"] }] };
   const markup = String(runWorkspace(f)), actions = String(runActionsPanel(f));
-  assert.match(markup, /href="\/triggers"/); assert.doesNotMatch(markup, /trigger\?index=42/);
+  assert.match(markup, /href="\/automation\/triggers"/); assert.doesNotMatch(markup, /trigger\?index=42/);
   assert.match(markup, /href="#run-fork"/); assert.match(actions, /id="run-fork"/); assert.match(actions, /name="message"/);
   assert.match(text("kept"), /Fork unavailable: no saved session is available for this run/);
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAGES, returnPathOf } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT, RETRY_MS } from "../src/console/script.mjs";
+import { PAGE_PATTERNS } from "../src/console/addresses.mjs";
 import { loginCodePage } from "../src/console/shell.mjs";
 import { runConsoleScript, trapGlobalFetch } from "./helpers/script-dom.mjs";
 
@@ -9,11 +10,11 @@ import { runConsoleScript, trapGlobalFetch } from "./helpers/script-dom.mjs";
 // anyone could have written, so it must never send the browser anywhere but this console's own pages.
 
 test("returnPathOf accepts the console's own pages with a query their parser takes, and nothing else", () => {
-  for (const ok of ["/", "/runs", "/fleet", "/config", "/parked", "/audit", "/insights?range=mtd", "/run?id=repeat:t1:1760000000000"]) assert.equal(returnPathOf(ok), ok, ok);
+  for (const ok of ["/", "/runs", "/fleet", "/settings", "/parked", "/settings/audit", "/spend?range=mtd", "/run?id=repeat:t1:1760000000000"]) assert.equal(returnPathOf(ok), ok, ok);
   const refused = [
     "//evil.example", "//evil.example/runs", "https://evil.example/", "javascript:alert(1)", "/\\evil.example", "\\\\evil.example",
     "/login", "/login/code", "/static/console.js", "/api/whoami", "/healthz", "/nope", "runs", "",
-    "/runs?evil=1", "/run", "/run?id=<x>", "/insights?range=1y", "/fleet?x=1", "/runs#frag", "/runs\n", "/r\u0000uns",
+    "/runs?evil=1", "/run", "/run?id=<x>", "/spend?range=1y", "/fleet?x=1", "/runs#frag", "/runs\n", "/r\u0000uns",
     "/" + "a".repeat(2000), null, 7, {},
   ];
   for (const bad of refused) assert.equal(returnPathOf(bad), null, JSON.stringify(bad));
@@ -56,8 +57,14 @@ test("the script posts the code and next, and lands only where both the server a
   assert.deepEqual(run.posted[0][1].next, "/run?id=gh-1");
   assert.deepEqual(run.replaced, ["/run?id=gh-1"]);
 
+  // Issue #1259: a page whose path carries its subject lands too, with or without a query.
+  for (const to of ["/automation/triggers/3", "/automation/residents/triage?question=" + "a".repeat(64), "/automation/starters/dev-team", "/projects/billing/settings"]) {
+    const r = await signIn(`#${code}&next=${encodeURIComponent(to)}`, { ok: true, next: to });
+    assert.deepEqual(r.replaced, [to], to);
+  }
+
   // Whatever the server answered, a destination off this console's pages is the overview.
-  for (const evil of ["//evil.example", "https://evil.example/", "/\\evil.example", "/login", "/nope", "/runs#x", 7, null]) {
+  for (const evil of ["//evil.example", "https://evil.example/", "/\\evil.example", "/login", "/nope", "/runs#x", "/automation/residents/a/b", "/projects/billing", 7, null]) {
     const r = await signIn(`#${code}&next=/runs`, { ok: true, next: evil });
     assert.deepEqual(r.replaced, ["/"], JSON.stringify(evil));
   }
@@ -81,5 +88,8 @@ test("a link that is refused never navigates, and one that reaches nothing posts
 }));
 
 test("the script's page list is PAGES' paths, so the two checks name the same pages", () => {
-  assert.ok(CONSOLE_SCRIPT.includes(`var PAGE_PATHS = ${JSON.stringify(Object.values(PAGES).map((p) => p.path))};`));
+  // Issue #1259: the fixed paths, and the patterns of the pages whose path carries their subject.
+  assert.ok(CONSOLE_SCRIPT.includes(`var PAGE_PATHS = ${JSON.stringify(Object.values(PAGES).map((p) => p.path).filter((p) => !p.includes("/:")))};`));
+  assert.ok(CONSOLE_SCRIPT.includes(`var PAGE_PATH_RES = ${JSON.stringify(PAGE_PATTERNS.map(([, re]) => re.source))}`));
+  assert.equal(PAGE_PATTERNS.length + Object.values(PAGES).filter((p) => !p.path.includes("/:")).length, Object.keys(PAGES).length);
 });

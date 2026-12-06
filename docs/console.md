@@ -415,7 +415,7 @@ the reason on the sign-in page, also after a restart. Every other rule on this p
   the audit log; a token's box at the limit is not remembered, and the next page says to remove one.
 - **Seeing and undoing it.** The top bar says **remembered** beside your role, and puts a ring round your avatar,
   which is what a phone shows. **Remembered browsers**
-  (`/config/devices`, linked from Configuration) shows this browser, every remembered browser (a viewer sees their own)
+  (`/settings/access`, linked from Configuration) shows this browser, every remembered browser (a viewer sees their own)
   and, for an operator, **Remove** on each and **Sign everyone out**, each with a preview. Sign everyone out ends every
   session, forgets every remembered browser and stops every sign-in link not opened yet, viewer invitations included;
   every token still works, so you sign in again with yours or with `./pi-dispatch console` on the host. A remembered
@@ -723,7 +723,7 @@ it does not prevent one, since whoever can write the file can rewrite every line
 `serve` writes are also copied to the Valkey list `console:audit` (the newest 500), best effort; the file is the
 record.
 
-**The audit page** (`/audit`, operators only, under More) shows the log newest first, 50 rows a page, with Newest and
+**The audit page** (`/settings/audit`, operators only, under More) shows the log newest first, 50 rows a page, with Newest and
 Older to move through it. Above the rows a banner says how far the chain is verified: "Chain verified through row
 1204", or, when an older month was reaped by the retention sweep, from which row (a reaped start and a removed one
 look alike, and the banner says so). When a row is damaged it says "Chain verified through row 6. Line 8 of
@@ -784,7 +784,7 @@ Watch opening and ending rows name the watcher as actor and the browser driver s
 matches either person on these rows. Ordinary audit rows retain their existing fields and meaning. Terminal input,
 output, tokens, proofs and cookies never enter an audit row.
 
-`/audit?seq=<n>` opens the page that holds row n, at the row (`/audit?seq=41#seq-41`), however many rows were written
+`/settings/audit?seq=<n>` opens the page that holds row n, at the row (`/settings/audit?seq=41#seq-41`), however many rows were written
 since: the banner after a write links its row this way. The page finds the row by its number, from where the last check
 counted each month file to start, and reads it there in one go. A page whose rows run past what the last check counted
 (rows written since, or after a damaged one) starts at the last row the check counted, and the newer rows are on the
@@ -832,7 +832,7 @@ Every page has the same bar along the top: the navigation (Overview, Runs, Parke
 round **Search** button, which opens the runs page with its search field ready to type in
 ([Finding runs](#finding-runs)), the live pill on the pages that update themselves ([Live updates](#live-updates)), the
 theme button ([Look and theme](#look-and-theme)), a "Read-only console" chip when `PI_CONSOLE_READ_ONLY=1` is set, who
-is signed in, and Sign out. Spend opens `/insights`, with five linked views. Parked shows how many parked runs are waiting for an answer,
+is signed in, and Sign out. Spend opens `/spend`, with five linked views. Parked shows how many parked runs are waiting for an answer,
 kept current on the pages that update themselves; it shows no number when none is waiting or the count could not be
 read. **More** holds Models first, followed by the audit log for operators. Viewers and agents see Models alone. The first thing the keyboard
 reaches is a "Skip to content" link, which jumps past the bar. A read-only console also says so in a banner under every
@@ -864,6 +864,14 @@ wholly into view, and it closes when you then scroll the navigation (or turn the
 wholly out of view. On a phone the live pill is one small mark whose shape says the state, its word kept for screen
 readers ([Live updates](#live-updates)).
 
+Each page lives at the address of the section it belongs to: what starts work on its own under `/automation`, a
+project's settings under `/projects/<id>`, what it costs under `/spend` and how the console is set up under
+`/settings`. A trigger's address ends in its row number (`/automation/triggers/3` is row 3), and a resident's or a
+starter's in its name. The addresses a page had before (`/config`, `/insights`, `/models`, `/audit`, `/triggers`,
+`/watch`, `/dispatchers`, `/starters`, `/fleet/residents`, `/artifact` and the pages under them) answer with a
+permanent redirect to the page's address now, its query kept, so a bookmark or a link in an issue comment still
+opens the page it pointed at.
+
 | Page | What it shows |
 |---|---|
 | `/` | The overview ([The overview](#the-overview)): a line under the title that says what needs you, then four cards (Needs you: the questions nobody has answered, the failed jobs the queue keeps, the registered hosts whose doctor fails and the residents that need a person, with the day's failed and refused runs under them; In line: how many jobs wait to start and why; Running: the jobs in each host's slots; Spend today), then Residents, one chip per resident where the triggers file declares any, waiting on a person first, then the timeline of what ran and what is in line ([The overview's timeline](#the-overviews-timeline)) across the page, with the caps, waiting jobs by reason ([Waitlists](#waitlists)) and hosts below it. A deployment that has never run a job sees what stands before its first job instead ([First run](#first-run)). `?rows=`, `?zoom=` and `?project=` choose how the timeline is drawn. |
@@ -872,34 +880,34 @@ readers ([Live updates](#live-updates)).
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, by project and by cause ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
-| `/artifact?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
+| `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/parked` | A card for each question a resident asked on its living page (the resident linked to its page, its cue's words, for an operator its words and its answer forms, which start nothing; [questions a resident asks](questions.md#questions-a-resident-asks)), and a card for each run waiting for an answer: who asked (the run, linked to its page), how long it has waited, its project, a link to where the question was asked, its forge and how many times the session was resumed, and where to read the question (on its issue or pull request, or on its run page while the live transcript is kept); the card never shows the question itself. Then how it can be answered: being answered by a run (linked), not known, an answer box, or why it cannot be answered here ([A parked run](#outcomes-and-reasons)). |
 | `/parked/rules` | Operators only: the answer rules, read only, as `triggers.json` declares them ([Answer rules](answer-rules.md)). |
-| `/insights?range=30d` | Spend's five linked views: Spend, Budget split (`/insights/budget-split`), Capacity (`/insights/capacity`), Breakdown (`/insights/breakdown`) and Flows map (`/insights/flows`, also `view=list`). All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
+| `/spend?range=30d` | Spend's five linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`), Breakdown (`/spend/breakdown`) and Flows map (`/spend/flows`, also `view=list`). All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Pulse fleet state and queue switches, active and orphaned jobs, held conditions, failed jobs and bulk actions, all waiting jobs within the bounded read, schedules, hosts, doctor and a short venue comparison. Part paused names which queues still start jobs. The heading says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the host registry was not read whole", or "Every queue that was read is paused: ...", where it said "The fleet is running" or "The fleet is paused". Pause the fleet is offered unless the whole fleet is known paused, Resume the fleet once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the bar still offers an operator both ([The overview](#the-overview)). Differing console and deployment Valkeys are disclosed on page load. |
-| `/fleet/residents` | Residents, a tab of Fleet ([Residents](residents.md#in-the-console)), each fact said once and the rest folded: one summary line (how many residents the triggers file declares and on which hosts, how many run now, today's money settled against the day holds, what residents reserve from the hosts' budgets); Needs a look, the one place a problem is said (a crash loop, a refusal, an exit 2, an egress grant a check found not holding with what the resident reaches meanwhile, an egress proxy no check has read for more than a minute, a worker name two workers carry with "give each host its own `PI_WORKER_NAME`", questions a resident asks on its page, a spent hold of one that runs, each with its one action, in that order); then one card per resident, the two of one exchange drawn as a pair with an arrow: its state, purpose (an operator's alone), its living page's summary line (a viewer its tone and time) or one sentence of its state (a crash loop's "Stopped at <time> after <n> failures in <window>. Resume starts it from its entry." over its stored pause, and with none stored yet that its worker keeps it stopped while it stores one, a refusal with what to fix, a lease another worker holds), Open and Pause, or Resume over a stored pause, Resume's preview opening under the cards; and what each state means, folded. Where it runs elsewhere is read from the lease, never from a status row: a lease another worker name holds, or one whose holder's name two live workers carry ([Residents](residents.md#two-workers-one-name)); where the holder wrote a fresh status, that is its state, with who holds its lease beside it, and only where it has said nothing fresh is the resident drawn as Runs elsewhere. A Valkey that did not answer every read draws each resident it could not read as Not known, and a status its worker wrote more than a minute ago as what it last said. Viewers see no credential name, egress host, reason code, word of a resident's page or action. The facts update live. |
-| `/fleet/resident?name=triage` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when (their words whole within the panel's share, past it cut with a link to `?question=<id>`, which draws that one whole), then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the title bar. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
+| `/automation/residents` | Residents, a tab of Fleet ([Residents](residents.md#in-the-console)), each fact said once and the rest folded: one summary line (how many residents the triggers file declares and on which hosts, how many run now, today's money settled against the day holds, what residents reserve from the hosts' budgets); Needs a look, the one place a problem is said (a crash loop, a refusal, an exit 2, an egress grant a check found not holding with what the resident reaches meanwhile, an egress proxy no check has read for more than a minute, a worker name two workers carry with "give each host its own `PI_WORKER_NAME`", questions a resident asks on its page, a spent hold of one that runs, each with its one action, in that order); then one card per resident, the two of one exchange drawn as a pair with an arrow: its state, purpose (an operator's alone), its living page's summary line (a viewer its tone and time) or one sentence of its state (a crash loop's "Stopped at <time> after <n> failures in <window>. Resume starts it from its entry." over its stored pause, and with none stored yet that its worker keeps it stopped while it stores one, a refusal with what to fix, a lease another worker holds), Open and Pause, or Resume over a stored pause, Resume's preview opening under the cards; and what each state means, folded. Where it runs elsewhere is read from the lease, never from a status row: a lease another worker name holds, or one whose holder's name two live workers carry ([Residents](residents.md#two-workers-one-name)); where the holder wrote a fresh status, that is its state, with who holds its lease beside it, and only where it has said nothing fresh is the resident drawn as Runs elsewhere. A Valkey that did not answer every read draws each resident it could not read as Not known, and a status its worker wrote more than a minute ago as what it last said. Viewers see no credential name, egress host, reason code, word of a resident's page or action. The facts update live. |
+| `/automation/residents/<name>` | One resident, each fact said once: one status line (segment, beat, restarts, today's money, and the sentence its state needs); Its page, its living page first ([residents](residents.md#its-living-page): its state when it is not live, and for an operator its summary with its tone, numbers, questions with their answer forms or who answered what and when (their words whole within the panel's share, past it cut with a link to `?question=<id>`, which draws that one whole), then its tables, lists and text, an item linked only for a repository it reads and a run only where it exists; a viewer its tone, time and questions' fixed words; an agent token its counts); What it gets, one line per kind (image, where it runs and its lease, models with their input rates and keys by name or its forge credential, what it reaches with a grant found not holding or a proxy no check could read, what it reads, its exchange, its pages); Segments (started, lasted, why it ended, settled, the settle rule said once); Pages, the files it keeps in `/pages` ([residents](residents.md#its-pages)); and More, folded: its lifecycle feed copy, its entry as read-only text and its audit rows, on its own host only (a console on another host names that host). An operator's Pause or Resume is in the title bar. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. |
 | `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, orphan cleanup guidance, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/venue?name=podman` | One venue's capabilities, all fourteen isolation declarations and asserters, every published applicable floor, host observations, credential custody and four-venue comparison. Read once, with no runtime probes. |
-| `/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules, Watch and Dispatchers. |
-| `/triggers/check` | Which rule a hypothetical event would start, read only. |
-| `/config/trigger?index=2` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
-| `/config/trigger-add` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
-| `/watch?rule=<rule>` | Watch sources, rules and the retained findings for a rule, read fresh with Reload ([Watch](watch.md)). |
-| `/watch/board?rule=<rule>&finding=<finding>` | A finding's board, its evidence and each decision ([Watch decisions](watch-decisions.md)). |
-| `/dispatchers?id=<id>` | One dispatcher in shadow mode, the first the triggers file declares unless `id` names another: what it reads, how it decides, its day counts and its journal of decisions with their proof; for an operator its events' fields, a shortened response id, and Pause or Resume ([Dispatchers](dispatchers.md)). |
-| `/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: how its steps run and its last workflows; with `wf`, one workflow's steps, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
-| `/config` | The triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
-| `/config/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
-| `/config/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
-| `/config/project?id=<project>` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
-| `/config/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
-| `/config/devices` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
-| `/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
-| `/audit` | The console's audit log, newest first. Operator only, under More in the navigation. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
+| `/automation/triggers` | Every rule as "when this happens, run that", with filters, a week of schedules, spend by rule and tabs for Rules, Watch and Dispatchers. |
+| `/automation/check` | Which rule a hypothetical event would start, read only. |
+| `/automation/triggers/<row>` | One trigger: what starts it, [what its jobs get](#what-a-triggers-jobs-get) on each host, what else it runs, its runs and spend, and for an operator its editors, Fire now (with an optional **Run after** date) and Delete. |
+| `/automation/triggers/new` | Operators only: add a trigger, with the forge words and venue capabilities beside the form. |
+| `/automation/watch?rule=<rule>` | Watch sources, rules and the retained findings for a rule, read fresh with Reload ([Watch](watch.md)). |
+| `/automation/watch/board?rule=<rule>&finding=<finding>` | A finding's board, its evidence and each decision ([Watch decisions](watch-decisions.md)). |
+| `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode, the first the triggers file declares unless `id` names another: what it reads, how it decides, its day counts and its journal of decisions with their proof; for an operator its events' fields, a shortened response id, and Pause or Resume ([Dispatchers](dispatchers.md)). |
+| `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: how its steps run and its last workflows; with `wf`, one workflow's steps, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
+| `/settings` | The triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
+| `/settings/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
+| `/settings/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
+| `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
+| `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
+| `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
+| `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
+| `/settings/audit` | The console's audit log, newest first. Operator only, under More in the navigation. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [fleet chat](fleet-chat.md), operators only, where a fleet chat is declared opened from the top bar's chat button too (which also docks the chat beside every page): your conversations, the one open (its messages, each tool call it made, text it read from outside labelled, and a card for each change waiting for your confirm, which opens the console's own preview), what this conversation did alone and whether its changes wait for you, and the fleet chat's state as a resident. A viewer is refused it. |
-| `/starters` | The [starters](starters.md): the nine this release ships, each with what it does, its day cap and a typical day, its roles and where it works; the ones applied on this computer, with Undo for an operator; and a starter from a folder or a GitHub repository at one commit, an operator's alone. Under Configuration. |
-| `/starters/starter?name=` | One starter: its README, what it sets up (each part, when it runs, its flow, its role and its cap per run, and its desk), its files, and for an operator the form whose preview shows every file the Confirm writes. |
+| `/automation/starters` | The [starters](starters.md): the nine this release ships, each with what it does, its day cap and a typical day, its roles and where it works; the ones applied on this computer, with Undo for an operator; and a starter from a folder or a GitHub repository at one commit, an operator's alone. Under Configuration. |
+| `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its flow, its role and its cap per run, and its desk), its files, and for an operator the form whose preview shows every file the Confirm writes. |
 
 ### Fleet, host and venue detail
 
@@ -1795,7 +1803,7 @@ The console and the `/dispatch` panel use the same words for how a run ended. Th
 completed run with `awaiting-input` is **awaiting input**, a run with `operator-cancel` is **cancelled**, and a durable
 run that was lost and could not be continued (`recovery-cap`, `recovery-checkpoint-absent`,
 `recovery-unsafe-extensions`, recorded as `policy`) is **failed** ([durable-runs.md](durable-runs.md)). The record's
-`backend` is the **Venue**, the spend page is **Spend** (its insights are the page's content, still at `/insights`), and
+`backend` is the **Venue**, the spend page is **Spend** (its insights are the page's content, still at `/spend`), and
 the jobs held on a wait are **Held**. The runs page filters and counts by those words: `outcome=` takes `completed`,
 `refused`, `failed`, `awaiting-input`, `awaiting-approval` and `cancelled`, so `outcome=failed` finds the lost durable runs too and
 `outcome=completed` leaves out the runs awaiting input, and it still takes the record's own `policy`, which lists every
@@ -2095,7 +2103,7 @@ and send nothing ([artifacts](artifacts.md#on-the-console)). A resident's pages 
 
 ### A kept file inside the console
 
-A text file a run kept, and a resident's page, open at `/artifact` (issue #1192): the console's own header and title
+A text file a run kept, and a resident's page, open at `/runs/kept` (issue #1192): the console's own header and title
 around it (the file's name, whose it is, the host that keeps it, its size and when it changed), Back to the run or the
 resident, and **Download** for the bare file. The file itself is drawn in a frame the console never draws into, from
 `/api/artifact/frame`, which takes `/api/artifact`'s own query and serves text alone. A strip above it says what the
@@ -2140,7 +2148,7 @@ reason; an operator's rows also carry its summary, the resident's own words, whi
 carry the counts, times and closed words alone. A row's `page` is null for an entry without `pages`, `{ absent: true }`
 where no page was published and `{ unknown: true }` where Valkey did not answer. A resident's page reads the whole page
 from Valkey with its questions' records, within the page's own time, and draws it first, as Its page; each card on the
-Residents tab draws its summary line (`/fleet/residents` and `/fleet/resident?name=` above).
+Residents tab draws its summary line (`/automation/residents` and `/automation/residents/<name>` above).
 
 **One console for the whole fleet.** The files stay on the host that ran the job, under that host's retention. The
 console reads its own host's store first; for a run another host kept files for, it asks that host over the
@@ -2643,7 +2651,7 @@ read the panel says so rather than guess.
 
 ### Updates
 
-**Updates** (`/config/updates`, linked from Configuration) says which pi and which extensions your jobs run, what is newer, and what you can do about it. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
+**Updates** (`/settings/updates`, linked from Configuration) says which pi and which extensions your jobs run, what is newer, and what you can do about it. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
 
 **The look is off until you turn it on.** Set `PI_UPDATES_LOOK=1` on a worker host, and it looks a minute after it starts and then once a day: the newest pi and the newest version of each staged extension from the npm registry, and this project's public checks on its bump pull request. It runs on the host and never in a job, changes nothing and spends nothing. It does send your staged package names to the registry, so set `PI_UPDATES_REGISTRY` to a private mirror if those names are private, and `PI_UPDATES_PROXY` to send its requests through a proxy with no direct fallback. A read that fails says **unknown**, never that all is well, and a look older than two days says so.
 
@@ -2890,8 +2898,8 @@ or a value you sent.
 |---|---|---|
 | 404 | no page at that address | Go to Runs, Go to Overview |
 | 404 | a run page (`/run?id=`) for an id that this host's run history, the fleet's run mirror, every queue (a stopped host's included, looked for again after you asked), the live transcript and the progress were each read for and found none of (when the console could not read one of those, or it did not answer in time, the run page itself answers 503 and says what it could not read); and a run's short link (`/run/acme/web/12`) that no run in the history or the queue answers, in its own words, or with status 503 when one of them could not be read ([A run's short link](#a-runs-short-link)) | the runs search filled with that id, or with the short link's issue (`acme/web#12`) (only one the search takes, and nowhere else on the page), Go to Runs, Go to Overview, with Runs marked as the page you are on |
-| 404 | Project not found: `/config/project?id=` names no project in the projects file, or there is no projects file; a file that could not be read or does not load stays unavailable | Configuration and Runs, with Configuration current; existing records keep their project id |
-| 404 | Resident not found: `/fleet/resident?name=` names no resident in the triggers file's `residents` block; a file that could not be read or does not load is no "not found" | Go to Residents, Go to Fleet, with Fleet current |
+| 404 | Project not found: `/projects/<id>/settings` names no project in the projects file, or there is no projects file; a file that could not be read or does not load stays unavailable | Configuration and Runs, with Configuration current; existing records keep their project id |
+| 404 | Resident not found: `/automation/residents/<name>` names no resident in the triggers file's `residents` block; a file that could not be read or does not load is no "not found" | Go to Residents, Go to Fleet, with Fleet current |
 | 405 | an address that takes requests from the console's own buttons, not a page | Go to Overview |
 | 400 | a page refused its address (a filter or a cursor it cannot use); the sentence names the parameter and its rule | that page without its query (Runs, for a run page), and Overview |
 | 403 | the audit log, for a viewer | Go to Overview |
@@ -3100,8 +3108,8 @@ describes tested exact package compatibility, not vendor endorsement. No read st
 
 ## Watch and rule boards
 
-When watch rules are configured, Configuration, Triggers links to `/watch`. Select a rule for its findings and
-`/watch/board?rule=<id>` for its board. A finding selection shows public stages and choice probabilities; an expired
+When watch rules are configured, Configuration, Triggers links to `/automation/watch`. Select a rule for its findings and
+`/automation/watch/board?rule=<id>` for its board. A finding selection shows public stages and choice probabilities; an expired
 or failed store read says unavailable. The panel's Watch view reads the same store. Rules and sources are written
 by hand; these pages do not edit trigger authority.
 
@@ -3116,7 +3124,7 @@ See [Watch findings](watch.md) and [Watch decisions and boards](watch-decisions.
 
 ## Dispatchers
 
-Triggers' **Dispatchers** tab opens `/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
+Triggers' **Dispatchers** tab opens `/automation/dispatchers`: one dispatcher in shadow mode, the first the triggers file declares
 unless `?id=` names another, with the others as links above it ([Dispatchers](dispatchers.md)). It shows what the
 dispatcher reads (its watch rules), how it decides (its model, cap and thresholds), today's numbers and day counts
 against its own limits, and its journal of decisions, newest first, each with its proof: *answered* with the provider's
@@ -3404,7 +3412,7 @@ ten are the operator's to write, and a person at the console is the operator whi
 
 ### The rules page and event checker
 
-Triggers (`/triggers`) groups schedules and forge rules. Each row says when it matches, who may start it,
+Triggers (`/automation/triggers`) groups schedules and forge rules. Each row says when it matches, who may start it,
 which flow it runs and what its options add. Kind filters work as ordinary links. A row opens its trigger
 page; an operator can add a trigger. Viewers see the same rule facts, history and checker without write controls.
 The Watch tab opens the existing Watch page. Dispatchers is marked proposed and has no route.
@@ -3427,7 +3435,7 @@ The actor and author permissions are the assumptions you enter, not a live permi
 identity, deduplication, job-image and spend checks still happen when a delivery arrives. Nothing is sent or spent.
 
 The checker is a viewer read, usable on a read-only console. On a phone, **Check an event** opens
-`/triggers/check`. Its JSON POST keeps comment text out of URLs; input is neither saved nor logged, and
+`/automation/check`. Its JSON POST keeps comment text out of URLs; input is neither saved nor logged, and
 results contain no private trigger prompt text. Invalid configuration refuses the whole check. Loading,
 refusal and connection/session errors stay beside the form; a newer input cannot acquire an older answer.
 Without JavaScript the checker explains that it is unavailable, and its controls remain disabled; rules,
@@ -3451,7 +3459,7 @@ The result links the new job and offers cancellation while it has not started.
 
 ## Secrets
 
-Open `/config/secrets` from Configuration. **Names and states only** introduces the profile and bundle tables.
+Open `/settings/secrets` from Configuration. **Names and states only** introduces the profile and bundle tables.
 The worst problem leads: invalid env declarations, a name declared in both sources, empty resolver roots,
 a resolver whose jobs will be refused, then one no live host serves. Refusing rows are tinted and say why.
 Trigger links count rows from 1; a refused cron also names its next fire. A last resolve links its run.
@@ -3488,7 +3496,7 @@ paths, roots, references or values. See [Secrets](secrets.md).
 
 ## Connections
 
-Open `/config/connections` from Configuration. It reads this deployment's sources on demand and changes
+Open `/settings/connections` from Configuration. It reads this deployment's sources on demand and changes
 nothing. A failed source leaves the other sections visible. The overview and `/api/state` do not pay for
 these extra file/lease reads.
 
@@ -3573,7 +3581,7 @@ of names, hosts, receiver counts/times and key presence, with no credentials, re
 
 ## One project
 
-Open a project row's link, `/config/project?id=<id>`. The title gives its name/id, member count and projects
+Open a project row's link, `/projects/<id>/settings`. The title gives its name/id, member count and projects
 filename, with **Open in Runs** filtered to that id. An unknown id in a readable projects file has its own
 not-found page; an unreadable file is an unavailable state.
 

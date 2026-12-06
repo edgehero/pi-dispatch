@@ -691,7 +691,7 @@ test("the timeline shows every role a reason this console has no words for as re
 
 test("Caps: a capsule per window with a cap, the soft hold on the job windows alone, its words the worker's", () => {
   const out = draw(overviewCaps, snapshot());
-  assert.match(out, /<a class="btn btn--sm" href="\/insights">Spend<\/a>/);
+  assert.match(out, /<a class="btn btn--sm" href="\/spend">Spend<\/a>/);
   assert.equal((out.match(/<div class="cap"/g) ?? []).length, 7, "three job windows, tokens, three dollar windows");
   assert.equal((out.match(/class="cap__hold"/g) ?? []).length, 3, "the soft hold on the job windows only (budget.mjs)");
   assert.match(out, /title="Jobs week: 82%">[^]*?tone-attention[^]*?<\/div>/, "past the soft hold: attention; a share below the cap is rounded down");
@@ -811,10 +811,10 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   assert.equal(out.split(esc(FREE_SLOT_TEXT)).length, 2, "said once, under the slot group");
   // Chain: the run it waits for. Edit: its trigger, on the configuration page until a trigger page exists.
   assert.match(out, /Chained after gh-b3d7; starts when its folder is free<\/span><a class="btn btn--sm btn--ghost" href="\/run\?id=gh-b3d7">Chain<\/a>/);
-  assert.match(out, /<a class="btn btn--sm btn--ghost" href="\/config">Edit<\/a>/);
-  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/config/trigger" }, host: { path: "/fleet/host" } };
+  assert.match(out, /<a class="btn btn--sm btn--ghost" href="\/settings">Edit<\/a>/);
+  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" }, host: { path: "/fleet/host" } };
   const later = draw(overviewWaitlists, snapshot(), { pages });
-  assert.match(later, /href="\/config\/trigger\?index=2">Edit</);
+  assert.match(later, /href="\/automation\/triggers\/3">Edit</);
   assert.match(later, /<a class="btn btn--sm btn--ghost" href="\/fleet\/host\?name=build3">Open build3<\/a>/, "the host's page by its name, once it exists");
   // Held: how long, and an operator reads the profiles' last answers.
   assert.match(out, /Held until <time datetime="2026-10-09T07:00:00\.000Z">2026-10-09 07:00 UTC<\/time>\. Held 2h 14m; last answers: <span class="code">ci-green<\/span> not yet/);
@@ -831,9 +831,9 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   const sched = `repeat:nightly-tidy:${at(15, 30)}`;
   const schedId = `<span class="code" title="${sched}">nightly-tidy, <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time> run</span>`;
   assert.match(out, /<span class="code">gh-ff06<\/span><span class="wl__t">Due since <time datetime="2026-10-08T15:36:08\.000Z">2026-10-08 15:36 UTC<\/time>; no worker has taken it<\/span><form class="act" data-action="cancel-queued"/);
-  assert.ok(out.includes(`${schedId}<span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time>; no worker has taken it</span><a class="btn btn--sm btn--ghost" href="/config">Edit</a></li>`));
+  assert.ok(out.includes(`${schedId}<span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z">2026-10-08 15:30 UTC</time>; no worker has taken it</span><a class="btn btn--sm btn--ghost" href="/settings">Edit</a></li>`));
   assert.ok(!out.includes(`value="${sched}"`), "no Cancel for a scheduler's next run");
-  assert.ok(later.includes(schedId) && later.includes('href="/config/trigger?index=0">Edit<'), "its trigger by index, once the page exists");
+  assert.ok(later.includes(schedId) && later.includes('href="/automation/triggers/1">Edit<'), "its trigger by index, once the page exists");
   assert.match(out, /<div class="qrow"><span class="card__sub">Queues<\/span><span class="qp"><b class="code">pi-jobs<\/b>1 waiting, 8 delayed<\/span>/);
   assert.match(out, /<span class="qp"><b class="code">@mini2<\/b>paused, 1 held by the pause<\/span>/);
   assert.match(out, /Scheduled: <span class="code">nightly-tidy<\/span> <time/);
@@ -915,15 +915,15 @@ test("Waitlists: each action only where its rule holds: the held slot's link, Ch
   // A scheduler's run is edited through its cron trigger alone: a label trigger of the same id is not its scheduler.
   const sched = row({ jobId: `repeat:nightly-tidy:${NOW - M}`, bucket: "due", schedulerNext: true, dueAt: NOW - M });
   assert.ok(!list([sched], { triggers: { triggers: [{ type: "label", id: "nightly-tidy", index: 5 }] } }).includes(">Edit<"));
-  assert.ok(list([sched]).includes('href="/config">Edit<'));
+  assert.ok(list([sched]).includes('href="/settings">Edit<'));
   // And by its own id: beside another cron trigger, a scheduler no trigger is named for gets no Edit; the one named for
   // it, its own index.
   const other = row({ jobId: `repeat:hourly-sync:${NOW - M}`, bucket: "due", schedulerNext: true, dueAt: NOW - M });
   assert.ok(!list([other]).includes(">Edit<"), "nightly-tidy's trigger is not hourly-sync's");
-  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/config/trigger" } };
+  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" } };
   const both = { triggers: { triggers: [...snapshot().triggers.triggers, { type: "cron", id: "hourly-sync", index: 3 }] } };
-  assert.ok(list([other], both, { pages }).includes('href="/config/trigger?index=3">Edit<'));
-  assert.ok(list([sched], both, { pages }).includes('href="/config/trigger?index=0">Edit<'));
+  assert.ok(list([other], both, { pages }).includes('href="/automation/triggers/4">Edit<'));
+  assert.ok(list([sched], both, { pages }).includes('href="/automation/triggers/1">Edit<'));
 });
 
 test("Waitlists on a read-only console: an operator reads every row and its sentence, and gets no action, link or form", () => {
@@ -1182,11 +1182,11 @@ test("first run: the progress, each step's tile, word and sentence, and an opera
   assert.match(out, /<p class="su-alt">Or run it yourself in a terminal:<\/p>/);
   for (const argv of [FIRST_RUN_COMMANDS.token, FIRST_RUN_COMMANDS.service, FIRST_RUN_COMMANDS.worker, FIRST_RUN_COMMANDS.up, FIRST_RUN_COMMANDS.doctor]) assert.ok(out.includes(`<span>${argv[1]}</span>`), argv.join(" "));
   assert.ok(out.includes("<span>&#39;&lt;receiver URL&gt;&#39;</span>") || out.includes("<span>'&lt;receiver URL&gt;'</span>"), "the webhook URL is a quoted placeholder");
-  assert.match(out, /<div class="su-act"><a class="btn btn--primary" href="\/config"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"><\/use><\/svg>Add a trigger<\/a><a class="btn btn--ghost" href="https:\/\/github\.com\/edgehero\/pi-dispatch\/blob\/main\/docs\/triggers\.md" rel="noreferrer noopener" target="_blank">What triggers can do<\/a><\/div>/);
+  assert.match(out, /<div class="su-act"><a class="btn btn--primary" href="\/settings"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"><\/use><\/svg>Add a trigger<\/a><a class="btn btn--ghost" href="https:\/\/github\.com\/edgehero\/pi-dispatch\/blob\/main\/docs\/triggers\.md" rel="noreferrer noopener" target="_blank">What triggers can do<\/a><\/div>/);
   assert.equal((out.match(/btn--primary/g) ?? []).length, 1, "one primary");
   assert.ok(!out.includes("redis://") && !out.includes("6379"), "the queue step names no address");
   // The trigger editor, once PAGES has it, is where Add goes.
-  assert.match(draw(overviewSetup, fresh(), { pages: { ...OVERVIEW_LINKS, "trigger-add": { path: "/config/trigger-add" } } }), /href="\/config\/trigger-add">/);
+  assert.match(draw(overviewSetup, fresh(), { pages: { ...OVERVIEW_LINKS, "trigger-add": { path: "/automation/triggers/new" } } }), /href="\/automation\/triggers\/new">/);
 });
 
 test("first run for a viewer: the same steps and states, without a command or the Add button; read-only keeps the commands", () => {

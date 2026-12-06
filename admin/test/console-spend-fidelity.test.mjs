@@ -7,7 +7,7 @@ import { spendTabs, spendControls, capacityHosts, capacityKey, capacityCoverage,
 // Read the rendered controls, rather than accepting a panel heading as evidence
 // that the design's navigation and scoping controls exist.
 test("all five Spend tabs are real links with exactly one current destination", () => {
-  const paths = ["/insights", "/insights/budget-split", "/insights/capacity", "/insights/breakdown", "/insights/flows"];
+  const paths = ["/spend", "/spend/budget-split", "/spend/capacity", "/spend/breakdown", "/spend/flows"];
   const pages = ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "insights-flows"];
   for (let i = 0; i < pages.length; i++) {
     const text = String(spendTabs({ page: pages[i], query: { range: "7d", project: "web" } }));
@@ -21,9 +21,9 @@ test("all five Spend tabs are real links with exactly one current destination", 
 test("Spend controls render actual range and project links, while Capacity and split keep their own scope", () => {
   const view = (page) => ({ page, query: { range: "7d", project: "web" }, data: { insights: { projects: [{ id: "web", name: "Web" }, { id: "ops", name: "Operations" }] } } });
   const spend = String(spendControls(view("insights")));
-  for (const range of ["7d", "30d", "mtd"]) assert.match(spend, new RegExp(`href="/insights\\?range=${range}&amp;project=web"`));
-  assert.match(spend, /href="\/insights\?range=7d&amp;project=ops"/);
-  assert.match(spend, /href="\/insights\?range=7d">All projects/);
+  for (const range of ["7d", "30d", "mtd"]) assert.match(spend, new RegExp(`href="/spend\\?range=${range}&amp;project=web"`));
+  assert.match(spend, /href="\/spend\?range=7d&amp;project=ops"/);
+  assert.match(spend, /href="\/spend\?range=7d">All projects/);
   const capacity = String(spendControls(view("insights-capacity")));
   assert.match(capacity, /range=24h/);
   assert.doesNotMatch(capacity, /project=|aria-label="Projects"/);

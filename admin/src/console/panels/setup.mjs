@@ -8,6 +8,7 @@ import { firstRunCommandHint } from "../../doctor-view.mjs";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 import { setupProviderKeys } from "./provider-keys.mjs";
 import { heldModelsView } from "../../held-models.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 export const SETUP_DESCRIPTION = "Finish supported steps here. The terminal way remains available for every step.";
 export const SETUP_GITHUB_NOTICE = "GitHub App creation and forge credentials stay in the terminal. Choose a webhook URL, or --no-webhook when using the poller.";
@@ -36,17 +37,17 @@ function terminal(view, step) {
 }
 function recipes(view) {
   if (view.role !== "operator" || view.readOnly) return html`<p class="su-small">An operator can add a first trigger in the trigger editor.</p>`;
-  return html`<div class="su-rec">${Object.entries(TRIGGER_RECIPES).map(([id, recipe]) => html`<a class="su-r" href="${`/config/trigger-add?recipe=${id}`}">${ui.tile("idle", { icon: recipe.icon, sm: true })}<b>${recipe.title}</b><span>${recipe.description}</span></a>`)}</div><p class="su-small"><a class="link" href="/config/trigger-add">Start from scratch</a> in the trigger editor. Preview the exact added lines before saving.</p>`;
+  return html`<div class="su-rec">${Object.entries(TRIGGER_RECIPES).map(([id, recipe]) => html`<a class="su-r" href="${hrefOf("trigger-add", { recipe: id })}">${ui.tile("idle", { icon: recipe.icon, sm: true })}<b>${recipe.title}</b><span>${recipe.description}</span></a>`)}</div><p class="su-small"><a class="link" href="${hrefOf("trigger-add")}">Start from scratch</a> in the trigger editor. Preview the exact added lines before saving.</p>`;
 }
 function serviceActions(view, state, service) {
   return html`<div class="su-act">${["install", "start", "stop", "restart"].map(verb => action(view, state, `setup-${service}-${verb}`, verb === "install" ? `Preview installing and starting the ${service}` : `Preview ${verb === "start" ? "starting" : verb === "stop" ? "stopping" : "restarting"} the ${service}`))}</div>`;
 }
 function stepBody(view, state, step) {
   if (step.id === "worker") return html`<p class="su-small">${SETUP_START_NOTICE}</p>${step.state === "starting" ? action(view, state, "setup-worker-stop", "Preview stopping the worker") : serviceActions(view, state, "worker")}`;
-  if (step.id === "egress") return html`<p class="su-small">${state.facts.allowlistCount === null ? view.data?.snapshot ? "The allowlist count is not published." : "The allowlist count is not known." : `${state.facts.allowlistCount} hosts in this deployment's allowlist.`} OpenShell uses gateway policy. Unsafe or shared proxy changes require the terminal.</p><div class="su-act">${action(view, state, "setup-egress-start", "Preview starting the egress proxy")}<a class="btn btn--ghost" href="/config/connections#p-egress">Review the allowlist</a></div>`;
-  if (step.id === "provider") return html`<p class="su-small">${SETUP_PROVIDER_NOTICE}</p>${setupProviderKeys(view)}<a class="link" href="/config/connections#p-subscription-auth">Review subscription authentication</a>`;
+  if (step.id === "egress") return html`<p class="su-small">${state.facts.allowlistCount === null ? view.data?.snapshot ? "The allowlist count is not published." : "The allowlist count is not known." : `${state.facts.allowlistCount} hosts in this deployment's allowlist.`} OpenShell uses gateway policy. Unsafe or shared proxy changes require the terminal.</p><div class="su-act">${action(view, state, "setup-egress-start", "Preview starting the egress proxy")}<a class="btn btn--ghost" href="${hrefOf("connections")}#p-egress">Review the allowlist</a></div>`;
+  if (step.id === "provider") return html`<p class="su-small">${SETUP_PROVIDER_NOTICE}</p>${setupProviderKeys(view)}<a class="link" href="${hrefOf("connections")}#p-subscription-auth">Review subscription authentication</a>`;
   if (step.id === "trigger") return recipes(view);
-  if (step.id === "forge") return html`<p class="su-small">${SETUP_GITHUB_NOTICE}</p><a class="link" href="/config/connections">Review Connections</a>${view.role === "operator" ? html`<details class="su-term"><summary>Receiver service</summary>${serviceActions(view, state, "receiver")}${ui.cmd(["pi-dispatch", "service", "install", "--receiver"])}</details>` : null}`;
+  if (step.id === "forge") return html`<p class="su-small">${SETUP_GITHUB_NOTICE}</p><a class="link" href="${hrefOf("connections")}">Review Connections</a>${view.role === "operator" ? html`<details class="su-term"><summary>Receiver service</summary>${serviceActions(view, state, "receiver")}${ui.cmd(["pi-dispatch", "service", "install", "--receiver"])}</details>` : null}`;
   return null;
 }
 function stepHtml(view, state, step, index) {
@@ -69,7 +70,7 @@ export function setupReady(view) {
   return ui.card({ title: "Ready", sub: `${state.ready} of ${state.total}`, body: html`<ul class="su-done">${state.steps.filter(step => step.state === "ready").map(step => html`<li>${ui.tile("ok", { icon: "done", sm: true })}<b>${step.title}</b><span>${parts(step.sentence)}</span>${step.id === "worker" && view.role === "operator" && !view.readOnly && state.facts.actions.some(name => name.startsWith("setup-worker-")) ? html`<details class="su-term"><summary>Manage this service</summary>${serviceActions(view, state, step.id)}</details>` : null}</li>`)}</ul>${allowed(view, state, "setup-viewer-add") ? html`<details class="su-term"><summary class="btn">${ui.icon("plus", { size: "sm" })}Add a viewer</summary><p class="su-small">A one-use link, good for 60 seconds, grants a viewer session. The other person needs a route or their own tunnel to this console.</p><div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Preview adding a viewer", fields: field("name", "Viewer name", { required: true, max: 32 }) })}</div></details>` : null}` });
 }
 export function setupStart(view) {
-  return ui.card({ title: "The one command", body: html`<p class="muted su-p">Use the durable installation from the Quickstart, then bootstrap the console on the deployment host.</p>${view.role === "operator" ? html`${ui.cmd(SETUP_BOOTSTRAP_COMMAND)}<p class="muted su-p su-p2">If that file is not there:</p>${ui.cmd(SETUP_BOOTSTRAP_INSTALLED)}<p class="muted su-p su-p2">Or from pi, which opens this page for you:</p>${ui.cmd(["/dispatch", "setup"])}` : html`<p class="muted su-p">An operator runs the host bootstrap. You can watch its progress here.</p>`}<p class="su-small"><a class="link" href="/config/connections#p-provider-keys">Manage provider API keys</a>, also after setup is ready.</p><p class="su-small"><a class="link" href="/">Open the Overview</a></p>` });
+  return ui.card({ title: "The one command", body: html`<p class="muted su-p">Use the durable installation from the Quickstart, then bootstrap the console on the deployment host.</p>${view.role === "operator" ? html`${ui.cmd(SETUP_BOOTSTRAP_COMMAND)}<p class="muted su-p su-p2">If that file is not there:</p>${ui.cmd(SETUP_BOOTSTRAP_INSTALLED)}<p class="muted su-p su-p2">Or from pi, which opens this page for you:</p>${ui.cmd(["/dispatch", "setup"])}` : html`<p class="muted su-p">An operator runs the host bootstrap. You can watch its progress here.</p>`}<p class="su-small"><a class="link" href="${hrefOf("connections")}#p-provider-keys">Manage provider API keys</a>, also after setup is ready.</p><p class="su-small"><a class="link" href="/">Open the Overview</a></p>` });
 }
 /** Issue #1193: the way in, by phase: a model, the fleet chat, a starter, ready. */
 export const SETUP_PHASES = Object.freeze(["login", "chat", "starter", "ready"]);
@@ -104,13 +105,13 @@ export function setupWay(view) {
   const at = SETUP_PHASES.indexOf(phase);
   const track = html`<ol class="sw-steps">${labels.map((label, i) => html`<li class="${i < at ? "sw-done" : i === at ? "sw-now" : "sw-next"}"${i === at ? html` aria-current="step"` : null}>${label}</li>`)}</ol>`;
   let body;
-  if (phase === "login") body = html`<p>${SETUP_WAY_WORDS.login}</p><p><a class="link" href="/config/connections">Sign in with ChatGPT or Claude</a></p>`;
+  if (phase === "login") body = html`<p>${SETUP_WAY_WORDS.login}</p><p><a class="link" href="${hrefOf("connections")}">Sign in with ChatGPT or Claude</a></p>`;
   else if (phase === "chat" && !canAct(view)) body = html`<p>${SETUP_WAY_WORDS.chat}</p><p class="note">This console takes no changes; switch the fleet chat on from a console that does.</p>`;
   else if (phase === "chat") {
     const models = heldModelsView({ inventory: d.setup.providerKeys }).roles.cheap ?? [];
     const options = models.length > 0 ? models.map((m) => html`<option value="${m}">${m}</option>`) : html`<option value="">No model to suggest: add a key first</option>`;
-    body = html`<p>${SETUP_WAY_WORDS.chat}</p><form class="act sw-form" data-action="fleet-chat-declare" autocomplete="off"><fieldset data-config-controls disabled><div class="field"><label for="sw-model">The fleet chat's model</label><select class="select" id="sw-model" name="models" data-type="list" aria-describedby="sw-model-hint">${options}</select><p class="field__hint" id="sw-model-hint">A model you hold; a cheap one answers well. It holds at most $2 a day.</p></div>${ui.btn({ label: "Switch on the fleet chat", type: "submit", kind: "primary" })}</fieldset><p class="field__err" data-form-error hidden role="alert"></p></form><p><a class="link" href="/starters">Set up without the chat: choose a starter</a></p>`;
-  } else if (phase === "starter") body = html`<p>${SETUP_WAY_WORDS.starter}</p><p><a class="link" href="/chat">Open the fleet chat</a> · <a class="link" href="/starters">Choose a starter</a></p>`;
+    body = html`<p>${SETUP_WAY_WORDS.chat}</p><form class="act sw-form" data-action="fleet-chat-declare" autocomplete="off"><fieldset data-config-controls disabled><div class="field"><label for="sw-model">The fleet chat's model</label><select class="select" id="sw-model" name="models" data-type="list" aria-describedby="sw-model-hint">${options}</select><p class="field__hint" id="sw-model-hint">A model you hold; a cheap one answers well. It holds at most $2 a day.</p></div>${ui.btn({ label: "Switch on the fleet chat", type: "submit", kind: "primary" })}</fieldset><p class="field__err" data-form-error hidden role="alert"></p></form><p><a class="link" href="${hrefOf("starters")}">Set up without the chat: choose a starter</a></p>`;
+  } else if (phase === "starter") body = html`<p>${SETUP_WAY_WORDS.starter}</p><p><a class="link" href="/chat">Open the fleet chat</a> · <a class="link" href="${hrefOf("starters")}">Choose a starter</a></p>`;
   else {
     const applied = (d.starters?.applied ?? []).filter((a) => a.state === "applied");
     const label = (n) => (d.starters?.builtins ?? []).find((b) => b.name === n)?.label ?? n;

@@ -57,14 +57,14 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
             if(e.classList.contains('wk-k--next')){const stroke=style.boxShadow.match(/rgba?\\([^)]*\\)/);if(!stroke||color(stroke[0])!==token(e,'running')||!style.boxShadow.includes('inset'))problems.push('future legend outline');}
           }
         }
-        if(${JSON.stringify(role)}==='viewer'&&(document.querySelector('a[href="/config/trigger-add"]')||document.querySelector('form[data-action]')))problems.push('viewer write controls');
+        if(${JSON.stringify(role)}==='viewer'&&(document.querySelector('a[href="/automation/triggers/new"]')||document.querySelector('form[data-action]')))problems.push('viewer write controls');
         return problems;
       })()`);
       ensure(!paint.length, `Trigger layout/style/role failures: ${paint.join('; ')}`);
     },{width,theme});
   const readOnlyDoc=docs.find(d=>d.file.endsWith("triggers-readonly.operator.html"));
   if(readOnlyDoc) await run("readonly-remains-checkable","triggers","operator",async({evaluate})=>{
-    ensure(await evaluate(`(()=>{const form=document.querySelector('form[data-trigger-check]');return form&&!form.querySelector('[data-trigger-check-fields]').disabled&&!document.querySelector('a[href="/config/trigger-add"]')&&!document.querySelector('form[data-action]')&&document.body.textContent.includes('Changes are off');})()`),"Read-only deployment hides writes and keeps hypothetical checking available");
+    ensure(await evaluate(`(()=>{const form=document.querySelector('form[data-trigger-check]');return form&&!form.querySelector('[data-trigger-check-fields]').disabled&&!document.querySelector('a[href="/automation/triggers/new"]')&&!document.querySelector('form[data-action]')&&document.body.textContent.includes('Changes are off');})()`),"Read-only deployment hides writes and keeps hypothetical checking available");
   },{docOverride:readOnlyDoc,width:800,theme:"dark"});
   await run("no-js-check-disabled","trigger-check","viewer",async({evaluate})=>{
     ensure(await evaluate(`(()=>{const f=document.querySelector('form[data-trigger-check]');return f&&f.querySelector('[data-trigger-check-fields]').disabled&&!f.getAttribute('action')&&!!document.querySelector('noscript');})()`),"Without JavaScript a hypothetical description could navigate into URL history");

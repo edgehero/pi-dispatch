@@ -1,0 +1,223 @@
+/**
+ * Every console page's address, in one table (issue #1259): the path each page answers on, the pages whose path holds
+ * one of their parameters, and every address a page answered on before the console moved into its sections, with the
+ * page it moved to.
+ *
+ * A LEAF, imported by `pages.mjs` (whose `PAGES` takes its paths from here), by the kit's `pageHref`, by the server's
+ * routes and redirects, by the panels, and by the read models and words outside the console that build a link. One
+ * table, so a page cannot move while a link to its old address stays drawn: `console-addresses.test.mjs` reads every
+ * golden for an `href` this table does not answer.
+ *
+ * PATH PARAMETERS. Four pages carry their subject in the path: a trigger (`/automation/triggers/3`), a resident and a
+ * starter (`/automation/residents/triage`), a project (`/projects/billing/settings`). The path names the parameter the
+ * page's query already takes (`:index`, `:name`, `:id`), so `parsePageQuery`, the live stream's `data-query` and every
+ * panel see the same query as before; only the address changes. A trigger's segment is the row number a person sees, its
+ * index plus one (the Triggers page numbers its rows from 1, and a link reading "Trigger 3" opens `/automation/triggers/3`).
+ *
+ * OLD ADDRESSES answer for good with a 308 to the page they moved to, the query kept (`newAddressOf`), so a bookmark, a
+ * link in an issue comment, a canary report written before the move and a sign-in link's `next` keep working.
+ */
+
+/** Each page's path, by its `PAGES` key. A `:key` segment is the page's own query parameter, written into the path. */
+export const PAGE_PATHS = Object.freeze({
+  setup: "/setup",
+  overview: "/",
+  runs: "/runs",
+  sandboxes: "/runs/sandboxes",
+  "zero-touch": "/runs/zero-touch",
+  run: "/run",
+  artifact: "/runs/kept",
+  parked: "/parked",
+  "answer-rules": "/parked/rules",
+  insights: "/spend",
+  "insights-budget-split": "/spend/budget-split",
+  "insights-capacity": "/spend/capacity",
+  "insights-breakdown": "/spend/breakdown",
+  "insights-flows": "/spend/flows",
+  models: "/spend/models",
+  fleet: "/fleet",
+  host: "/fleet/host",
+  venue: "/fleet/venue",
+  triggers: "/automation/triggers",
+  trigger: "/automation/triggers/:index",
+  "trigger-add": "/automation/triggers/new",
+  "trigger-check": "/automation/check",
+  watch: "/automation/watch",
+  "watch-board": "/automation/watch/board",
+  dispatchers: "/automation/dispatchers",
+  residents: "/automation/residents",
+  resident: "/automation/residents/:name",
+  starters: "/automation/starters",
+  starter: "/automation/starters/:name",
+  project: "/projects/:id/settings",
+  config: "/settings",
+  secrets: "/settings/secrets",
+  connections: "/settings/connections",
+  devices: "/settings/access",
+  audit: "/settings/audit",
+  updates: "/settings/updates",
+  chat: "/chat",
+});
+
+/**
+ * The pages a run's policy refusal links to with `?becauseRun=<run>` (issue #1012's fix-up): the settings a refused
+ * touch can be fixed in. The page script tags every link to one of them on a page drawn for a run, so their paths are
+ * written into it (`BECAUSE_RUN_PATH_SOURCE`) rather than a prefix: since issue #1259 they live under Settings,
+ * Automation and Projects.
+ */
+export const BECAUSE_RUN_PAGES = Object.freeze(["config", "trigger", "trigger-add", "secrets", "connections", "updates", "project"]);
+
+/** What a page's path parameter shows beyond its value: a trigger's row number is its index plus one. */
+const PATH_OFFSETS = Object.freeze({ trigger: 1 });
+
+/** A trigger's row number in a path: a whole number from 1, at most the index rule's bound (999999) plus one. */
+const ROW_RE = /^[1-9]\d{0,6}$/;
+
+/** The parameter a path template carries, or null: `{ key, before, after }` around its one `:key` segment. */
+function templateOf(path) {
+  const m = /^(.*\/):([a-z]+)(\/.*)?$/.exec(path);
+  return m === null ? null : { before: m[1], key: m[2], after: m[3] ?? "" };
+}
+
+/** The path segment for a page's parameter value, or null for a value the path cannot carry. */
+function segmentOf(name, value) {
+  if (value === null || value === undefined || value === "") return null;
+  const offset = PATH_OFFSETS[name] ?? 0;
+  if (offset !== 0) {
+    const text = String(value);
+    // The index rule's own form (`parsePageQuery`): no sign, no leading zero, at most six digits.
+    if (!/^(?:0|[1-9]\d{0,5})$/.test(text)) return null;
+    return String(Number(text) + offset);
+  }
+  return encodeURIComponent(String(value));
+}
+
+/** A path segment back to the page's parameter value, or null for a segment that is not one. */
+function valueOf(name, segment) {
+  let text;
+  try {
+    text = decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+  if (text === "") return null;
+  const offset = PATH_OFFSETS[name] ?? 0;
+  if (offset !== 0) return ROW_RE.test(text) && Number(text) <= 1000000 ? String(Number(text) - offset) : null;
+  return text;
+}
+
+/** The parameter key a page's path carries (`index`, `name`, `id`), or null for a page whose path is fixed. */
+export function pathParamOf(name) {
+  const path = Object.hasOwn(PAGE_PATHS, name) ? PAGE_PATHS[name] : null;
+  return path === null ? null : templateOf(path)?.key ?? null;
+}
+
+/**
+ * A page's address with its query, from a path template: `template` is the page's path (`PAGES[name].path`, which is
+ * `PAGE_PATHS[name]`), `query` an object (a value list repeated, null and "" left out) or a `URLSearchParams`. A path
+ * parameter is taken out of the query and written into the path; null when the page's path needs one the query lacks.
+ */
+export function fillPath(name, template, query = null) {
+  if (typeof template !== "string") return null;
+  const q = new URLSearchParams();
+  if (query instanceof URLSearchParams) {
+    for (const [k, v] of query) q.append(k, v);
+  } else if (query !== null && typeof query === "object") {
+    for (const [k, v] of Object.entries(query)) for (const one of Array.isArray(v) ? v : [v]) if (one !== null && one !== undefined && one !== "") q.append(k, String(one));
+  }
+  let path = template;
+  const t = templateOf(template);
+  if (t !== null) {
+    const values = q.getAll(t.key);
+    const segment = values.length === 1 ? segmentOf(name, values[0]) : null;
+    if (segment === null) return null;
+    q.delete(t.key);
+    path = `${t.before}${segment}${t.after}`;
+  }
+  const s = q.toString();
+  return s === "" ? path : `${path}?${s}`;
+}
+
+/** Page `name`'s address with `query`, or null for no such page (or a path parameter the query does not give). */
+export function hrefOf(name, query = null) {
+  return typeof name === "string" && Object.hasOwn(PAGE_PATHS, name) ? fillPath(name, PAGE_PATHS[name], query) : null;
+}
+
+/** The patterns of the pages whose path carries a parameter, built once: `[name, regex, key]`. */
+const PATTERNS = Object.freeze(Object.entries(PAGE_PATHS).flatMap(([name, path]) => {
+  const t = templateOf(path);
+  if (t === null) return [];
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [Object.freeze([name, new RegExp(`^${esc(t.before)}([^/]+)${esc(t.after)}$`), t.key])];
+}));
+
+/**
+ * The page a path names, for a path no page answers on exactly: `{ name, key, value }` (the path parameter as the
+ * page's query takes it, not yet judged by `parsePageQuery`), or null. A fixed path wins over a pattern
+ * (`/automation/triggers/new` is Add a trigger, never a trigger's row), so the caller looks fixed paths up first.
+ */
+export function matchPagePath(pathname) {
+  if (typeof pathname !== "string") return null;
+  for (const [name, re, key] of PATTERNS) {
+    const m = re.exec(pathname);
+    if (m === null) continue;
+    const value = valueOf(name, m[1]);
+    return value === null ? { name, key, value: null } : { name, key, value };
+  }
+  return null;
+}
+
+/** Each page's pattern, for the route table: `[name, regex]`. */
+export const PAGE_PATTERNS = Object.freeze(PATTERNS.map(([name, re]) => Object.freeze([name, re])));
+
+/**
+ * Every address a page answered on before issue #1259, with the page it moved to. Each answers a GET or HEAD with a
+ * 308 to that page's address, its query kept (a page that carries its subject in the path takes it out of the query).
+ */
+export const OLD_ADDRESSES = Object.freeze({
+  "/models": "models",
+  "/artifact": "artifact",
+  "/insights": "insights",
+  "/insights/budget-split": "insights-budget-split",
+  "/insights/capacity": "insights-capacity",
+  "/insights/breakdown": "insights-breakdown",
+  "/insights/flows": "insights-flows",
+  "/fleet/residents": "residents",
+  "/fleet/resident": "resident",
+  "/triggers": "triggers",
+  "/triggers/check": "trigger-check",
+  "/config/trigger": "trigger",
+  "/config/trigger-add": "trigger-add",
+  "/watch": "watch",
+  "/watch/board": "watch-board",
+  "/dispatchers": "dispatchers",
+  "/starters": "starters",
+  "/starters/starter": "starter",
+  "/config/project": "project",
+  "/config": "config",
+  "/config/secrets": "secrets",
+  "/config/connections": "connections",
+  "/config/updates": "updates",
+  "/config/devices": "devices",
+  "/audit": "audit",
+});
+
+/**
+ * The address an old one moved to, its query kept, or null when the old address carried no valid subject for a page
+ * whose path needs one (`/config/trigger` with no `index`, or two). `/insights` with a what-if and a flow goes
+ * straight to Breakdown, where `/insights` already sent it, so a saved estimate is one redirect, not two.
+ */
+export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
+  if (typeof pathname !== "string" || !Object.hasOwn(OLD_ADDRESSES, pathname)) return null;
+  const params = new URLSearchParams(searchParams);
+  let name = OLD_ADDRESSES[pathname];
+  if (name === "insights" && params.get("whatif") && params.get("flow")) name = "insights-breakdown";
+  return hrefOf(name, params);
+}
+
+/** A regular expression source matching the path of every page in `BECAUSE_RUN_PAGES`, a path parameter as one segment. */
+export const BECAUSE_RUN_PATH_SOURCE = `^(?:${BECAUSE_RUN_PAGES.map((name) => {
+  const t = templateOf(PAGE_PATHS[name]);
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return t === null ? esc(PAGE_PATHS[name]) : `${esc(t.before)}[^/]+${esc(t.after)}`;
+}).join("|")})$`;

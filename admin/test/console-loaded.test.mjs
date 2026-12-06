@@ -251,13 +251,13 @@ test("the list cell and the banner say the note in the attention tone; every oth
   assert.match(noFlow, /banner tone-attention/);
   assert.ok(noFlow.includes("Completed, without its flow: finished in"));
   assert.ok(noFlow.includes("Read what it did before you trust it."));
-  assert.ok(noFlow.includes("/config/trigger?index=2"));
+  assert.ok(noFlow.includes("/automation/triggers/3"));
   const failed = banner(await pageOf(S.extensionFailed()));
   assert.ok(failed.includes("Completed, with a failed extension: finished in"));
   assert.ok(failed.includes("https://github.com/acme/api"), "where it is fixed");
   const viewer = banner(await pageOf(S.noFlow(), "viewer"));
   assert.ok(viewer.includes("Completed, without its flow: finished in"), "a viewer reads the same word");
-  assert.ok(!viewer.includes("/config/trigger?index=2"), "with no button");
+  assert.ok(!viewer.includes("/automation/triggers/3"), "with no button");
   assert.match(banner(await pageOf(S.everything())), /banner tone-ok/);
   assert.equal(outcomeBanner(S.everything()), null);
 });
@@ -343,9 +343,9 @@ test("a scheduled run's flow not found opens the list its trigger is on, from th
   const record = { ...S.noFlow(), jobId: "repeat:nightly-report:1791000000000", kind: "local", target: "local:site", triggerIndex: null, triggerType: null };
   const page = await pageOf(record);
   const panel = page.slice(page.indexOf('id="p-loaded" data-panel'), page.indexOf("</section>", page.indexOf('id="p-loaded" data-panel')));
-  assert.ok(panel.includes('href="/triggers?kind=schedule"') && panel.includes("Find nightly-report in Triggers"));
+  assert.ok(panel.includes('href="/automation/triggers?kind=schedule"') && panel.includes("Find nightly-report in Triggers"));
   const banner = page.slice(page.indexOf('id="p-outcome" data-panel'), page.indexOf('id="p-workspace" data-panel'));
-  assert.ok(banner.includes('href="/triggers?kind=schedule"'));
+  assert.ok(banner.includes('href="/automation/triggers?kind=schedule"'));
   assert.equal(parsePageQuery("triggers", "kind=schedule").refusal, undefined, "the query the link holds is one the page takes");
 });
 
@@ -355,16 +355,16 @@ test("every way a line offers is a button: a flow not found has two, failures in
   const noFlow = await pageOf(S.noFlow());
   const href = `https://github.com/acme/api/commit/${BASE_SHA}`;
   for (const part of [panel(noFlow), banner(noFlow)]) {
-    assert.ok(part.includes("/config/trigger?index=2"), "the trigger");
+    assert.ok(part.includes("/automation/triggers/3"), "the trigger");
     assert.ok(part.includes(`href="${href}"`), "and the commit it could read");
   }
   const twoTiers = await pageOf(S.twoTiers());
   for (const part of [panel(twoTiers), banner(twoTiers)]) {
-    assert.ok(part.includes("/config/updates"), "the package's");
+    assert.ok(part.includes("/settings/updates"), "the package's");
     assert.ok(part.includes(`href="${href}"`), "and the repository's");
   }
   const viewer = await pageOf(S.twoTiers(), "viewer");
-  assert.ok(!panel(viewer).includes("/config/updates") && !banner(viewer).includes("/config/updates"), "a viewer has none");
+  assert.ok(!panel(viewer).includes("/settings/updates") && !banner(viewer).includes("/settings/updates"), "a viewer has none");
 });
 
 test("each loaded card's design status holds at Built: a status is a claim about this repository", () => {

@@ -148,7 +148,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
         stage = `${slice} ${role} ${theme} ${width}`;
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await navigate("/config/connections");
+        await navigate("/settings/connections");
         const evidence = await check(width, theme); paints.push({ stage, ...evidence });
         if ([390, 800, 1440].includes(width)) {
           await capture(`${slice}-${role}-${theme}-${width}`);
@@ -188,14 +188,14 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       stage = `${slice} read-only operator ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate("/config/connections"); paints.push({ stage, ...await check(width, theme) });
+      await navigate("/settings/connections"); paints.push({ stage, ...await check(width, theme) });
       assert.equal(await evaluate("document.querySelectorAll('form[data-action]').length"), 0);
       await capture(`${slice}-readonly-operator-${theme}-${width}`);
     }
     if (slice === "endpoints" || slice === "all") {
       stage = "endpoint table keyboard scrolling";
       await tab.send("Emulation.setDeviceMetricsOverride", { width: 800, height: 1000, deviceScaleFactor: 1, mobile: false });
-      await navigate("/config/connections");
+      await navigate("/settings/connections");
       assert.equal(await evaluate("(()=>{const e=document.querySelector('.cn-endpoint-scroll');return e.scrollWidth>e.clientWidth;})()"), true);
       await evaluate("document.querySelector('.cn-endpoint-scroll').focus()");
       await press("ArrowRight", "ArrowRight", 39);
@@ -206,7 +206,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
     }
     stage = "native disclosure keyboard";
-    await navigate("/config/connections");
+    await navigate("/settings/connections");
     const summary = slice === "receiver" ? '#p-forges details>summary' : '#p-env details>summary';
     await evaluate(`document.querySelector(${JSON.stringify(summary)}).focus()`);
     await press("Enter", "Enter", 13);
@@ -230,37 +230,37 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     const hostLink = slice === "receiver" ? '#p-forges a[href="/fleet/host?name=mini1"]' : slice === "hooks" ? '#p-notify a[href="/fleet/host?name=build3"]' : '#p-endpoints a[href="/fleet/host?name=mini1"]';
     if (slice !== "baseline") {
       await evaluate(`document.querySelector(${JSON.stringify(hostLink)}).focus()`); await press("Enter", "Enter", 13);
-      await until("location.pathname==='/fleet/host'"); await navigate("/config/connections");
+      await until("location.pathname==='/fleet/host'"); await navigate("/settings/connections");
     }
     if (["hooks", "endpoints", "all"].includes(slice)) {
       stage = "keyboard run navigation";
       await evaluate("document.querySelector('#p-notify a[href=\"/run?id=gh-timeout-775\"]').focus()"); await press("Enter", "Enter", 13);
-      await until("location.pathname==='/run'&&location.search==='?id=gh-timeout-775'"); await navigate("/config/connections");
+      await until("location.pathname==='/run'&&location.search==='?id=gh-timeout-775'"); await navigate("/settings/connections");
     }
     stage = "theme keyboard interaction";
     await evaluate("document.querySelector('[data-theme-toggle]').focus()"); await press("Enter", "Enter", 13);
-    await until("document.documentElement.dataset.theme==='light'"); await navigate("/config/connections");
+    await until("document.documentElement.dataset.theme==='light'"); await navigate("/settings/connections");
     await check(1440, "light");
     if (slice === "receiver" || slice === "all") {
       stage = "actual delivery and reload";
       await fixture.addRefusal(); unauthorized = 3;
-      await navigate("/config/connections"); await check(1440, "light");
+      await navigate("/settings/connections"); await check(1440, "light");
     }
     stage = "no JavaScript facts and disclosure";
     scriptsDisabled = true;
     await tab.send("Emulation.setScriptExecutionDisabled", { value: true });
-    await navigate("/config/connections"); await check(1440, "light");
+    await navigate("/settings/connections"); await check(1440, "light");
     assert.equal(await evaluate("document.querySelector('[data-theme-toggle]').hidden"), true);
     await evaluate(`document.querySelector(${JSON.stringify(summary)}).focus()`); await press("Enter", "Enter", 13);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary)}).parentElement.open`), true);
     await capture(`${slice}-readonly-operator-no-script-light-1440`);
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false });
     scriptsDisabled = false;
-    stage = "CSP negative control"; await navigate("/config/connections");
+    stage = "CSP negative control"; await navigate("/settings/connections");
     await evaluate("window.__inlineRan=false;const script=document.createElement('script');script.textContent='window.__inlineRan=true';document.head.appendChild(script)");
     await until("window.__connectionsCsp.some(value=>value.startsWith('script-src')&&value.endsWith(':inline'))");
     assert.equal(await evaluate("window.__inlineRan"), false);
-    stage = "shared styling negative control"; await navigate("/config/connections");
+    stage = "shared styling negative control"; await navigate("/settings/connections");
     await evaluate("document.querySelector('link[href=\"/static/console.css\"]').disabled=true");
     assert.ok(connectionsEvidenceProblems(await evaluate(EVIDENCE), { slice, width: 1440, theme: "light", receiverPort: fixture.receiverPort, unauthorized }).length > 0);
     if (!["all", "baseline"].includes(slice)) {
@@ -282,7 +282,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
         await fixture.publishHosts();
         await assertRetainedHosts();
       }
-      await navigate("/config/connections"); await check(1440, "light", true);
+      await navigate("/settings/connections"); await check(1440, "light", true);
       await capture(`${slice}-not-reported-light-1440`);
     }
     if (slice === "receiver" || slice === "all") {
@@ -296,7 +296,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       for (const [role, theme, width] of [["viewer", "light", 390], ["operator", "dark", 1440]]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await login(role); await navigate("/config/connections");
+        await login(role); await navigate("/settings/connections");
         const table = 'table[aria-label="mini1 gitlab delivery outcomes"]';
         await evaluate(`document.querySelector(${JSON.stringify(table)}).closest('details').querySelector('summary').focus()`);
         await press("Enter", "Enter", 13);
@@ -348,7 +348,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
           stage = `maximum receiver ${role} ${theme} ${width}`;
           await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
           await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-          await navigate("/config/connections");
+          await navigate("/settings/connections");
           maxPaints.push(await inspectIdentity(role, theme, width));
           if ([320, 390, 800, 1440].includes(width)) await capture(`receiver-max-name-${role}-${theme}-${width}`, "#p-forges");
         }
@@ -356,7 +356,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       stage = "receiver identity wrapping negative control";
       await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 1000, deviceScaleFactor: 1, mobile: true });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
-      await login("operator"); await navigate("/config/connections");
+      await login("operator"); await navigate("/settings/connections");
       const beforeNegative = await inspectIdentity("operator", "light", 390);
       const rule = await evaluate("(()=>{const sheet=document.querySelector('link[href=\"/static/console.css\"]').sheet,index=[...sheet.cssRules].findIndex(rule=>rule.selectorText==='.cn-receivers a');if(index<0)throw Error('receiver identity rule absent');const text=sheet.cssRules[index].cssText;sheet.deleteRule(index);return{index,text};})()");
       await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
@@ -375,7 +375,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
         stage = `unreadable maximum receiver ${role} ${theme} ${width}`;
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: true });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        await login(role); await navigate("/config/connections");
+        await login(role); await navigate("/settings/connections");
         assert.match(await evaluate("document.querySelector('.cn-receivers').innerText"), /receiver observation unreadable/);
         unreadablePaints.push(await inspectIdentity(role, theme, width));
         await capture(`receiver-max-name-unreadable-${role}-${theme}-${width}`, "#p-forges");

@@ -107,6 +107,7 @@ import { parseRunFilter } from "../run-filter.mjs";
 import { getForkPoints } from "./fork-api.mjs";
 import { getArtifact, getArtifactFrame } from "./artifact-api.mjs";
 import * as realPages from "./pages.mjs";
+import { OLD_ADDRESSES, PAGE_PATTERNS, hrefOf, newAddressOf, pathParamOf } from "./addresses.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
 import { loginCodePage, loginPage } from "./shell.mjs";
 import { themeOf } from "./theme.mjs";
@@ -293,10 +294,27 @@ function restartNoticeOf(deps) {
   }
 }
 
-function redirect(res, location, headers = {}) {
+function redirect(res, location, headers = {}, status = 303) {
   if (res.headersSent) return;
-  res.writeHead(303, { ...headers, location, "content-length": "0" });
+  res.writeHead(status, { ...headers, location, "content-length": "0" });
   res.end();
+}
+
+/**
+ * An address a page answered on before issue #1259 (`addresses.mjs` `OLD_ADDRESSES`): a 308 to the page it moved to,
+ * its query kept, for good. Before sign-in (`auth: "none"`): the answer names only where the page lives now, and the
+ * new address then asks for a sign-in with itself as `next`, so a signed-out bookmark still lands where it pointed. An
+ * old address with no valid subject for a page whose path carries one (`/config/trigger` with no `index`) is that
+ * page's 400, as it was before the move.
+ */
+function redirectOldAddress(ctx) {
+  const to = newAddressOf(ctx.pathname, ctx.searchParams);
+  if (to === null) {
+    const page = OLD_ADDRESSES[ctx.pathname];
+    const sentence = page === "trigger" ? "index must be a triggers-file index" : `the ${page} page needs ?${pathParamOf(page)}=`;
+    return sendFailure({ ...ctx, peek: true }, 400, sentence, { page: { kind: "bad-query", sentence, page } });
+  }
+  return redirect(ctx.res, to, {}, 308);
 }
 
 // ---- handlers ----
@@ -906,11 +924,21 @@ function pageQueryOr400(ctx, name, searchParams) {
  */
 function pageHandler(name) {
   return async (ctx) => {
-    const parsed = pageQueryOr400(ctx, name, ctx.searchParams);
+    // Issue #1259: a page whose path carries its subject hands it to the parser as the query key it always took.
+    let searchParams = ctx.searchParams;
+    if (ctx.route.pattern) {
+      const page = realPages.pageOfPath(ctx.pathname, ctx.searchParams);
+      if (page === null || page.refusal) {
+        const refusal = page?.refusal ?? "there is no such page on this console";
+        return sendFailure(ctx, 400, refusal, { page: { kind: "bad-query", sentence: refusal, page: name } });
+      }
+      searchParams = page.searchParams;
+    }
+    const parsed = pageQueryOr400(ctx, name, searchParams);
     if (!parsed) return;
     // Saved flow estimates must keep answering after Spend and Breakdown became separate pages.
     if (name === "insights" && parsed.query.whatif && parsed.query.flow) {
-      return redirect(ctx.res, `/insights/breakdown?${ctx.searchParams.toString()}`);
+      return redirect(ctx.res, hrefOf("insights-breakdown", ctx.searchParams));
     }
     const { pages, pageDeps, config } = ctx.deps;
     const data = await pages.loadPageData(name, parsed.query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
@@ -1135,7 +1163,14 @@ async function getRunPath(ctx) {
 
 /** One GET route per screen, from the pages' own table, so a screen cannot exist without its auth. */
 function pageRoutes(PAGES) {
-  return Object.entries(PAGES).map(([name, spec]) => ({ method: "GET", path: spec.path, auth: spec.auth, write: false, page: name, handler: pageHandler(name) }));
+  // Issue #1259: a page whose path carries its subject is matched by its pattern (`lookupRoute`), after every fixed path.
+  const patterns = new Map(PAGE_PATTERNS);
+  return Object.entries(PAGES).map(([name, spec]) => ({ method: "GET", path: spec.path, ...(patterns.has(name) && { pattern: patterns.get(name) }), auth: spec.auth, write: false, page: name, handler: pageHandler(name) }));
+}
+
+/** Issue #1259: one GET route per address a page answered on before the console moved into its sections. */
+function oldAddressRoutes() {
+  return Object.keys(OLD_ADDRESSES).map((path) => ({ method: "GET", path, auth: "none", write: false, oldAddress: true, handler: redirectOldAddress }));
 }
 
 /**
@@ -1195,6 +1230,7 @@ export const ROUTES = Object.freeze([
   ...["launch", "authorize", "return", "select"].map((mode) => ({ method: "GET", path: `/sandbox/gateway/${mode}`, auth: "none", write: false, handler: (ctx) => sendHtml(ctx.res, 200, gatewayLanding({ mode, theme: themeOf(ctx.req.headers.cookie), gesture: ctx.req.headers["sec-fetch-site"] !== "same-origin" })) })),
   ...["launch", "context", "authorize"].map((method) => ({ method: "POST", path: `/api/sandbox-gateway/${method}`, auth: "operator", write: true, handler: (ctx) => { ctx.gatewayTheme = themeOf(ctx.req.headers.cookie); return gatewayApi(ctx, method); } })),
   ...pageRoutes(realPages.PAGES),
+  ...oldAddressRoutes(),
   // Issue #882: a run's short link, the one route matched by its prefix (`lookupRoute`), never an exact path: the
   // repository and the number are the path itself. `/run` with `?id=` stays the run page's own exact route.
   { method: "GET", path: RUN_PATH_PREFIX, prefix: true, auth: "viewer", write: false, handler: getRunPath },
@@ -1230,7 +1266,7 @@ export const ROUTES = Object.freeze([
   // Issue #920: one file a forge job kept, to a person (an agent token is refused in the handler), under its own
   // sandboxed policy (artifact-api.mjs). Under /api, clear of the /run/ short-link prefix.
   { method: "GET", path: "/api/artifact", auth: "viewer", write: false, handler: getArtifact },
-  // Issue #1192: the same file for the console's own frame (the `/artifact` page, an Overview pin), the one answer the
+  // Issue #1192: the same file for the console's own frame (the `/runs/kept` page, an Overview pin), the one answer the
   // console lets its pages frame, with a page's scripts sealed where PI_ARTIFACTS_SCRIPTS=1.
   { method: "GET", path: "/api/artifact/frame", auth: "viewer", write: false, handler: getArtifactFrame },
   // `noHead`: a HEAD would take a stream slot and hold it with no body ever sent, so it is 405 before anything runs.
@@ -1252,8 +1288,10 @@ export const ROUTES = Object.freeze([
  */
 export function lookupRoute(method, pathname) {
   const want = method === "HEAD" ? "GET" : method;
-  const exact = ROUTES.filter((r) => r.path === pathname && r.prefix !== true);
-  const onPath = exact.length > 0 || typeof pathname !== "string" ? exact : ROUTES.filter((r) => r.prefix === true && pathname.startsWith(r.path));
+  const exact = ROUTES.filter((r) => r.path === pathname && r.prefix !== true && r.pattern === undefined);
+  // Issue #1259: then the pages whose path carries their subject, then the prefix routes.
+  const patterned = exact.length > 0 || typeof pathname !== "string" ? exact : ROUTES.filter((r) => r.pattern !== undefined && r.pattern.test(pathname));
+  const onPath = patterned.length > 0 || typeof pathname !== "string" ? patterned : ROUTES.filter((r) => r.prefix === true && pathname.startsWith(r.path));
   if (onPath.length === 0) return null;
   const route = onPath.find((r) => r.method === want && !(method === "HEAD" && r.noHead));
   return route ? { route } : { allow: [...new Set(onPath.flatMap((r) => (r.method === "GET" ? (r.noHead ? ["GET"] : ["GET", "HEAD"]) : [r.method])))] };

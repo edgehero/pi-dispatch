@@ -155,7 +155,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      for (const [name, path] of [["answerer-run-draft", `/run?id=${encodeURIComponent(fixture.sourceRunId)}`], ["answerer-helper-run", `/run?id=${encodeURIComponent(fixture.model.rows[0].draftRunId === "gh-a07c" ? "answer-draft-browser-0" : fixture.model.rows[0].draftRunId)}`], ["answerer-rules", "/parked/rules"], ["agent-writes-overview", "/"], ["agent-writes-audit", "/audit?role=agent&action=write-applied"]]) {
+      for (const [name, path] of [["answerer-run-draft", `/run?id=${encodeURIComponent(fixture.sourceRunId)}`], ["answerer-helper-run", `/run?id=${encodeURIComponent(fixture.model.rows[0].draftRunId === "gh-a07c" ? "answer-draft-browser-0" : fixture.model.rows[0].draftRunId)}`], ["answerer-rules", "/parked/rules"], ["agent-writes-overview", "/"], ["agent-writes-audit", "/settings/audit?role=agent&action=write-applied"]]) {
         await navigate(path);
         if (name === "answerer-helper-run") {
           assert.ok(await evaluate(`document.body.textContent.includes(${JSON.stringify(fixture.model.privateDraft.question)})&&document.body.textContent.includes(${JSON.stringify(fixture.model.privateDraft.draft)})`));

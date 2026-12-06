@@ -23,6 +23,7 @@ import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
 import { listed } from "../../words.mjs";
 import { noChangeText, canAct, changesOffered, hostsUnread, shownPath } from "./common.mjs";
 import { fixButton, stateLine, wordsHtml } from "./loaded-parts.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 const detail = (v) => v.data?.triggerDetail ?? {};
 const fileTrigger = (v) => v.data?.triggerGets?.trigger ?? detail(v).trigger ?? null;
@@ -146,7 +147,7 @@ ${e.items.map((entry) => {
 ${item({ name: "The repository’s own", subText: W.repositoryExtensions })}
 </div>${e.none ? html`<p class="te-note">${e.noneWord}</p>` : null}${e.more > 0 ? html`<p class="te-note">And ${e.more} more past what the hosts publish.</p>` : null}
 ${form && !e.packagesOn && e.items.some((entry) => entry.moot) ? html`<p class="te-note">${ui.icon("info", { size: "sm" })}<span>${W.extensionsMoot}</span></p>` : null}
-<p class="te-note">${ui.icon("info", { size: "sm" })}<span>${form ? html`${W.extensionSwitch} ` : null}${W.newExtension} <a class="link" href="/config/updates">Open Updates</a></span></p>`;
+<p class="te-note">${ui.icon("info", { size: "sm" })}<span>${form ? html`${W.extensionSwitch} ` : null}${W.newExtension} <a class="link" href="${hrefOf("updates")}">Open Updates</a></span></p>`;
 }
 
 function mcpBody(gets, form) {
@@ -154,7 +155,7 @@ function mcpBody(gets, form) {
   const box = (entry) => (form ? html`<input type="checkbox"${entry.on ? html` checked` : null} data-gets-list="mcp" data-gets-value="${entry.name}" data-gets-on="${entry.name} on" data-gets-off="${entry.name} off">` : null);
   if (m.none) return html`<p class="te-note">${m.noneWord}</p>`;
   const onWord = (entry) => (form ? entry.name : `${entry.name}: ${entry.on ? "on" : "off"}`);
-  return html`<div class="te-items">${m.items.map((entry) => item({ name: onWord(entry), subText: entry.sub, tag: entry.tag, lacks: entry.lacks, control: box(entry), mark: form }))}</div><p class="te-note">${ui.icon("info", { size: "sm" })}<span>${W.serverRefused} <a class="link" href="/config/connections">Open Connections</a></span></p>`;
+  return html`<div class="te-items">${m.items.map((entry) => item({ name: onWord(entry), subText: entry.sub, tag: entry.tag, lacks: entry.lacks, control: box(entry), mark: form }))}</div><p class="te-note">${ui.icon("info", { size: "sm" })}<span>${W.serverRefused} <a class="link" href="${hrefOf("connections")}">Open Connections</a></span></p>`;
 }
 
 function toolsBody(gets, form) {
@@ -175,7 +176,7 @@ function imageBody(gets, watch = false) {
   const secrets = `${s.count > 0 ? `${s.count} named on this trigger` : "none named on this trigger"}${s.profile !== null ? `; profile ${s.profile}` : ""}`;
   // A watch job carries no `trigger`, so the worker passes over its project's bundle as it does a manual job's (`processor.mjs`, `bundleManual`), whatever the rule says of one.
   const bundle = watch ? "" : s.optedOut ? "; it opts out of its project’s bundle" : "; a job also gets its project’s bundle, if it has one";
-  return html`<p class="te-read">${wordsHtml(gets.image.words)}</p><p class="te-read">Secrets: ${secrets}${bundle}. <a class="link" href="/config/secrets">Open Secrets</a></p><p class="te-note">${ui.icon("info", { size: "sm" })}<span>${W.elsewhere}</span></p>`;
+  return html`<p class="te-read">${wordsHtml(gets.image.words)}</p><p class="te-read">Secrets: ${secrets}${bundle}. <a class="link" href="${hrefOf("secrets")}">Open Secrets</a></p><p class="te-note">${ui.icon("info", { size: "sm" })}<span>${W.elsewhere}</span></p>`;
 }
 
 /**

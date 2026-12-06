@@ -2,14 +2,14 @@
  * Pins on the console (issue #1192, the OverviewPins card, and the ArtifactStates card's "Where Pin sits"): Overview's
  * Pinned row, and the Pin or Pinned beside a kept file wherever it is listed.
  *
- * A PIN IS DRAWN FROM WHERE IT POINTS, never from a copy: a page or text in the same sealed frame as `/artifact`, 150
+ * A PIN IS DRAWN FROM WHERE IT POINTS, never from a copy: a page or text in the same sealed frame as `/runs/kept`, 150
  * pixels high, its scripts running as the console's host allows; an image drawn small; anything else a download. The
  * browser fetches each from the host that keeps it, so a file the host no longer keeps says so inside its frame, and
  * nothing of a file is read to draw the row. The row's markup holds no relative time, so the live stream (which sends a
  * panel only when its digest changes) never redraws a frame that has not changed.
  *
  * Each frame carries its address in `data-src`, loaded by the console's script once its message listener is attached,
- * as on the `/artifact` page.
+ * as on the `/runs/kept` page.
  *
  * Every role sees the row. Only an operator who may act sees Unpin and Pin. An agent's page reads each pin's name and
  * where it points, never the file, so its row draws no frame and no image.

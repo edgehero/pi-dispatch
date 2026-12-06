@@ -192,7 +192,7 @@ test("/setup with no snapshot: the worker, egress, provider and forge steps are 
   assert.ok(!read.includes("not known") && /of 8 ready/.test(read));
 });
 
-test("/triggers with no snapshot: the file's rules, and next fire, owning host and stalls not known", async () => {
+test("/automation/triggers with no snapshot: the file's rules, and next fire, owning host and stalls not known", async () => {
   const words = wordsOf(await TRIGGER_LIST_DRAW["triggers-no-snapshot.operator"]());
   assert.ok(words.includes(SCHEDULERS_UNREAD_TEXT));
   assert.match(words, /2 rules/);
@@ -223,7 +223,7 @@ test("the trigger list marks what only Valkey says of a schedule as unread, and 
   assert.ok(triggerListOf({ snapshot: null, now: NOW }).problems.includes("The triggers file could not be read; rule facts are unknown."));
 });
 
-test("/config with no snapshot: counts and read-only cards from the files, no number above a card that could not be read", async () => {
+test("/settings with no snapshot: counts and read-only cards from the files, no number above a card that could not be read", async () => {
   const page = await CONFIGURATION_DRAW["config-no-snapshot.operator"]();
   const words = wordsOf(page);
   assert.match(words, /Settings 2 Triggers 2 Pause windows 1 Scoped limits 1 Projects 1 Files 2 Unset 0 MCP servers 0 /);
@@ -330,7 +330,7 @@ test("a host operation under way on a step that could not be read says its own w
  * absent (a file that does not exist, a host with no history kept) says so, and is never "could not be read".
  */
 
-test("/config over a read snapshot: the tab of a file that cannot be read or does not load draws no count, and a file that is not there counts none", async () => {
+test("/settings over a read snapshot: the tab of a file that cannot be read or does not load draws no count, and a file that is not there counts none", async () => {
   const nav = async (over) => {
     const snapshot = { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), ...over };
     const page = String((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot }, theme: null })).html);
@@ -384,7 +384,7 @@ test("/setup over a read snapshot: an unreadable triggers file makes the trigger
   assert.ok(!none.includes("not known") && !none.includes("Not known"), "the control: a file that was read and holds none");
 });
 
-test("/triggers with neither a snapshot nor file views: the schedulers are unread, not unpublished", async () => {
+test("/automation/triggers with neither a snapshot nor file views: the schedulers are unread, not unpublished", async () => {
   const down = async () => { throw new Error("Valkey does not answer"); };
   let got;
   const data = await loadPageData("triggers", { kind: "all" }, { now: () => NOW, fleet: { snapshot: down }, triggerList: (snapshot) => { got = snapshot; return triggerListOf({ snapshot, now: NOW }); } });

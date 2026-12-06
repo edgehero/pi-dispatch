@@ -850,7 +850,7 @@ export function residentPagesOf(read, host = null) {
  *     by name, then those that left, most recent first), `readAt`, `dropped` and `host`;
  *   - `none` (nothing kept yet), `unreadable`, `unknown` (not asked yet on a live tick), and `elsewhere` with `why`
  *     (`not-running`, `no-answer`, `busy`, `earlier`) and `host`.
- * `href` opens the file: text inside the console (`/artifact`, issue #1192), an HTML page in its sealed frame, anything else
+ * `href` opens the file: text inside the console (`/runs/kept`, issue #1192), an HTML page in its sealed frame, anything else
  * through `/api/artifact`; each names the host only where another host keeps it. The names are kept
  * file names (`ARTIFACT_NAME_RE`), so a viewer sees them as an operator does, as for a run's artifacts.
  */

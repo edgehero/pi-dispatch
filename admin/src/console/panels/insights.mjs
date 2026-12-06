@@ -34,10 +34,11 @@ import { renderWhatIf } from "../../render.mjs";
 import { OUTCOME_WORD_OF, SPEND_TITLE } from "../../words.mjs";
 import { html, trustedRenderer } from "../html.mjs";
 import { titled } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 // ---- insights --------------------------------------------------------------------------------------------------------
 
-/** The spend window's choices, in the order the picker shows them, and the one a bare `/insights` shows. */
+/** The spend window's choices, in the order the picker shows them, and the one a bare `/spend` shows. */
 export const INSIGHTS_RANGES = Object.freeze(["7d", "30d", "mtd"]);
 export const INSIGHTS_DEFAULT_RANGE = "30d";
 
@@ -51,13 +52,13 @@ export function insightsFullPaths(view) {
   return view?.role === "operator" && view?.query?.paths === "full";
 }
 
-/** An `/insights` link for this view's query with `over` laid on it (a null value drops the key). */
+/** An `/spend` link for this view's query with `over` laid on it (a null value drops the key). */
 function insightsHref(view, over) {
   const q = view?.query ?? {};
   const merged = { range: q.range ?? INSIGHTS_DEFAULT_RANGE, whatif: q.whatif ?? null, flow: q.flow ?? null, paths: q.paths ?? null, ...over };
   const p = new URLSearchParams();
   for (const k of ["range", "whatif", "flow", "paths"]) if (merged[k] !== null && merged[k] !== undefined) p.set(k, merged[k]);
-  return `/insights?${p}`;
+  return `${hrefOf("insights")}?${p}`;
 }
 
 export function insightsRange(view) {
@@ -182,7 +183,7 @@ function whatIfFlows(payload) {
 export const WHATIF_FLOW_RE = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
 
 /**
- * The what-if panel (REQ-COST-ANALYTICS): a GET form back to `/insights` (the range and the paths choice ride along as
+ * The what-if panel (REQ-COST-ANALYTICS): a GET form back to `/spend` (the range and the paths choice ride along as
  * hidden fields), with the priced model ids and the window's flows as datalists, and the answer for the page's
  * `whatif` and `flow`. A read for every role, so no `data-action` and no ticket: the browser submits it as a plain
  * navigation. The answer is the old command's text (`renderWhatIf`), escaped in a `<pre>`; an unknown model lists the
@@ -194,7 +195,7 @@ export function insightsWhatIf(view) {
   const models = Array.isArray(d.pricedModels) ? d.pricedModels : [];
   const flows = whatIfFlows(d.insights);
   const hidden = [["range", q.range ?? INSIGHTS_DEFAULT_RANGE], ...(q.paths === "full" ? [["paths", "full"]] : [])];
-  const form = html`<form class="filters" method="get" action="/insights">${hidden.map(([n, v]) => html`<input type="hidden" name="${n}" value="${v}">`)}<label>Model (provider/model)<input name="whatif" list="whatif-models" required maxlength="193" spellcheck="false" autocomplete="off" value="${q.whatif ?? ""}"></label><label>Flow<input name="flow" list="whatif-flows" required maxlength="64" spellcheck="false" autocomplete="off" value="${q.flow ?? ""}"></label><div class="actions"><button type="submit">Estimate</button></div></form><datalist id="whatif-models">${models.map((m) => html`<option value="${m}">`)}</datalist><datalist id="whatif-flows">${flows.map((f) => html`<option value="${f}">`)}</datalist>`;
+  const form = html`<form class="filters" method="get" action="${hrefOf("insights")}">${hidden.map(([n, v]) => html`<input type="hidden" name="${n}" value="${v}">`)}<label>Model (provider/model)<input name="whatif" list="whatif-models" required maxlength="193" spellcheck="false" autocomplete="off" value="${q.whatif ?? ""}"></label><label>Flow<input name="flow" list="whatif-flows" required maxlength="64" spellcheck="false" autocomplete="off" value="${q.flow ?? ""}"></label><div class="actions"><button type="submit">Estimate</button></div></form><datalist id="whatif-models">${models.map((m) => html`<option value="${m}">`)}</datalist><datalist id="whatif-flows">${flows.map((f) => html`<option value="${f}">`)}</datalist>`;
   const w = d.whatIf;
   let answer = null;
   if (w && typeof w === "object") {

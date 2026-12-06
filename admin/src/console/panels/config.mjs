@@ -24,6 +24,7 @@ import {
 } from "./config-ui.mjs";
 import * as ui from "../kit.mjs";
 import { KNOWN_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
+import { hrefOf } from "../addresses.mjs";
 
 // ---- configuration ---------------------------------------------------------------------------------------------------
 
@@ -157,7 +158,7 @@ function triggersEditor(view) {
   return canAct(view)
     ? ui.btn({
         label: "Add a trigger",
-        href: ui.pageHref(view.pages, "trigger-add") ?? "/config/trigger-add",
+        href: ui.pageHref(view.pages, "trigger-add") ?? hrefOf("trigger-add"),
         kind: "primary",
       })
     : null;
@@ -170,8 +171,8 @@ export const configTriggers = fromSnapshot("Triggers", (s, view) => {
     return html`<p class="warn">${trouble}</p>
       ${triggersEditor(view)}`;
   const list = Array.isArray(v.triggers) ? v.triggers : [];
-  return html`<p><a class="btn" href="/triggers">Read trigger rules and check an event</a></p>${list.some((t) => t.type === "watch")
-    ? html`<p><a href="/watch">Watch findings and boards</a></p>`
+  return html`<p><a class="btn" href="${hrefOf("triggers")}">Read trigger rules and check an event</a></p>${list.some((t) => t.type === "watch")
+    ? html`<p><a href="${hrefOf("watch")}">Watch findings and boards</a></p>`
     : null}${table(
     "Triggers",
     [{ num: "Row" }, "On", "Runs", "Model", "Notes", "Actions"],
@@ -478,7 +479,7 @@ function projectsEditor(view) {
         label: "Preview the add",
       })}
       <p class="note">
-        <a href="/insights/budget-split"
+        <a href="${hrefOf("insights-budget-split")}"
           >Edit the envelope, priorities and allocation history in Budget
           split</a
         >.
@@ -500,7 +501,7 @@ export const configProjects = fromSnapshot("Projects", (s, view) => {
       (p, i) =>
         html`<tr>
           <td>${i + 1}</td>
-          <td class="code"><a href="${`/config/project?id=${encodeURIComponent(p.id)}`}">${cell(p.id)}</a></td>
+          <td class="code"><a href="${hrefOf("project", { id: p.id })}">${cell(p.id)}</a></td>
           <td>${cell(p.name)}</td>
           <td class="mono">
             ${Array.isArray(p.members) && p.members.length > 0
@@ -544,12 +545,12 @@ export const configProjects = fromSnapshot("Projects", (s, view) => {
 // An overlay that cannot be read whole answers an empty list beside `unreadable` (`readOverlayMcpView`): that is not a
 // count of none, and the line says which it was: a file that does not load ("invalid") or one that could not be read.
 const mcpUnread = (u) => (u === "invalid" ? "the overlay's MCP file does not load" : `the overlay's MCP file cannot be read${typeof u === "string" && /^E[A-Z0-9]{1,20}$/.test(u) ? ` (${u})` : ""}`);
-export const configMcp = fromSnapshot("MCP servers", (s) => html`<p>${s.overlayMcp?.unreadable ? `Overlay servers not known: ${mcpUnread(s.overlayMcp.unreadable)}.` : `${s.overlayMcp?.servers?.length ?? "Unknown"} overlay ${s.overlayMcp?.servers?.length === 1 ? "server" : "servers"}.`} <a class="link" href="/config/connections#p-mcp">Open Connections</a></p>`, { files: true });
+export const configMcp = fromSnapshot("MCP servers", (s) => html`<p>${s.overlayMcp?.unreadable ? `Overlay servers not known: ${mcpUnread(s.overlayMcp.unreadable)}.` : `${s.overlayMcp?.servers?.length ?? "Unknown"} overlay ${s.overlayMcp?.servers?.length === 1 ? "server" : "servers"}.`} <a class="link" href="${hrefOf("connections")}#p-mcp">Open Connections</a></p>`, { files: true });
 /** The staged-packages card over a manifest that is there and could not be read (issue #962): never "0 packages staged". */
 export const PACKAGES_UNREAD_TEXT = "Staged packages not known: the manifest could not be read.";
 /** The same over a manifest that was read and holds no list this console can use, in the Triggers card's word for it. */
 export const PACKAGES_MALFORMED_TEXT = "Staged packages not known: the manifest does not load.";
-export const configPackages = fromSnapshot("Staged pi packages", (s) => html`<p>${s.stagedPackages?.unreadable ? (s.stagedPackages.malformed === true ? PACKAGES_MALFORMED_TEXT : PACKAGES_UNREAD_TEXT) : `${s.stagedPackages?.packages?.length ?? "Unknown"} packages staged.`} <a class="link" href="/config/connections#p-packages">Open Connections</a>. <a class="link" href="/config/updates">See what is newer</a></p>`, { files: true });
+export const configPackages = fromSnapshot("Staged pi packages", (s) => html`<p>${s.stagedPackages?.unreadable ? (s.stagedPackages.malformed === true ? PACKAGES_MALFORMED_TEXT : PACKAGES_UNREAD_TEXT) : `${s.stagedPackages?.packages?.length ?? "Unknown"} packages staged.`} <a class="link" href="${hrefOf("connections")}#p-packages">Open Connections</a>. <a class="link" href="${hrefOf("updates")}">See what is newer</a></p>`, { files: true });
 /**
  * The two secret cards' counts (issue #962), by the Secrets page's own rule (`secretCountTrouble`): the profiles are
  * named by the settings overlay and the triggers file, the bundles bound by the triggers file, and a source that could
@@ -560,8 +561,8 @@ export const configPackages = fromSnapshot("Staged pi packages", (s) => html`<p>
  * drawn from the files is. They said the deployment's Valkey could not be read, of counts no Valkey holds.
  */
 const secretCount = (trouble, n, noun) => (trouble ? (n > 0 ? `At least ${n} ${noun} in view; the rest is not known: ${trouble}.` : `${noun[0].toUpperCase()}${noun.slice(1)} not known: ${trouble}.`) : `${n} ${noun} in view.`);
-export const configSecretProfiles = fromSnapshot("Secret profiles", (s) => html`<p>${secretCount(secretCountTrouble(s).profiles, s.secretProfiles?.profiles?.length ?? 0, "profiles")} <a class="link" href="/config/secrets#p-secret-profiles">Open Secrets</a></p>`, { files: true });
-export const configSecretBundles = fromSnapshot("Secret bundles", (s) => html`<p>${secretCount(secretCountTrouble(s).bundles, s.secretBundles?.bundles?.length ?? 0, "project bundles")} <a class="link" href="/config/secrets#p-secret-bundles">Open Secrets</a></p>`, { files: true });
+export const configSecretProfiles = fromSnapshot("Secret profiles", (s) => html`<p>${secretCount(secretCountTrouble(s).profiles, s.secretProfiles?.profiles?.length ?? 0, "profiles")} <a class="link" href="${hrefOf("secrets")}#p-secret-profiles">Open Secrets</a></p>`, { files: true });
+export const configSecretBundles = fromSnapshot("Secret bundles", (s) => html`<p>${secretCount(secretCountTrouble(s).bundles, s.secretBundles?.bundles?.length ?? 0, "project bundles")} <a class="link" href="${hrefOf("secrets")}#p-secret-bundles">Open Secrets</a></p>`, { files: true });
 
 const shortFile = (path, fallback) => typeof path === "string" && path ? `…/${path.split(/[\\/]/).filter(Boolean).slice(-2).join("/")}` : fallback;
 export function configDescription(v) {
@@ -595,15 +596,15 @@ export function configNavigation(v) {
       ui.fpill({ label, count, href: `#cf-${id}` }),
     )}<span class="config-divider" aria-hidden="true"></span>${ui.btn({
       label: "Secrets",
-      href: ui.pageHref(v.pages, "secrets") ?? "/config",
+      href: ui.pageHref(v.pages, "secrets") ?? hrefOf("config"),
       kind: "sm",
     })}${ui.btn({
       label: "Connections",
-      href: ui.pageHref(v.pages, "connections") ?? "/config",
+      href: ui.pageHref(v.pages, "connections") ?? hrefOf("config"),
       kind: "sm",
     })}${ui.btn({
       label: "Remembered browsers",
-      href: ui.pageHref(v.pages, "devices") ?? "/config",
+      href: ui.pageHref(v.pages, "devices") ?? hrefOf("config"),
       kind: "sm",
     })}
   </nav>`;

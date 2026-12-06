@@ -41,6 +41,7 @@ import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
 import { ANSWER_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/console-answer";
 import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { SCHEDULER_ID_MAX, SCHEDULER_JOB_PREFIX, cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { fillPath } from "./addresses.mjs";
 import { html, isSafeHtml } from "./html.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
 import { STATUS_KINDS, outcomeWord } from "../words.mjs";
@@ -1124,16 +1125,8 @@ export function outLink({ href, label, code = false, btn: kind = null }) {
  */
 export function pageHref(pages, name, query = null) {
   if (pages === null || typeof pages !== "object" || typeof name !== "string" || !Object.hasOwn(pages, name)) return null;
-  const path = pages[name]?.path;
-  if (typeof path !== "string") return null;
-  const q = new URLSearchParams();
-  if (query instanceof URLSearchParams) {
-    for (const [k, v] of query) q.append(k, v);
-  } else if (query !== null && typeof query === "object") {
-    for (const [k, v] of Object.entries(query)) for (const one of Array.isArray(v) ? v : [v]) if (one !== null && one !== undefined && one !== "") q.append(k, String(one));
-  }
-  const s = q.toString();
-  return s === "" ? path : `${path}?${s}`;
+  // Issue #1259: a page whose path carries its subject (`/automation/triggers/:index`) takes it out of the query.
+  return fillPath(name, pages[name]?.path, query);
 }
 
 /** Phase chapters: the current phase has bounded item ticks; unknown or large totals remain a plain bar. */

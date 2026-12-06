@@ -44,7 +44,7 @@ export async function executeCanary(options, { records, now = Date.now, inspectS
 		const result = await execute({ source: sources[i], original: originals[i], jobId, options, maxCostMicros: perJob });
 		rows.push({ sourceJobId: originals[i].jobId, jobId, original: { model: `${originals[i].provider}/${originals[i].model}`, outcome: originals[i].outcome, cost: originals[i].tokens?.cost ?? null }, candidate: { model: options.model, outcome: result.outcome, reason: result.reason ?? null, cost: result.tokens?.cost ?? null }, capMicros: perJob });
 	}
-	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: perJob * rows.length, whatIf: `/insights?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, rows };
+	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: perJob * rows.length, whatIf: `/spend/breakdown?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, rows };
 }
 
 export function canaryText(report) {

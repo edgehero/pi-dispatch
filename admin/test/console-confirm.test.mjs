@@ -251,19 +251,19 @@ test("the done banner: attention while fewer jobs landed than it listed, a muted
   const all = String(v.doneBannerHtml(base));
   assert.match(all, /^<div class="banner tone-ok" role="status">/);
   // A retry's Undo: the job it retried keeps its attempts, so it is no job `cancel-queued` takes (issue #737).
-  assert.equal(body(all), 'Changed by alice. <a class="link" href="/audit?seq=41#seq-41">3 audit rows, from row 41</a>. No undo: A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.');
+  assert.equal(body(all), 'Changed by alice. <a class="link" href="/settings/audit?seq=41#seq-41">3 audit rows, from row 41</a>. No undo: A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.');
   assert.ok(!all.includes("41 to 45") && !all.includes("<b>Undo"), "never a range another writer's row can sit inside");
   assert.match(String(v.doneBannerHtml({ ...base, summary: "Retried failed jobs: 2 of 3 done", done: 2 })), /^<div class="banner tone-attention" role="status">/);
   const one = String(v.doneBannerHtml({ ...base, count: 1, done: 1, auditLast: 41, undo: "Resume the fleet", inverse: { action: "fleet-resume", body: {} } }));
   // The Undo is the banner's last sentence: it ends with a full stop, as the CardsAndBanners card's does, and one that
   // already has one keeps exactly one.
-  assert.equal(body(one), 'Changed by alice. <a class="link" href="/audit?seq=41#seq-41">Audit row 41</a>. <b>Undo:</b> Resume the fleet.');
+  assert.equal(body(one), 'Changed by alice. <a class="link" href="/settings/audit?seq=41#seq-41">Audit row 41</a>. <b>Undo:</b> Resume the fleet.');
   assert.match(one, /^<div class="banner tone-ok"/);
   assert.ok(body(v.doneBannerHtml({ ...base, undo: "Put it back.", inverse: { action: "fleet-resume", body: {} } })).endsWith("<b>Undo:</b> Put it back."), "never two");
   assert.ok(body(v.doneBannerHtml({ ...base, undo: "Do it by hand" })).endsWith(" No undo: Do it by hand."), "No undo's sentence too");
   // A re-run's Undo, decided at the confirm: a form for the queued job's cancel, by its id and queue, which previews it.
   const rerun = String(v.doneBannerHtml({ summary: "Queued a re-run of cron:t0:1", by: "alice", auditSeq: 44, count: 1, done: 1, undo: "Cancel cron:t0:2 before it starts", inverse: { action: "cancel-queued", body: { jobId: "cron:t0:2", queue: "pi-jobs@build3" } } }));
-  assert.equal(body(rerun), 'Changed by alice. <a class="link" href="/audit?seq=44#seq-44">Audit row 44</a>. <b>Undo:</b> Cancel cron:t0:2 before it starts.');
+  assert.equal(body(rerun), 'Changed by alice. <a class="link" href="/settings/audit?seq=44#seq-44">Audit row 44</a>. <b>Undo:</b> Cancel cron:t0:2 before it starts.');
   assert.ok(rerun.includes('<form data-action="cancel-queued" class="undo" autocomplete="off"><input type="hidden" name="jobId" value="cron:t0:2"><input type="hidden" name="queue" value="pi-jobs@build3"><button class="btn btn--sm btn--ghost" type="submit">Undo</button></form>'), rerun);
   const results = (count, done) => String(v.bulkResultsHtml({ kind: "failed-retry-all", results: Array.from({ length: count }, (_, i) => ({ jobId: `j${i}`, ok: i < done })), count, done, auditSeq: 5 }));
   assert.ok(results(3, 3).includes('>3 audit rows, from row 5</a>.</p>') && results(1, 1).includes(">Audit row 5</a>.</p>"), results(1, 1));

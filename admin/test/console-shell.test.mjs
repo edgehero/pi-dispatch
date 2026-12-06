@@ -29,7 +29,9 @@ const ROLES = ["viewer", "operator"];
 
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
-  const q = query ?? parsePageQuery(name, name === "run" ? "id=gh-1" : name === "resident" ? "name=triage" : name === "artifact" ? "id=gh-1&name=a.html" : "").query;
+  // Issue #1259: a page whose path carries its subject is drawn with one, as its address always gives it.
+  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", starter: "name=dev-team" };
+  const q = query ?? parsePageQuery(name, SAMPLE[name] ?? "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
 }
@@ -77,7 +79,7 @@ test("every page, both roles: the pills in order, aria-current on the screen sho
       const want = [...NAV, ...NAV_MORE.filter((n) => PAGES[n].auth !== "operator" || role === "operator")].map((n) => PAGES[n].path);
       assert.deepEqual(hrefs, want, `${name}.${role}: the links, in order`);
       assert.ok(nav.includes('<details class="more">'), `${name}.${role}: More includes Models for every role`);
-      if (role === "viewer") assert.ok(!html.includes('href="/audit"'), `${name}: a viewer is never offered the audit log`);
+      if (role === "viewer") assert.ok(!html.includes('href="/settings/audit"'), `${name}: a viewer is never offered the audit log`);
       const current = [...nav.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]);
       const here = name === "setup" ? "overview" : ["secrets", "connections", "updates", "devices", "project", "starters", "starter"].includes(name) ? "config" : name === "answer-rules" ? "parked" : name.startsWith("insights") ? "insights" : ["run", "zero-touch", "sandboxes", "artifact"].includes(name) ? "runs" : ["host", "venue", "residents", "resident"].includes(name) ? "fleet" : ["watch", "watch-board", "dispatchers", "trigger", "trigger-add", "trigger-check"].includes(name) ? "triggers" : name;
       if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no pill to mark`);
@@ -153,12 +155,12 @@ test("the title bar: the page's title, and the run detail's back link to Runs wi
   for (const absent of ['class="legacy"', 'id="p-audit', 'class="titlebar__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
   const run = (await draw("run")).html;
   assert.match(run, /<div class="titlebar__lead"><a class="back" href="\/runs"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"><\/use><\/svg>Runs<\/a><h1>gh-1<\/h1><div class="titlebar__sub">/);
-  for (const name of ["secrets", "connections", "updates", "devices", "project"]) assert.match((await draw(name)).html, /class="back" href="\/config"[^>]*>.*?Configuration/s, `${name} returns to Configuration`);
+  for (const name of ["secrets", "connections", "updates", "devices", "project"]) assert.match((await draw(name)).html, /class="back" href="\/settings"[^>]*>.*?Configuration/s, `${name} returns to Configuration`);
   // Issue #1136: a resident's page returns to Residents, the tab it is one of.
-  assert.match((await draw("resident")).html, /class="back" href="\/fleet\/residents"[^>]*>.*?Residents<\/a><h1>triage<\/h1>/s);
+  assert.match((await draw("resident")).html, /class="back" href="\/automation\/residents"[^>]*>.*?Residents<\/a><h1>triage<\/h1>/s);
   // Issue #1192: a kept file's page returns to whose it is, the run or the resident.
   assert.match((await draw("artifact")).html, /class="back" href="\/run\?id=gh-1"[^>]*>.*?gh-1<\/a><h1>a\.html<\/h1>/s);
-  assert.match((await draw("artifact", { query: { resident: "triage", name: "d.html", host: null } })).html, /class="back" href="\/fleet\/resident\?name=triage"[^>]*>.*?triage<\/a><h1>d\.html<\/h1>/s);
+  assert.match((await draw("artifact", { query: { resident: "triage", name: "d.html", host: null } })).html, /class="back" href="\/automation\/residents\/triage"[^>]*>.*?triage<\/a><h1>d\.html<\/h1>/s);
   for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "resident", "artifact", "secrets", "connections", "updates", "devices", "project"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
 });
 
@@ -248,7 +250,7 @@ test("who is signed in: the name and role, escaped, with two letters for the ava
   // A role the console does not know names none, and opens no operator page.
   const odd = String((await renderPage("overview", { query: {}, session: { name: "x", role: "__proto__" }, data: { now: 0, env: {} } })).html);
   assert.match(odd, /<span class="who" title="x"><span><b>x<\/b><small>-<\/small>/, "and its title names no role");
-  assert.ok(!odd.includes('href="/audit"'));
+  assert.ok(!odd.includes('href="/settings/audit"'));
 });
 
 test("the Parked count: from the snapshot or the reader's count, drawn only when known and above zero, a panel the stream swaps", async () => {
@@ -480,14 +482,14 @@ test("a page drawn once says when, beside Reload to its own address; a live page
   const drawn = `<div class="titlebar__end"><span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn at <time datetime="2026-10-08T15:39:08.000Z">15:39 UTC</time> \u00b7 not live</span></span>`;
   const config = (await draw("config", { data: { now: NOW } })).html;
   assert.ok(config.includes("<h1>Configuration</h1>"));
-  assert.ok(config.includes(`${drawn}${reload("/config")}</div></div>`));
+  assert.ok(config.includes(`${drawn}${reload("/settings")}</div></div>`));
   // Reload is the page's own address, with its query as the page parser writes it back.
   const insights = (await draw("insights", { data: { now: NOW }, query: parsePageQuery("insights", "range=7d").query })).html;
-  assert.ok(insights.includes(reload("/insights?range=7d")), "the query kept");
+  assert.ok(insights.includes(reload("/spend?range=7d")), "the query kept");
   // No clock in the data: it says only that it is not live.
   assert.ok((await draw("audit", { data: { now: Number.NaN } })).html.includes('<span class="drawn"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"></use></svg><span>Drawn once \u00b7 not live</span></span>'));
   // A viewer refused the audit log is not offered its address.
-  assert.ok(!(await draw("audit", { role: "viewer", data: { now: NOW } })).html.includes('href="/audit"'));
+  assert.ok(!(await draw("audit", { role: "viewer", data: { now: NOW } })).html.includes('href="/settings/audit"'));
 });
 
 test("the live notes: four, each hidden in its box, the limit's from the console's own numbers, the stale time the script's", () => {

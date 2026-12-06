@@ -159,7 +159,7 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   assert.equal(trigger.words.split(WAITING_QUEUES_SHORT_TEXT).length - 1, 1, "the floor is said once");
   for (const role of ["operator", "viewer", "agent"]) {
     const models = await page("models", "", QUEUES_SHORT(), role);
-    assert.ok(models.words.includes(`No job found waiting on model cooldown, model window or subscription quota, and one may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), `/models for ${role}`);
+    assert.ok(models.words.includes(`No job found waiting on model cooldown, model window or subscription quota, and one may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), `/spend/models for ${role}`);
     assert.doesNotMatch(models.words, /No retained jobs are waiting on model/, role);
   }
   // Each of them says "none" only over a read that was whole.

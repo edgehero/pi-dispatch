@@ -1,6 +1,6 @@
 /**
  * The Node-RED-style trigger/flow topology (issue #54): inline SVG with zero external references, drawn on the
- * operator console's spend screen (`/insights`). It began as a self-contained page of its own and then as half of the
+ * operator console's spend screen (`/spend`). It began as a self-contained page of its own and then as half of the
  * static insights export; both were retired, and what stays is the scene (`buildGraphScene`), the escaping and the
  * label fitter (`FIT_JS`, which the console's script carries). Pure in the render.mjs/costs.mjs sense and then some:
  * this module pulls in nothing at all, not even node: builtins, and the source-regex guard that keeps render.mjs honest

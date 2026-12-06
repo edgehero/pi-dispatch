@@ -15,6 +15,7 @@ import * as ui from "../kit.mjs";
 import { CHAT_ASKED_LINE, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, cardKey, confirmedKeys, messageView, proposalLine } from "../chat-parts.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
 import { timeHtml, usdText } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 /** The states the page draws for the fleet chat (docs/fleet-chat.md's table), `fleetChatState`'s words. */
 export const CHAT_PAGE_STATES = Object.freeze(["running", "none", "unknown", "paused", "stopped", "fleet-paused", "spent", "refused", "no-valkey", "no-login", "login-expired", "waiting"]);
@@ -119,7 +120,7 @@ export function chatResident(view) {
   const entry = state.entry ?? null;
   const models = Array.isArray(entry?.models) && entry.models.length > 0 ? html`<p>Model: <code>${entry.models[0]}</code>${entry.models.length > 1 ? html`, and ${entry.models.length - 1} more` : null}</p>` : null;
   const spend = state.spend && Number.isSafeInteger(state.spend.todayMicros) ? html`<p>Today: ${usdText(state.spend.todayMicros)}${Number.isSafeInteger(state.spend.holdMicros) ? html` of its ${usdText(state.spend.holdMicros)} day hold` : null}</p>` : entry?.dayHoldUsd ? html`<p>Day hold: $${entry.dayHoldUsd}</p>` : null;
-  const who = typeof state.name === "string" && state.name !== "" ? html`, run as the resident <a href="/fleet/resident?name=${encodeURIComponent(state.name)}">${state.name}</a>${entry?.worker ? html` on ${entry.worker}` : null}` : null;
+  const who = typeof state.name === "string" && state.name !== "" ? html`, run as the resident <a href="${hrefOf("resident", { name: state.name })}">${state.name}</a>${entry?.worker ? html` on ${entry.worker}` : null}` : null;
   const said = state.running ? null : typeof state.sentence === "string" ? html`<p class="muted">${state.sentence.charAt(0).toUpperCase()}${state.sentence.slice(1)}.</p>` : null;
   return ui.card({ title: "Fleet chat", end: chip, body: html`<p>An AI SDK HarnessAgent with pi under it${who}.</p>${said}${models}${spend}` });
 }

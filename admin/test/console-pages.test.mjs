@@ -121,7 +121,7 @@ function assertReadOnlyPages(readOnly, operatorPages) {
 test("the read-only pages answer to every page rule: a read-only render with a foreign src, or a panel that is not the page's, fails", () => {
   // Fabricated, so this runs where the render cannot: one read-only page per shot that holds every rule, and the
   // writable page each differs from.
-  const page = (extra = "") => `<svg class="sprite"></svg><main id="main"><h1>T</h1><span class="chip">Read-only console</span><section id="p-a" data-panel>p</section><a href="#main">a</a><a href="/runs">b</a><a href="/fleet">c</a><a href="/parked">d</a><a href="/config">e</a><img src="/static/i.png" alt="">${extra}</main>`;
+  const page = (extra = "") => `<svg class="sprite"></svg><main id="main"><h1>T</h1><span class="chip">Read-only console</span><section id="p-a" data-panel>p</section><a href="#main">a</a><a href="/runs">b</a><a href="/fleet">c</a><a href="/parked">d</a><a href="/settings">e</a><img src="/static/i.png" alt="">${extra}</main>`;
   const set = (first) => Object.fromEntries(SHOTS.map(([shot], i) => [shot, { status: 200, html: i === 0 ? first : page(), panels: [{ id: "p-a", html: "p" }] }]));
   const writable = Object.fromEntries(SHOTS.map(([shot]) => [`${shot}.operator`, { html: "<main>the writable page</main>" }]));
   assertReadOnlyPages(set(page()), writable);
@@ -173,8 +173,8 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.match(overview, /<body data-page="overview" data-live="overview" data-query="">/);
   assert.match(overview, /<a href="\/" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"><\/use><\/svg>Overview<\/a>/);
   assert.match(first["overview.viewer"].html, /<nav class="pillnav" aria-label="Console screens">/);
-  assert.ok(!first["overview.viewer"].html.includes('href="/audit"'), "a viewer's nav has no audit link");
-  assert.ok(overview.includes('<details class="more">') && overview.includes('href="/audit"'), "an operator's has, under More");
+  assert.ok(!first["overview.viewer"].html.includes('href="/settings/audit"'), "a viewer's nav has no audit link");
+  assert.ok(overview.includes('<details class="more">') && overview.includes('href="/settings/audit"'), "an operator's has, under More");
   // Issue #737: the overview in the Pulse markup, its title's headline a panel, and its jobs in line the worker's own
   // (the harness's WAITING_SEEDS, deferred through BullMQ and `makeDeferTo`), read by the real `readWaiting`: each kind
   // of wait counted, each row's sentence the worker's (`DEFER_WHYS`), and each row's one action.
@@ -591,7 +591,7 @@ test("the audit page's Older rows link carries readConsoleAudit's own cursor, wh
   const first = parsePageQuery("audit", "").query;
   const page1 = await renderPage("audit", { query: first, session, data: await loadPageData("audit", first, deps), readOnly: false });
   // The Older link is the kit's pager (issue #737): a small button that is a link while an older page exists.
-  const href = /<a class="btn btn--sm" href="\/audit\?([^"]+)">Older<\/a><\/span>/.exec(String(page1.html))?.[1];
+  const href = /<a class="btn btn--sm" href="\/settings\/audit\?([^"]+)">Older<\/a><\/span>/.exec(String(page1.html))?.[1];
   assert.ok(href, "the first page links to older rows");
   const parsed = parsePageQuery("audit", href.replaceAll("&amp;", "&"));
   assert.equal(parsed.refusal, undefined, String(parsed.refusal));
@@ -602,7 +602,7 @@ test("the audit page's Older rows link carries readConsoleAudit's own cursor, wh
   assert.deepEqual(data2.audit.rows.map((r) => r.pos), ["2026-10:2", "2026-10:1"], "each at its place");
   // The last page has no older one: its Older is drawn disabled, never a link to an empty page.
   const page2 = String((await renderPage("audit", { query: parsed.query, session, data: data2, readOnly: false })).html);
-  assert.doesNotMatch(page2, /href="\/audit\?[^"]*">Older</);
+  assert.doesNotMatch(page2, /href="\/settings\/audit\?[^"]*">Older</);
 });
 
 test("a run id in no history, no queue, no transcript and no progress is the run-not-found page, with the runs search holding the id", async () => {

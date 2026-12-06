@@ -167,7 +167,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
   for (const [state, undo] of [["confirm-done", true], ["confirm-done-no-undo", false]]) {
     const page = pages[`${state}.operator`];
     assert.equal(slotOf(page).open, false, `${state}: the slot closed, at the end of main`);
-    assert.ok(page.includes("Changed by ops. <a class=\"link\" href=\"/audit?seq=44#seq-44\">Audit row 44</a>."), `${state}: who, and the row`);
+    assert.ok(page.includes("Changed by ops. <a class=\"link\" href=\"/settings/audit?seq=44#seq-44\">Audit row 44</a>."), `${state}: who, and the row`);
     assert.equal(page.includes('<form data-action="fleet-resume" class="undo" autocomplete="off">'), undo, `${state}: the Undo form`);
   }
   assert.ok(pages["confirm-done-no-undo.operator"].includes(` No undo: ${UNDO_SENTENCES.held}</p>`), "a cancelled hold says why there is no way back");
@@ -284,7 +284,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
   // A scheduler's overdue next run, named by its trigger and its run time (the raw id in its title): its cron trigger's
   // Edit, and no Cancel, which the queue would refuse.
   const due = panelOf(pages["waitlist-due.operator"], "p-waitlists");
-  assert.match(due, /<span class="code" title="repeat:hourly-sync:\d+">hourly-sync, <time[^>]*>[^<]+<\/time> run<\/span><span class="wl__t">Due since <time[^>]*>[^<]+<\/time>; no worker has taken it<\/span><a class="btn btn--sm btn--ghost" href="\/config\/trigger\?index=3">Edit<\/a><\/li>/);
+  assert.match(due, /<span class="code" title="repeat:hourly-sync:\d+">hourly-sync, <time[^>]*>[^<]+<\/time> run<\/span><span class="wl__t">Due since <time[^>]*>[^<]+<\/time>; no worker has taken it<\/span><a class="btn btn--sm btn--ghost" href="\/automation\/triggers\/4">Edit<\/a><\/li>/);
   assert.equal((due.match(/data-action="cancel-queued"/g) ?? []).length, 1, "Cancel for the job that never started alone");
   // The registry's notes on a host.
   assert.ok(panelOf(pages["overview-host-skew.operator"], "p-hosts").includes(esc("build3's clock is about 1m 48s behind this console's: its beat says 2m ago, and Valkey last refreshed its row 12s ago.")), "the skew");

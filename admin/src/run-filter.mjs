@@ -59,7 +59,7 @@ const localEventFilter = (value) => {
 const TRIGGER_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 /**
  * A forge trigger by its row AND its identity (issue #1073): `<row>:<forge>:<on.type>`, the three things a forge run's
- * record holds of the trigger that queued it (`triggerIndex`, `kind`, `triggerType`) and the rule `/triggers` and a
+ * record holds of the trigger that queued it (`triggerIndex`, `kind`, `triggerType`) and the rule `/automation/triggers` and a
  * trigger's page count its runs by (`trigger-match.mjs`). A row number alone matched every run of whatever trigger held
  * that row, and rows are renumbered when one is added or deleted before them; it is still taken, from a link written
  * before this, and the runs page says what it matches.

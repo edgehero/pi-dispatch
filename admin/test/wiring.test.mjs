@@ -573,18 +573,18 @@ test("bare insights prints the console's spend screen address for the window, sa
     assert.equal(level, "info");
     assert.deepEqual(text.split("\n"), [
       "insights are on the operator console's spend screen:",
-      "http://pi-dispatch.localhost:4790/insights?range=30d",
+      "http://pi-dispatch.localhost:4790/spend?range=30d",
       "PI_CONSOLE_LISTEN is not set, so that is the console's default address; if the console is not running, start it with pi-dispatch-console serve, or keep it running with pi-dispatch service install --console (docs/console.md)",
     ], "the default window is 30d, the page's own");
     const seven = fakeCtx({ withCustom: true });
     await def.handler("insights 7d", seven.ctx);
-    assert.match(seven.notes[0][0], /\nhttp:\/\/pi-dispatch\.localhost:4790\/insights\?range=7d\n/);
+    assert.match(seven.notes[0][0], /\nhttp:\/\/pi-dispatch\.localhost:4790\/spend\?range=7d\n/);
   });
   await withEnv({ PI_CONSOLE_LISTEN: "[::1]:4811" }, async () => {
     const { def } = await loadRegistered();
     const view = fakeCtx({ withCustom: true });
     await def.handler("insights mtd", view.ctx);
-    assert.deepEqual(view.notes[0][0].split("\n").slice(1), ["http://pi-dispatch.localhost:4811/insights?range=mtd", "if the console is not running, start it with pi-dispatch-console serve, or keep it running with pi-dispatch service install --console (docs/console.md)"], "the deployment's own port, at localhost, which names ::1 too (issue #882)");
+    assert.deepEqual(view.notes[0][0].split("\n").slice(1), ["http://pi-dispatch.localhost:4811/spend?range=mtd", "if the console is not running, start it with pi-dispatch-console serve, or keep it running with pi-dispatch service install --console (docs/console.md)"], "the deployment's own port, at localhost, which names ::1 too (issue #882)");
   });
 });
 
@@ -596,27 +596,27 @@ test("insights whatif prints the console's what-if address; a unix socket gets t
     return notes;
   };
   const [what] = notesOf(["insights", "whatif", "anthropic/claude-sonnet-4-5", "--flow", "tidy"], { PI_CONSOLE_LISTEN: "127.0.0.1:4790" });
-  assert.equal(what[0].split("\n")[1], "http://pi-dispatch.localhost:4790/insights/breakdown?range=30d&whatif=anthropic%2Fclaude-sonnet-4-5&flow=tidy");
+  assert.equal(what[0].split("\n")[1], "http://pi-dispatch.localhost:4790/spend/breakdown?range=30d&whatif=anthropic%2Fclaude-sonnet-4-5&flow=tidy");
   // A model id may hold a slash after the provider's (an OpenRouter id): the target splits on the first one.
   assert.match(notesOf(["insights", "whatif", "openrouter/anthropic/claude-x", "--flow", "fix"], {})[0][0], /whatif=openrouter%2Fanthropic%2Fclaude-x&flow=fix/);
   const [unix] = notesOf(["insights"], { PI_CONSOLE_LISTEN: "unix:/run/pd/console.sock" });
-  assert.equal(unix[0].split("\n")[1], "the console listens on the unix socket /run/pd/console.sock: ssh -L 4790:/run/pd/console.sock <this host>, then open http://pi-dispatch.localhost:4790/insights?range=30d");
+  assert.equal(unix[0].split("\n")[1], "the console listens on the unix socket /run/pd/console.sock: ssh -L 4790:/run/pd/console.sock <this host>, then open http://pi-dispatch.localhost:4790/spend?range=30d");
   const [bad] = notesOf(["insights"], { PI_CONSOLE_LISTEN: "0.0.0.0:4790" });
   assert.match(bad[0], /the console's address is not usable: /);
-  assert.match(bad[0], /fix PI_CONSOLE_LISTEN in the deployment's \.env, start the console with pi-dispatch-console serve, and open \/insights\?range=30d/);
+  assert.match(bad[0], /fix PI_CONSOLE_LISTEN in the deployment's \.env, start the console with pi-dispatch-console serve, and open \/spend\?range=30d/);
   // A socket path is one shell word in the pasted ssh line, whatever it holds; a control byte is refused, not quoted.
   const tunnel = (path) => notesOf(["insights"], { PI_CONSOLE_LISTEN: `unix:${path}` })[0][0].split("\n")[1];
   assert.match(tunnel("/run/my pd/c;$(id)'x.sock"), / ssh -L 4790:'\/run\/my pd\/c;\$\(id\)'\\''x\.sock' <this host>, then open /);
   assert.match(tunnel("/run/pd/a\u001b[2Jb.sock"), /^the console's address is not usable: PI_CONSOLE_LISTEN unix socket path holds a control character/);
   // Port 0 is a port only the running console knows, and an any-address bind is no address to open: neither is printed.
   const [zero] = notesOf(["insights"], { PI_CONSOLE_LISTEN: "127.0.0.1:0" });
-  assert.equal(zero[0].split("\n")[1], "the console listens on a port the OS picks (PI_CONSOLE_LISTEN port 0), so its address is not known here: pi-dispatch-console serve prints it; open /insights?range=30d there");
+  assert.equal(zero[0].split("\n")[1], "the console listens on a port the OS picks (PI_CONSOLE_LISTEN port 0), so its address is not known here: pi-dispatch-console serve prints it; open /spend?range=30d there");
   assert.ok(!zero[0].includes(":0/"), "no :0 URL");
   for (const listen of ["0.0.0.0:4790", "[::]:4790", "[0:0:0:0:0:0:0:0]:4790"]) {
     const lines = notesOf(["insights"], { PI_CONSOLE_LISTEN: listen, PI_CONSOLE_BIND_PUBLIC: "1" })[0][0].split("\n");
-    assert.deepEqual(lines.slice(1), ["http://<this host>:4790/insights?range=30d", "the console binds every address of this host, so open it by this host's name or address; if the console is not running, start it with pi-dispatch-console serve, or keep it running with pi-dispatch service install --console (docs/console.md)"], listen);
+    assert.deepEqual(lines.slice(1), ["http://<this host>:4790/spend?range=30d", "the console binds every address of this host, so open it by this host's name or address; if the console is not running, start it with pi-dispatch-console serve, or keep it running with pi-dispatch service install --console (docs/console.md)"], listen);
   }
-  assert.match(notesOf(["insights"], { PI_CONSOLE_LISTEN: "192.168.1.5:4790", PI_CONSOLE_BIND_PUBLIC: "1" })[0][0], /\nhttp:\/\/192\.168\.1\.5:4790\/insights\?range=30d\n/, "a named public address is printed as it is");
+  assert.match(notesOf(["insights"], { PI_CONSOLE_LISTEN: "192.168.1.5:4790", PI_CONSOLE_BIND_PUBLIC: "1" })[0][0], /\nhttp:\/\/192\.168\.1\.5:4790\/spend\?range=30d\n/, "a named public address is printed as it is");
   // A target or flow the console page would refuse 400 is never printed as a URL: the usage line instead.
   for (const tokens of [["insights", "whatif", "noslash", "--flow", "tidy"], ["insights", "whatif", "a/b", "--flow", "Bad Flow"], ["insights", "whatif", "a/b", "--flow"], ["insights", "whatif", "a/b", "tidy"], ["insights", "whatif", "a/<b>", "--flow", "tidy"], ["insights", "whatif", "a/b", "--flow", "tidy", "extra"]]) {
     const n = notesOf(tokens, {});
@@ -633,7 +633,7 @@ test("the dashboard's i key shows the console's insights address between overlay
     await mod.handleDashboardAction({ action: "openInsights" }, {}, { ui: { notify: (m, l) => notes.push([m, l]) } });
     assert.equal(notes.length, 1);
     assert.equal(notes[0][1], "info");
-    assert.equal(notes[0][0].split("\n")[1], "http://pi-dispatch.localhost:4799/insights?range=30d");
+    assert.equal(notes[0][0].split("\n")[1], "http://pi-dispatch.localhost:4799/spend?range=30d");
   });
 });
 

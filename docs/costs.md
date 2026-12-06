@@ -6,7 +6,7 @@ subscription is actually saving, and what a flow *would* cost on a different mod
 changes nothing — no auto-switching, no vendor API calls, no database (`REQ-COST-ANALYTICS`,
 `DES-COST-FOLD-BY-SCAN`).
 
-The surface is the **insights page** ([`insights.md`](insights.md)), `/insights` on the operator console
+The surface is the **insights page** ([`insights.md`](insights.md)), `/spend` on the operator console
 ([`console.md`](console.md)), with the plan verdicts, the daily and cumulative spend charts, the
 per-flow trend panels, and the five breakdowns (by flow, by trigger, by model, by repo, by project) beside the
 trigger/flow topology those numbers come from. This document explains the semantics behind every
@@ -156,9 +156,9 @@ labeled `unmeasured (OQ-002)`.
 
 ## The surfaces
 
-- Spend (`/insights`) shows caps, actual running-job holds, settled charts and an estimate of the same ledgered runs on another model, for 24 hours or this week.
-- Breakdown (`/insights/breakdown?range=7d|30d|mtd`) shows the classified cost fold and plan comparisons. Its per-flow what-if uses the median ledger profile, multiplied by the flow's runs in the selected window. Unknown models offer nearby priced ids; a flow without ledgered history has a seeded band.
-- `/dispatch insights [7d|30d|mtd]` prints Spend's URL. `/dispatch insights whatif <provider>/<model> --flow <flow>` prints Breakdown's answer URL. Saved flow what-if links at `/insights` redirect there.
+- Spend (`/spend`) shows caps, actual running-job holds, settled charts and an estimate of the same ledgered runs on another model, for 24 hours or this week.
+- Breakdown (`/spend/breakdown?range=7d|30d|mtd`) shows the classified cost fold and plan comparisons. Its per-flow what-if uses the median ledger profile, multiplied by the flow's runs in the selected window. Unknown models offer nearby priced ids; a flow without ledgered history has a seeded band.
+- `/dispatch insights [7d|30d|mtd]` prints Spend's URL. `/dispatch insights whatif <provider>/<model> --flow <flow>` prints Breakdown's answer URL. Saved flow what-if links at `/spend` redirect there.
 - The `dispatch_costs` tool returns the fold as JSON in which **every monetary value carries its
   `class`** — a model reading it can no more launder an estimate into a fact than the page can.
   Beside the fold, `dollars` holds the dollar caps' enforcement amounts (below): integer micro-dollars from the

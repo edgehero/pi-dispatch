@@ -1,6 +1,6 @@
 /**
  * Residents in the console (issue #1136, `REQ-RESIDENT-SERVICES`, `INT-CONSOLE-STATE-API` "Residents and the lifecycle
- * feed"): the Residents tab of Fleet (`/fleet/residents`) and one resident's page (`/fleet/resident?name=`), drawn from
+ * feed"): the Residents tab of Fleet (`/automation/residents`) and one resident's page (`/automation/residents/<name>`), drawn from
  * the snapshot's `residents` (`residents-view.mjs`), the page's host-local read (`data.residentLocal`), its living page
  * read from Valkey (`data.residentLiving`, issue #1164 and #1166) and its pages (`data.residentPages`, issue #1162).
  *
@@ -32,6 +32,7 @@ import { html } from "../html.mjs";
 import { pinControl } from "./pins.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, RESIDENT_WORDS_WHOLE, ageText, canAct, residentQuestionHref, residentWordsOf, residentWordsWhole, timeHtml, unreadText } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -39,7 +40,7 @@ const gib = (mib) => `${Math.round((mib / 1024) * 100) / 100} GiB`;
 const cores = (centi) => `${centi / 100} ${centi === 100 ? "core" : "cores"}`;
 const list = (x) => (Array.isArray(x) ? x : []);
 const timeOf = (iso) => timeHtml(typeof iso === "string" ? Date.parse(iso) : Number(iso));
-export const residentHref = (name) => `/fleet/resident?${new URLSearchParams({ name })}`;
+export const residentHref = (name) => hrefOf("resident", { name });
 const hostHref = (name) => `/fleet/host?${new URLSearchParams({ name })}`;
 
 /** Each state as a tone, a glyph and a word: the closed states of `DES-RESIDENT-SUPERVISOR`, and the console's three of its own. */
@@ -172,7 +173,7 @@ export function stateBadge(state, { lastSaid = false } = {}) {
 
 /** The Fleet views tab row, on every Fleet view (Fleet, Residents, a resident's page). */
 export function fleetTabs(current) {
-  return ui.tabs([{ href: "/fleet", label: "Fleet", icon: "fleet", current: current === "fleet" }, { href: "/fleet/residents", label: "Residents", icon: "box", current: current === "residents" }], { label: "Fleet views" });
+  return ui.tabs([{ href: "/fleet", label: "Fleet", icon: "fleet", current: current === "fleet" }, { href: hrefOf("residents"), label: "Residents", icon: "box", current: current === "residents" }], { label: "Fleet views" });
 }
 
 /**
@@ -961,7 +962,7 @@ export const PAGES_NONE_KEPT_TEXT = "None kept: the host that keeps them keeps n
 
 /**
  * Pages (issue #1162, the ResidentPage card's): the files it keeps in `/pages`, `page.json` aside, each with its time and
- * size and opened inside the console (`/artifact`, issue #1192: an HTML page in its sealed frame, drawn as a page and its
+ * size and opened inside the console (`/runs/kept`, issue #1192: an HTML page in its sealed frame, drawn as a page and its
  * scripts run as the console's host allows), those that left with when they go. "None kept" where its host keeps no file. A viewer sees them as a
  * run's artifacts; an agent's page reads none.
  */
@@ -1093,7 +1094,7 @@ export function hostResidentsFact(h) {
   const r = hostReservation(h);
   if (r === null) return null;
   if (r.count === 0) return "None: no resident reserves anything from this budget now.";
-  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="/fleet/residents">Residents</a>`;
+  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="${hrefOf("residents")}">Residents</a>`;
 }
 
 /** Fleet's host row line for the residents, only where some reserve something on that host. */
@@ -1115,5 +1116,5 @@ export function fleetResidentsNote(view) {
   const parts = note.unknown
     ? [`The kill switch covers residents too (${note.unknown.join(", ")}): which of them run now could not be read.`]
     : [...(note.stops.length > 0 ? [`The kill switch covers residents too: Pause the fleet stops ${names(note.stops)}, a forge credential withdrawn first.`] : []), ...(note.held.length > 0 ? [`The kill switch holds ${names(note.held)}: Resume starts ${note.held.length === 1 ? "it" : "them"} again.`] : [])];
-  return html`<p class="muted">${parts.join(" ")} <a href="/fleet/residents">Residents</a></p>`;
+  return html`<p class="muted">${parts.join(" ")} <a href="${hrefOf("residents")}">Residents</a></p>`;
 }

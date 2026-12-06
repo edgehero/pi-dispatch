@@ -6,7 +6,7 @@
  *   node .github/scripts/console-artifact-frame-browser.mjs [--require]
  *
  * A server of its own on 127.0.0.1 plays the console: `/console` is a page under the console's real security headers
- * (`applySecurityHeaders`) that sets a cookie and frames `/api/artifact/frame` exactly as the `/artifact` page does
+ * (`applySecurityHeaders`) that sets a cookie and frames `/api/artifact/frame` exactly as the `/runs/kept` page does
  * (`sandbox="allow-scripts"`, never `allow-same-origin`), and its one script, by address as the console's own is, writes
  * down every message a frame posts. The frame is the console's real route (`getArtifactFrame`, both settings on) over a
  * page whose script tries what a hostile page would: read the cookie, the storage and the parent's document, fetch a
@@ -20,7 +20,7 @@
  *   - the servers got the console page, its script, the frame and nothing else, and the top page did not move;
  *   - the frame's address opened by itself in a tab still runs as an origin of its own, with no cookie, and loads
  *     nothing.
- * Then its buttons (#1192): the console's real `/artifact` page (the operator's, drawn by the page table) and its real
+ * Then its buttons (#1192): the console's real `/runs/kept` page (the operator's, drawn by the page table) and its real
  * script, around a page whose own script posts two messages of no shape the console takes, then an action, then, two
  * seconds later, an open. It fails unless the strip counts the two, the action's preview is asked for with the page's
  * header and drawn in the slot with Confirm disabled, Confirm is ready a second later, and the open moves the top page to
@@ -86,7 +86,7 @@ const BUTTONS_PAGE = [
 	'setTimeout(() => parent.postMessage({ open: "page", id: "runs" }, "*"), 4000);',
 	"</script></body></html>",
 ].join("");
-/** The console's page: a cookie, the console's own script by address, and the frame as `/artifact` draws it. */
+/** The console's page: a cookie, the console's own script by address, and the frame as `/runs/kept` draws it. */
 const consolePage = (src, sandbox) => `<!DOCTYPE html><html><head><title>console</title><script src="/parent.js"></script></head><body><iframe sandbox="${sandbox}" referrerpolicy="no-referrer" src="${src}" data-artifact-frame></iframe></body></html>`;
 /** The parent's script: every message a frame posts, written into its own document for DevTools to read. */
 const PARENT_JS = 'addEventListener("message", (e) => { document.documentElement.dataset.reports = (document.documentElement.dataset.reports || "") + JSON.stringify(e.data) + "\\n"; });';
@@ -114,7 +114,7 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 			res.end("away");
 		});
 		const bytes = Buffer.from(reachingPage(`${away.origin}/away`));
-		// The buttons' page is triage's decisions.html as the console's `/artifact` page frames it (`ARTIFACT_DRAW`);
+		// The buttons' page is triage's decisions.html as the console's `/runs/kept` page frames it (`ARTIFACT_DRAW`);
 		// the reaching page answers its own path.
 		let buttons = false;
 		const fleet = { residentPageFile: (resident, name) => (name === "alone.html" ? { bytes: Buffer.from(ALONE_PAGE), type: "text/plain", name } : name === "hop.html" ? { bytes: Buffer.from(HOP_PAGE), type: "text/plain", name } : { bytes: buttons ? Buffer.from(BUTTONS_PAGE) : bytes, type: "text/plain", name: "decisions.html" }) };
@@ -146,7 +146,7 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 				res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
 				return res.end(CONSOLE_SCRIPT);
 			}
-			if (url.pathname === "/artifact") {
+			if (url.pathname === "/runs/kept") {
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(artifactPage);
 			}
@@ -236,7 +236,7 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "page load");
 		loaded.catch(() => {});
 		consoleServer.requests.length = 0;
-		await tab.send("Page.navigate", { url: `${consoleServer.origin}/artifact?resident=triage&name=decisions.html&host=mini2` });
+		await tab.send("Page.navigate", { url: `${consoleServer.origin}/runs/kept?resident=triage&name=decisions.html&host=mini2` });
 		await loaded;
 		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 		// Until `test` holds, a tenth of a second at a time, for at most `ms`: a frame's timers run when its browser runs them.

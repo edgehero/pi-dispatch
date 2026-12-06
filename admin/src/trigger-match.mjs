@@ -1,7 +1,7 @@
 /**
- * Which run records are a trigger's: one rule, for every page that counts a trigger's runs (issue #988). `/triggers`,
+ * Which run records are a trigger's: one rule, for every page that counts a trigger's runs (issue #988). `/automation/triggers`,
  * a trigger's own page and a project's page each had a rule of their own, and counted one history three ways: a
- * project's page took a record's row number alone, a trigger's page the row number and the type, and `/triggers` the
+ * project's page took a record's row number alone, a trigger's page the row number and the type, and `/automation/triggers` the
  * row number, the type and the forge.
  *
  * A record needs the persisted raw index AND kind/type, or the cron id (`cronRunOf`, any id length: a record is this

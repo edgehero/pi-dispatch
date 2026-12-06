@@ -786,7 +786,7 @@ stateTest(T.bulk, async () => {
   assert.equal(text(slot.querySelector(".banner__t")), "1 of 2 retried");
   assert.deepEqual(slot.querySelectorAll(".confirm__results li").map(text), ["gh-1: done", "gh-2: not done, it is no longer failed"]);
   const audit = slot.querySelector("a.link");
-  assert.deepEqual([text(audit), audit.getAttribute("href")], ["2 audit rows, from row 41", "/audit?seq=41#seq-41"]);
+  assert.deepEqual([text(audit), audit.getAttribute("href")], ["2 audit rows, from row 41", "/settings/audit?seq=41#seq-41"]);
   const reload = slot.querySelector("[data-reload]");
   assert.ok(reload.classList.contains("btn--primary"), "Reload is the one step forward");
   reload.click();
@@ -934,7 +934,7 @@ stateTest(T.done, async () => {
   const banner = w.document.querySelector("main > .banner");
   assert.equal(text(banner.querySelector(".banner__t")), "Paused the fleet");
   assert.match(text(banner.querySelector(".banner__s")), /^Changed by ops\. Audit row 44\. Undo: Resume it with the button here\.$/);
-  assert.equal(banner.querySelector("a.link").getAttribute("href"), "/audit?seq=44#seq-44");
+  assert.equal(banner.querySelector("a.link").getAttribute("href"), "/settings/audit?seq=44#seq-44");
   const undo = banner.querySelector('form[data-action="fleet-resume"]');
   undo.querySelector("button[type=submit]").click();
   assert.deepEqual(calls(w, "/api/act/fleet-resume/preview").map((c) => c.body), [{}], "Undo previews the inverse, never writes it");
@@ -1927,7 +1927,7 @@ stateTest("an explicitly held native GET picker keeps focused text, dirty text a
 });
 
 stateTest("a filter bar's GET carries only the fields in use: its empty fields are left out as the form is sent, and enabled again a tick later", async () => {
-  for (const [page, bar] of [["runs", filterBar({ q: "acme/web" })], ["audit", html`<form class="filterbar" method="get" action="/audit"><input type="search" name="q" value=""><select name="who"><option value="" selected>Who: all</option><option value="ops">Who: ops</option></select><select name="action"><option value="">Action: all</option><option value="fleet-pause" selected>Action: fleet-pause</option></select>${ui.btn({ label: "Filter", type: "submit" })}</form>`]]) {
+  for (const [page, bar] of [["runs", filterBar({ q: "acme/web" })], ["audit", html`<form class="filterbar" method="get" action="/settings/audit"><input type="search" name="q" value=""><select name="who"><option value="" selected>Who: all</option><option value="ops">Who: ops</option></select><select name="action"><option value="">Action: all</option><option value="fleet-pause" selected>Action: fleet-pause</option></select>${ui.btn({ label: "Filter", type: "submit" })}</form>`]]) {
     const w = boot(runsPage({ bar }), { url: `/${page}` });
     const form = w.document.querySelector("form.filterbar");
     const named = () => [...form.elements].filter((el) => el.name);
@@ -2236,7 +2236,7 @@ const bootProviderKeys = async ({ live = false } = {}) => {
   // Connections is non-live. This opt-in drives the shared stream-end cleanup over the real editor markup,
   // independently of navigation/sign-out, which use that same cleanup on its actual route.
   if (live) markup = markup.replace(/(<body\b[^>]*)(>)/, '$1 data-live="connections"$2');
-  return boot(markup, { url: "/config/connections", timers: fakeTimers(NOW) });
+  return boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
 };
 function pickProviderControl(control, value) {
   const options = control.querySelectorAll("option");

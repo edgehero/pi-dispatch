@@ -53,6 +53,7 @@ import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { refusedBeforeSpend, repoOfTarget } from "./costs.mjs";
 import { NEWER_RECORD_SENTENCE, fromNewerRelease } from "./newer-release.mjs";
 import { listed, outcomeKey } from "./words.mjs";
+import { hrefOf } from "./console/addresses.mjs";
 
 /** The panel's fixed sentences, exported so a card's ledger can cite each one. */
 export const LOADED_WORDS = Object.freeze({
@@ -177,12 +178,12 @@ function factsOf(record) {
  * today's triggers file, which this file never reads (see its header).
  */
 function triggerFix({ index = null, cron = null }) {
-  if (index !== null) return { kind: "trigger", label: `Open trigger ${index + 1}`, icon: "config", href: `/config/trigger?index=${index}` };
-  return cron === null ? null : { kind: "trigger", label: `Find ${cron} in Triggers`, icon: "config", href: "/triggers?kind=schedule" };
+  if (index !== null) return { kind: "trigger", label: `Open trigger ${index + 1}`, icon: "config", href: hrefOf("trigger", { index: index }) };
+  return cron === null ? null : { kind: "trigger", label: `Find ${cron} in Triggers`, icon: "config", href: hrefOf("triggers", { kind: "schedule" }) };
 }
 const repositoryFix = (facts, baseSha = null) => (facts.forge ? { kind: "repository", label: typeof baseSha === "string" ? `Open the base commit ${baseSha.slice(0, 7)}` : "Open the repository", icon: "git", href: null } : null);
-const CONNECTIONS_FIX = Object.freeze({ kind: "connections", label: "Open Connections", icon: "plug", href: "/config/connections" });
-const UPDATES_FIX = Object.freeze({ kind: "updates", label: "Open Updates", icon: "box", href: "/config/updates" });
+const CONNECTIONS_FIX = Object.freeze({ kind: "connections", label: "Open Connections", icon: "plug", href: hrefOf("connections") });
+const UPDATES_FIX = Object.freeze({ kind: "updates", label: "Open Updates", icon: "box", href: hrefOf("updates") });
 const hostFix = (name) => (name === null ? null : { kind: "host", label: `Open ${name}`, icon: "fleet", href: `/fleet/host?${new URLSearchParams({ name })}` });
 /** Each way a line offers, once: two packages' failures are one Updates. */
 function fixesOf(...fixes) {

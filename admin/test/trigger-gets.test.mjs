@@ -764,7 +764,7 @@ test("a bad row reads the same on the page and to the action, first, middle and 
   // The lists link by the file's index: nothing points at the bad row, and each good row at its own.
   for (const name of ["triggers", "config"]) {
     const page = await drawn(name, "", [null, good("next"), good("last")]).draw();
-    const links = [...new Set([...page.matchAll(/\/config\/trigger\?index=(\d+)/g)].map((m) => Number(m[1])))].sort();
+    const links = [...new Set([...page.matchAll(/\/automation\/triggers\/(\d+)"/g)].map((m) => Number(m[1]) - 1))].sort();
     assert.deepEqual(links, [1, 2], name);
   }
 });

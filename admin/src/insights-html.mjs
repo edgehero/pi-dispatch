@@ -1,6 +1,6 @@
 /**
  * The insights sections (issue #175): the trigger/flow topology's spend layer beside a cost-analytics half rendered as
- * hand-rolled inline SVG charts, drawn by the operator console's spend screen (`/insights`, issue #641). Until the
+ * hand-rolled inline SVG charts, drawn by the operator console's spend screen (`/spend`, issue #641). Until the
  * insights move to the console this module also built a self-contained offline page around these sections; the console
  * is now the one analytics surface, and the doctrines that page held are this module's: byte-deterministic (total
  * sorts, an injected `now`, no clock reads and no randomness), allowlist normalization (never a spread), and every

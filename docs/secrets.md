@@ -672,7 +672,7 @@ In detail:
 
 ### From the panel
 
-The browser's dedicated `/config/secrets` page shows profile sources, resolver-root state, linked trigger rows,
+The browser's dedicated `/settings/secrets` page shows profile sources, resolver-root state, linked trigger rows,
 projects, last resolve and serving hosts, then both sources of bundle resolvers and each project's received
 variable names/run/time. It leads with the worst problem and says which jobs are refused. Its one declaration
 form and removals use the existing preview/confirm; removing an env/overlay duplicate ends the ambiguity,

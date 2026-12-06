@@ -253,7 +253,7 @@ test("readModelsView does not read again a snapshot its caller could not read; a
   assert.deepEqual([modelsViewOf({ now: NOW }).waitingUnread, modelsViewOf({ now: NOW }).proposalsUnread, modelsViewOf({ now: NOW, cooldowns: null }).cooldownsUnread], [false, false, true]);
 });
 
-test("/models draws its three 'No ...' sentences only over a read that showed emptiness", async () => {
+test("/spend/models draws its three 'No ...' sentences only over a read that showed emptiness", async () => {
   const draw = async (change, data = {}) => {
     const m = consoleModelsFixture(NOW);
     for (const k of ["cooldowns", "waiting", "proposals"]) m[k] = [];

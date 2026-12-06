@@ -14,7 +14,7 @@ reason below has its own entry there.
 
 ## Inspect notifications in the console
 
-The Notifications section of `/config/connections` names forge comments, the trigger rows using status comments,
+The Notifications section of `/settings/connections` names forge comments, the trigger rows using status comments,
 and `PI_ON_FAILURE` by its last folder. Compact comment and hook rows give the current facts; the configured
 timeout (10 seconds by default), arguments, paid-failure rule and exclusions are documented below.
 Each host publishes its last 20 hook results, with the last time, linked run, originating outcome/reason, hook exit detail/code and counts by detail. Nonzero exits, timeout and unresolvable are tinted. Missing history says "no hook run published"; unreadable history is unknown, never healthy. The list expires seven days after its last append, and an exit code cannot prove notification delivery. Viewers get the same

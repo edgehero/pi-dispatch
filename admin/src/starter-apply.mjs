@@ -666,7 +666,7 @@ export function starterPartWhen(on) {
 }
 
 /**
- * The Starters pages' data (`/starters`, `/starters/starter`): each built-in starter as the panels draw it, and what is
+ * The Starters pages' data (`/automation/starters`, `/automation/starters/<name>`): each built-in starter as the panels draw it, and what is
  * applied on this computer. No ledger's answers (folders, repositories) leave this host's console: the applied list says
  * name, state, when and from where only.
  */

@@ -70,15 +70,15 @@ function assertDispositionOwner(card, disposition, preview) {
 const COMPONENTS = new URL("../../design/system/components/", import.meta.url);
 const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
 const CARDS = Object.freeze({
-  ModelsScreen: { page: "models", path: "/models" },
+  ModelsScreen: { page: "models", path: "/spend/models" },
   SandboxesScreen: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
   ZeroTouchScreen: { page: "zero-touch", path: "/runs/zero-touch" },
   ZeroTouchViewer: { page: "zero-touch", path: "/runs/zero-touch" },
-  SecretsScreen: { page: "secrets", path: "/config/secrets" },
-  ConnectionsScreen: { page: "connections", path: "/config/connections" },
-  UpdatesScreen: { page: "updates", path: "/config/updates" },
-  DevicesScreen: { page: "devices", path: "/config/devices" },
-  ProjectDetail: { page: "project", path: "/config/project" },
+  SecretsScreen: { page: "secrets", path: "/settings/secrets" },
+  ConnectionsScreen: { page: "connections", path: "/settings/connections" },
+  UpdatesScreen: { page: "updates", path: "/settings/updates" },
+  DevicesScreen: { page: "devices", path: "/settings/access" },
+  ProjectDetail: { page: "project", path: "/projects/:id/settings" },
 });
 
 test("every published design card has a checked ledger or an explicit issue/family/guide disposition", () => {

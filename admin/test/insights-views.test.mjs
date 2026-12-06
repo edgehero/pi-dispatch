@@ -38,7 +38,7 @@ for (const [view, expected] of [
 });
 
 test("each view's Valkey reads go out together and before its folds, each handed its own bound or what is left of the page's deadline (#1073)", async () => {
-  // On a Valkey that does not answer, `/insights` took the sum of five reads' bounds (11.3 s measured): one after
+  // On a Valkey that does not answer, `/spend` took the sum of five reads' bounds (11.3 s measured): one after
   // another, each waited out before the next was asked. Here every read is held until the test lets it answer.
   const tick = () => new Promise((resolve) => setImmediate(resolve));
   for (const [view, valkey, files] of [

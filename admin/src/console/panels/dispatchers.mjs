@@ -15,6 +15,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, usdText, utcText } from "./common.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
+import { hrefOf } from "../addresses.mjs";
 
 /** The page's fixed words (the card's). */
 export const DISPATCHER_WORDS = Object.freeze({
@@ -35,7 +36,7 @@ const shadowRowOf = (view) => { const row = rowOf(view); return row && row.mode 
 const workflowRowOf = (view) => { const row = rowOf(view); return row && row.mode === "workflow" ? row : null; };
 const n = (value) => (Number.isSafeInteger(value) ? value : 0);
 const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
-const pageHref = (view, id) => ui.pageHref(view.pages, "dispatchers", { id }) ?? `/dispatchers?id=${encodeURIComponent(id)}`;
+const pageHref = (view, id) => ui.pageHref(view.pages, "dispatchers", { id }) ?? hrefOf("dispatchers", { id });
 
 /** Why the page has nothing to draw, or null. */
 function emptyText(data) {
@@ -129,7 +130,7 @@ export function dispatcherWould(view) {
 export function dispatcherInputs(view) {
   const row = rowOf(view);
   if (!row) return null;
-  const items = row.inputs.map((rule) => html`<li>${ui.icon("done", { size: "sm" })}<a class="link code" href="${ui.pageHref(view.pages, "watch", { rule }) ?? `/watch?rule=${encodeURIComponent(rule)}`}">${rule}</a><span>a watch rule: each event it admits</span></li>`);
+  const items = row.inputs.map((rule) => html`<li>${ui.icon("done", { size: "sm" })}<a class="link code" href="${ui.pageHref(view.pages, "watch", { rule }) ?? hrefOf("watch", { rule })}">${rule}</a><span>a watch rule: each event it admits</span></li>`);
   return ui.card({ title: "What it reads", sub: "watch rules", body: html`<ul class="de-list">${items}<li>${ui.icon("clock", { size: "sm" })}<span>${DISPATCHER_WORDS.others}</span></li></ul>` });
 }
 
@@ -205,7 +206,7 @@ export function dispatcherJournal(view) {
 }
 
 const SHORT = (wfId) => (typeof wfId === "string" ? wfId.slice(0, 8) : "");
-const wfHref = (view, id, wf) => ui.pageHref(view.pages, "dispatchers", { id, wf }) ?? `/dispatchers?id=${encodeURIComponent(id)}&wf=${encodeURIComponent(wf)}`;
+const wfHref = (view, id, wf) => ui.pageHref(view.pages, "dispatchers", { id, wf }) ?? hrefOf("dispatchers", { id, wf });
 
 /** A workflow's phase as a badge, in the page's words. */
 export function workflowPhaseBadge(wf) {

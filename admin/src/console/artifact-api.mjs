@@ -26,7 +26,7 @@
  *   - A read is not audited, as a transcript's is not (`INT-CONSOLE-AUDIT-LOG` names writes, sign-ins and refusals).
  *
  * `GET /api/artifact/frame` (issue #1192, `INT-ARTIFACTS-STORE-CONTRACT` "Inside the console"): the same file, by the same
- * query and every rule above, for the frame the console's `/artifact` page and an Overview pin draw it in. It differs in
+ * query and every rule above, for the frame the console's `/runs/kept` page and an Overview pin draw it in. It differs in
  * three things and no other:
  *   - it is the ONE answer the console lets a page of its own frame (`frame-ancestors 'self'`, `x-frame-options:
  *     SAMEORIGIN`); every other answer keeps `frame-ancestors 'none'` and `DENY`;

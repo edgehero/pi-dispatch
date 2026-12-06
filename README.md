@@ -643,7 +643,7 @@ have a [setup page each](#other-forges).
 **Add a second machine.** Point it at the same Valkey and give every worker a name with `PI_WORKER_NAME`. Each host keeps its own logs, jobs and
 sandbox folders ([several machines](docs/multi-host.md)). Run one worker per container daemon.
 
-**Keep it working.** `pi-dispatch service restart --drain` restarts after this host's running jobs finish, and `/config/updates` in the console shows
+**Keep it working.** `pi-dispatch service restart --drain` restarts after this host's running jobs finish, and `/settings/updates` in the console shows
 what is newer ([service](docs/service.md)).
 
 ## Providers and models

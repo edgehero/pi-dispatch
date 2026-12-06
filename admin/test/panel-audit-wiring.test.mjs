@@ -1301,7 +1301,7 @@ test("on the wire, every page of the console, its state document and streams, an
     const before = await census();
     const seeded = await withConsole(async (call) => {
       // The trigger page's own digest, which its edit form sends back, so the edit's preview reaches its version gate.
-      const page = await call("GET", "/config/trigger?index=1");
+      const page = await call("GET", "/automation/triggers/2");
       const digest = /name="pageDigest" value="([a-f0-9]{64})"/.exec(page.text)?.[1] ?? "0".repeat(64);
       await settle(250);
       proxy.take();

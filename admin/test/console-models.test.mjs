@@ -11,10 +11,10 @@ const AT = Date.UTC(2026, 9, 31, 12);
 const render = async (m, { role = "operator", readOnly = false } = {}) => String((await renderPage("models", { session: { name: "test", role }, query: {}, data: { now: AT, models: m }, readOnly })).html);
 
 test("Models is a static viewer read with no caller-selected data query or live endpoint", async () => {
-  assert.deepEqual(PAGES.models, { path: "/models", auth: "viewer", live: false, title: "Models", nav: "Models", icon: "spend" });
+  assert.deepEqual(PAGES.models, { path: "/spend/models", auth: "viewer", live: false, title: "Models", nav: "Models", icon: "spend" });
   for (const query of ["scope=web", "role=planner", "model=openai%2Fgpt-5", "canary=secret", "limit=1000000"]) assert.ok(parsePageQuery("models", query).refusal);
   const doc = await render(consoleModelsFixture(AT));
-  assert.match(doc, /href="\/models">.*?Reload/s); assert.doesNotMatch(doc, /data-live="models"/);
+  assert.match(doc, /href="\/spend\/models">.*?Reload/s); assert.doesNotMatch(doc, /data-live="models"/);
   assert.deepEqual(panelIds("models").filter(p => p !== "p-nav-parked" && p !== "p-headline"), ["p-model-problems", "p-roles", "p-model-pools", "p-cooldowns", "p-models", "p-subscription-quota", "p-proposals"]);
 });
 
@@ -41,7 +41,7 @@ test("the actual role resolution keeps scoped users distinct and trigger fallbac
   const doc = await render(m), text = cardText(doc);
   assert.ok(text.includes("Skipped: unpriced")); assert.ok(text.includes("Project web"));
   assert.ok(doc.indexOf("openai/gpt-5") < doc.indexOf("example/unpriced"), "ordered fallbacks retain order");
-  assert.match(doc, /href="\/config\/trigger\?index=0"/); assert.match(doc, /href="\/config\/trigger\?index=1"/);
+  assert.match(doc, /href="\/automation\/triggers\/1"/); assert.match(doc, /href="\/automation\/triggers\/2"/);
 });
 
 test("cooldown sentences distinguish direct jobs, fallback eligibility, wait kinds and run provenance", async () => {
@@ -108,7 +108,7 @@ test("effective trigger fallback groups replace the role-only forecast and dupli
   const doc = cardDocument(await render(m)), cooldown = doc.within(doc.byId.get("p-cooldowns")), text = cardText(cooldown);
   assert.ok(text.includes("First candidate by price and cooldown: openai/gpt-5"));
   assert.ok(!text.includes("No fallback:"), "a trigger fallback is effective even when the role has none");
-  assert.equal((cooldown.match(/href="\/config\/trigger\?index=1"/g) ?? []).length, 1, "the broad trigger has one link within its effective fallback group");
+  assert.equal((cooldown.match(/href="\/automation\/triggers\/2"/g) ?? []).length, 1, "the broad trigger has one link within its effective fallback group");
   assert.match(cooldown, /Row 2<\/a>, <a[^>]*>Row 4/);
   assert.ok(!cooldown.includes("<time"), "cooldown ends remain UTC instead of the shared script localizing them");
   assert.ok(!String(await render(m)).includes("</p>}"), "the command explanation carries no stray template brace");

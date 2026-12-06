@@ -83,7 +83,7 @@ test("the static pages say what their card says: who is signed in only where a s
     const html = pages[shot].html;
     assert.ok(html.includes('<nav class="pillnav" aria-label="Console screens">') && html.includes('id="logout"'), `${shot}: the navigation and sign-out`);
     assert.ok(!html.includes('aria-current="page"'), `${shot}: no screen marked current`);
-    assert.equal(html.includes('href="/audit"'), shot.endsWith(".operator"), `${shot}: the audit link is the operator's`);
+    assert.equal(html.includes('href="/settings/audit"'), shot.endsWith(".operator"), `${shot}: the audit link is the operator's`);
   }
   assert.ok(pages["error-404.operator"].html.includes(">Go to Runs</a>") && pages["error-404.operator"].html.includes(">Go to Overview</a>"), "404: Runs and Overview");
   // The 400 says the parser's own refusal, which names the parameter and never its value, and leads back to the page.
@@ -200,6 +200,15 @@ test("a 400 page sets the refusal's leading parameter name in the code face, and
   assert.ok(pair.includes('so it read nothing: <span class="code">seq</span> and <span class="code">before</span> do not go together: each says where the page starts.</p>'));
 });
 
+test("a 400 on a page whose path carries its subject goes back to its list, never to a path with no subject (issue #1259)", () => {
+  for (const [page, back] of [["trigger", "/automation/triggers"], ["resident", "/automation/residents"], ["starter", "/automation/starters"], ["project", "/settings"], ["run", "/runs"]]) {
+    const out = String(errorPage({ kind: "bad-query", sentence: "index must be a triggers-file index", page }).html);
+    const hrefs = [...out.matchAll(/class="btn btn--primary" href="([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(hrefs, [back], page);
+    assert.ok(!out.includes("/:"), `${page}: no path template is drawn`);
+  }
+});
+
 // ---- the run-id 404 -----------------------------------------------------------------------------------------------
 
 test("the run-id 404: where the console looked, the runs search holding the asked id as its value and nowhere else, Runs current", () => {
@@ -221,7 +230,7 @@ test("the run-id 404: where the console looked, the runs search holding the aske
     assert.ok(page.includes(`<title>pi-dispatch console: Run not found</title>`) && page.includes("<h1>Run not found</h1>"));
     // It counts as Runs in the navigation, as the run page it stands in for does.
     assert.deepEqual([...page.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], `${role}: Runs current`);
-    assert.equal(page.includes('href="/audit"'), role === "operator", `${role}: the role's own navigation`);
+    assert.equal(page.includes('href="/settings/audit"'), role === "operator", `${role}: the role's own navigation`);
   }
   // Only an id the runs search takes is shown, as it is; any other (markup, a quote, a control byte, past 200
   // characters, a space at an end) leaves the field empty rather than cut or cleaned into one it takes. Every id the

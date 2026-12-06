@@ -1,6 +1,6 @@
 /**
  * The spend screen's what-if estimate (REQ-COST-ANALYTICS): "what would this flow cost per run on model X?", asked with
- * a GET form on `/insights` (`?whatif=<provider>/<model>&flow=<flow>`). It replaced `/dispatch insights whatif`, whose
+ * a GET form on `/spend` (`?whatif=<provider>/<model>&flow=<flow>`). It replaced `/dispatch insights whatif`, whose
  * text answer it keeps word for word (`renderWhatIf`): a READ, for every signed-in role, so it is a query and never an
  * action (an action is a write behind a ticket; this changes nothing).
  *

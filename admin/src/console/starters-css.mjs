@@ -1,5 +1,5 @@
 /**
- * Issue #1193: the Starters pages (`/starters`, `/starters/starter`), the StarterGallery and StarterApply cards. A grid of
+ * Issue #1193: the Starters pages (`/automation/starters`, `/automation/starters/<name>`), the StarterGallery and StarterApply cards. A grid of
  * starters that folds to one column, a README's text in the card's own rhythm, and the apply form's parts as a list of
  * checks that wraps at any width.
  */

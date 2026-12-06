@@ -46,11 +46,19 @@ import * as nodeFs from "node:fs";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 import { DEFAULT_LISTEN } from "./console/config.mjs";
 import { CONSOLE_HOSTNAME, parseListen } from "./console/listen.mjs";
+import { hrefOf } from "./console/addresses.mjs";
 
-export const CONSOLE_USAGE = "usage: /dispatch console [setup|runs|fleet|insights|config|parked|audit|<run id>] [--link [token name]] [--no-link] [--no-open]";
+export const CONSOLE_USAGE = "usage: /dispatch console [setup|runs|fleet|spend|settings|parked|audit|<run id>] [--link [token name]] [--no-link] [--no-open]";
 
-/** The page words the command takes, each the console page of that name. Anything else that is a run id is `run?id=`. */
-export const CONSOLE_PAGE_WORDS = Object.freeze(["setup", "runs", "fleet", "insights", "config", "parked", "audit"]);
+/**
+ * The page words the command takes, each the console page it opens. Anything else that is a run id is `run?id=`. Since
+ * issue #1259 Spend and Settings are the pages' names; `insights` and `config` still open them, so a word an operator
+ * learnt keeps working.
+ */
+export const CONSOLE_PAGE_WORDS = Object.freeze(["setup", "runs", "fleet", "spend", "settings", "parked", "audit", "insights", "config"]);
+
+/** Each word's page, by its `PAGES` key. */
+const CONSOLE_WORD_PAGES = Object.freeze({ setup: "setup", runs: "runs", fleet: "fleet", spend: "insights", settings: "config", parked: "parked", audit: "audit", insights: "insights", config: "config" });
 
 /** How to make an operator token, said when `--link` finds none. */
 const TOKEN_ADD_HINT = "add one in the operator's own shell with pi-dispatch-console token add --name <name> --role operator";
@@ -99,7 +107,7 @@ export function parseConsoleArgs(words) {
  */
 export function consolePagePath(page) {
   if (page === null || page === undefined) return "";
-  if (CONSOLE_PAGE_WORDS.includes(page)) return page;
+  if (CONSOLE_PAGE_WORDS.includes(page)) return hrefOf(CONSOLE_WORD_PAGES[page]).slice(1);
   if (RUN_ID_RE.test(page)) return `run?id=${page}`;
   return null;
 }

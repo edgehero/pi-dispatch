@@ -57,18 +57,18 @@ PROPOSED = [
 ]
 
 MOVES = [
-    ("Trigger 3", "/config/trigger?row=3", "Automation", "/automation/triggers/3"),
+    ("Trigger 3", "/config/trigger?index=2", "Automation", "/automation/triggers/3"),
     ("Add a trigger", "/config/trigger-add", "Automation", "/automation/triggers/new"),
-    ("Watch, Watch board", "/watch, /watch/board", "Automation", "/automation/watch"),
+    ("Watch, Watch board", "/watch, /watch/board", "Automation", "/automation/watch, /automation/watch/board"),
     ("Dispatchers", "/dispatchers", "Automation", "/automation/dispatchers"),
-    ("Residents, a resident", "/fleet/residents, /fleet/resident", "Automation", "/automation/residents/triage"),
+    ("Residents, a resident", "/fleet/residents, /fleet/resident?name=triage", "Automation", "/automation/residents, /automation/residents/triage"),
     ("Starters", "/starters", "Automation", "/automation/starters"),
-    ("A project", "/config/project?id=billing", "Projects", "/projects/billing"),
+    ("A project's page, now its Settings", "/config/project?id=billing", "Projects", "/projects/billing/settings"),
     ("A project's roadmap and council", "proposed under Configuration and Fleet", "Projects", "/projects/api/roadmap, /projects/api/council"),
-    ("Spend", "/insights", "Spend", "/spend"),
+    ("Spend and its views", "/insights, /insights/breakdown", "Spend", "/spend, /spend/breakdown"),
     ("Models", "/models, in More", "Spend", "/spend/models"),
     ("Audit log", "/audit, in More", "Settings", "/settings/audit"),
-    ("Configuration", "/config", "Settings", "/settings"),
+    ("Configuration, and its pages", "/config, /config/secrets, /config/devices", "Settings", "/settings, /settings/secrets, /settings/access"),
     ("Kept file", "/artifact", "Runs", "/runs/kept"),
 ]
 

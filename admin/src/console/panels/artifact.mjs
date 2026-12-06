@@ -1,5 +1,5 @@
 /**
- * A kept file inside the console (issue #1192, the ArtifactPage card): `/artifact?id=<run>&name=<file>[&host=]` or
+ * A kept file inside the console (issue #1192, the ArtifactPage card): `/runs/kept?id=<run>&name=<file>[&host=]` or
  * `?resident=<name>&name=<file>[&host=]`. The console's header and title around it; the file itself in a frame the
  * console never draws into, from `/api/artifact/frame`, which serves text alone and is sealed twice (artifact-api.mjs).
  *

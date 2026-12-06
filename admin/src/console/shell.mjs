@@ -350,7 +350,7 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  * `parsePageQuery` already held to its rules.
  */
 function artifactBack(q) {
-  if (typeof q?.resident === "string") return html`<a class="back" href="${`${PAGES.resident.path}?name=${encodeURIComponent(q.resident)}`}">${ui.icon("chev-l", { size: "sm" })}${q.resident}</a>`;
+  if (typeof q?.resident === "string") return html`<a class="back" href="${ui.pageHref(PAGES, "resident", { name: q.resident })}">${ui.icon("chev-l", { size: "sm" })}${q.resident}</a>`;
   if (typeof q?.id === "string") return html`<a class="back" href="${`${PAGES.run.path}?id=${encodeURIComponent(q.id)}`}">${ui.icon("chev-l", { size: "sm" })}${q.id}</a>`;
   return null;
 }

@@ -25,6 +25,7 @@ import * as ui from "../kit.mjs";
 import { fileCaseOfView } from "../../file-case.mjs";
 import { mirrorUnread } from "../../mirror-words.mjs";
 import { SCHEDULES_PART_TEXT } from "../../trigger-list.mjs";
+import { hrefOf } from "../addresses.mjs";
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -1324,4 +1325,4 @@ export function residentWordsOf(text, { whole = false } = {}) {
 export const RESIDENT_WORDS_WHOLE = "Read all of it on its page";
 
 /** Where a resident's question is read whole: its page, with that question drawn in full. */
-export const residentQuestionHref = (name, id) => `/fleet/resident?${new URLSearchParams({ name, question: id })}#lp-q-${id.slice(0, 12)}`;
+export const residentQuestionHref = (name, id) => `${hrefOf("resident", { name, question: id })}#lp-q-${id.slice(0, 12)}`;

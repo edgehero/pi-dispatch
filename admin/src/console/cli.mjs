@@ -981,7 +981,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
       pins: makePinsService({ redis, now }),
-      // Issue #1192: how this console opens a kept HTML page, for the `/artifact` page's strip (the routes read the config).
+      // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,

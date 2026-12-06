@@ -202,7 +202,7 @@ test("Open the web page says what the console's commands do", () => {
   assert.match(read("admin/src/index.ts"), /if \(DEPLOYMENT_SCAFFOLD_FILES\.every\(\(f\) => nodeFs\.existsSync\(join\(cwd, f\)\)\)\) return tokensFilePath\(env, cwd\);/);
   // Where a remembered browser is seen and removed, by the page's own title, and that signing out forgets it.
   assert.ok(words.includes("**Remembered browsers**, linked from Configuration"));
-  assert.match(read("admin/src/console/pages.mjs"), /path: "\/config\/devices", [^}]*title: "Remembered browsers"/);
+  assert.match(read("admin/src/console/pages.mjs"), /devices: Object\.freeze\(\{ path: PAGE_PATHS\["devices"\], [^}]*title: "Remembered browsers"/);
   assert.match(read("admin/src/console/panels/config.mjs"), /label: "Remembered browsers"/);
   assert.ok(words.includes("Signing out in a browser also forgets it"));
   assert.match(read("admin/src/console/server.mjs"), /const done = deps\.devices\.end\(hash, "signed-out"\);/);

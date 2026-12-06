@@ -155,6 +155,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { runAnswerDraft } from "./panels/run.mjs";
 import { overviewAgentWrites } from "./panels/agent-writes.mjs";
 import { mirrorStateOf } from "../mirror-words.mjs";
+import { BECAUSE_RUN_PAGES, PAGE_PATHS, matchPagePath, newAddressOf, OLD_ADDRESSES } from "./addresses.mjs";
 
 /**
  * The screens. `path` is the route, `auth` the least role that may open it, `live` whether the page opens the event
@@ -169,49 +170,53 @@ import { mirrorStateOf } from "../mirror-words.mjs";
  * searches for its children.
  */
 export const PAGES = Object.freeze({
-  setup: Object.freeze({ path: "/setup", auth: "viewer", live: true, title: "Set up pi-dispatch", nav: null, icon: "home" }),
-  models: Object.freeze({ path: "/models", auth: "viewer", live: false, title: "Models", nav: "Models", icon: "spend" }),
-  overview: Object.freeze({ path: "/", auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home" }),
-  runs: Object.freeze({ path: "/runs", auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs" }),
-  sandboxes: Object.freeze({ path: "/runs/sandboxes", auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box" }),
-  "zero-touch": Object.freeze({ path: "/runs/zero-touch", auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag" }),
-  run: Object.freeze({ path: "/run", auth: "viewer", live: true, title: "Run", nav: null, icon: "runs" }),
+  setup: Object.freeze({ path: PAGE_PATHS["setup"], auth: "viewer", live: true, title: "Set up pi-dispatch", nav: null, icon: "home" }),
+  models: Object.freeze({ path: PAGE_PATHS["models"], auth: "viewer", live: false, title: "Models", nav: "Models", icon: "spend" }),
+  overview: Object.freeze({ path: PAGE_PATHS["overview"], auth: "viewer", live: true, title: "Overview", nav: "Overview", icon: "home" }),
+  runs: Object.freeze({ path: PAGE_PATHS["runs"], auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs" }),
+  sandboxes: Object.freeze({ path: PAGE_PATHS["sandboxes"], auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box" }),
+  "zero-touch": Object.freeze({ path: PAGE_PATHS["zero-touch"], auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag" }),
+  run: Object.freeze({ path: PAGE_PATHS["run"], auth: "viewer", live: true, title: "Run", nav: null, icon: "runs" }),
   // Issue #1192: one kept file inside the console, a run's or a resident's, in the frame `/api/artifact/frame` fills.
-  artifact: Object.freeze({ path: "/artifact", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs" }),
-  parked: Object.freeze({ path: "/parked", auth: "viewer", live: true, title: "Parked inbox", nav: "Parked", icon: "parked" }),
-  "answer-rules": Object.freeze({ path: "/parked/rules", auth: "operator", live: false, title: "Answer rules", nav: null, icon: "parked" }),
-  insights: Object.freeze({ path: "/insights", auth: "viewer", live: false, title: SPEND_TITLE, nav: SPEND_TITLE, icon: "spend" }),
-  "insights-budget-split": Object.freeze({ path: "/insights/budget-split", auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  "insights-capacity": Object.freeze({ path: "/insights/capacity", auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  "insights-breakdown": Object.freeze({ path: "/insights/breakdown", auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  "insights-flows": Object.freeze({ path: "/insights/flows", auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
-  fleet: Object.freeze({ path: "/fleet", auth: "viewer", live: true, title: "Fleet", nav: "Fleet", icon: "fleet" }),
-  host: Object.freeze({ path: "/fleet/host", auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet" }),
-  venue: Object.freeze({ path: "/fleet/venue", auth: "viewer", live: false, title: VENUE_LABEL, nav: null, icon: "fleet" }),
+  artifact: Object.freeze({ path: PAGE_PATHS["artifact"], auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs" }),
+  parked: Object.freeze({ path: PAGE_PATHS["parked"], auth: "viewer", live: true, title: "Parked inbox", nav: "Parked", icon: "parked" }),
+  "answer-rules": Object.freeze({ path: PAGE_PATHS["answer-rules"], auth: "operator", live: false, title: "Answer rules", nav: null, icon: "parked" }),
+  insights: Object.freeze({ path: PAGE_PATHS["insights"], auth: "viewer", live: false, title: SPEND_TITLE, nav: SPEND_TITLE, icon: "spend" }),
+  "insights-budget-split": Object.freeze({ path: PAGE_PATHS["insights-budget-split"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
+  "insights-capacity": Object.freeze({ path: PAGE_PATHS["insights-capacity"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
+  "insights-breakdown": Object.freeze({ path: PAGE_PATHS["insights-breakdown"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
+  "insights-flows": Object.freeze({ path: PAGE_PATHS["insights-flows"], auth: "viewer", live: false, title: SPEND_TITLE, nav: null, icon: "spend" }),
+  fleet: Object.freeze({ path: PAGE_PATHS["fleet"], auth: "viewer", live: true, title: "Fleet", nav: "Fleet", icon: "fleet" }),
+  host: Object.freeze({ path: PAGE_PATHS["host"], auth: "viewer", live: true, title: "Host", nav: null, icon: "fleet" }),
+  venue: Object.freeze({ path: PAGE_PATHS["venue"], auth: "viewer", live: false, title: VENUE_LABEL, nav: null, icon: "fleet" }),
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
-  residents: Object.freeze({ path: "/fleet/residents", auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet" }),
-  resident: Object.freeze({ path: "/fleet/resident", auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet" }),
-  trigger: Object.freeze({ path: "/config/trigger", auth: "viewer", live: false, title: "Trigger", nav: null, icon: "config" }),
-  triggers: Object.freeze({ path: "/triggers", auth: "viewer", live: false, title: "Triggers", nav: "Triggers", icon: "bolt" }),
-  "trigger-check": Object.freeze({ path: "/triggers/check", auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt" }),
-  "trigger-add": Object.freeze({ path: "/config/trigger-add", auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config" }),
-  config: Object.freeze({ path: "/config", auth: "viewer", live: false, title: "Configuration", nav: "Configuration", icon: "config" }),
-  secrets: Object.freeze({ path: "/config/secrets", auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config" }),
-  connections: Object.freeze({ path: "/config/connections", auth: "viewer", live: false, title: "Connections", nav: null, icon: "config" }),
-  updates: Object.freeze({ path: "/config/updates", auth: "viewer", live: false, title: "Updates", nav: null, icon: "config" }),
-  devices: Object.freeze({ path: "/config/devices", auth: "viewer", live: false, title: "Remembered browsers", nav: null, icon: "config" }),
-  project: Object.freeze({ path: "/config/project", auth: "viewer", live: false, title: "Project", nav: null, icon: "config" }),
-  watch: Object.freeze({ path: "/watch", auth: "viewer", live: false, title: "Watch", nav: null, icon: "bolt" }),
-  "watch-board": Object.freeze({ path: "/watch/board", auth: "viewer", live: false, title: "Watch board", nav: null, icon: "bolt" }),
+  residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet" }),
+  resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet" }),
+  trigger: Object.freeze({ path: PAGE_PATHS["trigger"], auth: "viewer", live: false, title: "Trigger", nav: null, icon: "config" }),
+  triggers: Object.freeze({ path: PAGE_PATHS["triggers"], auth: "viewer", live: false, title: "Triggers", nav: "Triggers", icon: "bolt" }),
+  "trigger-check": Object.freeze({ path: PAGE_PATHS["trigger-check"], auth: "viewer", live: false, title: "Check an event", nav: null, icon: "bolt" }),
+  "trigger-add": Object.freeze({ path: PAGE_PATHS["trigger-add"], auth: "operator", live: false, title: "Add a trigger", nav: null, icon: "config" }),
+  config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Configuration", nav: "Configuration", icon: "config" }),
+  secrets: Object.freeze({ path: PAGE_PATHS["secrets"], auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config" }),
+  connections: Object.freeze({ path: PAGE_PATHS["connections"], auth: "viewer", live: false, title: "Connections", nav: null, icon: "config" }),
+  updates: Object.freeze({ path: PAGE_PATHS["updates"], auth: "viewer", live: false, title: "Updates", nav: null, icon: "config" }),
+  devices: Object.freeze({ path: PAGE_PATHS["devices"], auth: "viewer", live: false, title: "Remembered browsers", nav: null, icon: "config" }),
+  project: Object.freeze({ path: PAGE_PATHS["project"], auth: "viewer", live: false, title: "Project", nav: null, icon: "config" }),
+  watch: Object.freeze({ path: PAGE_PATHS["watch"], auth: "viewer", live: false, title: "Watch", nav: null, icon: "bolt" }),
+  "watch-board": Object.freeze({ path: PAGE_PATHS["watch-board"], auth: "viewer", live: false, title: "Watch board", nav: null, icon: "bolt" }),
   // Issue #1097: one dispatcher's page in shadow mode, the first the triggers file declares unless `id` names another.
-  dispatchers: Object.freeze({ path: "/dispatchers", auth: "viewer", live: false, title: "Dispatchers", nav: null, icon: "flows" }),
-  audit: Object.freeze({ path: "/audit", auth: "operator", live: false, title: "Audit log", nav: "Audit", icon: "audit" }),
+  dispatchers: Object.freeze({ path: PAGE_PATHS["dispatchers"], auth: "viewer", live: false, title: "Dispatchers", nav: null, icon: "flows" }),
+  audit: Object.freeze({ path: PAGE_PATHS["audit"], auth: "operator", live: false, title: "Audit log", nav: "Audit", icon: "audit" }),
   // Issue #1191: the fleet chat, operators only; the answer streams from its own route, so the page is drawn once.
-  chat: Object.freeze({ path: "/chat", auth: "operator", live: false, title: "Fleet chat", nav: null, icon: "comment" }),
+  chat: Object.freeze({ path: PAGE_PATHS["chat"], auth: "operator", live: false, title: "Fleet chat", nav: null, icon: "comment" }),
   // Issue #1193: the starters, and one starter's README, parts, files and apply form.
-  starters: Object.freeze({ path: "/starters", auth: "viewer", live: false, title: "Starters", nav: null, icon: "flows" }),
-  starter: Object.freeze({ path: "/starters/starter", auth: "viewer", live: false, title: "Starter", nav: null, icon: "flows" }),
+  starters: Object.freeze({ path: PAGE_PATHS["starters"], auth: "viewer", live: false, title: "Starters", nav: null, icon: "flows" }),
+  starter: Object.freeze({ path: PAGE_PATHS["starter"], auth: "viewer", live: false, title: "Starter", nav: null, icon: "flows" }),
 });
+
+// Issue #1259: every page takes its path from the address table, and the table names no page the console lacks.
+for (const name of Object.keys(PAGE_PATHS)) if (!Object.hasOwn(PAGES, name)) throw new Error(`pages: the address table names ${name}, which is no page`);
+for (const [name, spec] of Object.entries(PAGES)) if (spec.path !== PAGE_PATHS[name]) throw new Error(`pages: ${name}'s path is not the address table's`);
 
 /** Each screen's panels, in page order: `[id, renderer]`. An id is `p-<panel>`, unique within its screen. */
 const PAGE_PANELS = Object.freeze({
@@ -457,7 +462,7 @@ export function parsePageQuery(name, searchParams) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) return { refusal: "there is no such page on this console" };
   const params = asParams(searchParams);
   if (params === null) return { refusal: "the query is not readable" };
-  if (["config", "trigger", "trigger-add", "secrets", "connections", "updates", "project"].includes(name) && params.has("becauseRun")) {
+  if (BECAUSE_RUN_PAGES.includes(name) && params.has("becauseRun")) {
     const source = params.get("becauseRun");
     if (params.getAll("becauseRun").length !== 1 || !/^[A-Za-z0-9._:-]{1,200}$/.test(source ?? "")) return { refusal: "becauseRun must be one retained run id" };
     const rest = new URLSearchParams(params); rest.delete("becauseRun");
@@ -748,11 +753,37 @@ export function returnPathOf(raw) {
     return null;
   }
   if (url.origin !== "http://console.invalid") return null;
-  const name = Object.keys(PAGES).find((k) => PAGES[k].path === url.pathname);
-  if (name === undefined) return url.pathname.startsWith(RUN_PATH_PREFIX) && url.search === "" && !parseRunPath(url.pathname).refusal ? url.pathname : null;
-  const parsed = parsePageQuery(name, url.searchParams);
+  // Issue #1259: a sign-in link written before the console moved names an old address; it returns to the page that
+  // moved, as the old address's 308 would take it, held to that page's rules like any other.
+  if (Object.hasOwn(OLD_ADDRESSES, url.pathname)) {
+    const moved = newAddressOf(url.pathname, url.searchParams);
+    return moved === null || moved.length > RETURN_PATH_MAX || Object.hasOwn(OLD_ADDRESSES, new URL(moved, "http://console.invalid").pathname) ? null : returnPathOf(moved);
+  }
+  const page = pageOfPath(url.pathname, url.searchParams);
+  if (page === null) return url.pathname.startsWith(RUN_PATH_PREFIX) && url.search === "" && !parseRunPath(url.pathname).refusal ? url.pathname : null;
+  if (page.refusal) return null;
+  const parsed = parsePageQuery(page.name, page.searchParams);
   if (!parsed || parsed.refusal || !("query" in parsed)) return null;
   return `${url.pathname}${url.search}`;
+}
+
+/**
+ * The page a path opens, and the query its parser judges (issue #1259): `{ name, searchParams }`, `{ name, refusal }`
+ * for a page whose path carries a parameter that is not one (or that the query names again), or null for no page. A
+ * fixed path is looked up first, so `/automation/triggers/new` is Add a trigger and never a trigger's row. A path
+ * parameter joins the query under the page's own key (`index`, `name`, `id`), so `parsePageQuery` judges it as it judged
+ * `?index=` before the page moved, and the query may not name it a second time.
+ */
+export function pageOfPath(pathname, searchParams = new URLSearchParams()) {
+  const exact = Object.keys(PAGES).find((k) => PAGES[k].path === pathname);
+  if (exact !== undefined) return { name: exact, searchParams };
+  const m = matchPagePath(pathname);
+  if (m === null) return null;
+  const params = new URLSearchParams(searchParams);
+  if (params.has(m.key)) return { name: m.name, refusal: `the address already names the ${m.key}; leave ${m.key} out of the query` };
+  if (m.value === null) return { name: m.name, refusal: m.key === "index" ? "the address must end in a trigger's row number, from 1" : `the address must end in the ${m.key}` };
+  params.set(m.key, m.value);
+  return { name: m.name, searchParams: params };
 }
 
 // ---- reading ---------------------------------------------------------------------------------------------------------
@@ -1723,7 +1754,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     try { data.pins = await drawn(() => deps.pins.read()); }
     catch { data.pins = { unread: "error" }; }
   };
-  // Issue #1192: the one file the `/artifact` page draws, by its manifest entry, never its bytes (the frame asks for those),
+  // Issue #1192: the one file the `/runs/kept` page draws, by its manifest entry, never its bytes (the frame asks for those),
   // and this console's two settings for the strip. A run's through `artifacts` once its record is read (the record names
   // the host that kept them), a resident's through `residentPages`; either may ask another host, once, on this load (the
   // page is not live, so no tick asks again). Never for an agent, whose page is refused.

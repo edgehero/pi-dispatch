@@ -2399,7 +2399,7 @@ test("integration: every real page renders through the server, and a real live s
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.
   assert.equal((await send({ path: "/run?id=nope", headers: { cookie: op } })).status, 503, "an unknown run id");
-  assert.equal((await send({ path: "/audit", headers: { cookie: viewer } })).status, 403);
+  assert.equal((await send({ path: "/settings/audit", headers: { cookie: viewer } })).status, 403);
 
   // The fleet page's failed reason: the operator's stream carries it, the viewer's never does.
   const open = (cookie, path) =>

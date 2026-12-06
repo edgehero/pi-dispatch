@@ -483,8 +483,8 @@ test("Overview's needs you: a resident in a crash loop, refused or stopped after
   ];
   assert.deepEqual(residentsNeedingAPerson({ state: "read", rows, unreadable: null }), [{ name: "a1", state: "crash-loop", reason: "crash-loop", stored: true, need: "crash-loop", resume: true }, { name: "b1", state: "refused", reason: "host-budget", stored: false, need: "refused", resume: false }, { name: "c1", state: "paused", reason: "exit-2", stored: true, need: "exit-2", resume: true }]);
   const page = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: null } } } })).html);
-  assert.match(page, /<span class="muted"><b>a1<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=a1">Resume<\/a>/, "the name whole beside its words, and a plain Resume link to its page");
-  assert.match(page, /<b>b1<\/b> resident refused<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=b1">Open<\/a>/);
+  assert.match(page, /<span class="muted"><b>a1<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/automation\/residents\/a1">Resume<\/a>/, "the name whole beside its words, and a plain Resume link to its page");
+  assert.match(page, /<b>b1<\/b> resident refused<\/span><a class="rowpill__act" href="\/automation\/residents\/b1">Open<\/a>/);
   assert.match(page, /resident exited 2/);
   assert.match(page, /or a resident stopped in a crash loop, refused or stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, or on a worker name two workers carry; a resident counts once for each of these it needs\./, "to fix's definition counts residents, once per need");
   const viewer = String((await renderPage("overview", { query: {}, session: { name: "watcher", role: "viewer" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: { state: "read", rows, unreadable: null } } } })).html);
@@ -597,17 +597,17 @@ test("issue #1157: a resident whose egress grant is lost or unconfirmed while it
   // Needs you: each need one to fix, Open to its page, the same fixed words for both roles.
   for (const role of ["operator", "viewer"]) {
     const page = String((await renderPage("overview", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: view } } })).html);
-    assert.match(page, /<span class="muted"><b>triage<\/b> resident with its egress grant lost: it reaches no host<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=triage">Open<\/a>/, role);
-    assert.match(page, /<span class="muted"><b>triage<\/b> resident whose egress grant no check can confirm: its proxy could not be inspected<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=triage">Open<\/a>/, role);
-    assert.match(page, /<span class="muted"><b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=labeler">Open<\/a>/, role);
+    assert.match(page, /<span class="muted"><b>triage<\/b> resident with its egress grant lost: it reaches no host<\/span><a class="rowpill__act" href="\/automation\/residents\/triage">Open<\/a>/, role);
+    assert.match(page, /<span class="muted"><b>triage<\/b> resident whose egress grant no check can confirm: its proxy could not be inspected<\/span><a class="rowpill__act" href="\/automation\/residents\/triage">Open<\/a>/, role);
+    assert.match(page, /<span class="muted"><b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/automation\/residents\/labeler">Open<\/a>/, role);
     assert.match(page.replace(/<[^>]+>/g, " "), /\b3\s+to fix\b/, role);
   }
   const stayedPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: stayed } } })).html);
   assert.match(stayedPage, /<b>triage<\/b> resident with its egress grant lost: it may reach more than its own hosts<\/span>/);
   // A crash loop's stored pause offers Resume on its own row, never on the twin row beside it.
   const loopPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: { queue: {}, residents: looping } } })).html);
-  assert.match(loopPage, /<b>labeler<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=labeler">Resume<\/a>/);
-  assert.match(loopPage, /<b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/fleet\/resident\?name=labeler">Open<\/a>/);
+  assert.match(loopPage, /<b>labeler<\/b> resident in a crash loop<\/span><a class="rowpill__act" href="\/automation\/residents\/labeler">Resume<\/a>/);
+  assert.match(loopPage, /<b>labeler<\/b> resident on a worker name two workers carry: give each host its own PI_WORKER_NAME<\/span><a class="rowpill__act" href="\/automation\/residents\/labeler">Open<\/a>/);
 });
 
 test("Spend's Capacity: residents' share of memory, from the registry rows the capacity view itself reads; nothing said where none reserves (#1136)", async () => {
@@ -733,8 +733,8 @@ test("residentPagesView: what the Pages card draws for each state, the folder's 
   const kept = { state: "kept", readAt: "2026-11-30T09:01:00.000Z", maxFiles: 20, files: [file("z.txt"), file("old.txt", "2026-11-29T09:00:00.000Z"), file("a.html"), file("older.txt", "2026-11-28T09:00:00.000Z")], dropped: { size: 1 }, host: "build3" };
   const view = residentPagesView(kept, { role: "viewer", name: "triage", selfHost: "build3" });
   assert.deepEqual(view.rows.map((r) => [r.name, r.left, r.sizeText]), [["a.html", false, "2 KB"], ["z.txt", false, "2 KB"], ["old.txt", true, "2 KB"], ["older.txt", true, "2 KB"]]);
-  assert.equal(view.rows[0].href, "/artifact?resident=triage&name=a.html", "this host's text: the console's own page, no host named");
-  assert.equal(residentPagesView(kept, { role: "operator", name: "triage", selfHost: "mini1" }).rows[0].href, "/artifact?resident=triage&name=a.html&host=build3", "another host's: named, so the frame's route asks it");
+  assert.equal(view.rows[0].href, "/runs/kept?resident=triage&name=a.html", "this host's text: the console's own page, no host named");
+  assert.equal(residentPagesView(kept, { role: "operator", name: "triage", selfHost: "mini1" }).rows[0].href, "/runs/kept?resident=triage&name=a.html&host=build3", "another host's: named, so the frame's route asks it");
   const image = residentPagesView({ ...kept, files: [{ ...file("chart.png"), type: "image/png" }] }, { role: "viewer", name: "triage", selfHost: "build3" });
   assert.equal(image.rows[0].href, "/api/artifact?resident=triage&name=chart.png", "an image is the file itself, which the route draws inline");
   assert.deepEqual([view.readAt, view.dropped, view.host], ["2026-11-30T09:01:00.000Z", { size: 1 }, "build3"]);
@@ -1093,7 +1093,7 @@ test("issue #1167: Pages lists the files a resident keeps, a text file opened in
   const kept = { state: "kept", readAt: READ_AT, maxFiles: 10, files: [file], dropped: {}, host: "build3" };
   const card = (role, pages) => String(residentPagesCard({ role, now: NOW, query: { name: "triage" }, data: { snapshot: { residents }, residentLocal: { block: "read", known: true, here: true, selfHost: "build3", entryPages: {} }, residentPages: pages } }));
   for (const role of ["operator", "viewer"]) {
-    assert.match(card(role, kept), /<b class="code">overview\.html<\/b><span><time[^>]*>2026-10-08 15:30 UTC<\/time>, 18 KB<\/span><a class="rowpill__act" href="\/artifact\?resident=triage&amp;name=overview\.html">Open<\/a>/, role);
+    assert.match(card(role, kept), /<b class="code">overview\.html<\/b><span><time[^>]*>2026-10-08 15:30 UTC<\/time>, 18 KB<\/span><a class="rowpill__act" href="\/runs\/kept\?resident=triage&amp;name=overview\.html">Open<\/a>/, role);
     assert.match(card(role, kept), /Opened inside the console in a sealed frame: an HTML page as a page where this console's host sets PI_ARTIFACTS_RENDER_HTML=1, its own scripts running only with PI_ARTIFACTS_SCRIPTS=1 too, never with your session; otherwise as text\./, role);
   }
   assert.match(card("operator", { ...kept, maxFiles: 0, files: [] }), /None kept: the host that keeps them keeps no file \(PI_ARTIFACTS_MAX_FILES=0\)\. Its living page and its questions still work\./);
@@ -1220,12 +1220,12 @@ test("issue #1168: Overview's Residents card: one chip per resident, a link to i
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   const snapshot = { queue: {}, residents, parked: [askedOf("triage", "e"), askedOf("triage", "f"), askedOf("ghost", "a")] };
   const op = await residentsCardOf({ snapshot }, "operator");
-  assert.ok(op.indexOf("name=triage") >= 0 && op.indexOf("name=triage") < op.indexOf("name=labeler"), "triage waits on a person, so it comes before labeler's refusal, though labeler is first by name");
-  assert.match(op, /<a class="ov-r__a" href="\/fleet\/resident\?name=triage"><span class="ov-r__top"><span class="dot tone-running"><\/span><b class="code">triage<\/b><span class="ov-r__st">Running<\/span><span class="ov-r__q">2 questions<\/span><\/span>/);
+  assert.ok(op.indexOf("/automation/residents/triage") >= 0 && op.indexOf("/automation/residents/triage") < op.indexOf("/automation/residents/labeler"), "triage waits on a person, so it comes before labeler's refusal, though labeler is first by name");
+  assert.match(op, /<a class="ov-r__a" href="\/automation\/residents\/triage"><span class="ov-r__top"><span class="dot tone-running"><\/span><b class="code">triage<\/b><span class="ov-r__st">Running<\/span><span class="ov-r__q">2 questions<\/span><\/span>/);
   assert.match(op, /<span class="ov-r__line"><span class="lp-line tone-attention">.*?<span>Two wait on you &lt;b&gt;now&lt;\/b&gt;\.<\/span>/, "the page's summary in its tone, escaped");
   assert.match(op, /Refused \(<span class="code">image-capability<\/span>\)\. Build the image/, "labeler's state's sentence, an operator's with what to fix");
   assert.match(op, /<span class="ov-r__host">build3<\/span>/);
-  assert.match(op, /<span class="card__sub">2 on build3, waiting on a person first<\/span><span class="end"><a class="link" href="\/fleet\/residents">Open Residents<\/a>/);
+  assert.match(op, /<span class="card__sub">2 on build3, waiting on a person first<\/span><span class="end"><a class="link" href="\/automation\/residents">Open Residents<\/a>/);
   // With no question open, no one waits on a person, and the sub line says the count and the hosts alone.
   for (const parked of [[], [askedOf("ghost", "a")]]) assert.match(await residentsCardOf({ snapshot: { ...snapshot, parked } }, "operator"), /<span class="card__sub">2 on build3<\/span><span class="end">/);
   assert.ok(!op.includes("ghost"), "a name outside the residents block draws no chip");
@@ -1252,7 +1252,7 @@ test("issue #1168: Overview's Residents card is not drawn without a resident or 
   const firstPage = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: first } })).html);
   assert.match(firstPage, /<section id="p-setup" data-panel><div class="card/, "the first run's checklist");
   assert.match(firstPage, /<section id="p-needs" data-panel><\/section>/, "in place of the other cards");
-  assert.match(await residentsCardOf({ snapshot: first }, "operator"), /name=labeler.*name=triage/s, "and the residents under it");
+  assert.match(await residentsCardOf({ snapshot: first }, "operator"), /residents\/labeler".*residents\/triage"/s, "and the residents under it");
   const said = async (residents) => textOf(await residentsCardOf({ snapshot: { queue: {}, residents, parked: [] } }, "viewer"));
   assert.match(await said({ state: "file-invalid", rows: [], unreadable: null }), /The triggers file does not load, so which residents it declares is not known here\./);
   assert.match(await said({ state: "file-unreadable", code: "EACCES", rows: [], unreadable: null }), /The triggers file could not be read, so which residents it declares is not known\./);
@@ -1272,5 +1272,5 @@ test("issue #1168: Overview's Residents card is not drawn without a resident or 
   assert.deepEqual([v.chips.map((c) => c.name), v.more, v.total], [["g1", "a1", "b1", "c1", "d1", "e1"], 1, 7]);
   const card = await residentsCardOf({ snapshot: { queue: {}, residents: many, parked: [] } }, "viewer");
   assert.equal((card.match(/<li class="ov-r">/g) ?? []).length, 6);
-  assert.match(card, /<p class="card__sub"><a href="\/fleet\/residents">\+1 in Residents<\/a><\/p>/);
+  assert.match(card, /<p class="card__sub"><a href="\/automation\/residents">\+1 in Residents<\/a><\/p>/);
 });
