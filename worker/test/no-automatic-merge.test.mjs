@@ -110,14 +110,14 @@ test("a path in scope that is missing turns the grep red rather than reading as 
 });
 
 // Issue #1231: one exemption per forge, each a path, each imported by start.mjs alone.
-for (const [file, merges] of [["merge-gate-github.mjs", /PUT \/repos\/\{owner\}\/\{repo\}\/pulls\/\{pull_number\}\/merge/], ["merge-gate-forgejo.mjs", /request\("POST", `\$\{pull\}\/merge`, \{ Do: style, head_commit_id: head \}\)/], ["merge-gate-gitlab.mjs", /request\("PUT", `\$\{mr\}\/merge`, \{ sha: head,/]]) {
+for (const [file, merges] of [["merge-gate-github.mjs", /PUT \/repos\/\{owner\}\/\{repo\}\/pulls\/\{pull_number\}\/merge/], ["merge-gate-forgejo.mjs", /request\("POST", `\$\{pull\}\/merge`, \{ Do: style, head_commit_id: head \}\)/], ["merge-gate-gitlab.mjs", /request\("PUT", `\$\{mr\}\/merge`, \{ sha: head,/], ["merge-gate-azure.mjs", /request\("PATCH", `\$\{pull\}\?\$\{version\}`, \{ status: "completed", lastMergeSourceCommit: \{ commitId: head \}/]]) {
 	test(`an exemption is worker/src/${file} by its path, and only start.mjs imports it (issues #834, #1231)`, () => {
 		const dir = cleanTree();
 		const exempt = join(dir, `worker/src/${file}`);
 		writeFileSync(exempt, `${PLANTED.join("\n")}\n`);
 		const run = runIn(dir);
 		assert.equal(run.status, 0, run.stdout + run.stderr);
-		assert.match(run.stdout, /OK: no merge or approval symbols outside worker\/src\/merge-gate-github\.mjs worker\/src\/merge-gate-forgejo\.mjs worker\/src\/merge-gate-gitlab\.mjs/);
+		assert.match(run.stdout, /OK: no merge or approval symbols outside worker\/src\/merge-gate-github\.mjs worker\/src\/merge-gate-forgejo\.mjs worker\/src\/merge-gate-gitlab\.mjs worker\/src\/merge-gate-azure\.mjs/);
 		for (const elsewhere of [`image/runner/${file}`, `worker/src/lib/${file}`, `.github/scripts/${file}`, `receiver/src/${file}`]) {
 			mkdirSync(dirname(join(dir, elsewhere)), { recursive: true });
 			writeFileSync(join(dir, elsewhere), "// a second file of that name\n");

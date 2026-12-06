@@ -142,6 +142,7 @@ test("Forgejo's merge identity: FORGEJO_MERGE_TOKEN, never the jobs' token, neve
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.match(start, /\n\t+merge: mergeGrantedForgejoPullRequest,\n/, "Forgejo's adapter carries its one merging file");
 	assert.match(start, /\n\t+merge: mergeGrantedGitLabMergeRequest,\n/, "GitLab's adapter carries its one merging file, unreachable until #1250");
+	assert.match(start, /\n\t+merge: mergeGrantedAzurePullRequest,\n/, "Azure's adapter carries its one merging file, unreachable until #1253");
 	assert.match(start, /if \(forgejoMergeSelf === null \|\| forgejoMergeSelf === \(forges\.forgejo\?\.auth\?\.selfId \?\? null\)\) return null;/, "an account unread, or the jobs' own, is no identity");
 });
 

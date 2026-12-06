@@ -63,7 +63,7 @@ const MATCHED_KEYS = Object.freeze(["index", "type", "action", "label", "phrase"
  * of event, and whether it finished clean. Null for a run no grant could cover.
  */
 /** The forges a grant's gate covers (issue #1231): each has an adapter in merge-gate-forges.mjs and a merging file. */
-export const MERGE_GATE_FORGES = Object.freeze(["github", "forgejo", "gitlab"]);
+export const MERGE_GATE_FORGES = Object.freeze(["github", "forgejo", "gitlab", "azure"]);
 
 export function gateSubjectOf(job, record) {
 	const data = job?.data;
@@ -212,6 +212,8 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, e
 		let head = null;
 		if (pr === null) { facts.pullRequest = "none"; reasons.push("no-pull-request"); }
 		else if (pr.ambiguous || defaultBranch === null) { facts.pullRequest = "unknown"; unknown(); }
+		// An author or a jobs' identity that could not be read is never a match (null equal to null), only unknown.
+		else if (pr.authorId === null || f.selfId() === null || f.selfId() === undefined) { facts.pullRequest = "unknown"; unknown(); }
 		else if (pr.authorId !== f.selfId() || pr.base !== defaultBranch) { facts.pullRequest = "not-job"; reasons.push("not-job-pull-request"); }
 		else { facts.pullRequest = "job"; head = pr.head; }
 		// The head is pinned at the first look, queued as the run ended: a later push (another run on the branch, a person)

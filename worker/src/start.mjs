@@ -65,7 +65,7 @@ import { gitlabRemoteUrl, makeGitLabHost } from "./gitlab-host.mjs";
 import { makeForgejoAuth } from "./forgejo-auth.mjs";
 import { makeForgejoHost } from "./forgejo-host.mjs";
 import { makeAzureAuth } from "./azure-auth.mjs";
-import { makeAzureHost } from "./azure-host.mjs";
+import { azureRemoteUrl, makeAzureHost } from "./azure-host.mjs";
 import { egressEnv, makeEgressPreflight } from "./egress.mjs";
 import { checkSlotKey, endpointSlotKey, hash16, makeClaimSweeper, makeFleetLease, makeScopeClaimSweeper, scopeSlotKey } from "./fleet-lease.mjs";
 import { MAX_SLOTS, loadModelEndpoints, modelEndpointsPath, readOverlayModels } from "./model-endpoints.mjs";
@@ -160,9 +160,11 @@ import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gat
 import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
 import { mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
 import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
+import { mergeGrantedAzurePullRequest } from "./merge-gate-azure.mjs";
+import { makeAzureRequest } from "./merge-gate-azure-reads.mjs";
 import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
-import { forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
+import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, mergeReviewJobId } from "./merge-review.mjs";
 import { liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -2473,6 +2475,8 @@ export async function startWorker(
 	// Issue #834: the merge gate in shadow mode. Its reads mint a read-only token for the run's repository: Checks and
 	// Commit statuses read as well where the App grants them, else without, and the gate records the checks unreadable.
 	const mergeGateStore = makeMergeGateStore({ redis });
+	// Issue #1231: an Azure repository, `project/repository`, as its tokenless clone URL.
+	const azureRepoUrl = (repo) => { const [project, repository] = String(repo).split("/"); return azureRemoteUrl(config.azure?.orgUrl, { repo, azure: { project, repository } }); };
 	// Issue #834: a grant's review by a second agent. Its fetch mints a token read only for the run's one repository, on
 	// the host: the review's container gets none.
 	mergeReview = makeMergeReview({
@@ -2487,7 +2491,7 @@ export async function startWorker(
 			if (!auth) throw new InfraRetry(`${kind} auth is unavailable for the merge review`, { reason: "container-never-started" });
 			return kind === "github" ? auth.mintToken({ kind, repo, permissions: { contents: "read", metadata: "read" } }) : auth.mintToken({ kind, repo });
 		},
-		remoteUrlFor: (repo, kind = "github") => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : `https://github.com/${repo}.git`),
+		remoteUrlFor: (repo, kind = "github") => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : kind === "azure" ? azureRepoUrl(repo) : `https://github.com/${repo}.git`),
 		now, log,
 	});
 	mergeGate = makeMergeGate({
@@ -2564,6 +2568,21 @@ export async function startWorker(
 					selfId: () => forges.gitlab?.auth?.selfId ?? null,
 					merge: mergeGrantedGitLabMergeRequest,
 					remoteUrl: (repo) => gitlabRemoteUrl(config.gitlab.apiUrl, repo),
+				}),
+			}),
+			// Azure DevOps' (issue #1231), shadow mode on cron runs until its lab (#1253): the jobs' PAT for every read. The
+			// merging file is handed in, and no grant reaches it while the loader refuses merge mode on Azure.
+			...(config.azure && {
+				azure: azureGateAdapter({
+					reads: async (repo) => {
+						const auth = await ensureAuth("azure");
+						if (!auth) throw new InfraRetry("azure auth is unavailable for the merge gate");
+						const token = await auth.mintToken({ kind: "azure", repo });
+						return { request: makeAzureRequest({ orgUrl: config.azure.orgUrl, token }), token };
+					},
+					selfId: () => forges.azure?.auth?.selfId?.id ?? null,
+					merge: mergeGrantedAzurePullRequest,
+					remoteUrl: azureRepoUrl,
 				}),
 			}),
 		},

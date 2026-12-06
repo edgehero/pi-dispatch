@@ -8568,6 +8568,18 @@ decision model is still refused under a cap as `unboundable`.
   pipelines required. The merging file (`worker/src/merge-gate-gitlab.mjs`, approve with `sha`, merge with `sha`,
   unapprove on a refusal) is built and exempt, and the loader refuses merge mode on GitLab until a live lab (#1250), when
   its merge identity is wired. Rejected: offering merge mode on answers never measured.
+- **Azure DevOps, the fourth adapter, in shadow mode on cron runs (#1231).** Its reads
+  (`worker/src/merge-gate-azure-reads.mjs`) follow the REST API 7.1 with the jobs' PAT: `project/repository` split into
+  two escaped segments; the run's pull request the repository's own active one; Azure's computed merge base against the
+  default branch's tip (several read as unknown); the head's latest statuses and every blocking policy evaluation of the
+  pull request but minimum approvers (the merge identity's vote meets that one), an expired one pending. Readiness is the
+  scoping policies (`policyProtects`): minimum approvers of one or more, the creator's vote not counted, reset on push, a
+  build or status policy, and no required-approvers policy (`code-owners`: whom it names is never the merge identity). A list answering a continuation token is not known. The merging
+  file (`worker/src/merge-gate-azure.mjs`: its own id from `connectionData`, a vote of 10, completion at
+  `lastMergeSourceCommit` without bypassing policy, a queued completion read again and its vote left standing, the vote
+  reset on a refusal) is built and exempt; merge mode and
+  label or issue grants are refused at load until #1253, since an author's write access on Azure is a graph walk the
+  worker does not make. Rejected: a label or issue grant whose author always reads as unknown.
 - **The pin, the stop, doctor (#1228).** The pin is the branch's tip read when the run's record is written, after its
   container exited: what the run pushed, read from GitHub, never from the job's workspace (gone by then, and the
   agent's). The stop is a Valkey key every worker reads, so it needs no restart and no file edit; it fails closed, since
@@ -23214,6 +23226,7 @@ read the row as invalid).
 
 | Date | Change |
 |---|---|
+| 2026-12-05 (#1231, Azure DevOps) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Azure DevOps, the fourth adapter, in shadow mode on cron runs": its reads, its policy readiness, `pullRequest` handed to `checksStateOf`, and its merging file, built and refused at load until #1253. |
 | 2026-12-05 (#1231, GitLab) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "GitLab, the third adapter, in shadow mode": its reads, readiness without required approvals, and its merging file, built and refused at load until #1250. |
 | 2026-12-05 (#1231, Forgejo) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Forgejo, the second adapter": its reads, readiness, the admin merge identity and its one merging file, as measured on Forgejo 14.0.5. |
 | 2026-12-05 (#1245) | **`DES-FLEET-CHAT` AMENDED**, "The harness's own pi runtime": why the harness on a subscription never sees the subscription's variables, and how its models, its key check, each call's token and a Claude transport reach it instead. |

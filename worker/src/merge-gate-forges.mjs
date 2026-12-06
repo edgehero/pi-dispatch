@@ -17,10 +17,12 @@
  * rule read with the merge identity), and `mergeGrantedPullRequest` handed in by start.mjs. Forgejo is the second
  * (merge-gate-forgejo-reads.mjs, and `mergeGrantedForgejoPullRequest` handed in by start.mjs). GitLab is the third, in
  * shadow mode until its lab (#1250): merge-gate-gitlab-reads.mjs, and `mergeGrantedGitLabMergeRequest`, built and handed
- * in by start.mjs, which no grant reaches while the loader refuses merge mode there.
+ * in by start.mjs, which no grant reaches while the loader refuses merge mode there. Azure DevOps is the fourth, in
+ * shadow mode on cron runs until its lab (#1253): merge-gate-azure-reads.mjs and `mergeGrantedAzurePullRequest`.
  */
 import * as forgejoReads from "./merge-gate-forgejo-reads.mjs";
 import * as gitlabReads from "./merge-gate-gitlab-reads.mjs";
+import * as azureReads from "./merge-gate-azure-reads.mjs";
 import * as githubReads from "./merge-gate-reads.mjs";
 import { strictestRequirements } from "./merge-gate-reads.mjs";
 
@@ -110,6 +112,41 @@ export function gitlabGateAdapter({ reads, read = gitlabReads, merge = async () 
 		kind: "gitlab", reads, read: forgeRead, mergeAccess: async () => null, merge, selfId,
 		async readiness({ request, repo, branch }) {
 			return { word: gitlabBranchWord(await read.branchRequirementsOf({ request, repo, branch, selfId: selfId() })), requiredChecks: null };
+		},
+	});
+}
+
+/**
+ * Azure DevOps' readiness word, from the blocking policies that scope the branch: a minimum of one approver, the
+ * creator's own vote not counted (else the jobs' identity, which created the pull request, could approve its own work),
+ * votes reset on a push, and a build or status policy.
+ */
+export function azureBranchWord(requirements) {
+	if (requirements === null || requirements === undefined) return "unknown";
+	if (requirements.approvals < 1) return "no-review";
+	if (requirements.creatorVotes === true) return "creator-votes";
+	if (requirements.resetOnPush !== true) return "stale-kept";
+	if (requirements.checks !== true) return "no-checks";
+	// Named approvers are whom Azure waits for, never the merge identity: every completion would be refused after its vote.
+	if (requirements.namedApprovers === true) return "code-owners";
+	return "ready";
+}
+
+/**
+ * Azure DevOps' adapter. `selfId()` is the jobs' identity's id (a GUID, compared lower-cased). The checks read the pull
+ * request's policy evaluations too, so the gate hands `pullRequest` to `checksStateOf`. `remoteUrl(repo)` is the
+ * tokenless clone URL. No merge identity is wired until the lab (#1253).
+ */
+export function azureGateAdapter({ reads, read = azureReads, merge = async () => ({ merged: false, reason: "unknown" }), selfId = () => null, remoteUrl }) {
+	const forgeRead = Object.freeze({
+		...read,
+		readChangeSet: (args) => read.readChangeSet({ ...args, remoteUrl: remoteUrl(args.repo) }),
+	});
+	return Object.freeze({
+		kind: "azure", reads, read: forgeRead, mergeAccess: async () => null, merge,
+		selfId: () => { const id = selfId(); return typeof id === "string" ? id.toLowerCase() : null; },
+		async readiness({ request, repo, branch }) {
+			return { word: azureBranchWord(await read.branchRequirementsOf({ request, repo, branch })), requiredChecks: null };
 		},
 	});
 }
