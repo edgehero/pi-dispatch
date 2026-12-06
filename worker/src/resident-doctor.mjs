@@ -76,6 +76,7 @@ const REFUSAL_FIX = Object.freeze({
 	"auth-model-unverified": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-capability-unsupported": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-endpoint-unsupported": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
+	"auth-model-not-offered": "it names a model its ChatGPT sign-in does not offer: name one of its Codex catalog's models (doctor lists them under the connection)",
 	"auth-venue-unsupported": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-route-unbounded": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-mixed-billing": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",

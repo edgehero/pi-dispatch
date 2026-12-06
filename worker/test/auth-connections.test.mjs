@@ -318,3 +318,18 @@ test("logout after an adapter change does not invent remote revocation of the ol
 	assert.equal(result.remoteRevocationConfirmed, false);
 	assert.equal(JSON.parse(readFileSync(path, "utf8")).credential, null);
 });
+
+// Issue #1252: a ChatGPT sign-in reaches only its Codex catalog. A model it does not offer is refused by the binding alone,
+// before the sign-in's state is read, so a disconnected connection and a connected one answer it alike, and never as a
+// fault to retry.
+test("a ChatGPT connection refuses a model its Codex catalog does not offer, before the sign-in, as a closed reason (#1252)", async () => {
+	const { service } = setup();
+	const before = await service.check("openai", { model: "gpt-5.4-mini" });
+	assert.deepEqual([before.ok, before.managed, before.reason, before.unavailable], [false, true, "auth-model-not-offered", false]);
+	assert.equal((await service.check("openai", { model: "gpt-5.6-luna" })).reason, "auth-reauth-required", "an offered model reaches the sign-in's own answer");
+	await service.login("chatgpt");
+	assert.equal((await service.check("openai", { model: "gpt-5.4-mini", api: "openai-responses", baseUrl: "https://api.openai.com/v1" })).reason, "auth-model-not-offered");
+	assert.equal((await service.check("openai", { model: "gpt-5.6-luna", api: "openai-responses", baseUrl: "https://api.openai.com/v1" })).ok, true);
+	assert.equal((await service.check("openai")).ok, true, "a check that names no model (doctor's, the binding's) is not judged");
+	assert.deepEqual(await service.check("anthropic", { model: "gpt-5.4-mini" }), { ok: true, managed: false }, "an unbound provider stays unmanaged");
+});

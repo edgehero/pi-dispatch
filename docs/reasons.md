@@ -2365,6 +2365,12 @@ Stopped before starting: the configured subscription connection cannot authorize
 
 What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
 
+### auth-model-not-offered
+
+Stopped before starting: the model is not one the configured subscription connection offers (auth-model-not-offered): a ChatGPT sign-in reaches only the models of its Codex catalog. No container was started and nothing was spent.
+
+What to do: Name a model the connection offers (`pi-dispatch doctor` lists them under the connection), or bind the provider to an API key instead.
+
 ### auth-reauth-required
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-reauth-required). No container was started and nothing was spent.
@@ -2633,6 +2639,7 @@ then longer, at most a minute apart.
 | `auth-model-unverified` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-capability-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-endpoint-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
+| `auth-model-not-offered` | The resident names a model its ChatGPT sign-in does not offer: such a sign-in reaches only the models of its Codex catalog. | Change the entry's models to ones the sign-in offers; `pi-dispatch doctor` lists them under the connection. |
 | `auth-venue-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-route-unbounded` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-mixed-billing` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |

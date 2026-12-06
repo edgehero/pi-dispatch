@@ -194,6 +194,8 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	"auth-model-unverified",
 	"auth-capability-unsupported",
 	"auth-endpoint-unsupported",
+	// Issue #1252: a model its ChatGPT sign-in does not offer (its Codex catalog), refused before the hold.
+	"auth-model-not-offered",
 	"auth-venue-unsupported",
 	"auth-route-unbounded",
 	"auth-mixed-billing",

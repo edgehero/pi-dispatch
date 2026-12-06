@@ -131,7 +131,9 @@ export async function resolveRoleCandidates({ entries, requested = null, own = n
 	} else if (typeof own === "string") {
 		main = own;
 		const h = await holds(own);
-		cls = h?.held ? h.cls : "api";
+		// Issue #1252: a model the job names that its subscription does not offer is not held, but its provider is still
+		// bound to that subscription (`cls` beside `held: false`), so the job's other roles stay on the subscription's class.
+		cls = h?.held ? h.cls : h?.cls ?? "api";
 	}
 	let paid = cls === "free" ? null : cls;
 	for (const [role, entry] of Object.entries(entries)) {
