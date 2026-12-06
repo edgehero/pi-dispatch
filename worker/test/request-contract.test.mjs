@@ -57,6 +57,8 @@ const BOUNDS = [
 	["a ref off this forge", { blocks: [{ ref: "#4", why: "x" }, { ref: "https://example.com/acme/web/issues/4", why: "x" }] }, "blocks[1].ref is not an item on this forge."],
 	["a ref over 300 characters", { blocks: [{ ref: `https://github.com/acme/web/issues/${"1".repeat(300)}`, why: "x" }] }, "blocks[0].ref is longer than 300 characters."],
 	["a block with no why", { blocks: [{ ref: "#4" }] }, "blocks[0].why is missing."],
+	["a block with no ref", { blocks: [{ why: "x" }] }, "blocks[0].ref is missing."],
+	["a block whose ref is no text", { blocks: [{ ref: 4, why: "x" }] }, "blocks[0].ref is text."],
 	["a why over 140", { blocks: [{ ref: "#4", why: "w".repeat(141) }] }, "blocks[0].why is longer than 140 characters."],
 	["a why on two lines", { blocks: [{ ref: "#4", why: "one\ntwo" }] }, "blocks[0].why is one line, with no control characters."],
 	["choices not a list", { choices: "ship" }, "choices is a list."],
@@ -143,6 +145,9 @@ test("a question's choices follow its options, and its recommendation names one 
 	assert.deepEqual(question({ choices: three, recommendation: { choice: "approve", sure: "likely", why: "x" } }, "choice"), ["recommendation.choice names no choice."]);
 	assert.deepEqual(question({ recommendation: { choice: "approve", sure: "likely", why: "x" } }, "approve-decline"), []);
 	assert.deepEqual(question({ recommendation: { choice: "approve", sure: "likely", why: "x" } }, "free-text"), ["recommendation.choice names no choice: a free-text question has none."]);
+	// A label is judged trimmed, as the question contract judges one, so a padded label that passed before still passes.
+	assert.deepEqual(question({ choices: [{ key: "a", label: ` ${"l".repeat(40)} ` }, { key: "b", label: "B" }] }, "choice"), []);
+	assert.deepEqual(pickRequestFields({ choices: [{ key: "a", label: ` ${"l".repeat(40)} ` }] }, { kind: "approval" }).choices[0].label, "l".repeat(40));
 	// A question may name approve and decline as its own keys: only an approval's are reserved.
 	assert.deepEqual(question({ choices: [{ key: "approve", label: "Go" }, { key: "decline", label: "Stop" }] }, "choice"), []);
 	// Its wire form carries only what is new about its choices: the effects, by key.
@@ -190,7 +195,10 @@ test("a link is https, or http only on a self hosted forge's own address", () =>
 test("the forge context is held to its shape", () => {
 	assert.deepEqual(requestForge(GITLAB), GITLAB);
 	assert.deepEqual(requestForge({ ...AZURE, base: "https://dev.azure.com/acme/" }), AZURE);
-	for (const bad of [null, {}, { ...GITHUB, kind: "bitbucket" }, { ...GITHUB, repo: "web" }, { ...GITHUB, base: "ftp://github.com" }, { ...GITHUB, base: "https://x:y@github.com" }, { ...GITHUB, extra: 1 }]) assert.equal(requestForge(bad), null, JSON.stringify(bad));
+	// An Azure project's or repository's name may hold a space: the repository is the job's name for it, never judged.
+	assert.deepEqual(requestForge({ ...AZURE, repo: "Fabrikam Fiber/Fabrikam Web" }), { ...AZURE, repo: "Fabrikam Fiber/Fabrikam Web" });
+	assert.equal(forgeRefKind("!44", { ...AZURE, repo: "Fabrikam Fiber/Fabrikam Web" }), "pull");
+	for (const bad of [null, {}, { ...GITHUB, kind: "bitbucket" }, { ...GITHUB, repo: "" }, { ...GITHUB, repo: "  " }, { ...GITHUB, repo: "a/b\nc" }, { ...GITHUB, repo: "r".repeat(301) }, { ...GITHUB, base: "ftp://github.com" }, { ...GITHUB, base: "https://x:y@github.com" }, { ...GITHUB, extra: 1 }]) assert.equal(requestForge(bad), null, JSON.stringify(bad));
 });
 
 test("a wire form read back is judged again, and a question's effects must name its own choices", () => {
@@ -201,6 +209,9 @@ test("a wire form read back is judged again, and a question's effects must name 
 	assert.deepEqual(requestWireProblems({}, { kind: "approval", forge: GITHUB }), ["request holds no field."]);
 	assert.deepEqual(requestWireProblems({ choices: [{ key: "ship", label: "Ship" }] }, { kind: "approval", forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ priority: "urgent" }, { kind: "approval", forge: GITHUB }), ["priority is one of blocking, high, normal, low."]);
+	// The wire form leaves an empty list out, so one read back is refused.
+	assert.deepEqual(requestWireProblems({ choices: [], details: [] }, { kind: "approval", forge: GITHUB }), ["request.choices is empty.", "request.details is empty."]);
+	assert.deepEqual(requestWireProblems({ priority: "low", links: [] }, { kind: "question", options: "free-text", forge: GITHUB }), ["request.links is empty."]);
 });
 
 test("an ask carries its request fields only with a forge to judge them by, and the file keeps them", () => {

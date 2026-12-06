@@ -291,10 +291,12 @@ function normalizedAsk(ask) {
 	// Issue #1238: the ask's request fields, PRIVATE like `text`, judged against the job's forge and scrubbed with its
 	// redactor before they got here (question-runtime.mjs readQuestionHandoff, request-fields.mjs scrubRequest). Kept
 	// only as a plain object of bounded size; the publish sets or clears it on every ask, so a record holds its open
-	// generation's fields and never an earlier ask's. No version: a reader that does not know the field skips it.
+	// generation's fields and never an earlier ask's. No version: a reader that does not know the field skips it. The
+	// fields carry the run that asked (`askedRunId`): a worker of an earlier release re-asking copies only its own fields
+	// and leaves this one as it was, and `questionRequestOf` then reads none rather than the earlier ask's.
 	if (ask.request !== undefined) {
 		if (ask.request === null || typeof ask.request !== "object" || Array.isArray(ask.request) || Buffer.byteLength(JSON.stringify(ask.request)) > QUESTION_REQUEST_MAX_BYTES) return null;
-		out.request = ask.request;
+		out.request = { ...ask.request, askedRunId: ask.runId };
 	}
 	if (ask.commentId !== undefined) out.commentId = ask.commentId;
 	if (ask.triggerIndex !== undefined) out.triggerIndex = ask.triggerIndex;
@@ -642,7 +644,10 @@ export function publicQuestion(record) {
  */
 export function questionRequestOf(record) {
 	if (!record || record.newer === true || record.request === null || typeof record.request !== "object" || Array.isArray(record.request)) return null;
-	return structuredClone(record.request);
+	// Fields an earlier ask left behind (a re-ask by a worker of an earlier release) are not this ask's.
+	if (record.request.askedRunId !== record.askedRunId) return null;
+	const { askedRunId, ...fields } = structuredClone(record.request);
+	return fields;
 }
 
 /**

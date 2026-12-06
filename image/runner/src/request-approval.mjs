@@ -38,7 +38,7 @@ export const APPROVAL_REQUEST_DESCRIPTION = [
 	"Ask a person to decide on a declared action. Write the summary so it explains the request on its own.",
 	REQUEST_FIELD_WORDS,
 	"First post the summary on the issue. Call this tool alone; the run ends and resumes with the decision as this tool's result.",
-	"Approve and decline are the person's own answers. A named choice comes back as decision question with the text Chosen: <key> (<label>), and approves nothing.",
+	"Approve and decline are the person's own answers. A person picks a named choice with /choose and its key, so name each choice's key in the summary you post. A named choice comes back as decision question with the text Chosen: <key> (<label>), and approves nothing.",
 	"External actions remain advisory to your skill.",
 ].join(" ");
 
@@ -60,7 +60,9 @@ export function createRequestApproval(gates, { request = null } = {}) {
 				if (!args || !gates.includes(args.action) || typeof args.summary !== "string" || args.summary.length > 16384 || typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return { content: [{ type: "text", text: "The requested action is not a declared approval gate." }], isError: true };
 				// Issue #1238: every broken bound at once, and nothing parks; the run can call again.
 				if (request !== null) {
-					const problems = requestFieldProblems(args, { kind: "approval", forge: request });
+					// The summary is kept as the request's private copy, which the worker reads only well formed: a lone surrogate
+					// is refused here, with the fields' sentences, rather than costing the whole copy at the park.
+					const problems = [...(typeof args.summary.isWellFormed === "function" && !args.summary.isWellFormed() ? ["summary is not well formed."] : []), ...requestFieldProblems(args, { kind: "approval", forge: request })];
 					if (problems.length > 0) return { content: [{ type: "text", text: requestRefusalText(problems) }], isError: true };
 					state.summary = args.summary;
 					state.request = pickRequestFields(args, { kind: "approval" });

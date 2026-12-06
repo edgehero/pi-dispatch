@@ -17487,9 +17487,11 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   only from a runner whose worker wrote `PI_REQUEST_FIELDS`. `normalizeAsk` and `parseQuestionFile` take the job's
   `forge` and refuse an ask carrying a request with no forge to judge it by, or one that breaks a bound against it, as any
   ask outside the contract. `QUESTION_FILE_MAX_BYTES` is 262,144 (it was 65,536); the file stays at version 1. The record
-  keeps the scrubbed request as the PRIVATE `request` (at most `QUESTION_REQUEST_MAX_BYTES`, 196,608, as JSON), set or
-  cleared by every `publish` so it is always its open generation's, read by `questionRequestOf` for an operator alone;
-  `publicQuestion` never carries it. No record version (`DES-STORE-VERSION-WHEN-NEEDED`).
+  keeps the scrubbed request as the PRIVATE `request` (at most `QUESTION_REQUEST_MAX_BYTES`, 196,608, as JSON) with the
+  run that asked (`request.askedRunId`), set or cleared by every `publish` so it is always its open generation's, read by
+  `questionRequestOf` for an operator alone, which reads none where `request.askedRunId` is not the record's
+  `askedRunId` (a re-ask by a worker of an earlier release copies only its own fields and leaves the earlier ask's
+  behind); `publicQuestion` never carries it. No record version (`DES-STORE-VERSION-WHEN-NEEDED`).
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `INT-RUNNER-EXIT-CODE-PROTOCOL`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-REQUEST-FIELDS-CONTRACT`.
 
@@ -17538,7 +17540,9 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
 - **The request's private copy and its named choices (AMENDED 2026-12-06, #1238)**: a request a runner handed
   `approval.json` for (`INT-REQUEST-FIELDS-CONTRACT`) also stores the PRIVATE `summary` (scrubbed, at most 16,384
   characters) and `request` (the scrubbed fields, at most `APPROVAL_REQUEST_MAX_BYTES`, 196,608, as JSON), each to its own
-  bound beside the identity's unchanged 128 KiB; a request without the file stores neither, as before. Still version 1:
+  bound beside the identity's unchanged 128 KiB; a request without the file stores neither, as before. The `identity` a
+  second publish is compared with is the request's JSON without them (`ARGV[2]`), so the text is stored once; for a
+  request without them it is the whole record's JSON, as it always was. Still version 1:
   every reader refuses a higher one, and the scripts keep fields they do not know. A decision may carry `choice`, a key
   of the request's `request.choices`, only beside `question`; `/choose <key>` with an offered key decides `question`
   with the words `Chosen: <key> (<label>)` (`approvalReply`, `approvalChosenText`). `approvalChoicesOf` reads the choices
@@ -17577,11 +17581,16 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   refused first, as for every job tool (#796).
 - **The forge** (`PI_REQUEST_FIELDS`, `INT-CONTAINER-JOB-INPUTS`): `{ kind, base, repo }` (`requestForge`), the base the
   forge's own pages live under (GitHub's `https://github.com`, the configured instance for the others), from the worker
-  (`requestForgeOf`). The worker judges every handed-over field again against the same forge.
+  (`requestForgeOf`), and the repository as the job names it (any one line of at most 300 characters: an Azure project's
+  name may hold a space; it is never judged against a ref). The worker judges every handed-over field again against the
+  same forge.
 - **The wire form** (`pickRequestFields`): the fields as sent, only those sent, an empty list as none. A question's
   choices stay `{ key, label }` in its ask, the rule every older reader holds, so its wire form carries `effects`, each
   choice's effect by key, in their place; an approval's carries its `choices`. `requestWireProblems` judges a wire form
-  read back from a file.
+  read back from a file, and refuses an empty list in it (the wire form leaves one out). A choice's label is judged and
+  kept trimmed, as the question contract's is. The approval tool's words ask the agent to name each choice's key in the
+  summary it posts, since a person on the forge answers with `/choose <key>`; a summary that is not well formed is
+  refused with the fields' sentences.
 - **The handoff**: a question's in its ask's `request` in `question.json` (`INT-QUESTION-STATE-CONTRACT`); an
   approval's in `approval.json` beside the session file, `{ version: 1, action, toolCallId, summary, request? }`
   (`APPROVAL_FILE`, at most `APPROVAL_FILE_MAX_BYTES`, 262,144; `approvalFileText`, `parseApprovalFile`), written at a
