@@ -13,6 +13,8 @@ import { KEYLESS_API_KEY } from "@edgehero/pi-dispatch/model-endpoints";
 import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
 import { readProviderInventory } from "./provider-inventory.mjs";
 import { STARTER_ROLES, suggestRoleCandidates } from "@edgehero/pi-dispatch/role-suggestions";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { SUBSCRIPTION_CATALOG_PROVIDERS, SUBSCRIPTION_MODEL_NOT_OFFERED, offeredModels, offeredModelsText, subscriptionModelOffered } from "@edgehero/pi-dispatch/subscription-catalog";
 
 /** The providers held, as `[{ provider, kind }]`: `subscription` for a managed one, `key` for one configured with a key. */
 export function heldProvidersOf(inventory) {
@@ -35,6 +37,55 @@ export function localModelsOf(overlay) {
     for (const model of entry.models) if (typeof model?.id === "string" && model.id !== "") out.push(`${provider}/${model.id}`);
   }
   return out.slice(0, 16);
+}
+
+/**
+ * Issue #1252: the adapter whose catalog limits a provider held as a subscription (a ChatGPT sign-in binds `openai`, and
+ * no other adapter does), or null.
+ */
+export function catalogAdapterOf(provider) {
+  return Object.entries(SUBSCRIPTION_CATALOG_PROVIDERS).find(([, bound]) => bound === provider)?.[0] ?? null;
+}
+
+/** Issue #1252: each held subscription provider with a catalog, and the `provider/model` refs its sign-in offers. */
+export function offeredOf(held) {
+  const out = {};
+  for (const h of Array.isArray(held) ? held : []) {
+    const adapter = h?.kind === "subscription" ? catalogAdapterOf(h.provider) : null;
+    if (adapter !== null) out[h.provider] = (offeredModels(adapter) ?? []).map((id) => `${h.provider}/${id}`);
+  }
+  return out;
+}
+
+/**
+ * Issue #1252: a preview's lines for the models a change names that this console's host binds to a ChatGPT sign-in, whose
+ * Codex catalog does not offer them. Bindings are per host, so these are lines, never a refusal: a host that binds the
+ * provider so refuses such a job or resident before it starts (`auth-model-not-offered`). `candidates` are a role's, which
+ * the pickup passes over instead; `scopeWide` a role's own model, which joins the allowed list of every job in its scope,
+ * so it stops each of them there, not only the ones that ask for the role.
+ */
+export function catalogNotes(refs, { held = [], candidates = [], scopeWide = [] } = {}) {
+  const lines = [];
+  const seen = new Set();
+  for (const [raw, how] of [...(refs ?? []).map((r) => [r, "named"]), ...(scopeWide ?? []).map((r) => [r, "scope"]), ...(candidates ?? []).map((r) => [r, "candidate"])]) {
+    const split = typeof raw === "string" ? splitModelEntry(raw) : null;
+    if (split === null || seen.has(raw)) continue;
+    seen.add(raw);
+    const adapter = held.some((h) => h?.provider === split.provider && h.kind === "subscription") ? catalogAdapterOf(split.provider) : null;
+    if (adapter === null || subscriptionModelOffered(adapter, split.model) !== false) continue;
+    const what = how === "candidate" ? "a role passes it over for its next candidate" : how === "scope" ? `every job in this role's scope is refused (${SUBSCRIPTION_MODEL_NOT_OFFERED}), since a role's model joins each job's allowed list` : `a job or resident naming it is refused (${SUBSCRIPTION_MODEL_NOT_OFFERED})`;
+    lines.push(`${raw} is not offered by the ChatGPT sign-in ${split.provider} is bound to on this console's host (its Codex catalog): there, ${what}. It offers ${offeredModelsText(adapter)}.`);
+  }
+  return lines;
+}
+
+/** Issue #1252: what this console's host holds, for `catalogNotes`; nothing when its inventory cannot be read. */
+export function heldForNotes({ deploymentDir, env = {}, fs = nodeFs, readInventory = readProviderInventory } = {}) {
+  try {
+    return heldProvidersOf(readInventory({ deploymentDir, env, fs }));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -75,5 +126,7 @@ export function readHeldModels({ deploymentDir, env = {}, paths = {}, fs = nodeF
     mapped = { unread: "the triggers file could not be read" };
   }
   const view = heldModelsView({ inventory, overlay });
-  return { held: view.held, local: view.local, suggested: view.roles, mapped, ...(inventory === null ? { inventoryUnread: true } : {}) };
+  // Issue #1252: a ChatGPT sign-in reaches only its Codex catalog, so the chat proposes no model it does not offer.
+  const offered = offeredOf(view.held);
+  return { held: view.held, local: view.local, suggested: view.roles, mapped, ...(Object.keys(offered).length > 0 ? { offered } : {}), ...(inventory === null ? { inventoryUnread: true } : {}) };
 }

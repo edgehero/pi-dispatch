@@ -2377,6 +2377,34 @@ test("cancel-queued refusals: the planner's sentence as it is, a Valkey that did
   assert.ok(!unsure.confirm.json().html.includes("Nothing was changed"), unsure.confirm.json().html);
 });
 
+// Issue #1252: a model this console's host binds to a ChatGPT sign-in that its Codex catalog does not offer is said in
+// the previews that name one: a line, never a refusal, since bindings are per host.
+test("trigger add, trigger edit and a resident's entry say a model this host's ChatGPT sign-in does not offer, and only then (#1252)", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 16, triggers: [], residents: {} }, null, 2)}\n`);
+  let held = [{ provider: "openai", kind: "subscription" }];
+  const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [digest] }] }), workerName: "mini1" });
+  const c = await start({ paths, a: { residentEntries, catalogHeld: () => held } });
+  const line = /openai\/gpt-5\.4-mini is not offered by the ChatGPT sign-in openai is bound to on this console's host \(its Codex catalog\): there, a job or resident naming it is refused \(auth-model-not-offered\)\. It offers openai\/gpt-/;
+  const add = await c.act("trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.4-mini" } });
+  assert.equal(add.status, 200, add.text);
+  assert.match(add.json().summary.join("\n"), line);
+  const offered = await c.act("trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.6-luna" } });
+  assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
+  const desk = await c.act("resident-add", { name: "sorter", purpose: "sorts", command: "/triage --since 1h", models: ["openai/gpt-5.4-mini"], dayHoldUsd: "0.30", heartbeat: false });
+  assert.equal(desk.status, 200, desk.text);
+  assert.match(desk.json().summary.join("\n"), line);
+  await c.both("trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.6-luna" } });
+  const edit = await c.act("trigger-edit", { index: 0, provider: "openai", model: "gpt-5.4-mini" });
+  assert.equal(edit.status, 200, edit.text);
+  assert.match(String(edit.json().summary), line);
+  // A key reaches the whole openai catalog: nothing said.
+  held = [{ provider: "openai", kind: "key" }];
+  assert.doesNotMatch((await c.act("trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.4-mini" } })).json().summary.join("\n"), /not offered/);
+});
+
 test("trigger add previews the actual per-run reserve and authorization without marking the file write paid (#750)", async () => {
   const { paths } = deployment();
   const modelEndpoints = { endpoints: [{ id: "ollama", host: "host.docker.internal", port: 11434, slots: 2 }], models: { providers: { ollama: { baseUrl: "http://host.docker.internal:11434/v1", api: "openai-completions", models: [{ id: "qwen3" }] } } } };
@@ -6194,6 +6222,21 @@ test("the local start and person-owned answer actions use the same HTTP ticket f
     assert.equal((await c.act(name, body, agent)).status, 403);
   }
   assert.deepEqual([adopted, dropped], [1, 1]);
+});
+
+// Issue #1252: a role's model this host's ChatGPT sign-in does not offer is refused there; a candidate is passed over.
+test("a role edit says a model this host's ChatGPT sign-in does not offer, and a candidate it passes over (#1252)", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ modelRoles: { default: { editor: "anthropic/claude-sonnet-5-5" } }, triggers: [] }, null, 2)}\n`);
+  const c = await start({ paths, a: { modelRoles: createModelRoleActions({ paths, env: {}, now: () => T0 }), catalogHeld: () => [{ provider: "openai", kind: "subscription" }] } });
+  const single = await c.act("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5.4-mini" });
+  assert.equal(single.status, 200, single.text);
+  assert.match(single.json().summary.join("\n"), /openai\/gpt-5\.4-mini is not offered .*: there, every job in this role's scope is refused \(auth-model-not-offered\), since a role's model joins each job's allowed list/);
+  const listed = await c.act("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5.4-mini", candidates: ["openai/gpt-6-luna"] });
+  assert.equal(listed.status, 200, listed.text);
+  const said = listed.json().summary.join("\n");
+  assert.match(said, /openai\/gpt-5\.4-mini is not offered .*: there, a role passes it over for its next candidate/);
+  assert.doesNotMatch(said, /gpt-6-luna is not offered|refused \(auth-model-not-offered\)/);
 });
 
 test("a role edit uses the actual ticket/audit/CAS pipeline, exact Undo and person-only HTTP authority", async () => {

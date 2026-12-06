@@ -36,6 +36,8 @@ export const CHAT_FAIL_WORDS = Object.freeze({
   stopped: "Stopped.",
   model: "The model refused or could not be reached (its day hold or its list may stop it).",
   error: "The fleet chat could not finish this answer.",
+  // Issue #1252: OpenAI refused the model: a ChatGPT sign-in reaches only the models of its Codex catalog.
+  "model-not-offered": "The fleet chat's model is not one its ChatGPT sign-in offers. Change its entry on Residents to a model the sign-in offers (doctor lists them).",
   stale: "The fleet chat took too long to pick this up; send it again.",
   "console-unavailable": "The fleet chat could not reach the console for its tools.",
   "console-not-local": "The fleet chat does not run on the console's host.",

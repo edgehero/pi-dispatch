@@ -22,6 +22,8 @@ import {
 	parseSetup,
 	parseTurn,
 	readFleetChatMode,
+	CHAT_FAIL_REASONS,
+	modelNotOffered,
 } from "../src/fleet-chat.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -297,6 +299,12 @@ test("a refused tool call, a timed-out one and a turn the model refuses each end
 	m.chat.handle({ t: "turn", turn: "t0000003", conv: "c0000001", text: "x" });
 	await m.chat.idle();
 	assert.deepEqual(m.sent.at(-1), ["fail", { turn: "t0000003", reason: "model" }]);
+	// Issue #1252: OpenAI refusing a model the ChatGPT sign-in does not offer, by its code: its own reason, not "model".
+	const n = chatRig(fakeHarness({ throws: "400 {\"error\":{\"code\":\"model_not_in_accessible_catalog\",\"message\":\"The model is not available\"}}" }));
+	n.chat.handle(SETUP);
+	n.chat.handle({ t: "turn", turn: "t0000005", conv: "c0000001", text: "x" });
+	await n.chat.idle();
+	assert.deepEqual(n.sent.at(-1), ["fail", { turn: "t0000005", reason: "model-not-offered" }]);
 	// A turn that is not one is refused by its id, or none.
 	m.chat.handle({ t: "turn", turn: "t0000004", conv: "../x", text: "x" });
 	assert.deepEqual(m.sent.at(-1), ["fail", { turn: "t0000004", reason: "bad-turn" }]);
@@ -370,4 +378,10 @@ test("Stop ends a turn waiting on a console tool at once; a failed turn's sessio
 	await b.chat.idle();
 	assert.ok(!b.sent.some(([t]) => t === "call"), "never sent");
 	assert.ok(b.logs.some(([e, f]) => e === "fleet_chat_turn_failed" && /too large to ask the console/.test(f.message)));
+});
+
+test("a refusal of a model the ChatGPT sign-in does not offer is found by its code wherever the error carries it (#1252)", () => {
+	assert.ok(CHAT_FAIL_REASONS.includes("model-not-offered"));
+	for (const error of [new Error("x model_not_in_accessible_catalog y"), { code: "model_not_in_accessible_catalog" }, { message: "Bad request", cause: { code: "model_not_in_accessible_catalog" } }, { message: "400", responseBody: '{"error":{"code":"model_not_in_accessible_catalog"}}' }, { data: { error: { code: "model_not_in_accessible_catalog" } } }]) assert.equal(modelNotOffered(error), true, JSON.stringify(error));
+	for (const error of [new Error("the cost cap would be passed"), null, undefined, "model_not_in_accessible_catalog", { message: 7 }]) assert.equal(modelNotOffered(error), false, String(error));
 });
