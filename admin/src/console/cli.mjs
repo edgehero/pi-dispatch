@@ -1053,6 +1053,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       dispatchers: fleet.dispatchers,
       // Issue #834: a run's merge gate decision and a trigger's (merge-gate-view.mjs).
       mergeGate: fleet.mergeGate,
+      // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
+      roadmap: fleet.roadmap,
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,
@@ -1132,6 +1134,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     dispatchers: fleet.dispatchers,
     // Issue #1228: the stop every worker reads (merge-gate-actions.mjs).
     mergeGate: fleet.mergeGate,
+    // Issue #1254: a person\'s changes to a roadmap (roadmap-actions.mjs).
+    roadmap: fleet.roadmap,
     zeroTouch,
     sandboxes,
     answerer,

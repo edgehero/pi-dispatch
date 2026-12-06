@@ -29,6 +29,7 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
+import { makeRoadmapService } from "./roadmap-view.mjs";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -6228,6 +6229,8 @@ export function createFleetReader(
     watch,
     dispatchers: makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn }),
     mergeGate: makeMergeGateService({ redis }),
+    // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
+    roadmap: makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps

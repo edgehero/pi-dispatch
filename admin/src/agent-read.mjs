@@ -9,6 +9,7 @@ import { MEMORY_REASONS, CPU_REASONS } from "@edgehero/pi-dispatch/size-suggest"
 import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "./newer-release.mjs";
 import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
+import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -76,6 +77,52 @@ export function agentPins(value) {
   return { pins, unreadable: Number.isSafeInteger(value.unreadable) ? value.unreadable : 0 };
 }
 
+const ROADMAP_KINDS = new Set(["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop", "goals", "person-move", "apply-proposal", "apply-request"]);
+const ROADMAP_OUTCOMES = new Set(["applied", "clamped", "pinned", "request", "proposed", "refused"]);
+const ROADMAP_MODES = new Set(["off", "advise", "keep", "drive"]);
+const HEX16 = /^[0-9a-f]{16}$/;
+const ref = (r) => (typeof r === "string" && ROADMAP_REF_RE.test(r) ? r : null);
+const refs = (list) => (Array.isArray(list) ? list.map(ref).filter(Boolean).slice(0, 500) : []);
+const lane = (l) => (ROADMAP_LANES.includes(l) ? l : null);
+const time = (t) => (typeof t === "string" && TIME.test(t) ? t : null);
+const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
+const word = (set, w) => (set.has(w) ? w : null);
+
+/** A roadmap's lanes, forecasts and dependencies, by reference: never the flow's reasons. */
+function agentRoadmapOf(r) {
+  if (r === null || typeof r !== "object") return null;
+  const forecast = Object.fromEntries(Object.entries(r.forecast ?? {}).filter(([k, v]) => ref(k) && /^\d{4}-\d{2}-\d{2}$/.test(v?.start ?? "") && count(v?.days) !== null).map(([k, v]) => [k, { start: v.start, days: v.days }]));
+  const dependsOn = Object.fromEntries(Object.entries(r.dependsOn ?? {}).filter(([k]) => ref(k)).map(([k, v]) => [k, refs(v)]));
+  return { version: count(r.version), project: typeof r.project === "string" && ID.test(r.project) ? r.project : null, lanes: { now: refs(r.lanes?.now), next: refs(r.lanes?.next), later: refs(r.lanes?.later), notPlanned: (Array.isArray(r.lanes?.notPlanned) ? r.lanes.notPlanned : []).map((e) => ref(e?.ref)).filter(Boolean).map((x) => ({ ref: x })) }, why: {}, forecast, dependsOn };
+}
+const agentChange = (c) => ({ ref: ref(c?.ref), from: lane(c?.from), to: lane(c?.to), kind: word(ROADMAP_KINDS, c?.kind), outcome: word(ROADMAP_OUTCOMES, c?.outcome) });
+
+/**
+ * Issue #1254: a project's roadmap as an agent reads it (its page's `roadmap`), rebuilt field by field: references,
+ * lanes, pins, forecasts, the last read's facts, closed words, counts and times. Never the flow's reasons, the goals a
+ * request proposes, or the name of the person who changed it. A read Valkey did not answer is the unread word.
+ */
+export function agentRoadmap(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (value.unreadable) return { unreadable: AGENT_UNREAD_WORD };
+  const current = value.current?.corrupt ? { corrupt: true } : value.current ? { id: HEX16.test(value.current.id ?? "") ? value.current.id : null, at: time(value.current.at), roadmap: agentRoadmapOf(value.current.roadmap) } : null;
+  const p = value.proposal;
+  const proposal = p?.corrupt ? { corrupt: true } : p ? { basis: HEX16.test(p.basis ?? "") ? p.basis : null, at: time(p.at), roadmap: agentRoadmapOf(p.roadmap), ...(typeof p.goalsProposal === "string" && { goalsProposal: "" }), changes: (Array.isArray(p.changes) ? p.changes : []).slice(0, 200).map(agentChange), requests: (Array.isArray(p.requests) ? p.requests : []).slice(0, 200).map((r) => (r?.kind === "goals" ? { kind: "goals", text: "" } : { kind: word(ROADMAP_KINDS, r?.kind), ref: ref(r?.ref), from: lane(r?.from), to: lane(r?.to) })) } : null;
+  const pins = Object.fromEntries(Object.entries(value.pins ?? {}).filter(([k, l]) => ref(k) && lane(l)).slice(0, 500));
+  const l = value.last;
+  const last = l?.corrupt ? { corrupt: true } : l ? { at: time(l.at), outcome: word(new Set(["applied", "proposed", "refused"]), l.outcome), reason: agentReasonToken(l.reason), keptAt: time(l.keptAt), ...(l.mirror ? { mirror: { ref: ref(l.mirror.ref), outcome: ROADMAP_MIRROR_OUTCOMES.includes(l.mirror.outcome) ? l.mirror.outcome : null } } : {}) } : null;
+  const log = (Array.isArray(value.log) ? value.log : []).slice(0, 50).map((row) => ({ at: time(row?.at), outcome: word(new Set(["applied", "apply-failed", "dismissed", "pinned", "unpinned"]), row?.outcome), kind: word(ROADMAP_KINDS, row?.kind), ref: ref(row?.ref), from: lane(row?.from), to: lane(row?.to), applied: count(row?.applied), clamped: count(row?.clamped), requests: count(row?.requests), changes: (Array.isArray(row?.changes) ? row.changes : []).slice(0, 40).map(agentChange), writer: { kind: row?.writer?.kind === "roadmap-job" || row?.writer?.kind === "person" ? row.writer.kind : null, ...(row?.writer?.kind === "roadmap-job" && typeof row.writer.jobId === "string" && ID.test(row.writer.jobId) ? { jobId: row.writer.jobId } : {}) } }));
+  const f = value.facts;
+  const facts = f?.corrupt ? { corrupt: true } : f ? { at: time(f.at), cut: f.cut === true, repos: (Array.isArray(f.repos) ? f.repos : []).slice(0, 20).map((r) => ({ member: typeof r?.member === "string" && /^(github|gitlab|forgejo|azure):/.test(r.member) ? r.member : null, state: word(new Set(["read", "unread", "skipped", "no-reader", "not-a-repository"]), r?.state), ...(r?.cut === true && { cut: true }) })), items: (Array.isArray(f.items) ? f.items : []).slice(0, 500).filter((i) => ref(i?.ref)).map((i) => ({ ref: i.ref, member: typeof i.member === "string" && /^(github|gitlab|forgejo|azure):/.test(i.member) ? i.member : null, kind: i.kind === "pr" ? "pr" : "issue", draft: i.draft === true, updatedAt: count(i.updatedAt), blockedBy: refs(i.blockedBy), blocks: refs(i.blocks), parent: ref(i.parent), children: refs(i.children), closes: refs(i.closes) })) } : null;
+  return { current, proposal, pins, last, log, facts };
+}
+
+/** Issue #1254: a project's roadmap settings as an agent reads them: the mode and the limits, never the goals. */
+export function agentRoadmapSettings(r) {
+  if (r === null || typeof r !== "object" || Array.isArray(r)) return undefined;
+  return { mode: word(ROADMAP_MODES, r.mode), nowLimit: count(r.nowLimit), movesPerUpdate: count(r.movesPerUpdate), hour: count(r.hour), alone: Array.isArray(r.alone) ? r.alone.filter((k) => ["reorder", "next-later", "add-later"].includes(k)) : [] };
+}
+
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
@@ -85,6 +132,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
   if (key === "pins") return agentPins(value);
+  // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
+  if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
   // Issue #1136: the residents, rebuilt by name from ids, times, counts and closed words (`agentResidents`), never by the
   // rules below: a resident's purpose, entry, folder and exchange paths, egress hosts and credential names reach no agent.
   if (key === "residents") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentResidents(value) : undefined;

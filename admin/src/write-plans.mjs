@@ -29,6 +29,7 @@ import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
+import { ROADMAP_DEFAULTS, ROADMAP_SETTING_ALONE, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
 import {
   BUNDLE_FORMATS,
@@ -1186,6 +1187,50 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     title: `Edit project ${cur.id}`,
     message: `project ${cur.id}:\n${JSON.stringify(projectShown(cur))}\nto ${JSON.stringify(projectShown(after))}${joined}${note}${history}`,
     extra: { before: cur, after },
+    fs,
+  });
+}
+
+/**
+ * Issue #1254: work out a change to a project's roadmap settings (`roadmap-settings`): its mode, the person's goals, the Now
+ * limit, the moves an update may make and what the flow may change alone. A project with no roadmap block gets one from
+ * the defaults, mode as given. Drive is refused here: it starts runs, and opens after its shadow record (a later part).
+ * Judged by the worker's own loader (`projectsPlanned`), so a value it would refuse is refused before the confirm.
+ * The projects writer's preview with `before` and `after` beside it, or `{ refusal }`.
+ */
+export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  // A project already in drive (set by hand) keeps it; only choosing drive here is refused.
+  if (params.mode === "drive" && at.cur.roadmap?.mode !== "drive") return { refusal: "drive starts runs for the items in Now, and opens after its shadow record shows it would start what people start (a later part of #1254); choose off, advise or keep. Nothing was changed" };
+  const before = cur.roadmap ?? null;
+  const next = { ...(before ?? ROADMAP_DEFAULTS) };
+  for (const key of ["mode", "goals", "nowLimit", "movesPerUpdate", "hour", "alone"]) if (params[key] !== undefined) next[key] = params[key];
+  if (params.goals === null) next.goals = null;
+  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next };
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  const after = judged.planned.projects.find((p) => p.id === cur.id).roadmap;
+  const lines = [];
+  const was = before ?? null;
+  if ((was?.mode ?? "none") !== after.mode) lines.push(`mode ${was?.mode ?? "(no roadmap)"} to ${after.mode}${after.mode === "keep" ? ": updates apply within what the flow may change alone, and the rest waits for you" : after.mode === "advise" ? ": each update waits for you to apply it" : after.mode === "off" ? ": no update is judged or kept" : ""}`);
+  if ((was?.goals ?? null) !== (after.goals ?? null)) lines.push(after.goals === null ? "goals cleared" : "goals changed (yours: the flow steers by them and may only propose a change)");
+  for (const key of ["nowLimit", "movesPerUpdate", "hour"]) if ((was?.[key] ?? null) !== (after[key] ?? null)) lines.push(`${key} ${was?.[key] ?? "(default)"} to ${after[key] ?? "(none)"}`);
+  const wasAlone = new Set(was?.alone ?? ROADMAP_SETTING_ALONE);
+  const widened = (after.alone ?? []).filter((k) => !wasAlone.has(k));
+  const narrowed = [...wasAlone].filter((k) => !(after.alone ?? []).includes(k));
+  if (widened.length > 0) lines.push(`the flow may now ${widened.join(", ")} alone`);
+  if (narrowed.length > 0) lines.push(`${narrowed.join(", ")} now waits for you`);
+  return projectPlan({
+    paths,
+    env,
+    mutate,
+    planned: judged.planned,
+    title: `Change ${cur.id}'s roadmap settings`,
+    message: `project ${cur.id} roadmap:\n${JSON.stringify(storedRoadmap(was) ?? null)}\nto ${JSON.stringify(storedRoadmap(after))}${lines.length > 0 ? `\n${lines.join("\n")}` : ""}`,
+    extra: { before: was, after, project: cur.id },
     fs,
   });
 }

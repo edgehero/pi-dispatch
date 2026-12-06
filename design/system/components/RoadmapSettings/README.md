@@ -1,6 +1,6 @@
 A project's roadmap settings (#1254): the mode, your goals, what the flow may change alone, when it runs, the forge mirror, drive's shadow record, and what never happens.
 
-**Proposed by #1254.** Nothing on this card is built yet; the owner questions on #1254 decide what is.
+**Built:** #1254 built the Roadmap tab: the lanes, pins, what waits for you, the goals and settings. Drive, Update now and the timeline come with its later parts.
 
 **How a person uses it.**
 - **Mode**: off, advise (you apply each proposal), keep (updates apply within the limits; bigger changes become requests), drive (keep, and start runs for Now items). Drive opens after its shadow bar.

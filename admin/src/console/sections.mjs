@@ -28,7 +28,7 @@ export const SECTIONS = Object.freeze([
 ]);
 
 /** A project's own tabs, on each of its pages: its Overview, its runs, and its settings (today's project page). */
-export const PROJECT_TABS = Object.freeze([["project-home", "Overview"], ["project-runs", "Runs"], ["project", "Settings"]]);
+export const PROJECT_TABS = Object.freeze([["project-home", "Overview"], ["project-roadmap", "Roadmap"], ["project-runs", "Runs"], ["project", "Settings"]]);
 
 /** The section `id` names, or null. */
 export function sectionOf(id) {

@@ -41,6 +41,12 @@ The entry does not set `"github": true`, on purpose: that would hand the deploym
 that reads issue text. The flow reads with a token of its own (`ROADMAP_READ_TOKEN`), with Issues and Pull requests
 read only on the project's repositories.
 
+To keep a copy of the roadmap in one pinned issue on the forge, add a second secret, `ROADMAP_MIRROR_TOKEN`, with
+Issues write on the one repository that holds the issue. The flow writes that issue alone (no labels, no milestones:
+a label is a forge event that can start runs) and says in its update what became of it; the Roadmap tab shows a
+failed write. pi-dispatch's own store stays the roadmap's truth, so an edit made in the issue by hand changes nothing.
+Without the secret the flow writes nothing on the forge.
+
 ## Test it with zero spend
 
 Point the trigger at a local model with a nonzero price, set `"flow": "roadmap-fixture"`, and run it now:

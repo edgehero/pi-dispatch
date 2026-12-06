@@ -10,6 +10,7 @@
  * refused before its job spends (`roadmap-snapshot-oversize`), never cut silently.
  */
 import { InfraRetry } from "./processor.mjs";
+import { keepRoadmapFacts } from "./roadmap-collect.mjs";
 import { ROADMAP_ALONE, ROADMAP_LANES, positionsOf, roadmapId } from "./roadmap-plan.mjs";
 
 export const ROADMAP_SNAPSHOT_VERSION = 1;
@@ -40,11 +41,13 @@ export function buildRoadmapSnapshot({ project, settings, current, pins = {}, la
 		limits: { now: settings.nowLimit, movesPerUpdate: settings.movesPerUpdate },
 		alone: Array.isArray(settings.alone) ? [...settings.alone] : [...ROADMAP_ALONE],
 		last: last && typeof last.outcome === "string" ? { at: typeof last.at === "string" ? last.at : null, outcome: last.outcome } : null,
+		// The pinned forge issue the last update mirrored the roadmap to, so the flow writes the same one again; never an item.
+		mirror: typeof last?.mirror?.ref === "string" ? last.mirror.ref : null,
 		cut: read?.cut === true,
 		repos: (read?.repos ?? []).map((r) => ({ member: r.member, state: r.state, ...(r.cut === true && { cut: true }) })),
 		// In the roadmap's order: each lane's items in their place (Now, Next, Later, Not planned), then the items no lane
 		// holds yet, in the forge's order. `position` is the item's place in its lane, from 0.
-		items: orderOf(read?.items ?? [], at).map((i) => ({
+		items: orderOf((read?.items ?? []).filter((i) => i.ref !== last?.mirror?.ref), at).map((i) => ({
 			ref: i.ref,
 			kind: i.kind,
 			lane: at.get(i.ref)?.lane ?? null,
@@ -79,7 +82,7 @@ function orderOf(items, at) {
  * the host's readers. A store that does not answer throws, and the job's attempt retries; a forge that does not answer
  * is an unread repository the snapshot says, never a refusal.
  */
-export function makeRoadmapSnapshot({ projects = () => [], store, readItems }) {
+export function makeRoadmapSnapshot({ projects = () => [], store, readItems, now = () => Date.now(), log = () => {} }) {
 	return async function roadmapSnapshot(job, project) {
 		const entry = (projects() ?? []).find((p) => p.id === project);
 		if (!entry) return { outcome: "policy", reason: ROADMAP_NO_PROJECT };
@@ -92,6 +95,9 @@ export function makeRoadmapSnapshot({ projects = () => [], store, readItems }) {
 			throw new InfraRetry("the roadmap snapshot could not be read", { cause: error });
 		}
 		const read = await readItems(entry.members);
+		// The Roadmap page's facts, from the read this job's snapshot is built from (issue #1254, the Roadmap tab).
+		const mirrorRef = last && !last.corrupt && typeof last.mirror?.ref === "string" ? last.mirror.ref : null;
+		await keepRoadmapFacts(store, project, mirrorRef === null ? read : { ...read, items: (read?.items ?? []).filter((i) => i.ref !== mirrorRef) }, now(), log);
 		return buildRoadmapSnapshot({ project, settings: entry.roadmap, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read });
 	};
 }

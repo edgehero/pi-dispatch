@@ -12191,6 +12191,9 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   `movesPerUpdate` 0 to 20 (3); `alone` each of `reorder`, `next-later`, `add-later` at most once (all three). Any other
   key refuses the file. `PROJECTS_VERSION` is 2 and `PROJECTS_FIELD_VERSIONS` is `{ roadmap: 2 }`: a file that holds a
   roadmap block is written at version 2, every other file stays at 1. The admin's project writers carry the block whole.
+  The console's `roadmap-settings` (a person's, the Roadmap tab, AMENDED 2026-12-06) writes the block through the same
+  writer: it starts one from the defaults where a project has none, refuses `drive` until drive's own part, and is
+  judged by the worker's loader before its confirm.
 
 - **Producer/Consumer**: the operator writes the file by hand, or through the admin's confirm-gated tools
   `dispatch_project_add`, `dispatch_project_edit` and `dispatch_project_delete` (issue #499 part C). They write the
@@ -12494,6 +12497,17 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 - **What it keeps**: advise mode stores the whole update as the project's proposal (`proposed`); keep and drive mode
   apply what is inside `alone` and `movesPerUpdate` (the rest of the moves `clamped`), and store what needs a person
   (into or out of Now, a drop, the goals) as the proposal's requests (`applied`). A pinned item never moves.
+- **AMENDED 2026-12-06 (#1254, the Roadmap tab)**: the update may say what became of the roadmap's pinned issue on the
+  forge, `mirror: { ref, outcome }`, `ref` an item reference or null and `outcome` one of `written`, `unchanged` or
+  `failed` (else `plan-invalid` on `mirror`, `mirror.ref` or `mirror.outcome`; a ref the roadmap holds, a person
+  pinned, or the update places is `mirror.ref` `range`, since calling an item the mirror would take it off every lane).
+  It is read from the update before the judge and kept in `last` whatever the update's own outcome; an update that
+  says nothing of it keeps the last one's, and a report with a null ref keeps the last ref. The snapshot gains `mirror`, the
+  last mirror's reference (or null), so the flow writes the same issue again; that issue is never an item: the snapshot
+  leaves it out, and an update that places it is refused (`unknown-ref`). A keep-mode request carries the flow's one line
+  for it (`why`, a drop's own reason) and `from`, the lane the item is in once the update is kept; an update that asks
+  nothing clears the requests the last one left. A new item no lane holds joins Later where `add-later` applies alone,
+  and stays on no lane where it does not, its request (if the update places it) from no lane.
 
 ## INT-ROADMAP-STATE
 
@@ -12506,11 +12520,26 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   keptAt? }`, `keptAt` when an update was last applied or proposed, carried over by a refusal), `roadmap:<p>:log` (the
   newest 50 updates, no reason text) and `roadmap-lock:<p>` (outside the prefix, so no project id's keys meet it; one write at a
   time, 10 seconds, released only while still the writer's). None expires.
+  **AMENDED 2026-12-06 (#1254, the Roadmap tab)**: `roadmap:<p>:items`, the facts of the last read of the project's
+  open items (`{ at, cut, repos: [{ member, state, cut? }], items: [{ ref, member, kind, draft, updatedAt, blockedBy,
+  blocks, parent, children, closes }] }`), written by the snapshot and the collector after each read: no title, no
+  author and no text. `last` gains `mirror` (`INT-ROADMAP-CONTRACT`).
 - **A roadmap**: `{ version: 1, project, lanes: { now, next, later, notPlanned }, why, forecast, dependsOn }`; its id is
   the first 16 hex of the SHA-256 of its canonical JSON.
 - **A write**: the lock, then a row appended to `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl` (`0600`, its folder `0700`), then
   one Lua script that sets the roadmap and its id only if the stored id is the one the writer read (`stale`
   otherwise), and pushes the log row. A row that cannot be appended applies nothing.
+- **A person's change (AMENDED 2026-12-06, #1254, the Roadmap tab)**: the console's actions `roadmap-move`,
+  `roadmap-pin`, `roadmap-unpin`, `roadmap-apply` and `roadmap-dismiss` (policy `person`; `roadmap-person.mjs` plans
+  each from what the store holds now, judged against `roadmap:<p>:items` completed as the collector completes an
+  incomplete read). A move, an applied proposal or an applied request is a write as above with writer `{ kind:
+  "person", by }`; a pin or unpin appends its row (`pinned`, `unpinned`) before the hash changes; settling or dropping
+  the proposal is one edit under the lock, its row first, and an edit that would leave the proposal as it read it
+  writes nothing and audits nothing. The collector's own proposal writes take the same lock. A request is settled by
+  what it is (its kind, reference and lanes), never by its number, and an advise proposal applied whole leaves its
+  proposed goals as a goals request. A proposal applied whole must have been made on the roadmap in force; a request
+  is refused when its item moved since, closed, or is pinned. The goals and the mode are projects.json's
+  (`roadmap-settings`, `INT-PROJECTS-FILE-CONTRACT`), never this store's.
 
 ## INT-PRIORITIES-PLAN-CONTRACT
 
@@ -19557,3 +19586,4 @@ is said before a run draws it.
 | 2026-12-06 (#1238) | NEW **`INT-REQUEST-FIELDS-CONTRACT`**: the request contract leaf (two copies), its six fields and bounds, one refusal naming every broken bound with the tool's schema holding types alone, the forge context, the wire form, the two handoffs (`question.json`'s ask, `approval.json` and its signed digest), the scrub and held-back counts, the record's share. **`INT-QUESTION-STATE-CONTRACT` AMENDED**, NEW bullet "A question's request fields": the ask's `request`, judged against the job's forge, the file bound 262,144 at version 1, the record's private `request` per generation, no version. **`INT-APPROVAL-STATE-CONTRACT` AMENDED**, NEW bullet "The request's private copy and its named choices": `summary` and `request` stored privately to their own bounds, `decision.choice` beside `question` only, `/choose` with the choice's words, still version 1, container input and public record unchanged. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `approvalDigest` on a completed `awaiting-approval` line. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_FIELDS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, NEW paragraph "Request facts": `request` with the priority and four counts. **UNCHANGED, checked**: `INT-SESSION-STORE-CONTRACT` (the files sit beside the session file and are never promoted), `INT-CONSOLE-AUDIT-LOG` (a choice is audited as `parked-answer`, its answer's digest as before). **Code evidence**: worker/src/request-contract.mjs -> requestFieldProblems, forgeRefKind, requestForge, pickRequestFields, requestWireProblems, approvalFileText, parseApprovalFile, requestCounts; worker/src/question-contract.mjs -> normalizeAsk, parseQuestionFile; worker/src/request-fields.mjs -> requestForgeOf, scrubRequest, scrubSummary, readApprovalHandoff; worker/src/question-record.mjs -> questionRequestOf; worker/src/approval-state.mjs -> approvalChoicesOf; worker/src/run-history.mjs -> parseExitApprovalDigest, requestRecordOf; worker/src/env-allowlist.mjs -> buildContainerEnvAndSource; image/runner/src/config.mjs -> parseRequestFields. |
 | 2026-12-06 (#1254, items) | NEW **`INT-ROADMAP-ITEMS`**: a project's open items and their links on GitHub, GitLab, Forgejo and Azure DevOps, read on the host with the worker's own credentials, never handed to a job; the reference form, the item, the bounds and each forge's documented fields, faked in the tests and not yet measured against a live forge. **UNCHANGED, checked**: `CONST-ISSUE-TEXT-IS-DATA` (a title is an operator's alone and no job receives the read), `CONST-TOKEN-SCOPED-PER-JOB` (the host's own credentials, as the merge gate's reads). **Code evidence**: worker/src/roadmap-items.mjs -> readRoadmapItems; worker/src/roadmap-items-github.mjs -> githubRoadmapReader; worker/src/roadmap-items-gitlab.mjs -> gitlabRoadmapReader; worker/src/roadmap-items-forgejo.mjs -> forgejoRoadmapReader; worker/src/roadmap-items-azure.mjs -> azureRoadmapReader. |
 | 2026-12-06 (#1254, contract) | NEW **`INT-ROADMAP-CONTRACT`** (a roadmap job's snapshot in and update out, the ladder, what each mode keeps) and **`INT-ROADMAP-STATE`** (keys, a roadmap's shape and id, the write: lock, audit row, compare and set). **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: a project's `roadmap` block, `PROJECTS_VERSION` 2. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/roadmap.json`. **`INT-OUTBOX-CONTRACT` AMENDED**: `roadmap.json`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.roadmap`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `roadmapUpdate`, only on a roadmap job's record, and the reasons `roadmap-no-project`, `roadmap-off`, `roadmap-snapshot-oversize`. |
+| 2026-12-06 (#1254, the Roadmap tab) | **`INT-ROADMAP-CONTRACT` AMENDED**: the update's `mirror` (its pinned forge issue, kept in `last` and never an item), the snapshot's `mirror`, a request's `why`, and an update that asks nothing clearing the last requests. **`INT-ROADMAP-STATE` AMENDED**: `roadmap:<p>:items` (the last read's facts, no text) and a person's changes (move, pin, unpin, apply, keep as is) through the store's one write or its audited proposal edit. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the console's `roadmap-settings` writes the roadmap block. |

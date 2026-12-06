@@ -11,6 +11,10 @@
  *   - `roadmap:<p>:last`     the last update's outcome, JSON `{ at, outcome, reason, jobId }` (for the snapshot and the
  *                            too-soon rule);
  *   - `roadmap:<p>:log`      the newest `ROADMAP_LOG_MAX` updates, JSON rows with no reason text;
+ *   - `roadmap:<p>:items`    the facts of the last read of the project's open items (`roadmapFactsOf`): references,
+ *                            kinds, drafts, change times, links and which repositories were read. No title, no author
+ *                            and no text: what the Roadmap page marks an item by (closed, blocked, a draft), and what a
+ *                            person's change is judged against (issue #1254, the Roadmap tab);
  *   - `roadmap-lock:<p>`     one write at a time (SET NX PX), released only while it is still the writer's. Outside the
  *                            `roadmap:` prefix: a project id holds no colon, so no project's keys can be another's, and
  *                            `roadmap:lock:id` would be project `lock`'s id key.
@@ -31,7 +35,7 @@ export const ROADMAP_LOG_MAX = 50;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, lock: `roadmap-lock:${p}` });
 
 /** KEYS: id, roadmap, log. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max. */
 const CAS_SCRIPT = `
@@ -128,19 +132,55 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 				await releaseLock(p, mine);
 			}
 		},
+		/** Set the proposal under the lock, as a person's edit is made: `{ outcome: "applied" | "busy" }`. */
 		async setProposal(p, proposal) {
-			await redis.set(roadmapKeys(p).proposal, JSON.stringify(proposal));
+			return this.editProposal(p, () => proposal);
 		},
+		/**
+		 * Change the stored proposal under the lock: `change(proposal)` answers the proposal to keep, null to clear it, or
+		 * the very proposal it was handed to leave it as it is (`{ outcome: "unchanged" }`: nothing written, nothing
+		 * audited). `{ outcome: "applied", proposal }`, or `{ outcome: "busy" }` while another write holds the lock. `row`,
+		 * when given, is appended to the audit file first, as a write's is.
+		 */
+		async editProposal(p, change, { row = null, now = Date.now() } = {}) {
+			const mine = await takeLock(p);
+			if (mine === null) return { outcome: "busy" };
+			try {
+				const held = parse(await redis.get(roadmapKeys(p).proposal));
+				const next = change(held);
+				if (next === held) return { outcome: "unchanged", proposal: held };
+				if (row) audit.append({ at: new Date(now).toISOString(), project: p, ...row });
+				if (next === null || next === undefined) await redis.del(roadmapKeys(p).proposal);
+				else await redis.set(roadmapKeys(p).proposal, JSON.stringify(next));
+				return { outcome: "applied", proposal: next ?? null };
+			} finally {
+				await releaseLock(p, mine);
+			}
+		},
+		/** The facts of the last read (`roadmapFactsOf`), null, or `{ corrupt: true }`. */
+		async items(p) {
+			return parse(await redis.get(roadmapKeys(p).items));
+		},
+		async setItems(p, facts) {
+			await redis.set(roadmapKeys(p).items, JSON.stringify(facts));
+		},
+		/** Clear the proposal under the lock: `{ outcome: "applied" | "unchanged" | "busy" }`. */
 		async clearProposal(p) {
-			await redis.del(roadmapKeys(p).proposal);
+			return this.editProposal(p, () => null);
 		},
 		async setLast(p, last) {
 			await redis.set(roadmapKeys(p).last, JSON.stringify(last));
 		},
-		async pin(p, ref, lane) {
+		/**
+		 * Pin `ref` to `lane`, or take its pin off. `by`, when given, is the person, and the change is appended to the audit
+		 * file first: a pin that cannot be recorded is not set.
+		 */
+		async pin(p, ref, lane, { by = null, now = Date.now() } = {}) {
+			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "pinned", ref, lane, writer: { kind: "person", by } });
 			await redis.hset(roadmapKeys(p).pins, ref, lane);
 		},
-		async unpin(p, ref) {
+		async unpin(p, ref, { by = null, now = Date.now() } = {}) {
+			if (by !== null) audit.append({ at: new Date(now).toISOString(), project: p, outcome: "unpinned", ref, writer: { kind: "person", by } });
 			await redis.hdel(roadmapKeys(p).pins, ref);
 		},
 	};

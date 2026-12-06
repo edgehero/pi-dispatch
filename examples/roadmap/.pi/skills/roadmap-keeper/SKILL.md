@@ -7,7 +7,7 @@ description: Keeps one project's roadmap. Reads the snapshot and the items, deci
 
 You keep the roadmap of one project: which open issues and pull requests are worked on now, next, later, or not at
 all. pi-dispatch gives you the facts in `/job/roadmap.json`, and decides after you finish what of your update applies.
-You change nothing on the forge.
+You change nothing on the forge, except the one pinned roadmap issue when you are given a token for it (step 5).
 
 ## Steps
 
@@ -57,6 +57,12 @@ You change nothing on the forge.
    - Each ref once, and only refs from the snapshot. An item you leave out stays where it was.
    - Each reason is one line of at most 140 characters, in your own words: never copy an issue's text.
    - `forecast` and `dependsOn` are optional. `goalsProposal` is new goals you propose, which a person decides on.
-5. Reply with one line saying what changed.
+5. Only when `ROADMAP_MIRROR_TOKEN` is set: keep a copy of the roadmap in one pinned issue. Use the issue the snapshot's
+   `mirror` names; when it is null, open one titled "Roadmap" and pin it. Write the lanes as your update has them, each
+   item with its reason, and nothing else: no labels, no milestones, no comments on other issues. Then add to your
+   update what became of it, `"mirror": { "ref": "github:acme/web#90", "outcome": "written" }` (`unchanged` when the
+   body was already right, `failed` with `ref` null or the issue's ref when the write did not go through). Never
+   place the mirror issue in a lane.
+6. Reply with one line saying what changed.
 
 Do not edit, create or commit any file in `/workspace`.

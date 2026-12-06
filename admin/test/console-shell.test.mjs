@@ -31,7 +31,7 @@ const ROLES = ["viewer", "operator"];
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
   // Issue #1259: a page whose path carries its subject is drawn with one, as its address always gives it.
-  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", starter: "name=dev-team" };
+  const SAMPLE = { run: "id=gh-1", resident: "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", starter: "name=dev-team" };
   const q = query ?? parsePageQuery(name, SAMPLE[name] ?? "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
@@ -169,13 +169,13 @@ test("the title bar: the page's title, and the run detail's back link to Runs wi
   assert.match(run, /<div class="titlebar__lead"><a class="back" href="\/runs"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-l"><\/use><\/svg>Runs<\/a><h1>gh-1<\/h1><div class="titlebar__sub">/);
   // Issue #1259: Settings' pages go back to Settings, a project's settings to every project.
   for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.match((await draw(name)).html, /class="back" href="\/settings"[^>]*>.*?Settings<\/a>/s, `${name} returns to Settings`);
-  for (const name of ["project", "project-home", "project-runs"]) assert.match((await draw(name)).html, /class="back" href="\/projects"[^>]*>.*?Projects<\/a>/s, `${name} returns to Projects`);
+  for (const name of ["project", "project-home", "project-runs", "project-roadmap"]) assert.match((await draw(name)).html, /class="back" href="\/projects"[^>]*>.*?Projects<\/a>/s, `${name} returns to Projects`);
   // Issue #1136: a resident's page returns to Residents, the tab it is one of.
   assert.match((await draw("resident")).html, /class="back" href="\/automation\/residents"[^>]*>.*?Residents<\/a><h1>triage<\/h1>/s);
   // Issue #1192: a kept file's page returns to whose it is, the run or the resident.
   assert.match((await draw("artifact")).html, /class="back" href="\/run\?id=gh-1"[^>]*>.*?gh-1<\/a><h1>a\.html<\/h1>/s);
   assert.match((await draw("artifact", { query: { resident: "triage", name: "d.html", host: null } })).html, /class="back" href="\/automation\/residents\/triage"[^>]*>.*?triage<\/a><h1>d\.html<\/h1>/s);
-  for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "resident", "artifact", "secrets", "connections", "updates", "devices", "audit", "project", "project-home", "project-runs"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
+  for (const name of Object.keys(PAGES).filter((n) => !["run", "host", "venue", "resident", "artifact", "secrets", "connections", "updates", "devices", "audit", "project", "project-home", "project-runs", "project-roadmap"].includes(n))) assert.ok(!(await draw(name)).html.includes('class="back"'), `${name} has no back link`);
 });
 
 test("the headline: a panel span in the title bar's sub line, drawn for a page that has one, its id and data-panel alone", () => {

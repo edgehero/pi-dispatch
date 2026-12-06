@@ -23289,13 +23289,31 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Settings in projects.json at version 2.** A project's `roadmap` block is a field an older admin would drop on its
   next write (`DES-STORE-VERSION-WHEN-NEEDED`), so it raised the file's version; both admin writers carry it whole
   (`storedRoadmap`).
-- **Requests are stored, not yet asked.** In keep mode a change beyond `alone` becomes a request in the project's
-  proposal; asking it on Parked lands with the Roadmap tab.
+- **Requests are stored, and settled on the Roadmap tab (AMENDED 2026-12-06, the Roadmap tab).** In keep mode a
+  change beyond `alone` becomes a request in the project's proposal, with the flow's one line for it. The tab draws
+  each with its two answers and what each does (Apply, Keep as is); Parked lists each project whose roadmap waits and
+  links its tab. Rejected for now: a question record per request. A record of a new subject reaches the question
+  store's versions, its runtime and Parked's answer path (the resident subject took some 3,000 lines), and only a
+  council (#1242) needs to settle a request from Parked itself; it lands with the council's roadmap mandate.
+- **A person's change goes through the same write (AMENDED 2026-12-06, the Roadmap tab).** `roadmap-person.mjs` plans
+  a move, an applied proposal or an applied request from what the store holds now; the console's preview and its
+  confirm both work from a fresh read, and the confirm writes over the id its preview read, so a flow's update between
+  the two makes the confirm stale rather than lost. Each is judged against the last read's facts (`roadmap:<p>:items`,
+  written by the snapshot and the collector), completed as the collector completes an incomplete read, so a person can
+  never place a closed item, and a forge that did not answer never hides one. A pin is audited before it is set; the
+  proposal is edited under the lock, and an edit that finds a newer update's proposal leaves it alone.
+- **No title on the tab.** Every durable store in pi-dispatch keeps references, never forge text (the run record says
+  why), so the facts carry none and the tab draws an item by its reference. A live, operator-only read of titles is a
+  follow-up, not a cache.
+- **The mirror is reported, not trusted.** The flow writes the pinned forge issue with its own token and says what
+  became of it (`mirror`); the host keeps that in `last`, draws a failure as a state, and never reads the issue back:
+  the store stays the truth. The issue is never an item, so no update can put the roadmap's own copy on it.
 
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1254, the Roadmap tab) | **`DES-ROADMAPS` AMENDED**: requests settled on the tab and listed on Parked (a question record per request rejected for now, with why); a person's change through the store's one write, judged against the last read's facts; no title on the tab; the mirror reported, never read back. |
 | 2026-12-05 (#1231, Azure DevOps) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Azure DevOps, the fourth adapter, in shadow mode on cron runs": its reads, its policy readiness, `pullRequest` handed to `checksStateOf`, and its merging file, built and refused at load until #1253. |
 | 2026-12-05 (#1231, GitLab) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "GitLab, the third adapter, in shadow mode": its reads, readiness without required approvals, and its merging file, built and refused at load until #1250. |
 | 2026-12-05 (#1231, Forgejo) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "Forgejo, the second adapter": its reads, readiness, the admin merge identity and its one merging file, as measured on Forgejo 14.0.5. |

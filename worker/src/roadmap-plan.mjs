@@ -47,14 +47,44 @@ export const ROADMAP_RULES = Object.freeze(["json", "too-large", "shape", "unkno
 const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const HEX16 = /^[0-9a-f]{16}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TOP_KEYS = new Set(["version", "basis", "lanes", "why", "forecast", "dependsOn", "goalsProposal"]);
+const TOP_KEYS = new Set(["version", "basis", "lanes", "why", "forecast", "dependsOn", "goalsProposal", "mirror"]);
 const LANE_KEYS = new Set(ROADMAP_LANES);
 const DROP_KEYS = new Set(["ref", "why"]);
 const FORECAST_KEYS = new Set(["start", "days"]);
+const MIRROR_KEYS = new Set(["ref", "outcome"]);
+/** What became of the pinned forge issue the flow mirrors the roadmap to (issue #1254, the Roadmap tab). */
+export const ROADMAP_MIRROR_OUTCOMES = Object.freeze(["written", "unchanged", "failed"]);
+/** A forge item's reference, as `roadmap-items.mjs` spells one: `github:acme/web#90`, `gitlab:acme/web!3`. */
+export const ROADMAP_REF_RE = /^(github|gitlab|forgejo|azure):[^#!\p{Cc}\p{Cf}]{1,250}[#!][1-9][0-9]{0,9}$/u;
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const refuse = (field, rule) => ({ ok: false, reason: ROADMAP_PLAN_INVALID, field, rule });
 const oneLine = (text, max) => typeof text === "string" && text.trim() !== "" && text.length <= max && !REASON_REFUSED.test(text);
+
+/** Whether `ref` may not be the mirror: the roadmap holds it, a person pinned it, or the update places it. */
+export function mirrorClashes(ref, { current = null, pins = {}, placed = new Set() } = {}) {
+	return positionsOf(current).has(ref) || Object.hasOwn(pins ?? {}, ref) || placed.has(ref);
+}
+
+/**
+ * What an update says of its mirror, read on its own before the judge (`{ ref, outcome }` or null): the flow wrote the
+ * issue before the judge ran, so what became of it is kept whatever the update's own outcome. Null for text that is
+ * not JSON, an absent or malformed `mirror`, or a ref that may not be the mirror (`mirrorClashes`).
+ */
+export function mirrorReported(text, { current = null, pins = {} } = {}) {
+	let raw;
+	try {
+		raw = typeof text === "string" && Buffer.byteLength(text, "utf8") <= ROADMAP_PLAN_MAX_BYTES ? JSON.parse(text) : null;
+	} catch {
+		return null;
+	}
+	const m = plain(raw) ? raw.mirror : null;
+	if (!plain(m) || Object.keys(m).some((k) => !MIRROR_KEYS.has(k)) || !ROADMAP_MIRROR_OUTCOMES.includes(m.outcome)) return null;
+	if (m.ref !== null && !(typeof m.ref === "string" && ROADMAP_REF_RE.test(m.ref))) return null;
+	const placed = new Set(ROADMAP_LANES.flatMap((lane) => (Array.isArray(raw.lanes?.[lane]) ? raw.lanes[lane] : []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
+	if (m.ref !== null && mirrorClashes(m.ref, { current, pins, placed })) return null;
+	return { ref: m.ref, outcome: m.outcome };
+}
 
 /** A roadmap's id: the first 16 hex digits of sha256 over its canonical JSON. */
 export function roadmapId(roadmap) {
@@ -95,7 +125,7 @@ function hasCycle(edges) {
  * goalsProposal }`, its roadmap holding every reference the plan placed, in order) or `{ ok: false, reason, field, rule }`.
  * `items` are the project's open items (`readRoadmapItems`' `items`, whose `blockedBy` are the forge's own links).
  */
-export function parseRoadmapPlan(text, { project, items, current = null }) {
+export function parseRoadmapPlan(text, { project, items, current = null, pins = {} }) {
 	if (typeof text !== "string") return refuse("plan", "type");
 	if (Buffer.byteLength(text, "utf8") > ROADMAP_PLAN_MAX_BYTES) return refuse("plan", "too-large");
 	let raw;
@@ -175,7 +205,18 @@ export function parseRoadmapPlan(text, { project, items, current = null }) {
 		if (typeof raw.goalsProposal !== "string" || raw.goalsProposal.trim() === "" || raw.goalsProposal.length > ROADMAP_GOALS_MAX || /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u.test(raw.goalsProposal.replace(/\n/g, ""))) return refuse("goalsProposal", "text");
 		goalsProposal = raw.goalsProposal;
 	}
-	return { ok: true, plan: { basis: raw.basis, roadmap, goalsProposal } };
+	let mirror = null;
+	if (raw.mirror !== undefined && raw.mirror !== null) {
+		if (!plain(raw.mirror)) return refuse("mirror", "shape");
+		if (Object.keys(raw.mirror).some((k) => !MIRROR_KEYS.has(k))) return refuse("mirror", "unknown-key");
+		if (!ROADMAP_MIRROR_OUTCOMES.includes(raw.mirror.outcome)) return refuse("mirror.outcome", raw.mirror.outcome === undefined ? "missing" : "range");
+		if (raw.mirror.ref !== null && !(typeof raw.mirror.ref === "string" && ROADMAP_REF_RE.test(raw.mirror.ref))) return refuse("mirror.ref", raw.mirror.ref === undefined ? "missing" : "type");
+		// The mirror is the roadmap's copy, never an item of it: a ref the roadmap holds, a person pinned, or this update
+		// places is refused, or calling an item the mirror would take it off every lane and out of every judgement.
+		if (raw.mirror.ref !== null && mirrorClashes(raw.mirror.ref, { current, pins, placed })) return refuse("mirror.ref", "range");
+		mirror = { ref: raw.mirror.ref, outcome: raw.mirror.outcome };
+	}
+	return { ok: true, plan: { basis: raw.basis, roadmap, goalsProposal, mirror } };
 }
 
 /**
@@ -192,7 +233,8 @@ export function roadmapRefusal({ plan, current, lastAt = null, now }) {
 /**
  * What a judged plan changes, and what of it applies alone: `{ roadmap, changes, requests, clamped }`. `current` the
  * stored roadmap (or null), `items` the open items (an item closed since leaves every lane; one the plan does not place
- * stays where it was, a new one going to the end of Later), `pins` `{ ref: lane }`, `settings` `{ mode, alone,
+ * stays where it was, a new one going to the end of Later where adding to Later applies alone and on no lane where it
+ * does not), `pins` `{ ref: lane }`, `settings` `{ mode, alone,
  * movesPerUpdate }`. Each change is `{ ref, from, to, kind, outcome }`: kind `reorder`, `next-later`, `add-later`,
  * `into-now`, `out-of-now` or `drop`; outcome `applied`, `clamped` (past the moves allowed), `pinned`, `request` or, in
  * advise mode, `proposed`. A goals proposal is one more request. `settings.mode` `person` is a person applying a
@@ -209,6 +251,9 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 	const advise = settings.mode === "advise";
 	// A person applying a proposal (`roadmap-apply`) decides every change; only an item they pinned stays.
 	const person = settings.mode === "person";
+	// Where a new item no lane holds goes when nothing places it: Later where adding to Later applies alone (or a person
+	// applies), else no lane, so a new item waits for a person as `alone` says.
+	const newLane = person || alone.has("add-later") ? "later" : null;
 	const changes = [];
 	const requests = [];
 	const finalLane = new Map();
@@ -226,7 +271,7 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 		const want = proposed.get(ref)?.lane ?? null;
 		if (want === null || want === was) {
 			// A pinned item stays in its pin's lane, also when it comes back after a read that missed it.
-			finalLane.set(ref, Object.hasOwn(pins, ref) ? pins[ref] : (was ?? "later"));
+			finalLane.set(ref, Object.hasOwn(pins, ref) ? pins[ref] : (was ?? newLane));
 			continue;
 		}
 		const kind = kindOf(was, want);
@@ -236,18 +281,21 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 			finalLane.set(ref, pins[ref]);
 		} else if (advise) {
 			changes.push({ ...change, outcome: "proposed" });
-			finalLane.set(ref, was ?? "later");
+			finalLane.set(ref, was ?? newLane);
 		} else if (person) {
 			changes.push({ ...change, outcome: "applied" });
 			finalLane.set(ref, want);
 		} else if (["into-now", "out-of-now", "drop"].includes(kind) || !alone.has(kind)) {
 			changes.push({ ...change, outcome: "request" });
-			requests.push({ kind, ref, from: was, to: want });
-			finalLane.set(ref, was ?? "later");
+			// The flow's one line for it (a drop's own reason), so the person settling it reads why it was asked.
+			const why = want === "notPlanned" ? plan.roadmap.lanes.notPlanned.find((e) => e.ref === ref)?.why : plan.roadmap.why?.[ref];
+			// `from` is where the item is once this update is kept, so a person's Apply finds it there.
+			requests.push({ kind, ref, from: was ?? newLane, to: want, ...(typeof why === "string" && { why }) });
+			finalLane.set(ref, was ?? newLane);
 		} else if (kind === "next-later" && moves >= movesMax) {
 			changes.push({ ...change, outcome: "clamped" });
 			clamped = true;
-			finalLane.set(ref, was ?? "later");
+			finalLane.set(ref, was ?? newLane);
 		} else {
 			if (kind === "next-later") moves += 1;
 			changes.push({ ...change, outcome: "applied" });

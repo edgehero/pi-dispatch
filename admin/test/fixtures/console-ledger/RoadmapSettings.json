@@ -1,0 +1,64 @@
+{
+  "card": "RoadmapSettings",
+  "pr": 1254,
+  "words": "863b4ce649949726693b0506cd50f678f54962c43ef5e5da9bf10ae967215914",
+  "elements": [
+    {
+      "el": "p-rset-mode",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-settings",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapSettings",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ]
+    },
+    {
+      "el": "p-rset-goals",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-goals",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapGoals",
+      "golden": [
+        "project-roadmap.operator",
+        "project-roadmap.viewer"
+      ]
+    },
+    {
+      "el": "p-rset-alone",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-roadmap-settings",
+      "source": "admin/src/console/panels/roadmap.mjs#roadmapSettings",
+      "golden": [
+        "project-roadmap.operator"
+      ],
+      "shows": "The flow may alone"
+    },
+    {
+      "el": "p-rset-run",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "when an update runs (the cadence, the events, Update now) comes with a later part of #1254"
+    },
+    {
+      "el": "p-rset-shadow",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "drive's shadow record comes with a later part of #1254"
+    },
+    {
+      "el": "p-rset-chat",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the fleet chat's moves and pins come with the last part of #1254"
+    },
+    {
+      "el": "p-rset-never",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "what never happens is written in docs/roadmaps.md; the page draws no card of it yet"
+    }
+  ]
+}

@@ -4,9 +4,9 @@ A roadmap per project says which open issues and pull requests are worked on now
 why. A flow keeps it current; pi-dispatch checks each update, keeps the roadmap, and decides what of an update applies
 on its own and what waits for you. Issue #1254.
 
-This page covers what has landed: the roadmap job, its modes, and what each update becomes. The Roadmap tab on a
-project's page, your own moves and pins, the questions it asks on Parked, the pinned issue it mirrors to, updates
-after events, the timeline and drive come in later releases.
+This page covers what has landed: the roadmap job, its modes, what each update becomes, and the Roadmap tab where you
+move, pin and settle what waits for you. Updates after events, Update now, the timeline and drive come in later
+releases.
 
 ## How it works
 
@@ -41,7 +41,8 @@ Add a `roadmap` block to the project in `projects.json`. A file holding one is w
 | `movesPerUpdate` | how many moves between Next and Later one update makes on its own, 0 to 20 | 3 |
 | `alone` | what keep mode changes on its own: `reorder`, `next-later`, `add-later` | all three |
 
-Then add the cron entry to your triggers file, as the example's README says. `run.roadmap` is only for a cron entry on
+Or open the project's Roadmap tab in the console and choose a mode, the limits and what the flow may change alone under
+Settings; the console writes the same block, with a preview and a confirm. Then add the cron entry to your triggers file, as the example's README says. `run.roadmap` is only for a cron entry on
 a folder (`kind: "local"`), never beside `run.command` or `run.portfolio`.
 
 ## The modes
@@ -49,7 +50,8 @@ a folder (`kind: "local"`), never beside `run.command` or `run.portfolio`.
 - **off**: no roadmap job runs. A roadmap job of such a project is refused before it spends (`roadmap-off`).
 - **advise**: each update is kept as a proposal and nothing changes.
 - **keep**: what is inside `alone` and `movesPerUpdate` applies; moves past the limit are clamped. A move into or out
-  of Now, a drop to Not planned, and new goals are requests for you.
+  of Now, a drop to Not planned, and new goals are requests for you. A new issue joins Later on its own only when
+  `add-later` is in `alone`; otherwise it waits on no lane until you place it.
 - **drive**: keeps the roadmap as keep does. Starting runs from Now comes in a later release; until then it starts
   nothing.
 
@@ -66,9 +68,40 @@ The run's record carries `roadmapUpdate`: `applied`, `proposed`, or `refused` wi
 - `plan-invalid`: the update broke a rule of the format; the run page names the field and the rule.
 - `plan-absent`: the job completed without writing an update.
 
+## The Roadmap tab
+
+Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, then Roadmap).
+
+- **Lanes**: Now (with its limit), Next, Later and, folded, Not planned. Each item shows its reference, whether it is a
+  pull request or a draft, its pin, what blocks it, its forecast and, for an operator, the flow's one-line reason. An
+  item the last read no longer found open is marked closed on the forge; it leaves at the next update. A project with
+  several repositories has a filter per repository. The page shows references, not titles: pi-dispatch keeps no issue
+  text.
+- **Move and Pin**: an operator moves any item to any lane, and pins one where it is. No update moves a pinned item,
+  and a request about it waits until you take the pin off. Moving a pinned item takes its pin with it.
+- **Waiting for you**: in advise mode, the last update's whole proposal, with Apply the proposal and Keep as is. In
+  keep mode, each request the flow could not make alone (into or out of Now, a drop, new goals), with what Apply and
+  Keep as is each do and the flow's reason. Each is checked again against the roadmap as it is when you answer: a
+  proposal made on an older roadmap, and a request whose item moved, closed or is pinned, are refused with what to do.
+  Parked lists each project whose roadmap waits for you and links its tab.
+- **Goals and Settings**: your goals (only an operator sees them), the mode, the Now limit, the moves an update makes
+  and what the flow may change alone. Drive is not offered yet.
+- **What changed**: the newest changes from the roadmap's log, each with who made it: the flow (with its run) or a
+  person.
+
+Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
+Every change goes through a preview and a confirm, is audited, and is a person's alone: an agent's token is refused.
+
+### The pinned issue
+
+The flow may keep a copy of the roadmap in one pinned issue on the forge, written with its own token, and say in its
+update what became of it (`mirror`). pi-dispatch keeps that in the project's last outcome and shows a failure on the
+tab; it never reads the issue back, so a hand edit there changes nothing. The issue is never an item of the roadmap.
+
 ## Where it is kept
 
-The roadmap, the last proposal, the pins and the last outcome are in Valkey under `roadmap:<project>`
+The roadmap, the last proposal, the pins, the last outcome and the facts of the last read of the project's open items
+are in Valkey under `roadmap:<project>`
 ([`INT-ROADMAP-STATE`](../specs/interfaces.md)). Every change is first written to
 `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl`; a change that cannot be written there does not apply. Back up that folder with
 the rest of the logs ([backup.md](backup.md)).

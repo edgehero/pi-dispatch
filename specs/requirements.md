@@ -2459,7 +2459,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   button on every page and in none. Each section's pages shall be tabs under the page's title: Runs (Runs, Sandboxes for
   an operator, Zero touch), Automation (All, Triggers, Watch, Dispatchers, Residents, Starters), Fleet (Hosts, Venues),
   Spend (its five views and Models) and Settings (Secrets, Connections, Access, the audit log for an operator, Updates),
-  and a project's pages shall carry its own tabs (Overview, Runs, Settings). Projects (`/projects`, viewer, not live)
+  and a project's pages shall carry its own tabs (Overview, Runs, Settings; Roadmap joins them second, AMENDED
+  2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live)
   shall list every project with its members and what of it is parked and waits in line; a project's Overview
   (`/projects/<id>`, viewer, not live) shall show what of it waits for a person, its recent runs, its spend and its
   settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automation's All (`/automation`,
@@ -11298,9 +11299,12 @@ instead of drifting.
   (`INT-ROADMAP-ITEMS`); a project's roadmap settings (`INT-PROJECTS-FILE-CONTRACT`); the roadmap job, a folder
   schedule with `run.roadmap` (`INT-TRIGGERS-FILE-CONTRACT`); its facts in and its update out (`INT-ROADMAP-CONTRACT`);
   the judge; the store (`INT-ROADMAP-STATE`); advise and keep mode; the run record's `roadmapUpdate`; and the example
-  flow (`examples/roadmap`). The rest lands in its own pull requests, each amending this entry: the Roadmap tab and a
-  person's actions (apply a proposal, pin, move, goals), the requests on Parked, the pinned issue it mirrors to, the
-  cadence (15 minutes after events), the timeline, and drive.
+  flow (`examples/roadmap`). LANDED (the Roadmap tab, AMENDED 2026-12-06): a project's tab `/projects/<id>/roadmap`
+  with its lanes, pins, what waits for a person, the goals and settings, and what changed; a person's moves, pins,
+  applied proposals and requests, and Keep as is; the settings written from the console (`roadmap-settings`); each
+  project whose roadmap waits listed on Parked; the pinned issue the flow mirrors to, said on the tab. The rest lands in
+  its own pull requests, each amending this entry: the cadence (15 minutes after events) and Update now, the timeline,
+  and drive; and a request as a question record a council can settle, with #1242.
 - **Purpose**: a roadmap per project that stays current without a person keeping it: which open issues and pull
   requests are worked on now, next, later, or not at all, and why. A flow keeps it; pi-dispatch judges each update,
   keeps the roadmap, and decides what of an update applies alone and what waits for a person.
@@ -11319,6 +11323,13 @@ instead of drifting.
   moved since is refused (`plan-stale`), and so is one within 10 minutes of the last (`plan-too-soon`); a pinned item
   never moves; every write is in the audit file before it is in the store; the run record names the outcome, never the
   update's text.
+- **Acceptance (the Roadmap tab)**: an operator moves an item, pins and unpins it, applies an advise proposal whole or
+  a keep request one by one, and keeps either as is, each through a preview and a confirm and audited, a person's alone
+  (a viewer and an agent are refused); a confirm whose roadmap moved since its preview is refused and writes nothing; a
+  proposal made on another roadmap than the one in force, and a request whose item moved, closed or is pinned, are
+  refused with what to do; the goals and the mode are written to projects.json by `roadmap-settings`, which refuses
+  `drive`; a viewer sees references, lanes, pins and facts, and never the flow's reasons or the goals; the page draws
+  no title and the store keeps no issue text; a Valkey that does not answer is said, never drawn as an empty roadmap.
 - **Constitution**: `CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked: the host hands the flow references and links, the
   flow reads issue text with its own token as data, and nothing the flow writes is shown as a fact beyond its own
   bounded one-line reasons. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: every refusal of a roadmap job is at
@@ -11329,6 +11340,7 @@ instead of drifting.
 
 | Date | Change |
 |---|---|
+| 2026-12-06 (#1254, the Roadmap tab) | **`REQ-ROADMAPS` AMENDED**: Status (the Roadmap tab landed), NEW "Acceptance (the Roadmap tab)": a person's moves, pins, applied proposals and requests and Keep as is, each judged against the roadmap in force; the settings from the console; requests listed on Parked; what a viewer sees. |
 | 2026-12-06 (#1259, sections) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "eight sections": the bar is Home, Parked, Runs, Projects, Automation, Fleet, Spend and Settings with no More menu, every page in one section and lighting it, each section's pages as tabs and a project's own, Projects, a project's Overview and runs, and Automation's All; clause (p)'s navigation rewritten. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a viewer's rows leave out the operator's pages, as the bar did), the actions and their policies. **Code evidence**: admin/src/console/sections.mjs -> SECTIONS; admin/src/console/panels/section-tabs.mjs -> sectionTabs; admin/src/console/panels/projects.mjs -> projectsList, projectWaiting; admin/src/console/panels/automation.mjs -> automationAll. |
 | 2026-12-06 (#1259) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW dated bullet "every page at the address of its section": each screen answers on its section's address (`/automation`, `/projects/<id>/settings`, `/spend`, `/settings`, `/runs/kept`), a trigger's by its row number, a resident's and a starter's by name; every old address answers a GET or HEAD with a 308 before sign-in, its query kept, and a sign-in's `next` naming one returns to the moved page; every link the console draws names a new address. The other clauses' addresses are rewritten to the new ones, their behaviour unchanged. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a redirect names only a console path built from the address table, never the request's text; the moved pages keep their roles), the navigation and its More menu (the second part of #1259). **Code evidence**: admin/src/console/addresses.mjs -> PAGE_PATHS, hrefOf, fillPath, matchPagePath, OLD_ADDRESSES, newAddressOf, BECAUSE_RUN_PATH_SOURCE; admin/src/console/pages.mjs -> PAGES, pageOfPath, returnPathOf; admin/src/console/server.mjs -> pageRoutes, oldAddressRoutes, redirectOldAddress, lookupRoute. |
 | 2026-12-06 (#1238) | **`REQ-AWAIT-INPUT` AMENDED**, NEW "Extension (#1238)" paragraph: the six request fields under `PI_REQUEST_FIELDS`, judged in the tool (one refusal naming every broken bound, the run calls again), read behind a signed digest, judged again against the job's forge, scrubbed with held-back counts, kept privately; the run record gains the priority and four counts; an older runner parks as before. **`REQ-APPROVAL-GATES` AMENDED**, a dated bullet after the statement, "A request that explains itself": `approval.json` and its signed digest, the private scrubbed summary and fields, named choices answered by `/choose <key>` or a button as a `question` decision with no authority, the park comment naming `/choose` only where choices are offered. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): an approval's choices reach an operator's load alone, escaped. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `parked-answer` takes an approval's named choice, sent as `/choose <key>`, reserving no raise. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question's options, answers and record states are as #1165 left them; its effects ride the new `request` field), `REQ-PARKED-ANSWERER` (the answerer reads none of the fields), `CONST-ISSUE-TEXT-IS-DATA` (the fields are model text, scrubbed and private), `CONST-MERGE-NEVER-AUTOMATIC` (a choice grants nothing; merge and approve stay refused gate declarations), `CONST-BUDGET-BEFORE-TOKENS` (a choice reserves the trigger's own cap). **Code evidence**: worker/src/request-contract.mjs -> requestFieldProblems, forgeRefKind, pickRequestFields, requestWireProblems, parseApprovalFile, requestCounts; image/runner/src/request-approval.mjs -> createRequestApproval, writeApprovalFile; image/runner/src/await-input.mjs -> createAwaitInput, parametersFor; image/runner/src/config.mjs -> parseRequestFields; worker/src/request-fields.mjs -> requestForgeOf, scrubRequest, readApprovalHandoff; worker/src/approval-policy.mjs -> approvalReply; worker/src/approval-state.mjs -> approvalChoicesOf; worker/src/processor.mjs -> runJobInner; worker/src/run-history.mjs -> requestRecordOf, parseExitApprovalDigest; admin/src/job-actions.mjs -> planParkedAnswer; admin/src/console/kit.mjs -> approvalForms. |
