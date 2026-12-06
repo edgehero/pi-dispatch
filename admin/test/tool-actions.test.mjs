@@ -436,6 +436,17 @@ test("the fleet a tool's action is handed has exactly the methods the tool's req
   assert.deepEqual(called, [...TOOL_FLEET_METHODS, "dispose"], "each in turn, then the reader is ended");
 });
 
+// Issue #1234: an action the fleet chat runs is told whom it runs for (the audit row's `for`), so a pause it stores can
+// say so; one run for no one is told nothing.
+test("an action run on the tool path for a person is handed whom it runs for, and one run for no one is not (#1234)", async () => {
+  const f = fixture();
+  const seen = [];
+  const action = { name: "setting-set", kind: "setting-set", fields: ["key", "value"], preview: async (_body, ctx) => { seen.push(Object.hasOwn(ctx, "forPerson") ? ctx.forPerson : "(none)"); return { unchanged: true }; } };
+  await executeToolAction("dispatch_set", { key: "dailyCap", value: "5" }, { hasUI: false }, { ...f.options, actionLookup: () => action, forPerson: "rob", asked: "fleet-chat:c1" });
+  await executeToolAction("dispatch_set", { key: "dailyCap", value: "5" }, { hasUI: false }, { ...f.options, actionLookup: () => action });
+  assert.deepEqual(seen, ["rob", "(none)"]);
+});
+
 // Issue #1036: `dispatch_cancel` through the tool's own adapter (no fleet handed in), over a reader whose running list
 // is not whole. The lookup by id decides: with `jobStatus` not handed on, each of these was refused.
 test("dispatch_cancel through the tool's own adapter looks the job up by its id: found running it is cancelled as running, and found nowhere it is refused with the row's key and code (#1036)", async () => {

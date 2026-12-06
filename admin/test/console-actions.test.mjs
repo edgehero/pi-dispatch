@@ -3743,6 +3743,28 @@ test("resident-resume over its route: confirm, its preview names the kind and wh
   assert.equal((await c.act("resident-pause", { name: w.name }, agent)).json().unchanged, true, "paused already: an agent's pause previews");
 });
 
+test("a pause the fleet chat made on its own is called the fleet chat's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
+  const { makeResidentsService } = await import("../src/residents-view.mjs");
+  const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
+  const w = residentWorld();
+  const real = makeResidentsService({ triggersPath: w.paths.triggersPath, redis: w.redis, now: () => T0 });
+  const residents = { ...real, read: async (names, opts) => (opts?.spendFor?.length ? { residents: [{ name: names[0], spend: { day: "2026-10-15", settledMicros: 0, heldMicros: 0, spent: false } }], unreadable: null } : real.read(names, opts)) };
+  const c = await start({ paths: w.paths, a: { residents, fleet: residentQueues() } });
+  // As the console's own pause action stores it when the fleet chat asks (`by` its actor name, `for` its audit row's).
+  assert.deepEqual((await real.pause({ name: w.name, by: "fleet-chat", for: "rob" })).row, { by: "fleet-chat", at: new Date(T0).toISOString(), kind: "person", for: "rob" });
+  const p = await c.act("resident-resume", { name: w.name });
+  assert.equal(p.status, 200, p.text);
+  assert.equal(p.json().summary[1], "It is stopped by a stored pause: the fleet chat's pause, for rob at 2026-10-15 12:00 UTC");
+  assert.doesNotMatch(String(p.json().summary), /a person's pause/);
+  const ok = await c.confirm("resident-resume", p.json().ticket);
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal((await readResidentPauses(w.redis)).pauses[w.name], undefined, "the row with its for compares and clears as any");
+  // A row an older console wrote (no for) still reads as the fleet chat's; a person's names the person.
+  await setResidentPaused(w.redis, w.name, { by: "fleet-chat", kind: "person", now: () => T0 });
+  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[1], "It is stopped by a stored pause: the fleet chat's pause at 2026-10-15 12:00 UTC");
+  assert.match(String((await c.act("resident-pause", { name: w.name })).json().summary), /is already paused: the fleet chat's pause at 2026-10-15 12:00 UTC; nothing was changed/);
+});
+
 test("resident-resume while the kill switch holds it, read from the queues' flags: refused naming Fleet with or without a pause of its own, both queues paused at once; unread, refused (#1136)", live, async () => {
   const { makeResidentsService } = await import("../src/residents-view.mjs");
   const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");

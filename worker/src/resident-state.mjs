@@ -140,7 +140,20 @@ const codeOf = (error) => (typeof error?.code === "string" ? error.code : "error
 
 // ── the pause hash ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A pause row, checked: `{ by, at, kind }`, or null for anything that is not one. */
+/** A name a pause row holds, `by`'s and `for`'s: one line of at most 128 characters, no control character. */
+const pauseName = (value) => typeof value === "string" && value !== "" && value.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(value);
+
+/**
+ * Issue #1234: the `by` of a pause the fleet chat made on its own (the console's actor name for it). Its kind stays
+ * `person`: an older worker reads a kind it does not know as no pause at all, and would start the resident.
+ */
+export const FLEET_CHAT_PAUSE_BY = "fleet-chat";
+
+/**
+ * A pause row, checked: `{ by, at, kind }`, with `for` (issue #1234) when the fleet chat paused for a person: whom, as its
+ * audit row's `for` names them. Null for anything that is not a pause; a `for` that is not a name is left out, never the
+ * pause. An older reader rebuilds `{ by, at, kind }` and ignores `for`.
+ */
 export function parsePausedRow(value) {
 	let raw = value;
 	try {
@@ -148,21 +161,41 @@ export function parsePausedRow(value) {
 	} catch {
 		return null;
 	}
-	if (!isPlainObject(raw) || !RESIDENT_PAUSE_KINDS.includes(raw.kind) || typeof raw.at !== "string" || !ISO.test(raw.at) || typeof raw.by !== "string" || raw.by === "" || raw.by.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(raw.by)) return null;
-	return { by: raw.by, at: raw.at, kind: raw.kind };
+	if (!isPlainObject(raw) || !RESIDENT_PAUSE_KINDS.includes(raw.kind) || typeof raw.at !== "string" || !ISO.test(raw.at) || !pauseName(raw.by)) return null;
+	return { by: raw.by, at: raw.at, kind: raw.kind, ...(pauseName(raw.for) ? { for: raw.for } : {}) };
+}
+
+/** The words for a stored pause's kind (the console's and the CLI's). */
+export function residentPauseKindWords(kind) {
+	if (kind === "person") return "a person's pause";
+	if (kind === "exit-2") return "it exited 2, a refusal a restart would not change";
+	if (kind === "crash-loop") return "a crash loop: it failed more often than its restart window allows";
+	return "a pause of a kind this console does not know";
 }
 
 /**
- * Stop `name` with a stored pause: `{ by, kind }` at `now()`. With `lease` (the supervisor's `exit-2` and `crash-loop`),
+ * Issue #1234: who stopped a resident with a stored pause, in words that fit: the fleet chat, for whom it acted; a person,
+ * by name; or its worker after an exit 2 or a crash loop, by the name the row holds. `names: false` leaves every name
+ * out (a viewer's page): the fleet chat is then still named, a person is not. `forName: false` leaves out only whom the
+ * fleet chat acted for, a person's name a sentence on the tool path would hand a model where it never named one before.
+ */
+export function residentPauseWords(row, { names = true, forName = names } = {}) {
+	if (row?.kind === "person" && row.by === FLEET_CHAT_PAUSE_BY) return `the fleet chat's pause${forName && pauseName(row.for) ? `, for ${row.for}` : ""}`;
+	return `${residentPauseKindWords(row?.kind)}${names && pauseName(row?.by) ? `, by ${row.by}` : ""}`;
+}
+
+/**
+ * Stop `name` with a stored pause: `{ by, kind }` at `now()`, with `for` when the fleet chat paused for a person. With `lease` (the supervisor's `exit-2` and `crash-loop`),
  * the write runs behind its fence and a holder that lost its lease writes nothing (`{ ok: false, fenced: true }`).
  * Without one (a person's pause, the CLI's and the console's), a plain `HSET`, or with `ifAbsent` an `HSETNX` (the
  * console's): a pause already stored, a crash loop's written since the caller read the hash among them, is never written
  * over, and the answer says so (`{ ok: false, exists: true }`). Returns `{ ok: true, row }`, or `{ ok: false, ... }`
  * saying why; never throws for Valkey.
  */
-export async function setResidentPaused(redis, name, { by, kind, lease = null, ifAbsent = false, now = () => Date.now(), boundMs = RESIDENT_STATE_BOUND_MS }) {
+export async function setResidentPaused(redis, name, { by, kind, for: forWhom = null, lease = null, ifAbsent = false, now = () => Date.now(), boundMs = RESIDENT_STATE_BOUND_MS }) {
 	if (residentNameProblem(name) !== null) throw new TypeError("not a resident name");
-	const row = parsePausedRow({ by, kind, at: new Date(now()).toISOString() });
+	if (forWhom !== null && !pauseName(forWhom)) throw new TypeError("a pause's for is a name");
+	const row = parsePausedRow({ by, kind, at: new Date(now()).toISOString(), ...(forWhom !== null ? { for: forWhom } : {}) });
 	if (row === null) throw new TypeError("a pause is { by, kind } with kind one of RESIDENT_PAUSE_KINDS");
 	const text = JSON.stringify(row);
 	if (lease !== null) {
