@@ -77,7 +77,20 @@ export const CHAT_BEAT_MS = 15_000;
 /** Every name pi's harness gives a tool of its own: a console tool never takes one, used or not. */
 export const PI_BUILTIN_TOOL_NAMES = Object.freeze(["read", "write", "edit", "bash", "grep", "glob", "find", "ls"]);
 /** Closed reasons a `fail` carries. */
-export const CHAT_FAIL_REASONS = Object.freeze(["busy", "no-setup", "bad-turn", "stopped", "model", "error"]);
+export const CHAT_FAIL_REASONS = Object.freeze(["busy", "no-setup", "bad-turn", "stopped", "model", "error", "model-not-offered"]);
+
+/** The code OpenAI answers a ChatGPT sign-in's call with for a model its account's Codex catalog does not offer. */
+export const MODEL_NOT_OFFERED_CODE = "model_not_in_accessible_catalog";
+
+/**
+ * Issue #1252: whether a failed turn's error is OpenAI refusing a model the ChatGPT sign-in does not offer, by its code,
+ * wherever the error carries it (its message, its code, its cause, the response body). A newer reason than an older
+ * console knows, which then shows its general sentence; the worker passes any reason through unread.
+ */
+export function modelNotOffered(error) {
+	const parts = [error?.message, error?.code, error?.cause?.message, error?.cause?.code, error?.responseBody, error?.data?.error?.code, error?.error?.code];
+	return parts.some((part) => typeof part === "string" && part.slice(0, 65_536).includes(MODEL_NOT_OFFERED_CODE));
+}
 export const CONV_ID_RE = /^[a-z0-9][a-z0-9-]{7,63}$/;
 const CALL_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -391,7 +404,7 @@ export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log
 			}
 			send("done", { turn, conv, message: fitMessage(final), usage, saved });
 		} catch (error) {
-			const reason = abort.signal.aborted ? "stopped" : /model|provider|api key|cost|cap|allowed/i.test(String(error?.message ?? "")) ? "model" : "error";
+			const reason = abort.signal.aborted ? "stopped" : modelNotOffered(error) ? "model-not-offered" : /model|provider|api key|cost|cap|allowed/i.test(String(error?.message ?? "")) ? "model" : "error";
 			log("fleet_chat_turn_failed", { turn, reason, message: String(error?.message ?? error).slice(0, 300) });
 			send("fail", { turn, reason });
 			// A session a failed turn leaves would hold its live pi session and its temp folder (in a resident's RAM /tmp) for

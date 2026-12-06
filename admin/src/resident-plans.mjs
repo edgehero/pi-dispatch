@@ -213,6 +213,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? "Its worker restarts it in a new segment, which may spend from its day hold." : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
       ...(entry?.image ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
       ...(chat ? ["Asked by the fleet chat, in your conversation: read every field before you confirm."] : []),
+      // Issue #1252: a model this host's ChatGPT sign-in does not offer is said here, before the resident starts and fails.
+      ...(op === "resident-delete" || typeof ctx.catalogNotes !== "function" ? [] : ctx.catalogNotes((Array.isArray(entry?.models) ? entry.models : []).map((m) => (typeof m === "string" ? m : m?.ref)))),
     ];
     const created = op === "resident-add" || op === "fleet-chat-declare" ? entry.folder : null;
     return {
