@@ -143,7 +143,7 @@ test("projectsVersionFor is the lowest version the rows need, never above PROJEC
   assert.equal(projectsVersionFor([{ id: "a", members: [] }], { table, supported: 2 }), 1);
   assert.equal(projectsVersionFor([{ id: "b", members: [], budgetGroup: "x" }], { table, supported: 1 }), 1);
   assert.equal(projectsVersionFor([{ id: "b", members: [], __proto__: { budgetGroup: "x" } }], { table, supported: 2 }), 1, "an inherited field is not the row's");
-  assert.deepEqual(versionTableProblems(PROJECTS_FIELD_VERSIONS, { known: ["id", "name", "members"], version: PROJECTS_VERSION }), []);
+  assert.deepEqual(versionTableProblems(PROJECTS_FIELD_VERSIONS, { known: ["id", "name", "members", "roadmap"], version: PROJECTS_VERSION }), []);
 });
 
 test("planProjectsWrite writes the version projectsVersionFor computes, never a literal: both are 1 today, so only its source can tell (#761)", () => {

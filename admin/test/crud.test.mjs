@@ -457,6 +457,19 @@ test("dispatch_trigger_edit keeps an existing run.portfolio flag through a flow 
   assert.equal(t.run.portfolio, true, "the reviewed flag survives the round trip");
 });
 
+test("dispatch_trigger_edit keeps an existing run.roadmap through a flow edit, and no tool writes one (#1254)", async () => {
+  const ROAD = { on: { type: "cron", id: "roadmap-web", pattern: "0 6 * * *" }, run: { kind: "local", folder: "/srv/roadmap", flow: "roadmap-keeper", task: "keep", roadmap: { project: "web" } } };
+  const path = tmpTriggers({ triggers: [ROAD] });
+  process.env.PI_TRIGGERS_FILE = path;
+  const { ctx } = toolCtx({ answer: true });
+  await toolByName("dispatch_trigger_edit").execute("id", { index: 0, flow: "roadmap-keeper-2" }, undefined, undefined, ctx);
+  assert.deepEqual(read(path).triggers[0], { ...ROAD, run: { ...ROAD.run, flow: "roadmap-keeper-2" } }, "the reviewed field survives the edit");
+  await assert.rejects(
+    toolByName("dispatch_trigger_add").execute("id", { kind: "cron", id: "r2", pattern: "0 6 * * *", folder: "/srv/roadmap", flow: "x", task: "t", roadmap: { project: "web" } }, undefined, undefined, ctx),
+    /does not take roadmap/,
+  );
+});
+
 test("the panel's flow edit keeps an existing run.portfolio flag (#505)", async () => {
   const path = tmpTriggers({ triggers: [PM_CRON] });
   await handleDashboardAction({ action: "editTrigger", index: 0 }, { triggersPath: path }, { ui: mockUi({ input: ["pm3"] }) });

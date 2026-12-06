@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ROADMAP_MIN_GAP_MS, applyRoadmapPlan, emptyRoadmap, parseRoadmapPlan, roadmapId, roadmapRefusal } from "../src/roadmap-plan.mjs";
+
+// Issue #1254: the roadmap's one judge, and what of a plan applies alone.
+
+const R = (n) => `github:acme/web#${n}`;
+const items = [1, 2, 3, 4, 5, 6].map((n) => ({ ref: R(n), blockedBy: n === 2 ? [R(1)] : [] }));
+const plan = (over = {}) => JSON.stringify({ version: 1, basis: null, lanes: { now: [R(1)], next: [R(2), R(3)], later: [R(4)], notPlanned: [] }, why: { [R(1)]: "the launch needs it" }, ...over });
+const parse = (text) => parseRoadmapPlan(text, { project: "web", items });
+
+test("a plan is bounded JSON of known keys at every level, naming open items once", () => {
+  assert.equal(parse(plan()).ok, true);
+  const refused = (text) => { const r = parse(text); return r.ok ? null : [r.field, r.rule]; };
+  assert.deepEqual(refused("{"), ["plan", "json"]);
+  assert.deepEqual(refused(plan({ extra: 1 })), ["plan", "unknown-key"]);
+  assert.deepEqual(refused(plan({ lanes: { now: [], soon: [] } })), ["lanes", "unknown-key"]);
+  assert.deepEqual(refused(plan({ lanes: { now: ["github:acme/web#99"] } })), ["lanes.now", "unknown-ref"]);
+  assert.deepEqual(refused(plan({ lanes: { now: [R(1)], next: [R(1)] } })), ["lanes.next", "duplicate-ref"]);
+  assert.deepEqual(refused(plan({ lanes: { notPlanned: [{ ref: R(5) }] } })), ["lanes.notPlanned.why", "text"]);
+  assert.deepEqual(refused(plan({ lanes: { notPlanned: [{ ref: R(5), why: "x", by: "me" }] } })), ["lanes.notPlanned", "unknown-key"]);
+  assert.deepEqual(refused(plan({ why: { [R(1)]: "x".repeat(141) } })), ["why", "text"]);
+  assert.deepEqual(refused(plan({ why: { [R(1)]: "one\nline" } })), ["why", "text"], "a why is one line");
+  assert.deepEqual(refused(plan({ why: { [R(6)]: "not placed" } })), ["why", "unknown-ref"]);
+  assert.deepEqual(refused(plan({ forecast: { [R(1)]: { start: "2026-12-10", days: 91 } } })), ["forecast.days", "range"]);
+  assert.deepEqual(refused(plan({ forecast: { [R(1)]: { start: "soon", days: 3 } } })), ["forecast.start", "type"]);
+  assert.deepEqual(refused(plan({ version: 2 })), ["version", "range"]);
+  assert.deepEqual(refused(plan({ basis: "not-hex" })), ["basis", "type"]);
+  assert.deepEqual(refused(plan({ goalsProposal: "x".repeat(601) })), ["goalsProposal", "text"]);
+  assert.deepEqual(refused("x".repeat(70 * 1024)), ["plan", "too-large"]);
+});
+
+test("a dependency names an open item, at most eight, never itself, and closes no cycle with the forge's own links", () => {
+  assert.equal(parse(plan({ dependsOn: { [R(3)]: [R(2)] } })).ok, true);
+  const rule = (d) => parse(plan({ dependsOn: d })).rule;
+  assert.equal(rule({ [R(1)]: [R(1)] }), "unknown-ref");
+  assert.equal(rule({ [R(1)]: [R(2)] }), "cycle", "the forge says 2 is blocked by 1; 1 on 2 closes the cycle");
+  assert.equal(rule({ [R(1)]: [R(3)], [R(3)]: [R(4)], [R(4)]: [R(1)] }), "cycle");
+  assert.equal(rule({ [R(1)]: [R(2), R(2)] }), "duplicate-ref");
+});
+
+test("the ladder: a basis that is not the current roadmap's id is stale, an update within ten minutes too soon", () => {
+  const first = parse(plan()).plan;
+  assert.equal(roadmapRefusal({ plan: first, current: null, now: 0 }), null, "no roadmap yet, no basis");
+  const current = emptyRoadmap("web");
+  assert.equal(roadmapRefusal({ plan: first, current, now: 0 }).reason, "plan-stale");
+  const next = parse(plan({ basis: roadmapId(current) })).plan;
+  assert.equal(roadmapRefusal({ plan: next, current, now: 1e9 }), null);
+  assert.equal(roadmapRefusal({ plan: next, current, lastAt: 1e9, now: 1e9 + ROADMAP_MIN_GAP_MS - 1 }).reason, "plan-too-soon");
+  assert.equal(roadmapId({ b: 1, a: 2 }), roadmapId({ a: 2, b: 1 }), "an id ignores key order");
+});
+
+test("keep mode: a reorder, Next and Later moves within the limit and new items to Later apply; Now, drops and goals are requests; a pin holds", () => {
+  const current = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2), R(3)], later: [R(4), R(5)], notPlanned: [] } };
+  const text = plan({ basis: roadmapId(current), lanes: { now: [R(2)], next: [R(3), R(4), R(5)], later: [R(6)], notPlanned: [{ ref: R(1), why: "done elsewhere" }] }, goalsProposal: "stable exports first" });
+  const judged = parse(text).plan;
+  const got = applyRoadmapPlan({ plan: judged, current, items, pins: { [R(5)]: "later" }, settings: { mode: "keep", movesPerUpdate: 1 } });
+  const outcome = Object.fromEntries(got.changes.filter((c) => c.ref).map((c) => [c.ref, [c.kind, c.outcome]]));
+  assert.deepEqual(outcome[R(2)], ["into-now", "request"]);
+  assert.deepEqual(outcome[R(1)], ["out-of-now", "request"], "leaving Now for Not planned is out of Now, a request either way");
+  assert.deepEqual(outcome[R(4)], ["next-later", "applied"]);
+  assert.deepEqual(outcome[R(5)], ["next-later", "pinned"]);
+  assert.deepEqual(outcome[R(6)], ["add-later", "applied"]);
+  assert.deepEqual(got.roadmap.lanes, { now: [R(1)], next: [R(3), R(4), R(2)], later: [R(5), R(6)], notPlanned: [] });
+  assert.deepEqual(got.requests.map((r) => r.kind).sort(), ["goals", "into-now", "out-of-now"]);
+  // The move limit: a second Next/Later move past one is clamped where it was.
+  const two = applyRoadmapPlan({ plan: parse(plan({ basis: roadmapId(current), lanes: { now: [R(1)], next: [R(3), R(4), R(5)], later: [R(2)] } })).plan, current, items, settings: { mode: "keep", movesPerUpdate: 1 } });
+  assert.equal(two.clamped, true);
+  assert.equal(two.changes.filter((c) => c.outcome === "clamped").length, 2);
+});
+
+test("advise mode applies nothing alone; a person's apply applies every change but a pinned item's; a closed item leaves every lane", () => {
+  const current = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2)], later: [R(3)], notPlanned: [] } };
+  const judged = parse(plan({ basis: roadmapId(current), lanes: { now: [R(3)], next: [R(1)], later: [R(2)] } })).plan;
+  const advise = applyRoadmapPlan({ plan: judged, current, items, settings: { mode: "advise" } });
+  // Nothing moves; the open items no lane held yet join the end of Later, where every new item starts.
+  assert.deepEqual(advise.roadmap.lanes, { ...current.lanes, later: [R(3), R(4), R(5), R(6)] });
+  assert.ok(advise.changes.every((c) => c.outcome === "proposed"));
+  const person = applyRoadmapPlan({ plan: judged, current, items, pins: { [R(2)]: "next" }, settings: { mode: "person" } });
+  assert.deepEqual(person.roadmap.lanes.now, [R(3)]);
+  assert.deepEqual(person.roadmap.lanes.next, [R(2), R(1)], "the pinned item stays in Next, at its place");
+  const closed = applyRoadmapPlan({ plan: judged, current, items: items.filter((i) => i.ref !== R(1)), settings: { mode: "person" } });
+  assert.ok(!JSON.stringify(closed.roadmap.lanes).includes(R(1)));
+});
+
+test("the cycle check counts the stored dependencies an update does not replace (#1254)", () => {
+  const refs = [1, 2, 3].map((n) => `github:acme/web#${n}`);
+  const items = refs.map((ref) => ({ ref, kind: "issue", blockedBy: [], blocks: [], parent: null, children: [], closes: [] }));
+  const current = { ...emptyRoadmap("web"), lanes: { now: [], next: refs, later: [], notPlanned: [] }, dependsOn: { [refs[0]]: [refs[1]] } };
+  const text = (dependsOn) => JSON.stringify({ version: 1, basis: roadmapId(current), lanes: { next: refs }, dependsOn });
+  assert.deepEqual(parseRoadmapPlan(text({ [refs[1]]: [refs[0]] }), { project: "web", items, current }), { ok: false, reason: "plan-invalid", field: "dependsOn", rule: "cycle" });
+  assert.equal(parseRoadmapPlan(text({ [refs[0]]: [refs[2]], [refs[1]]: [refs[0]] }), { project: "web", items, current }).ok, true, "an update that replaces the stored edge makes no cycle");
+});

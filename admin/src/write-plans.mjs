@@ -1166,6 +1166,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     id: cur.id,
     name: params.name === undefined ? cur.name : params.name === "" ? null : params.name,
     members: params.members ?? cur.members,
+    // Issue #1254: the project's roadmap settings are not this edit's to change, and ride along unchanged.
+    ...(cur.roadmap ? { roadmap: cur.roadmap } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);

@@ -1529,6 +1529,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// with no portfolio trigger; a confirmed one that wrote none says `plan-absent` (issue #507). Never
 		// the plan's weights or its reasons: those are in the allocation audit file, and a reason is agent text.
 		plan: planOf(source.plan),
+		// Issue #1254: only on a roadmap job's record, so every other record keeps its shape.
+		...(roadmapUpdateOf(source.roadmapUpdate) !== null && { roadmapUpdate: roadmapUpdateOf(source.roadmapUpdate) }),
 		// What the container used (issue #596, INT-RUN-HISTORY-FILE-CONTRACT): peak memory, OOM kills, memory pressure, CPU
 		// time and throttling, peak processes, read by the runner from its own cgroup just before its exit line. Additive,
 		// nullable, an explicit literal REBUILT here, TAIL position after `plan` on the same contract. Integers only, so
@@ -1885,6 +1887,33 @@ function planOf(p) {
 	// An applied plan has no reason, and a duplicate or a refusal always has one; a source that breaks that is not trusted.
 	if ((p.outcome === "applied") !== (reason === null)) return null;
 	return { outcome: p.outcome, reason, planId: typeof p.planId === "string" && PLAN_ID_RE.test(p.planId) ? p.planId : null, clamped: p.clamped === true };
+}
+
+/**
+ * A roadmap job's update (issue #1254, roadmap-collect.mjs), as its record keeps it: `{ project, outcome, reason, id?,
+ * applied?, clamped?, requests?, proposed?, field?, rule? }`, every value a closed word, an id or a count; null for
+ * anything else. Nothing of the plan's text.
+ */
+const ROADMAP_UPDATE_OUTCOMES = Object.freeze(["applied", "proposed", "refused"]);
+export const ROADMAP_UPDATE_REASONS = Object.freeze(["plan-absent", "plan-not-roadmap", "plan-oversize", "plan-not-regular-file", "plan-unreadable", "roadmap-no-project", "roadmap-off", "roadmap-unreadable", "plan-invalid", "plan-stale", "plan-too-soon", "plan-busy", "plan-collect-error"]);
+const TOKEN_RE = /^[a-z][a-zA-Z0-9.-]{0,63}$/;
+function roadmapUpdateOf(u) {
+	if (u === null || typeof u !== "object" || !ROADMAP_UPDATE_OUTCOMES.includes(u.outcome) || typeof u.project !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(u.project)) return null;
+	const reason = ROADMAP_UPDATE_REASONS.includes(u.reason) ? u.reason : null;
+	if ((u.outcome === "refused") !== (reason !== null)) return null;
+	const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : undefined);
+	return {
+		project: u.project,
+		outcome: u.outcome,
+		reason,
+		...(typeof u.id === "string" && /^[0-9a-f]{16}$/.test(u.id) && { id: u.id }),
+		...(count(u.applied) !== undefined && { applied: u.applied }),
+		...(u.clamped === true && { clamped: true }),
+		...(count(u.requests) !== undefined && { requests: u.requests }),
+		...(count(u.proposed) !== undefined && { proposed: u.proposed }),
+		...(typeof u.field === "string" && TOKEN_RE.test(u.field) && { field: u.field }),
+		...(typeof u.rule === "string" && TOKEN_RE.test(u.rule) && { rule: u.rule }),
+	};
 }
 
 /** The charset a record's `why` must match: a lowercase token, the shape of every `why` the processor returns. */

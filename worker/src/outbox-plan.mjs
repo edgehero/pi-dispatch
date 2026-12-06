@@ -85,8 +85,17 @@ class Refusal extends Error {
  * `fstatSync`, `readSync`, `closeSync` and `constants`.
  */
 function readPlanFile(fs, path) {
+	return readOutboxFile(fs, path, PLAN_MAX_BYTES);
+}
+
+/**
+ * One file a job left in its `/outbox`, read safely (issue #1254: the roadmap's `roadmap.json` too): at most `max`
+ * bytes, a regular file and never a link swapped in after the look (`O_NOFOLLOW`, then `fstat`), or a thrown error
+ * whose `reason` is `plan-oversize` or `plan-not-regular-file`. Returns the text.
+ */
+export function readOutboxFile(fs, path, max) {
 	const pre = fs.lstatSync(path);
-	if (pre.size > PLAN_MAX_BYTES) throw new Refusal(PLAN_OVERSIZE);
+	if (pre.size > max) throw new Refusal(PLAN_OVERSIZE);
 	if (!pre.isFile()) throw new Refusal(PLAN_NOT_REGULAR_FILE);
 	const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants ?? nodeFs.constants;
 	let fd;
@@ -100,14 +109,14 @@ function readPlanFile(fs, path) {
 	try {
 		const st = fs.fstatSync(fd);
 		if (!st.isFile()) throw new Refusal(PLAN_NOT_REGULAR_FILE);
-		if (st.size > PLAN_MAX_BYTES) throw new Refusal(PLAN_OVERSIZE);
-		const buf = Buffer.alloc(PLAN_MAX_BYTES + 1);
+		if (st.size > max) throw new Refusal(PLAN_OVERSIZE);
+		const buf = Buffer.alloc(max + 1);
 		let got = 0;
 		for (;;) {
 			const n = fs.readSync(fd, buf, got, buf.length - got, null);
 			if (n === 0) break;
 			got += n;
-			if (got > PLAN_MAX_BYTES) throw new Refusal(PLAN_OVERSIZE);
+			if (got > max) throw new Refusal(PLAN_OVERSIZE);
 		}
 		return buf.subarray(0, got).toString("utf8");
 	} finally {

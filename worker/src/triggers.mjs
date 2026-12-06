@@ -717,6 +717,9 @@ function normalizeTrigger(entry, index, path, state) {
 	// sentinel below, so a disarmed entry carrying it still refuses the file). A forge job is driven by text an issue or
 	// pull request author chose, and it has no `/outbox`, so a plan channel there would hand budget authority to whoever
 	// can open an issue. Any value is refused, `false` included: on a webhook kind the field has no meaning to state.
+	// Issue #1254: a roadmap plan the same, for the same reason: what a project works on next is the operator's schedule's
+	// to ask, never a forge user's text.
+	if (run.roadmap !== undefined) throw configError(`${at}: run.roadmap is only available on a cron trigger: a ${on.type} trigger runs on text a forge user wrote, and a roadmap plan must come from a schedule the operator reviewed: ${path}`);
 	if (run.portfolio !== undefined) {
 		throw configError(`${at}: run.portfolio is only available on a cron trigger: a ${on.type} trigger runs on text a forge user wrote, and a budget plan must come from a schedule the operator reviewed: ${path}`);
 	}
@@ -746,7 +749,7 @@ function normalizeLocalEvent(on, run, index, path, state) {
 	state.seenLocalEventIds.add(on.id);
 	const worker = validateWorker(run, at, path, true);
 	if (run.command === undefined) throw configError(`${at}: a forge event may start a local run.command only, not a local flow: ${path}`);
-	for (const key of ["portfolio", "repository"]) {
+	for (const key of ["portfolio", "roadmap", "repository"]) {
 		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on a local event command: ${path}`);
 	}
 	const debounceSeconds = on.debounceSeconds === undefined ? LOCAL_EVENT_DEBOUNCE_DEFAULT : on.debounceSeconds;
@@ -923,7 +926,7 @@ const CRON_REPOSITORY = Object.freeze({
  * recovery, replicas, waiting and standing instructions need an issue, a lineage or a second prompt the run does not
  * have. `run.task` is its whole prompt, as on a local cron run, so standing instructions go at its top.
  */
-const CRON_FORGE_REFUSED = Object.freeze(["folder", "github", "command", "portfolio", "resume", "awaitInput", "statusComment", "recover", "replicas", "waitFor", "instructions", "gates", "gateTimeout", "gateBudgetRaiseUsd"]);
+const CRON_FORGE_REFUSED = Object.freeze(["folder", "github", "command", "portfolio", "roadmap", "resume", "awaitInput", "statusComment", "recover", "replicas", "waitFor", "instructions", "gates", "gateTimeout", "gateBudgetRaiseUsd"]);
 
 /**
  * A cron trigger on a repository (issue #834): `run.kind` a forge of `CRON_FORGE_KINDS`, `run.repository` its
@@ -1056,6 +1059,9 @@ function normalizeCron(on, run, index, path, state) {
 	// quietly arm budget authority). `true` beside `run.command` is refused: a plan is written by a flow's judgement,
 	// and a command has no committed skill to review. `false` is today's default and is carried, `run.resume`'s rule.
 	const portfolio = validatePortfolio(run, command, `cron trigger "${id}"`, path);
+	// Issue #1254: the roadmap flag, `{ project }`: the job may send its project's roadmap back through
+	// `/outbox/roadmap.json`. Beside a command or the portfolio flag it is refused: one flow's judgement writes one plan.
+	const roadmap = validateRoadmap(run, command, portfolio, `cron trigger "${id}"`, path);
 
 	// provider/model/maxTurns stay absent when omitted so the value resolves at job start against the
 	// settings overlay/env, not a default frozen here (INT-CONFIG-OVERLAY-CONTRACT). github/packages/image stay
@@ -1064,8 +1070,23 @@ function normalizeCron(on, run, index, path, state) {
 	// freeze today's default into every stored repeatable.
 	return {
 		on: { type: "cron", id, pattern },
-		run: { kind: "local", folder: run.folder, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, github: run.github, packages, image, resume, ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(portfolio !== undefined && { portfolio }), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }) },
+		run: { kind: "local", folder: run.folder, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, github: run.github, packages, image, resume, ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(portfolio !== undefined && { portfolio }), ...(roadmap !== undefined && { roadmap }), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }) },
 	};
+}
+
+/**
+ * `run.roadmap` on a cron trigger (issue #1254): `{ project }`, the project whose roadmap the job keeps, or undefined.
+ * Any other shape, a project id that is not one, or the flag beside `run.command` or `run.portfolio: true` refuses the
+ * file: a roadmap is written by a flow's judgement, and one job writes one plan.
+ */
+function validateRoadmap(run, command, portfolio, at, path) {
+	const roadmap = run.roadmap;
+	if (roadmap === undefined) return undefined;
+	if (roadmap === null || typeof roadmap !== "object" || Array.isArray(roadmap) || Object.keys(roadmap).some((k) => k !== "project")) throw configError(`${at}: run.roadmap must be { "project": "<id>" }: ${path}`);
+	if (typeof roadmap.project !== "string" || !PROJECT_ID_RE.test(roadmap.project)) throw configError(`${at}: run.roadmap.project must be a project id (lowercase letters, digits and '-', at most 32 characters): ${path}`);
+	if (command !== undefined) throw configError(`${at}: run.roadmap cannot be set beside run.command: a roadmap is written by a flow's judgement, and a command has no committed skill to review: ${path}`);
+	if (portfolio === true) throw configError(`${at}: run.roadmap cannot be set beside run.portfolio: one job writes one plan: ${path}`);
+	return { project: roadmap.project };
 }
 
 /**
