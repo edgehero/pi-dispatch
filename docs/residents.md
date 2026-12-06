@@ -739,7 +739,8 @@ day's hold is spent is its worker's word (the day ledger's mark), never a sum.
 
 **Pause** stores a person's pause (`resident:paused`, kind `person`), as `pi-dispatch resident pause` does, but never
 over a pause already stored (a crash loop's written meanwhile included); it spends nothing and needs no Confirm.
-**Resume** needs Confirm: its preview names the pause it clears (a person's, an exit 2 or a crash loop) and, for a
+**Resume** needs Confirm: its preview names the pause it clears (a person's, by name; the fleet chat's, for whom it
+paused it; an exit 2 or a crash loop) and, for a
 model-side resident, what it can spend of what is left of today's hold, or, on a day its worker marked spent, that it
 starts again without its model key until 00:00 UTC; it clears only that pause, so a pause that changed since the preview
 is refused and nothing is cleared. While the kill switch holds a resident (`pi-jobs`, or its host's `pi-jobs@<worker>`,
